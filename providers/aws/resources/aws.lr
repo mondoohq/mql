@@ -43431,3 +43431,582 @@ private aws.comprehend.analysisJob @defaults("jobType name status") {
   // Tags on the job
   tags() map[string]string
 }
+
+// Amazon Quick Sight
+//
+// Account-wide settings of the Amazon Quick Sight (Amazon Quick Suite)
+// subscription and the resources it holds. `subscribed` is false when the
+// account has never signed up. `identityRegion` is the region that holds the
+// account's users, groups, and namespaces. `publicSharingEnabled`,
+// `ipRestrictionEnabled`, and the `ipRestriction*` rules describe who can reach
+// the account's content, `keyRegistrations` lists the customer-managed KMS keys
+// that encrypt SPICE data, and `dataSources` and `vpcConnections` describe how
+// Quick Sight reaches the data it analyzes. `dataSets`, `analyses`,
+// `dashboards`, and `topics` list the content and who it is shared with.
+aws.quicksight {
+  // Whether the account has a Quick Sight subscription
+  subscribed() bool
+  // Region that holds the account's users, groups, and namespaces
+  //
+  // Null when the account has no Quick Sight subscription.
+  identityRegion() string
+  // Account name chosen when the account signed up for Quick Sight
+  accountName() string
+  // Edition of the subscription
+  //
+  // For example STANDARD, ENTERPRISE, or ENTERPRISE_AND_Q.
+  edition() string
+  // How users of the account authenticate
+  //
+  // For example IAM_AND_QUICKSIGHT, IAM_ONLY, ACTIVE_DIRECTORY, or IAM_IDENTITY_CENTER.
+  authenticationType() string
+  // Status of the subscription
+  //
+  // For example ACCOUNT_CREATED or UNSUBSCRIBED.
+  subscriptionStatus() string
+  // ARN of the IAM Identity Center instance users sign in through
+  //
+  // Null when the account does not authenticate through IAM Identity Center.
+  identityCenterInstanceArn() string
+  // Default namespace of the account
+  defaultNamespace() string
+  // Whether dashboards can be shared with anonymous users on the internet
+  publicSharingEnabled() bool
+  // Whether the subscription is protected from deletion
+  terminationProtectionEnabled() bool
+  // Whether IP and VPC restrictions limit where users can reach the account from
+  ipRestrictionEnabled() bool
+  // CIDR ranges users may reach the account from, mapped to the rule descriptions
+  ipRestrictionCidrs() map[string]string
+  // VPCs users may reach the account from
+  ipRestrictionVpcs() []aws.vpc
+  // VPC endpoints users may reach the account through
+  ipRestrictionVpcEndpoints() []aws.vpc.endpoint
+  // Customer-managed KMS keys registered to encrypt SPICE data, in every enabled region
+  keyRegistrations() []aws.quicksight.keyRegistration
+  // Services and targets trusted identity propagation passes the signed-in user's identity to
+  //
+  // Maps a service such as REDSHIFT, QBUSINESS, ATHENA, or GLUE to the authorized target ARNs or IDs.
+  identityPropagationTargets() map[string][]string
+  // Whether Amazon Q personalization uses information about users
+  //
+  // ENABLED or DISABLED.
+  qPersonalizationMode() string
+  // Whether Quick Sight Q search is turned on
+  //
+  // ENABLED or DISABLED.
+  qSearchStatus() string
+  // Whether dashboard Q&A is turned on
+  //
+  // ENABLED or DISABLED.
+  dashboardsQAStatus() string
+  // Whether users can upgrade their own role
+  //
+  // AUTO_APPROVAL or ADMIN_APPROVAL.
+  selfUpgradeStatus() string
+  // Custom permissions profile applied to every user of the account
+  //
+  // Null when no account-wide profile is applied.
+  accountCustomPermissions() aws.quicksight.customPermissionsProfile
+  // Namespaces of the account
+  namespaces() []aws.quicksight.namespace
+  // Custom permissions profiles defined in the account
+  customPermissionsProfiles() []aws.quicksight.customPermissionsProfile
+  // VPC connections in every enabled region
+  vpcConnections() []aws.quicksight.vpcConnection
+  // Data sources in every enabled region
+  dataSources() []aws.quicksight.dataSource
+  // Datasets in every enabled region
+  dataSets() []aws.quicksight.dataSet
+  // Analyses in every enabled region
+  analyses() []aws.quicksight.analysis
+  // Dashboards in every enabled region
+  dashboards() []aws.quicksight.dashboard
+  // Q topics in every enabled region
+  topics() []aws.quicksight.topic
+}
+
+// Customer-managed KMS key registered with Amazon Quick Sight
+private aws.quicksight.keyRegistration @defaults("region defaultKey") {
+  // Region the key is registered in
+  region string
+  // Registered KMS key
+  //
+  // Null when the key belongs to another account.
+  kmsKey() aws.kms.key
+  // Whether the key is the default key encrypting new SPICE data in the region
+  defaultKey bool
+}
+
+// Amazon Quick Sight namespace
+//
+// Isolated group of users and groups that share content only with each other.
+// `identityStore` reports where the namespace's users come from, `users` and
+// `groups` list its principals, `roles` maps each Quick Sight role to the groups
+// granted it, and `iamPolicyAssignments` lists the IAM policies applied to its
+// users. The `arn` field selects a namespace.
+private aws.quicksight.namespace @defaults("name identityStore creationStatus") {
+  // ARN of the namespace
+  arn string
+  // Name of the namespace
+  name string
+  // Region the namespace's capacity lives in
+  region string
+  // Creation status of the namespace
+  //
+  // For example CREATED, CREATING, DELETING, RETRYABLE_FAILURE, or NON_RETRYABLE_FAILURE.
+  creationStatus string
+  // Identity store the namespace's users come from
+  //
+  // QUICKSIGHT or IAM_IDENTITY_CENTER.
+  identityStore string
+  // ARN of the IAM Identity Center application the namespace uses
+  identityCenterApplicationArn string
+  // ARN of the IAM Identity Center instance the namespace uses
+  identityCenterInstanceArn string
+  // Type of the error that stopped the namespace from being created
+  errorType string
+  // Message of the error that stopped the namespace from being created
+  errorMessage string
+  // Users of the namespace
+  users() []aws.quicksight.user
+  // Groups of the namespace
+  groups() []aws.quicksight.group
+  // Quick Sight roles and the groups granted each
+  roles() []aws.quicksight.namespace.role
+  // IAM policy assignments that apply IAM policies to the namespace's users and groups
+  iamPolicyAssignments() []aws.quicksight.iamPolicyAssignment
+  // ID of the Amazon Q Business application linked as the namespace's default
+  //
+  // Null when no application is linked.
+  defaultQBusinessApplicationId() string
+}
+
+// Quick Sight role in a namespace
+//
+// A Quick Sight role such as ADMIN, AUTHOR, or READER, the groups whose members
+// receive it, and the custom permissions profile that restricts it.
+private aws.quicksight.namespace.role @defaults("name") {
+  // Name of the role
+  //
+  // One of ADMIN, AUTHOR, READER, ADMIN_PRO, AUTHOR_PRO, or READER_PRO.
+  name string
+  // Groups whose members receive the role
+  groups() []aws.quicksight.group
+  // Custom permissions profile that restricts the role
+  //
+  // Null when the role is not restricted by a profile.
+  customPermissions() aws.quicksight.customPermissionsProfile
+}
+
+// Amazon Quick Sight user
+//
+// User of a Quick Sight namespace. `role` reports what the user can do, with
+// ADMIN and ADMIN_PRO managing the account, `identityType` reports how the user
+// signs in, and `active` is false until a Quick Sight-managed user has signed in
+// for the first time. The `arn` field selects a user.
+private aws.quicksight.user @defaults("userName role identityType active") {
+  // ARN of the user
+  arn string
+  // User name
+  userName string
+  // Principal ID of the user
+  principalId string
+  // Quick Sight role of the user
+  //
+  // One of ADMIN, AUTHOR, READER, ADMIN_PRO, AUTHOR_PRO, READER_PRO, RESTRICTED_AUTHOR, or RESTRICTED_READER.
+  role string
+  // How the user signs in
+  //
+  // IAM, QUICKSIGHT, or IAM_IDENTITY_CENTER.
+  identityType string
+  // Whether the user is active
+  active bool
+  // Type of the external login provider the user federates through
+  //
+  // COGNITO or CUSTOM_OIDC. Empty when the user does not federate through an external login provider.
+  externalLoginFederationProviderType string
+  // URL of the external login provider the user federates through
+  externalLoginFederationProviderUrl string
+  // Custom permissions profile that restricts the user
+  //
+  // Null when no profile is applied to the user.
+  customPermissions() aws.quicksight.customPermissionsProfile
+  // Groups the user belongs to
+  groups() []aws.quicksight.group
+}
+
+// Amazon Quick Sight group
+private aws.quicksight.group @defaults("name") {
+  // ARN of the group
+  arn string
+  // Name of the group
+  name string
+  // Description of the group
+  description string
+  // Principal ID of the group
+  principalId string
+  // Users that belong to the group
+  members() []aws.quicksight.user
+}
+
+// Amazon Quick Sight IAM policy assignment
+//
+// Assignment that applies an IAM policy to Quick Sight users and groups,
+// limiting the AWS resources they can reach through Quick Sight. Only an
+// assignment whose `status` is ENABLED takes effect.
+private aws.quicksight.iamPolicyAssignment @defaults("name status") {
+  // ID of the assignment
+  id string
+  // Name of the assignment
+  name string
+  // Status of the assignment
+  //
+  // ENABLED, DRAFT, or DISABLED.
+  status string
+  // IAM policy the assignment applies
+  //
+  // Null when no policy is set or the policy belongs to another account.
+  policy() aws.iam.policy
+  // Users the policy applies to
+  users() []aws.quicksight.user
+  // Groups the policy applies to
+  groups() []aws.quicksight.group
+}
+
+// Amazon Quick Sight custom permissions profile
+//
+// Profile that denies Quick Sight capabilities, such as exporting to CSV or
+// sharing data sources, to the users, roles, or account it is applied to.
+// `deniedCapabilities` names every capability the profile denies.
+private aws.quicksight.customPermissionsProfile @defaults("name") {
+  // ARN of the profile
+  arn string
+  // Name of the profile
+  name string
+  // Capabilities the profile denies
+  //
+  // Capability names as the Quick Sight API spells them, for example ExportToCsv or ShareDataSources.
+  deniedCapabilities []string
+  // Default effect per capability category
+  //
+  // Maps a capability category to DENY or ALLOW.
+  defaultCategoryEffects map[string]string
+}
+
+// Amazon Quick Sight VPC connection
+//
+// Network interfaces Quick Sight places in a VPC to reach private data
+// sources. `securityGroups` and `subnets` define what those interfaces can
+// reach, and `iamRole` is the role Quick Sight assumes to create them. The `arn`
+// field selects a connection.
+private aws.quicksight.vpcConnection @defaults("name status availabilityStatus region") {
+  // ARN of the VPC connection
+  arn string
+  // ID of the VPC connection
+  id string
+  // Name of the VPC connection
+  name string
+  // Region of the VPC connection
+  region string
+  // Status of the VPC connection
+  //
+  // For example CREATION_SUCCESSFUL, UPDATE_FAILED, or DELETED.
+  status string
+  // Availability of the VPC connection
+  //
+  // AVAILABLE, UNAVAILABLE, or PARTIALLY_AVAILABLE.
+  availabilityStatus string
+  // VPC the connection reaches into
+  vpc() aws.vpc
+  // Security groups attached to the connection's network interfaces
+  securityGroups() []aws.ec2.securitygroup
+  // Subnets the connection's network interfaces are placed in
+  subnets() []aws.vpc.subnet
+  // Network interfaces of the connection
+  networkInterfaces() []aws.ec2.networkinterface
+  // IP addresses of the DNS resolvers the connection uses
+  dnsResolvers []string
+  // IAM role Quick Sight assumes to create the connection's network interfaces
+  //
+  // Null when the role belongs to another account.
+  iamRole() aws.iam.role
+  // Time the VPC connection was created
+  createdAt time
+  // Time the VPC connection was last updated
+  updatedAt time
+  // Tags on the VPC connection
+  tags() map[string]string
+}
+
+// Amazon Quick Sight data source
+//
+// Connection Quick Sight uses to read data. `type` names the engine, `host`,
+// `port`, and `database` locate it, `sslDisabled` reports a connection made
+// without TLS, `vpcConnection` reports the private network path, and `secret`
+// is the Secrets Manager secret holding its credentials. AWS sources link to
+// `rdsInstance`, `redshiftCluster`, `athenaWorkgroup`, and `s3Bucket`, and
+// `iamRole` is the role Quick Sight assumes to read them. `permissions` lists
+// who can use the data source. The `arn` field selects a data source.
+private aws.quicksight.dataSource @defaults("name type status region") {
+  // ARN of the data source
+  arn string
+  // ID of the data source
+  id string
+  // Name of the data source
+  name string
+  // Region of the data source
+  region string
+  // Engine or service the data source connects to
+  //
+  // For example ATHENA, REDSHIFT, RDS, S3, POSTGRESQL, SNOWFLAKE, or DATABRICKS.
+  type string
+  // Status of the data source
+  //
+  // For example CREATION_SUCCESSFUL or UPDATE_FAILED.
+  status string
+  // Result of the last credential check
+  //
+  // CONNECTED, AUTH_FAILED, or NOT_VERIFIED.
+  credentialStatus string
+  // Connection parameters of the data source
+  //
+  // The engine-specific parameters, keyed as the Quick Sight API spells them. Never carries credentials.
+  parameters dict
+  // Host the data source connects to
+  host string
+  // Port the data source connects to
+  port int
+  // Database the data source reads
+  database string
+  // Whether the connection to the source is made without TLS
+  sslDisabled bool
+  // Whether trusted identity propagation passes the signed-in user's identity to the source
+  identityPropagationEnabled bool
+  // VPC connection used to reach the source
+  //
+  // Null when the source is reached over the public network.
+  vpcConnection() aws.quicksight.vpcConnection
+  // Secrets Manager secret holding the source's credentials
+  //
+  // Null when the credentials are not stored in Secrets Manager or the secret belongs to another account.
+  secret() aws.secretsmanager.secret
+  // IAM role Quick Sight assumes to read the source
+  //
+  // Null when no role is set or the role belongs to another account.
+  iamRole() aws.iam.role
+  // RDS instance the data source reads
+  rdsInstance() aws.rds.dbinstance
+  // Redshift cluster the data source reads
+  redshiftCluster() aws.redshift.cluster
+  // Athena workgroup the data source queries through
+  athenaWorkgroup() aws.athena.workgroup
+  // S3 bucket holding the data source's manifest file
+  s3Bucket() aws.s3.bucket
+  // Type of the error from the last create or update
+  errorType string
+  // Message of the error from the last create or update
+  errorMessage string
+  // Time the data source was created
+  createdAt time
+  // Time the data source was last updated
+  updatedAt time
+  // Time the data source's credentials were last verified
+  lastCredentialVerifiedAt time
+  // Principals granted access to the data source
+  permissions() []aws.quicksight.permission
+  // Tags on the data source
+  tags() map[string]string
+}
+
+// Amazon Quick Sight resource permission
+//
+// Grant of actions on a Quick Sight resource to a user, group, namespace, or
+// account. `user` or `group` resolves the principal when it is one.
+private aws.quicksight.permission @defaults("principal") {
+  // ARN of the principal granted the actions
+  principal string
+  // Kind of principal
+  //
+  // user, group, namespace, account, or another value Quick Sight reports in the principal ARN.
+  principalType string
+  // Actions granted to the principal
+  actions []string
+  // User the actions are granted to
+  //
+  // Null when the principal is not a user.
+  user() aws.quicksight.user
+  // Group the actions are granted to
+  //
+  // Null when the principal is not a group.
+  group() aws.quicksight.group
+}
+
+// Amazon Quick Sight dataset
+//
+// Prepared data that analyses, dashboards, and Q topics read. `importMode`
+// reports whether the data is copied into SPICE or queried directly, and
+// `dataSources` lists the data sources it reads. `rowLevelPermissionDataSet`,
+// `rowLevelPermissionStatus`, and `rowLevelPermissionTagsApplied` report row-level
+// security, and `columnLevelPermissionsApplied` reports column-level security.
+// `permissions` lists who can use the dataset. The `arn` field selects a dataset.
+private aws.quicksight.dataSet @defaults("name importMode region") {
+  // ARN of the dataset
+  arn string
+  // ID of the dataset
+  id string
+  // Name of the dataset
+  name string
+  // Region of the dataset
+  region string
+  // How the dataset reads its data
+  //
+  // SPICE (copied into SPICE) or DIRECT_QUERY.
+  importMode string
+  // What the dataset is used as
+  //
+  // RLS_RULES when the dataset holds row-level security rules for other datasets. Empty otherwise.
+  useAs string
+  // Dataset holding the row-level security rules applied to this dataset
+  //
+  // Null when no row-level security rules dataset is applied.
+  rowLevelPermissionDataSet() aws.quicksight.dataSet
+  // Whether the row-level security rules grant or deny access to the matching rows
+  //
+  // GRANT_ACCESS or DENY_ACCESS. Null when no rules dataset is applied.
+  rowLevelPermissionPolicy() string
+  // Whether the row-level security rules dataset is applied
+  //
+  // ENABLED or DISABLED. Null when no rules dataset is configured or no status is reported.
+  rowLevelPermissionStatus() string
+  // Whether tag-based row-level security is applied
+  rowLevelPermissionTagsApplied bool
+  // Whether column-level security rules are applied
+  columnLevelPermissionsApplied bool
+  // Time the dataset was created
+  createdAt time
+  // Time the dataset was last updated
+  updatedAt time
+  // Data sources the dataset reads
+  //
+  // Null when the API does not describe the dataset, as for datasets built from uploaded files.
+  dataSources() []aws.quicksight.dataSource
+  // Bytes of SPICE capacity the dataset consumes
+  consumedSpiceCapacityInBytes() int
+  // Whether other datasets are barred from querying this dataset directly
+  disableUseAsDirectQuerySource() bool
+  // Whether other datasets are barred from importing this dataset into SPICE
+  disableUseAsImportedSource() bool
+  // Principals granted access to the dataset
+  permissions() []aws.quicksight.permission
+  // Tags on the dataset
+  tags() map[string]string
+}
+
+// Amazon Quick Sight analysis
+//
+// Workspace where authors build visuals from datasets before publishing them
+// as dashboards. `dataSets` lists the datasets it reads and `permissions` lists
+// who can open or change it. The `arn` field selects an analysis.
+private aws.quicksight.analysis @defaults("name status region") {
+  // ARN of the analysis
+  arn string
+  // ID of the analysis
+  id string
+  // Name of the analysis
+  name string
+  // Region of the analysis
+  region string
+  // Status of the analysis
+  //
+  // For example CREATION_SUCCESSFUL, UPDATE_FAILED, or DELETED.
+  status string
+  // Time the analysis was created
+  createdAt time
+  // Time the analysis was last updated
+  updatedAt time
+  // Datasets the analysis reads
+  dataSets() []aws.quicksight.dataSet
+  // Q topics the analysis uses
+  topics() []aws.quicksight.topic
+  // Principals granted access to the analysis
+  permissions() []aws.quicksight.permission
+  // Tags on the analysis
+  tags() map[string]string
+}
+
+// Amazon Quick Sight dashboard
+//
+// Published, read-only view of an analysis. `permissions` lists the users and
+// groups the dashboard is shared with, and `linkSharingPermissions` lists the
+// grants made through a shared link, such as to every user of the account.
+// `sourceAnalysis` is the analysis the dashboard was published from, and
+// `dataSets` lists the datasets it reads. The `arn` field selects a dashboard.
+private aws.quicksight.dashboard @defaults("name publishedVersionNumber region") {
+  // ARN of the dashboard
+  arn string
+  // ID of the dashboard
+  id string
+  // Name of the dashboard
+  name string
+  // Region of the dashboard
+  region string
+  // Number of the published version
+  publishedVersionNumber int
+  // Time the dashboard was created
+  createdAt time
+  // Time the dashboard was last updated
+  updatedAt time
+  // Time the dashboard was last published
+  lastPublishedAt time
+  // Status of the published version
+  //
+  // For example CREATION_SUCCESSFUL or UPDATE_FAILED.
+  status() string
+  // Analysis the published version was created from
+  //
+  // Null when the dashboard was created from a template or the analysis no longer exists.
+  sourceAnalysis() aws.quicksight.analysis
+  // Datasets the published version reads
+  dataSets() []aws.quicksight.dataSet
+  // Q topics the published version uses
+  topics() []aws.quicksight.topic
+  // Principals the dashboard is shared with
+  permissions() []aws.quicksight.permission
+  // Grants made through a shared link to the dashboard
+  //
+  // Empty when the dashboard is not shared through a link.
+  linkSharingPermissions() []aws.quicksight.permission
+  // Tags on the dashboard
+  tags() map[string]string
+}
+
+// Amazon Quick Sight Q topic
+//
+// Collection of datasets that users can ask natural-language questions about.
+// `dataSets` lists the datasets the topic exposes, and `permissions` lists who
+// can ask questions or change the topic. The `arn` field selects a topic.
+private aws.quicksight.topic @defaults("name region") {
+  // ARN of the topic
+  arn string
+  // ID of the topic
+  id string
+  // Name of the topic
+  name string
+  // Region of the topic
+  region string
+  // Version of the topic's user experience
+  //
+  // LEGACY or NEW_READER_EXPERIENCE.
+  userExperienceVersion string
+  // Description of the topic
+  description() string
+  // Whether Amazon Q Business insights are turned on for the topic
+  qBusinessInsightsEnabled() bool
+  // Datasets the topic exposes
+  dataSets() []aws.quicksight.dataSet
+  // Principals granted access to the topic
+  permissions() []aws.quicksight.permission
+  // Tags on the topic
+  tags() map[string]string
+}

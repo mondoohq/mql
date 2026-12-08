@@ -1229,6 +1229,21 @@ const (
 	ResourceAwsComprehendFlywheelDataset                                        string = "aws.comprehend.flywheelDataset"
 	ResourceAwsComprehendFlywheelIteration                                      string = "aws.comprehend.flywheelIteration"
 	ResourceAwsComprehendAnalysisJob                                            string = "aws.comprehend.analysisJob"
+	ResourceAwsQuicksight                                                       string = "aws.quicksight"
+	ResourceAwsQuicksightKeyRegistration                                        string = "aws.quicksight.keyRegistration"
+	ResourceAwsQuicksightNamespace                                              string = "aws.quicksight.namespace"
+	ResourceAwsQuicksightNamespaceRole                                          string = "aws.quicksight.namespace.role"
+	ResourceAwsQuicksightUser                                                   string = "aws.quicksight.user"
+	ResourceAwsQuicksightGroup                                                  string = "aws.quicksight.group"
+	ResourceAwsQuicksightIamPolicyAssignment                                    string = "aws.quicksight.iamPolicyAssignment"
+	ResourceAwsQuicksightCustomPermissionsProfile                               string = "aws.quicksight.customPermissionsProfile"
+	ResourceAwsQuicksightVpcConnection                                          string = "aws.quicksight.vpcConnection"
+	ResourceAwsQuicksightDataSource                                             string = "aws.quicksight.dataSource"
+	ResourceAwsQuicksightPermission                                             string = "aws.quicksight.permission"
+	ResourceAwsQuicksightDataSet                                                string = "aws.quicksight.dataSet"
+	ResourceAwsQuicksightAnalysis                                               string = "aws.quicksight.analysis"
+	ResourceAwsQuicksightDashboard                                              string = "aws.quicksight.dashboard"
+	ResourceAwsQuicksightTopic                                                  string = "aws.quicksight.topic"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -6086,6 +6101,66 @@ func init() {
 		"aws.comprehend.analysisJob": {
 			// to override args, implement: initAwsComprehendAnalysisJob(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsComprehendAnalysisJob,
+		},
+		"aws.quicksight": {
+			// to override args, implement: initAwsQuicksight(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsQuicksight,
+		},
+		"aws.quicksight.keyRegistration": {
+			// to override args, implement: initAwsQuicksightKeyRegistration(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsQuicksightKeyRegistration,
+		},
+		"aws.quicksight.namespace": {
+			// to override args, implement: initAwsQuicksightNamespace(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsQuicksightNamespace,
+		},
+		"aws.quicksight.namespace.role": {
+			// to override args, implement: initAwsQuicksightNamespaceRole(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsQuicksightNamespaceRole,
+		},
+		"aws.quicksight.user": {
+			// to override args, implement: initAwsQuicksightUser(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsQuicksightUser,
+		},
+		"aws.quicksight.group": {
+			// to override args, implement: initAwsQuicksightGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsQuicksightGroup,
+		},
+		"aws.quicksight.iamPolicyAssignment": {
+			// to override args, implement: initAwsQuicksightIamPolicyAssignment(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsQuicksightIamPolicyAssignment,
+		},
+		"aws.quicksight.customPermissionsProfile": {
+			// to override args, implement: initAwsQuicksightCustomPermissionsProfile(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsQuicksightCustomPermissionsProfile,
+		},
+		"aws.quicksight.vpcConnection": {
+			// to override args, implement: initAwsQuicksightVpcConnection(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsQuicksightVpcConnection,
+		},
+		"aws.quicksight.dataSource": {
+			// to override args, implement: initAwsQuicksightDataSource(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsQuicksightDataSource,
+		},
+		"aws.quicksight.permission": {
+			// to override args, implement: initAwsQuicksightPermission(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsQuicksightPermission,
+		},
+		"aws.quicksight.dataSet": {
+			// to override args, implement: initAwsQuicksightDataSet(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsQuicksightDataSet,
+		},
+		"aws.quicksight.analysis": {
+			// to override args, implement: initAwsQuicksightAnalysis(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsQuicksightAnalysis,
+		},
+		"aws.quicksight.dashboard": {
+			// to override args, implement: initAwsQuicksightDashboard(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsQuicksightDashboard,
+		},
+		"aws.quicksight.topic": {
+			// to override args, implement: initAwsQuicksightTopic(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsQuicksightTopic,
 		},
 	}
 }
@@ -47335,6 +47410,534 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.comprehend.analysisJob.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsComprehendAnalysisJob).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.quicksight.subscribed": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksight).GetSubscribed()).ToDataRes(types.Bool)
+	},
+	"aws.quicksight.identityRegion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksight).GetIdentityRegion()).ToDataRes(types.String)
+	},
+	"aws.quicksight.accountName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksight).GetAccountName()).ToDataRes(types.String)
+	},
+	"aws.quicksight.edition": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksight).GetEdition()).ToDataRes(types.String)
+	},
+	"aws.quicksight.authenticationType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksight).GetAuthenticationType()).ToDataRes(types.String)
+	},
+	"aws.quicksight.subscriptionStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksight).GetSubscriptionStatus()).ToDataRes(types.String)
+	},
+	"aws.quicksight.identityCenterInstanceArn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksight).GetIdentityCenterInstanceArn()).ToDataRes(types.String)
+	},
+	"aws.quicksight.defaultNamespace": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksight).GetDefaultNamespace()).ToDataRes(types.String)
+	},
+	"aws.quicksight.publicSharingEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksight).GetPublicSharingEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.quicksight.terminationProtectionEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksight).GetTerminationProtectionEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.quicksight.ipRestrictionEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksight).GetIpRestrictionEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.quicksight.ipRestrictionCidrs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksight).GetIpRestrictionCidrs()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.quicksight.ipRestrictionVpcs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksight).GetIpRestrictionVpcs()).ToDataRes(types.Array(types.Resource("aws.vpc")))
+	},
+	"aws.quicksight.ipRestrictionVpcEndpoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksight).GetIpRestrictionVpcEndpoints()).ToDataRes(types.Array(types.Resource("aws.vpc.endpoint")))
+	},
+	"aws.quicksight.keyRegistrations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksight).GetKeyRegistrations()).ToDataRes(types.Array(types.Resource("aws.quicksight.keyRegistration")))
+	},
+	"aws.quicksight.identityPropagationTargets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksight).GetIdentityPropagationTargets()).ToDataRes(types.Map(types.String, types.Array(types.String)))
+	},
+	"aws.quicksight.qPersonalizationMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksight).GetQPersonalizationMode()).ToDataRes(types.String)
+	},
+	"aws.quicksight.qSearchStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksight).GetQSearchStatus()).ToDataRes(types.String)
+	},
+	"aws.quicksight.dashboardsQAStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksight).GetDashboardsQAStatus()).ToDataRes(types.String)
+	},
+	"aws.quicksight.selfUpgradeStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksight).GetSelfUpgradeStatus()).ToDataRes(types.String)
+	},
+	"aws.quicksight.accountCustomPermissions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksight).GetAccountCustomPermissions()).ToDataRes(types.Resource("aws.quicksight.customPermissionsProfile"))
+	},
+	"aws.quicksight.namespaces": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksight).GetNamespaces()).ToDataRes(types.Array(types.Resource("aws.quicksight.namespace")))
+	},
+	"aws.quicksight.customPermissionsProfiles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksight).GetCustomPermissionsProfiles()).ToDataRes(types.Array(types.Resource("aws.quicksight.customPermissionsProfile")))
+	},
+	"aws.quicksight.vpcConnections": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksight).GetVpcConnections()).ToDataRes(types.Array(types.Resource("aws.quicksight.vpcConnection")))
+	},
+	"aws.quicksight.dataSources": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksight).GetDataSources()).ToDataRes(types.Array(types.Resource("aws.quicksight.dataSource")))
+	},
+	"aws.quicksight.dataSets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksight).GetDataSets()).ToDataRes(types.Array(types.Resource("aws.quicksight.dataSet")))
+	},
+	"aws.quicksight.analyses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksight).GetAnalyses()).ToDataRes(types.Array(types.Resource("aws.quicksight.analysis")))
+	},
+	"aws.quicksight.dashboards": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksight).GetDashboards()).ToDataRes(types.Array(types.Resource("aws.quicksight.dashboard")))
+	},
+	"aws.quicksight.topics": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksight).GetTopics()).ToDataRes(types.Array(types.Resource("aws.quicksight.topic")))
+	},
+	"aws.quicksight.keyRegistration.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightKeyRegistration).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.quicksight.keyRegistration.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightKeyRegistration).GetKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
+	},
+	"aws.quicksight.keyRegistration.defaultKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightKeyRegistration).GetDefaultKey()).ToDataRes(types.Bool)
+	},
+	"aws.quicksight.namespace.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightNamespace).GetArn()).ToDataRes(types.String)
+	},
+	"aws.quicksight.namespace.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightNamespace).GetName()).ToDataRes(types.String)
+	},
+	"aws.quicksight.namespace.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightNamespace).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.quicksight.namespace.creationStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightNamespace).GetCreationStatus()).ToDataRes(types.String)
+	},
+	"aws.quicksight.namespace.identityStore": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightNamespace).GetIdentityStore()).ToDataRes(types.String)
+	},
+	"aws.quicksight.namespace.identityCenterApplicationArn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightNamespace).GetIdentityCenterApplicationArn()).ToDataRes(types.String)
+	},
+	"aws.quicksight.namespace.identityCenterInstanceArn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightNamespace).GetIdentityCenterInstanceArn()).ToDataRes(types.String)
+	},
+	"aws.quicksight.namespace.errorType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightNamespace).GetErrorType()).ToDataRes(types.String)
+	},
+	"aws.quicksight.namespace.errorMessage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightNamespace).GetErrorMessage()).ToDataRes(types.String)
+	},
+	"aws.quicksight.namespace.users": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightNamespace).GetUsers()).ToDataRes(types.Array(types.Resource("aws.quicksight.user")))
+	},
+	"aws.quicksight.namespace.groups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightNamespace).GetGroups()).ToDataRes(types.Array(types.Resource("aws.quicksight.group")))
+	},
+	"aws.quicksight.namespace.roles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightNamespace).GetRoles()).ToDataRes(types.Array(types.Resource("aws.quicksight.namespace.role")))
+	},
+	"aws.quicksight.namespace.iamPolicyAssignments": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightNamespace).GetIamPolicyAssignments()).ToDataRes(types.Array(types.Resource("aws.quicksight.iamPolicyAssignment")))
+	},
+	"aws.quicksight.namespace.defaultQBusinessApplicationId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightNamespace).GetDefaultQBusinessApplicationId()).ToDataRes(types.String)
+	},
+	"aws.quicksight.namespace.role.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightNamespaceRole).GetName()).ToDataRes(types.String)
+	},
+	"aws.quicksight.namespace.role.groups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightNamespaceRole).GetGroups()).ToDataRes(types.Array(types.Resource("aws.quicksight.group")))
+	},
+	"aws.quicksight.namespace.role.customPermissions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightNamespaceRole).GetCustomPermissions()).ToDataRes(types.Resource("aws.quicksight.customPermissionsProfile"))
+	},
+	"aws.quicksight.user.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightUser).GetArn()).ToDataRes(types.String)
+	},
+	"aws.quicksight.user.userName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightUser).GetUserName()).ToDataRes(types.String)
+	},
+	"aws.quicksight.user.principalId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightUser).GetPrincipalId()).ToDataRes(types.String)
+	},
+	"aws.quicksight.user.role": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightUser).GetRole()).ToDataRes(types.String)
+	},
+	"aws.quicksight.user.identityType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightUser).GetIdentityType()).ToDataRes(types.String)
+	},
+	"aws.quicksight.user.active": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightUser).GetActive()).ToDataRes(types.Bool)
+	},
+	"aws.quicksight.user.externalLoginFederationProviderType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightUser).GetExternalLoginFederationProviderType()).ToDataRes(types.String)
+	},
+	"aws.quicksight.user.externalLoginFederationProviderUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightUser).GetExternalLoginFederationProviderUrl()).ToDataRes(types.String)
+	},
+	"aws.quicksight.user.customPermissions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightUser).GetCustomPermissions()).ToDataRes(types.Resource("aws.quicksight.customPermissionsProfile"))
+	},
+	"aws.quicksight.user.groups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightUser).GetGroups()).ToDataRes(types.Array(types.Resource("aws.quicksight.group")))
+	},
+	"aws.quicksight.group.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightGroup).GetArn()).ToDataRes(types.String)
+	},
+	"aws.quicksight.group.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightGroup).GetName()).ToDataRes(types.String)
+	},
+	"aws.quicksight.group.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightGroup).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.quicksight.group.principalId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightGroup).GetPrincipalId()).ToDataRes(types.String)
+	},
+	"aws.quicksight.group.members": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightGroup).GetMembers()).ToDataRes(types.Array(types.Resource("aws.quicksight.user")))
+	},
+	"aws.quicksight.iamPolicyAssignment.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightIamPolicyAssignment).GetId()).ToDataRes(types.String)
+	},
+	"aws.quicksight.iamPolicyAssignment.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightIamPolicyAssignment).GetName()).ToDataRes(types.String)
+	},
+	"aws.quicksight.iamPolicyAssignment.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightIamPolicyAssignment).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.quicksight.iamPolicyAssignment.policy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightIamPolicyAssignment).GetPolicy()).ToDataRes(types.Resource("aws.iam.policy"))
+	},
+	"aws.quicksight.iamPolicyAssignment.users": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightIamPolicyAssignment).GetUsers()).ToDataRes(types.Array(types.Resource("aws.quicksight.user")))
+	},
+	"aws.quicksight.iamPolicyAssignment.groups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightIamPolicyAssignment).GetGroups()).ToDataRes(types.Array(types.Resource("aws.quicksight.group")))
+	},
+	"aws.quicksight.customPermissionsProfile.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightCustomPermissionsProfile).GetArn()).ToDataRes(types.String)
+	},
+	"aws.quicksight.customPermissionsProfile.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightCustomPermissionsProfile).GetName()).ToDataRes(types.String)
+	},
+	"aws.quicksight.customPermissionsProfile.deniedCapabilities": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightCustomPermissionsProfile).GetDeniedCapabilities()).ToDataRes(types.Array(types.String))
+	},
+	"aws.quicksight.customPermissionsProfile.defaultCategoryEffects": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightCustomPermissionsProfile).GetDefaultCategoryEffects()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.quicksight.vpcConnection.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightVpcConnection).GetArn()).ToDataRes(types.String)
+	},
+	"aws.quicksight.vpcConnection.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightVpcConnection).GetId()).ToDataRes(types.String)
+	},
+	"aws.quicksight.vpcConnection.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightVpcConnection).GetName()).ToDataRes(types.String)
+	},
+	"aws.quicksight.vpcConnection.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightVpcConnection).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.quicksight.vpcConnection.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightVpcConnection).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.quicksight.vpcConnection.availabilityStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightVpcConnection).GetAvailabilityStatus()).ToDataRes(types.String)
+	},
+	"aws.quicksight.vpcConnection.vpc": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightVpcConnection).GetVpc()).ToDataRes(types.Resource("aws.vpc"))
+	},
+	"aws.quicksight.vpcConnection.securityGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightVpcConnection).GetSecurityGroups()).ToDataRes(types.Array(types.Resource("aws.ec2.securitygroup")))
+	},
+	"aws.quicksight.vpcConnection.subnets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightVpcConnection).GetSubnets()).ToDataRes(types.Array(types.Resource("aws.vpc.subnet")))
+	},
+	"aws.quicksight.vpcConnection.networkInterfaces": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightVpcConnection).GetNetworkInterfaces()).ToDataRes(types.Array(types.Resource("aws.ec2.networkinterface")))
+	},
+	"aws.quicksight.vpcConnection.dnsResolvers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightVpcConnection).GetDnsResolvers()).ToDataRes(types.Array(types.String))
+	},
+	"aws.quicksight.vpcConnection.iamRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightVpcConnection).GetIamRole()).ToDataRes(types.Resource("aws.iam.role"))
+	},
+	"aws.quicksight.vpcConnection.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightVpcConnection).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.quicksight.vpcConnection.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightVpcConnection).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.quicksight.vpcConnection.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightVpcConnection).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.quicksight.dataSource.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSource).GetArn()).ToDataRes(types.String)
+	},
+	"aws.quicksight.dataSource.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSource).GetId()).ToDataRes(types.String)
+	},
+	"aws.quicksight.dataSource.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSource).GetName()).ToDataRes(types.String)
+	},
+	"aws.quicksight.dataSource.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSource).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.quicksight.dataSource.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSource).GetType()).ToDataRes(types.String)
+	},
+	"aws.quicksight.dataSource.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSource).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.quicksight.dataSource.credentialStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSource).GetCredentialStatus()).ToDataRes(types.String)
+	},
+	"aws.quicksight.dataSource.parameters": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSource).GetParameters()).ToDataRes(types.Dict)
+	},
+	"aws.quicksight.dataSource.host": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSource).GetHost()).ToDataRes(types.String)
+	},
+	"aws.quicksight.dataSource.port": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSource).GetPort()).ToDataRes(types.Int)
+	},
+	"aws.quicksight.dataSource.database": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSource).GetDatabase()).ToDataRes(types.String)
+	},
+	"aws.quicksight.dataSource.sslDisabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSource).GetSslDisabled()).ToDataRes(types.Bool)
+	},
+	"aws.quicksight.dataSource.identityPropagationEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSource).GetIdentityPropagationEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.quicksight.dataSource.vpcConnection": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSource).GetVpcConnection()).ToDataRes(types.Resource("aws.quicksight.vpcConnection"))
+	},
+	"aws.quicksight.dataSource.secret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSource).GetSecret()).ToDataRes(types.Resource("aws.secretsmanager.secret"))
+	},
+	"aws.quicksight.dataSource.iamRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSource).GetIamRole()).ToDataRes(types.Resource("aws.iam.role"))
+	},
+	"aws.quicksight.dataSource.rdsInstance": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSource).GetRdsInstance()).ToDataRes(types.Resource("aws.rds.dbinstance"))
+	},
+	"aws.quicksight.dataSource.redshiftCluster": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSource).GetRedshiftCluster()).ToDataRes(types.Resource("aws.redshift.cluster"))
+	},
+	"aws.quicksight.dataSource.athenaWorkgroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSource).GetAthenaWorkgroup()).ToDataRes(types.Resource("aws.athena.workgroup"))
+	},
+	"aws.quicksight.dataSource.s3Bucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSource).GetS3Bucket()).ToDataRes(types.Resource("aws.s3.bucket"))
+	},
+	"aws.quicksight.dataSource.errorType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSource).GetErrorType()).ToDataRes(types.String)
+	},
+	"aws.quicksight.dataSource.errorMessage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSource).GetErrorMessage()).ToDataRes(types.String)
+	},
+	"aws.quicksight.dataSource.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSource).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.quicksight.dataSource.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSource).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.quicksight.dataSource.lastCredentialVerifiedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSource).GetLastCredentialVerifiedAt()).ToDataRes(types.Time)
+	},
+	"aws.quicksight.dataSource.permissions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSource).GetPermissions()).ToDataRes(types.Array(types.Resource("aws.quicksight.permission")))
+	},
+	"aws.quicksight.dataSource.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSource).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.quicksight.permission.principal": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightPermission).GetPrincipal()).ToDataRes(types.String)
+	},
+	"aws.quicksight.permission.principalType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightPermission).GetPrincipalType()).ToDataRes(types.String)
+	},
+	"aws.quicksight.permission.actions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightPermission).GetActions()).ToDataRes(types.Array(types.String))
+	},
+	"aws.quicksight.permission.user": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightPermission).GetUser()).ToDataRes(types.Resource("aws.quicksight.user"))
+	},
+	"aws.quicksight.permission.group": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightPermission).GetGroup()).ToDataRes(types.Resource("aws.quicksight.group"))
+	},
+	"aws.quicksight.dataSet.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSet).GetArn()).ToDataRes(types.String)
+	},
+	"aws.quicksight.dataSet.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSet).GetId()).ToDataRes(types.String)
+	},
+	"aws.quicksight.dataSet.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSet).GetName()).ToDataRes(types.String)
+	},
+	"aws.quicksight.dataSet.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSet).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.quicksight.dataSet.importMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSet).GetImportMode()).ToDataRes(types.String)
+	},
+	"aws.quicksight.dataSet.useAs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSet).GetUseAs()).ToDataRes(types.String)
+	},
+	"aws.quicksight.dataSet.rowLevelPermissionDataSet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSet).GetRowLevelPermissionDataSet()).ToDataRes(types.Resource("aws.quicksight.dataSet"))
+	},
+	"aws.quicksight.dataSet.rowLevelPermissionPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSet).GetRowLevelPermissionPolicy()).ToDataRes(types.String)
+	},
+	"aws.quicksight.dataSet.rowLevelPermissionStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSet).GetRowLevelPermissionStatus()).ToDataRes(types.String)
+	},
+	"aws.quicksight.dataSet.rowLevelPermissionTagsApplied": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSet).GetRowLevelPermissionTagsApplied()).ToDataRes(types.Bool)
+	},
+	"aws.quicksight.dataSet.columnLevelPermissionsApplied": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSet).GetColumnLevelPermissionsApplied()).ToDataRes(types.Bool)
+	},
+	"aws.quicksight.dataSet.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSet).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.quicksight.dataSet.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSet).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.quicksight.dataSet.dataSources": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSet).GetDataSources()).ToDataRes(types.Array(types.Resource("aws.quicksight.dataSource")))
+	},
+	"aws.quicksight.dataSet.consumedSpiceCapacityInBytes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSet).GetConsumedSpiceCapacityInBytes()).ToDataRes(types.Int)
+	},
+	"aws.quicksight.dataSet.disableUseAsDirectQuerySource": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSet).GetDisableUseAsDirectQuerySource()).ToDataRes(types.Bool)
+	},
+	"aws.quicksight.dataSet.disableUseAsImportedSource": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSet).GetDisableUseAsImportedSource()).ToDataRes(types.Bool)
+	},
+	"aws.quicksight.dataSet.permissions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSet).GetPermissions()).ToDataRes(types.Array(types.Resource("aws.quicksight.permission")))
+	},
+	"aws.quicksight.dataSet.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSet).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.quicksight.analysis.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightAnalysis).GetArn()).ToDataRes(types.String)
+	},
+	"aws.quicksight.analysis.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightAnalysis).GetId()).ToDataRes(types.String)
+	},
+	"aws.quicksight.analysis.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightAnalysis).GetName()).ToDataRes(types.String)
+	},
+	"aws.quicksight.analysis.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightAnalysis).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.quicksight.analysis.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightAnalysis).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.quicksight.analysis.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightAnalysis).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.quicksight.analysis.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightAnalysis).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.quicksight.analysis.dataSets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightAnalysis).GetDataSets()).ToDataRes(types.Array(types.Resource("aws.quicksight.dataSet")))
+	},
+	"aws.quicksight.analysis.topics": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightAnalysis).GetTopics()).ToDataRes(types.Array(types.Resource("aws.quicksight.topic")))
+	},
+	"aws.quicksight.analysis.permissions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightAnalysis).GetPermissions()).ToDataRes(types.Array(types.Resource("aws.quicksight.permission")))
+	},
+	"aws.quicksight.analysis.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightAnalysis).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.quicksight.dashboard.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDashboard).GetArn()).ToDataRes(types.String)
+	},
+	"aws.quicksight.dashboard.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDashboard).GetId()).ToDataRes(types.String)
+	},
+	"aws.quicksight.dashboard.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDashboard).GetName()).ToDataRes(types.String)
+	},
+	"aws.quicksight.dashboard.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDashboard).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.quicksight.dashboard.publishedVersionNumber": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDashboard).GetPublishedVersionNumber()).ToDataRes(types.Int)
+	},
+	"aws.quicksight.dashboard.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDashboard).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.quicksight.dashboard.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDashboard).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.quicksight.dashboard.lastPublishedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDashboard).GetLastPublishedAt()).ToDataRes(types.Time)
+	},
+	"aws.quicksight.dashboard.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDashboard).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.quicksight.dashboard.sourceAnalysis": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDashboard).GetSourceAnalysis()).ToDataRes(types.Resource("aws.quicksight.analysis"))
+	},
+	"aws.quicksight.dashboard.dataSets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDashboard).GetDataSets()).ToDataRes(types.Array(types.Resource("aws.quicksight.dataSet")))
+	},
+	"aws.quicksight.dashboard.topics": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDashboard).GetTopics()).ToDataRes(types.Array(types.Resource("aws.quicksight.topic")))
+	},
+	"aws.quicksight.dashboard.permissions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDashboard).GetPermissions()).ToDataRes(types.Array(types.Resource("aws.quicksight.permission")))
+	},
+	"aws.quicksight.dashboard.linkSharingPermissions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDashboard).GetLinkSharingPermissions()).ToDataRes(types.Array(types.Resource("aws.quicksight.permission")))
+	},
+	"aws.quicksight.dashboard.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDashboard).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.quicksight.topic.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightTopic).GetArn()).ToDataRes(types.String)
+	},
+	"aws.quicksight.topic.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightTopic).GetId()).ToDataRes(types.String)
+	},
+	"aws.quicksight.topic.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightTopic).GetName()).ToDataRes(types.String)
+	},
+	"aws.quicksight.topic.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightTopic).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.quicksight.topic.userExperienceVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightTopic).GetUserExperienceVersion()).ToDataRes(types.String)
+	},
+	"aws.quicksight.topic.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightTopic).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.quicksight.topic.qBusinessInsightsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightTopic).GetQBusinessInsightsEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.quicksight.topic.dataSets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightTopic).GetDataSets()).ToDataRes(types.Array(types.Resource("aws.quicksight.dataSet")))
+	},
+	"aws.quicksight.topic.permissions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightTopic).GetPermissions()).ToDataRes(types.Array(types.Resource("aws.quicksight.permission")))
+	},
+	"aws.quicksight.topic.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightTopic).GetTags()).ToDataRes(types.Map(types.String, types.String))
 	},
 }
 
@@ -107102,6 +107705,770 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.comprehend.analysisJob.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsComprehendAnalysisJob).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksight).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.quicksight.subscribed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksight).Subscribed, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.identityRegion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksight).IdentityRegion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.accountName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksight).AccountName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.edition": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksight).Edition, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.authenticationType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksight).AuthenticationType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.subscriptionStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksight).SubscriptionStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.identityCenterInstanceArn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksight).IdentityCenterInstanceArn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.defaultNamespace": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksight).DefaultNamespace, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.publicSharingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksight).PublicSharingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.terminationProtectionEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksight).TerminationProtectionEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.ipRestrictionEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksight).IpRestrictionEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.ipRestrictionCidrs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksight).IpRestrictionCidrs, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.ipRestrictionVpcs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksight).IpRestrictionVpcs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.ipRestrictionVpcEndpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksight).IpRestrictionVpcEndpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.keyRegistrations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksight).KeyRegistrations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.identityPropagationTargets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksight).IdentityPropagationTargets, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.qPersonalizationMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksight).QPersonalizationMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.qSearchStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksight).QSearchStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dashboardsQAStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksight).DashboardsQAStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.selfUpgradeStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksight).SelfUpgradeStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.accountCustomPermissions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksight).AccountCustomPermissions, ok = plugin.RawToTValue[*mqlAwsQuicksightCustomPermissionsProfile](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.namespaces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksight).Namespaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.customPermissionsProfiles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksight).CustomPermissionsProfiles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.vpcConnections": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksight).VpcConnections, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSources": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksight).DataSources, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksight).DataSets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.analyses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksight).Analyses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dashboards": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksight).Dashboards, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.topics": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksight).Topics, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.keyRegistration.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightKeyRegistration).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.quicksight.keyRegistration.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightKeyRegistration).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.keyRegistration.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightKeyRegistration).KmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.keyRegistration.defaultKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightKeyRegistration).DefaultKey, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.namespace.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightNamespace).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.quicksight.namespace.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightNamespace).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.namespace.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightNamespace).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.namespace.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightNamespace).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.namespace.creationStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightNamespace).CreationStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.namespace.identityStore": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightNamespace).IdentityStore, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.namespace.identityCenterApplicationArn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightNamespace).IdentityCenterApplicationArn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.namespace.identityCenterInstanceArn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightNamespace).IdentityCenterInstanceArn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.namespace.errorType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightNamespace).ErrorType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.namespace.errorMessage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightNamespace).ErrorMessage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.namespace.users": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightNamespace).Users, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.namespace.groups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightNamespace).Groups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.namespace.roles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightNamespace).Roles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.namespace.iamPolicyAssignments": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightNamespace).IamPolicyAssignments, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.namespace.defaultQBusinessApplicationId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightNamespace).DefaultQBusinessApplicationId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.namespace.role.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightNamespaceRole).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.quicksight.namespace.role.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightNamespaceRole).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.namespace.role.groups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightNamespaceRole).Groups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.namespace.role.customPermissions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightNamespaceRole).CustomPermissions, ok = plugin.RawToTValue[*mqlAwsQuicksightCustomPermissionsProfile](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.user.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightUser).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.quicksight.user.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightUser).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.user.userName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightUser).UserName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.user.principalId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightUser).PrincipalId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.user.role": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightUser).Role, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.user.identityType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightUser).IdentityType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.user.active": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightUser).Active, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.user.externalLoginFederationProviderType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightUser).ExternalLoginFederationProviderType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.user.externalLoginFederationProviderUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightUser).ExternalLoginFederationProviderUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.user.customPermissions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightUser).CustomPermissions, ok = plugin.RawToTValue[*mqlAwsQuicksightCustomPermissionsProfile](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.user.groups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightUser).Groups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.group.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightGroup).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.quicksight.group.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightGroup).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.group.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightGroup).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.group.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightGroup).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.group.principalId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightGroup).PrincipalId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.group.members": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightGroup).Members, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.iamPolicyAssignment.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightIamPolicyAssignment).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.quicksight.iamPolicyAssignment.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightIamPolicyAssignment).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.iamPolicyAssignment.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightIamPolicyAssignment).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.iamPolicyAssignment.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightIamPolicyAssignment).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.iamPolicyAssignment.policy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightIamPolicyAssignment).Policy, ok = plugin.RawToTValue[*mqlAwsIamPolicy](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.iamPolicyAssignment.users": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightIamPolicyAssignment).Users, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.iamPolicyAssignment.groups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightIamPolicyAssignment).Groups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.customPermissionsProfile.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightCustomPermissionsProfile).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.quicksight.customPermissionsProfile.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightCustomPermissionsProfile).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.customPermissionsProfile.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightCustomPermissionsProfile).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.customPermissionsProfile.deniedCapabilities": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightCustomPermissionsProfile).DeniedCapabilities, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.customPermissionsProfile.defaultCategoryEffects": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightCustomPermissionsProfile).DefaultCategoryEffects, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.vpcConnection.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightVpcConnection).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.quicksight.vpcConnection.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightVpcConnection).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.vpcConnection.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightVpcConnection).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.vpcConnection.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightVpcConnection).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.vpcConnection.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightVpcConnection).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.vpcConnection.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightVpcConnection).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.vpcConnection.availabilityStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightVpcConnection).AvailabilityStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.vpcConnection.vpc": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightVpcConnection).Vpc, ok = plugin.RawToTValue[*mqlAwsVpc](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.vpcConnection.securityGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightVpcConnection).SecurityGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.vpcConnection.subnets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightVpcConnection).Subnets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.vpcConnection.networkInterfaces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightVpcConnection).NetworkInterfaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.vpcConnection.dnsResolvers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightVpcConnection).DnsResolvers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.vpcConnection.iamRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightVpcConnection).IamRole, ok = plugin.RawToTValue[*mqlAwsIamRole](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.vpcConnection.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightVpcConnection).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.vpcConnection.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightVpcConnection).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.vpcConnection.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightVpcConnection).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSource.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSource).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.quicksight.dataSource.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSource).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSource.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSource).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSource.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSource).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSource.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSource).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSource.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSource).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSource.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSource).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSource.credentialStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSource).CredentialStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSource.parameters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSource).Parameters, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSource.host": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSource).Host, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSource.port": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSource).Port, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSource.database": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSource).Database, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSource.sslDisabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSource).SslDisabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSource.identityPropagationEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSource).IdentityPropagationEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSource.vpcConnection": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSource).VpcConnection, ok = plugin.RawToTValue[*mqlAwsQuicksightVpcConnection](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSource.secret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSource).Secret, ok = plugin.RawToTValue[*mqlAwsSecretsmanagerSecret](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSource.iamRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSource).IamRole, ok = plugin.RawToTValue[*mqlAwsIamRole](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSource.rdsInstance": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSource).RdsInstance, ok = plugin.RawToTValue[*mqlAwsRdsDbinstance](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSource.redshiftCluster": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSource).RedshiftCluster, ok = plugin.RawToTValue[*mqlAwsRedshiftCluster](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSource.athenaWorkgroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSource).AthenaWorkgroup, ok = plugin.RawToTValue[*mqlAwsAthenaWorkgroup](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSource.s3Bucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSource).S3Bucket, ok = plugin.RawToTValue[*mqlAwsS3Bucket](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSource.errorType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSource).ErrorType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSource.errorMessage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSource).ErrorMessage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSource.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSource).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSource.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSource).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSource.lastCredentialVerifiedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSource).LastCredentialVerifiedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSource.permissions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSource).Permissions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSource.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSource).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.permission.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightPermission).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.quicksight.permission.principal": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightPermission).Principal, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.permission.principalType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightPermission).PrincipalType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.permission.actions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightPermission).Actions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.permission.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightPermission).User, ok = plugin.RawToTValue[*mqlAwsQuicksightUser](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.permission.group": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightPermission).Group, ok = plugin.RawToTValue[*mqlAwsQuicksightGroup](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSet.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSet).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.quicksight.dataSet.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSet).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSet.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSet).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSet.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSet).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSet.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSet).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSet.importMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSet).ImportMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSet.useAs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSet).UseAs, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSet.rowLevelPermissionDataSet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSet).RowLevelPermissionDataSet, ok = plugin.RawToTValue[*mqlAwsQuicksightDataSet](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSet.rowLevelPermissionPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSet).RowLevelPermissionPolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSet.rowLevelPermissionStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSet).RowLevelPermissionStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSet.rowLevelPermissionTagsApplied": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSet).RowLevelPermissionTagsApplied, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSet.columnLevelPermissionsApplied": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSet).ColumnLevelPermissionsApplied, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSet.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSet).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSet.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSet).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSet.dataSources": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSet).DataSources, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSet.consumedSpiceCapacityInBytes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSet).ConsumedSpiceCapacityInBytes, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSet.disableUseAsDirectQuerySource": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSet).DisableUseAsDirectQuerySource, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSet.disableUseAsImportedSource": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSet).DisableUseAsImportedSource, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSet.permissions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSet).Permissions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSet.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSet).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.analysis.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightAnalysis).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.quicksight.analysis.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightAnalysis).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.analysis.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightAnalysis).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.analysis.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightAnalysis).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.analysis.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightAnalysis).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.analysis.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightAnalysis).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.analysis.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightAnalysis).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.analysis.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightAnalysis).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.analysis.dataSets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightAnalysis).DataSets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.analysis.topics": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightAnalysis).Topics, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.analysis.permissions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightAnalysis).Permissions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.analysis.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightAnalysis).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dashboard.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDashboard).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.quicksight.dashboard.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDashboard).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dashboard.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDashboard).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dashboard.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDashboard).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dashboard.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDashboard).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dashboard.publishedVersionNumber": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDashboard).PublishedVersionNumber, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dashboard.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDashboard).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dashboard.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDashboard).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dashboard.lastPublishedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDashboard).LastPublishedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dashboard.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDashboard).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dashboard.sourceAnalysis": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDashboard).SourceAnalysis, ok = plugin.RawToTValue[*mqlAwsQuicksightAnalysis](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dashboard.dataSets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDashboard).DataSets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dashboard.topics": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDashboard).Topics, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dashboard.permissions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDashboard).Permissions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dashboard.linkSharingPermissions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDashboard).LinkSharingPermissions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dashboard.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDashboard).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.topic.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightTopic).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.quicksight.topic.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightTopic).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.topic.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightTopic).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.topic.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightTopic).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.topic.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightTopic).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.topic.userExperienceVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightTopic).UserExperienceVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.topic.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightTopic).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.topic.qBusinessInsightsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightTopic).QBusinessInsightsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.topic.dataSets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightTopic).DataSets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.topic.permissions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightTopic).Permissions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.topic.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightTopic).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
 }
@@ -261428,6 +262795,2236 @@ func (c *mqlAwsComprehendAnalysisJob) GetFlywheel() *plugin.TValue[*mqlAwsCompre
 }
 
 func (c *mqlAwsComprehendAnalysisJob) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+// mqlAwsQuicksight for the aws.quicksight resource
+type mqlAwsQuicksight struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsQuicksightInternal
+	Subscribed                   plugin.TValue[bool]
+	IdentityRegion               plugin.TValue[string]
+	AccountName                  plugin.TValue[string]
+	Edition                      plugin.TValue[string]
+	AuthenticationType           plugin.TValue[string]
+	SubscriptionStatus           plugin.TValue[string]
+	IdentityCenterInstanceArn    plugin.TValue[string]
+	DefaultNamespace             plugin.TValue[string]
+	PublicSharingEnabled         plugin.TValue[bool]
+	TerminationProtectionEnabled plugin.TValue[bool]
+	IpRestrictionEnabled         plugin.TValue[bool]
+	IpRestrictionCidrs           plugin.TValue[map[string]any]
+	IpRestrictionVpcs            plugin.TValue[[]any]
+	IpRestrictionVpcEndpoints    plugin.TValue[[]any]
+	KeyRegistrations             plugin.TValue[[]any]
+	IdentityPropagationTargets   plugin.TValue[map[string]any]
+	QPersonalizationMode         plugin.TValue[string]
+	QSearchStatus                plugin.TValue[string]
+	DashboardsQAStatus           plugin.TValue[string]
+	SelfUpgradeStatus            plugin.TValue[string]
+	AccountCustomPermissions     plugin.TValue[*mqlAwsQuicksightCustomPermissionsProfile]
+	Namespaces                   plugin.TValue[[]any]
+	CustomPermissionsProfiles    plugin.TValue[[]any]
+	VpcConnections               plugin.TValue[[]any]
+	DataSources                  plugin.TValue[[]any]
+	DataSets                     plugin.TValue[[]any]
+	Analyses                     plugin.TValue[[]any]
+	Dashboards                   plugin.TValue[[]any]
+	Topics                       plugin.TValue[[]any]
+}
+
+// createAwsQuicksight creates a new instance of this resource
+func createAwsQuicksight(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsQuicksight{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.quicksight", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsQuicksight) MqlName() string {
+	return "aws.quicksight"
+}
+
+func (c *mqlAwsQuicksight) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsQuicksight) GetSubscribed() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Subscribed, func() (bool, error) {
+		return c.subscribed()
+	})
+}
+
+func (c *mqlAwsQuicksight) GetIdentityRegion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.IdentityRegion, func() (string, error) {
+		return c.identityRegion()
+	})
+}
+
+func (c *mqlAwsQuicksight) GetAccountName() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.AccountName, func() (string, error) {
+		return c.accountName()
+	})
+}
+
+func (c *mqlAwsQuicksight) GetEdition() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Edition, func() (string, error) {
+		return c.edition()
+	})
+}
+
+func (c *mqlAwsQuicksight) GetAuthenticationType() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.AuthenticationType, func() (string, error) {
+		return c.authenticationType()
+	})
+}
+
+func (c *mqlAwsQuicksight) GetSubscriptionStatus() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.SubscriptionStatus, func() (string, error) {
+		return c.subscriptionStatus()
+	})
+}
+
+func (c *mqlAwsQuicksight) GetIdentityCenterInstanceArn() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.IdentityCenterInstanceArn, func() (string, error) {
+		return c.identityCenterInstanceArn()
+	})
+}
+
+func (c *mqlAwsQuicksight) GetDefaultNamespace() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.DefaultNamespace, func() (string, error) {
+		return c.defaultNamespace()
+	})
+}
+
+func (c *mqlAwsQuicksight) GetPublicSharingEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.PublicSharingEnabled, func() (bool, error) {
+		return c.publicSharingEnabled()
+	})
+}
+
+func (c *mqlAwsQuicksight) GetTerminationProtectionEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.TerminationProtectionEnabled, func() (bool, error) {
+		return c.terminationProtectionEnabled()
+	})
+}
+
+func (c *mqlAwsQuicksight) GetIpRestrictionEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.IpRestrictionEnabled, func() (bool, error) {
+		return c.ipRestrictionEnabled()
+	})
+}
+
+func (c *mqlAwsQuicksight) GetIpRestrictionCidrs() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.IpRestrictionCidrs, func() (map[string]any, error) {
+		return c.ipRestrictionCidrs()
+	})
+}
+
+func (c *mqlAwsQuicksight) GetIpRestrictionVpcs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IpRestrictionVpcs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight", c.__id, "ipRestrictionVpcs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.ipRestrictionVpcs()
+	})
+}
+
+func (c *mqlAwsQuicksight) GetIpRestrictionVpcEndpoints() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IpRestrictionVpcEndpoints, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight", c.__id, "ipRestrictionVpcEndpoints")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.ipRestrictionVpcEndpoints()
+	})
+}
+
+func (c *mqlAwsQuicksight) GetKeyRegistrations() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.KeyRegistrations, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight", c.__id, "keyRegistrations")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.keyRegistrations()
+	})
+}
+
+func (c *mqlAwsQuicksight) GetIdentityPropagationTargets() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.IdentityPropagationTargets, func() (map[string]any, error) {
+		return c.identityPropagationTargets()
+	})
+}
+
+func (c *mqlAwsQuicksight) GetQPersonalizationMode() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.QPersonalizationMode, func() (string, error) {
+		return c.qPersonalizationMode()
+	})
+}
+
+func (c *mqlAwsQuicksight) GetQSearchStatus() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.QSearchStatus, func() (string, error) {
+		return c.qSearchStatus()
+	})
+}
+
+func (c *mqlAwsQuicksight) GetDashboardsQAStatus() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.DashboardsQAStatus, func() (string, error) {
+		return c.dashboardsQAStatus()
+	})
+}
+
+func (c *mqlAwsQuicksight) GetSelfUpgradeStatus() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.SelfUpgradeStatus, func() (string, error) {
+		return c.selfUpgradeStatus()
+	})
+}
+
+func (c *mqlAwsQuicksight) GetAccountCustomPermissions() *plugin.TValue[*mqlAwsQuicksightCustomPermissionsProfile] {
+	return plugin.GetOrCompute[*mqlAwsQuicksightCustomPermissionsProfile](&c.AccountCustomPermissions, func() (*mqlAwsQuicksightCustomPermissionsProfile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight", c.__id, "accountCustomPermissions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsQuicksightCustomPermissionsProfile), nil
+			}
+		}
+
+		return c.accountCustomPermissions()
+	})
+}
+
+func (c *mqlAwsQuicksight) GetNamespaces() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Namespaces, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight", c.__id, "namespaces")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.namespaces()
+	})
+}
+
+func (c *mqlAwsQuicksight) GetCustomPermissionsProfiles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CustomPermissionsProfiles, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight", c.__id, "customPermissionsProfiles")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.customPermissionsProfiles()
+	})
+}
+
+func (c *mqlAwsQuicksight) GetVpcConnections() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.VpcConnections, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight", c.__id, "vpcConnections")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.vpcConnections()
+	})
+}
+
+func (c *mqlAwsQuicksight) GetDataSources() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DataSources, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight", c.__id, "dataSources")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.dataSources()
+	})
+}
+
+func (c *mqlAwsQuicksight) GetDataSets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DataSets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight", c.__id, "dataSets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.dataSets()
+	})
+}
+
+func (c *mqlAwsQuicksight) GetAnalyses() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Analyses, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight", c.__id, "analyses")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.analyses()
+	})
+}
+
+func (c *mqlAwsQuicksight) GetDashboards() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Dashboards, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight", c.__id, "dashboards")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.dashboards()
+	})
+}
+
+func (c *mqlAwsQuicksight) GetTopics() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Topics, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight", c.__id, "topics")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.topics()
+	})
+}
+
+// mqlAwsQuicksightKeyRegistration for the aws.quicksight.keyRegistration resource
+type mqlAwsQuicksightKeyRegistration struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsQuicksightKeyRegistrationInternal
+	Region     plugin.TValue[string]
+	KmsKey     plugin.TValue[*mqlAwsKmsKey]
+	DefaultKey plugin.TValue[bool]
+}
+
+// createAwsQuicksightKeyRegistration creates a new instance of this resource
+func createAwsQuicksightKeyRegistration(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsQuicksightKeyRegistration{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.quicksight.keyRegistration", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsQuicksightKeyRegistration) MqlName() string {
+	return "aws.quicksight.keyRegistration"
+}
+
+func (c *mqlAwsQuicksightKeyRegistration) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsQuicksightKeyRegistration) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsQuicksightKeyRegistration) GetKmsKey() *plugin.TValue[*mqlAwsKmsKey] {
+	return plugin.GetOrCompute[*mqlAwsKmsKey](&c.KmsKey, func() (*mqlAwsKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.keyRegistration", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKmsKey), nil
+			}
+		}
+
+		return c.kmsKey()
+	})
+}
+
+func (c *mqlAwsQuicksightKeyRegistration) GetDefaultKey() *plugin.TValue[bool] {
+	return &c.DefaultKey
+}
+
+// mqlAwsQuicksightNamespace for the aws.quicksight.namespace resource
+type mqlAwsQuicksightNamespace struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsQuicksightNamespaceInternal
+	Arn                           plugin.TValue[string]
+	Name                          plugin.TValue[string]
+	Region                        plugin.TValue[string]
+	CreationStatus                plugin.TValue[string]
+	IdentityStore                 plugin.TValue[string]
+	IdentityCenterApplicationArn  plugin.TValue[string]
+	IdentityCenterInstanceArn     plugin.TValue[string]
+	ErrorType                     plugin.TValue[string]
+	ErrorMessage                  plugin.TValue[string]
+	Users                         plugin.TValue[[]any]
+	Groups                        plugin.TValue[[]any]
+	Roles                         plugin.TValue[[]any]
+	IamPolicyAssignments          plugin.TValue[[]any]
+	DefaultQBusinessApplicationId plugin.TValue[string]
+}
+
+// createAwsQuicksightNamespace creates a new instance of this resource
+func createAwsQuicksightNamespace(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsQuicksightNamespace{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.quicksight.namespace", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsQuicksightNamespace) MqlName() string {
+	return "aws.quicksight.namespace"
+}
+
+func (c *mqlAwsQuicksightNamespace) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsQuicksightNamespace) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsQuicksightNamespace) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsQuicksightNamespace) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsQuicksightNamespace) GetCreationStatus() *plugin.TValue[string] {
+	return &c.CreationStatus
+}
+
+func (c *mqlAwsQuicksightNamespace) GetIdentityStore() *plugin.TValue[string] {
+	return &c.IdentityStore
+}
+
+func (c *mqlAwsQuicksightNamespace) GetIdentityCenterApplicationArn() *plugin.TValue[string] {
+	return &c.IdentityCenterApplicationArn
+}
+
+func (c *mqlAwsQuicksightNamespace) GetIdentityCenterInstanceArn() *plugin.TValue[string] {
+	return &c.IdentityCenterInstanceArn
+}
+
+func (c *mqlAwsQuicksightNamespace) GetErrorType() *plugin.TValue[string] {
+	return &c.ErrorType
+}
+
+func (c *mqlAwsQuicksightNamespace) GetErrorMessage() *plugin.TValue[string] {
+	return &c.ErrorMessage
+}
+
+func (c *mqlAwsQuicksightNamespace) GetUsers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Users, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.namespace", c.__id, "users")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.users()
+	})
+}
+
+func (c *mqlAwsQuicksightNamespace) GetGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Groups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.namespace", c.__id, "groups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.groups()
+	})
+}
+
+func (c *mqlAwsQuicksightNamespace) GetRoles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Roles, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.namespace", c.__id, "roles")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.roles()
+	})
+}
+
+func (c *mqlAwsQuicksightNamespace) GetIamPolicyAssignments() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IamPolicyAssignments, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.namespace", c.__id, "iamPolicyAssignments")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.iamPolicyAssignments()
+	})
+}
+
+func (c *mqlAwsQuicksightNamespace) GetDefaultQBusinessApplicationId() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.DefaultQBusinessApplicationId, func() (string, error) {
+		return c.defaultQBusinessApplicationId()
+	})
+}
+
+// mqlAwsQuicksightNamespaceRole for the aws.quicksight.namespace.role resource
+type mqlAwsQuicksightNamespaceRole struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsQuicksightNamespaceRoleInternal
+	Name              plugin.TValue[string]
+	Groups            plugin.TValue[[]any]
+	CustomPermissions plugin.TValue[*mqlAwsQuicksightCustomPermissionsProfile]
+}
+
+// createAwsQuicksightNamespaceRole creates a new instance of this resource
+func createAwsQuicksightNamespaceRole(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsQuicksightNamespaceRole{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.quicksight.namespace.role", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsQuicksightNamespaceRole) MqlName() string {
+	return "aws.quicksight.namespace.role"
+}
+
+func (c *mqlAwsQuicksightNamespaceRole) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsQuicksightNamespaceRole) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsQuicksightNamespaceRole) GetGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Groups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.namespace.role", c.__id, "groups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.groups()
+	})
+}
+
+func (c *mqlAwsQuicksightNamespaceRole) GetCustomPermissions() *plugin.TValue[*mqlAwsQuicksightCustomPermissionsProfile] {
+	return plugin.GetOrCompute[*mqlAwsQuicksightCustomPermissionsProfile](&c.CustomPermissions, func() (*mqlAwsQuicksightCustomPermissionsProfile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.namespace.role", c.__id, "customPermissions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsQuicksightCustomPermissionsProfile), nil
+			}
+		}
+
+		return c.customPermissions()
+	})
+}
+
+// mqlAwsQuicksightUser for the aws.quicksight.user resource
+type mqlAwsQuicksightUser struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsQuicksightUserInternal
+	Arn                                 plugin.TValue[string]
+	UserName                            plugin.TValue[string]
+	PrincipalId                         plugin.TValue[string]
+	Role                                plugin.TValue[string]
+	IdentityType                        plugin.TValue[string]
+	Active                              plugin.TValue[bool]
+	ExternalLoginFederationProviderType plugin.TValue[string]
+	ExternalLoginFederationProviderUrl  plugin.TValue[string]
+	CustomPermissions                   plugin.TValue[*mqlAwsQuicksightCustomPermissionsProfile]
+	Groups                              plugin.TValue[[]any]
+}
+
+// createAwsQuicksightUser creates a new instance of this resource
+func createAwsQuicksightUser(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsQuicksightUser{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.quicksight.user", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsQuicksightUser) MqlName() string {
+	return "aws.quicksight.user"
+}
+
+func (c *mqlAwsQuicksightUser) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsQuicksightUser) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsQuicksightUser) GetUserName() *plugin.TValue[string] {
+	return &c.UserName
+}
+
+func (c *mqlAwsQuicksightUser) GetPrincipalId() *plugin.TValue[string] {
+	return &c.PrincipalId
+}
+
+func (c *mqlAwsQuicksightUser) GetRole() *plugin.TValue[string] {
+	return &c.Role
+}
+
+func (c *mqlAwsQuicksightUser) GetIdentityType() *plugin.TValue[string] {
+	return &c.IdentityType
+}
+
+func (c *mqlAwsQuicksightUser) GetActive() *plugin.TValue[bool] {
+	return &c.Active
+}
+
+func (c *mqlAwsQuicksightUser) GetExternalLoginFederationProviderType() *plugin.TValue[string] {
+	return &c.ExternalLoginFederationProviderType
+}
+
+func (c *mqlAwsQuicksightUser) GetExternalLoginFederationProviderUrl() *plugin.TValue[string] {
+	return &c.ExternalLoginFederationProviderUrl
+}
+
+func (c *mqlAwsQuicksightUser) GetCustomPermissions() *plugin.TValue[*mqlAwsQuicksightCustomPermissionsProfile] {
+	return plugin.GetOrCompute[*mqlAwsQuicksightCustomPermissionsProfile](&c.CustomPermissions, func() (*mqlAwsQuicksightCustomPermissionsProfile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.user", c.__id, "customPermissions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsQuicksightCustomPermissionsProfile), nil
+			}
+		}
+
+		return c.customPermissions()
+	})
+}
+
+func (c *mqlAwsQuicksightUser) GetGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Groups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.user", c.__id, "groups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.groups()
+	})
+}
+
+// mqlAwsQuicksightGroup for the aws.quicksight.group resource
+type mqlAwsQuicksightGroup struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsQuicksightGroupInternal
+	Arn         plugin.TValue[string]
+	Name        plugin.TValue[string]
+	Description plugin.TValue[string]
+	PrincipalId plugin.TValue[string]
+	Members     plugin.TValue[[]any]
+}
+
+// createAwsQuicksightGroup creates a new instance of this resource
+func createAwsQuicksightGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsQuicksightGroup{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.quicksight.group", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsQuicksightGroup) MqlName() string {
+	return "aws.quicksight.group"
+}
+
+func (c *mqlAwsQuicksightGroup) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsQuicksightGroup) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsQuicksightGroup) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsQuicksightGroup) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsQuicksightGroup) GetPrincipalId() *plugin.TValue[string] {
+	return &c.PrincipalId
+}
+
+func (c *mqlAwsQuicksightGroup) GetMembers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Members, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.group", c.__id, "members")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.members()
+	})
+}
+
+// mqlAwsQuicksightIamPolicyAssignment for the aws.quicksight.iamPolicyAssignment resource
+type mqlAwsQuicksightIamPolicyAssignment struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsQuicksightIamPolicyAssignmentInternal
+	Id     plugin.TValue[string]
+	Name   plugin.TValue[string]
+	Status plugin.TValue[string]
+	Policy plugin.TValue[*mqlAwsIamPolicy]
+	Users  plugin.TValue[[]any]
+	Groups plugin.TValue[[]any]
+}
+
+// createAwsQuicksightIamPolicyAssignment creates a new instance of this resource
+func createAwsQuicksightIamPolicyAssignment(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsQuicksightIamPolicyAssignment{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.quicksight.iamPolicyAssignment", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsQuicksightIamPolicyAssignment) MqlName() string {
+	return "aws.quicksight.iamPolicyAssignment"
+}
+
+func (c *mqlAwsQuicksightIamPolicyAssignment) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsQuicksightIamPolicyAssignment) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsQuicksightIamPolicyAssignment) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsQuicksightIamPolicyAssignment) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsQuicksightIamPolicyAssignment) GetPolicy() *plugin.TValue[*mqlAwsIamPolicy] {
+	return plugin.GetOrCompute[*mqlAwsIamPolicy](&c.Policy, func() (*mqlAwsIamPolicy, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.iamPolicyAssignment", c.__id, "policy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsIamPolicy), nil
+			}
+		}
+
+		return c.policy()
+	})
+}
+
+func (c *mqlAwsQuicksightIamPolicyAssignment) GetUsers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Users, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.iamPolicyAssignment", c.__id, "users")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.users()
+	})
+}
+
+func (c *mqlAwsQuicksightIamPolicyAssignment) GetGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Groups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.iamPolicyAssignment", c.__id, "groups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.groups()
+	})
+}
+
+// mqlAwsQuicksightCustomPermissionsProfile for the aws.quicksight.customPermissionsProfile resource
+type mqlAwsQuicksightCustomPermissionsProfile struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsQuicksightCustomPermissionsProfileInternal it will be used here
+	Arn                    plugin.TValue[string]
+	Name                   plugin.TValue[string]
+	DeniedCapabilities     plugin.TValue[[]any]
+	DefaultCategoryEffects plugin.TValue[map[string]any]
+}
+
+// createAwsQuicksightCustomPermissionsProfile creates a new instance of this resource
+func createAwsQuicksightCustomPermissionsProfile(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsQuicksightCustomPermissionsProfile{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.quicksight.customPermissionsProfile", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsQuicksightCustomPermissionsProfile) MqlName() string {
+	return "aws.quicksight.customPermissionsProfile"
+}
+
+func (c *mqlAwsQuicksightCustomPermissionsProfile) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsQuicksightCustomPermissionsProfile) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsQuicksightCustomPermissionsProfile) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsQuicksightCustomPermissionsProfile) GetDeniedCapabilities() *plugin.TValue[[]any] {
+	return &c.DeniedCapabilities
+}
+
+func (c *mqlAwsQuicksightCustomPermissionsProfile) GetDefaultCategoryEffects() *plugin.TValue[map[string]any] {
+	return &c.DefaultCategoryEffects
+}
+
+// mqlAwsQuicksightVpcConnection for the aws.quicksight.vpcConnection resource
+type mqlAwsQuicksightVpcConnection struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsQuicksightVpcConnectionInternal
+	Arn                plugin.TValue[string]
+	Id                 plugin.TValue[string]
+	Name               plugin.TValue[string]
+	Region             plugin.TValue[string]
+	Status             plugin.TValue[string]
+	AvailabilityStatus plugin.TValue[string]
+	Vpc                plugin.TValue[*mqlAwsVpc]
+	SecurityGroups     plugin.TValue[[]any]
+	Subnets            plugin.TValue[[]any]
+	NetworkInterfaces  plugin.TValue[[]any]
+	DnsResolvers       plugin.TValue[[]any]
+	IamRole            plugin.TValue[*mqlAwsIamRole]
+	CreatedAt          plugin.TValue[*time.Time]
+	UpdatedAt          plugin.TValue[*time.Time]
+	Tags               plugin.TValue[map[string]any]
+}
+
+// createAwsQuicksightVpcConnection creates a new instance of this resource
+func createAwsQuicksightVpcConnection(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsQuicksightVpcConnection{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.quicksight.vpcConnection", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsQuicksightVpcConnection) MqlName() string {
+	return "aws.quicksight.vpcConnection"
+}
+
+func (c *mqlAwsQuicksightVpcConnection) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsQuicksightVpcConnection) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsQuicksightVpcConnection) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsQuicksightVpcConnection) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsQuicksightVpcConnection) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsQuicksightVpcConnection) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsQuicksightVpcConnection) GetAvailabilityStatus() *plugin.TValue[string] {
+	return &c.AvailabilityStatus
+}
+
+func (c *mqlAwsQuicksightVpcConnection) GetVpc() *plugin.TValue[*mqlAwsVpc] {
+	return plugin.GetOrCompute[*mqlAwsVpc](&c.Vpc, func() (*mqlAwsVpc, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.vpcConnection", c.__id, "vpc")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsVpc), nil
+			}
+		}
+
+		return c.vpc()
+	})
+}
+
+func (c *mqlAwsQuicksightVpcConnection) GetSecurityGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SecurityGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.vpcConnection", c.__id, "securityGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.securityGroups()
+	})
+}
+
+func (c *mqlAwsQuicksightVpcConnection) GetSubnets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Subnets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.vpcConnection", c.__id, "subnets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.subnets()
+	})
+}
+
+func (c *mqlAwsQuicksightVpcConnection) GetNetworkInterfaces() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.NetworkInterfaces, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.vpcConnection", c.__id, "networkInterfaces")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.networkInterfaces()
+	})
+}
+
+func (c *mqlAwsQuicksightVpcConnection) GetDnsResolvers() *plugin.TValue[[]any] {
+	return &c.DnsResolvers
+}
+
+func (c *mqlAwsQuicksightVpcConnection) GetIamRole() *plugin.TValue[*mqlAwsIamRole] {
+	return plugin.GetOrCompute[*mqlAwsIamRole](&c.IamRole, func() (*mqlAwsIamRole, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.vpcConnection", c.__id, "iamRole")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsIamRole), nil
+			}
+		}
+
+		return c.iamRole()
+	})
+}
+
+func (c *mqlAwsQuicksightVpcConnection) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsQuicksightVpcConnection) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAwsQuicksightVpcConnection) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+// mqlAwsQuicksightDataSource for the aws.quicksight.dataSource resource
+type mqlAwsQuicksightDataSource struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsQuicksightDataSourceInternal
+	Arn                        plugin.TValue[string]
+	Id                         plugin.TValue[string]
+	Name                       plugin.TValue[string]
+	Region                     plugin.TValue[string]
+	Type                       plugin.TValue[string]
+	Status                     plugin.TValue[string]
+	CredentialStatus           plugin.TValue[string]
+	Parameters                 plugin.TValue[any]
+	Host                       plugin.TValue[string]
+	Port                       plugin.TValue[int64]
+	Database                   plugin.TValue[string]
+	SslDisabled                plugin.TValue[bool]
+	IdentityPropagationEnabled plugin.TValue[bool]
+	VpcConnection              plugin.TValue[*mqlAwsQuicksightVpcConnection]
+	Secret                     plugin.TValue[*mqlAwsSecretsmanagerSecret]
+	IamRole                    plugin.TValue[*mqlAwsIamRole]
+	RdsInstance                plugin.TValue[*mqlAwsRdsDbinstance]
+	RedshiftCluster            plugin.TValue[*mqlAwsRedshiftCluster]
+	AthenaWorkgroup            plugin.TValue[*mqlAwsAthenaWorkgroup]
+	S3Bucket                   plugin.TValue[*mqlAwsS3Bucket]
+	ErrorType                  plugin.TValue[string]
+	ErrorMessage               plugin.TValue[string]
+	CreatedAt                  plugin.TValue[*time.Time]
+	UpdatedAt                  plugin.TValue[*time.Time]
+	LastCredentialVerifiedAt   plugin.TValue[*time.Time]
+	Permissions                plugin.TValue[[]any]
+	Tags                       plugin.TValue[map[string]any]
+}
+
+// createAwsQuicksightDataSource creates a new instance of this resource
+func createAwsQuicksightDataSource(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsQuicksightDataSource{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.quicksight.dataSource", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsQuicksightDataSource) MqlName() string {
+	return "aws.quicksight.dataSource"
+}
+
+func (c *mqlAwsQuicksightDataSource) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsQuicksightDataSource) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsQuicksightDataSource) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsQuicksightDataSource) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsQuicksightDataSource) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsQuicksightDataSource) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlAwsQuicksightDataSource) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsQuicksightDataSource) GetCredentialStatus() *plugin.TValue[string] {
+	return &c.CredentialStatus
+}
+
+func (c *mqlAwsQuicksightDataSource) GetParameters() *plugin.TValue[any] {
+	return &c.Parameters
+}
+
+func (c *mqlAwsQuicksightDataSource) GetHost() *plugin.TValue[string] {
+	return &c.Host
+}
+
+func (c *mqlAwsQuicksightDataSource) GetPort() *plugin.TValue[int64] {
+	return &c.Port
+}
+
+func (c *mqlAwsQuicksightDataSource) GetDatabase() *plugin.TValue[string] {
+	return &c.Database
+}
+
+func (c *mqlAwsQuicksightDataSource) GetSslDisabled() *plugin.TValue[bool] {
+	return &c.SslDisabled
+}
+
+func (c *mqlAwsQuicksightDataSource) GetIdentityPropagationEnabled() *plugin.TValue[bool] {
+	return &c.IdentityPropagationEnabled
+}
+
+func (c *mqlAwsQuicksightDataSource) GetVpcConnection() *plugin.TValue[*mqlAwsQuicksightVpcConnection] {
+	return plugin.GetOrCompute[*mqlAwsQuicksightVpcConnection](&c.VpcConnection, func() (*mqlAwsQuicksightVpcConnection, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.dataSource", c.__id, "vpcConnection")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsQuicksightVpcConnection), nil
+			}
+		}
+
+		return c.vpcConnection()
+	})
+}
+
+func (c *mqlAwsQuicksightDataSource) GetSecret() *plugin.TValue[*mqlAwsSecretsmanagerSecret] {
+	return plugin.GetOrCompute[*mqlAwsSecretsmanagerSecret](&c.Secret, func() (*mqlAwsSecretsmanagerSecret, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.dataSource", c.__id, "secret")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsSecretsmanagerSecret), nil
+			}
+		}
+
+		return c.secret()
+	})
+}
+
+func (c *mqlAwsQuicksightDataSource) GetIamRole() *plugin.TValue[*mqlAwsIamRole] {
+	return plugin.GetOrCompute[*mqlAwsIamRole](&c.IamRole, func() (*mqlAwsIamRole, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.dataSource", c.__id, "iamRole")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsIamRole), nil
+			}
+		}
+
+		return c.iamRole()
+	})
+}
+
+func (c *mqlAwsQuicksightDataSource) GetRdsInstance() *plugin.TValue[*mqlAwsRdsDbinstance] {
+	return plugin.GetOrCompute[*mqlAwsRdsDbinstance](&c.RdsInstance, func() (*mqlAwsRdsDbinstance, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.dataSource", c.__id, "rdsInstance")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsRdsDbinstance), nil
+			}
+		}
+
+		return c.rdsInstance()
+	})
+}
+
+func (c *mqlAwsQuicksightDataSource) GetRedshiftCluster() *plugin.TValue[*mqlAwsRedshiftCluster] {
+	return plugin.GetOrCompute[*mqlAwsRedshiftCluster](&c.RedshiftCluster, func() (*mqlAwsRedshiftCluster, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.dataSource", c.__id, "redshiftCluster")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsRedshiftCluster), nil
+			}
+		}
+
+		return c.redshiftCluster()
+	})
+}
+
+func (c *mqlAwsQuicksightDataSource) GetAthenaWorkgroup() *plugin.TValue[*mqlAwsAthenaWorkgroup] {
+	return plugin.GetOrCompute[*mqlAwsAthenaWorkgroup](&c.AthenaWorkgroup, func() (*mqlAwsAthenaWorkgroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.dataSource", c.__id, "athenaWorkgroup")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsAthenaWorkgroup), nil
+			}
+		}
+
+		return c.athenaWorkgroup()
+	})
+}
+
+func (c *mqlAwsQuicksightDataSource) GetS3Bucket() *plugin.TValue[*mqlAwsS3Bucket] {
+	return plugin.GetOrCompute[*mqlAwsS3Bucket](&c.S3Bucket, func() (*mqlAwsS3Bucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.dataSource", c.__id, "s3Bucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsS3Bucket), nil
+			}
+		}
+
+		return c.s3Bucket()
+	})
+}
+
+func (c *mqlAwsQuicksightDataSource) GetErrorType() *plugin.TValue[string] {
+	return &c.ErrorType
+}
+
+func (c *mqlAwsQuicksightDataSource) GetErrorMessage() *plugin.TValue[string] {
+	return &c.ErrorMessage
+}
+
+func (c *mqlAwsQuicksightDataSource) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsQuicksightDataSource) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAwsQuicksightDataSource) GetLastCredentialVerifiedAt() *plugin.TValue[*time.Time] {
+	return &c.LastCredentialVerifiedAt
+}
+
+func (c *mqlAwsQuicksightDataSource) GetPermissions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Permissions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.dataSource", c.__id, "permissions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.permissions()
+	})
+}
+
+func (c *mqlAwsQuicksightDataSource) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+// mqlAwsQuicksightPermission for the aws.quicksight.permission resource
+type mqlAwsQuicksightPermission struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsQuicksightPermissionInternal
+	Principal     plugin.TValue[string]
+	PrincipalType plugin.TValue[string]
+	Actions       plugin.TValue[[]any]
+	User          plugin.TValue[*mqlAwsQuicksightUser]
+	Group         plugin.TValue[*mqlAwsQuicksightGroup]
+}
+
+// createAwsQuicksightPermission creates a new instance of this resource
+func createAwsQuicksightPermission(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsQuicksightPermission{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.quicksight.permission", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsQuicksightPermission) MqlName() string {
+	return "aws.quicksight.permission"
+}
+
+func (c *mqlAwsQuicksightPermission) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsQuicksightPermission) GetPrincipal() *plugin.TValue[string] {
+	return &c.Principal
+}
+
+func (c *mqlAwsQuicksightPermission) GetPrincipalType() *plugin.TValue[string] {
+	return &c.PrincipalType
+}
+
+func (c *mqlAwsQuicksightPermission) GetActions() *plugin.TValue[[]any] {
+	return &c.Actions
+}
+
+func (c *mqlAwsQuicksightPermission) GetUser() *plugin.TValue[*mqlAwsQuicksightUser] {
+	return plugin.GetOrCompute[*mqlAwsQuicksightUser](&c.User, func() (*mqlAwsQuicksightUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.permission", c.__id, "user")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsQuicksightUser), nil
+			}
+		}
+
+		return c.user()
+	})
+}
+
+func (c *mqlAwsQuicksightPermission) GetGroup() *plugin.TValue[*mqlAwsQuicksightGroup] {
+	return plugin.GetOrCompute[*mqlAwsQuicksightGroup](&c.Group, func() (*mqlAwsQuicksightGroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.permission", c.__id, "group")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsQuicksightGroup), nil
+			}
+		}
+
+		return c.group()
+	})
+}
+
+// mqlAwsQuicksightDataSet for the aws.quicksight.dataSet resource
+type mqlAwsQuicksightDataSet struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsQuicksightDataSetInternal
+	Arn                           plugin.TValue[string]
+	Id                            plugin.TValue[string]
+	Name                          plugin.TValue[string]
+	Region                        plugin.TValue[string]
+	ImportMode                    plugin.TValue[string]
+	UseAs                         plugin.TValue[string]
+	RowLevelPermissionDataSet     plugin.TValue[*mqlAwsQuicksightDataSet]
+	RowLevelPermissionPolicy      plugin.TValue[string]
+	RowLevelPermissionStatus      plugin.TValue[string]
+	RowLevelPermissionTagsApplied plugin.TValue[bool]
+	ColumnLevelPermissionsApplied plugin.TValue[bool]
+	CreatedAt                     plugin.TValue[*time.Time]
+	UpdatedAt                     plugin.TValue[*time.Time]
+	DataSources                   plugin.TValue[[]any]
+	ConsumedSpiceCapacityInBytes  plugin.TValue[int64]
+	DisableUseAsDirectQuerySource plugin.TValue[bool]
+	DisableUseAsImportedSource    plugin.TValue[bool]
+	Permissions                   plugin.TValue[[]any]
+	Tags                          plugin.TValue[map[string]any]
+}
+
+// createAwsQuicksightDataSet creates a new instance of this resource
+func createAwsQuicksightDataSet(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsQuicksightDataSet{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.quicksight.dataSet", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsQuicksightDataSet) MqlName() string {
+	return "aws.quicksight.dataSet"
+}
+
+func (c *mqlAwsQuicksightDataSet) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsQuicksightDataSet) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsQuicksightDataSet) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsQuicksightDataSet) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsQuicksightDataSet) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsQuicksightDataSet) GetImportMode() *plugin.TValue[string] {
+	return &c.ImportMode
+}
+
+func (c *mqlAwsQuicksightDataSet) GetUseAs() *plugin.TValue[string] {
+	return &c.UseAs
+}
+
+func (c *mqlAwsQuicksightDataSet) GetRowLevelPermissionDataSet() *plugin.TValue[*mqlAwsQuicksightDataSet] {
+	return plugin.GetOrCompute[*mqlAwsQuicksightDataSet](&c.RowLevelPermissionDataSet, func() (*mqlAwsQuicksightDataSet, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.dataSet", c.__id, "rowLevelPermissionDataSet")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsQuicksightDataSet), nil
+			}
+		}
+
+		return c.rowLevelPermissionDataSet()
+	})
+}
+
+func (c *mqlAwsQuicksightDataSet) GetRowLevelPermissionPolicy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.RowLevelPermissionPolicy, func() (string, error) {
+		return c.rowLevelPermissionPolicy()
+	})
+}
+
+func (c *mqlAwsQuicksightDataSet) GetRowLevelPermissionStatus() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.RowLevelPermissionStatus, func() (string, error) {
+		return c.rowLevelPermissionStatus()
+	})
+}
+
+func (c *mqlAwsQuicksightDataSet) GetRowLevelPermissionTagsApplied() *plugin.TValue[bool] {
+	return &c.RowLevelPermissionTagsApplied
+}
+
+func (c *mqlAwsQuicksightDataSet) GetColumnLevelPermissionsApplied() *plugin.TValue[bool] {
+	return &c.ColumnLevelPermissionsApplied
+}
+
+func (c *mqlAwsQuicksightDataSet) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsQuicksightDataSet) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAwsQuicksightDataSet) GetDataSources() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DataSources, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.dataSet", c.__id, "dataSources")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.dataSources()
+	})
+}
+
+func (c *mqlAwsQuicksightDataSet) GetConsumedSpiceCapacityInBytes() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.ConsumedSpiceCapacityInBytes, func() (int64, error) {
+		return c.consumedSpiceCapacityInBytes()
+	})
+}
+
+func (c *mqlAwsQuicksightDataSet) GetDisableUseAsDirectQuerySource() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.DisableUseAsDirectQuerySource, func() (bool, error) {
+		return c.disableUseAsDirectQuerySource()
+	})
+}
+
+func (c *mqlAwsQuicksightDataSet) GetDisableUseAsImportedSource() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.DisableUseAsImportedSource, func() (bool, error) {
+		return c.disableUseAsImportedSource()
+	})
+}
+
+func (c *mqlAwsQuicksightDataSet) GetPermissions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Permissions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.dataSet", c.__id, "permissions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.permissions()
+	})
+}
+
+func (c *mqlAwsQuicksightDataSet) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+// mqlAwsQuicksightAnalysis for the aws.quicksight.analysis resource
+type mqlAwsQuicksightAnalysis struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsQuicksightAnalysisInternal
+	Arn         plugin.TValue[string]
+	Id          plugin.TValue[string]
+	Name        plugin.TValue[string]
+	Region      plugin.TValue[string]
+	Status      plugin.TValue[string]
+	CreatedAt   plugin.TValue[*time.Time]
+	UpdatedAt   plugin.TValue[*time.Time]
+	DataSets    plugin.TValue[[]any]
+	Topics      plugin.TValue[[]any]
+	Permissions plugin.TValue[[]any]
+	Tags        plugin.TValue[map[string]any]
+}
+
+// createAwsQuicksightAnalysis creates a new instance of this resource
+func createAwsQuicksightAnalysis(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsQuicksightAnalysis{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.quicksight.analysis", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsQuicksightAnalysis) MqlName() string {
+	return "aws.quicksight.analysis"
+}
+
+func (c *mqlAwsQuicksightAnalysis) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsQuicksightAnalysis) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsQuicksightAnalysis) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsQuicksightAnalysis) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsQuicksightAnalysis) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsQuicksightAnalysis) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsQuicksightAnalysis) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsQuicksightAnalysis) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAwsQuicksightAnalysis) GetDataSets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DataSets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.analysis", c.__id, "dataSets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.dataSets()
+	})
+}
+
+func (c *mqlAwsQuicksightAnalysis) GetTopics() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Topics, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.analysis", c.__id, "topics")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.topics()
+	})
+}
+
+func (c *mqlAwsQuicksightAnalysis) GetPermissions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Permissions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.analysis", c.__id, "permissions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.permissions()
+	})
+}
+
+func (c *mqlAwsQuicksightAnalysis) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+// mqlAwsQuicksightDashboard for the aws.quicksight.dashboard resource
+type mqlAwsQuicksightDashboard struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsQuicksightDashboardInternal
+	Arn                    plugin.TValue[string]
+	Id                     plugin.TValue[string]
+	Name                   plugin.TValue[string]
+	Region                 plugin.TValue[string]
+	PublishedVersionNumber plugin.TValue[int64]
+	CreatedAt              plugin.TValue[*time.Time]
+	UpdatedAt              plugin.TValue[*time.Time]
+	LastPublishedAt        plugin.TValue[*time.Time]
+	Status                 plugin.TValue[string]
+	SourceAnalysis         plugin.TValue[*mqlAwsQuicksightAnalysis]
+	DataSets               plugin.TValue[[]any]
+	Topics                 plugin.TValue[[]any]
+	Permissions            plugin.TValue[[]any]
+	LinkSharingPermissions plugin.TValue[[]any]
+	Tags                   plugin.TValue[map[string]any]
+}
+
+// createAwsQuicksightDashboard creates a new instance of this resource
+func createAwsQuicksightDashboard(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsQuicksightDashboard{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.quicksight.dashboard", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsQuicksightDashboard) MqlName() string {
+	return "aws.quicksight.dashboard"
+}
+
+func (c *mqlAwsQuicksightDashboard) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsQuicksightDashboard) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsQuicksightDashboard) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsQuicksightDashboard) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsQuicksightDashboard) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsQuicksightDashboard) GetPublishedVersionNumber() *plugin.TValue[int64] {
+	return &c.PublishedVersionNumber
+}
+
+func (c *mqlAwsQuicksightDashboard) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsQuicksightDashboard) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAwsQuicksightDashboard) GetLastPublishedAt() *plugin.TValue[*time.Time] {
+	return &c.LastPublishedAt
+}
+
+func (c *mqlAwsQuicksightDashboard) GetStatus() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Status, func() (string, error) {
+		return c.status()
+	})
+}
+
+func (c *mqlAwsQuicksightDashboard) GetSourceAnalysis() *plugin.TValue[*mqlAwsQuicksightAnalysis] {
+	return plugin.GetOrCompute[*mqlAwsQuicksightAnalysis](&c.SourceAnalysis, func() (*mqlAwsQuicksightAnalysis, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.dashboard", c.__id, "sourceAnalysis")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsQuicksightAnalysis), nil
+			}
+		}
+
+		return c.sourceAnalysis()
+	})
+}
+
+func (c *mqlAwsQuicksightDashboard) GetDataSets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DataSets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.dashboard", c.__id, "dataSets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.dataSets()
+	})
+}
+
+func (c *mqlAwsQuicksightDashboard) GetTopics() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Topics, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.dashboard", c.__id, "topics")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.topics()
+	})
+}
+
+func (c *mqlAwsQuicksightDashboard) GetPermissions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Permissions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.dashboard", c.__id, "permissions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.permissions()
+	})
+}
+
+func (c *mqlAwsQuicksightDashboard) GetLinkSharingPermissions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.LinkSharingPermissions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.dashboard", c.__id, "linkSharingPermissions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.linkSharingPermissions()
+	})
+}
+
+func (c *mqlAwsQuicksightDashboard) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+// mqlAwsQuicksightTopic for the aws.quicksight.topic resource
+type mqlAwsQuicksightTopic struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsQuicksightTopicInternal
+	Arn                      plugin.TValue[string]
+	Id                       plugin.TValue[string]
+	Name                     plugin.TValue[string]
+	Region                   plugin.TValue[string]
+	UserExperienceVersion    plugin.TValue[string]
+	Description              plugin.TValue[string]
+	QBusinessInsightsEnabled plugin.TValue[bool]
+	DataSets                 plugin.TValue[[]any]
+	Permissions              plugin.TValue[[]any]
+	Tags                     plugin.TValue[map[string]any]
+}
+
+// createAwsQuicksightTopic creates a new instance of this resource
+func createAwsQuicksightTopic(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsQuicksightTopic{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.quicksight.topic", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsQuicksightTopic) MqlName() string {
+	return "aws.quicksight.topic"
+}
+
+func (c *mqlAwsQuicksightTopic) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsQuicksightTopic) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsQuicksightTopic) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsQuicksightTopic) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsQuicksightTopic) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsQuicksightTopic) GetUserExperienceVersion() *plugin.TValue[string] {
+	return &c.UserExperienceVersion
+}
+
+func (c *mqlAwsQuicksightTopic) GetDescription() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Description, func() (string, error) {
+		return c.description()
+	})
+}
+
+func (c *mqlAwsQuicksightTopic) GetQBusinessInsightsEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.QBusinessInsightsEnabled, func() (bool, error) {
+		return c.qBusinessInsightsEnabled()
+	})
+}
+
+func (c *mqlAwsQuicksightTopic) GetDataSets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DataSets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.topic", c.__id, "dataSets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.dataSets()
+	})
+}
+
+func (c *mqlAwsQuicksightTopic) GetPermissions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Permissions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.topic", c.__id, "permissions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.permissions()
+	})
+}
+
+func (c *mqlAwsQuicksightTopic) GetTags() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
 		return c.tags()
 	})
