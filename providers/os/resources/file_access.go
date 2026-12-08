@@ -8,15 +8,19 @@ import (
 	"fmt"
 	"math"
 	"path"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 )
 
-// file.writableBy, file.writableByGroups and file.readableBy.
+// file.writableBy, file.writableByGroups, file.writableByOthers, file.readableBy
+// and file.readableByOthers.
 //
 // Who can change a file's content is decided by more than the file's own mode:
 // anyone who can replace the file, or any directory above it, controls what the
@@ -100,29 +104,29 @@ func (p principal) inGroup(gid int64) bool {
 // allows reports whether p may access n for every bit of want, with the
 // POSIX.1e check the Linux kernel applies (owner, named users, groups, other).
 // A group match that does not grant want denies, without falling through to
-// other. viaGroup reports that a group entry or the group bits granted it.
-func allows(n *nodeInfo, p principal, want uint8) (ok bool, viaGroup bool) {
+// other.
+func allows(n *nodeInfo, p principal, want uint8) bool {
 	if p.uid == n.uid {
-		return uint8(n.mode>>6)&want == want, false
+		return uint8(n.mode>>6)&want == want
 	}
 	other := uint8(n.mode) & 7
 	if n.acl == nil {
 		if p.inGroup(n.gid) {
-			return uint8(n.mode>>3)&want == want, true
+			return uint8(n.mode>>3)&want == want
 		}
-		return other&want == want, false
+		return other&want == want
 	}
 
 	acl := n.acl
 	maskOK := !acl.hasMask || acl.mask&want == want
 	if perm, ok := acl.users[p.uid]; ok {
-		return perm&want == want && maskOK, false
+		return perm&want == want && maskOK
 	}
 	found := false
 	if p.inGroup(n.gid) {
 		found = true
 		if acl.groupObj&want == want && maskOK {
-			return true, true
+			return true
 		}
 	}
 	for gid, perm := range acl.groups {
@@ -131,13 +135,13 @@ func allows(n *nodeInfo, p principal, want uint8) (ok bool, viaGroup bool) {
 		}
 		found = true
 		if perm&want == want && maskOK {
-			return true, true
+			return true
 		}
 	}
 	if found {
-		return false, false
+		return false
 	}
-	return other&want == want, false
+	return other&want == want
 }
 
 // owns reports whether p owns n.
@@ -161,7 +165,7 @@ func (r *pathResolution) canTraverse(nodePath string, p principal) (bool, error)
 		if owns(n, p) {
 			continue
 		}
-		if ok, _ := allows(n, p, permExec); !ok {
+		if !allows(n, p, permExec) {
 			return false, nil
 		}
 	}
@@ -170,9 +174,8 @@ func (r *pathResolution) canTraverse(nodePath string, p principal) (bool, error)
 
 // canWrite reports whether p can change the content at the resolved path:
 // write it in place, own it or any directory that decides it, or create,
-// replace or remove an entry on the path. viaGroup reports that a group grant
-// supplied the write on some route p passes.
-func (r *pathResolution) canWrite(p principal) (ok bool, viaGroup bool, err error) {
+// replace or remove an entry on the path.
+func (r *pathResolution) canWrite(p principal) (bool, error) {
 	check := func(nodePath string) (*nodeInfo, bool, error) {
 		n, found := r.nodes[nodePath]
 		if !found {
@@ -182,22 +185,19 @@ func (r *pathResolution) canWrite(p principal) (ok bool, viaGroup bool, err erro
 		return n, reach, err
 	}
 
+	ok := false
 	if r.final != "" {
 		n, reach, err := check(r.final)
 		if err != nil {
-			return false, false, err
+			return false, err
 		}
 		if reach {
-			if owns(n, p) {
-				ok = true
-			}
 			want := permWrite
 			if n.isDir {
 				want |= permExec
 			}
-			if granted, g := allows(n, p, want); granted {
+			if owns(n, p) || allows(n, p, want) {
 				ok = true
-				viaGroup = viaGroup || g
 			}
 		}
 	}
@@ -205,7 +205,7 @@ func (r *pathResolution) canWrite(p principal) (ok bool, viaGroup bool, err erro
 	for _, e := range r.edges {
 		d, reach, err := check(e.dir)
 		if err != nil {
-			return false, false, err
+			return false, err
 		}
 		if !reach {
 			continue
@@ -214,23 +214,21 @@ func (r *pathResolution) canWrite(p principal) (ok bool, viaGroup bool, err erro
 			ok = true
 			continue
 		}
-		granted, g := allows(d, p, permWrite|permExec)
-		if !granted {
+		if !allows(d, p, permWrite|permExec) {
 			continue
 		}
 		if d.mode&0o1000 != 0 && e.childExists {
 			c, found := r.nodes[e.child]
 			if !found {
-				return false, false, errors.New("no stat result for " + e.child)
+				return false, errors.New("no stat result for " + e.child)
 			}
 			if !owns(c, p) {
 				continue
 			}
 		}
 		ok = true
-		viaGroup = viaGroup || g
 	}
-	return ok, viaGroup, nil
+	return ok, nil
 }
 
 // canRead reports whether p can read the content at the resolved path.
@@ -249,8 +247,7 @@ func (r *pathResolution) canRead(p principal) (bool, error) {
 	if owns(n, p) {
 		return true, nil
 	}
-	ok, _ := allows(n, p, permRead)
-	return ok, nil
+	return allows(n, p, permRead), nil
 }
 
 // statResult is one node's lstat as the target reported it.
@@ -413,15 +410,49 @@ type accessGroup struct {
 type accessResult struct {
 	writers      []int
 	writerGroups []int
-	readers      []int
+	// unlistedWriterGroups are the gids of writer groups the group list does
+	// not hold: a group named by the path's nodes only.
+	unlistedWriterGroups []int64
+	readers              []int
+	// writableByOthers and readableByOthers report access for an account
+	// that matches no user and no group entry on the path.
+	writableByOthers bool
+	readableByOthers bool
 }
 
-// evaluateAccess applies the access check to every user (except uid 0) and
-// to every group's hypothetical member.
+// pathGIDs returns every gid the path's permission checks name: the owning
+// group of each node and the named group entries of its ACL.
+func (r *pathResolution) pathGIDs() []int64 {
+	seen := map[int64]bool{}
+	for _, n := range r.nodes {
+		if n.isSymlink {
+			continue
+		}
+		seen[n.gid] = true
+		if n.acl != nil {
+			for gid := range n.acl.groups {
+				seen[gid] = true
+			}
+		}
+	}
+	res := make([]int64, 0, len(seen))
+	for gid := range seen {
+		res = append(res, gid)
+	}
+	slices.Sort(res)
+	return res
+}
+
+// evaluateAccess applies the access check to every user (except uid 0), to an
+// account outside every user and group entry of the path, and to a
+// hypothetical member of every group, those of the group list and those only
+// the path names.
 func evaluateAccess(r *pathResolution, users []accessUser, groups []accessGroup) (*accessResult, error) {
 	membership := map[string]map[int64]bool{}
 	unknown := map[int64]string{}
+	listed := map[int64]bool{}
 	for _, g := range groups {
+		listed[g.gid] = true
 		if g.membersUnknown {
 			unknown[g.gid] = g.name
 			continue
@@ -461,7 +492,7 @@ func evaluateAccess(r *pathResolution, users []accessUser, groups []accessGroup)
 			gids[gid] = true
 		}
 		p := principal{uid: u.uid, gids: gids}
-		w, _, err := r.canWrite(p)
+		w, err := r.canWrite(p)
 		if err != nil {
 			return nil, err
 		}
@@ -476,13 +507,44 @@ func evaluateAccess(r *pathResolution, users []accessUser, groups []accessGroup)
 			res.readers = append(res.readers, i)
 		}
 	}
-	for i, g := range groups {
-		p := principal{uid: noUID, gids: map[int64]bool{g.gid: true}}
-		w, viaGroup, err := r.canWrite(p)
+
+	var err error
+	others := principal{uid: noUID}
+	if res.writableByOthers, err = r.canWrite(others); err != nil {
+		return nil, err
+	}
+	if res.readableByOthers, err = r.canRead(others); err != nil {
+		return nil, err
+	}
+
+	// A group is a writer group when its membership is what gives the write:
+	// a member of that group alone can write, and an account outside every
+	// group cannot. Whether the group supplies the write bit or the search
+	// permission on the way makes no difference.
+	if res.writableByOthers {
+		return res, nil
+	}
+	memberWrites := func(gid int64) (bool, error) {
+		return r.canWrite(principal{uid: noUID, gids: map[int64]bool{gid: true}})
+	}
+	// Only a group the path names can differ from an account outside every
+	// group.
+	writerGIDs := map[int64]bool{}
+	for _, gid := range r.pathGIDs() {
+		w, err := memberWrites(gid)
 		if err != nil {
 			return nil, err
 		}
-		if w && viaGroup {
+		if !w {
+			continue
+		}
+		writerGIDs[gid] = true
+		if !listed[gid] {
+			res.unlistedWriterGroups = append(res.unlistedWriterGroups, gid)
+		}
+	}
+	for i, g := range groups {
+		if writerGIDs[g.gid] {
 			res.writerGroups = append(res.writerGroups, i)
 		}
 	}
@@ -512,7 +574,10 @@ func shellArgs(paths []string) string {
 
 // statScript returns a script that prints one line per path: "ok", a tab,
 // "<uid> <gid> <st_mode>" and, for a link, a tab and its target; or "err", a
-// tab and stat's message.
+// tab and stat's message; or "nostat" when the shell could not run stat at
+// all (exit status 126 or 127), which says nothing about the path. The link
+// target is read with a sentinel so that the shell does not strip newlines
+// that end it.
 func statScript(paths []string, style statStyle) string {
 	format := `stat -c '%u %g %f'`
 	if style == statBSD {
@@ -521,9 +586,11 @@ func statScript(paths []string, style statStyle) string {
 	return shellArgs(paths) + `
 for p do
   if s=$(` + format + ` -- "$p" 2>&1); then
-    if [ -L "$p" ]; then printf 'ok\t%s\t%s\n' "$s" "$(readlink -- "$p")"; else printf 'ok\t%s\n' "$s"; fi
+    if [ -L "$p" ]; then t=$(readlink -- "$p"; printf x); t=${t%x}; printf 'ok\t%s\t%s\n' "$s" "${t%?}"; else printf 'ok\t%s\n' "$s"; fi
   else
-    printf 'err\t%s\n' "$(printf '%s' "$s" | tr '\n' ' ')"
+    rc=$?
+    if [ "$rc" -ge 126 ]; then st=nostat; else st=err; fi
+    printf '%s\t%s\n' "$st" "$(printf '%s' "$s" | tr '\n' ' ')"
   fi
 done`
 }
@@ -542,6 +609,8 @@ func parseStatOutput(out string, paths []string, style statStyle) (map[string]st
 		p := paths[i]
 		status, rest, _ := strings.Cut(line, "\t")
 		switch status {
+		case "nostat":
+			return nil, llx.NotApplicable(fmt.Errorf("the stat command cannot be run on the asset: %s", strings.TrimSpace(rest)))
 		case "err":
 			res[p] = statErrorResult(p, rest)
 		case "ok":
@@ -621,13 +690,19 @@ func parsePerm(s string) (uint8, error) {
 	return p, nil
 }
 
-// unescapeGetfacl undoes getfacl's octal escapes (\ooo) in a file name.
+// unescapeGetfacl undoes getfacl's escapes in a file name: \\ for a backslash
+// and \ooo (octal) for a newline or carriage return.
 func unescapeGetfacl(s string) string {
 	if !strings.Contains(s, `\`) {
 		return s
 	}
 	var b strings.Builder
 	for i := 0; i < len(s); i++ {
+		if s[i] == '\\' && i+1 < len(s) && s[i+1] == '\\' {
+			b.WriteByte('\\')
+			i++
+			continue
+		}
 		if s[i] == '\\' && i+4 <= len(s) {
 			if v, err := strconv.ParseUint(s[i+1:i+4], 8, 8); err == nil {
 				b.WriteByte(byte(v))
@@ -774,8 +849,17 @@ func parseMacACLs(out string, paths []string) error {
 		for _, l := range lines[1:] {
 			f := strings.Fields(l)
 			// " 0: group:everyone deny delete"
-			if len(f) >= 3 && strings.HasSuffix(f[0], ":") && f[2] == "allow" {
-				return fmt.Errorf("macOS ACL with allow entries on %s is not evaluated", paths[i])
+			// " 0: user:daemon inherited allow write"
+			if len(f) < 3 || !strings.HasSuffix(f[0], ":") {
+				continue
+			}
+			kind := f[2]
+			if kind == "inherited" && len(f) >= 4 {
+				kind = f[3]
+			}
+			// Anything but a deny entry may grant access.
+			if kind != "deny" {
+				return llx.NotApplicable(fmt.Errorf("macOS ACL with allow entries on %s is not evaluated", paths[i]))
 			}
 		}
 	}
@@ -785,6 +869,25 @@ func parseMacACLs(out string, paths []string) error {
 // runFunc runs a shell script on the asset and returns its output.
 type runFunc func(script string) (stdout string, stderr string, exit int64, err error)
 
+// accessCache holds what was read about path nodes, so the directories many
+// files share (/, /etc, /etc/cron.d) are read once.
+type accessCache struct {
+	mu    sync.Mutex
+	stats map[string]statResult
+	// acls holds every node whose ACL state was read; nil is "no extended ACL".
+	acls map[string]*posixACL
+}
+
+func newAccessCache() *accessCache {
+	return &accessCache{stats: map[string]statResult{}, acls: map[string]*posixACL{}}
+}
+
+// fileAccessCaches holds one accessCache per runtime, which is one per
+// connection. It is keyed by the runtime rather than the connection ID, which
+// is not unique across connections in every setup. The os provider has no
+// Disconnect hook, so entries live as long as the process.
+var fileAccessCaches sync.Map // map[*plugin.Runtime]*accessCache
+
 // accessReader reads a path's chain and ACLs on one kind of system.
 type accessReader struct {
 	run    runFunc
@@ -792,33 +895,84 @@ type accessReader struct {
 	darwin bool
 	// getfacl reports whether the target's getfacl takes the Linux options.
 	getfacl bool
+	cache   *accessCache
 }
 
 func (a *accessReader) stat(paths []string) (map[string]statResult, error) {
-	out, stderr, exit, err := a.run(statScript(paths, a.style))
+	res := make(map[string]statResult, len(paths))
+	var unread []string
+	a.cache.mu.Lock()
+	for _, p := range paths {
+		if v, ok := a.cache.stats[p]; ok {
+			res[p] = v
+		} else {
+			unread = append(unread, p)
+		}
+	}
+	a.cache.mu.Unlock()
+	if len(unread) == 0 {
+		return res, nil
+	}
+
+	out, stderr, exit, err := a.run(statScript(unread, a.style))
 	if err != nil {
 		return nil, err
 	}
 	if exit != 0 {
 		return nil, fmt.Errorf("cannot stat the path's directories (exit %d): %s", exit, strings.TrimSpace(stderr))
 	}
-	return parseStatOutput(out, paths, a.style)
+	read, err := parseStatOutput(out, unread, a.style)
+	if err != nil {
+		return nil, err
+	}
+	a.cache.mu.Lock()
+	for p, v := range read {
+		a.cache.stats[p] = v
+		res[p] = v
+	}
+	a.cache.mu.Unlock()
+	return res, nil
 }
 
 // readACLs sets the ACL of every node that has one. Any ACL that may be
 // present and cannot be read is an error: unread never means "no ACL".
 func (a *accessReader) readACLs(r *pathResolution) error {
-	paths := r.aclTargets()
-	if len(paths) == 0 {
+	var unread []string
+	a.cache.mu.Lock()
+	for _, p := range r.aclTargets() {
+		if acl, ok := a.cache.acls[p]; ok {
+			r.nodes[p].acl = acl
+		} else {
+			unread = append(unread, p)
+		}
+	}
+	a.cache.mu.Unlock()
+	if len(unread) == 0 {
 		return nil
 	}
 
+	acls, err := a.fetchACLs(unread)
+	if err != nil {
+		return err
+	}
+	a.cache.mu.Lock()
+	for _, p := range unread {
+		a.cache.acls[p] = acls[p]
+		r.nodes[p].acl = acls[p]
+	}
+	a.cache.mu.Unlock()
+	return nil
+}
+
+// fetchACLs reads the ACLs of paths. A path missing from the result has no
+// extended ACL.
+func (a *accessReader) fetchACLs(paths []string) (map[string]*posixACL, error) {
 	if a.darwin {
 		out, _, _, err := a.run(macACLScript(paths))
 		if err != nil {
-			return err
+			return nil, err
 		}
-		return parseMacACLs(out, paths)
+		return nil, parseMacACLs(out, paths)
 	}
 
 	if a.getfacl {
@@ -828,30 +982,28 @@ func (a *accessReader) readACLs(r *pathResolution) error {
 		}
 		out, stderr, exit, err := a.run("getfacl -n -p --skip-base -- " + strings.Join(quoted, " "))
 		if err != nil {
-			return err
+			return nil, err
 		}
 		switch exit {
 		case 0:
 			acls, err := parseGetfacl(out)
 			if err != nil {
-				return llx.MalformedData(err)
+				return nil, llx.MalformedData(err)
 			}
-			for p, acl := range acls {
-				n, ok := r.nodes[p]
-				if !ok {
-					return llx.MalformedData(fmt.Errorf("getfacl printed an ACL for %s, which was not asked for", p))
+			for p := range acls {
+				if !slices.Contains(paths, p) {
+					return nil, llx.MalformedData(fmt.Errorf("getfacl printed an ACL for %s, which was not asked for", p))
 				}
-				n.acl = acl
 			}
-			return nil
+			return acls, nil
 		case 127:
 			// getfacl is not installed; fall through to ls.
 		default:
 			msg := strings.TrimSpace(stderr)
 			if strings.Contains(msg, "Permission denied") {
-				return llx.Forbidden(fmt.Errorf("cannot read POSIX ACLs: %s", msg))
+				return nil, llx.Forbidden(fmt.Errorf("cannot read POSIX ACLs: %s", msg))
 			}
-			return fmt.Errorf("cannot read POSIX ACLs (exit %d): %s", exit, msg)
+			return nil, fmt.Errorf("cannot read POSIX ACLs (exit %d): %s", exit, msg)
 		}
 	}
 
@@ -860,26 +1012,30 @@ func (a *accessReader) readACLs(r *pathResolution) error {
 	// absence of the marker proves nothing.
 	out, _, _, err := a.run(lsModesScript(paths))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	aclPath, trusted, err := parseLsModes(out, paths)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if aclPath != "" {
-		return fmt.Errorf("POSIX ACL on %s cannot be read: getfacl not installed", aclPath)
+		return nil, llx.NotApplicable(fmt.Errorf("the POSIX ACL on %s cannot be read: getfacl is not installed on the asset", aclPath))
 	}
 	if !trusted {
-		return errors.New("POSIX ACLs cannot be read: getfacl not installed and ls does not show them")
+		return nil, llx.NotApplicable(errors.New("POSIX ACLs cannot be read on the asset: getfacl is not installed and ls is not GNU coreutils, the only ls relied on to mark a file that has an ACL"))
 	}
-	return nil
+	return nil, nil
 }
 
-// fileAccess is the evaluated access of one file, shared by its three fields.
+// fileAccess is the evaluated access of one file, shared by its fields.
 type fileAccess struct {
-	writers      []any
-	writerGroups []any
-	readers      []any
+	// exists is false when the path does not resolve to a file.
+	exists           bool
+	writers          []any
+	writerGroups     []any
+	readers          []any
+	writableByOthers bool
+	readableByOthers bool
 }
 
 func (s *mqlFile) loadAccess() (*fileAccess, error) {
@@ -896,13 +1052,14 @@ func (s *mqlFile) computeAccess() (*fileAccess, error) {
 	conn := s.MqlRuntime.Connection.(shared.Connection)
 	asset := conn.Asset()
 	if asset != nil && asset.Platform != nil && asset.Platform.IsFamily("windows") {
-		return nil, errors.New("use file.acl on Windows")
+		return nil, llx.NotApplicable(errors.New("file access by user is not evaluated on Windows, use file.acl"))
 	}
 	if !conn.Capabilities().Has(shared.Capability_RunCommand) {
-		return nil, errors.New("file access cannot be evaluated without running commands on the asset, which POSIX ACLs need")
+		return nil, llx.NotApplicable(errors.New("file access cannot be evaluated on an asset that cannot run commands, which reading POSIX ACLs needs"))
 	}
 
-	reader := &accessReader{run: s.runScript}
+	cache, _ := fileAccessCaches.LoadOrStore(s.MqlRuntime, newAccessCache())
+	reader := &accessReader{run: s.runScript, cache: cache.(*accessCache)}
 	if asset != nil && asset.Platform != nil {
 		p := asset.Platform
 		reader.darwin = p.IsFamily("darwin")
@@ -912,7 +1069,9 @@ func (s *mqlFile) computeAccess() (*fileAccess, error) {
 	}
 	reader.getfacl = reader.style == statGNU
 
-	res, err := resolvePath(path.Clean(s.Path.Data), reader.stat)
+	// The path is resolved as the kernel resolves it: cleaning it first would
+	// take `..` after a symbolic link lexically.
+	res, err := resolvePath(s.Path.Data, reader.stat)
 	if err != nil {
 		return nil, err
 	}
@@ -971,18 +1130,42 @@ func (s *mqlFile) computeAccess() (*fileAccess, error) {
 		}
 		return out
 	}
-	sort.SliceStable(eval.writerGroups, func(a, b int) bool {
-		return groups[eval.writerGroups[a]].gid < groups[eval.writerGroups[b]].gid
-	})
-	writerGroups := make([]any, 0, len(eval.writerGroups))
+
+	writerGroups := make([]*mqlGroup, 0, len(eval.writerGroups)+len(eval.unlistedWriterGroups))
 	for _, i := range eval.writerGroups {
 		writerGroups = append(writerGroups, groupRes[i])
 	}
+	// A writer group the group list does not hold (a directory service group,
+	// a deleted group) is returned by its gid, without a name, and with its
+	// members unknown.
+	for _, gid := range eval.unlistedWriterGroups {
+		raw, err := CreateResource(s.MqlRuntime, "group", map[string]*llx.RawData{
+			"name": llx.NilData,
+			"gid":  llx.IntData(gid),
+			"sid":  llx.NilData,
+		})
+		if err != nil {
+			return nil, err
+		}
+		g := raw.(*mqlGroup)
+		g.membersUnknown = true
+		writerGroups = append(writerGroups, g)
+	}
+	sort.SliceStable(writerGroups, func(a, b int) bool {
+		return writerGroups[a].Gid.Data < writerGroups[b].Gid.Data
+	})
+	writerGroupsAny := make([]any, len(writerGroups))
+	for i, g := range writerGroups {
+		writerGroupsAny[i] = g
+	}
 
 	return &fileAccess{
-		writers:      byUID(eval.writers),
-		writerGroups: writerGroups,
-		readers:      byUID(eval.readers),
+		exists:           res.final != "",
+		writers:          byUID(eval.writers),
+		writerGroups:     writerGroupsAny,
+		readers:          byUID(eval.readers),
+		writableByOthers: eval.writableByOthers,
+		readableByOthers: eval.readableByOthers,
 	}, nil
 }
 
@@ -1027,10 +1210,35 @@ func (s *mqlFile) writableByGroups() ([]any, error) {
 	return a.writerGroups, nil
 }
 
+func (s *mqlFile) writableByOthers() (bool, error) {
+	a, err := s.loadAccess()
+	if err != nil {
+		return false, err
+	}
+	return a.writableByOthers, nil
+}
+
+// readableBy is null for a path that does not exist: nothing is there to read.
 func (s *mqlFile) readableBy() ([]any, error) {
 	a, err := s.loadAccess()
 	if err != nil {
 		return nil, err
 	}
+	if !a.exists {
+		s.ReadableBy = plugin.TValue[[]any]{State: plugin.StateIsSet | plugin.StateIsNull}
+		return nil, nil
+	}
 	return a.readers, nil
+}
+
+func (s *mqlFile) readableByOthers() (bool, error) {
+	a, err := s.loadAccess()
+	if err != nil {
+		return false, err
+	}
+	if !a.exists {
+		s.ReadableByOthers = plugin.TValue[bool]{State: plugin.StateIsSet | plugin.StateIsNull}
+		return false, nil
+	}
+	return a.readableByOthers, nil
 }
