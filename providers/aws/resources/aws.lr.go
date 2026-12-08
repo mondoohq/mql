@@ -1193,6 +1193,18 @@ const (
 	ResourceAwsLexSlot                                                          string = "aws.lex.slot"
 	ResourceAwsLexSlotType                                                      string = "aws.lex.slotType"
 	ResourceAwsLexTestSet                                                       string = "aws.lex.testSet"
+	ResourceAwsKendra                                                           string = "aws.kendra"
+	ResourceAwsKendraIndex                                                      string = "aws.kendra.index"
+	ResourceAwsKendraIndexUserTokenConfiguration                                string = "aws.kendra.index.userTokenConfiguration"
+	ResourceAwsKendraDataSource                                                 string = "aws.kendra.dataSource"
+	ResourceAwsKendraDataSourceSyncJob                                          string = "aws.kendra.dataSource.syncJob"
+	ResourceAwsKendraExperience                                                 string = "aws.kendra.experience"
+	ResourceAwsKendraExperiencePersona                                          string = "aws.kendra.experience.persona"
+	ResourceAwsKendraFaq                                                        string = "aws.kendra.faq"
+	ResourceAwsKendraThesaurus                                                  string = "aws.kendra.thesaurus"
+	ResourceAwsKendraFeaturedResultsSet                                         string = "aws.kendra.featuredResultsSet"
+	ResourceAwsKendraQuerySuggestionsBlockList                                  string = "aws.kendra.querySuggestionsBlockList"
+	ResourceAwsKendraAccessControlConfiguration                                 string = "aws.kendra.accessControlConfiguration"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -5906,6 +5918,54 @@ func init() {
 		"aws.lex.testSet": {
 			// to override args, implement: initAwsLexTestSet(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsLexTestSet,
+		},
+		"aws.kendra": {
+			// to override args, implement: initAwsKendra(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsKendra,
+		},
+		"aws.kendra.index": {
+			// to override args, implement: initAwsKendraIndex(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsKendraIndex,
+		},
+		"aws.kendra.index.userTokenConfiguration": {
+			// to override args, implement: initAwsKendraIndexUserTokenConfiguration(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsKendraIndexUserTokenConfiguration,
+		},
+		"aws.kendra.dataSource": {
+			// to override args, implement: initAwsKendraDataSource(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsKendraDataSource,
+		},
+		"aws.kendra.dataSource.syncJob": {
+			// to override args, implement: initAwsKendraDataSourceSyncJob(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsKendraDataSourceSyncJob,
+		},
+		"aws.kendra.experience": {
+			// to override args, implement: initAwsKendraExperience(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsKendraExperience,
+		},
+		"aws.kendra.experience.persona": {
+			// to override args, implement: initAwsKendraExperiencePersona(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsKendraExperiencePersona,
+		},
+		"aws.kendra.faq": {
+			// to override args, implement: initAwsKendraFaq(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsKendraFaq,
+		},
+		"aws.kendra.thesaurus": {
+			// to override args, implement: initAwsKendraThesaurus(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsKendraThesaurus,
+		},
+		"aws.kendra.featuredResultsSet": {
+			// to override args, implement: initAwsKendraFeaturedResultsSet(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsKendraFeaturedResultsSet,
+		},
+		"aws.kendra.querySuggestionsBlockList": {
+			// to override args, implement: initAwsKendraQuerySuggestionsBlockList(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsKendraQuerySuggestionsBlockList,
+		},
+		"aws.kendra.accessControlConfiguration": {
+			// to override args, implement: initAwsKendraAccessControlConfiguration(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsKendraAccessControlConfiguration,
 		},
 	}
 }
@@ -45673,6 +45733,486 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.lex.testSet.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsLexTestSet).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.kendra.indexes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendra).GetIndexes()).ToDataRes(types.Array(types.Resource("aws.kendra.index")))
+	},
+	"aws.kendra.index.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraIndex).GetArn()).ToDataRes(types.String)
+	},
+	"aws.kendra.index.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraIndex).GetId()).ToDataRes(types.String)
+	},
+	"aws.kendra.index.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraIndex).GetName()).ToDataRes(types.String)
+	},
+	"aws.kendra.index.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraIndex).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.kendra.index.edition": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraIndex).GetEdition()).ToDataRes(types.String)
+	},
+	"aws.kendra.index.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraIndex).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.kendra.index.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraIndex).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.kendra.index.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraIndex).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.kendra.index.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraIndex).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.kendra.index.errorMessage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraIndex).GetErrorMessage()).ToDataRes(types.String)
+	},
+	"aws.kendra.index.iamRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraIndex).GetIamRole()).ToDataRes(types.Resource("aws.iam.role"))
+	},
+	"aws.kendra.index.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraIndex).GetKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
+	},
+	"aws.kendra.index.userContextPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraIndex).GetUserContextPolicy()).ToDataRes(types.String)
+	},
+	"aws.kendra.index.userGroupResolutionMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraIndex).GetUserGroupResolutionMode()).ToDataRes(types.String)
+	},
+	"aws.kendra.index.userTokenConfigurations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraIndex).GetUserTokenConfigurations()).ToDataRes(types.Array(types.Resource("aws.kendra.index.userTokenConfiguration")))
+	},
+	"aws.kendra.index.queryCapacityUnits": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraIndex).GetQueryCapacityUnits()).ToDataRes(types.Int)
+	},
+	"aws.kendra.index.storageCapacityUnits": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraIndex).GetStorageCapacityUnits()).ToDataRes(types.Int)
+	},
+	"aws.kendra.index.indexedTextDocumentsCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraIndex).GetIndexedTextDocumentsCount()).ToDataRes(types.Int)
+	},
+	"aws.kendra.index.indexedTextBytes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraIndex).GetIndexedTextBytes()).ToDataRes(types.Int)
+	},
+	"aws.kendra.index.indexedQuestionAnswersCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraIndex).GetIndexedQuestionAnswersCount()).ToDataRes(types.Int)
+	},
+	"aws.kendra.index.querySuggestionsMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraIndex).GetQuerySuggestionsMode()).ToDataRes(types.String)
+	},
+	"aws.kendra.index.querySuggestionsStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraIndex).GetQuerySuggestionsStatus()).ToDataRes(types.String)
+	},
+	"aws.kendra.index.querySuggestionsIncludeQueriesWithoutUserInformation": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraIndex).GetQuerySuggestionsIncludeQueriesWithoutUserInformation()).ToDataRes(types.Bool)
+	},
+	"aws.kendra.index.querySuggestionsQueryLogLookBackWindowInDays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraIndex).GetQuerySuggestionsQueryLogLookBackWindowInDays()).ToDataRes(types.Int)
+	},
+	"aws.kendra.index.querySuggestionsMinimumNumberOfQueryingUsers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraIndex).GetQuerySuggestionsMinimumNumberOfQueryingUsers()).ToDataRes(types.Int)
+	},
+	"aws.kendra.index.querySuggestionsMinimumQueryCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraIndex).GetQuerySuggestionsMinimumQueryCount()).ToDataRes(types.Int)
+	},
+	"aws.kendra.index.dataSources": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraIndex).GetDataSources()).ToDataRes(types.Array(types.Resource("aws.kendra.dataSource")))
+	},
+	"aws.kendra.index.experiences": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraIndex).GetExperiences()).ToDataRes(types.Array(types.Resource("aws.kendra.experience")))
+	},
+	"aws.kendra.index.faqs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraIndex).GetFaqs()).ToDataRes(types.Array(types.Resource("aws.kendra.faq")))
+	},
+	"aws.kendra.index.thesauri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraIndex).GetThesauri()).ToDataRes(types.Array(types.Resource("aws.kendra.thesaurus")))
+	},
+	"aws.kendra.index.featuredResultsSets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraIndex).GetFeaturedResultsSets()).ToDataRes(types.Array(types.Resource("aws.kendra.featuredResultsSet")))
+	},
+	"aws.kendra.index.querySuggestionsBlockLists": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraIndex).GetQuerySuggestionsBlockLists()).ToDataRes(types.Array(types.Resource("aws.kendra.querySuggestionsBlockList")))
+	},
+	"aws.kendra.index.accessControlConfigurations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraIndex).GetAccessControlConfigurations()).ToDataRes(types.Array(types.Resource("aws.kendra.accessControlConfiguration")))
+	},
+	"aws.kendra.index.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraIndex).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.kendra.index.userTokenConfiguration.tokenType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraIndexUserTokenConfiguration).GetTokenType()).ToDataRes(types.String)
+	},
+	"aws.kendra.index.userTokenConfiguration.keyLocation": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraIndexUserTokenConfiguration).GetKeyLocation()).ToDataRes(types.String)
+	},
+	"aws.kendra.index.userTokenConfiguration.url": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraIndexUserTokenConfiguration).GetUrl()).ToDataRes(types.String)
+	},
+	"aws.kendra.index.userTokenConfiguration.issuer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraIndexUserTokenConfiguration).GetIssuer()).ToDataRes(types.String)
+	},
+	"aws.kendra.index.userTokenConfiguration.claimRegex": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraIndexUserTokenConfiguration).GetClaimRegex()).ToDataRes(types.String)
+	},
+	"aws.kendra.index.userTokenConfiguration.secret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraIndexUserTokenConfiguration).GetSecret()).ToDataRes(types.Resource("aws.secretsmanager.secret"))
+	},
+	"aws.kendra.index.userTokenConfiguration.userNameAttributeField": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraIndexUserTokenConfiguration).GetUserNameAttributeField()).ToDataRes(types.String)
+	},
+	"aws.kendra.index.userTokenConfiguration.groupAttributeField": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraIndexUserTokenConfiguration).GetGroupAttributeField()).ToDataRes(types.String)
+	},
+	"aws.kendra.dataSource.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraDataSource).GetArn()).ToDataRes(types.String)
+	},
+	"aws.kendra.dataSource.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraDataSource).GetId()).ToDataRes(types.String)
+	},
+	"aws.kendra.dataSource.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraDataSource).GetName()).ToDataRes(types.String)
+	},
+	"aws.kendra.dataSource.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraDataSource).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.kendra.dataSource.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraDataSource).GetType()).ToDataRes(types.String)
+	},
+	"aws.kendra.dataSource.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraDataSource).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.kendra.dataSource.languageCode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraDataSource).GetLanguageCode()).ToDataRes(types.String)
+	},
+	"aws.kendra.dataSource.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraDataSource).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.kendra.dataSource.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraDataSource).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.kendra.dataSource.index": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraDataSource).GetIndex()).ToDataRes(types.Resource("aws.kendra.index"))
+	},
+	"aws.kendra.dataSource.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraDataSource).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.kendra.dataSource.errorMessage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraDataSource).GetErrorMessage()).ToDataRes(types.String)
+	},
+	"aws.kendra.dataSource.iamRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraDataSource).GetIamRole()).ToDataRes(types.Resource("aws.iam.role"))
+	},
+	"aws.kendra.dataSource.schedule": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraDataSource).GetSchedule()).ToDataRes(types.String)
+	},
+	"aws.kendra.dataSource.subnets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraDataSource).GetSubnets()).ToDataRes(types.Array(types.Resource("aws.vpc.subnet")))
+	},
+	"aws.kendra.dataSource.securityGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraDataSource).GetSecurityGroups()).ToDataRes(types.Array(types.Resource("aws.ec2.securitygroup")))
+	},
+	"aws.kendra.dataSource.secret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraDataSource).GetSecret()).ToDataRes(types.Resource("aws.secretsmanager.secret"))
+	},
+	"aws.kendra.dataSource.bucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraDataSource).GetBucket()).ToDataRes(types.Resource("aws.s3.bucket"))
+	},
+	"aws.kendra.dataSource.documentEnrichmentRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraDataSource).GetDocumentEnrichmentRole()).ToDataRes(types.Resource("aws.iam.role"))
+	},
+	"aws.kendra.dataSource.preExtractionHookFunction": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraDataSource).GetPreExtractionHookFunction()).ToDataRes(types.Resource("aws.lambda.function"))
+	},
+	"aws.kendra.dataSource.postExtractionHookFunction": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraDataSource).GetPostExtractionHookFunction()).ToDataRes(types.Resource("aws.lambda.function"))
+	},
+	"aws.kendra.dataSource.documentEnrichmentBucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraDataSource).GetDocumentEnrichmentBucket()).ToDataRes(types.Resource("aws.s3.bucket"))
+	},
+	"aws.kendra.dataSource.syncJobs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraDataSource).GetSyncJobs()).ToDataRes(types.Array(types.Resource("aws.kendra.dataSource.syncJob")))
+	},
+	"aws.kendra.dataSource.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraDataSource).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.kendra.dataSource.syncJob.executionId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraDataSourceSyncJob).GetExecutionId()).ToDataRes(types.String)
+	},
+	"aws.kendra.dataSource.syncJob.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraDataSourceSyncJob).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.kendra.dataSource.syncJob.startTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraDataSourceSyncJob).GetStartTime()).ToDataRes(types.Time)
+	},
+	"aws.kendra.dataSource.syncJob.endTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraDataSourceSyncJob).GetEndTime()).ToDataRes(types.Time)
+	},
+	"aws.kendra.dataSource.syncJob.errorCode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraDataSourceSyncJob).GetErrorCode()).ToDataRes(types.String)
+	},
+	"aws.kendra.dataSource.syncJob.errorMessage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraDataSourceSyncJob).GetErrorMessage()).ToDataRes(types.String)
+	},
+	"aws.kendra.dataSource.syncJob.documentsAdded": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraDataSourceSyncJob).GetDocumentsAdded()).ToDataRes(types.Int)
+	},
+	"aws.kendra.dataSource.syncJob.documentsModified": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraDataSourceSyncJob).GetDocumentsModified()).ToDataRes(types.Int)
+	},
+	"aws.kendra.dataSource.syncJob.documentsDeleted": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraDataSourceSyncJob).GetDocumentsDeleted()).ToDataRes(types.Int)
+	},
+	"aws.kendra.dataSource.syncJob.documentsFailed": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraDataSourceSyncJob).GetDocumentsFailed()).ToDataRes(types.Int)
+	},
+	"aws.kendra.dataSource.syncJob.documentsScanned": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraDataSourceSyncJob).GetDocumentsScanned()).ToDataRes(types.Int)
+	},
+	"aws.kendra.experience.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraExperience).GetId()).ToDataRes(types.String)
+	},
+	"aws.kendra.experience.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraExperience).GetName()).ToDataRes(types.String)
+	},
+	"aws.kendra.experience.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraExperience).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.kendra.experience.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraExperience).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.kendra.experience.endpoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraExperience).GetEndpoints()).ToDataRes(types.Array(types.String))
+	},
+	"aws.kendra.experience.index": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraExperience).GetIndex()).ToDataRes(types.Resource("aws.kendra.index"))
+	},
+	"aws.kendra.experience.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraExperience).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.kendra.experience.errorMessage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraExperience).GetErrorMessage()).ToDataRes(types.String)
+	},
+	"aws.kendra.experience.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraExperience).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.kendra.experience.iamRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraExperience).GetIamRole()).ToDataRes(types.Resource("aws.iam.role"))
+	},
+	"aws.kendra.experience.dataSources": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraExperience).GetDataSources()).ToDataRes(types.Array(types.Resource("aws.kendra.dataSource")))
+	},
+	"aws.kendra.experience.faqs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraExperience).GetFaqs()).ToDataRes(types.Array(types.Resource("aws.kendra.faq")))
+	},
+	"aws.kendra.experience.directPutContent": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraExperience).GetDirectPutContent()).ToDataRes(types.Bool)
+	},
+	"aws.kendra.experience.identityAttributeName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraExperience).GetIdentityAttributeName()).ToDataRes(types.String)
+	},
+	"aws.kendra.experience.personas": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraExperience).GetPersonas()).ToDataRes(types.Array(types.Resource("aws.kendra.experience.persona")))
+	},
+	"aws.kendra.experience.persona.entityId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraExperiencePersona).GetEntityId()).ToDataRes(types.String)
+	},
+	"aws.kendra.experience.persona.persona": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraExperiencePersona).GetPersona()).ToDataRes(types.String)
+	},
+	"aws.kendra.experience.persona.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraExperiencePersona).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.kendra.experience.persona.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraExperiencePersona).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.kendra.faq.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraFaq).GetArn()).ToDataRes(types.String)
+	},
+	"aws.kendra.faq.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraFaq).GetId()).ToDataRes(types.String)
+	},
+	"aws.kendra.faq.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraFaq).GetName()).ToDataRes(types.String)
+	},
+	"aws.kendra.faq.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraFaq).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.kendra.faq.fileFormat": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraFaq).GetFileFormat()).ToDataRes(types.String)
+	},
+	"aws.kendra.faq.languageCode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraFaq).GetLanguageCode()).ToDataRes(types.String)
+	},
+	"aws.kendra.faq.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraFaq).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.kendra.faq.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraFaq).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.kendra.faq.index": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraFaq).GetIndex()).ToDataRes(types.Resource("aws.kendra.index"))
+	},
+	"aws.kendra.faq.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraFaq).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.kendra.faq.errorMessage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraFaq).GetErrorMessage()).ToDataRes(types.String)
+	},
+	"aws.kendra.faq.iamRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraFaq).GetIamRole()).ToDataRes(types.Resource("aws.iam.role"))
+	},
+	"aws.kendra.faq.bucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraFaq).GetBucket()).ToDataRes(types.Resource("aws.s3.bucket"))
+	},
+	"aws.kendra.faq.s3Key": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraFaq).GetS3Key()).ToDataRes(types.String)
+	},
+	"aws.kendra.faq.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraFaq).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.kendra.thesaurus.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraThesaurus).GetArn()).ToDataRes(types.String)
+	},
+	"aws.kendra.thesaurus.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraThesaurus).GetId()).ToDataRes(types.String)
+	},
+	"aws.kendra.thesaurus.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraThesaurus).GetName()).ToDataRes(types.String)
+	},
+	"aws.kendra.thesaurus.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraThesaurus).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.kendra.thesaurus.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraThesaurus).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.kendra.thesaurus.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraThesaurus).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.kendra.thesaurus.index": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraThesaurus).GetIndex()).ToDataRes(types.Resource("aws.kendra.index"))
+	},
+	"aws.kendra.thesaurus.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraThesaurus).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.kendra.thesaurus.errorMessage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraThesaurus).GetErrorMessage()).ToDataRes(types.String)
+	},
+	"aws.kendra.thesaurus.iamRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraThesaurus).GetIamRole()).ToDataRes(types.Resource("aws.iam.role"))
+	},
+	"aws.kendra.thesaurus.bucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraThesaurus).GetBucket()).ToDataRes(types.Resource("aws.s3.bucket"))
+	},
+	"aws.kendra.thesaurus.s3Key": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraThesaurus).GetS3Key()).ToDataRes(types.String)
+	},
+	"aws.kendra.thesaurus.fileSizeBytes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraThesaurus).GetFileSizeBytes()).ToDataRes(types.Int)
+	},
+	"aws.kendra.thesaurus.termCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraThesaurus).GetTermCount()).ToDataRes(types.Int)
+	},
+	"aws.kendra.thesaurus.synonymRuleCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraThesaurus).GetSynonymRuleCount()).ToDataRes(types.Int)
+	},
+	"aws.kendra.thesaurus.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraThesaurus).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.kendra.featuredResultsSet.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraFeaturedResultsSet).GetId()).ToDataRes(types.String)
+	},
+	"aws.kendra.featuredResultsSet.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraFeaturedResultsSet).GetName()).ToDataRes(types.String)
+	},
+	"aws.kendra.featuredResultsSet.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraFeaturedResultsSet).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.kendra.featuredResultsSet.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraFeaturedResultsSet).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.kendra.featuredResultsSet.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraFeaturedResultsSet).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.kendra.featuredResultsSet.index": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraFeaturedResultsSet).GetIndex()).ToDataRes(types.Resource("aws.kendra.index"))
+	},
+	"aws.kendra.featuredResultsSet.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraFeaturedResultsSet).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.kendra.featuredResultsSet.queryTexts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraFeaturedResultsSet).GetQueryTexts()).ToDataRes(types.Array(types.String))
+	},
+	"aws.kendra.featuredResultsSet.featuredDocumentsCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraFeaturedResultsSet).GetFeaturedDocumentsCount()).ToDataRes(types.Int)
+	},
+	"aws.kendra.featuredResultsSet.missingFeaturedDocumentsCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraFeaturedResultsSet).GetMissingFeaturedDocumentsCount()).ToDataRes(types.Int)
+	},
+	"aws.kendra.querySuggestionsBlockList.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraQuerySuggestionsBlockList).GetArn()).ToDataRes(types.String)
+	},
+	"aws.kendra.querySuggestionsBlockList.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraQuerySuggestionsBlockList).GetId()).ToDataRes(types.String)
+	},
+	"aws.kendra.querySuggestionsBlockList.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraQuerySuggestionsBlockList).GetName()).ToDataRes(types.String)
+	},
+	"aws.kendra.querySuggestionsBlockList.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraQuerySuggestionsBlockList).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.kendra.querySuggestionsBlockList.itemCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraQuerySuggestionsBlockList).GetItemCount()).ToDataRes(types.Int)
+	},
+	"aws.kendra.querySuggestionsBlockList.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraQuerySuggestionsBlockList).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.kendra.querySuggestionsBlockList.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraQuerySuggestionsBlockList).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.kendra.querySuggestionsBlockList.index": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraQuerySuggestionsBlockList).GetIndex()).ToDataRes(types.Resource("aws.kendra.index"))
+	},
+	"aws.kendra.querySuggestionsBlockList.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraQuerySuggestionsBlockList).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.kendra.querySuggestionsBlockList.errorMessage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraQuerySuggestionsBlockList).GetErrorMessage()).ToDataRes(types.String)
+	},
+	"aws.kendra.querySuggestionsBlockList.iamRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraQuerySuggestionsBlockList).GetIamRole()).ToDataRes(types.Resource("aws.iam.role"))
+	},
+	"aws.kendra.querySuggestionsBlockList.bucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraQuerySuggestionsBlockList).GetBucket()).ToDataRes(types.Resource("aws.s3.bucket"))
+	},
+	"aws.kendra.querySuggestionsBlockList.s3Key": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraQuerySuggestionsBlockList).GetS3Key()).ToDataRes(types.String)
+	},
+	"aws.kendra.querySuggestionsBlockList.fileSizeBytes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraQuerySuggestionsBlockList).GetFileSizeBytes()).ToDataRes(types.Int)
+	},
+	"aws.kendra.querySuggestionsBlockList.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraQuerySuggestionsBlockList).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.kendra.accessControlConfiguration.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraAccessControlConfiguration).GetId()).ToDataRes(types.String)
+	},
+	"aws.kendra.accessControlConfiguration.index": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraAccessControlConfiguration).GetIndex()).ToDataRes(types.Resource("aws.kendra.index"))
+	},
+	"aws.kendra.accessControlConfiguration.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraAccessControlConfiguration).GetName()).ToDataRes(types.String)
+	},
+	"aws.kendra.accessControlConfiguration.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraAccessControlConfiguration).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.kendra.accessControlConfiguration.errorMessage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraAccessControlConfiguration).GetErrorMessage()).ToDataRes(types.String)
+	},
+	"aws.kendra.accessControlConfiguration.principalsCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraAccessControlConfiguration).GetPrincipalsCount()).ToDataRes(types.Int)
+	},
+	"aws.kendra.accessControlConfiguration.hierarchicalPrincipalsCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKendraAccessControlConfiguration).GetHierarchicalPrincipalsCount()).ToDataRes(types.Int)
 	},
 }
 
@@ -103320,6 +103860,694 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.lex.testSet.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsLexTestSet).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendra).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.kendra.indexes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendra).Indexes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.index.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraIndex).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.kendra.index.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraIndex).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.index.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraIndex).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.index.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraIndex).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.index.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraIndex).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.index.edition": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraIndex).Edition, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.index.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraIndex).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.index.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraIndex).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.index.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraIndex).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.index.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraIndex).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.index.errorMessage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraIndex).ErrorMessage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.index.iamRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraIndex).IamRole, ok = plugin.RawToTValue[*mqlAwsIamRole](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.index.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraIndex).KmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.index.userContextPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraIndex).UserContextPolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.index.userGroupResolutionMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraIndex).UserGroupResolutionMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.index.userTokenConfigurations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraIndex).UserTokenConfigurations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.index.queryCapacityUnits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraIndex).QueryCapacityUnits, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.index.storageCapacityUnits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraIndex).StorageCapacityUnits, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.index.indexedTextDocumentsCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraIndex).IndexedTextDocumentsCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.index.indexedTextBytes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraIndex).IndexedTextBytes, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.index.indexedQuestionAnswersCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraIndex).IndexedQuestionAnswersCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.index.querySuggestionsMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraIndex).QuerySuggestionsMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.index.querySuggestionsStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraIndex).QuerySuggestionsStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.index.querySuggestionsIncludeQueriesWithoutUserInformation": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraIndex).QuerySuggestionsIncludeQueriesWithoutUserInformation, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.index.querySuggestionsQueryLogLookBackWindowInDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraIndex).QuerySuggestionsQueryLogLookBackWindowInDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.index.querySuggestionsMinimumNumberOfQueryingUsers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraIndex).QuerySuggestionsMinimumNumberOfQueryingUsers, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.index.querySuggestionsMinimumQueryCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraIndex).QuerySuggestionsMinimumQueryCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.index.dataSources": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraIndex).DataSources, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.index.experiences": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraIndex).Experiences, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.index.faqs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraIndex).Faqs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.index.thesauri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraIndex).Thesauri, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.index.featuredResultsSets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraIndex).FeaturedResultsSets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.index.querySuggestionsBlockLists": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraIndex).QuerySuggestionsBlockLists, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.index.accessControlConfigurations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraIndex).AccessControlConfigurations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.index.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraIndex).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.index.userTokenConfiguration.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraIndexUserTokenConfiguration).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.kendra.index.userTokenConfiguration.tokenType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraIndexUserTokenConfiguration).TokenType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.index.userTokenConfiguration.keyLocation": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraIndexUserTokenConfiguration).KeyLocation, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.index.userTokenConfiguration.url": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraIndexUserTokenConfiguration).Url, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.index.userTokenConfiguration.issuer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraIndexUserTokenConfiguration).Issuer, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.index.userTokenConfiguration.claimRegex": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraIndexUserTokenConfiguration).ClaimRegex, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.index.userTokenConfiguration.secret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraIndexUserTokenConfiguration).Secret, ok = plugin.RawToTValue[*mqlAwsSecretsmanagerSecret](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.index.userTokenConfiguration.userNameAttributeField": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraIndexUserTokenConfiguration).UserNameAttributeField, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.index.userTokenConfiguration.groupAttributeField": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraIndexUserTokenConfiguration).GroupAttributeField, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.dataSource.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraDataSource).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.kendra.dataSource.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraDataSource).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.dataSource.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraDataSource).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.dataSource.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraDataSource).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.dataSource.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraDataSource).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.dataSource.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraDataSource).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.dataSource.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraDataSource).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.dataSource.languageCode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraDataSource).LanguageCode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.dataSource.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraDataSource).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.dataSource.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraDataSource).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.dataSource.index": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraDataSource).Index, ok = plugin.RawToTValue[*mqlAwsKendraIndex](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.dataSource.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraDataSource).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.dataSource.errorMessage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraDataSource).ErrorMessage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.dataSource.iamRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraDataSource).IamRole, ok = plugin.RawToTValue[*mqlAwsIamRole](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.dataSource.schedule": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraDataSource).Schedule, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.dataSource.subnets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraDataSource).Subnets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.dataSource.securityGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraDataSource).SecurityGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.dataSource.secret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraDataSource).Secret, ok = plugin.RawToTValue[*mqlAwsSecretsmanagerSecret](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.dataSource.bucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraDataSource).Bucket, ok = plugin.RawToTValue[*mqlAwsS3Bucket](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.dataSource.documentEnrichmentRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraDataSource).DocumentEnrichmentRole, ok = plugin.RawToTValue[*mqlAwsIamRole](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.dataSource.preExtractionHookFunction": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraDataSource).PreExtractionHookFunction, ok = plugin.RawToTValue[*mqlAwsLambdaFunction](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.dataSource.postExtractionHookFunction": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraDataSource).PostExtractionHookFunction, ok = plugin.RawToTValue[*mqlAwsLambdaFunction](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.dataSource.documentEnrichmentBucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraDataSource).DocumentEnrichmentBucket, ok = plugin.RawToTValue[*mqlAwsS3Bucket](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.dataSource.syncJobs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraDataSource).SyncJobs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.dataSource.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraDataSource).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.dataSource.syncJob.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraDataSourceSyncJob).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.kendra.dataSource.syncJob.executionId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraDataSourceSyncJob).ExecutionId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.dataSource.syncJob.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraDataSourceSyncJob).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.dataSource.syncJob.startTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraDataSourceSyncJob).StartTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.dataSource.syncJob.endTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraDataSourceSyncJob).EndTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.dataSource.syncJob.errorCode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraDataSourceSyncJob).ErrorCode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.dataSource.syncJob.errorMessage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraDataSourceSyncJob).ErrorMessage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.dataSource.syncJob.documentsAdded": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraDataSourceSyncJob).DocumentsAdded, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.dataSource.syncJob.documentsModified": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraDataSourceSyncJob).DocumentsModified, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.dataSource.syncJob.documentsDeleted": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraDataSourceSyncJob).DocumentsDeleted, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.dataSource.syncJob.documentsFailed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraDataSourceSyncJob).DocumentsFailed, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.dataSource.syncJob.documentsScanned": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraDataSourceSyncJob).DocumentsScanned, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.experience.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraExperience).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.kendra.experience.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraExperience).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.experience.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraExperience).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.experience.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraExperience).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.experience.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraExperience).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.experience.endpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraExperience).Endpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.experience.index": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraExperience).Index, ok = plugin.RawToTValue[*mqlAwsKendraIndex](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.experience.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraExperience).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.experience.errorMessage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraExperience).ErrorMessage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.experience.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraExperience).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.experience.iamRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraExperience).IamRole, ok = plugin.RawToTValue[*mqlAwsIamRole](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.experience.dataSources": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraExperience).DataSources, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.experience.faqs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraExperience).Faqs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.experience.directPutContent": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraExperience).DirectPutContent, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.experience.identityAttributeName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraExperience).IdentityAttributeName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.experience.personas": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraExperience).Personas, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.experience.persona.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraExperiencePersona).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.kendra.experience.persona.entityId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraExperiencePersona).EntityId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.experience.persona.persona": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraExperiencePersona).Persona, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.experience.persona.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraExperiencePersona).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.experience.persona.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraExperiencePersona).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.faq.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraFaq).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.kendra.faq.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraFaq).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.faq.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraFaq).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.faq.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraFaq).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.faq.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraFaq).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.faq.fileFormat": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraFaq).FileFormat, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.faq.languageCode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraFaq).LanguageCode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.faq.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraFaq).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.faq.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraFaq).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.faq.index": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraFaq).Index, ok = plugin.RawToTValue[*mqlAwsKendraIndex](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.faq.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraFaq).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.faq.errorMessage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraFaq).ErrorMessage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.faq.iamRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraFaq).IamRole, ok = plugin.RawToTValue[*mqlAwsIamRole](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.faq.bucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraFaq).Bucket, ok = plugin.RawToTValue[*mqlAwsS3Bucket](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.faq.s3Key": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraFaq).S3Key, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.faq.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraFaq).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.thesaurus.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraThesaurus).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.kendra.thesaurus.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraThesaurus).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.thesaurus.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraThesaurus).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.thesaurus.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraThesaurus).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.thesaurus.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraThesaurus).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.thesaurus.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraThesaurus).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.thesaurus.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraThesaurus).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.thesaurus.index": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraThesaurus).Index, ok = plugin.RawToTValue[*mqlAwsKendraIndex](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.thesaurus.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraThesaurus).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.thesaurus.errorMessage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraThesaurus).ErrorMessage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.thesaurus.iamRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraThesaurus).IamRole, ok = plugin.RawToTValue[*mqlAwsIamRole](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.thesaurus.bucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraThesaurus).Bucket, ok = plugin.RawToTValue[*mqlAwsS3Bucket](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.thesaurus.s3Key": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraThesaurus).S3Key, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.thesaurus.fileSizeBytes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraThesaurus).FileSizeBytes, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.thesaurus.termCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraThesaurus).TermCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.thesaurus.synonymRuleCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraThesaurus).SynonymRuleCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.thesaurus.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraThesaurus).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.featuredResultsSet.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraFeaturedResultsSet).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.kendra.featuredResultsSet.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraFeaturedResultsSet).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.featuredResultsSet.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraFeaturedResultsSet).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.featuredResultsSet.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraFeaturedResultsSet).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.featuredResultsSet.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraFeaturedResultsSet).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.featuredResultsSet.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraFeaturedResultsSet).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.featuredResultsSet.index": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraFeaturedResultsSet).Index, ok = plugin.RawToTValue[*mqlAwsKendraIndex](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.featuredResultsSet.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraFeaturedResultsSet).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.featuredResultsSet.queryTexts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraFeaturedResultsSet).QueryTexts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.featuredResultsSet.featuredDocumentsCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraFeaturedResultsSet).FeaturedDocumentsCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.featuredResultsSet.missingFeaturedDocumentsCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraFeaturedResultsSet).MissingFeaturedDocumentsCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.querySuggestionsBlockList.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraQuerySuggestionsBlockList).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.kendra.querySuggestionsBlockList.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraQuerySuggestionsBlockList).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.querySuggestionsBlockList.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraQuerySuggestionsBlockList).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.querySuggestionsBlockList.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraQuerySuggestionsBlockList).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.querySuggestionsBlockList.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraQuerySuggestionsBlockList).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.querySuggestionsBlockList.itemCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraQuerySuggestionsBlockList).ItemCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.querySuggestionsBlockList.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraQuerySuggestionsBlockList).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.querySuggestionsBlockList.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraQuerySuggestionsBlockList).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.querySuggestionsBlockList.index": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraQuerySuggestionsBlockList).Index, ok = plugin.RawToTValue[*mqlAwsKendraIndex](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.querySuggestionsBlockList.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraQuerySuggestionsBlockList).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.querySuggestionsBlockList.errorMessage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraQuerySuggestionsBlockList).ErrorMessage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.querySuggestionsBlockList.iamRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraQuerySuggestionsBlockList).IamRole, ok = plugin.RawToTValue[*mqlAwsIamRole](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.querySuggestionsBlockList.bucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraQuerySuggestionsBlockList).Bucket, ok = plugin.RawToTValue[*mqlAwsS3Bucket](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.querySuggestionsBlockList.s3Key": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraQuerySuggestionsBlockList).S3Key, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.querySuggestionsBlockList.fileSizeBytes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraQuerySuggestionsBlockList).FileSizeBytes, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.querySuggestionsBlockList.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraQuerySuggestionsBlockList).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.accessControlConfiguration.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraAccessControlConfiguration).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.kendra.accessControlConfiguration.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraAccessControlConfiguration).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.accessControlConfiguration.index": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraAccessControlConfiguration).Index, ok = plugin.RawToTValue[*mqlAwsKendraIndex](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.accessControlConfiguration.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraAccessControlConfiguration).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.accessControlConfiguration.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraAccessControlConfiguration).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.accessControlConfiguration.errorMessage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraAccessControlConfiguration).ErrorMessage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.accessControlConfiguration.principalsCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraAccessControlConfiguration).PrincipalsCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.kendra.accessControlConfiguration.hierarchicalPrincipalsCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKendraAccessControlConfiguration).HierarchicalPrincipalsCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 }
@@ -251945,5 +253173,1846 @@ func (c *mqlAwsLexTestSet) GetUpdatedAt() *plugin.TValue[*time.Time] {
 func (c *mqlAwsLexTestSet) GetTags() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
 		return c.tags()
+	})
+}
+
+// mqlAwsKendra for the aws.kendra resource
+type mqlAwsKendra struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsKendraInternal it will be used here
+	Indexes plugin.TValue[[]any]
+}
+
+// createAwsKendra creates a new instance of this resource
+func createAwsKendra(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsKendra{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.kendra", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsKendra) MqlName() string {
+	return "aws.kendra"
+}
+
+func (c *mqlAwsKendra) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsKendra) GetIndexes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Indexes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.kendra", c.__id, "indexes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.indexes()
+	})
+}
+
+// mqlAwsKendraIndex for the aws.kendra.index resource
+type mqlAwsKendraIndex struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsKendraIndexInternal
+	Arn                                                  plugin.TValue[string]
+	Id                                                   plugin.TValue[string]
+	Name                                                 plugin.TValue[string]
+	Region                                               plugin.TValue[string]
+	Edition                                              plugin.TValue[string]
+	Status                                               plugin.TValue[string]
+	CreatedAt                                            plugin.TValue[*time.Time]
+	UpdatedAt                                            plugin.TValue[*time.Time]
+	Description                                          plugin.TValue[string]
+	ErrorMessage                                         plugin.TValue[string]
+	IamRole                                              plugin.TValue[*mqlAwsIamRole]
+	KmsKey                                               plugin.TValue[*mqlAwsKmsKey]
+	UserContextPolicy                                    plugin.TValue[string]
+	UserGroupResolutionMode                              plugin.TValue[string]
+	UserTokenConfigurations                              plugin.TValue[[]any]
+	QueryCapacityUnits                                   plugin.TValue[int64]
+	StorageCapacityUnits                                 plugin.TValue[int64]
+	IndexedTextDocumentsCount                            plugin.TValue[int64]
+	IndexedTextBytes                                     plugin.TValue[int64]
+	IndexedQuestionAnswersCount                          plugin.TValue[int64]
+	QuerySuggestionsMode                                 plugin.TValue[string]
+	QuerySuggestionsStatus                               plugin.TValue[string]
+	QuerySuggestionsIncludeQueriesWithoutUserInformation plugin.TValue[bool]
+	QuerySuggestionsQueryLogLookBackWindowInDays         plugin.TValue[int64]
+	QuerySuggestionsMinimumNumberOfQueryingUsers         plugin.TValue[int64]
+	QuerySuggestionsMinimumQueryCount                    plugin.TValue[int64]
+	DataSources                                          plugin.TValue[[]any]
+	Experiences                                          plugin.TValue[[]any]
+	Faqs                                                 plugin.TValue[[]any]
+	Thesauri                                             plugin.TValue[[]any]
+	FeaturedResultsSets                                  plugin.TValue[[]any]
+	QuerySuggestionsBlockLists                           plugin.TValue[[]any]
+	AccessControlConfigurations                          plugin.TValue[[]any]
+	Tags                                                 plugin.TValue[map[string]any]
+}
+
+// createAwsKendraIndex creates a new instance of this resource
+func createAwsKendraIndex(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsKendraIndex{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.kendra.index", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsKendraIndex) MqlName() string {
+	return "aws.kendra.index"
+}
+
+func (c *mqlAwsKendraIndex) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsKendraIndex) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsKendraIndex) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsKendraIndex) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsKendraIndex) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsKendraIndex) GetEdition() *plugin.TValue[string] {
+	return &c.Edition
+}
+
+func (c *mqlAwsKendraIndex) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsKendraIndex) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsKendraIndex) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAwsKendraIndex) GetDescription() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Description, func() (string, error) {
+		return c.description()
+	})
+}
+
+func (c *mqlAwsKendraIndex) GetErrorMessage() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ErrorMessage, func() (string, error) {
+		return c.errorMessage()
+	})
+}
+
+func (c *mqlAwsKendraIndex) GetIamRole() *plugin.TValue[*mqlAwsIamRole] {
+	return plugin.GetOrCompute[*mqlAwsIamRole](&c.IamRole, func() (*mqlAwsIamRole, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.kendra.index", c.__id, "iamRole")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsIamRole), nil
+			}
+		}
+
+		return c.iamRole()
+	})
+}
+
+func (c *mqlAwsKendraIndex) GetKmsKey() *plugin.TValue[*mqlAwsKmsKey] {
+	return plugin.GetOrCompute[*mqlAwsKmsKey](&c.KmsKey, func() (*mqlAwsKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.kendra.index", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKmsKey), nil
+			}
+		}
+
+		return c.kmsKey()
+	})
+}
+
+func (c *mqlAwsKendraIndex) GetUserContextPolicy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.UserContextPolicy, func() (string, error) {
+		return c.userContextPolicy()
+	})
+}
+
+func (c *mqlAwsKendraIndex) GetUserGroupResolutionMode() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.UserGroupResolutionMode, func() (string, error) {
+		return c.userGroupResolutionMode()
+	})
+}
+
+func (c *mqlAwsKendraIndex) GetUserTokenConfigurations() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.UserTokenConfigurations, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.kendra.index", c.__id, "userTokenConfigurations")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.userTokenConfigurations()
+	})
+}
+
+func (c *mqlAwsKendraIndex) GetQueryCapacityUnits() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.QueryCapacityUnits, func() (int64, error) {
+		return c.queryCapacityUnits()
+	})
+}
+
+func (c *mqlAwsKendraIndex) GetStorageCapacityUnits() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.StorageCapacityUnits, func() (int64, error) {
+		return c.storageCapacityUnits()
+	})
+}
+
+func (c *mqlAwsKendraIndex) GetIndexedTextDocumentsCount() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.IndexedTextDocumentsCount, func() (int64, error) {
+		return c.indexedTextDocumentsCount()
+	})
+}
+
+func (c *mqlAwsKendraIndex) GetIndexedTextBytes() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.IndexedTextBytes, func() (int64, error) {
+		return c.indexedTextBytes()
+	})
+}
+
+func (c *mqlAwsKendraIndex) GetIndexedQuestionAnswersCount() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.IndexedQuestionAnswersCount, func() (int64, error) {
+		return c.indexedQuestionAnswersCount()
+	})
+}
+
+func (c *mqlAwsKendraIndex) GetQuerySuggestionsMode() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.QuerySuggestionsMode, func() (string, error) {
+		return c.querySuggestionsMode()
+	})
+}
+
+func (c *mqlAwsKendraIndex) GetQuerySuggestionsStatus() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.QuerySuggestionsStatus, func() (string, error) {
+		return c.querySuggestionsStatus()
+	})
+}
+
+func (c *mqlAwsKendraIndex) GetQuerySuggestionsIncludeQueriesWithoutUserInformation() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.QuerySuggestionsIncludeQueriesWithoutUserInformation, func() (bool, error) {
+		return c.querySuggestionsIncludeQueriesWithoutUserInformation()
+	})
+}
+
+func (c *mqlAwsKendraIndex) GetQuerySuggestionsQueryLogLookBackWindowInDays() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.QuerySuggestionsQueryLogLookBackWindowInDays, func() (int64, error) {
+		return c.querySuggestionsQueryLogLookBackWindowInDays()
+	})
+}
+
+func (c *mqlAwsKendraIndex) GetQuerySuggestionsMinimumNumberOfQueryingUsers() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.QuerySuggestionsMinimumNumberOfQueryingUsers, func() (int64, error) {
+		return c.querySuggestionsMinimumNumberOfQueryingUsers()
+	})
+}
+
+func (c *mqlAwsKendraIndex) GetQuerySuggestionsMinimumQueryCount() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.QuerySuggestionsMinimumQueryCount, func() (int64, error) {
+		return c.querySuggestionsMinimumQueryCount()
+	})
+}
+
+func (c *mqlAwsKendraIndex) GetDataSources() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DataSources, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.kendra.index", c.__id, "dataSources")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.dataSources()
+	})
+}
+
+func (c *mqlAwsKendraIndex) GetExperiences() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Experiences, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.kendra.index", c.__id, "experiences")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.experiences()
+	})
+}
+
+func (c *mqlAwsKendraIndex) GetFaqs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Faqs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.kendra.index", c.__id, "faqs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.faqs()
+	})
+}
+
+func (c *mqlAwsKendraIndex) GetThesauri() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Thesauri, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.kendra.index", c.__id, "thesauri")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.thesauri()
+	})
+}
+
+func (c *mqlAwsKendraIndex) GetFeaturedResultsSets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.FeaturedResultsSets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.kendra.index", c.__id, "featuredResultsSets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.featuredResultsSets()
+	})
+}
+
+func (c *mqlAwsKendraIndex) GetQuerySuggestionsBlockLists() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.QuerySuggestionsBlockLists, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.kendra.index", c.__id, "querySuggestionsBlockLists")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.querySuggestionsBlockLists()
+	})
+}
+
+func (c *mqlAwsKendraIndex) GetAccessControlConfigurations() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AccessControlConfigurations, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.kendra.index", c.__id, "accessControlConfigurations")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.accessControlConfigurations()
+	})
+}
+
+func (c *mqlAwsKendraIndex) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+// mqlAwsKendraIndexUserTokenConfiguration for the aws.kendra.index.userTokenConfiguration resource
+type mqlAwsKendraIndexUserTokenConfiguration struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsKendraIndexUserTokenConfigurationInternal
+	TokenType              plugin.TValue[string]
+	KeyLocation            plugin.TValue[string]
+	Url                    plugin.TValue[string]
+	Issuer                 plugin.TValue[string]
+	ClaimRegex             plugin.TValue[string]
+	Secret                 plugin.TValue[*mqlAwsSecretsmanagerSecret]
+	UserNameAttributeField plugin.TValue[string]
+	GroupAttributeField    plugin.TValue[string]
+}
+
+// createAwsKendraIndexUserTokenConfiguration creates a new instance of this resource
+func createAwsKendraIndexUserTokenConfiguration(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsKendraIndexUserTokenConfiguration{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.kendra.index.userTokenConfiguration", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsKendraIndexUserTokenConfiguration) MqlName() string {
+	return "aws.kendra.index.userTokenConfiguration"
+}
+
+func (c *mqlAwsKendraIndexUserTokenConfiguration) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsKendraIndexUserTokenConfiguration) GetTokenType() *plugin.TValue[string] {
+	return &c.TokenType
+}
+
+func (c *mqlAwsKendraIndexUserTokenConfiguration) GetKeyLocation() *plugin.TValue[string] {
+	return &c.KeyLocation
+}
+
+func (c *mqlAwsKendraIndexUserTokenConfiguration) GetUrl() *plugin.TValue[string] {
+	return &c.Url
+}
+
+func (c *mqlAwsKendraIndexUserTokenConfiguration) GetIssuer() *plugin.TValue[string] {
+	return &c.Issuer
+}
+
+func (c *mqlAwsKendraIndexUserTokenConfiguration) GetClaimRegex() *plugin.TValue[string] {
+	return &c.ClaimRegex
+}
+
+func (c *mqlAwsKendraIndexUserTokenConfiguration) GetSecret() *plugin.TValue[*mqlAwsSecretsmanagerSecret] {
+	return plugin.GetOrCompute[*mqlAwsSecretsmanagerSecret](&c.Secret, func() (*mqlAwsSecretsmanagerSecret, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.kendra.index.userTokenConfiguration", c.__id, "secret")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsSecretsmanagerSecret), nil
+			}
+		}
+
+		return c.secret()
+	})
+}
+
+func (c *mqlAwsKendraIndexUserTokenConfiguration) GetUserNameAttributeField() *plugin.TValue[string] {
+	return &c.UserNameAttributeField
+}
+
+func (c *mqlAwsKendraIndexUserTokenConfiguration) GetGroupAttributeField() *plugin.TValue[string] {
+	return &c.GroupAttributeField
+}
+
+// mqlAwsKendraDataSource for the aws.kendra.dataSource resource
+type mqlAwsKendraDataSource struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsKendraDataSourceInternal
+	Arn                        plugin.TValue[string]
+	Id                         plugin.TValue[string]
+	Name                       plugin.TValue[string]
+	Region                     plugin.TValue[string]
+	Type                       plugin.TValue[string]
+	Status                     plugin.TValue[string]
+	LanguageCode               plugin.TValue[string]
+	CreatedAt                  plugin.TValue[*time.Time]
+	UpdatedAt                  plugin.TValue[*time.Time]
+	Index                      plugin.TValue[*mqlAwsKendraIndex]
+	Description                plugin.TValue[string]
+	ErrorMessage               plugin.TValue[string]
+	IamRole                    plugin.TValue[*mqlAwsIamRole]
+	Schedule                   plugin.TValue[string]
+	Subnets                    plugin.TValue[[]any]
+	SecurityGroups             plugin.TValue[[]any]
+	Secret                     plugin.TValue[*mqlAwsSecretsmanagerSecret]
+	Bucket                     plugin.TValue[*mqlAwsS3Bucket]
+	DocumentEnrichmentRole     plugin.TValue[*mqlAwsIamRole]
+	PreExtractionHookFunction  plugin.TValue[*mqlAwsLambdaFunction]
+	PostExtractionHookFunction plugin.TValue[*mqlAwsLambdaFunction]
+	DocumentEnrichmentBucket   plugin.TValue[*mqlAwsS3Bucket]
+	SyncJobs                   plugin.TValue[[]any]
+	Tags                       plugin.TValue[map[string]any]
+}
+
+// createAwsKendraDataSource creates a new instance of this resource
+func createAwsKendraDataSource(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsKendraDataSource{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.kendra.dataSource", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsKendraDataSource) MqlName() string {
+	return "aws.kendra.dataSource"
+}
+
+func (c *mqlAwsKendraDataSource) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsKendraDataSource) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsKendraDataSource) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsKendraDataSource) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsKendraDataSource) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsKendraDataSource) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlAwsKendraDataSource) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsKendraDataSource) GetLanguageCode() *plugin.TValue[string] {
+	return &c.LanguageCode
+}
+
+func (c *mqlAwsKendraDataSource) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsKendraDataSource) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAwsKendraDataSource) GetIndex() *plugin.TValue[*mqlAwsKendraIndex] {
+	return plugin.GetOrCompute[*mqlAwsKendraIndex](&c.Index, func() (*mqlAwsKendraIndex, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.kendra.dataSource", c.__id, "index")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKendraIndex), nil
+			}
+		}
+
+		return c.index()
+	})
+}
+
+func (c *mqlAwsKendraDataSource) GetDescription() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Description, func() (string, error) {
+		return c.description()
+	})
+}
+
+func (c *mqlAwsKendraDataSource) GetErrorMessage() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ErrorMessage, func() (string, error) {
+		return c.errorMessage()
+	})
+}
+
+func (c *mqlAwsKendraDataSource) GetIamRole() *plugin.TValue[*mqlAwsIamRole] {
+	return plugin.GetOrCompute[*mqlAwsIamRole](&c.IamRole, func() (*mqlAwsIamRole, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.kendra.dataSource", c.__id, "iamRole")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsIamRole), nil
+			}
+		}
+
+		return c.iamRole()
+	})
+}
+
+func (c *mqlAwsKendraDataSource) GetSchedule() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Schedule, func() (string, error) {
+		return c.schedule()
+	})
+}
+
+func (c *mqlAwsKendraDataSource) GetSubnets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Subnets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.kendra.dataSource", c.__id, "subnets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.subnets()
+	})
+}
+
+func (c *mqlAwsKendraDataSource) GetSecurityGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SecurityGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.kendra.dataSource", c.__id, "securityGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.securityGroups()
+	})
+}
+
+func (c *mqlAwsKendraDataSource) GetSecret() *plugin.TValue[*mqlAwsSecretsmanagerSecret] {
+	return plugin.GetOrCompute[*mqlAwsSecretsmanagerSecret](&c.Secret, func() (*mqlAwsSecretsmanagerSecret, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.kendra.dataSource", c.__id, "secret")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsSecretsmanagerSecret), nil
+			}
+		}
+
+		return c.secret()
+	})
+}
+
+func (c *mqlAwsKendraDataSource) GetBucket() *plugin.TValue[*mqlAwsS3Bucket] {
+	return plugin.GetOrCompute[*mqlAwsS3Bucket](&c.Bucket, func() (*mqlAwsS3Bucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.kendra.dataSource", c.__id, "bucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsS3Bucket), nil
+			}
+		}
+
+		return c.bucket()
+	})
+}
+
+func (c *mqlAwsKendraDataSource) GetDocumentEnrichmentRole() *plugin.TValue[*mqlAwsIamRole] {
+	return plugin.GetOrCompute[*mqlAwsIamRole](&c.DocumentEnrichmentRole, func() (*mqlAwsIamRole, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.kendra.dataSource", c.__id, "documentEnrichmentRole")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsIamRole), nil
+			}
+		}
+
+		return c.documentEnrichmentRole()
+	})
+}
+
+func (c *mqlAwsKendraDataSource) GetPreExtractionHookFunction() *plugin.TValue[*mqlAwsLambdaFunction] {
+	return plugin.GetOrCompute[*mqlAwsLambdaFunction](&c.PreExtractionHookFunction, func() (*mqlAwsLambdaFunction, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.kendra.dataSource", c.__id, "preExtractionHookFunction")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsLambdaFunction), nil
+			}
+		}
+
+		return c.preExtractionHookFunction()
+	})
+}
+
+func (c *mqlAwsKendraDataSource) GetPostExtractionHookFunction() *plugin.TValue[*mqlAwsLambdaFunction] {
+	return plugin.GetOrCompute[*mqlAwsLambdaFunction](&c.PostExtractionHookFunction, func() (*mqlAwsLambdaFunction, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.kendra.dataSource", c.__id, "postExtractionHookFunction")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsLambdaFunction), nil
+			}
+		}
+
+		return c.postExtractionHookFunction()
+	})
+}
+
+func (c *mqlAwsKendraDataSource) GetDocumentEnrichmentBucket() *plugin.TValue[*mqlAwsS3Bucket] {
+	return plugin.GetOrCompute[*mqlAwsS3Bucket](&c.DocumentEnrichmentBucket, func() (*mqlAwsS3Bucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.kendra.dataSource", c.__id, "documentEnrichmentBucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsS3Bucket), nil
+			}
+		}
+
+		return c.documentEnrichmentBucket()
+	})
+}
+
+func (c *mqlAwsKendraDataSource) GetSyncJobs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SyncJobs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.kendra.dataSource", c.__id, "syncJobs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.syncJobs()
+	})
+}
+
+func (c *mqlAwsKendraDataSource) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+// mqlAwsKendraDataSourceSyncJob for the aws.kendra.dataSource.syncJob resource
+type mqlAwsKendraDataSourceSyncJob struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsKendraDataSourceSyncJobInternal it will be used here
+	ExecutionId       plugin.TValue[string]
+	Status            plugin.TValue[string]
+	StartTime         plugin.TValue[*time.Time]
+	EndTime           plugin.TValue[*time.Time]
+	ErrorCode         plugin.TValue[string]
+	ErrorMessage      plugin.TValue[string]
+	DocumentsAdded    plugin.TValue[int64]
+	DocumentsModified plugin.TValue[int64]
+	DocumentsDeleted  plugin.TValue[int64]
+	DocumentsFailed   plugin.TValue[int64]
+	DocumentsScanned  plugin.TValue[int64]
+}
+
+// createAwsKendraDataSourceSyncJob creates a new instance of this resource
+func createAwsKendraDataSourceSyncJob(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsKendraDataSourceSyncJob{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.kendra.dataSource.syncJob", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsKendraDataSourceSyncJob) MqlName() string {
+	return "aws.kendra.dataSource.syncJob"
+}
+
+func (c *mqlAwsKendraDataSourceSyncJob) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsKendraDataSourceSyncJob) GetExecutionId() *plugin.TValue[string] {
+	return &c.ExecutionId
+}
+
+func (c *mqlAwsKendraDataSourceSyncJob) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsKendraDataSourceSyncJob) GetStartTime() *plugin.TValue[*time.Time] {
+	return &c.StartTime
+}
+
+func (c *mqlAwsKendraDataSourceSyncJob) GetEndTime() *plugin.TValue[*time.Time] {
+	return &c.EndTime
+}
+
+func (c *mqlAwsKendraDataSourceSyncJob) GetErrorCode() *plugin.TValue[string] {
+	return &c.ErrorCode
+}
+
+func (c *mqlAwsKendraDataSourceSyncJob) GetErrorMessage() *plugin.TValue[string] {
+	return &c.ErrorMessage
+}
+
+func (c *mqlAwsKendraDataSourceSyncJob) GetDocumentsAdded() *plugin.TValue[int64] {
+	return &c.DocumentsAdded
+}
+
+func (c *mqlAwsKendraDataSourceSyncJob) GetDocumentsModified() *plugin.TValue[int64] {
+	return &c.DocumentsModified
+}
+
+func (c *mqlAwsKendraDataSourceSyncJob) GetDocumentsDeleted() *plugin.TValue[int64] {
+	return &c.DocumentsDeleted
+}
+
+func (c *mqlAwsKendraDataSourceSyncJob) GetDocumentsFailed() *plugin.TValue[int64] {
+	return &c.DocumentsFailed
+}
+
+func (c *mqlAwsKendraDataSourceSyncJob) GetDocumentsScanned() *plugin.TValue[int64] {
+	return &c.DocumentsScanned
+}
+
+// mqlAwsKendraExperience for the aws.kendra.experience resource
+type mqlAwsKendraExperience struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsKendraExperienceInternal
+	Id                    plugin.TValue[string]
+	Name                  plugin.TValue[string]
+	Status                plugin.TValue[string]
+	CreatedAt             plugin.TValue[*time.Time]
+	Endpoints             plugin.TValue[[]any]
+	Index                 plugin.TValue[*mqlAwsKendraIndex]
+	Description           plugin.TValue[string]
+	ErrorMessage          plugin.TValue[string]
+	UpdatedAt             plugin.TValue[*time.Time]
+	IamRole               plugin.TValue[*mqlAwsIamRole]
+	DataSources           plugin.TValue[[]any]
+	Faqs                  plugin.TValue[[]any]
+	DirectPutContent      plugin.TValue[bool]
+	IdentityAttributeName plugin.TValue[string]
+	Personas              plugin.TValue[[]any]
+}
+
+// createAwsKendraExperience creates a new instance of this resource
+func createAwsKendraExperience(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsKendraExperience{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.kendra.experience", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsKendraExperience) MqlName() string {
+	return "aws.kendra.experience"
+}
+
+func (c *mqlAwsKendraExperience) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsKendraExperience) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsKendraExperience) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsKendraExperience) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsKendraExperience) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsKendraExperience) GetEndpoints() *plugin.TValue[[]any] {
+	return &c.Endpoints
+}
+
+func (c *mqlAwsKendraExperience) GetIndex() *plugin.TValue[*mqlAwsKendraIndex] {
+	return plugin.GetOrCompute[*mqlAwsKendraIndex](&c.Index, func() (*mqlAwsKendraIndex, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.kendra.experience", c.__id, "index")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKendraIndex), nil
+			}
+		}
+
+		return c.index()
+	})
+}
+
+func (c *mqlAwsKendraExperience) GetDescription() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Description, func() (string, error) {
+		return c.description()
+	})
+}
+
+func (c *mqlAwsKendraExperience) GetErrorMessage() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ErrorMessage, func() (string, error) {
+		return c.errorMessage()
+	})
+}
+
+func (c *mqlAwsKendraExperience) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.UpdatedAt, func() (*time.Time, error) {
+		return c.updatedAt()
+	})
+}
+
+func (c *mqlAwsKendraExperience) GetIamRole() *plugin.TValue[*mqlAwsIamRole] {
+	return plugin.GetOrCompute[*mqlAwsIamRole](&c.IamRole, func() (*mqlAwsIamRole, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.kendra.experience", c.__id, "iamRole")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsIamRole), nil
+			}
+		}
+
+		return c.iamRole()
+	})
+}
+
+func (c *mqlAwsKendraExperience) GetDataSources() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DataSources, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.kendra.experience", c.__id, "dataSources")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.dataSources()
+	})
+}
+
+func (c *mqlAwsKendraExperience) GetFaqs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Faqs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.kendra.experience", c.__id, "faqs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.faqs()
+	})
+}
+
+func (c *mqlAwsKendraExperience) GetDirectPutContent() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.DirectPutContent, func() (bool, error) {
+		return c.directPutContent()
+	})
+}
+
+func (c *mqlAwsKendraExperience) GetIdentityAttributeName() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.IdentityAttributeName, func() (string, error) {
+		return c.identityAttributeName()
+	})
+}
+
+func (c *mqlAwsKendraExperience) GetPersonas() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Personas, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.kendra.experience", c.__id, "personas")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.personas()
+	})
+}
+
+// mqlAwsKendraExperiencePersona for the aws.kendra.experience.persona resource
+type mqlAwsKendraExperiencePersona struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsKendraExperiencePersonaInternal it will be used here
+	EntityId  plugin.TValue[string]
+	Persona   plugin.TValue[string]
+	CreatedAt plugin.TValue[*time.Time]
+	UpdatedAt plugin.TValue[*time.Time]
+}
+
+// createAwsKendraExperiencePersona creates a new instance of this resource
+func createAwsKendraExperiencePersona(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsKendraExperiencePersona{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.kendra.experience.persona", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsKendraExperiencePersona) MqlName() string {
+	return "aws.kendra.experience.persona"
+}
+
+func (c *mqlAwsKendraExperiencePersona) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsKendraExperiencePersona) GetEntityId() *plugin.TValue[string] {
+	return &c.EntityId
+}
+
+func (c *mqlAwsKendraExperiencePersona) GetPersona() *plugin.TValue[string] {
+	return &c.Persona
+}
+
+func (c *mqlAwsKendraExperiencePersona) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsKendraExperiencePersona) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlAwsKendraFaq for the aws.kendra.faq resource
+type mqlAwsKendraFaq struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsKendraFaqInternal
+	Arn          plugin.TValue[string]
+	Id           plugin.TValue[string]
+	Name         plugin.TValue[string]
+	Status       plugin.TValue[string]
+	FileFormat   plugin.TValue[string]
+	LanguageCode plugin.TValue[string]
+	CreatedAt    plugin.TValue[*time.Time]
+	UpdatedAt    plugin.TValue[*time.Time]
+	Index        plugin.TValue[*mqlAwsKendraIndex]
+	Description  plugin.TValue[string]
+	ErrorMessage plugin.TValue[string]
+	IamRole      plugin.TValue[*mqlAwsIamRole]
+	Bucket       plugin.TValue[*mqlAwsS3Bucket]
+	S3Key        plugin.TValue[string]
+	Tags         plugin.TValue[map[string]any]
+}
+
+// createAwsKendraFaq creates a new instance of this resource
+func createAwsKendraFaq(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsKendraFaq{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.kendra.faq", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsKendraFaq) MqlName() string {
+	return "aws.kendra.faq"
+}
+
+func (c *mqlAwsKendraFaq) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsKendraFaq) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsKendraFaq) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsKendraFaq) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsKendraFaq) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsKendraFaq) GetFileFormat() *plugin.TValue[string] {
+	return &c.FileFormat
+}
+
+func (c *mqlAwsKendraFaq) GetLanguageCode() *plugin.TValue[string] {
+	return &c.LanguageCode
+}
+
+func (c *mqlAwsKendraFaq) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsKendraFaq) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAwsKendraFaq) GetIndex() *plugin.TValue[*mqlAwsKendraIndex] {
+	return plugin.GetOrCompute[*mqlAwsKendraIndex](&c.Index, func() (*mqlAwsKendraIndex, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.kendra.faq", c.__id, "index")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKendraIndex), nil
+			}
+		}
+
+		return c.index()
+	})
+}
+
+func (c *mqlAwsKendraFaq) GetDescription() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Description, func() (string, error) {
+		return c.description()
+	})
+}
+
+func (c *mqlAwsKendraFaq) GetErrorMessage() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ErrorMessage, func() (string, error) {
+		return c.errorMessage()
+	})
+}
+
+func (c *mqlAwsKendraFaq) GetIamRole() *plugin.TValue[*mqlAwsIamRole] {
+	return plugin.GetOrCompute[*mqlAwsIamRole](&c.IamRole, func() (*mqlAwsIamRole, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.kendra.faq", c.__id, "iamRole")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsIamRole), nil
+			}
+		}
+
+		return c.iamRole()
+	})
+}
+
+func (c *mqlAwsKendraFaq) GetBucket() *plugin.TValue[*mqlAwsS3Bucket] {
+	return plugin.GetOrCompute[*mqlAwsS3Bucket](&c.Bucket, func() (*mqlAwsS3Bucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.kendra.faq", c.__id, "bucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsS3Bucket), nil
+			}
+		}
+
+		return c.bucket()
+	})
+}
+
+func (c *mqlAwsKendraFaq) GetS3Key() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.S3Key, func() (string, error) {
+		return c.s3Key()
+	})
+}
+
+func (c *mqlAwsKendraFaq) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+// mqlAwsKendraThesaurus for the aws.kendra.thesaurus resource
+type mqlAwsKendraThesaurus struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsKendraThesaurusInternal
+	Arn              plugin.TValue[string]
+	Id               plugin.TValue[string]
+	Name             plugin.TValue[string]
+	Status           plugin.TValue[string]
+	CreatedAt        plugin.TValue[*time.Time]
+	UpdatedAt        plugin.TValue[*time.Time]
+	Index            plugin.TValue[*mqlAwsKendraIndex]
+	Description      plugin.TValue[string]
+	ErrorMessage     plugin.TValue[string]
+	IamRole          plugin.TValue[*mqlAwsIamRole]
+	Bucket           plugin.TValue[*mqlAwsS3Bucket]
+	S3Key            plugin.TValue[string]
+	FileSizeBytes    plugin.TValue[int64]
+	TermCount        plugin.TValue[int64]
+	SynonymRuleCount plugin.TValue[int64]
+	Tags             plugin.TValue[map[string]any]
+}
+
+// createAwsKendraThesaurus creates a new instance of this resource
+func createAwsKendraThesaurus(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsKendraThesaurus{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.kendra.thesaurus", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsKendraThesaurus) MqlName() string {
+	return "aws.kendra.thesaurus"
+}
+
+func (c *mqlAwsKendraThesaurus) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsKendraThesaurus) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsKendraThesaurus) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsKendraThesaurus) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsKendraThesaurus) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsKendraThesaurus) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsKendraThesaurus) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAwsKendraThesaurus) GetIndex() *plugin.TValue[*mqlAwsKendraIndex] {
+	return plugin.GetOrCompute[*mqlAwsKendraIndex](&c.Index, func() (*mqlAwsKendraIndex, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.kendra.thesaurus", c.__id, "index")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKendraIndex), nil
+			}
+		}
+
+		return c.index()
+	})
+}
+
+func (c *mqlAwsKendraThesaurus) GetDescription() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Description, func() (string, error) {
+		return c.description()
+	})
+}
+
+func (c *mqlAwsKendraThesaurus) GetErrorMessage() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ErrorMessage, func() (string, error) {
+		return c.errorMessage()
+	})
+}
+
+func (c *mqlAwsKendraThesaurus) GetIamRole() *plugin.TValue[*mqlAwsIamRole] {
+	return plugin.GetOrCompute[*mqlAwsIamRole](&c.IamRole, func() (*mqlAwsIamRole, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.kendra.thesaurus", c.__id, "iamRole")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsIamRole), nil
+			}
+		}
+
+		return c.iamRole()
+	})
+}
+
+func (c *mqlAwsKendraThesaurus) GetBucket() *plugin.TValue[*mqlAwsS3Bucket] {
+	return plugin.GetOrCompute[*mqlAwsS3Bucket](&c.Bucket, func() (*mqlAwsS3Bucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.kendra.thesaurus", c.__id, "bucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsS3Bucket), nil
+			}
+		}
+
+		return c.bucket()
+	})
+}
+
+func (c *mqlAwsKendraThesaurus) GetS3Key() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.S3Key, func() (string, error) {
+		return c.s3Key()
+	})
+}
+
+func (c *mqlAwsKendraThesaurus) GetFileSizeBytes() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.FileSizeBytes, func() (int64, error) {
+		return c.fileSizeBytes()
+	})
+}
+
+func (c *mqlAwsKendraThesaurus) GetTermCount() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.TermCount, func() (int64, error) {
+		return c.termCount()
+	})
+}
+
+func (c *mqlAwsKendraThesaurus) GetSynonymRuleCount() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.SynonymRuleCount, func() (int64, error) {
+		return c.synonymRuleCount()
+	})
+}
+
+func (c *mqlAwsKendraThesaurus) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+// mqlAwsKendraFeaturedResultsSet for the aws.kendra.featuredResultsSet resource
+type mqlAwsKendraFeaturedResultsSet struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsKendraFeaturedResultsSetInternal
+	Id                            plugin.TValue[string]
+	Name                          plugin.TValue[string]
+	Status                        plugin.TValue[string]
+	CreatedAt                     plugin.TValue[*time.Time]
+	UpdatedAt                     plugin.TValue[*time.Time]
+	Index                         plugin.TValue[*mqlAwsKendraIndex]
+	Description                   plugin.TValue[string]
+	QueryTexts                    plugin.TValue[[]any]
+	FeaturedDocumentsCount        plugin.TValue[int64]
+	MissingFeaturedDocumentsCount plugin.TValue[int64]
+}
+
+// createAwsKendraFeaturedResultsSet creates a new instance of this resource
+func createAwsKendraFeaturedResultsSet(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsKendraFeaturedResultsSet{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.kendra.featuredResultsSet", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsKendraFeaturedResultsSet) MqlName() string {
+	return "aws.kendra.featuredResultsSet"
+}
+
+func (c *mqlAwsKendraFeaturedResultsSet) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsKendraFeaturedResultsSet) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsKendraFeaturedResultsSet) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsKendraFeaturedResultsSet) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsKendraFeaturedResultsSet) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsKendraFeaturedResultsSet) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAwsKendraFeaturedResultsSet) GetIndex() *plugin.TValue[*mqlAwsKendraIndex] {
+	return plugin.GetOrCompute[*mqlAwsKendraIndex](&c.Index, func() (*mqlAwsKendraIndex, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.kendra.featuredResultsSet", c.__id, "index")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKendraIndex), nil
+			}
+		}
+
+		return c.index()
+	})
+}
+
+func (c *mqlAwsKendraFeaturedResultsSet) GetDescription() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Description, func() (string, error) {
+		return c.description()
+	})
+}
+
+func (c *mqlAwsKendraFeaturedResultsSet) GetQueryTexts() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.QueryTexts, func() ([]any, error) {
+		return c.queryTexts()
+	})
+}
+
+func (c *mqlAwsKendraFeaturedResultsSet) GetFeaturedDocumentsCount() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.FeaturedDocumentsCount, func() (int64, error) {
+		return c.featuredDocumentsCount()
+	})
+}
+
+func (c *mqlAwsKendraFeaturedResultsSet) GetMissingFeaturedDocumentsCount() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.MissingFeaturedDocumentsCount, func() (int64, error) {
+		return c.missingFeaturedDocumentsCount()
+	})
+}
+
+// mqlAwsKendraQuerySuggestionsBlockList for the aws.kendra.querySuggestionsBlockList resource
+type mqlAwsKendraQuerySuggestionsBlockList struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsKendraQuerySuggestionsBlockListInternal
+	Arn           plugin.TValue[string]
+	Id            plugin.TValue[string]
+	Name          plugin.TValue[string]
+	Status        plugin.TValue[string]
+	ItemCount     plugin.TValue[int64]
+	CreatedAt     plugin.TValue[*time.Time]
+	UpdatedAt     plugin.TValue[*time.Time]
+	Index         plugin.TValue[*mqlAwsKendraIndex]
+	Description   plugin.TValue[string]
+	ErrorMessage  plugin.TValue[string]
+	IamRole       plugin.TValue[*mqlAwsIamRole]
+	Bucket        plugin.TValue[*mqlAwsS3Bucket]
+	S3Key         plugin.TValue[string]
+	FileSizeBytes plugin.TValue[int64]
+	Tags          plugin.TValue[map[string]any]
+}
+
+// createAwsKendraQuerySuggestionsBlockList creates a new instance of this resource
+func createAwsKendraQuerySuggestionsBlockList(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsKendraQuerySuggestionsBlockList{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.kendra.querySuggestionsBlockList", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsKendraQuerySuggestionsBlockList) MqlName() string {
+	return "aws.kendra.querySuggestionsBlockList"
+}
+
+func (c *mqlAwsKendraQuerySuggestionsBlockList) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsKendraQuerySuggestionsBlockList) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsKendraQuerySuggestionsBlockList) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsKendraQuerySuggestionsBlockList) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsKendraQuerySuggestionsBlockList) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsKendraQuerySuggestionsBlockList) GetItemCount() *plugin.TValue[int64] {
+	return &c.ItemCount
+}
+
+func (c *mqlAwsKendraQuerySuggestionsBlockList) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsKendraQuerySuggestionsBlockList) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAwsKendraQuerySuggestionsBlockList) GetIndex() *plugin.TValue[*mqlAwsKendraIndex] {
+	return plugin.GetOrCompute[*mqlAwsKendraIndex](&c.Index, func() (*mqlAwsKendraIndex, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.kendra.querySuggestionsBlockList", c.__id, "index")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKendraIndex), nil
+			}
+		}
+
+		return c.index()
+	})
+}
+
+func (c *mqlAwsKendraQuerySuggestionsBlockList) GetDescription() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Description, func() (string, error) {
+		return c.description()
+	})
+}
+
+func (c *mqlAwsKendraQuerySuggestionsBlockList) GetErrorMessage() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ErrorMessage, func() (string, error) {
+		return c.errorMessage()
+	})
+}
+
+func (c *mqlAwsKendraQuerySuggestionsBlockList) GetIamRole() *plugin.TValue[*mqlAwsIamRole] {
+	return plugin.GetOrCompute[*mqlAwsIamRole](&c.IamRole, func() (*mqlAwsIamRole, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.kendra.querySuggestionsBlockList", c.__id, "iamRole")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsIamRole), nil
+			}
+		}
+
+		return c.iamRole()
+	})
+}
+
+func (c *mqlAwsKendraQuerySuggestionsBlockList) GetBucket() *plugin.TValue[*mqlAwsS3Bucket] {
+	return plugin.GetOrCompute[*mqlAwsS3Bucket](&c.Bucket, func() (*mqlAwsS3Bucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.kendra.querySuggestionsBlockList", c.__id, "bucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsS3Bucket), nil
+			}
+		}
+
+		return c.bucket()
+	})
+}
+
+func (c *mqlAwsKendraQuerySuggestionsBlockList) GetS3Key() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.S3Key, func() (string, error) {
+		return c.s3Key()
+	})
+}
+
+func (c *mqlAwsKendraQuerySuggestionsBlockList) GetFileSizeBytes() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.FileSizeBytes, func() (int64, error) {
+		return c.fileSizeBytes()
+	})
+}
+
+func (c *mqlAwsKendraQuerySuggestionsBlockList) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+// mqlAwsKendraAccessControlConfiguration for the aws.kendra.accessControlConfiguration resource
+type mqlAwsKendraAccessControlConfiguration struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsKendraAccessControlConfigurationInternal
+	Id                          plugin.TValue[string]
+	Index                       plugin.TValue[*mqlAwsKendraIndex]
+	Name                        plugin.TValue[string]
+	Description                 plugin.TValue[string]
+	ErrorMessage                plugin.TValue[string]
+	PrincipalsCount             plugin.TValue[int64]
+	HierarchicalPrincipalsCount plugin.TValue[int64]
+}
+
+// createAwsKendraAccessControlConfiguration creates a new instance of this resource
+func createAwsKendraAccessControlConfiguration(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsKendraAccessControlConfiguration{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.kendra.accessControlConfiguration", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsKendraAccessControlConfiguration) MqlName() string {
+	return "aws.kendra.accessControlConfiguration"
+}
+
+func (c *mqlAwsKendraAccessControlConfiguration) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsKendraAccessControlConfiguration) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsKendraAccessControlConfiguration) GetIndex() *plugin.TValue[*mqlAwsKendraIndex] {
+	return plugin.GetOrCompute[*mqlAwsKendraIndex](&c.Index, func() (*mqlAwsKendraIndex, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.kendra.accessControlConfiguration", c.__id, "index")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKendraIndex), nil
+			}
+		}
+
+		return c.index()
+	})
+}
+
+func (c *mqlAwsKendraAccessControlConfiguration) GetName() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Name, func() (string, error) {
+		return c.name()
+	})
+}
+
+func (c *mqlAwsKendraAccessControlConfiguration) GetDescription() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Description, func() (string, error) {
+		return c.description()
+	})
+}
+
+func (c *mqlAwsKendraAccessControlConfiguration) GetErrorMessage() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ErrorMessage, func() (string, error) {
+		return c.errorMessage()
+	})
+}
+
+func (c *mqlAwsKendraAccessControlConfiguration) GetPrincipalsCount() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.PrincipalsCount, func() (int64, error) {
+		return c.principalsCount()
+	})
+}
+
+func (c *mqlAwsKendraAccessControlConfiguration) GetHierarchicalPrincipalsCount() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.HierarchicalPrincipalsCount, func() (int64, error) {
+		return c.hierarchicalPrincipalsCount()
 	})
 }

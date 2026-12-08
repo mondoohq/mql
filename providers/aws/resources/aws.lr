@@ -41952,3 +41952,476 @@ private aws.lex.testSet @defaults("name modality status") {
   // Tags on the test set
   tags() map[string]string
 }
+
+// Amazon Kendra
+//
+// Enterprise search indexes built with Amazon Kendra in every enabled region.
+// `indexes` lists the indexes with their encryption, access control, and the
+// data sources, FAQs, thesauri, and search experiences attached to them.
+aws.kendra {
+  // Search indexes in the account
+  indexes() []aws.kendra.index
+}
+
+// Amazon Kendra index
+//
+// A search index over documents ingested from data sources. `kmsKey` is the
+// customer-managed key encrypting the index, `iamRole` is the role Kendra
+// assumes to write CloudWatch logs and metrics, and `userContextPolicy`
+// reports whether search results are filtered by document attributes or by
+// the user's token, whose validation `userTokenConfigurations` describes.
+// The query suggestion fields report whether suggestions can be built from
+// queries without user information.
+private aws.kendra.index @defaults("name edition status") {
+  // ARN of the index
+  arn string
+  // Unique identifier of the index
+  id string
+  // Name of the index
+  name string
+  // Region where the index exists
+  region string
+  // Edition of the index
+  //
+  // One of DEVELOPER_EDITION, ENTERPRISE_EDITION, or GEN_AI_ENTERPRISE_EDITION.
+  edition string
+  // Current status of the index
+  //
+  // One of CREATING, ACTIVE, DELETING, FAILED, UPDATING, or SYSTEM_UPDATING.
+  status string
+  // Time the index was created
+  createdAt time
+  // Time the index was last updated
+  updatedAt time
+  // Description of the index
+  description() string
+  // Reason the index failed
+  errorMessage() string
+  // IAM role Kendra assumes to write CloudWatch logs and metrics
+  iamRole() aws.iam.role
+  // Customer-managed KMS key encrypting the index
+  //
+  // Null when the index is encrypted with an AWS owned key.
+  kmsKey() aws.kms.key
+  // How search results are filtered for the user making the query
+  //
+  // ATTRIBUTE_FILTER filters on document attributes the caller supplies; USER_TOKEN filters on the user's token.
+  userContextPolicy() string
+  // How user group membership is resolved
+  //
+  // AWS_SSO resolves groups from IAM Identity Center; NONE does not resolve groups.
+  userGroupResolutionMode() string
+  // How the index validates the user tokens sent with queries
+  userTokenConfigurations() []aws.kendra.index.userTokenConfiguration
+  // Query capacity units added beyond the edition's base capacity
+  queryCapacityUnits() int
+  // Storage capacity units added beyond the edition's base capacity
+  storageCapacityUnits() int
+  // Number of text documents indexed
+  indexedTextDocumentsCount() int
+  // Total size, in bytes, of the indexed text documents
+  indexedTextBytes() int
+  // Number of FAQ question and answer pairs indexed
+  indexedQuestionAnswersCount() int
+  // Whether query suggestions are enabled
+  //
+  // ENABLED or LEARN_ONLY.
+  querySuggestionsMode() string
+  // Status of query suggestions
+  //
+  // ACTIVE or UPDATING.
+  querySuggestionsStatus() string
+  // Whether queries without user information are used to build suggestions
+  querySuggestionsIncludeQueriesWithoutUserInformation() bool
+  // Days of query history used to build suggestions
+  querySuggestionsQueryLogLookBackWindowInDays() int
+  // Minimum number of distinct users who must make a query before it is suggested
+  querySuggestionsMinimumNumberOfQueryingUsers() int
+  // Minimum number of times a query must be made before it is suggested
+  querySuggestionsMinimumQueryCount() int
+  // Data sources that feed documents into the index
+  dataSources() []aws.kendra.dataSource
+  // Search experiences built on the index
+  experiences() []aws.kendra.experience
+  // FAQs indexed from files in S3
+  faqs() []aws.kendra.faq
+  // Thesauri of synonyms used to expand queries
+  thesauri() []aws.kendra.thesaurus
+  // Featured results sets that promote documents for specific queries
+  featuredResultsSets() []aws.kendra.featuredResultsSet
+  // Block lists that keep queries out of suggestions
+  querySuggestionsBlockLists() []aws.kendra.querySuggestionsBlockList
+  // Access control configurations applied to documents
+  accessControlConfigurations() []aws.kendra.accessControlConfiguration
+  // Tags on the index
+  tags() map[string]string
+}
+
+// Amazon Kendra user token configuration
+private aws.kendra.index.userTokenConfiguration @defaults("tokenType keyLocation") {
+  // Kind of user token
+  //
+  // JWT or JSON.
+  tokenType string
+  // Where the key that validates a JWT is kept
+  //
+  // URL or SECRET_MANAGER. Empty for JSON tokens.
+  keyLocation string
+  // URL of the JSON web key set that validates a JWT
+  //
+  // Empty unless keyLocation is URL.
+  url string
+  // Issuer a JWT must carry
+  issuer string
+  // Regular expression that extracts the user name from a JWT claim
+  claimRegex string
+  // Secrets Manager secret holding the key that validates a JWT
+  //
+  // Null unless keyLocation is SECRET_MANAGER.
+  secret() aws.secretsmanager.secret
+  // Token field holding the user name
+  userNameAttributeField string
+  // Token field holding the user's groups
+  groupAttributeField string
+}
+
+// Amazon Kendra data source
+//
+// A connector that crawls a repository and ingests its documents into an
+// index. `iamRole` is the role the connector runs as, `secret` the Secrets
+// Manager secret holding the repository credentials, and `subnets` and
+// `securityGroups` the VPC placement used to reach a private repository.
+// `bucket` is the source bucket of an S3 data source. The document enrichment
+// fields report the Lambda functions and bucket that alter documents before
+// and after text extraction.
+private aws.kendra.dataSource @defaults("name type status") {
+  // ARN of the data source
+  arn string
+  // Unique identifier of the data source
+  id string
+  // Name of the data source
+  name string
+  // Region where the data source exists
+  region string
+  // Kind of repository the data source connects to
+  //
+  // For example S3, SHAREPOINT, DATABASE, CONFLUENCE, WEBCRAWLER, or TEMPLATE.
+  type string
+  // Current status of the data source
+  //
+  // One of CREATING, DELETING, FAILED, UPDATING, or ACTIVE.
+  status string
+  // Language of the documents, for example en
+  languageCode string
+  // Time the data source was created
+  createdAt time
+  // Time the data source was last updated
+  updatedAt time
+  // Index the data source feeds
+  index() aws.kendra.index
+  // Description of the data source
+  description() string
+  // Reason the data source failed
+  errorMessage() string
+  // IAM role the connector runs as
+  //
+  // Null for a CUSTOM data source, which has no connector.
+  iamRole() aws.iam.role
+  // Cron expression that schedules synchronization
+  //
+  // Empty when the data source is synchronized only on demand.
+  schedule() string
+  // Subnets the connector uses to reach the repository
+  //
+  // Empty when the connector does not run in a VPC.
+  subnets() []aws.vpc.subnet
+  // Security groups attached to the connector's network interfaces
+  //
+  // Empty when the connector does not run in a VPC.
+  securityGroups() []aws.ec2.securitygroup
+  // Secrets Manager secret holding the repository credentials
+  //
+  // Null when the connector uses no secret.
+  secret() aws.secretsmanager.secret
+  // Source bucket of an S3 data source
+  //
+  // Null when the data source is not an S3 data source.
+  bucket() aws.s3.bucket
+  // IAM role that runs the document enrichment Lambda functions
+  //
+  // Null when no custom document enrichment is configured.
+  documentEnrichmentRole() aws.iam.role
+  // Lambda function that alters documents before text extraction
+  //
+  // Null when no pre-extraction hook is configured.
+  preExtractionHookFunction() aws.lambda.function
+  // Lambda function that alters documents after text extraction
+  //
+  // Null when no post-extraction hook is configured.
+  postExtractionHookFunction() aws.lambda.function
+  // S3 bucket the document enrichment Lambda functions exchange documents through
+  //
+  // Null when no extraction hook is configured.
+  documentEnrichmentBucket() aws.s3.bucket
+  // Synchronization runs of the data source
+  syncJobs() []aws.kendra.dataSource.syncJob
+  // Tags on the data source
+  tags() map[string]string
+}
+
+// Amazon Kendra data source synchronization run
+private aws.kendra.dataSource.syncJob @defaults("executionId status startTime") {
+  // Identifier of the run
+  executionId string
+  // Status of the run
+  //
+  // One of FAILED, SUCCEEDED, SYNCING, INCOMPLETE, STOPPING, ABORTED, or SYNCING_INDEXING.
+  status string
+  // Time the run started
+  startTime time
+  // Time the run ended
+  endTime time
+  // Error code of a failed run
+  errorCode string
+  // Error message of a failed run
+  errorMessage string
+  // Number of documents added
+  documentsAdded int
+  // Number of documents modified
+  documentsModified int
+  // Number of documents deleted
+  documentsDeleted int
+  // Number of documents that failed to index
+  documentsFailed int
+  // Number of documents scanned
+  documentsScanned int
+}
+
+// Amazon Kendra search experience
+//
+// A search application built on an index, reachable at the URLs in
+// `endpoints`. `iamRole` is the role the experience uses to read the index and
+// IAM Identity Center, and `dataSources` and `faqs` are the content it
+// searches.
+private aws.kendra.experience @defaults("name status") {
+  // Unique identifier of the experience
+  id string
+  // Name of the experience
+  name string
+  // Current status of the experience
+  //
+  // One of CREATING, ACTIVE, DELETING, or FAILED.
+  status string
+  // Time the experience was created
+  createdAt time
+  // URLs where the experience is reachable
+  endpoints []string
+  // Index the experience searches
+  index() aws.kendra.index
+  // Description of the experience
+  description() string
+  // Reason the experience failed
+  errorMessage() string
+  // Time the experience was last updated
+  updatedAt() time
+  // IAM role the experience uses to read the index and IAM Identity Center
+  iamRole() aws.iam.role
+  // Data sources the experience searches
+  dataSources() []aws.kendra.dataSource
+  // FAQs the experience searches
+  faqs() []aws.kendra.faq
+  // Whether the experience searches documents added directly to the index
+  directPutContent() bool
+  // IAM Identity Center attribute that identifies users
+  identityAttributeName() string
+  // Users and groups granted access to the experience, with their persona
+  personas() []aws.kendra.experience.persona
+}
+
+// Amazon Kendra search experience persona
+private aws.kendra.experience.persona @defaults("entityId persona") {
+  // IAM Identity Center identifier of the user or group
+  entityId string
+  // Access the user or group has
+  //
+  // OWNER or VIEWER.
+  persona string
+  // Time the persona was granted
+  createdAt time
+  // Time the persona was last updated
+  updatedAt time
+}
+
+// Amazon Kendra FAQ
+//
+// Questions and answers indexed from a file in S3. `bucket` and `s3Key` name
+// the file and `iamRole` is the role Kendra assumes to read it.
+private aws.kendra.faq @defaults("name fileFormat status") {
+  // ARN of the FAQ
+  arn string
+  // Unique identifier of the FAQ
+  id string
+  // Name of the FAQ
+  name string
+  // Current status of the FAQ
+  //
+  // One of CREATING, UPDATING, ACTIVE, DELETING, or FAILED.
+  status string
+  // Format of the FAQ file
+  //
+  // One of CSV, CSV_WITH_HEADER, or JSON.
+  fileFormat string
+  // Language of the FAQ, for example en
+  languageCode string
+  // Time the FAQ was created
+  createdAt time
+  // Time the FAQ was last updated
+  updatedAt time
+  // Index the FAQ belongs to
+  index() aws.kendra.index
+  // Description of the FAQ
+  description() string
+  // Reason the FAQ failed
+  errorMessage() string
+  // IAM role Kendra assumes to read the FAQ file
+  iamRole() aws.iam.role
+  // S3 bucket holding the FAQ file
+  bucket() aws.s3.bucket
+  // Key of the FAQ file in the bucket
+  s3Key() string
+  // Tags on the FAQ
+  tags() map[string]string
+}
+
+// Amazon Kendra thesaurus
+//
+// Synonyms read from a file in S3 and used to expand queries. `bucket` and
+// `s3Key` name the file and `iamRole` is the role Kendra assumes to read it.
+private aws.kendra.thesaurus @defaults("name status") {
+  // ARN of the thesaurus
+  arn string
+  // Unique identifier of the thesaurus
+  id string
+  // Name of the thesaurus
+  name string
+  // Current status of the thesaurus
+  //
+  // One of CREATING, ACTIVE, DELETING, UPDATING, ACTIVE_BUT_UPDATE_FAILED, or FAILED.
+  status string
+  // Time the thesaurus was created
+  createdAt time
+  // Time the thesaurus was last updated
+  updatedAt time
+  // Index the thesaurus belongs to
+  index() aws.kendra.index
+  // Description of the thesaurus
+  description() string
+  // Reason the thesaurus failed
+  errorMessage() string
+  // IAM role Kendra assumes to read the thesaurus file
+  iamRole() aws.iam.role
+  // S3 bucket holding the thesaurus file
+  bucket() aws.s3.bucket
+  // Key of the thesaurus file in the bucket
+  s3Key() string
+  // Size of the thesaurus file in bytes
+  fileSizeBytes() int
+  // Number of terms in the thesaurus
+  termCount() int
+  // Number of synonym rules in the thesaurus
+  synonymRuleCount() int
+  // Tags on the thesaurus
+  tags() map[string]string
+}
+
+// Amazon Kendra featured results set
+//
+// Documents promoted to the top of the results for the queries in
+// `queryTexts`.
+private aws.kendra.featuredResultsSet @defaults("name status") {
+  // Unique identifier of the set
+  id string
+  // Name of the set
+  name string
+  // Whether the set is applied to queries
+  //
+  // ACTIVE or INACTIVE.
+  status string
+  // Time the set was created
+  createdAt time
+  // Time the set was last updated
+  updatedAt time
+  // Index the set belongs to
+  index() aws.kendra.index
+  // Description of the set
+  description() string
+  // Queries the set promotes documents for
+  queryTexts() []string
+  // Number of featured documents in the set
+  featuredDocumentsCount() int
+  // Number of featured documents that are no longer in the index
+  missingFeaturedDocumentsCount() int
+}
+
+// Amazon Kendra query suggestions block list
+//
+// Words and phrases, read from a file in S3, that keep queries out of
+// suggestions. `bucket` and `s3Key` name the file and `iamRole` is the role
+// Kendra assumes to read it.
+private aws.kendra.querySuggestionsBlockList @defaults("name status") {
+  // ARN of the block list
+  arn string
+  // Unique identifier of the block list
+  id string
+  // Name of the block list
+  name string
+  // Current status of the block list
+  //
+  // One of ACTIVE, CREATING, DELETING, UPDATING, ACTIVE_BUT_UPDATE_FAILED, or FAILED.
+  status string
+  // Number of items in the block list
+  itemCount int
+  // Time the block list was created
+  createdAt time
+  // Time the block list was last updated
+  updatedAt time
+  // Index the block list belongs to
+  index() aws.kendra.index
+  // Description of the block list
+  description() string
+  // Reason the block list failed
+  errorMessage() string
+  // IAM role Kendra assumes to read the block list file
+  iamRole() aws.iam.role
+  // S3 bucket holding the block list file
+  bucket() aws.s3.bucket
+  // Key of the block list file in the bucket
+  s3Key() string
+  // Size of the block list file in bytes
+  fileSizeBytes() int
+  // Tags on the block list
+  tags() map[string]string
+}
+
+// Amazon Kendra access control configuration
+//
+// Users and groups allowed or denied access to the documents the
+// configuration is applied to. `principalsCount` and
+// `hierarchicalPrincipalsCount` report the size of the flat and hierarchical
+// access control lists.
+private aws.kendra.accessControlConfiguration @defaults("name") {
+  // Unique identifier of the configuration
+  id string
+  // Index the configuration belongs to
+  index() aws.kendra.index
+  // Name of the configuration
+  name() string
+  // Description of the configuration
+  description() string
+  // Reason the configuration failed
+  errorMessage() string
+  // Number of users and groups in the access control list
+  principalsCount() int
+  // Number of levels in the hierarchical access control list
+  hierarchicalPrincipalsCount() int
+}
