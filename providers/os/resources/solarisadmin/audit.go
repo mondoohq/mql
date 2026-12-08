@@ -106,7 +106,7 @@ func ParseAuditPlugins(out string) ([]AuditPlugin, error) {
 			}
 			res = append(res, AuditPlugin{
 				Name:       f[0],
-				Active:     !(len(f) > 1 && f[1] == "(inactive)"),
+				Active:     len(f) <= 1 || f[1] != "(inactive)",
 				Attributes: map[string]string{},
 			})
 		case strings.HasPrefix(line, "Attributes:"):
