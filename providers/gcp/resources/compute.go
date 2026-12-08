@@ -1006,9 +1006,11 @@ func newMqlComputeServiceInstance(projectId string, zone *mqlGcpProjectComputeSe
 	var mqlConfidentialCompute plugin.Resource
 	if instance.ConfidentialInstanceConfig != nil {
 		mqlConfidentialCompute, err = CreateResource(runtime, "gcp.project.computeService.instance.confidentialCompute", map[string]*llx.RawData{
-			"__id":         llx.StringData(fmt.Sprintf("%d/confidentialCompute", instance.Id)),
-			"enabled":      llx.BoolData(instance.ConfidentialInstanceConfig.EnableConfidentialCompute),
-			"instanceType": llx.StringData(instance.ConfidentialInstanceConfig.ConfidentialInstanceType),
+			"__id":                   llx.StringData(fmt.Sprintf("%d/confidentialCompute", instance.Id)),
+			"enabled":                llx.BoolData(instance.ConfidentialInstanceConfig.EnableConfidentialCompute),
+			"instanceType":           llx.StringData(instance.ConfidentialInstanceConfig.ConfidentialInstanceType),
+			"paravisorTpmType":       llx.StringDataPtr(paravisorTpmType(instance.ConfidentialInstanceConfig)),
+			"paravisorSevSnpIrqMode": llx.StringDataPtr(paravisorSevSnpIrqMode(instance.ConfidentialInstanceConfig)),
 		})
 		if err != nil {
 			return nil, err
@@ -2376,12 +2378,22 @@ func initGcpProjectComputeServiceNetwork(runtime *plugin.Runtime, args map[strin
 		return nil, nil, err
 	}
 
+	mqlNetwork, err := newMqlComputeNetwork(runtime, projectId, network)
+	if err != nil {
+		return nil, nil, err
+	}
+	return args, mqlNetwork, nil
+}
+
+// newMqlComputeNetwork maps one VPC network onto its MQL resource. The list
+// and the direct lookup in the init share it so both set every field.
+func newMqlComputeNetwork(runtime *plugin.Runtime, projectId string, network *compute.Network) (*mqlGcpProjectComputeServiceNetwork, error) {
 	var routingMode string
 	if network.RoutingConfig != nil {
 		routingMode = network.RoutingConfig.RoutingMode
 	}
 
-	mqlNetwork, err := CreateResource(runtime, "gcp.project.computeService.network", map[string]*llx.RawData{
+	res, err := CreateResource(runtime, "gcp.project.computeService.network", map[string]*llx.RawData{
 		"id":                                    llx.StringData(strconv.FormatUint(network.Id, 10)),
 		"projectId":                             llx.StringData(projectId),
 		"name":                                  llx.StringData(network.Name),
@@ -2395,11 +2407,17 @@ func initGcpProjectComputeServiceNetwork(runtime *plugin.Runtime, args map[strin
 		"routingMode":                           llx.StringData(routingMode),
 		"mode":                                  llx.StringData(networkMode(network)),
 		"subnetworkUrls":                        llx.ArrayData(convert.SliceAnyToInterface(network.Subnetworks), types.String),
+		"internalIpv6Range":                     llx.StringData(network.InternalIpv6Range),
+		"firewallPolicy":                        llx.StringData(network.FirewallPolicy),
+		"networkProfile":                        llx.StringData(network.NetworkProfile),
+		"additionalTags":                        llx.ArrayData(convert.SliceAnyToInterface(network.AdditionalTags), types.String),
 	})
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	return args, mqlNetwork.(*mqlGcpProjectComputeServiceNetwork), nil
+	mqlNet := res.(*mqlGcpProjectComputeServiceNetwork)
+	mqlNet.cachePeerings = network.Peerings
+	return mqlNet, nil
 }
 
 func (g *mqlGcpProjectComputeService) networks() ([]any, error) {
@@ -2434,34 +2452,10 @@ func (g *mqlGcpProjectComputeService) networks() ([]any, error) {
 	req := computeSvc.Networks.List(projectId)
 	if err := req.Pages(ctx, func(page *compute.NetworkList) error {
 		for _, network := range page.Items {
-			var routingMode string
-			if network.RoutingConfig != nil {
-				routingMode = network.RoutingConfig.RoutingMode
-			}
-
-			mqlNetwork, err := CreateResource(g.MqlRuntime, "gcp.project.computeService.network", map[string]*llx.RawData{
-				"id":                                    llx.StringData(strconv.FormatUint(network.Id, 10)),
-				"projectId":                             llx.StringData(projectId),
-				"name":                                  llx.StringData(network.Name),
-				"description":                           llx.StringData(network.Description),
-				"autoCreateSubnetworks":                 llx.BoolData(network.AutoCreateSubnetworks),
-				"enableUlaInternalIpv6":                 llx.BoolData(network.EnableUlaInternalIpv6),
-				"gatewayIPv4":                           llx.StringData(network.GatewayIPv4),
-				"mtu":                                   llx.IntData(network.Mtu),
-				"networkFirewallPolicyEnforcementOrder": llx.StringData(network.NetworkFirewallPolicyEnforcementOrder),
-				"created":                               llx.TimeDataPtr(parseTime(network.CreationTimestamp)),
-				"routingMode":                           llx.StringData(routingMode),
-				"mode":                                  llx.StringData(networkMode(network)),
-				"subnetworkUrls":                        llx.ArrayData(convert.SliceAnyToInterface(network.Subnetworks), types.String),
-				"internalIpv6Range":                     llx.StringData(network.InternalIpv6Range),
-				"firewallPolicy":                        llx.StringData(network.FirewallPolicy),
-				"networkProfile":                        llx.StringData(network.NetworkProfile),
-			})
+			mqlNetwork, err := newMqlComputeNetwork(g.MqlRuntime, projectId, network)
 			if err != nil {
 				return err
 			}
-			mqlNet := mqlNetwork.(*mqlGcpProjectComputeServiceNetwork)
-			mqlNet.cachePeerings = network.Peerings
 			res = append(res, mqlNetwork)
 		}
 		return nil
@@ -3300,6 +3294,27 @@ func (g *mqlGcpProjectComputeServiceBackendServiceCdnPolicy) id() (string, error
 	return g.Id.Data, g.Id.Error
 }
 
+// paravisorTpmType returns the vTPM type of an instance's Confidential
+// Paravisor (SVSM) settings, or nil when the instance has none.
+func paravisorTpmType(cfg *compute.ConfidentialInstanceConfig) *string {
+	if cfg == nil || cfg.ConfidentialParavisorConfig == nil {
+		return nil
+	}
+	v := cfg.ConfidentialParavisorConfig.ConfidentialTpmType
+	return &v
+}
+
+// paravisorSevSnpIrqMode returns the SEV-SNP interrupt injection mode of an
+// instance's Confidential Paravisor (SVSM) settings, or nil when the instance
+// has none.
+func paravisorSevSnpIrqMode(cfg *compute.ConfidentialInstanceConfig) *string {
+	if cfg == nil || cfg.ConfidentialParavisorConfig == nil {
+		return nil
+	}
+	v := cfg.ConfidentialParavisorConfig.SevSnpIrqMode
+	return &v
+}
+
 func networkMode(n *compute.Network) string {
 	if n.IPv4Range != "" {
 		return "legacy"
@@ -3343,20 +3358,22 @@ func (g *mqlGcpProjectComputeService) addresses() ([]any, error) {
 		for _, as := range page.Items {
 			for _, a := range as.Addresses {
 				mqlA, err := CreateResource(g.MqlRuntime, "gcp.project.computeService.address", map[string]*llx.RawData{
-					"id":               llx.StringData(fmt.Sprintf("%d", a.Id)),
-					"address":          llx.StringData(a.Address),
-					"addressType":      llx.StringData(a.AddressType),
-					"created":          llx.TimeDataPtr(parseTime(a.CreationTimestamp)),
-					"description":      llx.StringData(a.Description),
-					"ipVersion":        llx.StringData(a.IpVersion),
-					"ipv6EndpointType": llx.StringData(a.Ipv6EndpointType),
-					"name":             llx.StringData(a.Name),
-					"labels":           llx.MapData(convert.MapToInterfaceMap(a.Labels), types.String),
-					"networkTier":      llx.StringData(a.NetworkTier),
-					"prefixLength":     llx.IntData(a.PrefixLength),
-					"purpose":          llx.StringData(a.Purpose),
-					"status":           llx.StringData(a.Status),
-					"resourceUrls":     llx.ArrayData(convert.SliceAnyToInterface(a.Users), types.String),
+					"id":                llx.StringData(fmt.Sprintf("%d", a.Id)),
+					"address":           llx.StringData(a.Address),
+					"addressType":       llx.StringData(a.AddressType),
+					"created":           llx.TimeDataPtr(parseTime(a.CreationTimestamp)),
+					"description":       llx.StringData(a.Description),
+					"ipVersion":         llx.StringData(a.IpVersion),
+					"ipv6EndpointType":  llx.StringData(a.Ipv6EndpointType),
+					"name":              llx.StringData(a.Name),
+					"labels":            llx.MapData(convert.MapToInterfaceMap(a.Labels), types.String),
+					"networkTier":       llx.StringData(a.NetworkTier),
+					"prefixLength":      llx.IntData(a.PrefixLength),
+					"purpose":           llx.StringData(a.Purpose),
+					"status":            llx.StringData(a.Status),
+					"resourceUrls":      llx.ArrayData(convert.SliceAnyToInterface(a.Users), types.String),
+					"networkAttachment": llx.StringData(a.NetworkAttachment),
+					"serviceClassId":    llx.StringData(a.ServiceClassId),
 				})
 				if err != nil {
 					return err

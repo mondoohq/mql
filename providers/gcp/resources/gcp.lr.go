@@ -272,6 +272,7 @@ const (
 	ResourceGcpProjectBinaryAuthorizationControlAttestorPublicKey                      string = "gcp.project.binaryAuthorizationControl.attestor.publicKey"
 	ResourceGcpProjectSecretmanagerService                                             string = "gcp.project.secretmanagerService"
 	ResourceGcpProjectSecretmanagerServiceSecret                                       string = "gcp.project.secretmanagerService.secret"
+	ResourceGcpProjectSecretmanagerServiceBackup                                       string = "gcp.project.secretmanagerService.backup"
 	ResourceGcpProjectSecretmanagerServiceSecretVersion                                string = "gcp.project.secretmanagerService.secret.version"
 	ResourceGcpProjectFirestoreService                                                 string = "gcp.project.firestoreService"
 	ResourceGcpProjectFirestoreServiceDatabase                                         string = "gcp.project.firestoreService.database"
@@ -1606,6 +1607,10 @@ func init() {
 		"gcp.project.secretmanagerService.secret": {
 			Init:   initGcpProjectSecretmanagerServiceSecret,
 			Create: createGcpProjectSecretmanagerServiceSecret,
+		},
+		"gcp.project.secretmanagerService.backup": {
+			// to override args, implement: initGcpProjectSecretmanagerServiceBackup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectSecretmanagerServiceBackup,
 		},
 		"gcp.project.secretmanagerService.secret.version": {
 			// to override args, implement: initGcpProjectSecretmanagerServiceSecretVersion(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -4683,6 +4688,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.computeService.address.resourceUrls": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectComputeServiceAddress).GetResourceUrls()).ToDataRes(types.Array(types.String))
 	},
+	"gcp.project.computeService.address.networkAttachment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceAddress).GetNetworkAttachment()).ToDataRes(types.String)
+	},
+	"gcp.project.computeService.address.serviceClassId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceAddress).GetServiceClassId()).ToDataRes(types.String)
+	},
 	"gcp.project.computeService.forwardingRule.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectComputeServiceForwardingRule).GetId()).ToDataRes(types.String)
 	},
@@ -5166,6 +5177,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.computeService.instance.networkInterface.accessConfig.securityPolicy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectComputeServiceInstanceNetworkInterfaceAccessConfig).GetSecurityPolicy()).ToDataRes(types.Resource("gcp.project.computeService.securityPolicy"))
 	},
+	"gcp.project.computeService.instance.networkInterface.accessConfig.ipCollection": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceInstanceNetworkInterfaceAccessConfig).GetIpCollection()).ToDataRes(types.String)
+	},
 	"gcp.project.computeService.instance.osInventory.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectComputeServiceInstanceOsInventory).GetName()).ToDataRes(types.String)
 	},
@@ -5267,6 +5281,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.computeService.instance.confidentialCompute.instanceType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectComputeServiceInstanceConfidentialCompute).GetInstanceType()).ToDataRes(types.String)
+	},
+	"gcp.project.computeService.instance.confidentialCompute.paravisorTpmType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceInstanceConfidentialCompute).GetParavisorTpmType()).ToDataRes(types.String)
+	},
+	"gcp.project.computeService.instance.confidentialCompute.paravisorSevSnpIrqMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceInstanceConfidentialCompute).GetParavisorSevSnpIrqMode()).ToDataRes(types.String)
 	},
 	"gcp.project.computeService.instance.shieldedInstanceConfig.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectComputeServiceInstanceShieldedInstanceConfig).GetId()).ToDataRes(types.String)
@@ -5867,6 +5887,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.computeService.network.networkProfile": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectComputeServiceNetwork).GetNetworkProfile()).ToDataRes(types.String)
+	},
+	"gcp.project.computeService.network.additionalTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceNetwork).GetAdditionalTags()).ToDataRes(types.Array(types.String))
 	},
 	"gcp.project.computeService.network.instances": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectComputeServiceNetwork).GetInstances()).ToDataRes(types.Array(types.Resource("gcp.project.computeService.instance")))
@@ -11835,6 +11858,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.secretmanagerService.secrets": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectSecretmanagerService).GetSecrets()).ToDataRes(types.Array(types.Resource("gcp.project.secretmanagerService.secret")))
 	},
+	"gcp.project.secretmanagerService.backups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSecretmanagerService).GetBackups()).ToDataRes(types.Array(types.Resource("gcp.project.secretmanagerService.backup")))
+	},
 	"gcp.project.secretmanagerService.secret.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectSecretmanagerServiceSecret).GetProjectId()).ToDataRes(types.String)
 	},
@@ -11924,6 +11950,48 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.secretmanagerService.secret.managedBy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectSecretmanagerServiceSecret).GetManagedBy()).ToDataRes(types.String)
+	},
+	"gcp.project.secretmanagerService.secret.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSecretmanagerServiceSecret).GetState()).ToDataRes(types.String)
+	},
+	"gcp.project.secretmanagerService.backup.projectId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSecretmanagerServiceBackup).GetProjectId()).ToDataRes(types.String)
+	},
+	"gcp.project.secretmanagerService.backup.resourcePath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSecretmanagerServiceBackup).GetResourcePath()).ToDataRes(types.String)
+	},
+	"gcp.project.secretmanagerService.backup.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSecretmanagerServiceBackup).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.secretmanagerService.backup.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSecretmanagerServiceBackup).GetLocation()).ToDataRes(types.String)
+	},
+	"gcp.project.secretmanagerService.backup.sourceSecret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSecretmanagerServiceBackup).GetSourceSecret()).ToDataRes(types.Resource("gcp.project.secretmanagerService.secret"))
+	},
+	"gcp.project.secretmanagerService.backup.sourceSecretPath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSecretmanagerServiceBackup).GetSourceSecretPath()).ToDataRes(types.String)
+	},
+	"gcp.project.secretmanagerService.backup.createTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSecretmanagerServiceBackup).GetCreateTime()).ToDataRes(types.Time)
+	},
+	"gcp.project.secretmanagerService.backup.updateTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSecretmanagerServiceBackup).GetUpdateTime()).ToDataRes(types.Time)
+	},
+	"gcp.project.secretmanagerService.backup.sourceSecretCreateTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSecretmanagerServiceBackup).GetSourceSecretCreateTime()).ToDataRes(types.Time)
+	},
+	"gcp.project.secretmanagerService.backup.versionCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSecretmanagerServiceBackup).GetVersionCount()).ToDataRes(types.Int)
+	},
+	"gcp.project.secretmanagerService.backup.labels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSecretmanagerServiceBackup).GetLabels()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"gcp.project.secretmanagerService.backup.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSecretmanagerServiceBackup).GetState()).ToDataRes(types.String)
+	},
+	"gcp.project.secretmanagerService.backup.etag": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSecretmanagerServiceBackup).GetEtag()).ToDataRes(types.String)
 	},
 	"gcp.project.secretmanagerService.secret.version.resourcePath": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectSecretmanagerServiceSecretVersion).GetResourcePath()).ToDataRes(types.String)
@@ -23822,6 +23890,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectComputeServiceAddress).ResourceUrls, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"gcp.project.computeService.address.networkAttachment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceAddress).NetworkAttachment, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.address.serviceClassId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceAddress).ServiceClassId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"gcp.project.computeService.forwardingRule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectComputeServiceForwardingRule).__id, ok = v.Value.(string)
 		return
@@ -24498,6 +24574,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectComputeServiceInstanceNetworkInterfaceAccessConfig).SecurityPolicy, ok = plugin.RawToTValue[*mqlGcpProjectComputeServiceSecurityPolicy](v.Value, v.Error)
 		return
 	},
+	"gcp.project.computeService.instance.networkInterface.accessConfig.ipCollection": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceInstanceNetworkInterfaceAccessConfig).IpCollection, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"gcp.project.computeService.instance.osInventory.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectComputeServiceInstanceOsInventory).__id, ok = v.Value.(string)
 		return
@@ -24652,6 +24732,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.computeService.instance.confidentialCompute.instanceType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectComputeServiceInstanceConfidentialCompute).InstanceType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.instance.confidentialCompute.paravisorTpmType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceInstanceConfidentialCompute).ParavisorTpmType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.instance.confidentialCompute.paravisorSevSnpIrqMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceInstanceConfidentialCompute).ParavisorSevSnpIrqMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"gcp.project.computeService.instance.shieldedInstanceConfig.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -25492,6 +25580,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.computeService.network.networkProfile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectComputeServiceNetwork).NetworkProfile, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.network.additionalTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceNetwork).AdditionalTags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"gcp.project.computeService.network.instances": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -34218,6 +34310,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectSecretmanagerService).Secrets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"gcp.project.secretmanagerService.backups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSecretmanagerService).Backups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"gcp.project.secretmanagerService.secret.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectSecretmanagerServiceSecret).__id, ok = v.Value.(string)
 		return
@@ -34340,6 +34436,66 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.secretmanagerService.secret.managedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectSecretmanagerServiceSecret).ManagedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.secretmanagerService.secret.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSecretmanagerServiceSecret).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.secretmanagerService.backup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSecretmanagerServiceBackup).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.secretmanagerService.backup.projectId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSecretmanagerServiceBackup).ProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.secretmanagerService.backup.resourcePath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSecretmanagerServiceBackup).ResourcePath, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.secretmanagerService.backup.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSecretmanagerServiceBackup).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.secretmanagerService.backup.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSecretmanagerServiceBackup).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.secretmanagerService.backup.sourceSecret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSecretmanagerServiceBackup).SourceSecret, ok = plugin.RawToTValue[*mqlGcpProjectSecretmanagerServiceSecret](v.Value, v.Error)
+		return
+	},
+	"gcp.project.secretmanagerService.backup.sourceSecretPath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSecretmanagerServiceBackup).SourceSecretPath, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.secretmanagerService.backup.createTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSecretmanagerServiceBackup).CreateTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.secretmanagerService.backup.updateTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSecretmanagerServiceBackup).UpdateTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.secretmanagerService.backup.sourceSecretCreateTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSecretmanagerServiceBackup).SourceSecretCreateTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.secretmanagerService.backup.versionCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSecretmanagerServiceBackup).VersionCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.secretmanagerService.backup.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSecretmanagerServiceBackup).Labels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.secretmanagerService.backup.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSecretmanagerServiceBackup).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.secretmanagerService.backup.etag": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSecretmanagerServiceBackup).Etag, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"gcp.project.secretmanagerService.secret.version.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -55256,24 +55412,26 @@ type mqlGcpProjectComputeServiceAddress struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlGcpProjectComputeServiceAddressInternal
-	Id               plugin.TValue[string]
-	Address          plugin.TValue[string]
-	AddressType      plugin.TValue[string]
-	IsExternal       plugin.TValue[bool]
-	Created          plugin.TValue[*time.Time]
-	Description      plugin.TValue[string]
-	IpVersion        plugin.TValue[string]
-	Ipv6EndpointType plugin.TValue[string]
-	Name             plugin.TValue[string]
-	Labels           plugin.TValue[map[string]any]
-	Network          plugin.TValue[*mqlGcpProjectComputeServiceNetwork]
-	NetworkTier      plugin.TValue[string]
-	PrefixLength     plugin.TValue[int64]
-	Purpose          plugin.TValue[string]
-	Region           plugin.TValue[*mqlGcpProjectComputeServiceRegion]
-	Status           plugin.TValue[string]
-	Subnetwork       plugin.TValue[*mqlGcpProjectComputeServiceSubnetwork]
-	ResourceUrls     plugin.TValue[[]any]
+	Id                plugin.TValue[string]
+	Address           plugin.TValue[string]
+	AddressType       plugin.TValue[string]
+	IsExternal        plugin.TValue[bool]
+	Created           plugin.TValue[*time.Time]
+	Description       plugin.TValue[string]
+	IpVersion         plugin.TValue[string]
+	Ipv6EndpointType  plugin.TValue[string]
+	Name              plugin.TValue[string]
+	Labels            plugin.TValue[map[string]any]
+	Network           plugin.TValue[*mqlGcpProjectComputeServiceNetwork]
+	NetworkTier       plugin.TValue[string]
+	PrefixLength      plugin.TValue[int64]
+	Purpose           plugin.TValue[string]
+	Region            plugin.TValue[*mqlGcpProjectComputeServiceRegion]
+	Status            plugin.TValue[string]
+	Subnetwork        plugin.TValue[*mqlGcpProjectComputeServiceSubnetwork]
+	ResourceUrls      plugin.TValue[[]any]
+	NetworkAttachment plugin.TValue[string]
+	ServiceClassId    plugin.TValue[string]
 }
 
 // createGcpProjectComputeServiceAddress creates a new instance of this resource
@@ -55421,6 +55579,14 @@ func (c *mqlGcpProjectComputeServiceAddress) GetSubnetwork() *plugin.TValue[*mql
 
 func (c *mqlGcpProjectComputeServiceAddress) GetResourceUrls() *plugin.TValue[[]any] {
 	return &c.ResourceUrls
+}
+
+func (c *mqlGcpProjectComputeServiceAddress) GetNetworkAttachment() *plugin.TValue[string] {
+	return &c.NetworkAttachment
+}
+
+func (c *mqlGcpProjectComputeServiceAddress) GetServiceClassId() *plugin.TValue[string] {
+	return &c.ServiceClassId
 }
 
 // mqlGcpProjectComputeServiceForwardingRule for the gcp.project.computeService.forwardingRule resource
@@ -56771,6 +56937,7 @@ type mqlGcpProjectComputeServiceInstanceNetworkInterfaceAccessConfig struct {
 	SetPublicPtr        plugin.TValue[bool]
 	PublicPtrDomainName plugin.TValue[string]
 	SecurityPolicy      plugin.TValue[*mqlGcpProjectComputeServiceSecurityPolicy]
+	IpCollection        plugin.TValue[string]
 }
 
 // createGcpProjectComputeServiceInstanceNetworkInterfaceAccessConfig creates a new instance of this resource
@@ -56847,6 +57014,10 @@ func (c *mqlGcpProjectComputeServiceInstanceNetworkInterfaceAccessConfig) GetSec
 
 		return c.securityPolicy()
 	})
+}
+
+func (c *mqlGcpProjectComputeServiceInstanceNetworkInterfaceAccessConfig) GetIpCollection() *plugin.TValue[string] {
+	return &c.IpCollection
 }
 
 // mqlGcpProjectComputeServiceInstanceOsInventory for the gcp.project.computeService.instance.osInventory resource
@@ -57180,8 +57351,10 @@ type mqlGcpProjectComputeServiceInstanceConfidentialCompute struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlGcpProjectComputeServiceInstanceConfidentialComputeInternal it will be used here
-	Enabled      plugin.TValue[bool]
-	InstanceType plugin.TValue[string]
+	Enabled                plugin.TValue[bool]
+	InstanceType           plugin.TValue[string]
+	ParavisorTpmType       plugin.TValue[string]
+	ParavisorSevSnpIrqMode plugin.TValue[string]
 }
 
 // createGcpProjectComputeServiceInstanceConfidentialCompute creates a new instance of this resource
@@ -57222,6 +57395,14 @@ func (c *mqlGcpProjectComputeServiceInstanceConfidentialCompute) GetEnabled() *p
 
 func (c *mqlGcpProjectComputeServiceInstanceConfidentialCompute) GetInstanceType() *plugin.TValue[string] {
 	return &c.InstanceType
+}
+
+func (c *mqlGcpProjectComputeServiceInstanceConfidentialCompute) GetParavisorTpmType() *plugin.TValue[string] {
+	return &c.ParavisorTpmType
+}
+
+func (c *mqlGcpProjectComputeServiceInstanceConfidentialCompute) GetParavisorSevSnpIrqMode() *plugin.TValue[string] {
+	return &c.ParavisorSevSnpIrqMode
 }
 
 // mqlGcpProjectComputeServiceInstanceShieldedInstanceConfig for the gcp.project.computeService.instance.shieldedInstanceConfig resource
@@ -58816,6 +58997,7 @@ type mqlGcpProjectComputeServiceNetwork struct {
 	FirewallPolicy                        plugin.TValue[string]
 	FirewallPolicyRef                     plugin.TValue[*mqlGcpProjectComputeServiceFirewallPolicy]
 	NetworkProfile                        plugin.TValue[string]
+	AdditionalTags                        plugin.TValue[[]any]
 	Instances                             plugin.TValue[[]any]
 }
 
@@ -59004,6 +59186,10 @@ func (c *mqlGcpProjectComputeServiceNetwork) GetFirewallPolicyRef() *plugin.TVal
 
 func (c *mqlGcpProjectComputeServiceNetwork) GetNetworkProfile() *plugin.TValue[string] {
 	return &c.NetworkProfile
+}
+
+func (c *mqlGcpProjectComputeServiceNetwork) GetAdditionalTags() *plugin.TValue[[]any] {
+	return &c.AdditionalTags
 }
 
 func (c *mqlGcpProjectComputeServiceNetwork) GetInstances() *plugin.TValue[[]any] {
@@ -79580,6 +79766,7 @@ type mqlGcpProjectSecretmanagerService struct {
 	mqlGcpProjectSecretmanagerServiceInternal
 	ProjectId plugin.TValue[string]
 	Secrets   plugin.TValue[[]any]
+	Backups   plugin.TValue[[]any]
 }
 
 // createGcpProjectSecretmanagerService creates a new instance of this resource
@@ -79639,6 +79826,22 @@ func (c *mqlGcpProjectSecretmanagerService) GetSecrets() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlGcpProjectSecretmanagerService) GetBackups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Backups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.secretmanagerService", c.__id, "backups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.backups()
+	})
+}
+
 // mqlGcpProjectSecretmanagerServiceSecret for the gcp.project.secretmanagerService.secret resource
 type mqlGcpProjectSecretmanagerServiceSecret struct {
 	MqlRuntime *plugin.Runtime
@@ -79674,6 +79877,7 @@ type mqlGcpProjectSecretmanagerServiceSecret struct {
 	PolicyMemberNamePrincipal        plugin.TValue[string]
 	PolicyMemberUidPrincipal         plugin.TValue[string]
 	ManagedBy                        plugin.TValue[string]
+	State                            plugin.TValue[string]
 }
 
 // createGcpProjectSecretmanagerServiceSecret creates a new instance of this resource
@@ -79887,6 +80091,131 @@ func (c *mqlGcpProjectSecretmanagerServiceSecret) GetManagedBy() *plugin.TValue[
 	return plugin.GetOrCompute[string](&c.ManagedBy, func() (string, error) {
 		return c.managedBy()
 	})
+}
+
+func (c *mqlGcpProjectSecretmanagerServiceSecret) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+// mqlGcpProjectSecretmanagerServiceBackup for the gcp.project.secretmanagerService.backup resource
+type mqlGcpProjectSecretmanagerServiceBackup struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGcpProjectSecretmanagerServiceBackupInternal it will be used here
+	ProjectId              plugin.TValue[string]
+	ResourcePath           plugin.TValue[string]
+	Name                   plugin.TValue[string]
+	Location               plugin.TValue[string]
+	SourceSecret           plugin.TValue[*mqlGcpProjectSecretmanagerServiceSecret]
+	SourceSecretPath       plugin.TValue[string]
+	CreateTime             plugin.TValue[*time.Time]
+	UpdateTime             plugin.TValue[*time.Time]
+	SourceSecretCreateTime plugin.TValue[*time.Time]
+	VersionCount           plugin.TValue[int64]
+	Labels                 plugin.TValue[map[string]any]
+	State                  plugin.TValue[string]
+	Etag                   plugin.TValue[string]
+}
+
+// createGcpProjectSecretmanagerServiceBackup creates a new instance of this resource
+func createGcpProjectSecretmanagerServiceBackup(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectSecretmanagerServiceBackup{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.secretmanagerService.backup", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectSecretmanagerServiceBackup) MqlName() string {
+	return "gcp.project.secretmanagerService.backup"
+}
+
+func (c *mqlGcpProjectSecretmanagerServiceBackup) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectSecretmanagerServiceBackup) GetProjectId() *plugin.TValue[string] {
+	return &c.ProjectId
+}
+
+func (c *mqlGcpProjectSecretmanagerServiceBackup) GetResourcePath() *plugin.TValue[string] {
+	return &c.ResourcePath
+}
+
+func (c *mqlGcpProjectSecretmanagerServiceBackup) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectSecretmanagerServiceBackup) GetLocation() *plugin.TValue[string] {
+	return &c.Location
+}
+
+func (c *mqlGcpProjectSecretmanagerServiceBackup) GetSourceSecret() *plugin.TValue[*mqlGcpProjectSecretmanagerServiceSecret] {
+	return plugin.GetOrCompute[*mqlGcpProjectSecretmanagerServiceSecret](&c.SourceSecret, func() (*mqlGcpProjectSecretmanagerServiceSecret, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.secretmanagerService.backup", c.__id, "sourceSecret")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectSecretmanagerServiceSecret), nil
+			}
+		}
+
+		return c.sourceSecret()
+	})
+}
+
+func (c *mqlGcpProjectSecretmanagerServiceBackup) GetSourceSecretPath() *plugin.TValue[string] {
+	return &c.SourceSecretPath
+}
+
+func (c *mqlGcpProjectSecretmanagerServiceBackup) GetCreateTime() *plugin.TValue[*time.Time] {
+	return &c.CreateTime
+}
+
+func (c *mqlGcpProjectSecretmanagerServiceBackup) GetUpdateTime() *plugin.TValue[*time.Time] {
+	return &c.UpdateTime
+}
+
+func (c *mqlGcpProjectSecretmanagerServiceBackup) GetSourceSecretCreateTime() *plugin.TValue[*time.Time] {
+	return &c.SourceSecretCreateTime
+}
+
+func (c *mqlGcpProjectSecretmanagerServiceBackup) GetVersionCount() *plugin.TValue[int64] {
+	return &c.VersionCount
+}
+
+func (c *mqlGcpProjectSecretmanagerServiceBackup) GetLabels() *plugin.TValue[map[string]any] {
+	return &c.Labels
+}
+
+func (c *mqlGcpProjectSecretmanagerServiceBackup) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlGcpProjectSecretmanagerServiceBackup) GetEtag() *plugin.TValue[string] {
+	return &c.Etag
 }
 
 // mqlGcpProjectSecretmanagerServiceSecretVersion for the gcp.project.secretmanagerService.secret.version resource
