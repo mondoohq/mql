@@ -424,6 +424,8 @@ const (
 	ResourceGcpProjectVertexaiServicePipelineJob                                       string = "gcp.project.vertexaiService.pipelineJob"
 	ResourceGcpProjectVertexaiServiceDataset                                           string = "gcp.project.vertexaiService.dataset"
 	ResourceGcpProjectVertexaiServiceFeatureOnlineStore                                string = "gcp.project.vertexaiService.featureOnlineStore"
+	ResourceGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView                     string = "gcp.project.vertexaiService.featureOnlineStore.featureView"
+	ResourceGcpProjectVertexaiServiceFeatureOnlineStoreFeatureViewSync                 string = "gcp.project.vertexaiService.featureOnlineStore.featureView.sync"
 	ResourceGcpProjectVertexaiServiceTensorboard                                       string = "gcp.project.vertexaiService.tensorboard"
 	ResourceGcpProjectVertexaiServiceCustomJob                                         string = "gcp.project.vertexaiService.customJob"
 	ResourceGcpProjectVertexaiServiceIndex                                             string = "gcp.project.vertexaiService.index"
@@ -432,7 +434,11 @@ const (
 	ResourceGcpProjectVertexaiServiceNotebookRuntimeTemplate                           string = "gcp.project.vertexaiService.notebookRuntimeTemplate"
 	ResourceGcpProjectVertexaiServiceNotebookExecutionJob                              string = "gcp.project.vertexaiService.notebookExecutionJob"
 	ResourceGcpProjectVertexaiServiceReasoningEngine                                   string = "gcp.project.vertexaiService.reasoningEngine"
+	ResourceGcpProjectVertexaiServiceReasoningEngineSession                            string = "gcp.project.vertexaiService.reasoningEngine.session"
 	ResourceGcpProjectVertexaiServiceRagCorpus                                         string = "gcp.project.vertexaiService.ragCorpus"
+	ResourceGcpProjectVertexaiServiceRagCorpusRagFile                                  string = "gcp.project.vertexaiService.ragCorpus.ragFile"
+	ResourceGcpProjectVertexaiServiceRagEngineConfig                                   string = "gcp.project.vertexaiService.ragEngineConfig"
+	ResourceGcpProjectVertexaiServiceSpecialistPool                                    string = "gcp.project.vertexaiService.specialistPool"
 	ResourceGcpProjectVertexaiServiceFeatureGroup                                      string = "gcp.project.vertexaiService.featureGroup"
 	ResourceGcpProjectVertexaiServicePersistentResource                                string = "gcp.project.vertexaiService.persistentResource"
 	ResourceGcpProjectVertexaiServiceSchedule                                          string = "gcp.project.vertexaiService.schedule"
@@ -2216,6 +2222,14 @@ func init() {
 			// to override args, implement: initGcpProjectVertexaiServiceFeatureOnlineStore(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createGcpProjectVertexaiServiceFeatureOnlineStore,
 		},
+		"gcp.project.vertexaiService.featureOnlineStore.featureView": {
+			// to override args, implement: initGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView,
+		},
+		"gcp.project.vertexaiService.featureOnlineStore.featureView.sync": {
+			// to override args, implement: initGcpProjectVertexaiServiceFeatureOnlineStoreFeatureViewSync(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectVertexaiServiceFeatureOnlineStoreFeatureViewSync,
+		},
 		"gcp.project.vertexaiService.tensorboard": {
 			// to override args, implement: initGcpProjectVertexaiServiceTensorboard(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createGcpProjectVertexaiServiceTensorboard,
@@ -2248,9 +2262,25 @@ func init() {
 			// to override args, implement: initGcpProjectVertexaiServiceReasoningEngine(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createGcpProjectVertexaiServiceReasoningEngine,
 		},
+		"gcp.project.vertexaiService.reasoningEngine.session": {
+			// to override args, implement: initGcpProjectVertexaiServiceReasoningEngineSession(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectVertexaiServiceReasoningEngineSession,
+		},
 		"gcp.project.vertexaiService.ragCorpus": {
 			// to override args, implement: initGcpProjectVertexaiServiceRagCorpus(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createGcpProjectVertexaiServiceRagCorpus,
+		},
+		"gcp.project.vertexaiService.ragCorpus.ragFile": {
+			// to override args, implement: initGcpProjectVertexaiServiceRagCorpusRagFile(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectVertexaiServiceRagCorpusRagFile,
+		},
+		"gcp.project.vertexaiService.ragEngineConfig": {
+			// to override args, implement: initGcpProjectVertexaiServiceRagEngineConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectVertexaiServiceRagEngineConfig,
+		},
+		"gcp.project.vertexaiService.specialistPool": {
+			// to override args, implement: initGcpProjectVertexaiServiceSpecialistPool(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectVertexaiServiceSpecialistPool,
 		},
 		"gcp.project.vertexaiService.featureGroup": {
 			// to override args, implement: initGcpProjectVertexaiServiceFeatureGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -16589,6 +16619,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.vertexaiService.modelDeploymentMonitoringJobs": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiService).GetModelDeploymentMonitoringJobs()).ToDataRes(types.Array(types.Resource("gcp.project.vertexaiService.modelDeploymentMonitoringJob")))
 	},
+	"gcp.project.vertexaiService.ragEngineConfigs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiService).GetRagEngineConfigs()).ToDataRes(types.Array(types.Resource("gcp.project.vertexaiService.ragEngineConfig")))
+	},
+	"gcp.project.vertexaiService.specialistPools": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiService).GetSpecialistPools()).ToDataRes(types.Array(types.Resource("gcp.project.vertexaiService.specialistPool")))
+	},
 	"gcp.project.vertexaiService.metadataStore.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServiceMetadataStore).GetName()).ToDataRes(types.String)
 	},
@@ -16948,6 +16984,117 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.vertexaiService.featureOnlineStore.public": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStore).GetPublic()).ToDataRes(types.Bool)
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureViews": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStore).GetFeatureViews()).ToDataRes(types.Array(types.Resource("gcp.project.vertexaiService.featureOnlineStore.featureView")))
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.labels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).GetLabels()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.etag": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).GetEtag()).ToDataRes(types.String)
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.sourceType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).GetSourceType()).ToDataRes(types.String)
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.bigQueryUri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).GetBigQueryUri()).ToDataRes(types.String)
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.bigQueryTable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).GetBigQueryTable()).ToDataRes(types.Resource("gcp.project.bigqueryService.table"))
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.entityIdColumns": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).GetEntityIdColumns()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.featureGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).GetFeatureGroups()).ToDataRes(types.Array(types.Resource("gcp.project.vertexaiService.featureGroup")))
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.featureRegistrySource": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).GetFeatureRegistrySource()).ToDataRes(types.Dict)
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.ragCorpus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).GetRagCorpus()).ToDataRes(types.Resource("gcp.project.vertexaiService.ragCorpus"))
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.syncCron": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).GetSyncCron()).ToDataRes(types.String)
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.syncContinuous": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).GetSyncContinuous()).ToDataRes(types.Bool)
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.indexConfig": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).GetIndexConfig()).ToDataRes(types.Dict)
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.optimizedConfig": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).GetOptimizedConfig()).ToDataRes(types.Dict)
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.bigtableReadAppProfile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).GetBigtableReadAppProfile()).ToDataRes(types.String)
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.serviceAgentType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).GetServiceAgentType()).ToDataRes(types.String)
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.serviceAccountEmail": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).GetServiceAccountEmail()).ToDataRes(types.String)
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.serviceAccount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).GetServiceAccount()).ToDataRes(types.Resource("gcp.project.iamService.serviceAccount"))
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.satisfiesPzs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).GetSatisfiesPzs()).ToDataRes(types.Bool)
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.satisfiesPzi": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).GetSatisfiesPzi()).ToDataRes(types.Bool)
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.iamPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).GetIamPolicy()).ToDataRes(types.Array(types.Resource("gcp.resourcemanager.binding")))
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.public": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).GetPublic()).ToDataRes(types.Bool)
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.syncs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).GetSyncs()).ToDataRes(types.Array(types.Resource("gcp.project.vertexaiService.featureOnlineStore.featureView.sync")))
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.sync.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureViewSync).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.sync.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureViewSync).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.sync.startedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureViewSync).GetStartedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.sync.endedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureViewSync).GetEndedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.sync.statusCode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureViewSync).GetStatusCode()).ToDataRes(types.Int)
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.sync.statusMessage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureViewSync).GetStatusMessage()).ToDataRes(types.String)
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.sync.rowsSynced": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureViewSync).GetRowsSynced()).ToDataRes(types.Int)
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.sync.totalSlot": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureViewSync).GetTotalSlot()).ToDataRes(types.Int)
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.sync.systemWatermarkTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureViewSync).GetSystemWatermarkTime()).ToDataRes(types.Time)
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.sync.satisfiesPzs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureViewSync).GetSatisfiesPzs()).ToDataRes(types.Bool)
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.sync.satisfiesPzi": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureViewSync).GetSatisfiesPzi()).ToDataRes(types.Bool)
 	},
 	"gcp.project.vertexaiService.tensorboard.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServiceTensorboard).GetName()).ToDataRes(types.String)
@@ -17408,6 +17555,33 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.vertexaiService.reasoningEngine.pythonVersion": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServiceReasoningEngine).GetPythonVersion()).ToDataRes(types.String)
 	},
+	"gcp.project.vertexaiService.reasoningEngine.sessions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceReasoningEngine).GetSessions()).ToDataRes(types.Array(types.Resource("gcp.project.vertexaiService.reasoningEngine.session")))
+	},
+	"gcp.project.vertexaiService.reasoningEngine.session.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceReasoningEngineSession).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.vertexaiService.reasoningEngine.session.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceReasoningEngineSession).GetDisplayName()).ToDataRes(types.String)
+	},
+	"gcp.project.vertexaiService.reasoningEngine.session.userId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceReasoningEngineSession).GetUserId()).ToDataRes(types.String)
+	},
+	"gcp.project.vertexaiService.reasoningEngine.session.labels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceReasoningEngineSession).GetLabels()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"gcp.project.vertexaiService.reasoningEngine.session.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceReasoningEngineSession).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.vertexaiService.reasoningEngine.session.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceReasoningEngineSession).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.vertexaiService.reasoningEngine.session.expiresAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceReasoningEngineSession).GetExpiresAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.vertexaiService.reasoningEngine.session.ttl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceReasoningEngineSession).GetTtl()).ToDataRes(types.Int)
+	},
 	"gcp.project.vertexaiService.ragCorpus.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServiceRagCorpus).GetName()).ToDataRes(types.String)
 	},
@@ -17452,6 +17626,66 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.vertexaiService.ragCorpus.vectorSearchIndexEndpoint": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServiceRagCorpus).GetVectorSearchIndexEndpoint()).ToDataRes(types.Resource("gcp.project.vertexaiService.indexEndpoint"))
+	},
+	"gcp.project.vertexaiService.ragCorpus.ragFiles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceRagCorpus).GetRagFiles()).ToDataRes(types.Array(types.Resource("gcp.project.vertexaiService.ragCorpus.ragFile")))
+	},
+	"gcp.project.vertexaiService.ragCorpus.ragFile.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceRagCorpusRagFile).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.vertexaiService.ragCorpus.ragFile.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceRagCorpusRagFile).GetDisplayName()).ToDataRes(types.String)
+	},
+	"gcp.project.vertexaiService.ragCorpus.ragFile.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceRagCorpusRagFile).GetDescription()).ToDataRes(types.String)
+	},
+	"gcp.project.vertexaiService.ragCorpus.ragFile.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceRagCorpusRagFile).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.vertexaiService.ragCorpus.ragFile.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceRagCorpusRagFile).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.vertexaiService.ragCorpus.ragFile.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceRagCorpusRagFile).GetState()).ToDataRes(types.String)
+	},
+	"gcp.project.vertexaiService.ragCorpus.ragFile.errorStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceRagCorpusRagFile).GetErrorStatus()).ToDataRes(types.String)
+	},
+	"gcp.project.vertexaiService.ragCorpus.ragFile.sourceType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceRagCorpusRagFile).GetSourceType()).ToDataRes(types.String)
+	},
+	"gcp.project.vertexaiService.ragCorpus.ragFile.gcsUris": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceRagCorpusRagFile).GetGcsUris()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.vertexaiService.ragCorpus.ragFile.source": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceRagCorpusRagFile).GetSource()).ToDataRes(types.Dict)
+	},
+	"gcp.project.vertexaiService.ragEngineConfig.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceRagEngineConfig).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.vertexaiService.ragEngineConfig.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceRagEngineConfig).GetLocation()).ToDataRes(types.String)
+	},
+	"gcp.project.vertexaiService.ragEngineConfig.tier": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceRagEngineConfig).GetTier()).ToDataRes(types.String)
+	},
+	"gcp.project.vertexaiService.specialistPool.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceSpecialistPool).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.vertexaiService.specialistPool.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceSpecialistPool).GetDisplayName()).ToDataRes(types.String)
+	},
+	"gcp.project.vertexaiService.specialistPool.managersCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceSpecialistPool).GetManagersCount()).ToDataRes(types.Int)
+	},
+	"gcp.project.vertexaiService.specialistPool.managerEmails": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceSpecialistPool).GetManagerEmails()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.vertexaiService.specialistPool.workerEmails": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceSpecialistPool).GetWorkerEmails()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.vertexaiService.specialistPool.pendingDataLabelingJobs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceSpecialistPool).GetPendingDataLabelingJobs()).ToDataRes(types.Array(types.String))
 	},
 	"gcp.project.vertexaiService.featureGroup.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServiceFeatureGroup).GetName()).ToDataRes(types.String)
@@ -41202,6 +41436,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectVertexaiService).ModelDeploymentMonitoringJobs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"gcp.project.vertexaiService.ragEngineConfigs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiService).RagEngineConfigs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.specialistPools": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiService).SpecialistPools, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"gcp.project.vertexaiService.metadataStore.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectVertexaiServiceMetadataStore).__id, ok = v.Value.(string)
 		return
@@ -41708,6 +41950,162 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.vertexaiService.featureOnlineStore.public": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStore).Public, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureViews": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStore).FeatureViews, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).Labels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.etag": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).Etag, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.sourceType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).SourceType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.bigQueryUri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).BigQueryUri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.bigQueryTable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).BigQueryTable, ok = plugin.RawToTValue[*mqlGcpProjectBigqueryServiceTable](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.entityIdColumns": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).EntityIdColumns, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.featureGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).FeatureGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.featureRegistrySource": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).FeatureRegistrySource, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.ragCorpus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).RagCorpus, ok = plugin.RawToTValue[*mqlGcpProjectVertexaiServiceRagCorpus](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.syncCron": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).SyncCron, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.syncContinuous": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).SyncContinuous, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.indexConfig": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).IndexConfig, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.optimizedConfig": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).OptimizedConfig, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.bigtableReadAppProfile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).BigtableReadAppProfile, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.serviceAgentType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).ServiceAgentType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.serviceAccountEmail": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).ServiceAccountEmail, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.serviceAccount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).ServiceAccount, ok = plugin.RawToTValue[*mqlGcpProjectIamServiceServiceAccount](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.satisfiesPzs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).SatisfiesPzs, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.satisfiesPzi": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).SatisfiesPzi, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.iamPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).IamPolicy, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.public": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).Public, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.syncs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView).Syncs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.sync.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureViewSync).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.sync.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureViewSync).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.sync.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureViewSync).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.sync.startedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureViewSync).StartedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.sync.endedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureViewSync).EndedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.sync.statusCode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureViewSync).StatusCode, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.sync.statusMessage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureViewSync).StatusMessage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.sync.rowsSynced": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureViewSync).RowsSynced, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.sync.totalSlot": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureViewSync).TotalSlot, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.sync.systemWatermarkTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureViewSync).SystemWatermarkTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.sync.satisfiesPzs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureViewSync).SatisfiesPzs, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.featureView.sync.satisfiesPzi": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureViewSync).SatisfiesPzi, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"gcp.project.vertexaiService.tensorboard.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -42354,6 +42752,46 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectVertexaiServiceReasoningEngine).PythonVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gcp.project.vertexaiService.reasoningEngine.sessions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceReasoningEngine).Sessions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.reasoningEngine.session.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceReasoningEngineSession).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.vertexaiService.reasoningEngine.session.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceReasoningEngineSession).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.reasoningEngine.session.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceReasoningEngineSession).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.reasoningEngine.session.userId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceReasoningEngineSession).UserId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.reasoningEngine.session.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceReasoningEngineSession).Labels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.reasoningEngine.session.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceReasoningEngineSession).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.reasoningEngine.session.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceReasoningEngineSession).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.reasoningEngine.session.expiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceReasoningEngineSession).ExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.reasoningEngine.session.ttl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceReasoningEngineSession).Ttl, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
 	"gcp.project.vertexaiService.ragCorpus.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectVertexaiServiceRagCorpus).__id, ok = v.Value.(string)
 		return
@@ -42416,6 +42854,98 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.vertexaiService.ragCorpus.vectorSearchIndexEndpoint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectVertexaiServiceRagCorpus).VectorSearchIndexEndpoint, ok = plugin.RawToTValue[*mqlGcpProjectVertexaiServiceIndexEndpoint](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.ragCorpus.ragFiles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceRagCorpus).RagFiles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.ragCorpus.ragFile.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceRagCorpusRagFile).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.vertexaiService.ragCorpus.ragFile.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceRagCorpusRagFile).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.ragCorpus.ragFile.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceRagCorpusRagFile).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.ragCorpus.ragFile.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceRagCorpusRagFile).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.ragCorpus.ragFile.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceRagCorpusRagFile).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.ragCorpus.ragFile.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceRagCorpusRagFile).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.ragCorpus.ragFile.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceRagCorpusRagFile).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.ragCorpus.ragFile.errorStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceRagCorpusRagFile).ErrorStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.ragCorpus.ragFile.sourceType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceRagCorpusRagFile).SourceType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.ragCorpus.ragFile.gcsUris": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceRagCorpusRagFile).GcsUris, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.ragCorpus.ragFile.source": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceRagCorpusRagFile).Source, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.ragEngineConfig.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceRagEngineConfig).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.vertexaiService.ragEngineConfig.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceRagEngineConfig).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.ragEngineConfig.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceRagEngineConfig).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.ragEngineConfig.tier": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceRagEngineConfig).Tier, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.specialistPool.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceSpecialistPool).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.vertexaiService.specialistPool.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceSpecialistPool).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.specialistPool.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceSpecialistPool).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.specialistPool.managersCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceSpecialistPool).ManagersCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.specialistPool.managerEmails": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceSpecialistPool).ManagerEmails, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.specialistPool.workerEmails": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceSpecialistPool).WorkerEmails, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.specialistPool.pendingDataLabelingJobs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceSpecialistPool).PendingDataLabelingJobs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"gcp.project.vertexaiService.featureGroup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -96114,6 +96644,8 @@ type mqlGcpProjectVertexaiService struct {
 	TrainingPipelines             plugin.TValue[[]any]
 	HyperparameterTuningJobs      plugin.TValue[[]any]
 	ModelDeploymentMonitoringJobs plugin.TValue[[]any]
+	RagEngineConfigs              plugin.TValue[[]any]
+	SpecialistPools               plugin.TValue[[]any]
 }
 
 // createGcpProjectVertexaiService creates a new instance of this resource
@@ -96554,6 +97086,38 @@ func (c *mqlGcpProjectVertexaiService) GetModelDeploymentMonitoringJobs() *plugi
 		}
 
 		return c.modelDeploymentMonitoringJobs()
+	})
+}
+
+func (c *mqlGcpProjectVertexaiService) GetRagEngineConfigs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RagEngineConfigs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.vertexaiService", c.__id, "ragEngineConfigs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.ragEngineConfigs()
+	})
+}
+
+func (c *mqlGcpProjectVertexaiService) GetSpecialistPools() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SpecialistPools, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.vertexaiService", c.__id, "specialistPools")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.specialistPools()
 	})
 }
 
@@ -97549,6 +98113,7 @@ type mqlGcpProjectVertexaiServiceFeatureOnlineStore struct {
 	UpdatedAt                plugin.TValue[*time.Time]
 	IamPolicy                plugin.TValue[[]any]
 	Public                   plugin.TValue[bool]
+	FeatureViews             plugin.TValue[[]any]
 }
 
 // createGcpProjectVertexaiServiceFeatureOnlineStore creates a new instance of this resource
@@ -97672,6 +98237,364 @@ func (c *mqlGcpProjectVertexaiServiceFeatureOnlineStore) GetPublic() *plugin.TVa
 	return plugin.GetOrCompute[bool](&c.Public, func() (bool, error) {
 		return c.public()
 	})
+}
+
+func (c *mqlGcpProjectVertexaiServiceFeatureOnlineStore) GetFeatureViews() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.FeatureViews, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.vertexaiService.featureOnlineStore", c.__id, "featureViews")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.featureViews()
+	})
+}
+
+// mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView for the gcp.project.vertexaiService.featureOnlineStore.featureView resource
+type mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureViewInternal
+	Name                   plugin.TValue[string]
+	Labels                 plugin.TValue[map[string]any]
+	Etag                   plugin.TValue[string]
+	CreatedAt              plugin.TValue[*time.Time]
+	UpdatedAt              plugin.TValue[*time.Time]
+	SourceType             plugin.TValue[string]
+	BigQueryUri            plugin.TValue[string]
+	BigQueryTable          plugin.TValue[*mqlGcpProjectBigqueryServiceTable]
+	EntityIdColumns        plugin.TValue[[]any]
+	FeatureGroups          plugin.TValue[[]any]
+	FeatureRegistrySource  plugin.TValue[any]
+	RagCorpus              plugin.TValue[*mqlGcpProjectVertexaiServiceRagCorpus]
+	SyncCron               plugin.TValue[string]
+	SyncContinuous         plugin.TValue[bool]
+	IndexConfig            plugin.TValue[any]
+	OptimizedConfig        plugin.TValue[any]
+	BigtableReadAppProfile plugin.TValue[string]
+	ServiceAgentType       plugin.TValue[string]
+	ServiceAccountEmail    plugin.TValue[string]
+	ServiceAccount         plugin.TValue[*mqlGcpProjectIamServiceServiceAccount]
+	SatisfiesPzs           plugin.TValue[bool]
+	SatisfiesPzi           plugin.TValue[bool]
+	IamPolicy              plugin.TValue[[]any]
+	Public                 plugin.TValue[bool]
+	Syncs                  plugin.TValue[[]any]
+}
+
+// createGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView creates a new instance of this resource
+func createGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.vertexaiService.featureOnlineStore.featureView", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView) MqlName() string {
+	return "gcp.project.vertexaiService.featureOnlineStore.featureView"
+}
+
+func (c *mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView) GetLabels() *plugin.TValue[map[string]any] {
+	return &c.Labels
+}
+
+func (c *mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView) GetEtag() *plugin.TValue[string] {
+	return &c.Etag
+}
+
+func (c *mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView) GetSourceType() *plugin.TValue[string] {
+	return &c.SourceType
+}
+
+func (c *mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView) GetBigQueryUri() *plugin.TValue[string] {
+	return &c.BigQueryUri
+}
+
+func (c *mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView) GetBigQueryTable() *plugin.TValue[*mqlGcpProjectBigqueryServiceTable] {
+	return plugin.GetOrCompute[*mqlGcpProjectBigqueryServiceTable](&c.BigQueryTable, func() (*mqlGcpProjectBigqueryServiceTable, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.vertexaiService.featureOnlineStore.featureView", c.__id, "bigQueryTable")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectBigqueryServiceTable), nil
+			}
+		}
+
+		return c.bigQueryTable()
+	})
+}
+
+func (c *mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView) GetEntityIdColumns() *plugin.TValue[[]any] {
+	return &c.EntityIdColumns
+}
+
+func (c *mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView) GetFeatureGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.FeatureGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.vertexaiService.featureOnlineStore.featureView", c.__id, "featureGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.featureGroups()
+	})
+}
+
+func (c *mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView) GetFeatureRegistrySource() *plugin.TValue[any] {
+	return &c.FeatureRegistrySource
+}
+
+func (c *mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView) GetRagCorpus() *plugin.TValue[*mqlGcpProjectVertexaiServiceRagCorpus] {
+	return plugin.GetOrCompute[*mqlGcpProjectVertexaiServiceRagCorpus](&c.RagCorpus, func() (*mqlGcpProjectVertexaiServiceRagCorpus, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.vertexaiService.featureOnlineStore.featureView", c.__id, "ragCorpus")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectVertexaiServiceRagCorpus), nil
+			}
+		}
+
+		return c.ragCorpus()
+	})
+}
+
+func (c *mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView) GetSyncCron() *plugin.TValue[string] {
+	return &c.SyncCron
+}
+
+func (c *mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView) GetSyncContinuous() *plugin.TValue[bool] {
+	return &c.SyncContinuous
+}
+
+func (c *mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView) GetIndexConfig() *plugin.TValue[any] {
+	return &c.IndexConfig
+}
+
+func (c *mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView) GetOptimizedConfig() *plugin.TValue[any] {
+	return &c.OptimizedConfig
+}
+
+func (c *mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView) GetBigtableReadAppProfile() *plugin.TValue[string] {
+	return &c.BigtableReadAppProfile
+}
+
+func (c *mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView) GetServiceAgentType() *plugin.TValue[string] {
+	return &c.ServiceAgentType
+}
+
+func (c *mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView) GetServiceAccountEmail() *plugin.TValue[string] {
+	return &c.ServiceAccountEmail
+}
+
+func (c *mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView) GetServiceAccount() *plugin.TValue[*mqlGcpProjectIamServiceServiceAccount] {
+	return plugin.GetOrCompute[*mqlGcpProjectIamServiceServiceAccount](&c.ServiceAccount, func() (*mqlGcpProjectIamServiceServiceAccount, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.vertexaiService.featureOnlineStore.featureView", c.__id, "serviceAccount")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectIamServiceServiceAccount), nil
+			}
+		}
+
+		return c.serviceAccount()
+	})
+}
+
+func (c *mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView) GetSatisfiesPzs() *plugin.TValue[bool] {
+	return &c.SatisfiesPzs
+}
+
+func (c *mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView) GetSatisfiesPzi() *plugin.TValue[bool] {
+	return &c.SatisfiesPzi
+}
+
+func (c *mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView) GetIamPolicy() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IamPolicy, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.vertexaiService.featureOnlineStore.featureView", c.__id, "iamPolicy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.iamPolicy()
+	})
+}
+
+func (c *mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView) GetPublic() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Public, func() (bool, error) {
+		return c.public()
+	})
+}
+
+func (c *mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView) GetSyncs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Syncs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.vertexaiService.featureOnlineStore.featureView", c.__id, "syncs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.syncs()
+	})
+}
+
+// mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureViewSync for the gcp.project.vertexaiService.featureOnlineStore.featureView.sync resource
+type mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureViewSync struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureViewSyncInternal it will be used here
+	Name                plugin.TValue[string]
+	CreatedAt           plugin.TValue[*time.Time]
+	StartedAt           plugin.TValue[*time.Time]
+	EndedAt             plugin.TValue[*time.Time]
+	StatusCode          plugin.TValue[int64]
+	StatusMessage       plugin.TValue[string]
+	RowsSynced          plugin.TValue[int64]
+	TotalSlot           plugin.TValue[int64]
+	SystemWatermarkTime plugin.TValue[*time.Time]
+	SatisfiesPzs        plugin.TValue[bool]
+	SatisfiesPzi        plugin.TValue[bool]
+}
+
+// createGcpProjectVertexaiServiceFeatureOnlineStoreFeatureViewSync creates a new instance of this resource
+func createGcpProjectVertexaiServiceFeatureOnlineStoreFeatureViewSync(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureViewSync{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.vertexaiService.featureOnlineStore.featureView.sync", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureViewSync) MqlName() string {
+	return "gcp.project.vertexaiService.featureOnlineStore.featureView.sync"
+}
+
+func (c *mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureViewSync) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureViewSync) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureViewSync) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureViewSync) GetStartedAt() *plugin.TValue[*time.Time] {
+	return &c.StartedAt
+}
+
+func (c *mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureViewSync) GetEndedAt() *plugin.TValue[*time.Time] {
+	return &c.EndedAt
+}
+
+func (c *mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureViewSync) GetStatusCode() *plugin.TValue[int64] {
+	return &c.StatusCode
+}
+
+func (c *mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureViewSync) GetStatusMessage() *plugin.TValue[string] {
+	return &c.StatusMessage
+}
+
+func (c *mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureViewSync) GetRowsSynced() *plugin.TValue[int64] {
+	return &c.RowsSynced
+}
+
+func (c *mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureViewSync) GetTotalSlot() *plugin.TValue[int64] {
+	return &c.TotalSlot
+}
+
+func (c *mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureViewSync) GetSystemWatermarkTime() *plugin.TValue[*time.Time] {
+	return &c.SystemWatermarkTime
+}
+
+func (c *mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureViewSync) GetSatisfiesPzs() *plugin.TValue[bool] {
+	return &c.SatisfiesPzs
+}
+
+func (c *mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureViewSync) GetSatisfiesPzi() *plugin.TValue[bool] {
+	return &c.SatisfiesPzi
 }
 
 // mqlGcpProjectVertexaiServiceTensorboard for the gcp.project.vertexaiService.tensorboard resource
@@ -98896,6 +99819,7 @@ type mqlGcpProjectVertexaiServiceReasoningEngine struct {
 	Revision            plugin.TValue[string]
 	ContainerImage      plugin.TValue[string]
 	PythonVersion       plugin.TValue[string]
+	Sessions            plugin.TValue[[]any]
 }
 
 // createGcpProjectVertexaiServiceReasoningEngine creates a new instance of this resource
@@ -99093,6 +100017,106 @@ func (c *mqlGcpProjectVertexaiServiceReasoningEngine) GetPythonVersion() *plugin
 	return &c.PythonVersion
 }
 
+func (c *mqlGcpProjectVertexaiServiceReasoningEngine) GetSessions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Sessions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.vertexaiService.reasoningEngine", c.__id, "sessions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.sessions()
+	})
+}
+
+// mqlGcpProjectVertexaiServiceReasoningEngineSession for the gcp.project.vertexaiService.reasoningEngine.session resource
+type mqlGcpProjectVertexaiServiceReasoningEngineSession struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGcpProjectVertexaiServiceReasoningEngineSessionInternal it will be used here
+	Name        plugin.TValue[string]
+	DisplayName plugin.TValue[string]
+	UserId      plugin.TValue[string]
+	Labels      plugin.TValue[map[string]any]
+	CreatedAt   plugin.TValue[*time.Time]
+	UpdatedAt   plugin.TValue[*time.Time]
+	ExpiresAt   plugin.TValue[*time.Time]
+	Ttl         plugin.TValue[int64]
+}
+
+// createGcpProjectVertexaiServiceReasoningEngineSession creates a new instance of this resource
+func createGcpProjectVertexaiServiceReasoningEngineSession(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectVertexaiServiceReasoningEngineSession{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.vertexaiService.reasoningEngine.session", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectVertexaiServiceReasoningEngineSession) MqlName() string {
+	return "gcp.project.vertexaiService.reasoningEngine.session"
+}
+
+func (c *mqlGcpProjectVertexaiServiceReasoningEngineSession) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectVertexaiServiceReasoningEngineSession) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectVertexaiServiceReasoningEngineSession) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGcpProjectVertexaiServiceReasoningEngineSession) GetUserId() *plugin.TValue[string] {
+	return &c.UserId
+}
+
+func (c *mqlGcpProjectVertexaiServiceReasoningEngineSession) GetLabels() *plugin.TValue[map[string]any] {
+	return &c.Labels
+}
+
+func (c *mqlGcpProjectVertexaiServiceReasoningEngineSession) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGcpProjectVertexaiServiceReasoningEngineSession) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlGcpProjectVertexaiServiceReasoningEngineSession) GetExpiresAt() *plugin.TValue[*time.Time] {
+	return &c.ExpiresAt
+}
+
+func (c *mqlGcpProjectVertexaiServiceReasoningEngineSession) GetTtl() *plugin.TValue[int64] {
+	return &c.Ttl
+}
+
 // mqlGcpProjectVertexaiServiceRagCorpus for the gcp.project.vertexaiService.ragCorpus resource
 type mqlGcpProjectVertexaiServiceRagCorpus struct {
 	MqlRuntime *plugin.Runtime
@@ -99113,6 +100137,7 @@ type mqlGcpProjectVertexaiServiceRagCorpus struct {
 	UpdatedAt                   plugin.TValue[*time.Time]
 	VectorSearchIndex           plugin.TValue[*mqlGcpProjectVertexaiServiceIndex]
 	VectorSearchIndexEndpoint   plugin.TValue[*mqlGcpProjectVertexaiServiceIndexEndpoint]
+	RagFiles                    plugin.TValue[[]any]
 }
 
 // createGcpProjectVertexaiServiceRagCorpus creates a new instance of this resource
@@ -99258,6 +100283,249 @@ func (c *mqlGcpProjectVertexaiServiceRagCorpus) GetVectorSearchIndexEndpoint() *
 
 		return c.vectorSearchIndexEndpoint()
 	})
+}
+
+func (c *mqlGcpProjectVertexaiServiceRagCorpus) GetRagFiles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RagFiles, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.vertexaiService.ragCorpus", c.__id, "ragFiles")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.ragFiles()
+	})
+}
+
+// mqlGcpProjectVertexaiServiceRagCorpusRagFile for the gcp.project.vertexaiService.ragCorpus.ragFile resource
+type mqlGcpProjectVertexaiServiceRagCorpusRagFile struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGcpProjectVertexaiServiceRagCorpusRagFileInternal it will be used here
+	Name        plugin.TValue[string]
+	DisplayName plugin.TValue[string]
+	Description plugin.TValue[string]
+	CreatedAt   plugin.TValue[*time.Time]
+	UpdatedAt   plugin.TValue[*time.Time]
+	State       plugin.TValue[string]
+	ErrorStatus plugin.TValue[string]
+	SourceType  plugin.TValue[string]
+	GcsUris     plugin.TValue[[]any]
+	Source      plugin.TValue[any]
+}
+
+// createGcpProjectVertexaiServiceRagCorpusRagFile creates a new instance of this resource
+func createGcpProjectVertexaiServiceRagCorpusRagFile(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectVertexaiServiceRagCorpusRagFile{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.vertexaiService.ragCorpus.ragFile", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectVertexaiServiceRagCorpusRagFile) MqlName() string {
+	return "gcp.project.vertexaiService.ragCorpus.ragFile"
+}
+
+func (c *mqlGcpProjectVertexaiServiceRagCorpusRagFile) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectVertexaiServiceRagCorpusRagFile) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectVertexaiServiceRagCorpusRagFile) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGcpProjectVertexaiServiceRagCorpusRagFile) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlGcpProjectVertexaiServiceRagCorpusRagFile) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGcpProjectVertexaiServiceRagCorpusRagFile) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlGcpProjectVertexaiServiceRagCorpusRagFile) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlGcpProjectVertexaiServiceRagCorpusRagFile) GetErrorStatus() *plugin.TValue[string] {
+	return &c.ErrorStatus
+}
+
+func (c *mqlGcpProjectVertexaiServiceRagCorpusRagFile) GetSourceType() *plugin.TValue[string] {
+	return &c.SourceType
+}
+
+func (c *mqlGcpProjectVertexaiServiceRagCorpusRagFile) GetGcsUris() *plugin.TValue[[]any] {
+	return &c.GcsUris
+}
+
+func (c *mqlGcpProjectVertexaiServiceRagCorpusRagFile) GetSource() *plugin.TValue[any] {
+	return &c.Source
+}
+
+// mqlGcpProjectVertexaiServiceRagEngineConfig for the gcp.project.vertexaiService.ragEngineConfig resource
+type mqlGcpProjectVertexaiServiceRagEngineConfig struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGcpProjectVertexaiServiceRagEngineConfigInternal it will be used here
+	Name     plugin.TValue[string]
+	Location plugin.TValue[string]
+	Tier     plugin.TValue[string]
+}
+
+// createGcpProjectVertexaiServiceRagEngineConfig creates a new instance of this resource
+func createGcpProjectVertexaiServiceRagEngineConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectVertexaiServiceRagEngineConfig{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.vertexaiService.ragEngineConfig", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectVertexaiServiceRagEngineConfig) MqlName() string {
+	return "gcp.project.vertexaiService.ragEngineConfig"
+}
+
+func (c *mqlGcpProjectVertexaiServiceRagEngineConfig) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectVertexaiServiceRagEngineConfig) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectVertexaiServiceRagEngineConfig) GetLocation() *plugin.TValue[string] {
+	return &c.Location
+}
+
+func (c *mqlGcpProjectVertexaiServiceRagEngineConfig) GetTier() *plugin.TValue[string] {
+	return &c.Tier
+}
+
+// mqlGcpProjectVertexaiServiceSpecialistPool for the gcp.project.vertexaiService.specialistPool resource
+type mqlGcpProjectVertexaiServiceSpecialistPool struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGcpProjectVertexaiServiceSpecialistPoolInternal it will be used here
+	Name                    plugin.TValue[string]
+	DisplayName             plugin.TValue[string]
+	ManagersCount           plugin.TValue[int64]
+	ManagerEmails           plugin.TValue[[]any]
+	WorkerEmails            plugin.TValue[[]any]
+	PendingDataLabelingJobs plugin.TValue[[]any]
+}
+
+// createGcpProjectVertexaiServiceSpecialistPool creates a new instance of this resource
+func createGcpProjectVertexaiServiceSpecialistPool(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectVertexaiServiceSpecialistPool{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.vertexaiService.specialistPool", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectVertexaiServiceSpecialistPool) MqlName() string {
+	return "gcp.project.vertexaiService.specialistPool"
+}
+
+func (c *mqlGcpProjectVertexaiServiceSpecialistPool) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectVertexaiServiceSpecialistPool) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectVertexaiServiceSpecialistPool) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGcpProjectVertexaiServiceSpecialistPool) GetManagersCount() *plugin.TValue[int64] {
+	return &c.ManagersCount
+}
+
+func (c *mqlGcpProjectVertexaiServiceSpecialistPool) GetManagerEmails() *plugin.TValue[[]any] {
+	return &c.ManagerEmails
+}
+
+func (c *mqlGcpProjectVertexaiServiceSpecialistPool) GetWorkerEmails() *plugin.TValue[[]any] {
+	return &c.WorkerEmails
+}
+
+func (c *mqlGcpProjectVertexaiServiceSpecialistPool) GetPendingDataLabelingJobs() *plugin.TValue[[]any] {
+	return &c.PendingDataLabelingJobs
 }
 
 // mqlGcpProjectVertexaiServiceFeatureGroup for the gcp.project.vertexaiService.featureGroup resource

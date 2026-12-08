@@ -16101,6 +16101,10 @@ private gcp.project.vertexaiService {
   hyperparameterTuningJobs() []gcp.project.vertexaiService.hyperparameterTuningJob
   // Model deployment monitoring jobs
   modelDeploymentMonitoringJobs() []gcp.project.vertexaiService.modelDeploymentMonitoringJob
+  // RAG Engine configuration of each region, including the managed database tier
+  ragEngineConfigs() []gcp.project.vertexaiService.ragEngineConfig
+  // Data labeling specialist pools
+  specialistPools() []gcp.project.vertexaiService.specialistPool
 }
 
 // Google Cloud (GCP) Vertex AI metadata store
@@ -16444,6 +16448,115 @@ private gcp.project.vertexaiService.featureOnlineStore @defaults("name state") {
   iamPolicy() []gcp.resourcemanager.binding
   // Whether the IAM policy grants access to allUsers or allAuthenticatedUsers
   public() bool
+  // Feature views that serve feature data from this online store
+  featureViews() []gcp.project.vertexaiService.featureOnlineStore.featureView
+}
+
+// Google Cloud (GCP) Vertex AI feature view
+//
+// A feature view in a Feature Online Store: the set of feature values it
+// serves and where they are synced from. `sourceType` names the source
+// (bigQuery, featureRegistry, or vertexRag); `bigQueryTable` and
+// `entityIdColumns` describe a BigQuery source, `featureGroups` the Feature
+// Registry groups it serves, and `ragCorpus` a Vertex RAG source.
+// `syncCron` and `syncContinuous` describe how data is synced, `indexConfig`
+// the vector search configuration, and `serviceAgentType` with
+// `serviceAccountEmail` the identity that reads the source data.
+// `iamPolicy` and `public` report who may read the served features, and
+// `syncs` lists the sync runs.
+private gcp.project.vertexaiService.featureOnlineStore.featureView @defaults("name sourceType") {
+  // Full resource name
+  name string
+  // User-defined key/value labels for organizing the resource
+  labels map[string]string
+  // ETag used for concurrency control on resource updates
+  etag string
+  // Creation time
+  createdAt time
+  // Last update time
+  updatedAt time
+  // Source of the served feature data
+  //
+  // One of bigQuery, featureRegistry, or vertexRag. Empty when the API
+  // reports no source.
+  sourceType string
+  // BigQuery URI of the source table or view, for bigQuery and vertexRag sources
+  //
+  // For example `bq://my-project.my_dataset.my_table`.
+  bigQueryUri string
+  // BigQuery table the feature data is synced from, for bigQuery and vertexRag sources
+  bigQueryTable() gcp.project.bigqueryService.table
+  // Columns of the BigQuery source that hold the entity IDs
+  entityIdColumns []string
+  // Feature groups the view serves, for a featureRegistry source
+  featureGroups() []gcp.project.vertexaiService.featureGroup
+  // Feature Registry source: the feature group IDs with their feature IDs, and the project number
+  featureRegistrySource dict
+  // RAG corpus the view serves, for a vertexRag source
+  ragCorpus() gcp.project.vertexaiService.ragCorpus
+  // Cron schedule of the sync, for example `TZ=America/New_York 0 9 * * *`
+  syncCron string
+  // Whether data is synced continuously instead of on a schedule
+  syncContinuous bool
+  // Vector search configuration
+  //
+  // Keys include embeddingColumn, filterColumns, crowdingColumn,
+  // embeddingDimension, distanceMeasureType, and treeAhConfig or
+  // bruteForceConfig. Empty when vector search is not configured.
+  indexConfig dict
+  // Automatic scaling of an Optimized online store serving the view (automaticResources with minReplicaCount and maxReplicaCount)
+  optimizedConfig dict
+  // Bigtable app profile the view reads with, for a Bigtable online store
+  bigtableReadAppProfile string
+  // Kind of service agent that reads the source data
+  //
+  // One of SERVICE_AGENT_TYPE_UNSPECIFIED, SERVICE_AGENT_TYPE_PROJECT (the
+  // project's Vertex AI service agent), or SERVICE_AGENT_TYPE_FEATURE_VIEW (a
+  // service account dedicated to this view).
+  serviceAgentType string
+  // Email of the service account dedicated to this view; empty unless serviceAgentType is SERVICE_AGENT_TYPE_FEATURE_VIEW
+  serviceAccountEmail string
+  // Service account dedicated to this view, resolved from serviceAccountEmail
+  serviceAccount() gcp.project.iamService.serviceAccount
+  // Whether the resource satisfies PZS
+  satisfiesPzs bool
+  // Whether the resource satisfies PZI
+  satisfiesPzi bool
+  // Resource-level IAM policy bindings governing who can read this feature view
+  iamPolicy() []gcp.resourcemanager.binding
+  // Whether the IAM policy grants access to allUsers or allAuthenticatedUsers
+  public() bool
+  // Sync runs of this feature view
+  syncs() []gcp.project.vertexaiService.featureOnlineStore.featureView.sync
+}
+
+// Google Cloud (GCP) Vertex AI feature view sync run
+//
+// One sync run of a feature view: when it ran, its final status, and how
+// many rows it synced. `statusCode` is 0 for a successful run.
+private gcp.project.vertexaiService.featureOnlineStore.featureView.sync @defaults("startedAt statusCode") {
+  // Full resource name
+  name string
+  // Creation time
+  createdAt time
+  // Time the sync started
+  startedAt time
+  // Time the sync finished; null while it runs
+  endedAt time
+  // Final status code of the run (gRPC code, 0 is OK); null while it runs
+  statusCode int
+  // Final status message of the run
+  statusMessage string
+  // Number of rows synced
+  rowsSynced int
+  // BigQuery slot milliseconds the sync consumed
+  totalSlot int
+  // Watermark of the source data the sync read up to
+  systemWatermarkTime time
+  // Whether the resource satisfies PZS
+  satisfiesPzs bool
+  // Whether the resource satisfies PZI
+  satisfiesPzi bool
 }
 
 // Google Cloud (GCP) Vertex AI Tensorboard instance
@@ -16915,6 +17028,38 @@ private gcp.project.vertexaiService.reasoningEngine @defaults("displayName agent
   containerImage string
   // Python version of the agent runtime, for example `3.12`
   pythonVersion string
+  // Agent Engine sessions held by this agent
+  //
+  // Session metadata only. Session state and the conversation events are
+  // never read.
+  sessions() []gcp.project.vertexaiService.reasoningEngine.session
+}
+
+// Google Cloud (GCP) Vertex AI Agent Engine session
+//
+// A conversation session that Agent Engine Sessions keeps for one end user of
+// a deployed agent. Reports the `userId` the session belongs to, its creation
+// and update times, and `expiresAt` with the `ttl` that governs how long the
+// conversation history is retained. Session state and conversation events
+// are not reported. Audit these to review retention of conversation data and
+// which users hold sessions with an agent.
+private gcp.project.vertexaiService.reasoningEngine.session @defaults("userId updatedAt") {
+  // Full resource name
+  name string
+  // Display name
+  displayName string
+  // ID of the end user the session belongs to
+  userId string
+  // User-defined key/value labels for organizing the resource
+  labels map[string]string
+  // Creation time
+  createdAt time
+  // Last update time
+  updatedAt time
+  // Time the session and its events expire and are deleted; null when the session does not expire
+  expiresAt time
+  // Time-to-live of the session in seconds, when the session was created with one; null otherwise
+  ttl int
 }
 
 // Google Cloud (GCP) Vertex AI RAG Engine corpus
@@ -16965,6 +17110,82 @@ private gcp.project.vertexaiService.ragCorpus @defaults("displayName") {
   vectorSearchIndex() gcp.project.vertexaiService.index
   // Vector Search index endpoint serving vectorSearchIndex, when backendType is vertexVectorSearch
   vectorSearchIndexEndpoint() gcp.project.vertexaiService.indexEndpoint
+  // Files imported into the corpus
+  ragFiles() []gcp.project.vertexaiService.ragCorpus.ragFile
+}
+
+// Google Cloud (GCP) Vertex AI RAG Engine file
+//
+// A file imported into a RAG Engine corpus. `sourceType` names where it came
+// from (gcs, googleDrive, directUpload, slack, jira, or sharePoint),
+// `gcsUris` the Cloud Storage objects, and `source` the full source
+// description (Drive resource IDs, Slack channels, Jira queries, SharePoint
+// folders, and the Secret Manager versions holding their API keys, never the
+// keys). `state` and `errorStatus` report the import. File contents are not
+// read. Audit these to review which data sources feed retrieval.
+private gcp.project.vertexaiService.ragCorpus.ragFile @defaults("displayName sourceType state") {
+  // Full resource name
+  name string
+  // Display name
+  displayName string
+  // Human-readable description of the resource
+  description string
+  // Creation time
+  createdAt time
+  // Last update time
+  updatedAt time
+  // Import state of the file
+  //
+  // One of STATE_UNSPECIFIED, ACTIVE, or ERROR.
+  state string
+  // Error message when state is ERROR
+  errorStatus string
+  // Source of the file
+  //
+  // One of gcs, googleDrive, directUpload, slack, jira, or sharePoint. Empty
+  // when the API reports no source.
+  sourceType string
+  // Cloud Storage URIs the file was imported from, for a gcs source
+  gcsUris []string
+  // Source description, keyed by sourceType
+  source dict
+}
+
+// Google Cloud (GCP) Vertex AI RAG Engine configuration
+//
+// RAG Engine configuration of one region of the project. `tier` reports the
+// RagManagedDb tier: scaled and basic provision a managed database for the
+// corpora of the region, unprovisioned deletes it and turns RAG Engine
+// off in the region.
+private gcp.project.vertexaiService.ragEngineConfig @defaults("location tier") {
+  // Full resource name, for example `projects/123/locations/us-central1/ragEngineConfig`
+  name string
+  // Region the configuration applies to
+  location string
+  // RagManagedDb tier
+  //
+  // One of scaled, basic, or unprovisioned. Empty when the API reports no tier.
+  tier string
+}
+
+// Google Cloud (GCP) Vertex AI specialist pool
+//
+// A pool of human specialists who label data for data labeling jobs.
+// `managerEmails` and `workerEmails` list who can see the data sent to the
+// pool, and `pendingDataLabelingJobs` the jobs assigned to it.
+private gcp.project.vertexaiService.specialistPool @defaults("displayName managersCount") {
+  // Full resource name
+  name string
+  // Display name
+  displayName string
+  // Number of managers in the pool
+  managersCount int
+  // Email addresses of the managers of the pool
+  managerEmails []string
+  // Email addresses of the workers in the pool
+  workerEmails []string
+  // Resource names of the data labeling jobs pending in the pool
+  pendingDataLabelingJobs []string
 }
 
 // Google Cloud (GCP) Vertex AI feature group
