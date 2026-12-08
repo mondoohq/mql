@@ -24740,6 +24740,311 @@ private solaris.zone.device @defaults("match") {
   allowRawIo bool
 }
 
+// Solaris IP stack properties
+//
+// Tunables of the IP stack as `ipadm` reports them. `protocolProperties`
+// lists the properties of the ip, ipv4, ipv6, icmp, tcp, udp and sctp
+// protocols (`ipadm show-prop`), `interfaceProperties` those of each IP
+// interface (`ipadm show-ifprop`). A property that `ipadm show-prop` does
+// not list, such as a private tunable whose name starts with an
+// underscore, is read with `solaris.ipadm.property`, for example
+// `solaris.ipadm.property(protocol: "tcp", name: "_conn_req_max_q").current`.
+// Oracle Solaris only.
+solaris.ipadm {
+  // Protocol properties (ipadm show-prop)
+  protocolProperties() []solaris.ipadm.property
+  // Interface properties (ipadm show-ifprop)
+  interfaceProperties() []solaris.ipadm.interfaceProperty
+}
+
+// Solaris IP protocol property
+//
+// One property of an IP protocol as `ipadm show-prop` reports it, with its
+// current, persistent and default value, for example the `forwarding`
+// property of ipv4 or the `_conn_req_max_q` property of tcp. The `protocol`
+// and `name` fields select the property, for example
+// `solaris.ipadm.property(protocol: "ipv4", name: "forwarding")`; this reads
+// private properties that the full list leaves out. Oracle Solaris only.
+solaris.ipadm.property @defaults("protocol name current") {
+  init(protocol string, name string)
+  // Protocol, such as ip, ipv4, ipv6, icmp, tcp, udp, or sctp
+  protocol string
+  // Property name
+  name string
+  // Value in effect (CURRENT)
+  //
+  // Null when ipadm reports no value or an unknown one.
+  current string
+  // Value set to persist across reboots (PERSISTENT)
+  //
+  // Null when the property has no persistent setting, so the default applies at boot.
+  persistent string
+  // Default value (DEFAULT)
+  //
+  // Null when the property has no default.
+  default string
+  // Values the property accepts (POSSIBLE)
+  //
+  // Each comma-separated item, a numeric range such as 1-65535 being one
+  // item. Empty when the values are unbounded or unknown.
+  possible []string
+}
+
+// IP interface property on Solaris
+private solaris.ipadm.interfaceProperty @defaults("interface protocol name current") {
+  // IP interface name, such as net0
+  interface string
+  // Protocol, such as ip, ipv4, or ipv6
+  protocol string
+  // Property name, such as forwarding or mtu
+  name string
+  // Value in effect (CURRENT); null when ipadm reports no value or an unknown one
+  current string
+  // Value set to persist across reboots (PERSISTENT); null when not set
+  persistent string
+  // Default value (DEFAULT); null when the property has no default
+  default string
+  // Values the property accepts (POSSIBLE); empty when unbounded or unknown
+  possible []string
+}
+
+// Solaris auditing
+//
+// The audit service as `auditconfig` reports it: whether auditing runs
+// (`condition`), the default audit preselection flags of users (`activeFlags`,
+// `configuredFlags`), the flags for events that no user can be attributed
+// to (`activeNonAttributableFlags`, `configuredNonAttributableFlags`), the
+// audit policies, and the audit plugins with their attributes. Active
+// values are those in effect in the kernel; configured values are what the
+// audit service applies when it next starts or refreshes. Reading them
+// requires the Audit Configuration rights profile; without it each field
+// reports a permission error. Oracle Solaris only.
+solaris.audit @defaults("condition activeFlags activePolicies") {
+  // Audit condition (auditconfig -getcond)
+  //
+  // One of auditing (auditing is on), noaudit (the audit service is
+  // enabled but auditing is off), disabled (the audit module is not
+  // loaded), or nospace.
+  condition() string
+  // Default audit preselection flags in effect (auditconfig -getflags, active)
+  //
+  // Audit class expressions, such as lo, ps, or -fw for failed file
+  // writes only.
+  activeFlags() []string
+  // Configured default audit preselection flags (auditconfig -getflags, configured)
+  configuredFlags() []string
+  // Non-attributable audit flags in effect (auditconfig -getnaflags, active)
+  activeNonAttributableFlags() []string
+  // Configured non-attributable audit flags (auditconfig -getnaflags, configured)
+  configuredNonAttributableFlags() []string
+  // Audit policies in effect (auditconfig -getpolicy, active)
+  //
+  // Policy names such as cnt, ahlt, argv, or perzone. Empty when the policy is none.
+  activePolicies() []string
+  // Configured audit policies (auditconfig -getpolicy, configured)
+  configuredPolicies() []string
+  // Audit plugins (auditconfig -getplugin)
+  plugins() []solaris.audit.plugin
+}
+
+// Solaris audit plugin
+private solaris.audit.plugin @defaults("name active") {
+  // Plugin name, such as audit_binfile, audit_syslog, or audit_remote
+  name string
+  // Whether the plugin is active
+  active bool
+  // Plugin attributes, such as p_dir, p_fsize, and p_minfree of audit_binfile
+  attributes map[string]string
+}
+
+// Solaris core file configuration
+//
+// How the system writes core files, as `coreadm` reports it: the global
+// and per-process (init) core file name patterns and content, and which
+// kinds of core dump are enabled, including core dumps of set-id
+// processes, which can hold credentials, and syslog logging of global core
+// dumps. A field the system does not report, such as the kernel zone
+// settings inside a non-global zone, is null. Oracle Solaris only.
+solaris.coreadm @defaults("globalEnabled globalSetidEnabled processSetidEnabled") {
+  // Global core file pattern (global core file pattern)
+  //
+  // Empty when no global pattern is set.
+  globalPattern() string
+  // Global core file content (global core file content), such as default or all
+  globalContent() string
+  // Per-process core file pattern of init, inherited by processes (init core file pattern)
+  initPattern() string
+  // Per-process core file content of init (init core file content)
+  initContent() string
+  // Kernel zone core file pattern (kernel zone core file pattern)
+  kernelZonePattern() string
+  // Whether core dumps that use the global pattern are enabled (global core dumps)
+  globalEnabled() bool
+  // Whether core dumps that use the per-process pattern are enabled (per-process core dumps)
+  processEnabled() bool
+  // Whether set-id processes write core dumps that use the global pattern (global setid core dumps)
+  globalSetidEnabled() bool
+  // Whether set-id processes write core dumps that use the per-process pattern (per-process setid core dumps)
+  processSetidEnabled() bool
+  // Whether a syslog message is logged when a global core file is attempted (global core dump logging)
+  loggingEnabled() bool
+  // Whether kernel zone core dumps are enabled (kernel zone core dumps)
+  kernelZoneEnabled() bool
+  // Whether diagnostic core dumps are enabled (diagnostic core dumps)
+  diagnosticEnabled() bool
+  // Core file retention policy (retention policy), such as summary
+  retentionPolicy() string
+  // Every setting coreadm reports, keyed by its label
+  settings() map[string]string
+}
+
+// Solaris password policy defaults
+//
+// Settings of /etc/default/passwd that passwd(1) applies when a password
+// is set: aging (`maxweeks`, `minweeks`, `warnweeks` and their day
+// variants), length and complexity (`passlength`, `mindiff`, `minalpha`,
+// `minnonalpha`, `minupper`, `minlower`, `mindigit`, `minspecial`,
+// `maxrepeats`, `whitespace`, `namecheck`), `history`, and the dictionary
+// check. A field is null when the file does not set it, and the system
+// default applies: passlength 8, mindiff 3, minalpha 2, minnonalpha 1,
+// and no aging, history, or other complexity checks. When the
+// account-policy SMF service manages this file (its
+// `config/etc_default_passwd` stencil is enabled), the service's
+// properties hold the policy. Oracle Solaris only.
+solaris.security.defaultPasswd @defaults("passlength maxweeks history") {
+  // The /etc/default/passwd file
+  file() file
+  // Every setting of the file
+  settings() map[string]string
+  // Maximum weeks a password is valid (MAXWEEKS)
+  maxweeks() int
+  // Minimum weeks before a password can be changed (MINWEEKS)
+  minweeks() int
+  // Weeks before expiry a user is warned (WARNWEEKS)
+  warnweeks() int
+  // Maximum days a password is valid (MAXDAYS)
+  maxdays() int
+  // Minimum days before a password can be changed (MINDAYS)
+  mindays() int
+  // Days before expiry a user is warned (WARNDAYS)
+  warndays() int
+  // Minimum password length in characters (PASSLENGTH)
+  passlength() int
+  // Number of prior passwords kept and refused, at most 26 (HISTORY)
+  history() int
+  // Minimum characters that must differ from the old password (MINDIFF)
+  mindiff() int
+  // Minimum alphabetic characters (MINALPHA)
+  minalpha() int
+  // Minimum non-alphabetic characters, digits and special characters (MINNONALPHA)
+  minnonalpha() int
+  // Minimum uppercase letters (MINUPPER)
+  minupper() int
+  // Minimum lowercase letters (MINLOWER)
+  minlower() int
+  // Minimum digits (MINDIGIT)
+  mindigit() int
+  // Minimum special characters (MINSPECIAL)
+  minspecial() int
+  // Maximum consecutive repeating characters; 0 does not check (MAXREPEATS)
+  maxrepeats() int
+  // Whether passwords may contain white space (WHITESPACE)
+  whitespace() bool
+  // Whether a password may not contain the login name (NAMECHECK)
+  //
+  // Null when unset, in which case the check is on.
+  namecheck() bool
+  // Dictionary files passwords are checked against (DICTIONLIST)
+  dictionlist() []string
+  // Directory of the generated dictionary databases (DICTIONDBDIR)
+  dictiondbdir() string
+}
+
+// Solaris login defaults
+//
+// Settings of /etc/default/login that login(1) applies: the device root may
+// log in on (`console`), whether a password is required (`passreq`),
+// failed login handling (`retries`, `sleeptime`, `disabletime`,
+// `syslogFailedLogins`), logging of root logins (`syslog`), the session
+// `timeout`, and the initial `umask`, `path` and `supath`. A field is null
+// when the file does not set it. A null `console` lets root log in on any
+// terminal. When the account-policy SMF service manages this file (its
+// `config/etc_default_login` stencil is enabled), the service's
+// properties hold the policy. Oracle Solaris only.
+solaris.security.defaultLogin @defaults("console passreq retries") {
+  // The /etc/default/login file
+  file() file
+  // Every setting of the file
+  settings() map[string]string
+  // Device root can log in on, such as /dev/console (CONSOLE)
+  //
+  // Null when unset, which lets root log in on any terminal.
+  console() string
+  // Whether login requires a non-empty password (PASSREQ)
+  passreq() bool
+  // Whether login sets the SHELL environment variable (ALTSHELL)
+  altshell() bool
+  // Initial PATH of users (PATH)
+  path() string
+  // Initial PATH of root (SUPATH)
+  supath() string
+  // Seconds before an unfinished login is abandoned, 0 to 900 (TIMEOUT)
+  timeout() int
+  // Initial file creation mask, such as 022 (UMASK)
+  umask() string
+  // Whether root logins and repeated failed logins are logged to syslog (SYSLOG)
+  syslog() bool
+  // Failed login attempts before a failed login is logged; 0 logs every one (SYSLOG_FAILED_LOGINS)
+  syslogFailedLogins() int
+  // Login attempts allowed before the session ends, at most 15; the system default is 5 (RETRIES)
+  retries() int
+  // Seconds before the login failure message is printed, 0 to 5; the system default is 4 (SLEEPTIME)
+  sleeptime() int
+  // Seconds login waits after the last failed attempt; the system default is 20 (DISABLETIME)
+  disabletime() int
+}
+
+// Solaris security policy defaults
+//
+// Settings of /etc/security/policy.conf: the authorizations and rights
+// profiles every user is granted (`authsGranted`, `profsGranted`,
+// `consoleUser`), the default and limit privilege sets (`privDefault`,
+// `privLimit`), account locking after `retries` failed logins
+// (`lockAfterRetries`, `unlockAfter`), and the password hashing
+// algorithms (`cryptDefault`, `cryptAlgorithmsAllow`,
+// `cryptAlgorithmsDeprecate`). Keys compare case-insensitively. A field is
+// null when the file does not set it. When the account-policy SMF
+// service holds these settings as properties, they take precedence over
+// this file. Oracle Solaris only.
+solaris.security.policyConf @defaults("cryptDefault lockAfterRetries") {
+  // The /etc/security/policy.conf file
+  file() file
+  // Every setting of the file, keys in uppercase
+  settings() map[string]string
+  // Authorizations granted to every user (AUTHS_GRANTED)
+  authsGranted() []string
+  // Rights profiles granted to every user (PROFS_GRANTED)
+  profsGranted() []string
+  // Rights profiles granted to the user logged in on the console (CONSOLE_USER)
+  consoleUser() []string
+  // Default privilege set of users, such as basic,!file_link_any (PRIV_DEFAULT)
+  privDefault() []string
+  // Limit privilege set of users, such as all,!sys_linkdir (PRIV_LIMIT)
+  privLimit() []string
+  // Whether an account is locked after RETRIES failed logins (LOCK_AFTER_RETRIES)
+  //
+  // Null when unset, in which case accounts are not locked.
+  lockAfterRetries() bool
+  // Time after which a locked account is unlocked, such as 30m or 1d (UNLOCK_AFTER)
+  unlockAfter() string
+  // Algorithm identifier new passwords are hashed with, such as 5 or 6 (CRYPT_DEFAULT)
+  cryptDefault() string
+  // Algorithm identifiers allowed for passwords (CRYPT_ALGORITHMS_ALLOW)
+  cryptAlgorithmsAllow() []string
+  // Algorithm identifiers no longer allowed for new passwords (CRYPT_ALGORITHMS_DEPRECATE)
+  cryptAlgorithmsDeprecate() []string
+}
+
 // AI Model Cache
 //
 // Locally cached AI models discovered from tools such as Ollama, Hugging

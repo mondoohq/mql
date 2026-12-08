@@ -38,6 +38,8 @@ extend-ignore-re = ["SHA256:[A-Za-z0-9+/]{43}"]
 gost = "gost"
 # AIDE attributes: ANF (allow new file) and ARF (allow removed file).
 anf = "anf"
+# Solaris ipadm interface property lso (large send offload).
+lso = "lso"
 # CREATEUR PROPRIETAIRE: the French name Windows gives CREATOR OWNER (S-1-3-0).
 createur = "createur"
 # nftables input/output interface match keywords (`iif lo`, `oif eth0`).

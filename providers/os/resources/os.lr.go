@@ -724,6 +724,15 @@ const (
 	ResourceSolarisZoneNetwork                             string = "solaris.zone.network"
 	ResourceSolarisZoneFilesystem                          string = "solaris.zone.filesystem"
 	ResourceSolarisZoneDevice                              string = "solaris.zone.device"
+	ResourceSolarisIpadm                                   string = "solaris.ipadm"
+	ResourceSolarisIpadmProperty                           string = "solaris.ipadm.property"
+	ResourceSolarisIpadmInterfaceProperty                  string = "solaris.ipadm.interfaceProperty"
+	ResourceSolarisAudit                                   string = "solaris.audit"
+	ResourceSolarisAuditPlugin                             string = "solaris.audit.plugin"
+	ResourceSolarisCoreadm                                 string = "solaris.coreadm"
+	ResourceSolarisSecurityDefaultPasswd                   string = "solaris.security.defaultPasswd"
+	ResourceSolarisSecurityDefaultLogin                    string = "solaris.security.defaultLogin"
+	ResourceSolarisSecurityPolicyConf                      string = "solaris.security.policyConf"
 	ResourceAi                                             string = "ai"
 	ResourceAiModel                                        string = "ai.model"
 	ResourceOllamaConfig                                   string = "ollama.config"
@@ -3720,6 +3729,42 @@ func init() {
 		"solaris.zone.device": {
 			// to override args, implement: initSolarisZoneDevice(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createSolarisZoneDevice,
+		},
+		"solaris.ipadm": {
+			// to override args, implement: initSolarisIpadm(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createSolarisIpadm,
+		},
+		"solaris.ipadm.property": {
+			Init:   initSolarisIpadmProperty,
+			Create: createSolarisIpadmProperty,
+		},
+		"solaris.ipadm.interfaceProperty": {
+			// to override args, implement: initSolarisIpadmInterfaceProperty(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createSolarisIpadmInterfaceProperty,
+		},
+		"solaris.audit": {
+			// to override args, implement: initSolarisAudit(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createSolarisAudit,
+		},
+		"solaris.audit.plugin": {
+			// to override args, implement: initSolarisAuditPlugin(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createSolarisAuditPlugin,
+		},
+		"solaris.coreadm": {
+			// to override args, implement: initSolarisCoreadm(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createSolarisCoreadm,
+		},
+		"solaris.security.defaultPasswd": {
+			// to override args, implement: initSolarisSecurityDefaultPasswd(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createSolarisSecurityDefaultPasswd,
+		},
+		"solaris.security.defaultLogin": {
+			// to override args, implement: initSolarisSecurityDefaultLogin(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createSolarisSecurityDefaultLogin,
+		},
+		"solaris.security.policyConf": {
+			// to override args, implement: initSolarisSecurityPolicyConf(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createSolarisSecurityPolicyConf,
 		},
 		"ai": {
 			// to override args, implement: initAi(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -21713,6 +21758,270 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"solaris.zone.device.allowRawIo": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSolarisZoneDevice).GetAllowRawIo()).ToDataRes(types.Bool)
+	},
+	"solaris.ipadm.protocolProperties": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisIpadm).GetProtocolProperties()).ToDataRes(types.Array(types.Resource("solaris.ipadm.property")))
+	},
+	"solaris.ipadm.interfaceProperties": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisIpadm).GetInterfaceProperties()).ToDataRes(types.Array(types.Resource("solaris.ipadm.interfaceProperty")))
+	},
+	"solaris.ipadm.property.protocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisIpadmProperty).GetProtocol()).ToDataRes(types.String)
+	},
+	"solaris.ipadm.property.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisIpadmProperty).GetName()).ToDataRes(types.String)
+	},
+	"solaris.ipadm.property.current": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisIpadmProperty).GetCurrent()).ToDataRes(types.String)
+	},
+	"solaris.ipadm.property.persistent": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisIpadmProperty).GetPersistent()).ToDataRes(types.String)
+	},
+	"solaris.ipadm.property.default": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisIpadmProperty).GetDefault()).ToDataRes(types.String)
+	},
+	"solaris.ipadm.property.possible": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisIpadmProperty).GetPossible()).ToDataRes(types.Array(types.String))
+	},
+	"solaris.ipadm.interfaceProperty.interface": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisIpadmInterfaceProperty).GetInterface()).ToDataRes(types.String)
+	},
+	"solaris.ipadm.interfaceProperty.protocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisIpadmInterfaceProperty).GetProtocol()).ToDataRes(types.String)
+	},
+	"solaris.ipadm.interfaceProperty.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisIpadmInterfaceProperty).GetName()).ToDataRes(types.String)
+	},
+	"solaris.ipadm.interfaceProperty.current": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisIpadmInterfaceProperty).GetCurrent()).ToDataRes(types.String)
+	},
+	"solaris.ipadm.interfaceProperty.persistent": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisIpadmInterfaceProperty).GetPersistent()).ToDataRes(types.String)
+	},
+	"solaris.ipadm.interfaceProperty.default": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisIpadmInterfaceProperty).GetDefault()).ToDataRes(types.String)
+	},
+	"solaris.ipadm.interfaceProperty.possible": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisIpadmInterfaceProperty).GetPossible()).ToDataRes(types.Array(types.String))
+	},
+	"solaris.audit.condition": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisAudit).GetCondition()).ToDataRes(types.String)
+	},
+	"solaris.audit.activeFlags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisAudit).GetActiveFlags()).ToDataRes(types.Array(types.String))
+	},
+	"solaris.audit.configuredFlags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisAudit).GetConfiguredFlags()).ToDataRes(types.Array(types.String))
+	},
+	"solaris.audit.activeNonAttributableFlags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisAudit).GetActiveNonAttributableFlags()).ToDataRes(types.Array(types.String))
+	},
+	"solaris.audit.configuredNonAttributableFlags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisAudit).GetConfiguredNonAttributableFlags()).ToDataRes(types.Array(types.String))
+	},
+	"solaris.audit.activePolicies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisAudit).GetActivePolicies()).ToDataRes(types.Array(types.String))
+	},
+	"solaris.audit.configuredPolicies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisAudit).GetConfiguredPolicies()).ToDataRes(types.Array(types.String))
+	},
+	"solaris.audit.plugins": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisAudit).GetPlugins()).ToDataRes(types.Array(types.Resource("solaris.audit.plugin")))
+	},
+	"solaris.audit.plugin.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisAuditPlugin).GetName()).ToDataRes(types.String)
+	},
+	"solaris.audit.plugin.active": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisAuditPlugin).GetActive()).ToDataRes(types.Bool)
+	},
+	"solaris.audit.plugin.attributes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisAuditPlugin).GetAttributes()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"solaris.coreadm.globalPattern": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisCoreadm).GetGlobalPattern()).ToDataRes(types.String)
+	},
+	"solaris.coreadm.globalContent": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisCoreadm).GetGlobalContent()).ToDataRes(types.String)
+	},
+	"solaris.coreadm.initPattern": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisCoreadm).GetInitPattern()).ToDataRes(types.String)
+	},
+	"solaris.coreadm.initContent": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisCoreadm).GetInitContent()).ToDataRes(types.String)
+	},
+	"solaris.coreadm.kernelZonePattern": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisCoreadm).GetKernelZonePattern()).ToDataRes(types.String)
+	},
+	"solaris.coreadm.globalEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisCoreadm).GetGlobalEnabled()).ToDataRes(types.Bool)
+	},
+	"solaris.coreadm.processEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisCoreadm).GetProcessEnabled()).ToDataRes(types.Bool)
+	},
+	"solaris.coreadm.globalSetidEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisCoreadm).GetGlobalSetidEnabled()).ToDataRes(types.Bool)
+	},
+	"solaris.coreadm.processSetidEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisCoreadm).GetProcessSetidEnabled()).ToDataRes(types.Bool)
+	},
+	"solaris.coreadm.loggingEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisCoreadm).GetLoggingEnabled()).ToDataRes(types.Bool)
+	},
+	"solaris.coreadm.kernelZoneEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisCoreadm).GetKernelZoneEnabled()).ToDataRes(types.Bool)
+	},
+	"solaris.coreadm.diagnosticEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisCoreadm).GetDiagnosticEnabled()).ToDataRes(types.Bool)
+	},
+	"solaris.coreadm.retentionPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisCoreadm).GetRetentionPolicy()).ToDataRes(types.String)
+	},
+	"solaris.coreadm.settings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisCoreadm).GetSettings()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"solaris.security.defaultPasswd.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityDefaultPasswd).GetFile()).ToDataRes(types.Resource("file"))
+	},
+	"solaris.security.defaultPasswd.settings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityDefaultPasswd).GetSettings()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"solaris.security.defaultPasswd.maxweeks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityDefaultPasswd).GetMaxweeks()).ToDataRes(types.Int)
+	},
+	"solaris.security.defaultPasswd.minweeks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityDefaultPasswd).GetMinweeks()).ToDataRes(types.Int)
+	},
+	"solaris.security.defaultPasswd.warnweeks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityDefaultPasswd).GetWarnweeks()).ToDataRes(types.Int)
+	},
+	"solaris.security.defaultPasswd.maxdays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityDefaultPasswd).GetMaxdays()).ToDataRes(types.Int)
+	},
+	"solaris.security.defaultPasswd.mindays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityDefaultPasswd).GetMindays()).ToDataRes(types.Int)
+	},
+	"solaris.security.defaultPasswd.warndays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityDefaultPasswd).GetWarndays()).ToDataRes(types.Int)
+	},
+	"solaris.security.defaultPasswd.passlength": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityDefaultPasswd).GetPasslength()).ToDataRes(types.Int)
+	},
+	"solaris.security.defaultPasswd.history": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityDefaultPasswd).GetHistory()).ToDataRes(types.Int)
+	},
+	"solaris.security.defaultPasswd.mindiff": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityDefaultPasswd).GetMindiff()).ToDataRes(types.Int)
+	},
+	"solaris.security.defaultPasswd.minalpha": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityDefaultPasswd).GetMinalpha()).ToDataRes(types.Int)
+	},
+	"solaris.security.defaultPasswd.minnonalpha": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityDefaultPasswd).GetMinnonalpha()).ToDataRes(types.Int)
+	},
+	"solaris.security.defaultPasswd.minupper": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityDefaultPasswd).GetMinupper()).ToDataRes(types.Int)
+	},
+	"solaris.security.defaultPasswd.minlower": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityDefaultPasswd).GetMinlower()).ToDataRes(types.Int)
+	},
+	"solaris.security.defaultPasswd.mindigit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityDefaultPasswd).GetMindigit()).ToDataRes(types.Int)
+	},
+	"solaris.security.defaultPasswd.minspecial": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityDefaultPasswd).GetMinspecial()).ToDataRes(types.Int)
+	},
+	"solaris.security.defaultPasswd.maxrepeats": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityDefaultPasswd).GetMaxrepeats()).ToDataRes(types.Int)
+	},
+	"solaris.security.defaultPasswd.whitespace": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityDefaultPasswd).GetWhitespace()).ToDataRes(types.Bool)
+	},
+	"solaris.security.defaultPasswd.namecheck": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityDefaultPasswd).GetNamecheck()).ToDataRes(types.Bool)
+	},
+	"solaris.security.defaultPasswd.dictionlist": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityDefaultPasswd).GetDictionlist()).ToDataRes(types.Array(types.String))
+	},
+	"solaris.security.defaultPasswd.dictiondbdir": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityDefaultPasswd).GetDictiondbdir()).ToDataRes(types.String)
+	},
+	"solaris.security.defaultLogin.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityDefaultLogin).GetFile()).ToDataRes(types.Resource("file"))
+	},
+	"solaris.security.defaultLogin.settings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityDefaultLogin).GetSettings()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"solaris.security.defaultLogin.console": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityDefaultLogin).GetConsole()).ToDataRes(types.String)
+	},
+	"solaris.security.defaultLogin.passreq": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityDefaultLogin).GetPassreq()).ToDataRes(types.Bool)
+	},
+	"solaris.security.defaultLogin.altshell": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityDefaultLogin).GetAltshell()).ToDataRes(types.Bool)
+	},
+	"solaris.security.defaultLogin.path": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityDefaultLogin).GetPath()).ToDataRes(types.String)
+	},
+	"solaris.security.defaultLogin.supath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityDefaultLogin).GetSupath()).ToDataRes(types.String)
+	},
+	"solaris.security.defaultLogin.timeout": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityDefaultLogin).GetTimeout()).ToDataRes(types.Int)
+	},
+	"solaris.security.defaultLogin.umask": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityDefaultLogin).GetUmask()).ToDataRes(types.String)
+	},
+	"solaris.security.defaultLogin.syslog": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityDefaultLogin).GetSyslog()).ToDataRes(types.Bool)
+	},
+	"solaris.security.defaultLogin.syslogFailedLogins": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityDefaultLogin).GetSyslogFailedLogins()).ToDataRes(types.Int)
+	},
+	"solaris.security.defaultLogin.retries": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityDefaultLogin).GetRetries()).ToDataRes(types.Int)
+	},
+	"solaris.security.defaultLogin.sleeptime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityDefaultLogin).GetSleeptime()).ToDataRes(types.Int)
+	},
+	"solaris.security.defaultLogin.disabletime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityDefaultLogin).GetDisabletime()).ToDataRes(types.Int)
+	},
+	"solaris.security.policyConf.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityPolicyConf).GetFile()).ToDataRes(types.Resource("file"))
+	},
+	"solaris.security.policyConf.settings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityPolicyConf).GetSettings()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"solaris.security.policyConf.authsGranted": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityPolicyConf).GetAuthsGranted()).ToDataRes(types.Array(types.String))
+	},
+	"solaris.security.policyConf.profsGranted": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityPolicyConf).GetProfsGranted()).ToDataRes(types.Array(types.String))
+	},
+	"solaris.security.policyConf.consoleUser": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityPolicyConf).GetConsoleUser()).ToDataRes(types.Array(types.String))
+	},
+	"solaris.security.policyConf.privDefault": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityPolicyConf).GetPrivDefault()).ToDataRes(types.Array(types.String))
+	},
+	"solaris.security.policyConf.privLimit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityPolicyConf).GetPrivLimit()).ToDataRes(types.Array(types.String))
+	},
+	"solaris.security.policyConf.lockAfterRetries": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityPolicyConf).GetLockAfterRetries()).ToDataRes(types.Bool)
+	},
+	"solaris.security.policyConf.unlockAfter": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityPolicyConf).GetUnlockAfter()).ToDataRes(types.String)
+	},
+	"solaris.security.policyConf.cryptDefault": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityPolicyConf).GetCryptDefault()).ToDataRes(types.String)
+	},
+	"solaris.security.policyConf.cryptAlgorithmsAllow": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityPolicyConf).GetCryptAlgorithmsAllow()).ToDataRes(types.Array(types.String))
+	},
+	"solaris.security.policyConf.cryptAlgorithmsDeprecate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityPolicyConf).GetCryptAlgorithmsDeprecate()).ToDataRes(types.Array(types.String))
 	},
 	"ai.models": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAi).GetModels()).ToDataRes(types.Array(types.Resource("ai.model")))
@@ -51846,6 +52155,394 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"solaris.zone.device.allowRawIo": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlSolarisZoneDevice).AllowRawIo, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"solaris.ipadm.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisIpadm).__id, ok = v.Value.(string)
+		return
+	},
+	"solaris.ipadm.protocolProperties": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisIpadm).ProtocolProperties, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"solaris.ipadm.interfaceProperties": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisIpadm).InterfaceProperties, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"solaris.ipadm.property.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisIpadmProperty).__id, ok = v.Value.(string)
+		return
+	},
+	"solaris.ipadm.property.protocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisIpadmProperty).Protocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.ipadm.property.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisIpadmProperty).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.ipadm.property.current": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisIpadmProperty).Current, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.ipadm.property.persistent": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisIpadmProperty).Persistent, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.ipadm.property.default": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisIpadmProperty).Default, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.ipadm.property.possible": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisIpadmProperty).Possible, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"solaris.ipadm.interfaceProperty.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisIpadmInterfaceProperty).__id, ok = v.Value.(string)
+		return
+	},
+	"solaris.ipadm.interfaceProperty.interface": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisIpadmInterfaceProperty).Interface, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.ipadm.interfaceProperty.protocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisIpadmInterfaceProperty).Protocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.ipadm.interfaceProperty.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisIpadmInterfaceProperty).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.ipadm.interfaceProperty.current": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisIpadmInterfaceProperty).Current, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.ipadm.interfaceProperty.persistent": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisIpadmInterfaceProperty).Persistent, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.ipadm.interfaceProperty.default": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisIpadmInterfaceProperty).Default, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.ipadm.interfaceProperty.possible": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisIpadmInterfaceProperty).Possible, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"solaris.audit.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisAudit).__id, ok = v.Value.(string)
+		return
+	},
+	"solaris.audit.condition": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisAudit).Condition, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.audit.activeFlags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisAudit).ActiveFlags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"solaris.audit.configuredFlags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisAudit).ConfiguredFlags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"solaris.audit.activeNonAttributableFlags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisAudit).ActiveNonAttributableFlags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"solaris.audit.configuredNonAttributableFlags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisAudit).ConfiguredNonAttributableFlags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"solaris.audit.activePolicies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisAudit).ActivePolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"solaris.audit.configuredPolicies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisAudit).ConfiguredPolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"solaris.audit.plugins": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisAudit).Plugins, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"solaris.audit.plugin.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisAuditPlugin).__id, ok = v.Value.(string)
+		return
+	},
+	"solaris.audit.plugin.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisAuditPlugin).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.audit.plugin.active": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisAuditPlugin).Active, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"solaris.audit.plugin.attributes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisAuditPlugin).Attributes, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"solaris.coreadm.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisCoreadm).__id, ok = v.Value.(string)
+		return
+	},
+	"solaris.coreadm.globalPattern": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisCoreadm).GlobalPattern, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.coreadm.globalContent": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisCoreadm).GlobalContent, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.coreadm.initPattern": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisCoreadm).InitPattern, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.coreadm.initContent": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisCoreadm).InitContent, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.coreadm.kernelZonePattern": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisCoreadm).KernelZonePattern, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.coreadm.globalEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisCoreadm).GlobalEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"solaris.coreadm.processEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisCoreadm).ProcessEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"solaris.coreadm.globalSetidEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisCoreadm).GlobalSetidEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"solaris.coreadm.processSetidEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisCoreadm).ProcessSetidEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"solaris.coreadm.loggingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisCoreadm).LoggingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"solaris.coreadm.kernelZoneEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisCoreadm).KernelZoneEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"solaris.coreadm.diagnosticEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisCoreadm).DiagnosticEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"solaris.coreadm.retentionPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisCoreadm).RetentionPolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.coreadm.settings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisCoreadm).Settings, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"solaris.security.defaultPasswd.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityDefaultPasswd).__id, ok = v.Value.(string)
+		return
+	},
+	"solaris.security.defaultPasswd.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityDefaultPasswd).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"solaris.security.defaultPasswd.settings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityDefaultPasswd).Settings, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"solaris.security.defaultPasswd.maxweeks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityDefaultPasswd).Maxweeks, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"solaris.security.defaultPasswd.minweeks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityDefaultPasswd).Minweeks, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"solaris.security.defaultPasswd.warnweeks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityDefaultPasswd).Warnweeks, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"solaris.security.defaultPasswd.maxdays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityDefaultPasswd).Maxdays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"solaris.security.defaultPasswd.mindays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityDefaultPasswd).Mindays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"solaris.security.defaultPasswd.warndays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityDefaultPasswd).Warndays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"solaris.security.defaultPasswd.passlength": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityDefaultPasswd).Passlength, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"solaris.security.defaultPasswd.history": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityDefaultPasswd).History, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"solaris.security.defaultPasswd.mindiff": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityDefaultPasswd).Mindiff, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"solaris.security.defaultPasswd.minalpha": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityDefaultPasswd).Minalpha, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"solaris.security.defaultPasswd.minnonalpha": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityDefaultPasswd).Minnonalpha, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"solaris.security.defaultPasswd.minupper": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityDefaultPasswd).Minupper, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"solaris.security.defaultPasswd.minlower": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityDefaultPasswd).Minlower, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"solaris.security.defaultPasswd.mindigit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityDefaultPasswd).Mindigit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"solaris.security.defaultPasswd.minspecial": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityDefaultPasswd).Minspecial, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"solaris.security.defaultPasswd.maxrepeats": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityDefaultPasswd).Maxrepeats, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"solaris.security.defaultPasswd.whitespace": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityDefaultPasswd).Whitespace, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"solaris.security.defaultPasswd.namecheck": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityDefaultPasswd).Namecheck, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"solaris.security.defaultPasswd.dictionlist": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityDefaultPasswd).Dictionlist, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"solaris.security.defaultPasswd.dictiondbdir": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityDefaultPasswd).Dictiondbdir, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.security.defaultLogin.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityDefaultLogin).__id, ok = v.Value.(string)
+		return
+	},
+	"solaris.security.defaultLogin.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityDefaultLogin).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"solaris.security.defaultLogin.settings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityDefaultLogin).Settings, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"solaris.security.defaultLogin.console": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityDefaultLogin).Console, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.security.defaultLogin.passreq": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityDefaultLogin).Passreq, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"solaris.security.defaultLogin.altshell": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityDefaultLogin).Altshell, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"solaris.security.defaultLogin.path": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityDefaultLogin).Path, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.security.defaultLogin.supath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityDefaultLogin).Supath, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.security.defaultLogin.timeout": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityDefaultLogin).Timeout, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"solaris.security.defaultLogin.umask": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityDefaultLogin).Umask, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.security.defaultLogin.syslog": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityDefaultLogin).Syslog, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"solaris.security.defaultLogin.syslogFailedLogins": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityDefaultLogin).SyslogFailedLogins, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"solaris.security.defaultLogin.retries": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityDefaultLogin).Retries, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"solaris.security.defaultLogin.sleeptime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityDefaultLogin).Sleeptime, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"solaris.security.defaultLogin.disabletime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityDefaultLogin).Disabletime, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"solaris.security.policyConf.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityPolicyConf).__id, ok = v.Value.(string)
+		return
+	},
+	"solaris.security.policyConf.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityPolicyConf).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"solaris.security.policyConf.settings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityPolicyConf).Settings, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"solaris.security.policyConf.authsGranted": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityPolicyConf).AuthsGranted, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"solaris.security.policyConf.profsGranted": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityPolicyConf).ProfsGranted, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"solaris.security.policyConf.consoleUser": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityPolicyConf).ConsoleUser, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"solaris.security.policyConf.privDefault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityPolicyConf).PrivDefault, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"solaris.security.policyConf.privLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityPolicyConf).PrivLimit, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"solaris.security.policyConf.lockAfterRetries": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityPolicyConf).LockAfterRetries, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"solaris.security.policyConf.unlockAfter": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityPolicyConf).UnlockAfter, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.security.policyConf.cryptDefault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityPolicyConf).CryptDefault, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.security.policyConf.cryptAlgorithmsAllow": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityPolicyConf).CryptAlgorithmsAllow, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"solaris.security.policyConf.cryptAlgorithmsDeprecate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityPolicyConf).CryptAlgorithmsDeprecate, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"ai.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -130949,6 +131646,1041 @@ func (c *mqlSolarisZoneDevice) GetAllowPartition() *plugin.TValue[bool] {
 
 func (c *mqlSolarisZoneDevice) GetAllowRawIo() *plugin.TValue[bool] {
 	return &c.AllowRawIo
+}
+
+// mqlSolarisIpadm for the solaris.ipadm resource
+type mqlSolarisIpadm struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlSolarisIpadmInternal it will be used here
+	ProtocolProperties  plugin.TValue[[]any]
+	InterfaceProperties plugin.TValue[[]any]
+}
+
+// createSolarisIpadm creates a new instance of this resource
+func createSolarisIpadm(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlSolarisIpadm{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("solaris.ipadm", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlSolarisIpadm) MqlName() string {
+	return "solaris.ipadm"
+}
+
+func (c *mqlSolarisIpadm) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlSolarisIpadm) GetProtocolProperties() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ProtocolProperties, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("solaris.ipadm", c.__id, "protocolProperties")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.protocolProperties()
+	})
+}
+
+func (c *mqlSolarisIpadm) GetInterfaceProperties() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.InterfaceProperties, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("solaris.ipadm", c.__id, "interfaceProperties")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.interfaceProperties()
+	})
+}
+
+// mqlSolarisIpadmProperty for the solaris.ipadm.property resource
+type mqlSolarisIpadmProperty struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlSolarisIpadmPropertyInternal it will be used here
+	Protocol   plugin.TValue[string]
+	Name       plugin.TValue[string]
+	Current    plugin.TValue[string]
+	Persistent plugin.TValue[string]
+	Default    plugin.TValue[string]
+	Possible   plugin.TValue[[]any]
+}
+
+// createSolarisIpadmProperty creates a new instance of this resource
+func createSolarisIpadmProperty(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlSolarisIpadmProperty{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("solaris.ipadm.property", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlSolarisIpadmProperty) MqlName() string {
+	return "solaris.ipadm.property"
+}
+
+func (c *mqlSolarisIpadmProperty) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlSolarisIpadmProperty) GetProtocol() *plugin.TValue[string] {
+	return &c.Protocol
+}
+
+func (c *mqlSolarisIpadmProperty) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlSolarisIpadmProperty) GetCurrent() *plugin.TValue[string] {
+	return &c.Current
+}
+
+func (c *mqlSolarisIpadmProperty) GetPersistent() *plugin.TValue[string] {
+	return &c.Persistent
+}
+
+func (c *mqlSolarisIpadmProperty) GetDefault() *plugin.TValue[string] {
+	return &c.Default
+}
+
+func (c *mqlSolarisIpadmProperty) GetPossible() *plugin.TValue[[]any] {
+	return &c.Possible
+}
+
+// mqlSolarisIpadmInterfaceProperty for the solaris.ipadm.interfaceProperty resource
+type mqlSolarisIpadmInterfaceProperty struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlSolarisIpadmInterfacePropertyInternal it will be used here
+	Interface  plugin.TValue[string]
+	Protocol   plugin.TValue[string]
+	Name       plugin.TValue[string]
+	Current    plugin.TValue[string]
+	Persistent plugin.TValue[string]
+	Default    plugin.TValue[string]
+	Possible   plugin.TValue[[]any]
+}
+
+// createSolarisIpadmInterfaceProperty creates a new instance of this resource
+func createSolarisIpadmInterfaceProperty(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlSolarisIpadmInterfaceProperty{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("solaris.ipadm.interfaceProperty", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlSolarisIpadmInterfaceProperty) MqlName() string {
+	return "solaris.ipadm.interfaceProperty"
+}
+
+func (c *mqlSolarisIpadmInterfaceProperty) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlSolarisIpadmInterfaceProperty) GetInterface() *plugin.TValue[string] {
+	return &c.Interface
+}
+
+func (c *mqlSolarisIpadmInterfaceProperty) GetProtocol() *plugin.TValue[string] {
+	return &c.Protocol
+}
+
+func (c *mqlSolarisIpadmInterfaceProperty) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlSolarisIpadmInterfaceProperty) GetCurrent() *plugin.TValue[string] {
+	return &c.Current
+}
+
+func (c *mqlSolarisIpadmInterfaceProperty) GetPersistent() *plugin.TValue[string] {
+	return &c.Persistent
+}
+
+func (c *mqlSolarisIpadmInterfaceProperty) GetDefault() *plugin.TValue[string] {
+	return &c.Default
+}
+
+func (c *mqlSolarisIpadmInterfaceProperty) GetPossible() *plugin.TValue[[]any] {
+	return &c.Possible
+}
+
+// mqlSolarisAudit for the solaris.audit resource
+type mqlSolarisAudit struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlSolarisAuditInternal
+	Condition                      plugin.TValue[string]
+	ActiveFlags                    plugin.TValue[[]any]
+	ConfiguredFlags                plugin.TValue[[]any]
+	ActiveNonAttributableFlags     plugin.TValue[[]any]
+	ConfiguredNonAttributableFlags plugin.TValue[[]any]
+	ActivePolicies                 plugin.TValue[[]any]
+	ConfiguredPolicies             plugin.TValue[[]any]
+	Plugins                        plugin.TValue[[]any]
+}
+
+// createSolarisAudit creates a new instance of this resource
+func createSolarisAudit(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlSolarisAudit{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("solaris.audit", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlSolarisAudit) MqlName() string {
+	return "solaris.audit"
+}
+
+func (c *mqlSolarisAudit) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlSolarisAudit) GetCondition() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Condition, func() (string, error) {
+		return c.condition()
+	})
+}
+
+func (c *mqlSolarisAudit) GetActiveFlags() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ActiveFlags, func() ([]any, error) {
+		return c.activeFlags()
+	})
+}
+
+func (c *mqlSolarisAudit) GetConfiguredFlags() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ConfiguredFlags, func() ([]any, error) {
+		return c.configuredFlags()
+	})
+}
+
+func (c *mqlSolarisAudit) GetActiveNonAttributableFlags() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ActiveNonAttributableFlags, func() ([]any, error) {
+		return c.activeNonAttributableFlags()
+	})
+}
+
+func (c *mqlSolarisAudit) GetConfiguredNonAttributableFlags() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ConfiguredNonAttributableFlags, func() ([]any, error) {
+		return c.configuredNonAttributableFlags()
+	})
+}
+
+func (c *mqlSolarisAudit) GetActivePolicies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ActivePolicies, func() ([]any, error) {
+		return c.activePolicies()
+	})
+}
+
+func (c *mqlSolarisAudit) GetConfiguredPolicies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ConfiguredPolicies, func() ([]any, error) {
+		return c.configuredPolicies()
+	})
+}
+
+func (c *mqlSolarisAudit) GetPlugins() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Plugins, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("solaris.audit", c.__id, "plugins")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.plugins()
+	})
+}
+
+// mqlSolarisAuditPlugin for the solaris.audit.plugin resource
+type mqlSolarisAuditPlugin struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlSolarisAuditPluginInternal it will be used here
+	Name       plugin.TValue[string]
+	Active     plugin.TValue[bool]
+	Attributes plugin.TValue[map[string]any]
+}
+
+// createSolarisAuditPlugin creates a new instance of this resource
+func createSolarisAuditPlugin(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlSolarisAuditPlugin{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("solaris.audit.plugin", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlSolarisAuditPlugin) MqlName() string {
+	return "solaris.audit.plugin"
+}
+
+func (c *mqlSolarisAuditPlugin) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlSolarisAuditPlugin) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlSolarisAuditPlugin) GetActive() *plugin.TValue[bool] {
+	return &c.Active
+}
+
+func (c *mqlSolarisAuditPlugin) GetAttributes() *plugin.TValue[map[string]any] {
+	return &c.Attributes
+}
+
+// mqlSolarisCoreadm for the solaris.coreadm resource
+type mqlSolarisCoreadm struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlSolarisCoreadmInternal
+	GlobalPattern       plugin.TValue[string]
+	GlobalContent       plugin.TValue[string]
+	InitPattern         plugin.TValue[string]
+	InitContent         plugin.TValue[string]
+	KernelZonePattern   plugin.TValue[string]
+	GlobalEnabled       plugin.TValue[bool]
+	ProcessEnabled      plugin.TValue[bool]
+	GlobalSetidEnabled  plugin.TValue[bool]
+	ProcessSetidEnabled plugin.TValue[bool]
+	LoggingEnabled      plugin.TValue[bool]
+	KernelZoneEnabled   plugin.TValue[bool]
+	DiagnosticEnabled   plugin.TValue[bool]
+	RetentionPolicy     plugin.TValue[string]
+	Settings            plugin.TValue[map[string]any]
+}
+
+// createSolarisCoreadm creates a new instance of this resource
+func createSolarisCoreadm(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlSolarisCoreadm{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("solaris.coreadm", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlSolarisCoreadm) MqlName() string {
+	return "solaris.coreadm"
+}
+
+func (c *mqlSolarisCoreadm) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlSolarisCoreadm) GetGlobalPattern() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.GlobalPattern, func() (string, error) {
+		return c.globalPattern()
+	})
+}
+
+func (c *mqlSolarisCoreadm) GetGlobalContent() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.GlobalContent, func() (string, error) {
+		return c.globalContent()
+	})
+}
+
+func (c *mqlSolarisCoreadm) GetInitPattern() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.InitPattern, func() (string, error) {
+		return c.initPattern()
+	})
+}
+
+func (c *mqlSolarisCoreadm) GetInitContent() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.InitContent, func() (string, error) {
+		return c.initContent()
+	})
+}
+
+func (c *mqlSolarisCoreadm) GetKernelZonePattern() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.KernelZonePattern, func() (string, error) {
+		return c.kernelZonePattern()
+	})
+}
+
+func (c *mqlSolarisCoreadm) GetGlobalEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.GlobalEnabled, func() (bool, error) {
+		return c.globalEnabled()
+	})
+}
+
+func (c *mqlSolarisCoreadm) GetProcessEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ProcessEnabled, func() (bool, error) {
+		return c.processEnabled()
+	})
+}
+
+func (c *mqlSolarisCoreadm) GetGlobalSetidEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.GlobalSetidEnabled, func() (bool, error) {
+		return c.globalSetidEnabled()
+	})
+}
+
+func (c *mqlSolarisCoreadm) GetProcessSetidEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ProcessSetidEnabled, func() (bool, error) {
+		return c.processSetidEnabled()
+	})
+}
+
+func (c *mqlSolarisCoreadm) GetLoggingEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.LoggingEnabled, func() (bool, error) {
+		return c.loggingEnabled()
+	})
+}
+
+func (c *mqlSolarisCoreadm) GetKernelZoneEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.KernelZoneEnabled, func() (bool, error) {
+		return c.kernelZoneEnabled()
+	})
+}
+
+func (c *mqlSolarisCoreadm) GetDiagnosticEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.DiagnosticEnabled, func() (bool, error) {
+		return c.diagnosticEnabled()
+	})
+}
+
+func (c *mqlSolarisCoreadm) GetRetentionPolicy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.RetentionPolicy, func() (string, error) {
+		return c.retentionPolicy()
+	})
+}
+
+func (c *mqlSolarisCoreadm) GetSettings() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Settings, func() (map[string]any, error) {
+		return c.settings()
+	})
+}
+
+// mqlSolarisSecurityDefaultPasswd for the solaris.security.defaultPasswd resource
+type mqlSolarisSecurityDefaultPasswd struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlSolarisSecurityDefaultPasswdInternal
+	File         plugin.TValue[*mqlFile]
+	Settings     plugin.TValue[map[string]any]
+	Maxweeks     plugin.TValue[int64]
+	Minweeks     plugin.TValue[int64]
+	Warnweeks    plugin.TValue[int64]
+	Maxdays      plugin.TValue[int64]
+	Mindays      plugin.TValue[int64]
+	Warndays     plugin.TValue[int64]
+	Passlength   plugin.TValue[int64]
+	History      plugin.TValue[int64]
+	Mindiff      plugin.TValue[int64]
+	Minalpha     plugin.TValue[int64]
+	Minnonalpha  plugin.TValue[int64]
+	Minupper     plugin.TValue[int64]
+	Minlower     plugin.TValue[int64]
+	Mindigit     plugin.TValue[int64]
+	Minspecial   plugin.TValue[int64]
+	Maxrepeats   plugin.TValue[int64]
+	Whitespace   plugin.TValue[bool]
+	Namecheck    plugin.TValue[bool]
+	Dictionlist  plugin.TValue[[]any]
+	Dictiondbdir plugin.TValue[string]
+}
+
+// createSolarisSecurityDefaultPasswd creates a new instance of this resource
+func createSolarisSecurityDefaultPasswd(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlSolarisSecurityDefaultPasswd{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("solaris.security.defaultPasswd", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlSolarisSecurityDefaultPasswd) MqlName() string {
+	return "solaris.security.defaultPasswd"
+}
+
+func (c *mqlSolarisSecurityDefaultPasswd) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlSolarisSecurityDefaultPasswd) GetFile() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.File, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("solaris.security.defaultPasswd", c.__id, "file")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.file()
+	})
+}
+
+func (c *mqlSolarisSecurityDefaultPasswd) GetSettings() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Settings, func() (map[string]any, error) {
+		return c.settings()
+	})
+}
+
+func (c *mqlSolarisSecurityDefaultPasswd) GetMaxweeks() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.Maxweeks, func() (int64, error) {
+		return c.maxweeks()
+	})
+}
+
+func (c *mqlSolarisSecurityDefaultPasswd) GetMinweeks() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.Minweeks, func() (int64, error) {
+		return c.minweeks()
+	})
+}
+
+func (c *mqlSolarisSecurityDefaultPasswd) GetWarnweeks() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.Warnweeks, func() (int64, error) {
+		return c.warnweeks()
+	})
+}
+
+func (c *mqlSolarisSecurityDefaultPasswd) GetMaxdays() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.Maxdays, func() (int64, error) {
+		return c.maxdays()
+	})
+}
+
+func (c *mqlSolarisSecurityDefaultPasswd) GetMindays() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.Mindays, func() (int64, error) {
+		return c.mindays()
+	})
+}
+
+func (c *mqlSolarisSecurityDefaultPasswd) GetWarndays() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.Warndays, func() (int64, error) {
+		return c.warndays()
+	})
+}
+
+func (c *mqlSolarisSecurityDefaultPasswd) GetPasslength() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.Passlength, func() (int64, error) {
+		return c.passlength()
+	})
+}
+
+func (c *mqlSolarisSecurityDefaultPasswd) GetHistory() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.History, func() (int64, error) {
+		return c.history()
+	})
+}
+
+func (c *mqlSolarisSecurityDefaultPasswd) GetMindiff() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.Mindiff, func() (int64, error) {
+		return c.mindiff()
+	})
+}
+
+func (c *mqlSolarisSecurityDefaultPasswd) GetMinalpha() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.Minalpha, func() (int64, error) {
+		return c.minalpha()
+	})
+}
+
+func (c *mqlSolarisSecurityDefaultPasswd) GetMinnonalpha() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.Minnonalpha, func() (int64, error) {
+		return c.minnonalpha()
+	})
+}
+
+func (c *mqlSolarisSecurityDefaultPasswd) GetMinupper() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.Minupper, func() (int64, error) {
+		return c.minupper()
+	})
+}
+
+func (c *mqlSolarisSecurityDefaultPasswd) GetMinlower() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.Minlower, func() (int64, error) {
+		return c.minlower()
+	})
+}
+
+func (c *mqlSolarisSecurityDefaultPasswd) GetMindigit() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.Mindigit, func() (int64, error) {
+		return c.mindigit()
+	})
+}
+
+func (c *mqlSolarisSecurityDefaultPasswd) GetMinspecial() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.Minspecial, func() (int64, error) {
+		return c.minspecial()
+	})
+}
+
+func (c *mqlSolarisSecurityDefaultPasswd) GetMaxrepeats() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.Maxrepeats, func() (int64, error) {
+		return c.maxrepeats()
+	})
+}
+
+func (c *mqlSolarisSecurityDefaultPasswd) GetWhitespace() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Whitespace, func() (bool, error) {
+		return c.whitespace()
+	})
+}
+
+func (c *mqlSolarisSecurityDefaultPasswd) GetNamecheck() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Namecheck, func() (bool, error) {
+		return c.namecheck()
+	})
+}
+
+func (c *mqlSolarisSecurityDefaultPasswd) GetDictionlist() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Dictionlist, func() ([]any, error) {
+		return c.dictionlist()
+	})
+}
+
+func (c *mqlSolarisSecurityDefaultPasswd) GetDictiondbdir() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Dictiondbdir, func() (string, error) {
+		return c.dictiondbdir()
+	})
+}
+
+// mqlSolarisSecurityDefaultLogin for the solaris.security.defaultLogin resource
+type mqlSolarisSecurityDefaultLogin struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlSolarisSecurityDefaultLoginInternal
+	File               plugin.TValue[*mqlFile]
+	Settings           plugin.TValue[map[string]any]
+	Console            plugin.TValue[string]
+	Passreq            plugin.TValue[bool]
+	Altshell           plugin.TValue[bool]
+	Path               plugin.TValue[string]
+	Supath             plugin.TValue[string]
+	Timeout            plugin.TValue[int64]
+	Umask              plugin.TValue[string]
+	Syslog             plugin.TValue[bool]
+	SyslogFailedLogins plugin.TValue[int64]
+	Retries            plugin.TValue[int64]
+	Sleeptime          plugin.TValue[int64]
+	Disabletime        plugin.TValue[int64]
+}
+
+// createSolarisSecurityDefaultLogin creates a new instance of this resource
+func createSolarisSecurityDefaultLogin(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlSolarisSecurityDefaultLogin{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("solaris.security.defaultLogin", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlSolarisSecurityDefaultLogin) MqlName() string {
+	return "solaris.security.defaultLogin"
+}
+
+func (c *mqlSolarisSecurityDefaultLogin) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlSolarisSecurityDefaultLogin) GetFile() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.File, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("solaris.security.defaultLogin", c.__id, "file")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.file()
+	})
+}
+
+func (c *mqlSolarisSecurityDefaultLogin) GetSettings() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Settings, func() (map[string]any, error) {
+		return c.settings()
+	})
+}
+
+func (c *mqlSolarisSecurityDefaultLogin) GetConsole() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Console, func() (string, error) {
+		return c.console()
+	})
+}
+
+func (c *mqlSolarisSecurityDefaultLogin) GetPassreq() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Passreq, func() (bool, error) {
+		return c.passreq()
+	})
+}
+
+func (c *mqlSolarisSecurityDefaultLogin) GetAltshell() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Altshell, func() (bool, error) {
+		return c.altshell()
+	})
+}
+
+func (c *mqlSolarisSecurityDefaultLogin) GetPath() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Path, func() (string, error) {
+		return c.path()
+	})
+}
+
+func (c *mqlSolarisSecurityDefaultLogin) GetSupath() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Supath, func() (string, error) {
+		return c.supath()
+	})
+}
+
+func (c *mqlSolarisSecurityDefaultLogin) GetTimeout() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.Timeout, func() (int64, error) {
+		return c.timeout()
+	})
+}
+
+func (c *mqlSolarisSecurityDefaultLogin) GetUmask() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Umask, func() (string, error) {
+		return c.umask()
+	})
+}
+
+func (c *mqlSolarisSecurityDefaultLogin) GetSyslog() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Syslog, func() (bool, error) {
+		return c.syslog()
+	})
+}
+
+func (c *mqlSolarisSecurityDefaultLogin) GetSyslogFailedLogins() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.SyslogFailedLogins, func() (int64, error) {
+		return c.syslogFailedLogins()
+	})
+}
+
+func (c *mqlSolarisSecurityDefaultLogin) GetRetries() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.Retries, func() (int64, error) {
+		return c.retries()
+	})
+}
+
+func (c *mqlSolarisSecurityDefaultLogin) GetSleeptime() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.Sleeptime, func() (int64, error) {
+		return c.sleeptime()
+	})
+}
+
+func (c *mqlSolarisSecurityDefaultLogin) GetDisabletime() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.Disabletime, func() (int64, error) {
+		return c.disabletime()
+	})
+}
+
+// mqlSolarisSecurityPolicyConf for the solaris.security.policyConf resource
+type mqlSolarisSecurityPolicyConf struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlSolarisSecurityPolicyConfInternal
+	File                     plugin.TValue[*mqlFile]
+	Settings                 plugin.TValue[map[string]any]
+	AuthsGranted             plugin.TValue[[]any]
+	ProfsGranted             plugin.TValue[[]any]
+	ConsoleUser              plugin.TValue[[]any]
+	PrivDefault              plugin.TValue[[]any]
+	PrivLimit                plugin.TValue[[]any]
+	LockAfterRetries         plugin.TValue[bool]
+	UnlockAfter              plugin.TValue[string]
+	CryptDefault             plugin.TValue[string]
+	CryptAlgorithmsAllow     plugin.TValue[[]any]
+	CryptAlgorithmsDeprecate plugin.TValue[[]any]
+}
+
+// createSolarisSecurityPolicyConf creates a new instance of this resource
+func createSolarisSecurityPolicyConf(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlSolarisSecurityPolicyConf{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("solaris.security.policyConf", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlSolarisSecurityPolicyConf) MqlName() string {
+	return "solaris.security.policyConf"
+}
+
+func (c *mqlSolarisSecurityPolicyConf) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlSolarisSecurityPolicyConf) GetFile() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.File, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("solaris.security.policyConf", c.__id, "file")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.file()
+	})
+}
+
+func (c *mqlSolarisSecurityPolicyConf) GetSettings() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Settings, func() (map[string]any, error) {
+		return c.settings()
+	})
+}
+
+func (c *mqlSolarisSecurityPolicyConf) GetAuthsGranted() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AuthsGranted, func() ([]any, error) {
+		return c.authsGranted()
+	})
+}
+
+func (c *mqlSolarisSecurityPolicyConf) GetProfsGranted() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ProfsGranted, func() ([]any, error) {
+		return c.profsGranted()
+	})
+}
+
+func (c *mqlSolarisSecurityPolicyConf) GetConsoleUser() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ConsoleUser, func() ([]any, error) {
+		return c.consoleUser()
+	})
+}
+
+func (c *mqlSolarisSecurityPolicyConf) GetPrivDefault() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PrivDefault, func() ([]any, error) {
+		return c.privDefault()
+	})
+}
+
+func (c *mqlSolarisSecurityPolicyConf) GetPrivLimit() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PrivLimit, func() ([]any, error) {
+		return c.privLimit()
+	})
+}
+
+func (c *mqlSolarisSecurityPolicyConf) GetLockAfterRetries() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.LockAfterRetries, func() (bool, error) {
+		return c.lockAfterRetries()
+	})
+}
+
+func (c *mqlSolarisSecurityPolicyConf) GetUnlockAfter() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.UnlockAfter, func() (string, error) {
+		return c.unlockAfter()
+	})
+}
+
+func (c *mqlSolarisSecurityPolicyConf) GetCryptDefault() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CryptDefault, func() (string, error) {
+		return c.cryptDefault()
+	})
+}
+
+func (c *mqlSolarisSecurityPolicyConf) GetCryptAlgorithmsAllow() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CryptAlgorithmsAllow, func() ([]any, error) {
+		return c.cryptAlgorithmsAllow()
+	})
+}
+
+func (c *mqlSolarisSecurityPolicyConf) GetCryptAlgorithmsDeprecate() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CryptAlgorithmsDeprecate, func() ([]any, error) {
+		return c.cryptAlgorithmsDeprecate()
+	})
 }
 
 // mqlAi for the ai resource
