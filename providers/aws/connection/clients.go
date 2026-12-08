@@ -40,6 +40,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/codepipeline"
 	"github.com/aws/aws-sdk-go-v2/service/cognitoidentity"
 	"github.com/aws/aws-sdk-go-v2/service/cognitoidentityprovider"
+	"github.com/aws/aws-sdk-go-v2/service/comprehend"
 	"github.com/aws/aws-sdk-go-v2/service/configservice"
 	"github.com/aws/aws-sdk-go-v2/service/controltower"
 	"github.com/aws/aws-sdk-go-v2/service/costexplorer"
@@ -701,6 +702,10 @@ func (t *AwsConnection) LexModelsV2(region string) *lexmodelsv2.Client {
 
 func (t *AwsConnection) Kendra(region string) *kendra.Client {
 	return regionalClient(t, "kendra", region, kendra.NewFromConfig)
+}
+
+func (t *AwsConnection) Comprehend(region string) *comprehend.Client {
+	return regionalClient(t, "comprehend", region, comprehend.NewFromConfig)
 }
 
 func (t *AwsConnection) AgentRegistryControl(region string) *agentregistrycontrol.Client {

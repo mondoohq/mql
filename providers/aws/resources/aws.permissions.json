@@ -1,7 +1,7 @@
 {
   "provider": "aws",
   "version": "14.23.4",
-  "generated_at": "2026-12-08T11:23:37-08:00",
+  "generated_at": "2026-12-08T11:33:09-08:00",
   "permissions": [
     "access-analyzer:GetFinding",
     "access-analyzer:ListAnalyzers",
@@ -294,6 +294,24 @@
     "cognito-idp:ListIdentityProviders",
     "cognito-idp:ListUserPoolClients",
     "cognito-idp:ListUserPools",
+    "comprehend:DescribeFlywheel",
+    "comprehend:DescribeResourcePolicy",
+    "comprehend:ListDatasets",
+    "comprehend:ListDocumentClassificationJobs",
+    "comprehend:ListDocumentClassifiers",
+    "comprehend:ListDominantLanguageDetectionJobs",
+    "comprehend:ListEndpoints",
+    "comprehend:ListEntitiesDetectionJobs",
+    "comprehend:ListEntityRecognizers",
+    "comprehend:ListEventsDetectionJobs",
+    "comprehend:ListFlywheelIterationHistory",
+    "comprehend:ListFlywheels",
+    "comprehend:ListKeyPhrasesDetectionJobs",
+    "comprehend:ListPiiEntitiesDetectionJobs",
+    "comprehend:ListSentimentDetectionJobs",
+    "comprehend:ListTagsForResource",
+    "comprehend:ListTargetedSentimentDetectionJobs",
+    "comprehend:ListTopicsDetectionJobs",
     "config:DescribeComplianceByConfigRule",
     "config:DescribeConfigRules",
     "config:DescribeConfigurationAggregators",
@@ -3097,6 +3115,114 @@
       "service": "cognito-idp",
       "action": "ListUserPools",
       "source_file": "aws_cognito.go"
+    },
+    {
+      "permission": "comprehend:DescribeFlywheel",
+      "service": "comprehend",
+      "action": "DescribeFlywheel",
+      "source_file": "aws_comprehend.go"
+    },
+    {
+      "permission": "comprehend:DescribeResourcePolicy",
+      "service": "comprehend",
+      "action": "DescribeResourcePolicy",
+      "source_file": "aws_comprehend.go"
+    },
+    {
+      "permission": "comprehend:ListDatasets",
+      "service": "comprehend",
+      "action": "ListDatasets",
+      "source_file": "aws_comprehend.go"
+    },
+    {
+      "permission": "comprehend:ListDocumentClassificationJobs",
+      "service": "comprehend",
+      "action": "ListDocumentClassificationJobs",
+      "source_file": "aws_comprehend.go"
+    },
+    {
+      "permission": "comprehend:ListDocumentClassifiers",
+      "service": "comprehend",
+      "action": "ListDocumentClassifiers",
+      "source_file": "aws_comprehend.go"
+    },
+    {
+      "permission": "comprehend:ListDominantLanguageDetectionJobs",
+      "service": "comprehend",
+      "action": "ListDominantLanguageDetectionJobs",
+      "source_file": "aws_comprehend.go"
+    },
+    {
+      "permission": "comprehend:ListEndpoints",
+      "service": "comprehend",
+      "action": "ListEndpoints",
+      "source_file": "aws_comprehend.go"
+    },
+    {
+      "permission": "comprehend:ListEntitiesDetectionJobs",
+      "service": "comprehend",
+      "action": "ListEntitiesDetectionJobs",
+      "source_file": "aws_comprehend.go"
+    },
+    {
+      "permission": "comprehend:ListEntityRecognizers",
+      "service": "comprehend",
+      "action": "ListEntityRecognizers",
+      "source_file": "aws_comprehend.go"
+    },
+    {
+      "permission": "comprehend:ListEventsDetectionJobs",
+      "service": "comprehend",
+      "action": "ListEventsDetectionJobs",
+      "source_file": "aws_comprehend.go"
+    },
+    {
+      "permission": "comprehend:ListFlywheelIterationHistory",
+      "service": "comprehend",
+      "action": "ListFlywheelIterationHistory",
+      "source_file": "aws_comprehend.go"
+    },
+    {
+      "permission": "comprehend:ListFlywheels",
+      "service": "comprehend",
+      "action": "ListFlywheels",
+      "source_file": "aws_comprehend.go"
+    },
+    {
+      "permission": "comprehend:ListKeyPhrasesDetectionJobs",
+      "service": "comprehend",
+      "action": "ListKeyPhrasesDetectionJobs",
+      "source_file": "aws_comprehend.go"
+    },
+    {
+      "permission": "comprehend:ListPiiEntitiesDetectionJobs",
+      "service": "comprehend",
+      "action": "ListPiiEntitiesDetectionJobs",
+      "source_file": "aws_comprehend.go"
+    },
+    {
+      "permission": "comprehend:ListSentimentDetectionJobs",
+      "service": "comprehend",
+      "action": "ListSentimentDetectionJobs",
+      "source_file": "aws_comprehend.go"
+    },
+    {
+      "permission": "comprehend:ListTagsForResource",
+      "service": "comprehend",
+      "action": "ListTagsForResource",
+      "source_file": "aws_comprehend.go"
+    },
+    {
+      "permission": "comprehend:ListTargetedSentimentDetectionJobs",
+      "service": "comprehend",
+      "action": "ListTargetedSentimentDetectionJobs",
+      "source_file": "aws_comprehend.go"
+    },
+    {
+      "permission": "comprehend:ListTopicsDetectionJobs",
+      "service": "comprehend",
+      "action": "ListTopicsDetectionJobs",
+      "source_file": "aws_comprehend.go"
     },
     {
       "permission": "config:DescribeComplianceByConfigRule",

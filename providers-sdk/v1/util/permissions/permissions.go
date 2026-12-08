@@ -797,6 +797,7 @@ func awsConnectionMethodToService(method string) string {
 		"agentregistrycontrol":     "agentregistrycontrol",
 		"lexmodelsv2":              "lexmodelsv2",
 		"kendra":                   "kendra",
+		"comprehend":               "comprehend",
 		"personalize":              "personalize",
 		"opensearchserverless":     "opensearchserverless",
 		"redshiftserverless":       "redshiftserverless",
