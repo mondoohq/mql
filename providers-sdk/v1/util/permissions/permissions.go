@@ -1282,6 +1282,11 @@ var gcpPermissionOverrides = map[string]map[string]string{
 	"binaryauthorization": {
 		"GetSystemPolicy": "binaryauthorization.policy.get",
 	},
+	"ces": {
+		// App versions are governed by ces.appVersions.*; no ces.versions.*
+		// exists.
+		"Versions.List": "ces.appVersions.list",
+	},
 	"cloudtranslate": {
 		// Custom AutoML translation models are governed by
 		// cloudtranslate.customModels.*; no cloudtranslate.models.* exists.

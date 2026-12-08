@@ -1,7 +1,7 @@
 {
   "provider": "gcp",
   "version": "14.16.2",
-  "generated_at": "2026-12-08T10:48:50-08:00",
+  "generated_at": "2026-12-08T11:24:41-08:00",
   "permissions": [
     "accessapproval.settings.get",
     "agentidentity.authProviders.getIamPolicy",
@@ -90,6 +90,14 @@
     "certificatemanager.dnsauthorizations.get",
     "certificatemanager.dnsauthorizations.list",
     "certificatemanager.trustconfigs.list",
+    "ces.agents.list",
+    "ces.appVersions.list",
+    "ces.apps.list",
+    "ces.deployments.list",
+    "ces.guardrails.list",
+    "ces.locations.list",
+    "ces.tools.list",
+    "ces.toolsets.list",
     "cloudasset.assets.analyzeIamPolicy",
     "cloudasset.assets.searchAllIamPolicies",
     "cloudasset.assets.searchAllResources",
@@ -927,6 +935,54 @@
       "service": "certificatemanager",
       "action": "ListTrustConfigs",
       "source_file": "certificatemanager.go"
+    },
+    {
+      "permission": "ces.agents.list",
+      "service": "ces",
+      "action": "Agents.List",
+      "source_file": "ces.go"
+    },
+    {
+      "permission": "ces.appVersions.list",
+      "service": "ces",
+      "action": "Versions.List",
+      "source_file": "ces.go"
+    },
+    {
+      "permission": "ces.apps.list",
+      "service": "ces",
+      "action": "Apps.List",
+      "source_file": "ces.go"
+    },
+    {
+      "permission": "ces.deployments.list",
+      "service": "ces",
+      "action": "Deployments.List",
+      "source_file": "ces.go"
+    },
+    {
+      "permission": "ces.guardrails.list",
+      "service": "ces",
+      "action": "Guardrails.List",
+      "source_file": "ces.go"
+    },
+    {
+      "permission": "ces.locations.list",
+      "service": "ces",
+      "action": "Locations.List",
+      "source_file": "ces.go"
+    },
+    {
+      "permission": "ces.tools.list",
+      "service": "ces",
+      "action": "Tools.List",
+      "source_file": "ces.go"
+    },
+    {
+      "permission": "ces.toolsets.list",
+      "service": "ces",
+      "action": "Toolsets.List",
+      "source_file": "ces.go"
     },
     {
       "permission": "cloudasset.assets.analyzeIamPolicy",

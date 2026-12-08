@@ -1249,6 +1249,8 @@ gcp.project @defaults("name number") {
   contactCenterInsights() gcp.project.contactCenterInsightsService
   // GCP Model Armor resources
   modelArmor() gcp.project.modelArmorService
+  // GCP Customer Engagement Suite (CX Agent Studio) resources (apps, agents, tools, guardrails, deployments)
+  ces() gcp.project.cesService
   // GCP Agent Registry resources (agents, MCP servers, endpoints and bindings)
   agentRegistry() gcp.project.agentRegistryService
   // GCP Agent Identity resources (auth providers agents use to reach other services)
@@ -18755,6 +18757,360 @@ private gcp.project.agentIdentityService.authProvider @defaults("name type state
   iamPolicy() []gcp.resourcemanager.binding
   // Whether the IAM policy grants access to allUsers or allAuthenticatedUsers
   public() bool
+  // Creation time
+  createdAt time
+  // Last update time
+  updatedAt time
+}
+
+// Google Cloud (GCP) Customer Engagement Suite
+//
+// Gemini Enterprise for Customer Experience (CX Agent Studio) apps in the
+// project, with their agents, tools, toolsets, guardrails, deployments and
+// versions. Listed across every location the API reports. Conversations are
+// not read.
+private gcp.project.cesService {
+  // Project ID
+  projectId string
+  // Agent apps
+  apps() []gcp.project.cesService.app
+}
+
+// Google Cloud (GCP) Customer Engagement Suite app
+//
+// A conversational agent app: the root agent and the agents, tools and
+// guardrails it is built from, plus app-wide logging, redaction, recording
+// and export settings. `redactionEnabled` with `redactionInspectTemplate`
+// and `redactionDeidentifyTemplate` controls redaction of logs and exports,
+// `audioRecordingBucket` and `bigqueryExportDataset` are where conversation
+// data is written, and the `unredacted*` fields are the optional unredacted
+// copies. `vpcScAllowedOrigins` limits the origins OpenAPI tools may call
+// under VPC Service Controls.
+private gcp.project.cesService.app @defaults("displayName location deploymentCount") {
+  // Full resource name
+  name string
+  // Location of the app
+  location string
+  // Display name
+  displayName string
+  // Description
+  description string
+  // Whether the app is locked against changes
+  locked bool
+  // Number of deployments
+  deploymentCount int
+  // Tool execution mode (PARALLEL or SEQUENTIAL)
+  toolExecutionMode string
+  // Default model of the app's agents
+  model string
+  // Default model temperature
+  temperature float
+  // Default language code
+  defaultLanguageCode string
+  // Additional supported language codes
+  supportedLanguageCodes []string
+  // Whether multilingual support is turned on
+  multilingualSupport bool
+  // Time zone of the app
+  timeZone string
+  // Origins OpenAPI tools may call directly under VPC Service Controls
+  vpcScAllowedOrigins []string
+  // Whether sessions are logged to Cloud Logging
+  cloudLoggingEnabled bool
+  // Whether conversation logging is turned off
+  conversationLoggingDisabled bool
+  // Retention of logged conversations in seconds
+  conversationRetentionSeconds int
+  // Whether sensitive data is redacted from logs and exports
+  redactionEnabled bool
+  // Sensitive Data Protection inspect template used for redaction
+  redactionInspectTemplate() gcp.project.dlpService.inspectTemplate
+  // Sensitive Data Protection de-identify template used for redaction
+  redactionDeidentifyTemplate() gcp.project.dlpService.deidentifyTemplate
+  // Cloud Storage location of audio recordings
+  audioRecordingUri string
+  // Cloud Storage bucket of audio recordings
+  audioRecordingBucket() gcp.project.storageService.bucket
+  // Cloud Storage location of unredacted audio recordings
+  unredactedAudioRecordingUri string
+  // Cloud Storage bucket of unredacted audio recordings
+  unredactedAudioRecordingBucket() gcp.project.storageService.bucket
+  // Whether conversations are exported to BigQuery
+  bigqueryExportEnabled bool
+  // BigQuery dataset conversations are exported to
+  bigqueryExportDataset() gcp.project.bigqueryService.dataset
+  // Whether unredacted conversations are exported to BigQuery
+  unredactedBigqueryExportEnabled bool
+  // BigQuery dataset unredacted conversations are exported to
+  unredactedBigqueryExportDataset() gcp.project.bigqueryService.dataset
+  // Whether the app must announce recording before it is kept
+  requiredRecordingConsent bool
+  // Whether conversation data is left out of LLM analysis metrics
+  llmMetricsOptedOut bool
+  // Whether a custom client certificate is configured for outbound calls
+  clientCertificateConfigured bool
+  // Secret holding the client certificate private key
+  clientCertificatePrivateKeySecret() gcp.project.secretmanagerService.secret
+  // Secret holding the client certificate passphrase
+  clientCertificatePassphraseSecret() gcp.project.secretmanagerService.secret
+  // Whether the app is pinned
+  pinned bool
+  // Metadata key-value pairs set on the app
+  metadata map[string]string
+  // How the app handles system errors (NONE, FALLBACK_RESPONSE or END_SESSION)
+  errorHandlingStrategy string
+  // Channel type of the app's default channel profile
+  defaultChannelType string
+  // AI Applications engines the app's data stores are connected to
+  dataStoreEngines() []gcp.project.discoveryEngineService.engine
+  // Misconfigurations and warnings the service reports for the app
+  validationErrors []string
+  // Creation time
+  createdAt time
+  // Last update time
+  updatedAt time
+  // Entry agent of the app
+  rootAgent() gcp.project.cesService.agent
+  // Guardrails applied to the whole app
+  appliedGuardrails() []gcp.project.cesService.guardrail
+  // Agents in the app
+  agents() []gcp.project.cesService.agent
+  // Tools in the app
+  tools() []gcp.project.cesService.tool
+  // Toolsets in the app
+  toolsets() []gcp.project.cesService.toolset
+  // Guardrails defined in the app
+  guardrails() []gcp.project.cesService.guardrail
+  // Deployments of the app
+  deployments() []gcp.project.cesService.deployment
+  // Versions of the app
+  versions() []gcp.project.cesService.version
+}
+
+// Google Cloud (GCP) Customer Engagement Suite agent
+//
+// An agent in an app. `agentType` is LLM_AGENT, REMOTE_A2A_AGENT (an
+// external agent called over A2A, with `remoteA2aAuthType` and the identity
+// or secret it authenticates with) or REMOTE_DIALOGFLOW_AGENT.
+// `enabledCallbackCount` counts the Python callbacks that run around the
+// agent, model and tool calls.
+private gcp.project.cesService.agent @defaults("displayName agentType") {
+  // Full resource name
+  name string
+  // Display name
+  displayName string
+  // Description
+  description string
+  // Agent type (LLM_AGENT, REMOTE_A2A_AGENT or REMOTE_DIALOGFLOW_AGENT)
+  agentType string
+  // Model the agent uses
+  model string
+  // Model temperature
+  temperature float
+  // Child agents
+  childAgents() []gcp.project.cesService.agent
+  // Tools available to the agent
+  tools() []gcp.project.cesService.tool
+  // Toolsets available to the agent
+  toolsets() []gcp.project.cesService.toolset
+  // Guardrails applied to the agent
+  guardrails() []gcp.project.cesService.guardrail
+  // Dialogflow CX agent resource name a remote Dialogflow agent runs
+  remoteDialogflowAgent string
+  // Dialogflow CX environment a remote Dialogflow agent runs in
+  remoteDialogflowEnvironment string
+  // Agent Registry agent a remote A2A agent points at
+  remoteA2aRegistryAgent() gcp.project.agentRegistryService.agent
+  // Authentication a remote A2A agent is called with
+  remoteA2aAuthType string
+  // Service account a remote A2A agent is called as
+  remoteA2aServiceAccount() gcp.project.iamService.serviceAccount
+  // Secret holding the credential a remote A2A agent is called with
+  remoteA2aSecret() gcp.project.secretmanagerService.secret
+  // Whether streaming to the remote A2A agent is turned on
+  remoteA2aStreamingEnabled bool
+  // Number of callbacks that are not disabled
+  enabledCallbackCount int
+  // Number of agent transfer rules
+  transferRuleCount int
+  // Misconfigurations the service reports for the agent
+  validationErrors []string
+  // Creation time
+  createdAt time
+  // Last update time
+  updatedAt time
+}
+
+// Google Cloud (GCP) Customer Engagement Suite tool
+//
+// An action an agent can take. `toolType` says what it calls (OPEN_API, MCP,
+// CONNECTOR, PYTHON_FUNCTION, DATA_STORE, GOOGLE_SEARCH and others),
+// `endpoint` the server URL of an OpenAPI or MCP tool, and `authType` how it
+// authenticates (API_KEY, BEARER_TOKEN, OAUTH, SERVICE_ACCOUNT or
+// SERVICE_AGENT_ID_TOKEN), with the identity or secret it uses.
+private gcp.project.cesService.tool @defaults("displayName toolType authType") {
+  // Full resource name
+  name string
+  // Display name
+  displayName string
+  // Tool type
+  toolType string
+  // Execution type (SYNCHRONOUS or ASYNCHRONOUS)
+  executionType string
+  // Execution timeout in seconds
+  timeoutSeconds int
+  // Whether the tool is read-only
+  readOnly bool
+  // Server URL of an OpenAPI or MCP tool
+  endpoint string
+  // Authentication the tool uses
+  authType string
+  // Service account the tool authenticates as
+  authServiceAccount() gcp.project.iamService.serviceAccount
+  // Secret holding the tool's API key or OAuth client secret
+  authSecret() gcp.project.secretmanagerService.secret
+  // Version of the secret the tool reads
+  authSecretVersion string
+  // OAuth token endpoint
+  oauthTokenEndpoint string
+  // OAuth grant type
+  oauthGrantType string
+  // Service Directory service the tool resolves its server through
+  serviceDirectoryService string
+  // Number of custom CA certificates trusted for the server
+  customCaCertCount int
+  // Integration Connectors connection resource name of a connector tool
+  connectorConnection string
+  // Creation time
+  createdAt time
+  // Last update time
+  updatedAt time
+}
+
+// Google Cloud (GCP) Customer Engagement Suite toolset
+//
+// A group of tools generated from an MCP server, an OpenAPI schema or an
+// Integration Connectors connection, with the authentication used to call it.
+private gcp.project.cesService.toolset @defaults("displayName toolsetType authType") {
+  // Full resource name
+  name string
+  // Display name
+  displayName string
+  // Description
+  description string
+  // Toolset type (MCP, OPEN_API or CONNECTOR)
+  toolsetType string
+  // Execution type of the tools
+  executionType string
+  // Execution timeout in seconds
+  timeoutSeconds int
+  // Server URL of an OpenAPI or MCP toolset
+  endpoint string
+  // Authentication the toolset uses
+  authType string
+  // Service account the toolset authenticates as
+  authServiceAccount() gcp.project.iamService.serviceAccount
+  // Secret holding the toolset's API key or OAuth client secret
+  authSecret() gcp.project.secretmanagerService.secret
+  // Version of the secret the toolset reads
+  authSecretVersion string
+  // OAuth token endpoint
+  oauthTokenEndpoint string
+  // OAuth grant type
+  oauthGrantType string
+  // Service Directory service the toolset resolves its server through
+  serviceDirectoryService string
+  // Number of custom CA certificates trusted for the server
+  customCaCertCount int
+  // Integration Connectors connection resource name of a connector toolset
+  connectorConnection string
+  // Creation time
+  createdAt time
+  // Last update time
+  updatedAt time
+}
+
+// Google Cloud (GCP) Customer Engagement Suite guardrail
+//
+// A check that keeps agents safe. `guardrailType` is CONTENT_FILTER,
+// LLM_PROMPT_SECURITY, LLM_POLICY, MODEL_SAFETY, CODE_CALLBACK or
+// SUPERVISOR; `failOpen` says whether an LLM-backed check lets the
+// conversation through when it errors, and `safetySettings` maps each harm
+// category of a model safety guardrail to its block threshold.
+private gcp.project.cesService.guardrail @defaults("displayName guardrailType enabled") {
+  // Full resource name
+  name string
+  // Display name
+  displayName string
+  // Description
+  description string
+  // Whether the guardrail is enabled
+  enabled bool
+  // Guardrail type
+  guardrailType string
+  // Whether an LLM-backed check lets the conversation through on error
+  failOpen bool
+  // When an LLM policy is checked
+  policyScope string
+  // Match type of a content filter
+  contentFilterMatchType string
+  // Number of banned phrases in a content filter
+  bannedContentCount int
+  // Block threshold per harm category of a model safety guardrail
+  safetySettings map[string]string
+  // Action taken when triggered (RESPOND_IMMEDIATELY, TRANSFER_AGENT or GENERATIVE_ANSWER)
+  actionType string
+  // Creation time
+  createdAt time
+  // Last update time
+  updatedAt time
+}
+
+// Google Cloud (GCP) Customer Engagement Suite deployment
+//
+// A deployed version of an app on a channel. For a web widget,
+// `webWidgetPublicAccess` says whether anyone can use it without
+// authentication, and `webWidgetOriginCheck`, `webWidgetAllowedOrigins` and
+// `webWidgetRecaptcha` how it is protected.
+private gcp.project.cesService.deployment @defaults("displayName channelType") {
+  // Full resource name
+  name string
+  // Display name
+  displayName string
+  // App version deployed
+  appVersion() gcp.project.cesService.version
+  // Modality of the deployment
+  modality string
+  // Channel type
+  channelType string
+  // Whether the web widget is publicly accessible
+  webWidgetPublicAccess bool
+  // Whether the web widget checks the hosting origin
+  webWidgetOriginCheck bool
+  // Whether the web widget verifies users with reCAPTCHA
+  webWidgetRecaptcha bool
+  // Origins allowed to host the web widget
+  webWidgetAllowedOrigins []string
+  // Agent Registry service the deployment is published to
+  agentRegistryServiceName string
+  // Model the deployment overrides the app's model with
+  model string
+  // Creation time
+  createdAt time
+  // Last update time
+  updatedAt time
+}
+
+// Google Cloud (GCP) Customer Engagement Suite app version
+private gcp.project.cesService.version @defaults("displayName creator") {
+  // Full resource name
+  name string
+  // Display name
+  displayName string
+  // Description
+  description string
+  // Email of the user who created the version
+  creator string
   // Creation time
   createdAt time
   // Last update time
