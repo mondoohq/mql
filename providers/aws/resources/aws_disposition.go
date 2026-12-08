@@ -167,6 +167,28 @@ var serviceRules = map[string][]dispositionRule{
 			disposition: dispositionEmpty,
 		},
 	},
+	// Textract features that are not offered in a region (adapters, custom
+	// extraction projects and blueprints) answer AccessDeniedException "This
+	// account is not allow listed to call ListProjects". An IAM denial names
+	// the principal and action instead, so this wording stays unreadable.
+	"textract": {
+		{
+			code:        "AccessDeniedException",
+			messageAny:  []string{"is not allow listed to call", "is not allowlisted to call"},
+			disposition: dispositionEmpty,
+		},
+	},
+	// Parallel data is offered in fewer regions than Translate itself, and
+	// ListParallelData answers a 401 NotAuthorizedException "UnknownError"
+	// where it is not. Scoped to that listing: elsewhere the code may be a
+	// real credential problem.
+	"translate/parallelData": {
+		{
+			code:        "NotAuthorizedException",
+			messageAny:  []string{"UnknownError"},
+			disposition: dispositionEmpty,
+		},
+	},
 }
 
 // transportRegionMisses are the failures that happen below the API layer, where

@@ -101,6 +101,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/osis"
 	"github.com/aws/aws-sdk-go-v2/service/personalize"
 	"github.com/aws/aws-sdk-go-v2/service/pipes"
+	"github.com/aws/aws-sdk-go-v2/service/polly"
 	"github.com/aws/aws-sdk-go-v2/service/qbusiness"
 	"github.com/aws/aws-sdk-go-v2/service/qconnect"
 	"github.com/aws/aws-sdk-go-v2/service/ram"
@@ -129,9 +130,11 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/ssoadmin"
 	"github.com/aws/aws-sdk-go-v2/service/storagegateway"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
+	"github.com/aws/aws-sdk-go-v2/service/textract"
 	"github.com/aws/aws-sdk-go-v2/service/timestreaminfluxdb"
 	"github.com/aws/aws-sdk-go-v2/service/timestreamwrite"
 	"github.com/aws/aws-sdk-go-v2/service/transfer"
+	"github.com/aws/aws-sdk-go-v2/service/translate"
 	"github.com/aws/aws-sdk-go-v2/service/vpclattice"
 	"github.com/aws/aws-sdk-go-v2/service/wafv2"
 	"github.com/aws/aws-sdk-go-v2/service/workdocs"
@@ -546,6 +549,18 @@ func (t *AwsConnection) Securityhub(region string) *securityhub.Client {
 
 func (t *AwsConnection) Shield(region string) *shield.Client {
 	return regionalClient(t, "shield", region, shield.NewFromConfig)
+}
+
+func (t *AwsConnection) Translate(region string) *translate.Client {
+	return regionalClient(t, "translate", region, translate.NewFromConfig)
+}
+
+func (t *AwsConnection) Polly(region string) *polly.Client {
+	return regionalClient(t, "polly", region, polly.NewFromConfig)
+}
+
+func (t *AwsConnection) Textract(region string) *textract.Client {
+	return regionalClient(t, "textract", region, textract.NewFromConfig)
 }
 
 func (t *AwsConnection) Fms(region string) *fms.Client {

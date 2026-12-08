@@ -195,3 +195,22 @@ func TestClassifySecondaryNetworkAclsUnsupportedIsEmpty(t *testing.T) {
 	require.Equal(t, dispositionEmpty, classifyError("ec2/secondaryNetworkAcls", err))
 	require.Equal(t, dispositionFail, classifyError("ec2", err))
 }
+
+// Measured: us-east-2 and ap-northeast-1, 2026-12-08. Textract features not
+// offered in a region answer an allow-list denial; that is an absent feature.
+func TestClassifyTextractAllowListIsEmpty(t *testing.T) {
+	err := apiErr("AccessDeniedException", "This account is not allow listed to call ListProjects")
+	require.Equal(t, dispositionEmpty, classifyError("textract", err))
+	// Synthetic: an IAM denial is still unreadable.
+	denied := apiErr("AccessDeniedException", "User: arn:aws:iam::123456789012:user/x is not authorized to perform: textract:ListProjects")
+	require.Equal(t, dispositionUnreadable, classifyError("textract", denied))
+}
+
+// Measured: ap-south-1, 2026-12-08. ListParallelData answers 401
+// NotAuthorizedException "UnknownError" where parallel data is not offered.
+func TestClassifyTranslateParallelDataRegionMiss(t *testing.T) {
+	err := apiErr("NotAuthorizedException", "UnknownError")
+	require.Equal(t, dispositionEmpty, classifyError("translate/parallelData", err))
+	// The wording is only trusted on the parallel data listing.
+	require.Equal(t, dispositionFail, classifyError("translate", err))
+}
