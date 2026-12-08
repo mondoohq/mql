@@ -11,6 +11,8 @@ import (
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
@@ -603,4 +605,67 @@ func TestCrioRuntimeListUnset(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []any{}, sysctls)
 	assert.False(t, c.DefaultSysctls.IsNull())
+}
+
+func TestCrioSocket(t *testing.T) {
+	linux := &inventory.Platform{Name: "ubuntu", Family: []string{"debian", "linux", "unix"}}
+	crioOn := func(t *testing.T, mfs afero.Fs, platform *inventory.Platform, cfg map[string]any) *mqlCrio {
+		c := &mqlCrio{MqlRuntime: memFSRuntimeOn(t, mfs, platform)}
+		c.Configuration = plugin.TValue[any]{Data: cfg, State: plugin.StateIsSet}
+		return c
+	}
+
+	// Synthetic: the effective configuration fixture sets the default path
+	effective, err := parseCrioConfig(readCrioFixture(t, "kubeadm/config.toml"))
+	require.NoError(t, err)
+	assert.Equal(t, "/var/run/crio/crio.sock", crioListenPath(effective))
+	// Synthetic: nothing configured is CRI-O's default
+	assert.Equal(t, crioSocket, crioListenPath(map[string]any{}))
+	// Synthetic: a drop-in moves the socket
+	moved := map[string]any{"crio": map[string]any{"api": map[string]any{"listen": "/run/crio/other.sock"}}}
+	assert.Equal(t, "/run/crio/other.sock", crioListenPath(moved))
+
+	t.Run("configured socket", func(t *testing.T) {
+		// Synthetic
+		mfs := afero.NewMemMapFs()
+		writeMemFSFile(t, mfs, "/run/crio/other.sock", nil)
+		writeMemFSFile(t, mfs, crioSocket, nil)
+		f, err := crioOn(t, mfs, linux, moved).socket()
+		require.NoError(t, err)
+		require.NotNil(t, f)
+		assert.Equal(t, "/run/crio/other.sock", f.Path.Data)
+	})
+
+	t.Run("default socket", func(t *testing.T) {
+		// Synthetic
+		mfs := afero.NewMemMapFs()
+		writeMemFSFile(t, mfs, crioSocket, nil)
+		f, err := crioOn(t, mfs, linux, map[string]any{}).socket()
+		require.NoError(t, err)
+		require.NotNil(t, f)
+		assert.Equal(t, crioSocket, f.Path.Data)
+	})
+
+	t.Run("socket does not exist", func(t *testing.T) {
+		// Synthetic: no CRI-O on the target
+		c := crioOn(t, afero.NewMemMapFs(), linux, map[string]any{})
+		f, err := c.socket()
+		require.NoError(t, err)
+		assert.Nil(t, f)
+		assert.True(t, c.Socket.IsNull())
+	})
+
+	t.Run("socket cannot be checked", func(t *testing.T) {
+		// Synthetic
+		c := crioOn(t, &denyFs{Fs: afero.NewMemMapFs(), deny: "/var/run/crio"}, linux, map[string]any{})
+		_, err := c.socket()
+		assert.ErrorIs(t, err, llx.ErrForbidden)
+	})
+
+	t.Run("windows", func(t *testing.T) {
+		// Synthetic
+		c := crioOn(t, afero.NewMemMapFs(), &inventory.Platform{Name: "windows", Family: []string{"windows"}}, map[string]any{})
+		_, err := c.socket()
+		assert.ErrorContains(t, err, "Windows")
+	})
 }
