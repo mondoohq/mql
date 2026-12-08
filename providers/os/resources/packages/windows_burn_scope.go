@@ -31,78 +31,102 @@ import (
 // per-machine context, the bundle is per machine too.
 //
 // The per-machine context is read from Windows Installer's own record
-// (UserData\S-1-5-18\Products), not from the Uninstall key's hive: a per-user
+// (UserData\S-1-5-18\Products, msiInstallContexts), not from the Uninstall key's hive: a per-user
 // MSI registers its Uninstall entry under HKLM as well, so the hive cannot tell
 // a genuine per-user install (bundle and MSIs for one user) from an all-users
 // one. A sibling missing from that record keeps the bundle per user.
 
-// msiMachineProductsKey lists the MSI products installed per machine, one
-// subkey per packed ProductCode.
+// msiUserDataKey is Windows Installer's own record of where each MSI product
+// is installed: one subkey per install context (S-1-5-18 for per machine, a
+// user's SID for a per-user install), each holding Products\<packed
+// ProductCode>.
 const (
-	msiMachineProductsKey     = `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Installer\UserData\S-1-5-18\Products`
-	msiMachineProductsHiveKey = `Microsoft\Windows\CurrentVersion\Installer\UserData\S-1-5-18\Products`
+	msiUserDataKey     = `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Installer\UserData`
+	msiUserDataHiveKey = `Microsoft\Windows\CurrentVersion\Installer\UserData`
 )
 
-// msiMachineProductsScript lists the per-machine products key for remote
-// connections, as a JSON array of the packed ProductCodes. -InputObject keeps a
-// single subkey an array. An absent key prints nothing.
-const msiMachineProductsScript = `
-$k = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Installer\UserData\S-1-5-18\Products'
+// msiUserDataScript dumps the install contexts for remote connections: one row
+// per context, S its SID and P the packed ProductCodes under it. -InputObject
+// and @() keep single elements arrays. An absent key prints nothing.
+const msiUserDataScript = `
+$k = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Installer\UserData'
 if (Test-Path $k) {
-  ConvertTo-Json -InputObject @(Get-ChildItem $k -ErrorAction SilentlyContinue | ForEach-Object { $_.PSChildName }) -Compress
+  $rows = @(Get-ChildItem $k -ErrorAction SilentlyContinue | ForEach-Object {
+    [pscustomobject]@{ S = $_.PSChildName; P = @(Get-ChildItem (Join-Path $_.PSPath 'Products') -ErrorAction SilentlyContinue | ForEach-Object { $_.PSChildName }) }
+  })
+  ConvertTo-Json -InputObject $rows -Compress -Depth 3
 }
 `
 
-// msiProductsFromPackedNames turns packed ProductCodes (the subkey names) into
-// the set of upper-case, unbraced ProductCodes. Names that are not packed GUIDs
-// are skipped.
-func msiProductsFromPackedNames(names []string) map[string]bool {
-	out := map[string]bool{}
-	for _, n := range names {
-		if pc := unpackMsiGUID(strings.TrimSpace(n)); pc != "" {
-			out[pc] = true
+// msiUserDataRow is one install context: S the SID, P the packed ProductCodes.
+type msiUserDataRow struct {
+	S string   `json:"S"`
+	P []string `json:"P"`
+}
+
+// msiInstallContextsFromRows maps each ProductCode (upper case, unbraced) to
+// the SIDs of the contexts it is installed in.
+func msiInstallContextsFromRows(rows []msiUserDataRow) map[string][]string {
+	out := map[string][]string{}
+	for _, r := range rows {
+		sid := strings.TrimSpace(r.S)
+		if sid == "" {
+			continue
+		}
+		for _, packed := range r.P {
+			if pc := unpackMsiGUID(strings.TrimSpace(packed)); pc != "" {
+				out[pc] = append(out[pc], sid)
+			}
 		}
 	}
 	return out
 }
 
-// msiMachineProductsFromKeys reads the per-machine products key through a
-// children lister (the local registry or a loaded SOFTWARE hive). A read
-// failure returns nil: no bundle is re-scoped.
-func msiMachineProductsFromKeys(children func() ([]registry.RegistryKeyChild, error)) map[string]bool {
-	kids, err := children()
+// msiInstallContextsFromKeys reads the UserData key through a children lister
+// (the local registry or a loaded SOFTWARE hive), given the path below the
+// UserData key ("" for the key itself). A failure to read the key returns nil,
+// which leaves every scope as read; a context without Products is skipped.
+func msiInstallContextsFromKeys(children func(sub string) ([]registry.RegistryKeyChild, error)) map[string][]string {
+	sids, err := children("")
 	if err != nil {
-		log.Debug().Err(err).Msg("could not read the Windows Installer per-machine products key")
+		log.Debug().Err(err).Msg("could not read the Windows Installer UserData key")
 		return nil
 	}
-	names := make([]string, 0, len(kids))
-	for _, k := range kids {
-		names = append(names, k.Name)
-	}
-	return msiProductsFromPackedNames(names)
-}
-
-// parseMsiMachineProducts accepts msiMachineProductsScript's array, and a bare
-// string, which is what ConvertTo-Json prints for one element that reached it
-// through a pipe.
-func parseMsiMachineProducts(data []byte) (map[string]bool, error) {
-	var names []string
-	if err := json.Unmarshal(data, &names); err != nil {
-		var one string
-		if err := json.Unmarshal(data, &one); err != nil {
-			return nil, err
+	rows := make([]msiUserDataRow, 0, len(sids))
+	for _, s := range sids {
+		products, err := children(s.Name + `\Products`)
+		if err != nil {
+			continue
 		}
-		names = []string{one}
+		row := msiUserDataRow{S: s.Name}
+		for _, p := range products {
+			row.P = append(row.P, p.Name)
+		}
+		rows = append(rows, row)
 	}
-	return msiProductsFromPackedNames(names), nil
+	return msiInstallContextsFromRows(rows)
 }
 
-// msiMachineProductsRemote runs msiMachineProductsScript. Any failure returns
-// nil, which leaves every bundle's scope as read.
-func (w *WinPkgManager) msiMachineProductsRemote() map[string]bool {
-	cmd, err := w.conn.RunCommand(powershell.Encode(msiMachineProductsScript))
+// parseMsiUserDataRows accepts msiUserDataScript's array, and a single bare
+// object (what ConvertTo-Json prints for one element that reached it through a
+// pipe).
+func parseMsiUserDataRows(data []byte) ([]msiUserDataRow, error) {
+	var rows []msiUserDataRow
+	if err := json.Unmarshal(data, &rows); err == nil {
+		return rows, nil
+	}
+	var one msiUserDataRow
+	if err := json.Unmarshal(data, &one); err != nil {
+		return nil, err
+	}
+	return []msiUserDataRow{one}, nil
+}
+
+// msiInstallContextsRemote runs msiUserDataScript. Any failure returns nil.
+func (w *WinPkgManager) msiInstallContextsRemote() map[string][]string {
+	cmd, err := w.conn.RunCommand(powershell.Encode(msiUserDataScript))
 	if err != nil {
-		log.Debug().Err(err).Msg("could not read the Windows Installer per-machine products key")
+		log.Debug().Err(err).Msg("could not read the Windows Installer UserData key")
 		return nil
 	}
 	data, err := io.ReadAll(cmd.Stdout)
@@ -111,14 +135,54 @@ func (w *WinPkgManager) msiMachineProductsRemote() map[string]bool {
 	}
 	data = bytes.TrimSpace(data)
 	if len(data) == 0 {
-		return map[string]bool{}
+		return map[string][]string{}
 	}
-	out, err := parseMsiMachineProducts(data)
+	rows, err := parseMsiUserDataRows(data)
 	if err != nil {
-		log.Debug().Err(err).Msg("could not parse the Windows Installer per-machine products key")
+		log.Debug().Err(err).Msg("could not parse the Windows Installer UserData key")
 		return nil
 	}
+	return msiInstallContextsFromRows(rows)
+}
+
+// msiMachineProducts is the set of ProductCodes installed per machine
+// (context S-1-5-18). Nil in, nil out.
+func msiMachineProducts(contexts map[string][]string) map[string]bool {
+	if contexts == nil {
+		return nil
+	}
+	out := map[string]bool{}
+	for pc, sids := range contexts {
+		for _, sid := range sids {
+			if strings.EqualFold(sid, systemSID) {
+				out[pc] = true
+			}
+		}
+	}
 	return out
+}
+
+// applyMsiUserContext re-scopes an MSI entry to the user Windows Installer
+// installed it for. A per-user MSI registers its Uninstall entry under HKLM,
+// so it is read as machine scope; its UserData context says otherwise. Only an
+// MSI installed in exactly one context, a real user's SID (never S-1-5-18,
+// S-1-5-19 or S-1-5-20), changes: one installed per machine, or for several
+// users through one shared entry, keeps its scope.
+func applyMsiUserContext(pkgs []Package, contexts map[string][]string) {
+	for i := range pkgs {
+		p := &pkgs[i]
+		id := p.installIdentity
+		if p.Format != "windows/app" || p.InstallScope != installScopeMachine || id == nil || !id.windowsInstaller {
+			continue
+		}
+		pc := normalizeGUID(id.uninstallKey)
+		sids := contexts[pc]
+		if pc == "" || len(sids) != 1 || isWellKnownSystemSID(sids[0]) || !isValidSID(sids[0]) {
+			continue
+		}
+		p.InstallScope = installScopeUser
+		p.InstallUser = sids[0]
+	}
 }
 
 // isUserScopedBurnBundle reports whether p is a Burn bundle's own Uninstall
@@ -127,17 +191,6 @@ func isUserScopedBurnBundle(p *Package) bool {
 	id := p.installIdentity
 	return p.Format == "windows/app" && p.InstallScope == installScopeUser &&
 		id != nil && !id.windowsInstaller && normalizeGUID(id.bundleUpgradeCode) != ""
-}
-
-// hasUserScopedBurnBundle reports whether any package could be re-scoped, so
-// that hosts without one never read the per-machine products key.
-func hasUserScopedBurnBundle(pkgs []Package) bool {
-	for i := range pkgs {
-		if isUserScopedBurnBundle(&pkgs[i]) {
-			return true
-		}
-	}
-	return false
 }
 
 // burnBundleNameStem is the bundle's DisplayName in lower case, with its
@@ -200,4 +253,67 @@ func applyBurnBundleMachineScope(pkgs []Package, machineProducts map[string]bool
 			b.InstallUser = ""
 		}
 	}
+}
+
+// dropSupersededBurnBundles removes a machine-scope Burn bundle entry when
+// another machine-scope Burn bundle with the same BundleUpgradeCode and
+// publisher is installed at a higher version: the older one is the leftover
+// of an upgrade that ran in a different context.
+//
+// Burn upgrades a related bundle (same BundleUpgradeCode) only in its own
+// registration context. An all-users python.org install registered by an
+// administrator in that administrator's hive, then upgraded by the same
+// installer run as SYSTEM (a remediation), leaves the old bundle entry
+// behind: the MSIs move to the new version, the new bundle registers in
+// LocalSystem's hive, and the old entry keeps reporting the old version.
+// Captured on Windows 11 after upgrading 3.13.15 to 3.13.17 as SYSTEM:
+//
+//	HKEY_USERS\<admin>  "Python 3.13.15 (64-bit)" 3.13.15150.0  (stale)
+//	HKEY_USERS\S-1-5-18 "Python 3.13.17 (64-bit)" 3.13.17150.0
+//	HKLM                "Python 3.13.17 Core Interpreter (64-bit)" 3.13.17150.0, ...
+//
+// Only machine-scope bundles are compared, after applyBurnBundleMachineScope:
+// a per-user bundle may legitimately sit beside a machine install of the
+// same product, and is kept. Versions must be numeric (windowsNumericVersion);
+// a group with any other version is left alone.
+func dropSupersededBurnBundles(pkgs []Package) []Package {
+	type key struct{ upgradeCode, vendor string }
+	// machineBundle returns the group key of a machine-scope Burn bundle and
+	// its numeric version (nil when the version is not numeric).
+	machineBundle := func(p *Package) (key, []uint64, bool) {
+		id := p.installIdentity
+		if p.Format != "windows/app" || p.InstallScope != installScopeMachine || id == nil || id.windowsInstaller {
+			return key{}, nil, false
+		}
+		k := key{normalizeGUID(id.bundleUpgradeCode), strings.ToLower(strings.TrimSpace(p.Vendor))}
+		if k.upgradeCode == "" || k.vendor == "" {
+			return key{}, nil, false
+		}
+		v, _ := windowsNumericVersion(p.Version)
+		return k, v, true
+	}
+	highest := map[key][]uint64{}
+	unorderable := map[key]bool{}
+	for i := range pkgs {
+		k, v, ok := machineBundle(&pkgs[i])
+		switch {
+		case !ok:
+		case v == nil:
+			unorderable[k] = true
+		default:
+			if cur, seen := highest[k]; !seen || compareWindowsNumericVersions(v, cur) > 0 {
+				highest[k] = v
+			}
+		}
+	}
+	out := pkgs[:0]
+	for i := range pkgs {
+		k, v, ok := machineBundle(&pkgs[i])
+		if ok && v != nil && !unorderable[k] && compareWindowsNumericVersions(v, highest[k]) < 0 {
+			log.Debug().Str("bundle", pkgs[i].Name).Str("version", pkgs[i].Version).Msg("dropping a Burn bundle entry superseded by a newer bundle of the same upgrade code")
+			continue
+		}
+		out = append(out, pkgs[i])
+	}
+	return out
 }

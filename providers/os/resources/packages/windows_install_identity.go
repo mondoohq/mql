@@ -666,11 +666,17 @@ func mergeInstallIdentity(keep *Package, dup Package) {
 // withInstallIdentity stamps the identity qualifiers on the final, collapsed
 // package list. See applyInstallIdentityQualifiers for why it runs last. A Burn
 // bundle in a user hive whose packages are all per machine is re-scoped first
-// (windows_burn_scope.go), so its purl carries no install-scope=user.
+// (windows_burn_scope.go), so its purl carries no install-scope=user, an MSI
+// installed for one user is re-scoped to that user, and a
+// machine-scope bundle a newer one of the same upgrade code superseded is
+// dropped.
 func (w *WinPkgManager) withInstallIdentity(pkgs []Package) []Package {
-	if w.msiMachineProducts != nil && hasUserScopedBurnBundle(pkgs) {
-		applyBurnBundleMachineScope(pkgs, w.msiMachineProducts())
+	if w.msiInstallContexts != nil && hasMsiEntry(pkgs) {
+		contexts := w.msiInstallContexts()
+		applyMsiUserContext(pkgs, contexts)
+		applyBurnBundleMachineScope(pkgs, msiMachineProducts(contexts))
 	}
+	pkgs = dropSupersededBurnBundles(pkgs)
 	applyInstallIdentityQualifiers(pkgs, w.msiUpgradeCodes)
 	return pkgs
 }
@@ -680,14 +686,7 @@ func (w *WinPkgManager) withInstallIdentity(pkgs []Package) []Package {
 // PowerShell run. A failure is logged and leaves packages with their
 // product_code alone, the same best-effort policy as the Omaha probe.
 func (w *WinPkgManager) msiUpgradeCodesRemote(pkgs []Package) map[string]string {
-	hasMsi := false
-	for i := range pkgs {
-		if id := pkgs[i].installIdentity; id != nil && id.windowsInstaller {
-			hasMsi = true
-			break
-		}
-	}
-	if !hasMsi {
+	if !hasMsiEntry(pkgs) {
 		return nil
 	}
 	cmd, err := w.conn.RunCommand(powershell.Encode(msiUpgradeCodesScript))
@@ -742,4 +741,14 @@ func firstJSONString(raw json.RawMessage) string {
 		return one
 	}
 	return ""
+}
+
+// hasMsiEntry reports whether pkgs holds an MSI entry (WindowsInstaller=1).
+func hasMsiEntry(pkgs []Package) bool {
+	for i := range pkgs {
+		if id := pkgs[i].installIdentity; id != nil && id.windowsInstaller {
+			return true
+		}
+	}
+	return false
 }

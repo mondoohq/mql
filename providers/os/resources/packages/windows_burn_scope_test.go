@@ -71,7 +71,7 @@ func pythonMachineProducts(skip ...string) map[string]bool {
 			names = append(names, m.packed)
 		}
 	}
-	return msiProductsFromPackedNames(names)
+	return msiMachineProducts(msiInstallContextsFromRows([]msiUserDataRow{{S: "S-1-5-18", P: names}}))
 }
 
 func TestBurnBundleAllUsersInstallIsMachineScoped(t *testing.T) {
@@ -140,7 +140,7 @@ func TestBurnBundleScopeLeavesNonBundlesAlone(t *testing.T) {
 	// even when same-named machine MSIs exist.
 	pkgs := pythonInstall()
 	pkgs[0].installIdentity = newInstallIdentity("python", false, "", `"C:\Users\user\AppData\Local\python\Update.exe" --uninstall`)
-	assert.False(t, hasUserScopedBurnBundle(pkgs))
+	assert.False(t, isUserScopedBurnBundle(&pkgs[0]))
 	applyBurnBundleMachineScope(pkgs, pythonMachineProducts())
 	assert.Equal(t, installScopeUser, pkgs[0].InstallScope)
 }
@@ -151,27 +151,158 @@ func TestBurnBundleNameStem(t *testing.T) {
 	assert.Equal(t, "", burnBundleNameStem("(64-bit)"))
 }
 
-func TestMsiMachineProductsFromKeys(t *testing.T) {
-	got := msiMachineProductsFromKeys(func() ([]registry.RegistryKeyChild, error) {
-		return []registry.RegistryKeyChild{{Name: pythonMsis[1].packed}, {Name: "Features"}}, nil
+func TestMsiInstallContextsFromKeys(t *testing.T) {
+	const user = "S-1-5-21-1055753122-2441703785-2551084625-1000"
+	got := msiInstallContextsFromKeys(func(sub string) ([]registry.RegistryKeyChild, error) {
+		switch sub {
+		case "":
+			return []registry.RegistryKeyChild{{Name: "S-1-5-18"}, {Name: user}, {Name: "S-1-5-20"}}, nil
+		case `S-1-5-18\Products`:
+			return []registry.RegistryKeyChild{{Name: pythonMsis[0].packed}, {Name: "not-a-guid"}}, nil
+		case user + `\Products`:
+			return []registry.RegistryKeyChild{{Name: pythonMsis[1].packed}}, nil
+		}
+		return nil, errors.New("no Products key")
 	})
-	assert.Equal(t, map[string]bool{"6A138749-F2A9-4B24-B384-DC423B4057AC": true}, got)
+	assert.Equal(t, map[string][]string{
+		"29A6183F-228C-4370-A85B-3201A078453E": {"S-1-5-18"},
+		"6A138749-F2A9-4B24-B384-DC423B4057AC": {user},
+	}, got)
+	assert.Equal(t, map[string]bool{"29A6183F-228C-4370-A85B-3201A078453E": true}, msiMachineProducts(got))
+	assert.Nil(t, msiMachineProducts(nil))
 
-	assert.Nil(t, msiMachineProductsFromKeys(func() ([]registry.RegistryKeyChild, error) {
+	assert.Nil(t, msiInstallContextsFromKeys(func(string) ([]registry.RegistryKeyChild, error) {
 		return nil, errors.New("access denied")
 	}))
 }
 
-func TestParseMsiMachineProducts(t *testing.T) {
-	got, err := parseMsiMachineProducts([]byte(`["947831A69A2F42B43B48CD24B30475CA","F3816A92C82207348AB523100A8754E3"]`))
+func TestParseMsiUserDataRows(t *testing.T) {
+	rows, err := parseMsiUserDataRows([]byte(`[{"S":"S-1-5-18","P":["947831A69A2F42B43B48CD24B30475CA"]},{"S":"S-1-5-20","P":[]}]`))
 	require.NoError(t, err)
-	assert.Len(t, got, 2)
-	assert.True(t, got["6A138749-F2A9-4B24-B384-DC423B4057AC"])
+	assert.Equal(t, map[string][]string{"6A138749-F2A9-4B24-B384-DC423B4057AC": {"S-1-5-18"}}, msiInstallContextsFromRows(rows))
 
-	got, err = parseMsiMachineProducts([]byte(`"947831A69A2F42B43B48CD24B30475CA"`))
+	rows, err = parseMsiUserDataRows([]byte(`{"S":"S-1-5-18","P":["947831A69A2F42B43B48CD24B30475CA"]}`))
 	require.NoError(t, err)
-	assert.True(t, got["6A138749-F2A9-4B24-B384-DC423B4057AC"])
+	assert.Len(t, rows, 1)
 
-	_, err = parseMsiMachineProducts([]byte(`{"x":1}`))
+	_, err = parseMsiUserDataRows([]byte(`"x"`))
 	assert.Error(t, err)
+}
+
+func TestMsiInstalledForOneUserIsUserScoped(t *testing.T) {
+	// A per-user python.org install: the nine MSIs' Uninstall entries are in
+	// HKLM (read as machine), their UserData context is the user's SID.
+	pkgs := pythonInstall()
+	contexts := map[string][]string{}
+	for _, m := range pythonMsis {
+		contexts[normalizeGUID(m.productKey)] = []string{pythonUserSid}
+	}
+	applyMsiUserContext(pkgs, contexts)
+	applyBurnBundleMachineScope(pkgs, msiMachineProducts(contexts))
+	applyInstallIdentityQualifiers(pkgs, nil)
+	for _, p := range pkgs {
+		assert.Equal(t, installScopeUser, p.InstallScope, p.Name)
+		assert.Equal(t, pythonUserSid, p.InstallUser, p.Name)
+		assert.Equal(t, "user", purlQualifier(t, p.PUrl, "install-scope"), p.Name)
+	}
+}
+
+func TestMsiContextLeavesMachineAndSharedInstallsAlone(t *testing.T) {
+	pkgs := pythonInstall()
+	contexts := map[string][]string{
+		normalizeGUID(pythonMsis[0].productKey): {"S-1-5-18"},
+		normalizeGUID(pythonMsis[1].productKey): {pythonUserSid, "S-1-5-21-1-2-3-1002"},
+		normalizeGUID(pythonMsis[2].productKey): {"S-1-5-20"},
+		normalizeGUID(pythonMsis[3].productKey): {"not-a-sid"},
+	}
+	applyMsiUserContext(pkgs, contexts)
+	for _, p := range pkgs[1:] {
+		assert.Equal(t, installScopeMachine, p.InstallScope, p.Name)
+		assert.Empty(t, p.InstallUser, p.Name)
+	}
+	assert.Equal(t, installScopeUser, pkgs[0].InstallScope, "the bundle is not an MSI: untouched by this rule")
+}
+
+// pythonAfterSystemUpgrade is the same host after python-3.13.17-amd64.exe ran
+// as SYSTEM over the all-users 3.13.15 install: eight MSIs moved to 3.13.17
+// under new ProductCodes, "Add to Path" stayed at 3.13.15 (not selected by the
+// new install), the new bundle registered in LocalSystem's hive (read as
+// machine scope), and the old bundle entry stayed in the administrator's hive.
+func pythonAfterSystemUpgrade() ([]Package, map[string]bool) {
+	pf := &inventory.Platform{Name: "windows", Arch: "x86_64", Family: []string{"windows"}}
+	newBundle := createPackage("Python 3.13.17 (64-bit)", "3.13.17150.0", "windows/app", "x86_64", pythonPublisher, "", pf)
+	newBundle.InstallScope = installScopeMachine
+	newBundle.installIdentity = newInstallIdentity("{9b3415f5-afcc-46ea-9954-a8000df10f86}", false, pythonBundleUpgradeCode, "")
+
+	pkgs := pythonInstall()[:1] // the stale 3.13.15 bundle, user hive
+	pkgs = append(pkgs, *newBundle)
+	upgraded := map[string]string{
+		"pip Bootstrap": "{0F113663-8C98-4AA8-866D-4F4E9743CD4B}", "Test Suite": "{2F453F5A-23E4-4AE8-A333-C7D4E5026A68}",
+		"Tcl/Tk Support": "{558C4CF1-82E8-4C42-BC91-5F1E96E9C99C}", "Executables": "{7E8C62E5-B67D-4D2E-B056-88613B37793E}",
+		"Development Libraries": "{7F743AA5-74BF-42E4-B1EB-051B5F054002}", "Core Interpreter": "{A785CE7C-D7B0-441D-9E02-26364E96B27C}",
+		"Standard Library": "{DAC30545-E0EF-4714-BE89-50A8BB6A26BA}", "Documentation": "{E8717434-E3C0-4B3C-8132-FD1BC65A0AC9}",
+	}
+	machine := map[string]bool{}
+	for component, code := range upgraded {
+		p := createPackage("Python 3.13.17 "+component+" (64-bit)", "3.13.17150.0", "windows/app", "x86_64", pythonPublisher, "", pf)
+		p.InstallScope = installScopeMachine
+		p.installIdentity = newInstallIdentity(code, true, "", "MsiExec.exe /I"+code)
+		pkgs = append(pkgs, *p)
+		machine[normalizeGUID(code)] = true
+	}
+	addToPath := pythonMsis[6]
+	p := createPackage("Python 3.13.15 Add to Path (64-bit)", pythonVersion, "windows/app", "x86_64", pythonPublisher, "", pf)
+	p.InstallScope = installScopeMachine
+	p.installIdentity = newInstallIdentity(addToPath.productKey, true, "", "MsiExec.exe /I"+addToPath.productKey)
+	pkgs = append(pkgs, *p)
+	machine[normalizeGUID(addToPath.productKey)] = true
+	return pkgs, machine
+}
+
+func TestBurnBundleLeftOverBySystemUpgradeIsDropped(t *testing.T) {
+	pkgs, machine := pythonAfterSystemUpgrade()
+	applyBurnBundleMachineScope(pkgs, machine)
+	require.Equal(t, installScopeMachine, pkgs[0].InstallScope, "the leftover's one remaining member is per machine")
+	pkgs = dropSupersededBurnBundles(pkgs)
+
+	names := []string{}
+	for _, p := range pkgs {
+		names = append(names, p.Name)
+	}
+	assert.NotContains(t, names, "Python 3.13.15 (64-bit)", "the 3.13.15 bundle entry is a leftover")
+	assert.Contains(t, names, "Python 3.13.17 (64-bit)")
+	assert.Contains(t, names, "Python 3.13.15 Add to Path (64-bit)", "MSIs are never dropped by this rule")
+	assert.Len(t, pkgs, 10)
+}
+
+func TestSupersededBurnBundleKeepsPerUserInstall(t *testing.T) {
+	// A per-user 3.13.15 (its MSIs in the user's UserData) next to a machine
+	// 3.13.17 bundle: two real installs, both kept.
+	pkgs, _ := pythonAfterSystemUpgrade()
+	applyBurnBundleMachineScope(pkgs, map[string]bool{})
+	pkgs = dropSupersededBurnBundles(pkgs)
+	assert.Equal(t, "Python 3.13.15 (64-bit)", pkgs[0].Name)
+	assert.Equal(t, installScopeUser, pkgs[0].InstallScope)
+	assert.Len(t, pkgs, 11)
+}
+
+func TestSupersededBurnBundleNeedsSameUpgradeCodeAndNumericVersions(t *testing.T) {
+	cases := map[string]func(newBundle *Package){
+		"other upgrade code": func(p *Package) {
+			p.installIdentity = newInstallIdentity("{9b3415f5-afcc-46ea-9954-a8000df10f86}", false, "{00000000-0000-0000-0000-000000000001}", "")
+		},
+		"other publisher":       func(p *Package) { p.Vendor = "Someone Else" },
+		"non-numeric version":   func(p *Package) { p.Version = "3.13.17-rc1" },
+		"newer bundle per user": func(p *Package) { p.InstallScope = installScopeUser },
+	}
+	for name, change := range cases {
+		t.Run(name, func(t *testing.T) {
+			pkgs, machine := pythonAfterSystemUpgrade()
+			applyBurnBundleMachineScope(pkgs, machine)
+			change(&pkgs[1])
+			pkgs = dropSupersededBurnBundles(pkgs)
+			assert.Equal(t, "Python 3.13.15 (64-bit)", pkgs[0].Name)
+			assert.Len(t, pkgs, 11)
+		})
+	}
 }
