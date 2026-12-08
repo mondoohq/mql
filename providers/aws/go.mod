@@ -97,6 +97,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/opensearch v1.89.1
 	github.com/aws/aws-sdk-go-v2/service/opensearchserverless v1.41.10
 	github.com/aws/aws-sdk-go-v2/service/organizations v1.64.0
+	github.com/aws/aws-sdk-go-v2/service/osis v1.30.8
 	github.com/aws/aws-sdk-go-v2/service/personalize v1.56.15
 	github.com/aws/aws-sdk-go-v2/service/pipes v1.32.15
 	github.com/aws/aws-sdk-go-v2/service/qbusiness v1.43.8

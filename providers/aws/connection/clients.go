@@ -95,6 +95,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/opensearch"
 	"github.com/aws/aws-sdk-go-v2/service/opensearchserverless"
 	"github.com/aws/aws-sdk-go-v2/service/organizations"
+	"github.com/aws/aws-sdk-go-v2/service/osis"
 	"github.com/aws/aws-sdk-go-v2/service/personalize"
 	"github.com/aws/aws-sdk-go-v2/service/pipes"
 	"github.com/aws/aws-sdk-go-v2/service/qbusiness"
@@ -414,6 +415,10 @@ func (t *AwsConnection) Dsql(region string) *dsql.Client {
 
 func (t *AwsConnection) OpenSearchServerless(region string) *opensearchserverless.Client {
 	return regionalClient(t, "opensearchserverless", region, opensearchserverless.NewFromConfig)
+}
+
+func (t *AwsConnection) Osis(region string) *osis.Client {
+	return regionalClient(t, "osis", region, osis.NewFromConfig)
 }
 
 func (t *AwsConnection) ImageBuilder(region string) *imagebuilder.Client {
