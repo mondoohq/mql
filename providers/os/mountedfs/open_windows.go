@@ -13,7 +13,8 @@ import (
 var errLeafIsLink = errors.New("leaf is a symlink")
 
 // openLeaf opens host only if it is not a symlink. Windows has no
-// O_NOFOLLOW, so the leaf is checked with Lstat first.
+// O_NOFOLLOW, so the leaf is checked with Lstat first. The check is not
+// atomic: a link swapped in between Lstat and OpenFile is followed.
 func openLeaf(host string, flag int, perm os.FileMode) (*os.File, error) {
 	fi, err := os.Lstat(host)
 	if err == nil && fi.Mode()&os.ModeSymlink != 0 {

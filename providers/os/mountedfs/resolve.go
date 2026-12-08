@@ -109,9 +109,12 @@ func (t *MountedFs) resolveDir(dir string) (string, error) {
 // leafPath maps a path in the target to a host path with every parent
 // directory resolved inside the mount and the last component left as is, so
 // the caller decides whether to follow it. ok is false when the fast path
-// cannot answer: for the root, for paths with a volume name, and for paths with a ".." component, which
-// only SecureJoin resolves faithfully (".." after a symlink climbs from the
-// link's target, not lexically).
+// cannot answer:
+//   - the root;
+//   - a path with a volume name;
+//   - a path with a ".." component, which only SecureJoin resolves
+//     faithfully (".." after a symlink climbs from the link's target, not
+//     lexically).
 func (t *MountedFs) leafPath(name string) (host string, ok bool, err error) {
 	if hasDotDot(name) {
 		return "", false, nil
