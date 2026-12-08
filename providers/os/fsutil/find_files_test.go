@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -490,4 +491,50 @@ func TestFindFilesAbsentRoot(t *testing.T) {
 		require.NoError(t, err)
 		require.Empty(t, found)
 	}
+}
+
+// Synthetic: modes set with chmod on an in-memory filesystem; no target
+// showed these. MemMapFs.Chmod looks the name up without cleaning it,
+// so on Windows it needs the native separators the file was stored under. Go keeps setuid, setgid and sticky outside Perm(), so a mask
+// with any of them matched no file at all before UnixMode.
+func TestFindFilesSpecialPermissionBits(t *testing.T) {
+	fs := afero.NewMemMapFs()
+	mode := map[string]os.FileMode{
+		"root/bin/su":       0o755 | os.ModeSetuid,
+		"root/bin/wall":     0o755 | os.ModeSetgid,
+		"root/bin/both":     0o755 | os.ModeSetuid | os.ModeSetgid,
+		"root/bin/ls":       0o755,
+		"root/bin/everyone": 0o777,
+	}
+	for p, m := range mode {
+		mkFile(t, fs, p)
+		require.NoError(t, fs.Chmod(filepath.FromSlash(p), m))
+	}
+	mkDir(t, fs, "root/tmp")
+	require.NoError(t, fs.Chmod(filepath.FromSlash("root/tmp"), 0o777|os.ModeSticky))
+
+	find := func(mask uint32) []string {
+		t.Helper()
+		found, err := FindFiles(afero.NewIOFS(fs), "root", nil, "", &mask, nil)
+		require.NoError(t, err)
+		return found
+	}
+	assert.ElementsMatch(t, []string{"root/bin/su", "root/bin/both"}, find(0o4000))
+	assert.ElementsMatch(t, []string{"root/bin/wall", "root/bin/both"}, find(0o2000))
+	assert.ElementsMatch(t, []string{"root/tmp"}, find(0o1000))
+	assert.ElementsMatch(t, []string{"root/bin/both"}, find(0o6000))
+	assert.ElementsMatch(t, []string{"root/bin/su", "root/bin/both"}, find(0o4755))
+	assert.ElementsMatch(t, []string{"root/tmp"}, find(0o1777))
+	// the plain bits still work, and a 0755 file has no setuid
+	assert.ElementsMatch(t, []string{"root/bin/everyone", "root/tmp"}, find(0o0002))
+	assert.NotContains(t, find(0o4000), "root/bin/ls")
+}
+
+func TestUnixMode(t *testing.T) {
+	// Synthetic: each special bit maps to its Unix value; no target showed this.
+	assert.Equal(t, uint32(0o755), UnixMode(0o755))
+	assert.Equal(t, uint32(0o4755), UnixMode(0o755|os.ModeSetuid))
+	assert.Equal(t, uint32(0o2755), UnixMode(0o755|os.ModeSetgid))
+	assert.Equal(t, uint32(0o1777), UnixMode(0o777|os.ModeSticky|os.ModeDir))
+	assert.Equal(t, uint32(0o7000), UnixMode(os.ModeSetuid|os.ModeSetgid|os.ModeSticky))
 }

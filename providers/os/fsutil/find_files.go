@@ -339,7 +339,25 @@ func (m findFilesMatcher) matchesPerm(path string) bool {
 	}
 
 	// every bit of the mask must be set, as with `find -perm -mode`
-	return uint32(info.Mode().Perm())&*m.perm == *m.perm
+	return UnixMode(info.Mode())&*m.perm == *m.perm
+}
+
+// UnixMode returns the permission bits of a Go file mode as a Unix mode,
+// with setuid, setgid and sticky at 04000, 02000 and 01000. Go keeps those
+// three outside Perm(), so a `find -perm` mask such as 04000 compared against
+// Perm() alone never matches.
+func UnixMode(mode fs.FileMode) uint32 {
+	m := uint32(mode.Perm())
+	if mode&fs.ModeSetuid != 0 {
+		m |= 0o4000
+	}
+	if mode&fs.ModeSetgid != 0 {
+		m |= 0o2000
+	}
+	if mode&fs.ModeSticky != 0 {
+		m |= 0o1000
+	}
+	return m
 }
 
 func createFindFilesMatcher(iofs fs.FS, typeStr string, from string, r *regexp.Regexp, perm *uint32, depth *int) findFilesMatcher {

@@ -232,3 +232,19 @@ func TestFindFilesDeniedDeviceMetadata(t *testing.T) {
 	require.Nil(t, found, "a strict search must not succeed without proving each boundary")
 	require.NotContains(t, deviceFS.reads, "root/mount", "stat refusal does not imply ReadDir would also be denied")
 }
+
+// Synthetic files on the host's real filesystem, read through os.Stat as a
+// filesystem or device scan reads a mounted disk; no target showed this.
+func TestFindFilesSetuidOnDisk(t *testing.T) {
+	root := t.TempDir()
+	su := filepath.Join(root, "su")
+	ls := filepath.Join(root, "ls")
+	require.NoError(t, os.WriteFile(su, nil, 0o755))
+	require.NoError(t, os.WriteFile(ls, nil, 0o755))
+	require.NoError(t, os.Chmod(su, 0o755|os.ModeSetuid))
+
+	mask := uint32(0o4000)
+	found, err := FindFiles(afero.NewIOFS(afero.NewOsFs()), root, nil, "f", &mask, nil)
+	require.NoError(t, err)
+	assert.Equal(t, []string{su}, found)
+}
