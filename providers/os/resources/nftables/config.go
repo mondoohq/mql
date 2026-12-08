@@ -37,6 +37,23 @@ const DefaultIncludePath = "/etc"
 // deeply, max 16 levels").
 const maxIncludeDepth = 16
 
+// The files come from the scanned host. The depth limit does not bound a
+// glob include repeated at every level, and each define may reference the
+// previous one twice, which doubles its size per line, so a hostile file
+// could exhaust the scanner's memory. These budgets are far above any real
+// ruleset and stop such files with ErrLimitExceeded.
+const (
+	maxFileLoads     = 1000
+	maxStatements    = 100_000
+	maxDefineSize    = 64 << 10
+	maxDefinesSize   = 1 << 20
+	maxStatementSize = 1 << 20
+	maxFileSize      = 16 << 20
+)
+
+// ErrLimitExceeded is returned when the files exceed a parsing budget.
+var ErrLimitExceeded = errors.New("nftables files exceed the parsing limits")
+
 // Config is the ruleset that a set of nftables files creates.
 type Config struct {
 	// Files are the files read, in the order nft reads them first.
@@ -158,6 +175,10 @@ type parser struct {
 	depth   int
 	active  map[string]bool
 	seen    map[string]bool
+
+	loads       int
+	statements  int
+	definesSize int
 }
 
 func (p *parser) loadFile(name string) error {
@@ -167,6 +188,13 @@ func (p *parser) loadFile(name string) error {
 	}
 	if p.depth > maxIncludeDepth {
 		return fmt.Errorf("%s: include nested too deeply, nft allows %d levels", name, maxIncludeDepth)
+	}
+	p.loads++
+	if p.loads > maxFileLoads {
+		return fmt.Errorf("%w: more than %d file loads", ErrLimitExceeded, maxFileLoads)
+	}
+	if fi, err := p.fs.Stat(name); err == nil && fi.Size() > maxFileSize {
+		return fmt.Errorf("%w: %s is larger than %d bytes", ErrLimitExceeded, name, maxFileSize)
 	}
 	data, err := afero.ReadFile(p.fs, name)
 	if err != nil {
@@ -325,7 +353,7 @@ func isBlockHeader(toks []string) bool {
 // opensBlock reports whether a brace after header opens a block rather than
 // an anonymous set or map in an expression.
 func (p *parser) opensBlock(header string) bool {
-	toks := fields(header)
+	toks := fields(p.substitute(header))
 	if len(toks) == 0 {
 		return false
 	}
@@ -344,11 +372,18 @@ func (p *parser) push(kind frameKind, t *Table, c *Chain, file string, line int)
 }
 
 func (p *parser) open(file string, line int, header string) error {
-	toks := fields(p.substitute(header))
+	header = p.substitute(header)
+	if len(header) > maxStatementSize {
+		return fmt.Errorf("%w: %s:%d: statement longer than %d bytes", ErrLimitExceeded, file, line, maxStatementSize)
+	}
+	toks := fields(header)
+	if len(p.stack) == 0 && len(toks) > 0 && (toks[0] == "add" || toks[0] == "create") {
+		toks = toks[1:]
+	}
+	if len(toks) == 0 {
+		return fmt.Errorf("%s:%d: block without a header", file, line)
+	}
 	if len(p.stack) == 0 {
-		if toks[0] == "add" || toks[0] == "create" {
-			toks = toks[1:]
-		}
 		switch toks[0] {
 		case "table":
 			family, rest := splitFamily(toks[1:])
@@ -381,7 +416,14 @@ func (p *parser) open(file string, line int, header string) error {
 }
 
 func (p *parser) statement(file string, line int, s string) error {
+	p.statements++
+	if p.statements > maxStatements {
+		return fmt.Errorf("%w: more than %d statements", ErrLimitExceeded, maxStatements)
+	}
 	toks := fields(s)
+	if len(toks) == 0 {
+		return nil
+	}
 	switch toks[0] {
 	case "include":
 		if len(toks) < 2 {
@@ -393,17 +435,24 @@ func (p *parser) statement(file string, line int, s string) error {
 		if !ok {
 			return fmt.Errorf("%s:%d: define without a value", file, line)
 		}
-		p.defines[strings.TrimSpace(name)] = collapse(p.substitute(strings.TrimSpace(value)))
-		return nil
+		return p.define(file, line, strings.TrimSpace(name), strings.TrimSpace(value))
 	case "undefine":
 		if len(toks) > 1 {
+			p.definesSize -= len(p.defines[toks[1]])
 			delete(p.defines, toks[1])
 		}
 		return nil
 	}
 
 	s = p.substitute(s)
+	if len(s) > maxStatementSize {
+		return fmt.Errorf("%w: %s:%d: statement longer than %d bytes", ErrLimitExceeded, file, line, maxStatementSize)
+	}
 	toks = fields(s)
+	if len(toks) == 0 {
+		// a statement that was only variables expanding to nothing
+		return nil
+	}
 	if len(p.stack) == 0 {
 		return p.command(file, line, toks)
 	}
@@ -645,24 +694,56 @@ func (p *parser) include(from string, line int, name string) error {
 	return nil
 }
 
+func (p *parser) define(file string, line int, name, value string) error {
+	value = p.substitute(value)
+	if len(value) > maxDefineSize {
+		return fmt.Errorf("%w: %s:%d: define %s is longer than %d bytes", ErrLimitExceeded, file, line, name, maxDefineSize)
+	}
+	value = collapse(value)
+	size := p.definesSize - len(p.defines[name]) + len(value)
+	if size > maxDefinesSize {
+		return fmt.Errorf("%w: %s:%d: defines exceed %d bytes", ErrLimitExceeded, file, line, maxDefinesSize)
+	}
+	p.defines[name] = value
+	p.definesSize = size
+	return nil
+}
+
 var variableRef = regexp.MustCompile(`\$([A-Za-z_.][A-Za-z0-9/_.-]*)`)
 
 // substitute replaces $name with the value of its define outside quoted
-// strings. An undefined variable stays as written.
+// strings. An undefined variable stays as written. The result is cut off
+// past maxStatementSize, which every caller treats as an error.
 func (p *parser) substitute(s string) string {
 	if !strings.Contains(s, "$") || len(p.defines) == 0 {
 		return s
 	}
+	var out strings.Builder
 	parts := strings.Split(s, `"`)
-	for i := 0; i < len(parts); i += 2 {
-		parts[i] = variableRef.ReplaceAllStringFunc(parts[i], func(m string) string {
-			if v, ok := p.defines[m[1:]]; ok {
-				return v
+	for i, part := range parts {
+		if i > 0 {
+			out.WriteByte('"')
+		}
+		if i%2 == 1 {
+			out.WriteString(part)
+			continue
+		}
+		last := 0
+		for _, m := range variableRef.FindAllStringIndex(part, -1) {
+			out.WriteString(part[last:m[0]])
+			if v, ok := p.defines[part[m[0]+1:m[1]]]; ok {
+				out.WriteString(v)
+			} else {
+				out.WriteString(part[m[0]:m[1]])
 			}
-			return m
-		})
+			last = m[1]
+			if out.Len() > maxStatementSize {
+				return out.String()
+			}
+		}
+		out.WriteString(part[last:])
 	}
-	return strings.Join(parts, `"`)
+	return out.String()
 }
 
 func splitFamily(toks []string) (string, []string) {
