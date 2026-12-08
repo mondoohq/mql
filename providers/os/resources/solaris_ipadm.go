@@ -112,12 +112,24 @@ func initSolarisIpadmProperty(runtime *plugin.Runtime, args map[string]*llx.RawD
 	}
 	for _, p := range props {
 		if p.Name == name {
-			// Keep the protocol asked for, so the id matches the request.
-			p.Protocol = protocol
-			return ipadmPropertyArgs(p), nil, nil
+			return ipadmRequestedProperty(p, protocol, name), nil, nil
 		}
 	}
+	// ipadm accepts some names as aliases and prints the property under
+	// another name, such as _send_redirects as send-redirects. -p names one
+	// property, so a single row is the one asked for.
+	if len(props) == 1 {
+		return ipadmRequestedProperty(props[0], protocol, name), nil, nil
+	}
 	return nil, nil, fmt.Errorf("solaris.ipadm.property %s of protocol %s not found", name, protocol)
+}
+
+// ipadmRequestedProperty keeps the protocol and name asked for, so the id
+// matches the request.
+func ipadmRequestedProperty(p solarisadmin.IpadmProperty, protocol, name string) map[string]*llx.RawData {
+	p.Protocol = protocol
+	p.Name = name
+	return ipadmPropertyArgs(p)
 }
 
 func ipadmNameArg(args map[string]*llx.RawData, key string) (string, error) {
