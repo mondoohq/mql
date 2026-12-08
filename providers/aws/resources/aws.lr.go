@@ -1052,6 +1052,16 @@ const (
 	ResourceAwsControltowerLandingZone                                          string = "aws.controltower.landingZone"
 	ResourceAwsControltowerEnabledBaseline                                      string = "aws.controltower.enabledBaseline"
 	ResourceAwsBedrock                                                          string = "aws.bedrock"
+	ResourceAwsBedrockDataAutomationProject                                     string = "aws.bedrock.dataAutomationProject"
+	ResourceAwsBedrockDataAutomationProjectModalityConfiguration                string = "aws.bedrock.dataAutomationProject.modalityConfiguration"
+	ResourceAwsBedrockDataAutomationBlueprint                                   string = "aws.bedrock.dataAutomationBlueprint"
+	ResourceAwsBedrockDataAutomationLibrary                                     string = "aws.bedrock.dataAutomationLibrary"
+	ResourceAwsBedrockDataAutomationLibraryEntity                               string = "aws.bedrock.dataAutomationLibrary.entity"
+	ResourceAwsBedrockDataAutomationLibraryIngestionJob                         string = "aws.bedrock.dataAutomationLibrary.ingestionJob"
+	ResourceAwsNovaAct                                                          string = "aws.novaAct"
+	ResourceAwsNovaActWorkflowDefinition                                        string = "aws.novaAct.workflowDefinition"
+	ResourceAwsNovaActWorkflowRun                                               string = "aws.novaAct.workflowRun"
+	ResourceAwsNovaActAct                                                       string = "aws.novaAct.act"
 	ResourceAwsBedrockPromptRouter                                              string = "aws.bedrock.promptRouter"
 	ResourceAwsBedrockAutomatedReasoningPolicy                                  string = "aws.bedrock.automatedReasoningPolicy"
 	ResourceAwsBedrockCustomModelDeployment                                     string = "aws.bedrock.customModelDeployment"
@@ -5406,6 +5416,46 @@ func init() {
 		"aws.bedrock": {
 			// to override args, implement: initAwsBedrock(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsBedrock,
+		},
+		"aws.bedrock.dataAutomationProject": {
+			// to override args, implement: initAwsBedrockDataAutomationProject(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsBedrockDataAutomationProject,
+		},
+		"aws.bedrock.dataAutomationProject.modalityConfiguration": {
+			// to override args, implement: initAwsBedrockDataAutomationProjectModalityConfiguration(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsBedrockDataAutomationProjectModalityConfiguration,
+		},
+		"aws.bedrock.dataAutomationBlueprint": {
+			Init:   initAwsBedrockDataAutomationBlueprint,
+			Create: createAwsBedrockDataAutomationBlueprint,
+		},
+		"aws.bedrock.dataAutomationLibrary": {
+			// to override args, implement: initAwsBedrockDataAutomationLibrary(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsBedrockDataAutomationLibrary,
+		},
+		"aws.bedrock.dataAutomationLibrary.entity": {
+			// to override args, implement: initAwsBedrockDataAutomationLibraryEntity(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsBedrockDataAutomationLibraryEntity,
+		},
+		"aws.bedrock.dataAutomationLibrary.ingestionJob": {
+			// to override args, implement: initAwsBedrockDataAutomationLibraryIngestionJob(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsBedrockDataAutomationLibraryIngestionJob,
+		},
+		"aws.novaAct": {
+			// to override args, implement: initAwsNovaAct(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsNovaAct,
+		},
+		"aws.novaAct.workflowDefinition": {
+			// to override args, implement: initAwsNovaActWorkflowDefinition(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsNovaActWorkflowDefinition,
+		},
+		"aws.novaAct.workflowRun": {
+			// to override args, implement: initAwsNovaActWorkflowRun(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsNovaActWorkflowRun,
+		},
+		"aws.novaAct.act": {
+			// to override args, implement: initAwsNovaActAct(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsNovaActAct,
 		},
 		"aws.bedrock.promptRouter": {
 			// to override args, implement: initAwsBedrockPromptRouter(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -40704,6 +40754,345 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.bedrock.customModelDeployments": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrock).GetCustomModelDeployments()).ToDataRes(types.Array(types.Resource("aws.bedrock.customModelDeployment")))
+	},
+	"aws.bedrock.dataAutomationProjects": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrock).GetDataAutomationProjects()).ToDataRes(types.Array(types.Resource("aws.bedrock.dataAutomationProject")))
+	},
+	"aws.bedrock.dataAutomationBlueprints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrock).GetDataAutomationBlueprints()).ToDataRes(types.Array(types.Resource("aws.bedrock.dataAutomationBlueprint")))
+	},
+	"aws.bedrock.dataAutomationLibraries": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrock).GetDataAutomationLibraries()).ToDataRes(types.Array(types.Resource("aws.bedrock.dataAutomationLibrary")))
+	},
+	"aws.bedrock.dataAutomationProject.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationProject).GetArn()).ToDataRes(types.String)
+	},
+	"aws.bedrock.dataAutomationProject.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationProject).GetName()).ToDataRes(types.String)
+	},
+	"aws.bedrock.dataAutomationProject.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationProject).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.bedrock.dataAutomationProject.stage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationProject).GetStage()).ToDataRes(types.String)
+	},
+	"aws.bedrock.dataAutomationProject.projectType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationProject).GetProjectType()).ToDataRes(types.String)
+	},
+	"aws.bedrock.dataAutomationProject.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationProject).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.bedrock.dataAutomationProject.lastModifiedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationProject).GetLastModifiedAt()).ToDataRes(types.Time)
+	},
+	"aws.bedrock.dataAutomationProject.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationProject).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.bedrock.dataAutomationProject.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationProject).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.bedrock.dataAutomationProject.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationProject).GetKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
+	},
+	"aws.bedrock.dataAutomationProject.kmsEncryptionContext": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationProject).GetKmsEncryptionContext()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.bedrock.dataAutomationProject.blueprints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationProject).GetBlueprints()).ToDataRes(types.Array(types.Resource("aws.bedrock.dataAutomationBlueprint")))
+	},
+	"aws.bedrock.dataAutomationProject.fallbackBlueprints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationProject).GetFallbackBlueprints()).ToDataRes(types.Array(types.Resource("aws.bedrock.dataAutomationBlueprint")))
+	},
+	"aws.bedrock.dataAutomationProject.libraries": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationProject).GetLibraries()).ToDataRes(types.Array(types.Resource("aws.bedrock.dataAutomationLibrary")))
+	},
+	"aws.bedrock.dataAutomationProject.modalityRouting": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationProject).GetModalityRouting()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.bedrock.dataAutomationProject.modalityConfigurations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationProject).GetModalityConfigurations()).ToDataRes(types.Array(types.Resource("aws.bedrock.dataAutomationProject.modalityConfiguration")))
+	},
+	"aws.bedrock.dataAutomationProject.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationProject).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.bedrock.dataAutomationProject.modalityConfiguration.modality": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationProjectModalityConfiguration).GetModality()).ToDataRes(types.String)
+	},
+	"aws.bedrock.dataAutomationProject.modalityConfiguration.processingEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationProjectModalityConfiguration).GetProcessingEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.bedrock.dataAutomationProject.modalityConfiguration.extractionCategoryEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationProjectModalityConfiguration).GetExtractionCategoryEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.bedrock.dataAutomationProject.modalityConfiguration.extractionCategoryTypes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationProjectModalityConfiguration).GetExtractionCategoryTypes()).ToDataRes(types.Array(types.String))
+	},
+	"aws.bedrock.dataAutomationProject.modalityConfiguration.extractionGranularityTypes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationProjectModalityConfiguration).GetExtractionGranularityTypes()).ToDataRes(types.Array(types.String))
+	},
+	"aws.bedrock.dataAutomationProject.modalityConfiguration.boundingBoxEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationProjectModalityConfiguration).GetBoundingBoxEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.bedrock.dataAutomationProject.modalityConfiguration.generativeFieldEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationProjectModalityConfiguration).GetGenerativeFieldEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.bedrock.dataAutomationProject.modalityConfiguration.generativeFieldTypes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationProjectModalityConfiguration).GetGenerativeFieldTypes()).ToDataRes(types.Array(types.String))
+	},
+	"aws.bedrock.dataAutomationProject.modalityConfiguration.outputTextFormatTypes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationProjectModalityConfiguration).GetOutputTextFormatTypes()).ToDataRes(types.Array(types.String))
+	},
+	"aws.bedrock.dataAutomationProject.modalityConfiguration.additionalFileFormatEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationProjectModalityConfiguration).GetAdditionalFileFormatEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.bedrock.dataAutomationProject.modalityConfiguration.speakerLabelingEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationProjectModalityConfiguration).GetSpeakerLabelingEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.bedrock.dataAutomationProject.modalityConfiguration.channelLabelingEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationProjectModalityConfiguration).GetChannelLabelingEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.bedrock.dataAutomationProject.modalityConfiguration.splitterEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationProjectModalityConfiguration).GetSplitterEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.bedrock.dataAutomationProject.modalityConfiguration.sensitiveDataDetectionMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationProjectModalityConfiguration).GetSensitiveDataDetectionMode()).ToDataRes(types.String)
+	},
+	"aws.bedrock.dataAutomationProject.modalityConfiguration.sensitiveDataDetectionScope": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationProjectModalityConfiguration).GetSensitiveDataDetectionScope()).ToDataRes(types.Array(types.String))
+	},
+	"aws.bedrock.dataAutomationProject.modalityConfiguration.piiEntityTypes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationProjectModalityConfiguration).GetPiiEntityTypes()).ToDataRes(types.Array(types.String))
+	},
+	"aws.bedrock.dataAutomationProject.modalityConfiguration.piiRedactionMaskMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationProjectModalityConfiguration).GetPiiRedactionMaskMode()).ToDataRes(types.String)
+	},
+	"aws.bedrock.dataAutomationProject.modalityConfiguration.inputLanguages": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationProjectModalityConfiguration).GetInputLanguages()).ToDataRes(types.Array(types.String))
+	},
+	"aws.bedrock.dataAutomationProject.modalityConfiguration.identifyMultipleLanguages": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationProjectModalityConfiguration).GetIdentifyMultipleLanguages()).ToDataRes(types.Bool)
+	},
+	"aws.bedrock.dataAutomationProject.modalityConfiguration.generativeOutputLanguage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationProjectModalityConfiguration).GetGenerativeOutputLanguage()).ToDataRes(types.String)
+	},
+	"aws.bedrock.dataAutomationBlueprint.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationBlueprint).GetArn()).ToDataRes(types.String)
+	},
+	"aws.bedrock.dataAutomationBlueprint.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationBlueprint).GetName()).ToDataRes(types.String)
+	},
+	"aws.bedrock.dataAutomationBlueprint.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationBlueprint).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.bedrock.dataAutomationBlueprint.stage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationBlueprint).GetStage()).ToDataRes(types.String)
+	},
+	"aws.bedrock.dataAutomationBlueprint.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationBlueprint).GetVersion()).ToDataRes(types.String)
+	},
+	"aws.bedrock.dataAutomationBlueprint.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationBlueprint).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.bedrock.dataAutomationBlueprint.lastModifiedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationBlueprint).GetLastModifiedAt()).ToDataRes(types.Time)
+	},
+	"aws.bedrock.dataAutomationBlueprint.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationBlueprint).GetType()).ToDataRes(types.String)
+	},
+	"aws.bedrock.dataAutomationBlueprint.schemaSize": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationBlueprint).GetSchemaSize()).ToDataRes(types.Int)
+	},
+	"aws.bedrock.dataAutomationBlueprint.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationBlueprint).GetKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
+	},
+	"aws.bedrock.dataAutomationBlueprint.kmsEncryptionContext": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationBlueprint).GetKmsEncryptionContext()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.bedrock.dataAutomationBlueprint.optimizationTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationBlueprint).GetOptimizationTime()).ToDataRes(types.Time)
+	},
+	"aws.bedrock.dataAutomationBlueprint.optimizationSampleCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationBlueprint).GetOptimizationSampleCount()).ToDataRes(types.Int)
+	},
+	"aws.bedrock.dataAutomationBlueprint.optimizationSampleBuckets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationBlueprint).GetOptimizationSampleBuckets()).ToDataRes(types.Array(types.Resource("aws.s3.bucket")))
+	},
+	"aws.bedrock.dataAutomationBlueprint.projects": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationBlueprint).GetProjects()).ToDataRes(types.Array(types.Resource("aws.bedrock.dataAutomationProject")))
+	},
+	"aws.bedrock.dataAutomationBlueprint.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationBlueprint).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.bedrock.dataAutomationLibrary.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationLibrary).GetArn()).ToDataRes(types.String)
+	},
+	"aws.bedrock.dataAutomationLibrary.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationLibrary).GetName()).ToDataRes(types.String)
+	},
+	"aws.bedrock.dataAutomationLibrary.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationLibrary).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.bedrock.dataAutomationLibrary.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationLibrary).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.bedrock.dataAutomationLibrary.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationLibrary).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.bedrock.dataAutomationLibrary.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationLibrary).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.bedrock.dataAutomationLibrary.entityTypes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationLibrary).GetEntityTypes()).ToDataRes(types.Array(types.String))
+	},
+	"aws.bedrock.dataAutomationLibrary.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationLibrary).GetKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
+	},
+	"aws.bedrock.dataAutomationLibrary.kmsEncryptionContext": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationLibrary).GetKmsEncryptionContext()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.bedrock.dataAutomationLibrary.entities": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationLibrary).GetEntities()).ToDataRes(types.Array(types.Resource("aws.bedrock.dataAutomationLibrary.entity")))
+	},
+	"aws.bedrock.dataAutomationLibrary.ingestionJobs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationLibrary).GetIngestionJobs()).ToDataRes(types.Array(types.Resource("aws.bedrock.dataAutomationLibrary.ingestionJob")))
+	},
+	"aws.bedrock.dataAutomationLibrary.projects": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationLibrary).GetProjects()).ToDataRes(types.Array(types.Resource("aws.bedrock.dataAutomationProject")))
+	},
+	"aws.bedrock.dataAutomationLibrary.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationLibrary).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.bedrock.dataAutomationLibrary.entity.entityId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationLibraryEntity).GetEntityId()).ToDataRes(types.String)
+	},
+	"aws.bedrock.dataAutomationLibrary.entity.entityType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationLibraryEntity).GetEntityType()).ToDataRes(types.String)
+	},
+	"aws.bedrock.dataAutomationLibrary.entity.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationLibraryEntity).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.bedrock.dataAutomationLibrary.entity.language": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationLibraryEntity).GetLanguage()).ToDataRes(types.String)
+	},
+	"aws.bedrock.dataAutomationLibrary.entity.phraseCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationLibraryEntity).GetPhraseCount()).ToDataRes(types.Int)
+	},
+	"aws.bedrock.dataAutomationLibrary.entity.lastModifiedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationLibraryEntity).GetLastModifiedAt()).ToDataRes(types.Time)
+	},
+	"aws.bedrock.dataAutomationLibrary.ingestionJob.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationLibraryIngestionJob).GetArn()).ToDataRes(types.String)
+	},
+	"aws.bedrock.dataAutomationLibrary.ingestionJob.entityType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationLibraryIngestionJob).GetEntityType()).ToDataRes(types.String)
+	},
+	"aws.bedrock.dataAutomationLibrary.ingestionJob.operationType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationLibraryIngestionJob).GetOperationType()).ToDataRes(types.String)
+	},
+	"aws.bedrock.dataAutomationLibrary.ingestionJob.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationLibraryIngestionJob).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.bedrock.dataAutomationLibrary.ingestionJob.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationLibraryIngestionJob).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.bedrock.dataAutomationLibrary.ingestionJob.completedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationLibraryIngestionJob).GetCompletedAt()).ToDataRes(types.Time)
+	},
+	"aws.bedrock.dataAutomationLibrary.ingestionJob.outputS3Uri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationLibraryIngestionJob).GetOutputS3Uri()).ToDataRes(types.String)
+	},
+	"aws.bedrock.dataAutomationLibrary.ingestionJob.errorType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationLibraryIngestionJob).GetErrorType()).ToDataRes(types.String)
+	},
+	"aws.bedrock.dataAutomationLibrary.ingestionJob.errorMessage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockDataAutomationLibraryIngestionJob).GetErrorMessage()).ToDataRes(types.String)
+	},
+	"aws.novaAct.workflowDefinitions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNovaAct).GetWorkflowDefinitions()).ToDataRes(types.Array(types.Resource("aws.novaAct.workflowDefinition")))
+	},
+	"aws.novaAct.workflowDefinition.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNovaActWorkflowDefinition).GetArn()).ToDataRes(types.String)
+	},
+	"aws.novaAct.workflowDefinition.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNovaActWorkflowDefinition).GetName()).ToDataRes(types.String)
+	},
+	"aws.novaAct.workflowDefinition.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNovaActWorkflowDefinition).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.novaAct.workflowDefinition.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNovaActWorkflowDefinition).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.novaAct.workflowDefinition.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNovaActWorkflowDefinition).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.novaAct.workflowDefinition.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNovaActWorkflowDefinition).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.novaAct.workflowDefinition.exportBucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNovaActWorkflowDefinition).GetExportBucket()).ToDataRes(types.Resource("aws.s3.bucket"))
+	},
+	"aws.novaAct.workflowDefinition.exportKeyPrefix": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNovaActWorkflowDefinition).GetExportKeyPrefix()).ToDataRes(types.String)
+	},
+	"aws.novaAct.workflowDefinition.runs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNovaActWorkflowDefinition).GetRuns()).ToDataRes(types.Array(types.Resource("aws.novaAct.workflowRun")))
+	},
+	"aws.novaAct.workflowRun.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNovaActWorkflowRun).GetArn()).ToDataRes(types.String)
+	},
+	"aws.novaAct.workflowRun.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNovaActWorkflowRun).GetId()).ToDataRes(types.String)
+	},
+	"aws.novaAct.workflowRun.workflowDefinitionName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNovaActWorkflowRun).GetWorkflowDefinitionName()).ToDataRes(types.String)
+	},
+	"aws.novaAct.workflowRun.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNovaActWorkflowRun).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.novaAct.workflowRun.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNovaActWorkflowRun).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.novaAct.workflowRun.startedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNovaActWorkflowRun).GetStartedAt()).ToDataRes(types.Time)
+	},
+	"aws.novaAct.workflowRun.endedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNovaActWorkflowRun).GetEndedAt()).ToDataRes(types.Time)
+	},
+	"aws.novaAct.workflowRun.traceLocation": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNovaActWorkflowRun).GetTraceLocation()).ToDataRes(types.String)
+	},
+	"aws.novaAct.workflowRun.traceLocationType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNovaActWorkflowRun).GetTraceLocationType()).ToDataRes(types.String)
+	},
+	"aws.novaAct.workflowRun.modelId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNovaActWorkflowRun).GetModelId()).ToDataRes(types.String)
+	},
+	"aws.novaAct.workflowRun.logGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNovaActWorkflowRun).GetLogGroup()).ToDataRes(types.Resource("aws.cloudwatch.loggroup"))
+	},
+	"aws.novaAct.workflowRun.acts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNovaActWorkflowRun).GetActs()).ToDataRes(types.Array(types.Resource("aws.novaAct.act")))
+	},
+	"aws.novaAct.act.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNovaActAct).GetId()).ToDataRes(types.String)
+	},
+	"aws.novaAct.act.sessionId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNovaActAct).GetSessionId()).ToDataRes(types.String)
+	},
+	"aws.novaAct.act.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNovaActAct).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.novaAct.act.startedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNovaActAct).GetStartedAt()).ToDataRes(types.Time)
+	},
+	"aws.novaAct.act.endedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNovaActAct).GetEndedAt()).ToDataRes(types.Time)
+	},
+	"aws.novaAct.act.traceLocation": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNovaActAct).GetTraceLocation()).ToDataRes(types.String)
+	},
+	"aws.novaAct.act.traceLocationType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNovaActAct).GetTraceLocationType()).ToDataRes(types.String)
 	},
 	"aws.bedrock.promptRouter.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockPromptRouter).GetArn()).ToDataRes(types.String)
@@ -98478,6 +98867,498 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.bedrock.customModelDeployments": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBedrock).CustomModelDeployments, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationProjects": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrock).DataAutomationProjects, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationBlueprints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrock).DataAutomationBlueprints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationLibraries": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrock).DataAutomationLibraries, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationProject.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationProject).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.bedrock.dataAutomationProject.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationProject).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationProject.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationProject).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationProject.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationProject).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationProject.stage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationProject).Stage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationProject.projectType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationProject).ProjectType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationProject.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationProject).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationProject.lastModifiedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationProject).LastModifiedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationProject.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationProject).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationProject.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationProject).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationProject.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationProject).KmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationProject.kmsEncryptionContext": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationProject).KmsEncryptionContext, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationProject.blueprints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationProject).Blueprints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationProject.fallbackBlueprints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationProject).FallbackBlueprints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationProject.libraries": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationProject).Libraries, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationProject.modalityRouting": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationProject).ModalityRouting, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationProject.modalityConfigurations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationProject).ModalityConfigurations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationProject.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationProject).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationProject.modalityConfiguration.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationProjectModalityConfiguration).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.bedrock.dataAutomationProject.modalityConfiguration.modality": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationProjectModalityConfiguration).Modality, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationProject.modalityConfiguration.processingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationProjectModalityConfiguration).ProcessingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationProject.modalityConfiguration.extractionCategoryEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationProjectModalityConfiguration).ExtractionCategoryEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationProject.modalityConfiguration.extractionCategoryTypes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationProjectModalityConfiguration).ExtractionCategoryTypes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationProject.modalityConfiguration.extractionGranularityTypes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationProjectModalityConfiguration).ExtractionGranularityTypes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationProject.modalityConfiguration.boundingBoxEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationProjectModalityConfiguration).BoundingBoxEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationProject.modalityConfiguration.generativeFieldEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationProjectModalityConfiguration).GenerativeFieldEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationProject.modalityConfiguration.generativeFieldTypes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationProjectModalityConfiguration).GenerativeFieldTypes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationProject.modalityConfiguration.outputTextFormatTypes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationProjectModalityConfiguration).OutputTextFormatTypes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationProject.modalityConfiguration.additionalFileFormatEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationProjectModalityConfiguration).AdditionalFileFormatEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationProject.modalityConfiguration.speakerLabelingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationProjectModalityConfiguration).SpeakerLabelingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationProject.modalityConfiguration.channelLabelingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationProjectModalityConfiguration).ChannelLabelingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationProject.modalityConfiguration.splitterEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationProjectModalityConfiguration).SplitterEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationProject.modalityConfiguration.sensitiveDataDetectionMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationProjectModalityConfiguration).SensitiveDataDetectionMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationProject.modalityConfiguration.sensitiveDataDetectionScope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationProjectModalityConfiguration).SensitiveDataDetectionScope, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationProject.modalityConfiguration.piiEntityTypes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationProjectModalityConfiguration).PiiEntityTypes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationProject.modalityConfiguration.piiRedactionMaskMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationProjectModalityConfiguration).PiiRedactionMaskMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationProject.modalityConfiguration.inputLanguages": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationProjectModalityConfiguration).InputLanguages, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationProject.modalityConfiguration.identifyMultipleLanguages": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationProjectModalityConfiguration).IdentifyMultipleLanguages, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationProject.modalityConfiguration.generativeOutputLanguage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationProjectModalityConfiguration).GenerativeOutputLanguage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationBlueprint.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationBlueprint).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.bedrock.dataAutomationBlueprint.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationBlueprint).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationBlueprint.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationBlueprint).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationBlueprint.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationBlueprint).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationBlueprint.stage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationBlueprint).Stage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationBlueprint.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationBlueprint).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationBlueprint.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationBlueprint).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationBlueprint.lastModifiedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationBlueprint).LastModifiedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationBlueprint.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationBlueprint).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationBlueprint.schemaSize": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationBlueprint).SchemaSize, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationBlueprint.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationBlueprint).KmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationBlueprint.kmsEncryptionContext": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationBlueprint).KmsEncryptionContext, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationBlueprint.optimizationTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationBlueprint).OptimizationTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationBlueprint.optimizationSampleCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationBlueprint).OptimizationSampleCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationBlueprint.optimizationSampleBuckets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationBlueprint).OptimizationSampleBuckets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationBlueprint.projects": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationBlueprint).Projects, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationBlueprint.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationBlueprint).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationLibrary.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationLibrary).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.bedrock.dataAutomationLibrary.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationLibrary).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationLibrary.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationLibrary).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationLibrary.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationLibrary).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationLibrary.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationLibrary).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationLibrary.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationLibrary).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationLibrary.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationLibrary).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationLibrary.entityTypes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationLibrary).EntityTypes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationLibrary.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationLibrary).KmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationLibrary.kmsEncryptionContext": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationLibrary).KmsEncryptionContext, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationLibrary.entities": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationLibrary).Entities, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationLibrary.ingestionJobs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationLibrary).IngestionJobs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationLibrary.projects": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationLibrary).Projects, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationLibrary.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationLibrary).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationLibrary.entity.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationLibraryEntity).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.bedrock.dataAutomationLibrary.entity.entityId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationLibraryEntity).EntityId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationLibrary.entity.entityType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationLibraryEntity).EntityType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationLibrary.entity.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationLibraryEntity).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationLibrary.entity.language": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationLibraryEntity).Language, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationLibrary.entity.phraseCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationLibraryEntity).PhraseCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationLibrary.entity.lastModifiedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationLibraryEntity).LastModifiedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationLibrary.ingestionJob.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationLibraryIngestionJob).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.bedrock.dataAutomationLibrary.ingestionJob.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationLibraryIngestionJob).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationLibrary.ingestionJob.entityType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationLibraryIngestionJob).EntityType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationLibrary.ingestionJob.operationType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationLibraryIngestionJob).OperationType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationLibrary.ingestionJob.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationLibraryIngestionJob).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationLibrary.ingestionJob.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationLibraryIngestionJob).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationLibrary.ingestionJob.completedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationLibraryIngestionJob).CompletedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationLibrary.ingestionJob.outputS3Uri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationLibraryIngestionJob).OutputS3Uri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationLibrary.ingestionJob.errorType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationLibraryIngestionJob).ErrorType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.dataAutomationLibrary.ingestionJob.errorMessage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockDataAutomationLibraryIngestionJob).ErrorMessage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.novaAct.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNovaAct).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.novaAct.workflowDefinitions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNovaAct).WorkflowDefinitions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.novaAct.workflowDefinition.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNovaActWorkflowDefinition).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.novaAct.workflowDefinition.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNovaActWorkflowDefinition).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.novaAct.workflowDefinition.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNovaActWorkflowDefinition).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.novaAct.workflowDefinition.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNovaActWorkflowDefinition).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.novaAct.workflowDefinition.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNovaActWorkflowDefinition).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.novaAct.workflowDefinition.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNovaActWorkflowDefinition).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.novaAct.workflowDefinition.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNovaActWorkflowDefinition).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.novaAct.workflowDefinition.exportBucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNovaActWorkflowDefinition).ExportBucket, ok = plugin.RawToTValue[*mqlAwsS3Bucket](v.Value, v.Error)
+		return
+	},
+	"aws.novaAct.workflowDefinition.exportKeyPrefix": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNovaActWorkflowDefinition).ExportKeyPrefix, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.novaAct.workflowDefinition.runs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNovaActWorkflowDefinition).Runs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.novaAct.workflowRun.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNovaActWorkflowRun).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.novaAct.workflowRun.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNovaActWorkflowRun).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.novaAct.workflowRun.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNovaActWorkflowRun).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.novaAct.workflowRun.workflowDefinitionName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNovaActWorkflowRun).WorkflowDefinitionName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.novaAct.workflowRun.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNovaActWorkflowRun).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.novaAct.workflowRun.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNovaActWorkflowRun).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.novaAct.workflowRun.startedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNovaActWorkflowRun).StartedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.novaAct.workflowRun.endedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNovaActWorkflowRun).EndedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.novaAct.workflowRun.traceLocation": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNovaActWorkflowRun).TraceLocation, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.novaAct.workflowRun.traceLocationType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNovaActWorkflowRun).TraceLocationType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.novaAct.workflowRun.modelId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNovaActWorkflowRun).ModelId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.novaAct.workflowRun.logGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNovaActWorkflowRun).LogGroup, ok = plugin.RawToTValue[*mqlAwsCloudwatchLoggroup](v.Value, v.Error)
+		return
+	},
+	"aws.novaAct.workflowRun.acts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNovaActWorkflowRun).Acts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.novaAct.act.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNovaActAct).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.novaAct.act.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNovaActAct).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.novaAct.act.sessionId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNovaActAct).SessionId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.novaAct.act.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNovaActAct).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.novaAct.act.startedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNovaActAct).StartedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.novaAct.act.endedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNovaActAct).EndedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.novaAct.act.traceLocation": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNovaActAct).TraceLocation, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.novaAct.act.traceLocationType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNovaActAct).TraceLocationType, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"aws.bedrock.promptRouter.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -238225,6 +239106,9 @@ type mqlAwsBedrock struct {
 	PromptRouters                        plugin.TValue[[]any]
 	AutomatedReasoningPolicies           plugin.TValue[[]any]
 	CustomModelDeployments               plugin.TValue[[]any]
+	DataAutomationProjects               plugin.TValue[[]any]
+	DataAutomationBlueprints             plugin.TValue[[]any]
+	DataAutomationLibraries              plugin.TValue[[]any]
 }
 
 // createAwsBedrock creates a new instance of this resource
@@ -238646,6 +239530,1249 @@ func (c *mqlAwsBedrock) GetCustomModelDeployments() *plugin.TValue[[]any] {
 
 		return c.customModelDeployments()
 	})
+}
+
+func (c *mqlAwsBedrock) GetDataAutomationProjects() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DataAutomationProjects, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.bedrock", c.__id, "dataAutomationProjects")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.dataAutomationProjects()
+	})
+}
+
+func (c *mqlAwsBedrock) GetDataAutomationBlueprints() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DataAutomationBlueprints, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.bedrock", c.__id, "dataAutomationBlueprints")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.dataAutomationBlueprints()
+	})
+}
+
+func (c *mqlAwsBedrock) GetDataAutomationLibraries() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DataAutomationLibraries, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.bedrock", c.__id, "dataAutomationLibraries")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.dataAutomationLibraries()
+	})
+}
+
+// mqlAwsBedrockDataAutomationProject for the aws.bedrock.dataAutomationProject resource
+type mqlAwsBedrockDataAutomationProject struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsBedrockDataAutomationProjectInternal
+	Arn                    plugin.TValue[string]
+	Name                   plugin.TValue[string]
+	Region                 plugin.TValue[string]
+	Stage                  plugin.TValue[string]
+	ProjectType            plugin.TValue[string]
+	CreatedAt              plugin.TValue[*time.Time]
+	LastModifiedAt         plugin.TValue[*time.Time]
+	Status                 plugin.TValue[string]
+	Description            plugin.TValue[string]
+	KmsKey                 plugin.TValue[*mqlAwsKmsKey]
+	KmsEncryptionContext   plugin.TValue[map[string]any]
+	Blueprints             plugin.TValue[[]any]
+	FallbackBlueprints     plugin.TValue[[]any]
+	Libraries              plugin.TValue[[]any]
+	ModalityRouting        plugin.TValue[map[string]any]
+	ModalityConfigurations plugin.TValue[[]any]
+	Tags                   plugin.TValue[map[string]any]
+}
+
+// createAwsBedrockDataAutomationProject creates a new instance of this resource
+func createAwsBedrockDataAutomationProject(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsBedrockDataAutomationProject{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.bedrock.dataAutomationProject", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsBedrockDataAutomationProject) MqlName() string {
+	return "aws.bedrock.dataAutomationProject"
+}
+
+func (c *mqlAwsBedrockDataAutomationProject) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsBedrockDataAutomationProject) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsBedrockDataAutomationProject) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsBedrockDataAutomationProject) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsBedrockDataAutomationProject) GetStage() *plugin.TValue[string] {
+	return &c.Stage
+}
+
+func (c *mqlAwsBedrockDataAutomationProject) GetProjectType() *plugin.TValue[string] {
+	return &c.ProjectType
+}
+
+func (c *mqlAwsBedrockDataAutomationProject) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsBedrockDataAutomationProject) GetLastModifiedAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.LastModifiedAt, func() (*time.Time, error) {
+		return c.lastModifiedAt()
+	})
+}
+
+func (c *mqlAwsBedrockDataAutomationProject) GetStatus() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Status, func() (string, error) {
+		return c.status()
+	})
+}
+
+func (c *mqlAwsBedrockDataAutomationProject) GetDescription() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Description, func() (string, error) {
+		return c.description()
+	})
+}
+
+func (c *mqlAwsBedrockDataAutomationProject) GetKmsKey() *plugin.TValue[*mqlAwsKmsKey] {
+	return plugin.GetOrCompute[*mqlAwsKmsKey](&c.KmsKey, func() (*mqlAwsKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.bedrock.dataAutomationProject", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKmsKey), nil
+			}
+		}
+
+		return c.kmsKey()
+	})
+}
+
+func (c *mqlAwsBedrockDataAutomationProject) GetKmsEncryptionContext() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.KmsEncryptionContext, func() (map[string]any, error) {
+		return c.kmsEncryptionContext()
+	})
+}
+
+func (c *mqlAwsBedrockDataAutomationProject) GetBlueprints() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Blueprints, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.bedrock.dataAutomationProject", c.__id, "blueprints")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.blueprints()
+	})
+}
+
+func (c *mqlAwsBedrockDataAutomationProject) GetFallbackBlueprints() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.FallbackBlueprints, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.bedrock.dataAutomationProject", c.__id, "fallbackBlueprints")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.fallbackBlueprints()
+	})
+}
+
+func (c *mqlAwsBedrockDataAutomationProject) GetLibraries() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Libraries, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.bedrock.dataAutomationProject", c.__id, "libraries")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.libraries()
+	})
+}
+
+func (c *mqlAwsBedrockDataAutomationProject) GetModalityRouting() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.ModalityRouting, func() (map[string]any, error) {
+		return c.modalityRouting()
+	})
+}
+
+func (c *mqlAwsBedrockDataAutomationProject) GetModalityConfigurations() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ModalityConfigurations, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.bedrock.dataAutomationProject", c.__id, "modalityConfigurations")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.modalityConfigurations()
+	})
+}
+
+func (c *mqlAwsBedrockDataAutomationProject) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+// mqlAwsBedrockDataAutomationProjectModalityConfiguration for the aws.bedrock.dataAutomationProject.modalityConfiguration resource
+type mqlAwsBedrockDataAutomationProjectModalityConfiguration struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsBedrockDataAutomationProjectModalityConfigurationInternal it will be used here
+	Modality                    plugin.TValue[string]
+	ProcessingEnabled           plugin.TValue[bool]
+	ExtractionCategoryEnabled   plugin.TValue[bool]
+	ExtractionCategoryTypes     plugin.TValue[[]any]
+	ExtractionGranularityTypes  plugin.TValue[[]any]
+	BoundingBoxEnabled          plugin.TValue[bool]
+	GenerativeFieldEnabled      plugin.TValue[bool]
+	GenerativeFieldTypes        plugin.TValue[[]any]
+	OutputTextFormatTypes       plugin.TValue[[]any]
+	AdditionalFileFormatEnabled plugin.TValue[bool]
+	SpeakerLabelingEnabled      plugin.TValue[bool]
+	ChannelLabelingEnabled      plugin.TValue[bool]
+	SplitterEnabled             plugin.TValue[bool]
+	SensitiveDataDetectionMode  plugin.TValue[string]
+	SensitiveDataDetectionScope plugin.TValue[[]any]
+	PiiEntityTypes              plugin.TValue[[]any]
+	PiiRedactionMaskMode        plugin.TValue[string]
+	InputLanguages              plugin.TValue[[]any]
+	IdentifyMultipleLanguages   plugin.TValue[bool]
+	GenerativeOutputLanguage    plugin.TValue[string]
+}
+
+// createAwsBedrockDataAutomationProjectModalityConfiguration creates a new instance of this resource
+func createAwsBedrockDataAutomationProjectModalityConfiguration(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsBedrockDataAutomationProjectModalityConfiguration{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.bedrock.dataAutomationProject.modalityConfiguration", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsBedrockDataAutomationProjectModalityConfiguration) MqlName() string {
+	return "aws.bedrock.dataAutomationProject.modalityConfiguration"
+}
+
+func (c *mqlAwsBedrockDataAutomationProjectModalityConfiguration) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsBedrockDataAutomationProjectModalityConfiguration) GetModality() *plugin.TValue[string] {
+	return &c.Modality
+}
+
+func (c *mqlAwsBedrockDataAutomationProjectModalityConfiguration) GetProcessingEnabled() *plugin.TValue[bool] {
+	return &c.ProcessingEnabled
+}
+
+func (c *mqlAwsBedrockDataAutomationProjectModalityConfiguration) GetExtractionCategoryEnabled() *plugin.TValue[bool] {
+	return &c.ExtractionCategoryEnabled
+}
+
+func (c *mqlAwsBedrockDataAutomationProjectModalityConfiguration) GetExtractionCategoryTypes() *plugin.TValue[[]any] {
+	return &c.ExtractionCategoryTypes
+}
+
+func (c *mqlAwsBedrockDataAutomationProjectModalityConfiguration) GetExtractionGranularityTypes() *plugin.TValue[[]any] {
+	return &c.ExtractionGranularityTypes
+}
+
+func (c *mqlAwsBedrockDataAutomationProjectModalityConfiguration) GetBoundingBoxEnabled() *plugin.TValue[bool] {
+	return &c.BoundingBoxEnabled
+}
+
+func (c *mqlAwsBedrockDataAutomationProjectModalityConfiguration) GetGenerativeFieldEnabled() *plugin.TValue[bool] {
+	return &c.GenerativeFieldEnabled
+}
+
+func (c *mqlAwsBedrockDataAutomationProjectModalityConfiguration) GetGenerativeFieldTypes() *plugin.TValue[[]any] {
+	return &c.GenerativeFieldTypes
+}
+
+func (c *mqlAwsBedrockDataAutomationProjectModalityConfiguration) GetOutputTextFormatTypes() *plugin.TValue[[]any] {
+	return &c.OutputTextFormatTypes
+}
+
+func (c *mqlAwsBedrockDataAutomationProjectModalityConfiguration) GetAdditionalFileFormatEnabled() *plugin.TValue[bool] {
+	return &c.AdditionalFileFormatEnabled
+}
+
+func (c *mqlAwsBedrockDataAutomationProjectModalityConfiguration) GetSpeakerLabelingEnabled() *plugin.TValue[bool] {
+	return &c.SpeakerLabelingEnabled
+}
+
+func (c *mqlAwsBedrockDataAutomationProjectModalityConfiguration) GetChannelLabelingEnabled() *plugin.TValue[bool] {
+	return &c.ChannelLabelingEnabled
+}
+
+func (c *mqlAwsBedrockDataAutomationProjectModalityConfiguration) GetSplitterEnabled() *plugin.TValue[bool] {
+	return &c.SplitterEnabled
+}
+
+func (c *mqlAwsBedrockDataAutomationProjectModalityConfiguration) GetSensitiveDataDetectionMode() *plugin.TValue[string] {
+	return &c.SensitiveDataDetectionMode
+}
+
+func (c *mqlAwsBedrockDataAutomationProjectModalityConfiguration) GetSensitiveDataDetectionScope() *plugin.TValue[[]any] {
+	return &c.SensitiveDataDetectionScope
+}
+
+func (c *mqlAwsBedrockDataAutomationProjectModalityConfiguration) GetPiiEntityTypes() *plugin.TValue[[]any] {
+	return &c.PiiEntityTypes
+}
+
+func (c *mqlAwsBedrockDataAutomationProjectModalityConfiguration) GetPiiRedactionMaskMode() *plugin.TValue[string] {
+	return &c.PiiRedactionMaskMode
+}
+
+func (c *mqlAwsBedrockDataAutomationProjectModalityConfiguration) GetInputLanguages() *plugin.TValue[[]any] {
+	return &c.InputLanguages
+}
+
+func (c *mqlAwsBedrockDataAutomationProjectModalityConfiguration) GetIdentifyMultipleLanguages() *plugin.TValue[bool] {
+	return &c.IdentifyMultipleLanguages
+}
+
+func (c *mqlAwsBedrockDataAutomationProjectModalityConfiguration) GetGenerativeOutputLanguage() *plugin.TValue[string] {
+	return &c.GenerativeOutputLanguage
+}
+
+// mqlAwsBedrockDataAutomationBlueprint for the aws.bedrock.dataAutomationBlueprint resource
+type mqlAwsBedrockDataAutomationBlueprint struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsBedrockDataAutomationBlueprintInternal
+	Arn                       plugin.TValue[string]
+	Name                      plugin.TValue[string]
+	Region                    plugin.TValue[string]
+	Stage                     plugin.TValue[string]
+	Version                   plugin.TValue[string]
+	CreatedAt                 plugin.TValue[*time.Time]
+	LastModifiedAt            plugin.TValue[*time.Time]
+	Type                      plugin.TValue[string]
+	SchemaSize                plugin.TValue[int64]
+	KmsKey                    plugin.TValue[*mqlAwsKmsKey]
+	KmsEncryptionContext      plugin.TValue[map[string]any]
+	OptimizationTime          plugin.TValue[*time.Time]
+	OptimizationSampleCount   plugin.TValue[int64]
+	OptimizationSampleBuckets plugin.TValue[[]any]
+	Projects                  plugin.TValue[[]any]
+	Tags                      plugin.TValue[map[string]any]
+}
+
+// createAwsBedrockDataAutomationBlueprint creates a new instance of this resource
+func createAwsBedrockDataAutomationBlueprint(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsBedrockDataAutomationBlueprint{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.bedrock.dataAutomationBlueprint", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsBedrockDataAutomationBlueprint) MqlName() string {
+	return "aws.bedrock.dataAutomationBlueprint"
+}
+
+func (c *mqlAwsBedrockDataAutomationBlueprint) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsBedrockDataAutomationBlueprint) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsBedrockDataAutomationBlueprint) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsBedrockDataAutomationBlueprint) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsBedrockDataAutomationBlueprint) GetStage() *plugin.TValue[string] {
+	return &c.Stage
+}
+
+func (c *mqlAwsBedrockDataAutomationBlueprint) GetVersion() *plugin.TValue[string] {
+	return &c.Version
+}
+
+func (c *mqlAwsBedrockDataAutomationBlueprint) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsBedrockDataAutomationBlueprint) GetLastModifiedAt() *plugin.TValue[*time.Time] {
+	return &c.LastModifiedAt
+}
+
+func (c *mqlAwsBedrockDataAutomationBlueprint) GetType() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Type, func() (string, error) {
+		return c.compute_type()
+	})
+}
+
+func (c *mqlAwsBedrockDataAutomationBlueprint) GetSchemaSize() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.SchemaSize, func() (int64, error) {
+		return c.schemaSize()
+	})
+}
+
+func (c *mqlAwsBedrockDataAutomationBlueprint) GetKmsKey() *plugin.TValue[*mqlAwsKmsKey] {
+	return plugin.GetOrCompute[*mqlAwsKmsKey](&c.KmsKey, func() (*mqlAwsKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.bedrock.dataAutomationBlueprint", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKmsKey), nil
+			}
+		}
+
+		return c.kmsKey()
+	})
+}
+
+func (c *mqlAwsBedrockDataAutomationBlueprint) GetKmsEncryptionContext() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.KmsEncryptionContext, func() (map[string]any, error) {
+		return c.kmsEncryptionContext()
+	})
+}
+
+func (c *mqlAwsBedrockDataAutomationBlueprint) GetOptimizationTime() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.OptimizationTime, func() (*time.Time, error) {
+		return c.optimizationTime()
+	})
+}
+
+func (c *mqlAwsBedrockDataAutomationBlueprint) GetOptimizationSampleCount() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.OptimizationSampleCount, func() (int64, error) {
+		return c.optimizationSampleCount()
+	})
+}
+
+func (c *mqlAwsBedrockDataAutomationBlueprint) GetOptimizationSampleBuckets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.OptimizationSampleBuckets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.bedrock.dataAutomationBlueprint", c.__id, "optimizationSampleBuckets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.optimizationSampleBuckets()
+	})
+}
+
+func (c *mqlAwsBedrockDataAutomationBlueprint) GetProjects() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Projects, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.bedrock.dataAutomationBlueprint", c.__id, "projects")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.projects()
+	})
+}
+
+func (c *mqlAwsBedrockDataAutomationBlueprint) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+// mqlAwsBedrockDataAutomationLibrary for the aws.bedrock.dataAutomationLibrary resource
+type mqlAwsBedrockDataAutomationLibrary struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsBedrockDataAutomationLibraryInternal
+	Arn                  plugin.TValue[string]
+	Name                 plugin.TValue[string]
+	Region               plugin.TValue[string]
+	CreatedAt            plugin.TValue[*time.Time]
+	Status               plugin.TValue[string]
+	Description          plugin.TValue[string]
+	EntityTypes          plugin.TValue[[]any]
+	KmsKey               plugin.TValue[*mqlAwsKmsKey]
+	KmsEncryptionContext plugin.TValue[map[string]any]
+	Entities             plugin.TValue[[]any]
+	IngestionJobs        plugin.TValue[[]any]
+	Projects             plugin.TValue[[]any]
+	Tags                 plugin.TValue[map[string]any]
+}
+
+// createAwsBedrockDataAutomationLibrary creates a new instance of this resource
+func createAwsBedrockDataAutomationLibrary(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsBedrockDataAutomationLibrary{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.bedrock.dataAutomationLibrary", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsBedrockDataAutomationLibrary) MqlName() string {
+	return "aws.bedrock.dataAutomationLibrary"
+}
+
+func (c *mqlAwsBedrockDataAutomationLibrary) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsBedrockDataAutomationLibrary) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsBedrockDataAutomationLibrary) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsBedrockDataAutomationLibrary) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsBedrockDataAutomationLibrary) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsBedrockDataAutomationLibrary) GetStatus() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Status, func() (string, error) {
+		return c.status()
+	})
+}
+
+func (c *mqlAwsBedrockDataAutomationLibrary) GetDescription() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Description, func() (string, error) {
+		return c.description()
+	})
+}
+
+func (c *mqlAwsBedrockDataAutomationLibrary) GetEntityTypes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.EntityTypes, func() ([]any, error) {
+		return c.entityTypes()
+	})
+}
+
+func (c *mqlAwsBedrockDataAutomationLibrary) GetKmsKey() *plugin.TValue[*mqlAwsKmsKey] {
+	return plugin.GetOrCompute[*mqlAwsKmsKey](&c.KmsKey, func() (*mqlAwsKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.bedrock.dataAutomationLibrary", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKmsKey), nil
+			}
+		}
+
+		return c.kmsKey()
+	})
+}
+
+func (c *mqlAwsBedrockDataAutomationLibrary) GetKmsEncryptionContext() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.KmsEncryptionContext, func() (map[string]any, error) {
+		return c.kmsEncryptionContext()
+	})
+}
+
+func (c *mqlAwsBedrockDataAutomationLibrary) GetEntities() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Entities, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.bedrock.dataAutomationLibrary", c.__id, "entities")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.entities()
+	})
+}
+
+func (c *mqlAwsBedrockDataAutomationLibrary) GetIngestionJobs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IngestionJobs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.bedrock.dataAutomationLibrary", c.__id, "ingestionJobs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.ingestionJobs()
+	})
+}
+
+func (c *mqlAwsBedrockDataAutomationLibrary) GetProjects() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Projects, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.bedrock.dataAutomationLibrary", c.__id, "projects")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.projects()
+	})
+}
+
+func (c *mqlAwsBedrockDataAutomationLibrary) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+// mqlAwsBedrockDataAutomationLibraryEntity for the aws.bedrock.dataAutomationLibrary.entity resource
+type mqlAwsBedrockDataAutomationLibraryEntity struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsBedrockDataAutomationLibraryEntityInternal it will be used here
+	EntityId       plugin.TValue[string]
+	EntityType     plugin.TValue[string]
+	Description    plugin.TValue[string]
+	Language       plugin.TValue[string]
+	PhraseCount    plugin.TValue[int64]
+	LastModifiedAt plugin.TValue[*time.Time]
+}
+
+// createAwsBedrockDataAutomationLibraryEntity creates a new instance of this resource
+func createAwsBedrockDataAutomationLibraryEntity(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsBedrockDataAutomationLibraryEntity{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.bedrock.dataAutomationLibrary.entity", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsBedrockDataAutomationLibraryEntity) MqlName() string {
+	return "aws.bedrock.dataAutomationLibrary.entity"
+}
+
+func (c *mqlAwsBedrockDataAutomationLibraryEntity) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsBedrockDataAutomationLibraryEntity) GetEntityId() *plugin.TValue[string] {
+	return &c.EntityId
+}
+
+func (c *mqlAwsBedrockDataAutomationLibraryEntity) GetEntityType() *plugin.TValue[string] {
+	return &c.EntityType
+}
+
+func (c *mqlAwsBedrockDataAutomationLibraryEntity) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsBedrockDataAutomationLibraryEntity) GetLanguage() *plugin.TValue[string] {
+	return &c.Language
+}
+
+func (c *mqlAwsBedrockDataAutomationLibraryEntity) GetPhraseCount() *plugin.TValue[int64] {
+	return &c.PhraseCount
+}
+
+func (c *mqlAwsBedrockDataAutomationLibraryEntity) GetLastModifiedAt() *plugin.TValue[*time.Time] {
+	return &c.LastModifiedAt
+}
+
+// mqlAwsBedrockDataAutomationLibraryIngestionJob for the aws.bedrock.dataAutomationLibrary.ingestionJob resource
+type mqlAwsBedrockDataAutomationLibraryIngestionJob struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsBedrockDataAutomationLibraryIngestionJobInternal
+	Arn           plugin.TValue[string]
+	EntityType    plugin.TValue[string]
+	OperationType plugin.TValue[string]
+	Status        plugin.TValue[string]
+	CreatedAt     plugin.TValue[*time.Time]
+	CompletedAt   plugin.TValue[*time.Time]
+	OutputS3Uri   plugin.TValue[string]
+	ErrorType     plugin.TValue[string]
+	ErrorMessage  plugin.TValue[string]
+}
+
+// createAwsBedrockDataAutomationLibraryIngestionJob creates a new instance of this resource
+func createAwsBedrockDataAutomationLibraryIngestionJob(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsBedrockDataAutomationLibraryIngestionJob{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.bedrock.dataAutomationLibrary.ingestionJob", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsBedrockDataAutomationLibraryIngestionJob) MqlName() string {
+	return "aws.bedrock.dataAutomationLibrary.ingestionJob"
+}
+
+func (c *mqlAwsBedrockDataAutomationLibraryIngestionJob) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsBedrockDataAutomationLibraryIngestionJob) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsBedrockDataAutomationLibraryIngestionJob) GetEntityType() *plugin.TValue[string] {
+	return &c.EntityType
+}
+
+func (c *mqlAwsBedrockDataAutomationLibraryIngestionJob) GetOperationType() *plugin.TValue[string] {
+	return &c.OperationType
+}
+
+func (c *mqlAwsBedrockDataAutomationLibraryIngestionJob) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsBedrockDataAutomationLibraryIngestionJob) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsBedrockDataAutomationLibraryIngestionJob) GetCompletedAt() *plugin.TValue[*time.Time] {
+	return &c.CompletedAt
+}
+
+func (c *mqlAwsBedrockDataAutomationLibraryIngestionJob) GetOutputS3Uri() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.OutputS3Uri, func() (string, error) {
+		return c.outputS3Uri()
+	})
+}
+
+func (c *mqlAwsBedrockDataAutomationLibraryIngestionJob) GetErrorType() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ErrorType, func() (string, error) {
+		return c.errorType()
+	})
+}
+
+func (c *mqlAwsBedrockDataAutomationLibraryIngestionJob) GetErrorMessage() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ErrorMessage, func() (string, error) {
+		return c.errorMessage()
+	})
+}
+
+// mqlAwsNovaAct for the aws.novaAct resource
+type mqlAwsNovaAct struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsNovaActInternal it will be used here
+	WorkflowDefinitions plugin.TValue[[]any]
+}
+
+// createAwsNovaAct creates a new instance of this resource
+func createAwsNovaAct(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsNovaAct{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.novaAct", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsNovaAct) MqlName() string {
+	return "aws.novaAct"
+}
+
+func (c *mqlAwsNovaAct) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsNovaAct) GetWorkflowDefinitions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.WorkflowDefinitions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.novaAct", c.__id, "workflowDefinitions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.workflowDefinitions()
+	})
+}
+
+// mqlAwsNovaActWorkflowDefinition for the aws.novaAct.workflowDefinition resource
+type mqlAwsNovaActWorkflowDefinition struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsNovaActWorkflowDefinitionInternal
+	Arn             plugin.TValue[string]
+	Name            plugin.TValue[string]
+	Region          plugin.TValue[string]
+	Status          plugin.TValue[string]
+	CreatedAt       plugin.TValue[*time.Time]
+	Description     plugin.TValue[string]
+	ExportBucket    plugin.TValue[*mqlAwsS3Bucket]
+	ExportKeyPrefix plugin.TValue[string]
+	Runs            plugin.TValue[[]any]
+}
+
+// createAwsNovaActWorkflowDefinition creates a new instance of this resource
+func createAwsNovaActWorkflowDefinition(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsNovaActWorkflowDefinition{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.novaAct.workflowDefinition", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsNovaActWorkflowDefinition) MqlName() string {
+	return "aws.novaAct.workflowDefinition"
+}
+
+func (c *mqlAwsNovaActWorkflowDefinition) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsNovaActWorkflowDefinition) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsNovaActWorkflowDefinition) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsNovaActWorkflowDefinition) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsNovaActWorkflowDefinition) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsNovaActWorkflowDefinition) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsNovaActWorkflowDefinition) GetDescription() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Description, func() (string, error) {
+		return c.description()
+	})
+}
+
+func (c *mqlAwsNovaActWorkflowDefinition) GetExportBucket() *plugin.TValue[*mqlAwsS3Bucket] {
+	return plugin.GetOrCompute[*mqlAwsS3Bucket](&c.ExportBucket, func() (*mqlAwsS3Bucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.novaAct.workflowDefinition", c.__id, "exportBucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsS3Bucket), nil
+			}
+		}
+
+		return c.exportBucket()
+	})
+}
+
+func (c *mqlAwsNovaActWorkflowDefinition) GetExportKeyPrefix() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ExportKeyPrefix, func() (string, error) {
+		return c.exportKeyPrefix()
+	})
+}
+
+func (c *mqlAwsNovaActWorkflowDefinition) GetRuns() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Runs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.novaAct.workflowDefinition", c.__id, "runs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.runs()
+	})
+}
+
+// mqlAwsNovaActWorkflowRun for the aws.novaAct.workflowRun resource
+type mqlAwsNovaActWorkflowRun struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsNovaActWorkflowRunInternal
+	Arn                    plugin.TValue[string]
+	Id                     plugin.TValue[string]
+	WorkflowDefinitionName plugin.TValue[string]
+	Region                 plugin.TValue[string]
+	Status                 plugin.TValue[string]
+	StartedAt              plugin.TValue[*time.Time]
+	EndedAt                plugin.TValue[*time.Time]
+	TraceLocation          plugin.TValue[string]
+	TraceLocationType      plugin.TValue[string]
+	ModelId                plugin.TValue[string]
+	LogGroup               plugin.TValue[*mqlAwsCloudwatchLoggroup]
+	Acts                   plugin.TValue[[]any]
+}
+
+// createAwsNovaActWorkflowRun creates a new instance of this resource
+func createAwsNovaActWorkflowRun(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsNovaActWorkflowRun{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.novaAct.workflowRun", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsNovaActWorkflowRun) MqlName() string {
+	return "aws.novaAct.workflowRun"
+}
+
+func (c *mqlAwsNovaActWorkflowRun) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsNovaActWorkflowRun) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsNovaActWorkflowRun) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsNovaActWorkflowRun) GetWorkflowDefinitionName() *plugin.TValue[string] {
+	return &c.WorkflowDefinitionName
+}
+
+func (c *mqlAwsNovaActWorkflowRun) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsNovaActWorkflowRun) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsNovaActWorkflowRun) GetStartedAt() *plugin.TValue[*time.Time] {
+	return &c.StartedAt
+}
+
+func (c *mqlAwsNovaActWorkflowRun) GetEndedAt() *plugin.TValue[*time.Time] {
+	return &c.EndedAt
+}
+
+func (c *mqlAwsNovaActWorkflowRun) GetTraceLocation() *plugin.TValue[string] {
+	return &c.TraceLocation
+}
+
+func (c *mqlAwsNovaActWorkflowRun) GetTraceLocationType() *plugin.TValue[string] {
+	return &c.TraceLocationType
+}
+
+func (c *mqlAwsNovaActWorkflowRun) GetModelId() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ModelId, func() (string, error) {
+		return c.modelId()
+	})
+}
+
+func (c *mqlAwsNovaActWorkflowRun) GetLogGroup() *plugin.TValue[*mqlAwsCloudwatchLoggroup] {
+	return plugin.GetOrCompute[*mqlAwsCloudwatchLoggroup](&c.LogGroup, func() (*mqlAwsCloudwatchLoggroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.novaAct.workflowRun", c.__id, "logGroup")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsCloudwatchLoggroup), nil
+			}
+		}
+
+		return c.logGroup()
+	})
+}
+
+func (c *mqlAwsNovaActWorkflowRun) GetActs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Acts, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.novaAct.workflowRun", c.__id, "acts")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.acts()
+	})
+}
+
+// mqlAwsNovaActAct for the aws.novaAct.act resource
+type mqlAwsNovaActAct struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsNovaActActInternal it will be used here
+	Id                plugin.TValue[string]
+	SessionId         plugin.TValue[string]
+	Status            plugin.TValue[string]
+	StartedAt         plugin.TValue[*time.Time]
+	EndedAt           plugin.TValue[*time.Time]
+	TraceLocation     plugin.TValue[string]
+	TraceLocationType plugin.TValue[string]
+}
+
+// createAwsNovaActAct creates a new instance of this resource
+func createAwsNovaActAct(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsNovaActAct{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.novaAct.act", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsNovaActAct) MqlName() string {
+	return "aws.novaAct.act"
+}
+
+func (c *mqlAwsNovaActAct) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsNovaActAct) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsNovaActAct) GetSessionId() *plugin.TValue[string] {
+	return &c.SessionId
+}
+
+func (c *mqlAwsNovaActAct) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsNovaActAct) GetStartedAt() *plugin.TValue[*time.Time] {
+	return &c.StartedAt
+}
+
+func (c *mqlAwsNovaActAct) GetEndedAt() *plugin.TValue[*time.Time] {
+	return &c.EndedAt
+}
+
+func (c *mqlAwsNovaActAct) GetTraceLocation() *plugin.TValue[string] {
+	return &c.TraceLocation
+}
+
+func (c *mqlAwsNovaActAct) GetTraceLocationType() *plugin.TValue[string] {
+	return &c.TraceLocationType
 }
 
 // mqlAwsBedrockPromptRouter for the aws.bedrock.promptRouter resource

@@ -29,6 +29,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/bedrock v1.75.3
 	github.com/aws/aws-sdk-go-v2/service/bedrockagent v1.71.0
 	github.com/aws/aws-sdk-go-v2/service/bedrockagentcorecontrol v1.86.0
+	github.com/aws/aws-sdk-go-v2/service/bedrockdataautomation v1.25.9
 	github.com/aws/aws-sdk-go-v2/service/budgets v1.54.0
 	github.com/aws/aws-sdk-go-v2/service/cloudformation v1.87.1
 	github.com/aws/aws-sdk-go-v2/service/cloudfront v1.78.3
@@ -98,6 +99,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/neptune v1.55.3
 	github.com/aws/aws-sdk-go-v2/service/neptunegraph v1.32.1
 	github.com/aws/aws-sdk-go-v2/service/networkfirewall v1.82.3
+	github.com/aws/aws-sdk-go-v2/service/novaact v1.9.8
 	github.com/aws/aws-sdk-go-v2/service/opensearch v1.89.1
 	github.com/aws/aws-sdk-go-v2/service/opensearchserverless v1.41.10
 	github.com/aws/aws-sdk-go-v2/service/organizations v1.64.0

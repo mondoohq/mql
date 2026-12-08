@@ -35914,7 +35914,9 @@ private aws.controltower.enabledBaseline @defaults("arn baselineIdentifier") {
 // backend, embedding model, and data sources), and flows are authored
 // generative-AI workflows. evaluationJobs cover model-evaluation jobs,
 // modelImportJobs cover custom-model imports, and batchInferenceJobs
-// cover batch model-invocation jobs.
+// cover batch model-invocation jobs. dataAutomationProjects,
+// dataAutomationBlueprints, and dataAutomationLibraries cover Bedrock Data
+// Automation, which extracts structured data from documents and media.
 aws.bedrock {
   // Foundation models available in Bedrock
   foundationModels() []aws.bedrock.foundationModel
@@ -35969,6 +35971,384 @@ aws.bedrock {
   automatedReasoningPolicies() []aws.bedrock.automatedReasoningPolicy
   // On-demand deployments of custom models in the account
   customModelDeployments() []aws.bedrock.customModelDeployment
+  // Bedrock Data Automation projects in the account, one per project and stage
+  dataAutomationProjects() []aws.bedrock.dataAutomationProject
+  // Bedrock Data Automation blueprints in the account, one per blueprint, stage, and version
+  dataAutomationBlueprints() []aws.bedrock.dataAutomationBlueprint
+  // Bedrock Data Automation libraries in the account
+  dataAutomationLibraries() []aws.bedrock.dataAutomationLibrary
+}
+
+// Amazon Bedrock Data Automation project
+//
+// Configuration that tells Bedrock Data Automation how to extract insights
+// from documents, images, audio, and video. `stage` (`DEVELOPMENT` or
+// `LIVE`) and `projectType` (`ASYNC` or `SYNC`) describe how the project is
+// used, `kmsKey` is the customer-managed key encrypting its data,
+// `blueprints` and `fallbackBlueprints` are the custom-output blueprints it
+// applies, `libraries` are the custom vocabulary libraries it uses, and
+// `modalityConfigurations` holds the per-modality standard output and
+// override settings, including PII detection and redaction. A project ARN
+// can exist in both stages, so `arn` together with `stage` selects a project.
+private aws.bedrock.dataAutomationProject @defaults("name stage status") {
+  // ARN of the project
+  arn string
+  // Name of the project
+  name string
+  // Region where the project exists
+  region string
+  // Stage of the project
+  //
+  // `DEVELOPMENT` or `LIVE`.
+  stage string
+  // How the project is invoked
+  //
+  // `ASYNC` or `SYNC`.
+  projectType string
+  // Time the project was created
+  createdAt time
+  // Time the project was last modified
+  lastModifiedAt() time
+  // Current status of the project
+  //
+  // `COMPLETED`, `IN_PROGRESS`, or `FAILED`.
+  status() string
+  // Description of the project
+  description() string
+  // Customer-managed KMS key encrypting the project's data
+  //
+  // Null when the project uses an AWS owned key.
+  kmsKey() aws.kms.key
+  // Encryption context sent with every KMS request for the project
+  kmsEncryptionContext() map[string]string
+  // Blueprints the project applies for custom output
+  blueprints() []aws.bedrock.dataAutomationBlueprint
+  // Blueprints applied to documents when no other blueprint matches
+  fallbackBlueprints() []aws.bedrock.dataAutomationBlueprint
+  // Libraries whose custom vocabularies the project uses
+  libraries() []aws.bedrock.dataAutomationLibrary
+  // Modality each routable file type is processed as
+  //
+  // Keys are the file types `jpeg`, `png`, `mp4`, and `mov`; values are
+  // `IMAGE`, `DOCUMENT`, `VIDEO`, or `AUDIO`. Empty when the project keeps
+  // the default routing.
+  modalityRouting() map[string]string
+  // Standard output and override settings for each modality the project configures
+  modalityConfigurations() []aws.bedrock.dataAutomationProject.modalityConfiguration
+  // Tags assigned to the project
+  tags() map[string]string
+}
+
+// Per-modality settings of a Bedrock Data Automation project
+//
+// Standard output and override settings for one of `AUDIO`, `DOCUMENT`,
+// `IMAGE`, or `VIDEO`. A field that does not apply to the modality, or that
+// the project leaves unset, is null.
+private aws.bedrock.dataAutomationProject.modalityConfiguration @defaults("modality processingEnabled sensitiveDataDetectionMode") {
+  // Modality the settings apply to
+  //
+  // `AUDIO`, `DOCUMENT`, `IMAGE`, or `VIDEO`.
+  modality string
+  // Whether the project processes this modality
+  processingEnabled bool
+  // Whether standard output extracts categories such as text, content moderation, or transcripts
+  extractionCategoryEnabled bool
+  // Categories standard output extracts
+  //
+  // For example `CONTENT_MODERATION`, `TEXT_DETECTION`, `TRANSCRIPT`, or
+  // `TOPIC_CONTENT_MODERATION`.
+  extractionCategoryTypes []string
+  // Granularities document extraction works at
+  //
+  // For example `DOCUMENT`, `PAGE`, `ELEMENT`, `WORD`, or `LINE`.
+  extractionGranularityTypes []string
+  // Whether standard output includes bounding boxes
+  boundingBoxEnabled bool
+  // Whether standard output includes generated fields such as summaries
+  generativeFieldEnabled bool
+  // Generated fields standard output includes
+  //
+  // For example `IMAGE_SUMMARY`, `VIDEO_SUMMARY`, `AUDIO_SUMMARY`, or `IAB`.
+  generativeFieldTypes []string
+  // Text formats document output is written in
+  //
+  // For example `PLAIN_TEXT`, `MARKDOWN`, `HTML`, or `CSV`.
+  outputTextFormatTypes []string
+  // Whether document output includes additional file formats
+  additionalFileFormatEnabled bool
+  // Whether audio transcripts label speakers
+  speakerLabelingEnabled bool
+  // Whether audio transcripts label channels
+  channelLabelingEnabled bool
+  // Whether documents are split into logical sub-documents
+  splitterEnabled bool
+  // Sensitive data detection mode
+  //
+  // `DETECTION` finds sensitive data, `DETECTION_AND_REDACTION` also masks it
+  // in the output. Null when the project does not configure sensitive data
+  // handling for this modality.
+  sensitiveDataDetectionMode string
+  // Outputs sensitive data detection covers
+  //
+  // `STANDARD`, `CUSTOM`, or both.
+  sensitiveDataDetectionScope []string
+  // PII entity types detected
+  //
+  // `ALL` or specific types such as `EMAIL`, `PHONE`, or `US_SOCIAL_SECURITY_NUMBER`.
+  piiEntityTypes []string
+  // How detected PII is masked in the output
+  //
+  // `PII` masks with a generic marker, `ENTITY_TYPE` with the entity type name.
+  piiRedactionMaskMode string
+  // Languages expected in the audio input
+  inputLanguages []string
+  // Whether the audio input may contain several languages
+  identifyMultipleLanguages bool
+  // Language generated audio output is written in
+  //
+  // `DEFAULT` follows the input language, `EN` forces English.
+  generativeOutputLanguage string
+}
+
+// Amazon Bedrock Data Automation blueprint
+//
+// Schema that defines the fields Bedrock Data Automation extracts from a
+// document, image, audio, or video file. `type` names the modality, `stage`
+// and `version` the revision, and `kmsKey` the customer-managed key
+// encrypting the blueprint. `schemaSize` is the length of the blueprint
+// schema, whose body is not exposed. `projects` lists the projects that
+// apply the blueprint. A blueprint ARN can exist in several stages and
+// versions, so `arn`, `stage`, and `version` together select a blueprint.
+private aws.bedrock.dataAutomationBlueprint @defaults("name stage type") {
+  // ARN of the blueprint
+  arn string
+  // Name of the blueprint
+  name string
+  // Region where the blueprint exists
+  region string
+  // Stage of the blueprint
+  //
+  // `DEVELOPMENT` or `LIVE`.
+  stage string
+  // Version of the blueprint
+  //
+  // Empty for the working draft.
+  version string
+  // Time the blueprint was created
+  createdAt time
+  // Time the blueprint was last modified
+  lastModifiedAt time
+  // Modality the blueprint applies to
+  //
+  // `DOCUMENT`, `IMAGE`, `AUDIO`, or `VIDEO`.
+  type() string
+  // Length of the blueprint schema in bytes
+  schemaSize() int
+  // Customer-managed KMS key encrypting the blueprint
+  //
+  // Null when the blueprint uses an AWS owned key.
+  kmsKey() aws.kms.key
+  // Encryption context sent with every KMS request for the blueprint
+  kmsEncryptionContext() map[string]string
+  // Time the blueprint was last optimized with sample assets
+  optimizationTime() time
+  // Number of sample assets the blueprint was optimized with
+  optimizationSampleCount() int
+  // S3 buckets holding the sample assets and ground truth the blueprint was optimized with
+  optimizationSampleBuckets() []aws.s3.bucket
+  // Projects that apply the blueprint, for custom output or as a fallback
+  projects() []aws.bedrock.dataAutomationProject
+  // Tags assigned to the blueprint
+  tags() map[string]string
+}
+
+// Amazon Bedrock Data Automation library
+//
+// Reusable set of entities, currently custom vocabularies, that improves
+// extraction accuracy for audio and video across projects. `kmsKey` is the
+// customer-managed key encrypting the library, `entities` lists its
+// vocabulary entries without their phrases, `ingestionJobs` the jobs that
+// loaded or removed entities, and `projects` the projects that use it. The
+// `arn` field selects a library.
+private aws.bedrock.dataAutomationLibrary @defaults("name status") {
+  // ARN of the library
+  arn string
+  // Name of the library
+  name string
+  // Region where the library exists
+  region string
+  // Time the library was created
+  createdAt time
+  // Current status of the library
+  //
+  // `ACTIVE`, `DELETING`, or `UPDATING`.
+  status() string
+  // Description of the library
+  description() string
+  // Entity types the library holds
+  //
+  // For example `VOCABULARY`.
+  entityTypes() []string
+  // Customer-managed KMS key encrypting the library
+  //
+  // Null when the library uses an AWS owned key.
+  kmsKey() aws.kms.key
+  // Encryption context sent with every KMS request for the library
+  kmsEncryptionContext() map[string]string
+  // Entities in the library
+  entities() []aws.bedrock.dataAutomationLibrary.entity
+  // Jobs that ingested entities into the library or deleted them
+  ingestionJobs() []aws.bedrock.dataAutomationLibrary.ingestionJob
+  // Projects that use the library
+  projects() []aws.bedrock.dataAutomationProject
+  // Tags assigned to the library
+  tags() map[string]string
+}
+
+// Entity in a Bedrock Data Automation library
+private aws.bedrock.dataAutomationLibrary.entity @defaults("entityId entityType language") {
+  // ID of the entity
+  entityId string
+  // Type of the entity
+  //
+  // For example `VOCABULARY`.
+  entityType string
+  // Description of the entity
+  description string
+  // Language of the vocabulary
+  language string
+  // Number of phrases in the vocabulary
+  phraseCount int
+  // Time the entity was last modified
+  lastModifiedAt time
+}
+
+// Ingestion job of a Bedrock Data Automation library
+private aws.bedrock.dataAutomationLibrary.ingestionJob @defaults("arn status operationType") {
+  // ARN of the ingestion job
+  arn string
+  // Entity type the job ingests
+  entityType string
+  // Operation the job performs
+  //
+  // `UPSERT`, `DELETE`, or `DELETE_ALL`.
+  operationType string
+  // Status of the job
+  //
+  // `IN_PROGRESS`, `COMPLETED`, `COMPLETED_WITH_ERRORS`, or `FAILED`.
+  status string
+  // Time the job was created
+  createdAt time
+  // Time the job completed
+  completedAt time
+  // S3 URI the job writes its results to
+  outputS3Uri() string
+  // Type of error the job reported
+  errorType() string
+  // Error message the job reported
+  errorMessage() string
+}
+
+// Amazon Nova Act
+//
+// Service that runs AI agents automating browser-based UI workflows.
+// `workflowDefinitions` lists the workflow definitions in all enabled
+// regions, each with its S3 export destination and its runs, where every run
+// records the model it requested, its CloudWatch log group, and its acts.
+aws.novaAct {
+  // Workflow definitions in the account
+  workflowDefinitions() []aws.novaAct.workflowDefinition
+}
+
+// Amazon Nova Act workflow definition
+//
+// Named workflow that Nova Act agents run. `exportBucket` and
+// `exportKeyPrefix` are where Nova Act exports workflow data, and `runs`
+// lists the runs of the workflow. The `arn` field selects a workflow
+// definition.
+private aws.novaAct.workflowDefinition @defaults("name status") {
+  // ARN of the workflow definition
+  arn string
+  // Name of the workflow definition
+  name string
+  // Region where the workflow definition exists
+  region string
+  // Status of the workflow definition
+  //
+  // `ACTIVE` or `DELETING`.
+  status string
+  // Time the workflow definition was created
+  createdAt time
+  // Description of the workflow definition
+  description() string
+  // S3 bucket Nova Act exports workflow data to
+  //
+  // Null when the workflow has no export configuration.
+  exportBucket() aws.s3.bucket
+  // Key prefix Nova Act exports workflow data under
+  exportKeyPrefix() string
+  // Runs of the workflow
+  runs() []aws.novaAct.workflowRun
+}
+
+// Amazon Nova Act workflow run
+//
+// One execution of a workflow definition. `modelId` is the model the run
+// requested, `logGroup` the CloudWatch log group the run logs to,
+// `traceLocation` where its traces are stored, and `acts` the individual
+// agent tasks of the run.
+private aws.novaAct.workflowRun @defaults("id status startedAt") {
+  // ARN of the workflow run
+  arn string
+  // ID of the workflow run
+  id string
+  // Name of the workflow definition the run belongs to
+  workflowDefinitionName string
+  // Region where the workflow run exists
+  region string
+  // Status of the workflow run
+  //
+  // `RUNNING`, `SUCCEEDED`, `FAILED`, `TIMED_OUT`, or `DELETING`.
+  status string
+  // Time the run started
+  startedAt time
+  // Time the run ended
+  endedAt time
+  // Location of the run's traces
+  traceLocation string
+  // Type of the trace location
+  //
+  // For example `S3`.
+  traceLocationType string
+  // ID or alias of the model the run requested
+  modelId() string
+  // CloudWatch log group the run logs to
+  //
+  // Null when the run does not log to CloudWatch.
+  logGroup() aws.cloudwatch.loggroup
+  // Acts (individual agent tasks) of the run
+  acts() []aws.novaAct.act
+}
+
+// Amazon Nova Act act
+private aws.novaAct.act @defaults("id status") {
+  // ID of the act
+  id string
+  // ID of the session the act ran in
+  sessionId string
+  // Status of the act
+  //
+  // `RUNNING`, `PENDING_CLIENT_ACTION`, `PENDING_HUMAN_ACTION`,
+  // `SUCCEEDED`, `FAILED`, or `TIMED_OUT`.
+  status string
+  // Time the act started
+  startedAt time
+  // Time the act ended
+  endedAt time
+  // Location of the act's traces
+  traceLocation string
+  // Type of the trace location
+  traceLocationType string
 }
 
 // Amazon Bedrock prompt router
