@@ -120,6 +120,9 @@ const (
 	ResourceGcpProjectBigqueryServiceRoutine                                           string = "gcp.project.bigqueryService.routine"
 	ResourceGcpProjectBigqueryServiceConnection                                        string = "gcp.project.bigqueryService.connection"
 	ResourceGcpProjectBigqueryServiceReservation                                       string = "gcp.project.bigqueryService.reservation"
+	ResourceGcpProjectBigqueryServiceReservationAssignment                             string = "gcp.project.bigqueryService.reservation.assignment"
+	ResourceGcpProjectBigqueryServiceCapacityCommitment                                string = "gcp.project.bigqueryService.capacityCommitment"
+	ResourceGcpProjectBigqueryServiceBiReservation                                     string = "gcp.project.bigqueryService.biReservation"
 	ResourceGcpProjectCloudDomainsService                                              string = "gcp.project.cloudDomainsService"
 	ResourceGcpProjectCloudDomainsServiceRegistration                                  string = "gcp.project.cloudDomainsService.registration"
 	ResourceGcpProjectDnsService                                                       string = "gcp.project.dnsService"
@@ -1052,6 +1055,18 @@ func init() {
 		"gcp.project.bigqueryService.reservation": {
 			// to override args, implement: initGcpProjectBigqueryServiceReservation(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createGcpProjectBigqueryServiceReservation,
+		},
+		"gcp.project.bigqueryService.reservation.assignment": {
+			// to override args, implement: initGcpProjectBigqueryServiceReservationAssignment(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectBigqueryServiceReservationAssignment,
+		},
+		"gcp.project.bigqueryService.capacityCommitment": {
+			// to override args, implement: initGcpProjectBigqueryServiceCapacityCommitment(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectBigqueryServiceCapacityCommitment,
+		},
+		"gcp.project.bigqueryService.biReservation": {
+			// to override args, implement: initGcpProjectBigqueryServiceBiReservation(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectBigqueryServiceBiReservation,
 		},
 		"gcp.project.cloudDomainsService": {
 			Init:   initGcpProjectCloudDomainsService,
@@ -7488,6 +7503,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.bigqueryService.reservations": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectBigqueryService).GetReservations()).ToDataRes(types.Array(types.Resource("gcp.project.bigqueryService.reservation")))
 	},
+	"gcp.project.bigqueryService.capacityCommitments": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryService).GetCapacityCommitments()).ToDataRes(types.Array(types.Resource("gcp.project.bigqueryService.capacityCommitment")))
+	},
+	"gcp.project.bigqueryService.biReservations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryService).GetBiReservations()).ToDataRes(types.Array(types.Resource("gcp.project.bigqueryService.biReservation")))
+	},
 	"gcp.project.bigqueryService.dataset.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectBigqueryServiceDataset).GetId()).ToDataRes(types.String)
 	},
@@ -7755,6 +7776,66 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.bigqueryService.model.kmsKey": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectBigqueryServiceModel).GetKmsKey()).ToDataRes(types.Resource("gcp.project.kmsService.keyring.cryptokey"))
 	},
+	"gcp.project.bigqueryService.model.remoteEndpoint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceModel).GetRemoteEndpoint()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.model.remoteServiceType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceModel).GetRemoteServiceType()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.model.remoteModelVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceModel).GetRemoteModelVersion()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.model.remoteMaxBatchingRows": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceModel).GetRemoteMaxBatchingRows()).ToDataRes(types.Int)
+	},
+	"gcp.project.bigqueryService.model.remoteSpeechRecognizer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceModel).GetRemoteSpeechRecognizer()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.model.connection": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceModel).GetConnection()).ToDataRes(types.Resource("gcp.project.bigqueryService.connection"))
+	},
+	"gcp.project.bigqueryService.model.vertexAiEndpoint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceModel).GetVertexAiEndpoint()).ToDataRes(types.Resource("gcp.project.vertexaiService.endpoint"))
+	},
+	"gcp.project.bigqueryService.model.featureColumns": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceModel).GetFeatureColumns()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.bigqueryService.model.labelColumns": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceModel).GetLabelColumns()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.bigqueryService.model.transformColumns": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceModel).GetTransformColumns()).ToDataRes(types.Array(types.Dict))
+	},
+	"gcp.project.bigqueryService.model.trainingRunCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceModel).GetTrainingRunCount()).ToDataRes(types.Int)
+	},
+	"gcp.project.bigqueryService.model.lastTrainingRunTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceModel).GetLastTrainingRunTime()).ToDataRes(types.Time)
+	},
+	"gcp.project.bigqueryService.model.modelRegistry": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceModel).GetModelRegistry()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.model.vertexAiModel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceModel).GetVertexAiModel()).ToDataRes(types.Resource("gcp.project.vertexaiService.model"))
+	},
+	"gcp.project.bigqueryService.model.huggingFaceModelId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceModel).GetHuggingFaceModelId()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.model.modelGardenModelName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceModel).GetModelGardenModelName()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.model.importedModelUri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceModel).GetImportedModelUri()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.model.hparamTrialCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceModel).GetHparamTrialCount()).ToDataRes(types.Int)
+	},
+	"gcp.project.bigqueryService.model.defaultTrialId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceModel).GetDefaultTrialId()).ToDataRes(types.Int)
+	},
+	"gcp.project.bigqueryService.model.optimalTrialIds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceModel).GetOptimalTrialIds()).ToDataRes(types.Array(types.Int))
+	},
 	"gcp.project.bigqueryService.routine.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectBigqueryServiceRoutine).GetId()).ToDataRes(types.String)
 	},
@@ -7781,6 +7862,39 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.bigqueryService.routine.body": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectBigqueryServiceRoutine).GetBody()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.routine.securityMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceRoutine).GetSecurityMode()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.routine.strictMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceRoutine).GetStrictMode()).ToDataRes(types.Bool)
+	},
+	"gcp.project.bigqueryService.routine.determinismLevel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceRoutine).GetDeterminismLevel()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.routine.dataGovernanceType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceRoutine).GetDataGovernanceType()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.routine.importedLibraries": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceRoutine).GetImportedLibraries()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.bigqueryService.routine.remoteFunctionEndpoint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceRoutine).GetRemoteFunctionEndpoint()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.routine.remoteFunctionMaxBatchingRows": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceRoutine).GetRemoteFunctionMaxBatchingRows()).ToDataRes(types.Int)
+	},
+	"gcp.project.bigqueryService.routine.sparkRuntimeVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceRoutine).GetSparkRuntimeVersion()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.routine.sparkContainerImage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceRoutine).GetSparkContainerImage()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.routine.sparkMainFileUri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceRoutine).GetSparkMainFileUri()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.routine.connection": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceRoutine).GetConnection()).ToDataRes(types.Resource("gcp.project.bigqueryService.connection"))
 	},
 	"gcp.project.bigqueryService.connection.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectBigqueryServiceConnection).GetName()).ToDataRes(types.String)
@@ -7811,6 +7925,90 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.bigqueryService.connection.hasCredential": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectBigqueryServiceConnection).GetHasCredential()).ToDataRes(types.Bool)
+	},
+	"gcp.project.bigqueryService.connection.serviceAccountEmail": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceConnection).GetServiceAccountEmail()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.connection.cloudSqlInstance": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceConnection).GetCloudSqlInstance()).ToDataRes(types.Resource("gcp.project.sqlService.instance"))
+	},
+	"gcp.project.bigqueryService.connection.cloudSqlDatabase": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceConnection).GetCloudSqlDatabase()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.connection.cloudSqlDatabaseType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceConnection).GetCloudSqlDatabaseType()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.connection.cloudSqlUsername": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceConnection).GetCloudSqlUsername()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.connection.spannerDatabase": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceConnection).GetSpannerDatabase()).ToDataRes(types.Resource("gcp.project.spannerService.instance.database"))
+	},
+	"gcp.project.bigqueryService.connection.spannerDatabaseRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceConnection).GetSpannerDatabaseRole()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.connection.spannerUseDataBoost": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceConnection).GetSpannerUseDataBoost()).ToDataRes(types.Bool)
+	},
+	"gcp.project.bigqueryService.connection.spannerUseParallelism": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceConnection).GetSpannerUseParallelism()).ToDataRes(types.Bool)
+	},
+	"gcp.project.bigqueryService.connection.spannerMaxParallelism": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceConnection).GetSpannerMaxParallelism()).ToDataRes(types.Int)
+	},
+	"gcp.project.bigqueryService.connection.sparkMetastoreService": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceConnection).GetSparkMetastoreService()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.connection.sparkHistoryServerCluster": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceConnection).GetSparkHistoryServerCluster()).ToDataRes(types.Resource("gcp.project.dataprocService.cluster"))
+	},
+	"gcp.project.bigqueryService.connection.awsIamRoleArn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceConnection).GetAwsIamRoleArn()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.connection.awsIdentity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceConnection).GetAwsIdentity()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.connection.azureFederatedApplicationClientId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceConnection).GetAzureFederatedApplicationClientId()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.connection.azureCustomerTenantId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceConnection).GetAzureCustomerTenantId()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.connection.azureApplication": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceConnection).GetAzureApplication()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.connection.azureClientId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceConnection).GetAzureClientId()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.connection.azureObjectId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceConnection).GetAzureObjectId()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.connection.azureRedirectUri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceConnection).GetAzureRedirectUri()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.connection.azureIdentity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceConnection).GetAzureIdentity()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.connection.salesforceInstanceUri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceConnection).GetSalesforceInstanceUri()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.connection.salesforceTenantId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceConnection).GetSalesforceTenantId()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.connection.salesforceIdentity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceConnection).GetSalesforceIdentity()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.connection.models": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceConnection).GetModels()).ToDataRes(types.Array(types.Resource("gcp.project.bigqueryService.model")))
+	},
+	"gcp.project.bigqueryService.connection.routines": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceConnection).GetRoutines()).ToDataRes(types.Array(types.Resource("gcp.project.bigqueryService.routine")))
+	},
+	"gcp.project.bigqueryService.connection.iamPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceConnection).GetIamPolicy()).ToDataRes(types.Array(types.Resource("gcp.resourcemanager.binding")))
+	},
+	"gcp.project.bigqueryService.connection.public": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceConnection).GetPublic()).ToDataRes(types.Bool)
 	},
 	"gcp.project.bigqueryService.reservation.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectBigqueryServiceReservation).GetName()).ToDataRes(types.String)
@@ -7853,6 +8051,90 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.bigqueryService.reservation.updated": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectBigqueryServiceReservation).GetUpdated()).ToDataRes(types.Time)
+	},
+	"gcp.project.bigqueryService.reservation.maxSlots": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceReservation).GetMaxSlots()).ToDataRes(types.Int)
+	},
+	"gcp.project.bigqueryService.reservation.scalingMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceReservation).GetScalingMode()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.reservation.replicationStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceReservation).GetReplicationStatus()).ToDataRes(types.Dict)
+	},
+	"gcp.project.bigqueryService.reservation.assignments": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceReservation).GetAssignments()).ToDataRes(types.Array(types.Resource("gcp.project.bigqueryService.reservation.assignment")))
+	},
+	"gcp.project.bigqueryService.reservation.assignment.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceReservationAssignment).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.reservation.assignment.assignee": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceReservationAssignment).GetAssignee()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.reservation.assignment.jobType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceReservationAssignment).GetJobType()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.reservation.assignment.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceReservationAssignment).GetState()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.reservation.assignment.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceReservationAssignment).GetProject()).ToDataRes(types.Resource("gcp.project"))
+	},
+	"gcp.project.bigqueryService.reservation.assignment.folder": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceReservationAssignment).GetFolder()).ToDataRes(types.Resource("gcp.folder"))
+	},
+	"gcp.project.bigqueryService.capacityCommitment.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceCapacityCommitment).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.capacityCommitment.projectId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceCapacityCommitment).GetProjectId()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.capacityCommitment.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceCapacityCommitment).GetLocation()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.capacityCommitment.slotCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceCapacityCommitment).GetSlotCount()).ToDataRes(types.Int)
+	},
+	"gcp.project.bigqueryService.capacityCommitment.plan": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceCapacityCommitment).GetPlan()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.capacityCommitment.renewalPlan": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceCapacityCommitment).GetRenewalPlan()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.capacityCommitment.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceCapacityCommitment).GetState()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.capacityCommitment.edition": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceCapacityCommitment).GetEdition()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.capacityCommitment.isFlatRate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceCapacityCommitment).GetIsFlatRate()).ToDataRes(types.Bool)
+	},
+	"gcp.project.bigqueryService.capacityCommitment.commitmentStartTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceCapacityCommitment).GetCommitmentStartTime()).ToDataRes(types.Time)
+	},
+	"gcp.project.bigqueryService.capacityCommitment.commitmentEndTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceCapacityCommitment).GetCommitmentEndTime()).ToDataRes(types.Time)
+	},
+	"gcp.project.bigqueryService.capacityCommitment.failureStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceCapacityCommitment).GetFailureStatus()).ToDataRes(types.Dict)
+	},
+	"gcp.project.bigqueryService.biReservation.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceBiReservation).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.biReservation.projectId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceBiReservation).GetProjectId()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.biReservation.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceBiReservation).GetLocation()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.biReservation.size": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceBiReservation).GetSize()).ToDataRes(types.Int)
+	},
+	"gcp.project.bigqueryService.biReservation.updated": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceBiReservation).GetUpdated()).ToDataRes(types.Time)
+	},
+	"gcp.project.bigqueryService.biReservation.preferredTables": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceBiReservation).GetPreferredTables()).ToDataRes(types.Array(types.Resource("gcp.project.bigqueryService.table")))
 	},
 	"gcp.project.cloudDomainsService.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCloudDomainsService).GetProjectId()).ToDataRes(types.String)
@@ -29852,6 +30134,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectBigqueryService).Reservations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"gcp.project.bigqueryService.capacityCommitments": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryService).CapacityCommitments, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.biReservations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryService).BiReservations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"gcp.project.bigqueryService.dataset.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectBigqueryServiceDataset).__id, ok = v.Value.(string)
 		return
@@ -30232,6 +30522,86 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectBigqueryServiceModel).KmsKey, ok = plugin.RawToTValue[*mqlGcpProjectKmsServiceKeyringCryptokey](v.Value, v.Error)
 		return
 	},
+	"gcp.project.bigqueryService.model.remoteEndpoint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceModel).RemoteEndpoint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.model.remoteServiceType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceModel).RemoteServiceType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.model.remoteModelVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceModel).RemoteModelVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.model.remoteMaxBatchingRows": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceModel).RemoteMaxBatchingRows, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.model.remoteSpeechRecognizer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceModel).RemoteSpeechRecognizer, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.model.connection": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceModel).Connection, ok = plugin.RawToTValue[*mqlGcpProjectBigqueryServiceConnection](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.model.vertexAiEndpoint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceModel).VertexAiEndpoint, ok = plugin.RawToTValue[*mqlGcpProjectVertexaiServiceEndpoint](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.model.featureColumns": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceModel).FeatureColumns, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.model.labelColumns": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceModel).LabelColumns, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.model.transformColumns": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceModel).TransformColumns, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.model.trainingRunCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceModel).TrainingRunCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.model.lastTrainingRunTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceModel).LastTrainingRunTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.model.modelRegistry": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceModel).ModelRegistry, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.model.vertexAiModel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceModel).VertexAiModel, ok = plugin.RawToTValue[*mqlGcpProjectVertexaiServiceModel](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.model.huggingFaceModelId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceModel).HuggingFaceModelId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.model.modelGardenModelName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceModel).ModelGardenModelName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.model.importedModelUri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceModel).ImportedModelUri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.model.hparamTrialCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceModel).HparamTrialCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.model.defaultTrialId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceModel).DefaultTrialId, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.model.optimalTrialIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceModel).OptimalTrialIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"gcp.project.bigqueryService.routine.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectBigqueryServiceRoutine).__id, ok = v.Value.(string)
 		return
@@ -30270,6 +30640,50 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.bigqueryService.routine.body": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectBigqueryServiceRoutine).Body, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.routine.securityMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceRoutine).SecurityMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.routine.strictMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceRoutine).StrictMode, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.routine.determinismLevel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceRoutine).DeterminismLevel, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.routine.dataGovernanceType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceRoutine).DataGovernanceType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.routine.importedLibraries": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceRoutine).ImportedLibraries, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.routine.remoteFunctionEndpoint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceRoutine).RemoteFunctionEndpoint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.routine.remoteFunctionMaxBatchingRows": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceRoutine).RemoteFunctionMaxBatchingRows, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.routine.sparkRuntimeVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceRoutine).SparkRuntimeVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.routine.sparkContainerImage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceRoutine).SparkContainerImage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.routine.sparkMainFileUri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceRoutine).SparkMainFileUri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.routine.connection": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceRoutine).Connection, ok = plugin.RawToTValue[*mqlGcpProjectBigqueryServiceConnection](v.Value, v.Error)
 		return
 	},
 	"gcp.project.bigqueryService.connection.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -30314,6 +30728,118 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.bigqueryService.connection.hasCredential": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectBigqueryServiceConnection).HasCredential, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.connection.serviceAccountEmail": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceConnection).ServiceAccountEmail, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.connection.cloudSqlInstance": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceConnection).CloudSqlInstance, ok = plugin.RawToTValue[*mqlGcpProjectSqlServiceInstance](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.connection.cloudSqlDatabase": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceConnection).CloudSqlDatabase, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.connection.cloudSqlDatabaseType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceConnection).CloudSqlDatabaseType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.connection.cloudSqlUsername": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceConnection).CloudSqlUsername, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.connection.spannerDatabase": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceConnection).SpannerDatabase, ok = plugin.RawToTValue[*mqlGcpProjectSpannerServiceInstanceDatabase](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.connection.spannerDatabaseRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceConnection).SpannerDatabaseRole, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.connection.spannerUseDataBoost": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceConnection).SpannerUseDataBoost, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.connection.spannerUseParallelism": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceConnection).SpannerUseParallelism, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.connection.spannerMaxParallelism": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceConnection).SpannerMaxParallelism, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.connection.sparkMetastoreService": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceConnection).SparkMetastoreService, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.connection.sparkHistoryServerCluster": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceConnection).SparkHistoryServerCluster, ok = plugin.RawToTValue[*mqlGcpProjectDataprocServiceCluster](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.connection.awsIamRoleArn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceConnection).AwsIamRoleArn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.connection.awsIdentity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceConnection).AwsIdentity, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.connection.azureFederatedApplicationClientId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceConnection).AzureFederatedApplicationClientId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.connection.azureCustomerTenantId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceConnection).AzureCustomerTenantId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.connection.azureApplication": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceConnection).AzureApplication, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.connection.azureClientId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceConnection).AzureClientId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.connection.azureObjectId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceConnection).AzureObjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.connection.azureRedirectUri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceConnection).AzureRedirectUri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.connection.azureIdentity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceConnection).AzureIdentity, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.connection.salesforceInstanceUri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceConnection).SalesforceInstanceUri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.connection.salesforceTenantId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceConnection).SalesforceTenantId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.connection.salesforceIdentity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceConnection).SalesforceIdentity, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.connection.models": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceConnection).Models, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.connection.routines": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceConnection).Routines, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.connection.iamPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceConnection).IamPolicy, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.connection.public": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceConnection).Public, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"gcp.project.bigqueryService.reservation.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -30374,6 +30900,130 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.bigqueryService.reservation.updated": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectBigqueryServiceReservation).Updated, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.reservation.maxSlots": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceReservation).MaxSlots, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.reservation.scalingMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceReservation).ScalingMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.reservation.replicationStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceReservation).ReplicationStatus, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.reservation.assignments": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceReservation).Assignments, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.reservation.assignment.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceReservationAssignment).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.bigqueryService.reservation.assignment.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceReservationAssignment).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.reservation.assignment.assignee": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceReservationAssignment).Assignee, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.reservation.assignment.jobType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceReservationAssignment).JobType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.reservation.assignment.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceReservationAssignment).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.reservation.assignment.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceReservationAssignment).Project, ok = plugin.RawToTValue[*mqlGcpProject](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.reservation.assignment.folder": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceReservationAssignment).Folder, ok = plugin.RawToTValue[*mqlGcpFolder](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.capacityCommitment.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceCapacityCommitment).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.bigqueryService.capacityCommitment.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceCapacityCommitment).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.capacityCommitment.projectId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceCapacityCommitment).ProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.capacityCommitment.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceCapacityCommitment).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.capacityCommitment.slotCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceCapacityCommitment).SlotCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.capacityCommitment.plan": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceCapacityCommitment).Plan, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.capacityCommitment.renewalPlan": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceCapacityCommitment).RenewalPlan, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.capacityCommitment.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceCapacityCommitment).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.capacityCommitment.edition": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceCapacityCommitment).Edition, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.capacityCommitment.isFlatRate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceCapacityCommitment).IsFlatRate, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.capacityCommitment.commitmentStartTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceCapacityCommitment).CommitmentStartTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.capacityCommitment.commitmentEndTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceCapacityCommitment).CommitmentEndTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.capacityCommitment.failureStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceCapacityCommitment).FailureStatus, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.biReservation.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceBiReservation).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.bigqueryService.biReservation.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceBiReservation).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.biReservation.projectId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceBiReservation).ProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.biReservation.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceBiReservation).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.biReservation.size": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceBiReservation).Size, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.biReservation.updated": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceBiReservation).Updated, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.biReservation.preferredTables": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceBiReservation).PreferredTables, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"gcp.project.cloudDomainsService.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -68674,10 +69324,12 @@ type mqlGcpProjectBigqueryService struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlGcpProjectBigqueryServiceInternal
-	ProjectId    plugin.TValue[string]
-	Datasets     plugin.TValue[[]any]
-	Connections  plugin.TValue[[]any]
-	Reservations plugin.TValue[[]any]
+	ProjectId           plugin.TValue[string]
+	Datasets            plugin.TValue[[]any]
+	Connections         plugin.TValue[[]any]
+	Reservations        plugin.TValue[[]any]
+	CapacityCommitments plugin.TValue[[]any]
+	BiReservations      plugin.TValue[[]any]
 }
 
 // createGcpProjectBigqueryService creates a new instance of this resource
@@ -68766,6 +69418,38 @@ func (c *mqlGcpProjectBigqueryService) GetReservations() *plugin.TValue[[]any] {
 		}
 
 		return c.reservations()
+	})
+}
+
+func (c *mqlGcpProjectBigqueryService) GetCapacityCommitments() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CapacityCommitments, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.bigqueryService", c.__id, "capacityCommitments")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.capacityCommitments()
+	})
+}
+
+func (c *mqlGcpProjectBigqueryService) GetBiReservations() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.BiReservations, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.bigqueryService", c.__id, "biReservations")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.biReservations()
 	})
 }
 
@@ -69519,18 +70203,38 @@ type mqlGcpProjectBigqueryServiceModel struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlGcpProjectBigqueryServiceModelInternal
-	Id             plugin.TValue[string]
-	DatasetId      plugin.TValue[string]
-	ProjectId      plugin.TValue[string]
-	Name           plugin.TValue[string]
-	Location       plugin.TValue[string]
-	Description    plugin.TValue[string]
-	Labels         plugin.TValue[map[string]any]
-	Created        plugin.TValue[*time.Time]
-	Modified       plugin.TValue[*time.Time]
-	Type           plugin.TValue[string]
-	ExpirationTime plugin.TValue[*time.Time]
-	KmsKey         plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
+	Id                     plugin.TValue[string]
+	DatasetId              plugin.TValue[string]
+	ProjectId              plugin.TValue[string]
+	Name                   plugin.TValue[string]
+	Location               plugin.TValue[string]
+	Description            plugin.TValue[string]
+	Labels                 plugin.TValue[map[string]any]
+	Created                plugin.TValue[*time.Time]
+	Modified               plugin.TValue[*time.Time]
+	Type                   plugin.TValue[string]
+	ExpirationTime         plugin.TValue[*time.Time]
+	KmsKey                 plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
+	RemoteEndpoint         plugin.TValue[string]
+	RemoteServiceType      plugin.TValue[string]
+	RemoteModelVersion     plugin.TValue[string]
+	RemoteMaxBatchingRows  plugin.TValue[int64]
+	RemoteSpeechRecognizer plugin.TValue[string]
+	Connection             plugin.TValue[*mqlGcpProjectBigqueryServiceConnection]
+	VertexAiEndpoint       plugin.TValue[*mqlGcpProjectVertexaiServiceEndpoint]
+	FeatureColumns         plugin.TValue[[]any]
+	LabelColumns           plugin.TValue[[]any]
+	TransformColumns       plugin.TValue[[]any]
+	TrainingRunCount       plugin.TValue[int64]
+	LastTrainingRunTime    plugin.TValue[*time.Time]
+	ModelRegistry          plugin.TValue[string]
+	VertexAiModel          plugin.TValue[*mqlGcpProjectVertexaiServiceModel]
+	HuggingFaceModelId     plugin.TValue[string]
+	ModelGardenModelName   plugin.TValue[string]
+	ImportedModelUri       plugin.TValue[string]
+	HparamTrialCount       plugin.TValue[int64]
+	DefaultTrialId         plugin.TValue[int64]
+	OptimalTrialIds        plugin.TValue[[]any]
 }
 
 // createGcpProjectBigqueryServiceModel creates a new instance of this resource
@@ -69630,20 +70334,147 @@ func (c *mqlGcpProjectBigqueryServiceModel) GetKmsKey() *plugin.TValue[*mqlGcpPr
 	})
 }
 
+func (c *mqlGcpProjectBigqueryServiceModel) GetRemoteEndpoint() *plugin.TValue[string] {
+	return &c.RemoteEndpoint
+}
+
+func (c *mqlGcpProjectBigqueryServiceModel) GetRemoteServiceType() *plugin.TValue[string] {
+	return &c.RemoteServiceType
+}
+
+func (c *mqlGcpProjectBigqueryServiceModel) GetRemoteModelVersion() *plugin.TValue[string] {
+	return &c.RemoteModelVersion
+}
+
+func (c *mqlGcpProjectBigqueryServiceModel) GetRemoteMaxBatchingRows() *plugin.TValue[int64] {
+	return &c.RemoteMaxBatchingRows
+}
+
+func (c *mqlGcpProjectBigqueryServiceModel) GetRemoteSpeechRecognizer() *plugin.TValue[string] {
+	return &c.RemoteSpeechRecognizer
+}
+
+func (c *mqlGcpProjectBigqueryServiceModel) GetConnection() *plugin.TValue[*mqlGcpProjectBigqueryServiceConnection] {
+	return plugin.GetOrCompute[*mqlGcpProjectBigqueryServiceConnection](&c.Connection, func() (*mqlGcpProjectBigqueryServiceConnection, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.bigqueryService.model", c.__id, "connection")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectBigqueryServiceConnection), nil
+			}
+		}
+
+		return c.connection()
+	})
+}
+
+func (c *mqlGcpProjectBigqueryServiceModel) GetVertexAiEndpoint() *plugin.TValue[*mqlGcpProjectVertexaiServiceEndpoint] {
+	return plugin.GetOrCompute[*mqlGcpProjectVertexaiServiceEndpoint](&c.VertexAiEndpoint, func() (*mqlGcpProjectVertexaiServiceEndpoint, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.bigqueryService.model", c.__id, "vertexAiEndpoint")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectVertexaiServiceEndpoint), nil
+			}
+		}
+
+		return c.vertexAiEndpoint()
+	})
+}
+
+func (c *mqlGcpProjectBigqueryServiceModel) GetFeatureColumns() *plugin.TValue[[]any] {
+	return &c.FeatureColumns
+}
+
+func (c *mqlGcpProjectBigqueryServiceModel) GetLabelColumns() *plugin.TValue[[]any] {
+	return &c.LabelColumns
+}
+
+func (c *mqlGcpProjectBigqueryServiceModel) GetTransformColumns() *plugin.TValue[[]any] {
+	return &c.TransformColumns
+}
+
+func (c *mqlGcpProjectBigqueryServiceModel) GetTrainingRunCount() *plugin.TValue[int64] {
+	return &c.TrainingRunCount
+}
+
+func (c *mqlGcpProjectBigqueryServiceModel) GetLastTrainingRunTime() *plugin.TValue[*time.Time] {
+	return &c.LastTrainingRunTime
+}
+
+func (c *mqlGcpProjectBigqueryServiceModel) GetModelRegistry() *plugin.TValue[string] {
+	return &c.ModelRegistry
+}
+
+func (c *mqlGcpProjectBigqueryServiceModel) GetVertexAiModel() *plugin.TValue[*mqlGcpProjectVertexaiServiceModel] {
+	return plugin.GetOrCompute[*mqlGcpProjectVertexaiServiceModel](&c.VertexAiModel, func() (*mqlGcpProjectVertexaiServiceModel, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.bigqueryService.model", c.__id, "vertexAiModel")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectVertexaiServiceModel), nil
+			}
+		}
+
+		return c.vertexAiModel()
+	})
+}
+
+func (c *mqlGcpProjectBigqueryServiceModel) GetHuggingFaceModelId() *plugin.TValue[string] {
+	return &c.HuggingFaceModelId
+}
+
+func (c *mqlGcpProjectBigqueryServiceModel) GetModelGardenModelName() *plugin.TValue[string] {
+	return &c.ModelGardenModelName
+}
+
+func (c *mqlGcpProjectBigqueryServiceModel) GetImportedModelUri() *plugin.TValue[string] {
+	return &c.ImportedModelUri
+}
+
+func (c *mqlGcpProjectBigqueryServiceModel) GetHparamTrialCount() *plugin.TValue[int64] {
+	return &c.HparamTrialCount
+}
+
+func (c *mqlGcpProjectBigqueryServiceModel) GetDefaultTrialId() *plugin.TValue[int64] {
+	return &c.DefaultTrialId
+}
+
+func (c *mqlGcpProjectBigqueryServiceModel) GetOptimalTrialIds() *plugin.TValue[[]any] {
+	return &c.OptimalTrialIds
+}
+
 // mqlGcpProjectBigqueryServiceRoutine for the gcp.project.bigqueryService.routine resource
 type mqlGcpProjectBigqueryServiceRoutine struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlGcpProjectBigqueryServiceRoutineInternal it will be used here
-	Id          plugin.TValue[string]
-	DatasetId   plugin.TValue[string]
-	ProjectId   plugin.TValue[string]
-	Language    plugin.TValue[string]
-	Description plugin.TValue[string]
-	Created     plugin.TValue[*time.Time]
-	Modified    plugin.TValue[*time.Time]
-	Type        plugin.TValue[string]
-	Body        plugin.TValue[string]
+	mqlGcpProjectBigqueryServiceRoutineInternal
+	Id                            plugin.TValue[string]
+	DatasetId                     plugin.TValue[string]
+	ProjectId                     plugin.TValue[string]
+	Language                      plugin.TValue[string]
+	Description                   plugin.TValue[string]
+	Created                       plugin.TValue[*time.Time]
+	Modified                      plugin.TValue[*time.Time]
+	Type                          plugin.TValue[string]
+	Body                          plugin.TValue[string]
+	SecurityMode                  plugin.TValue[string]
+	StrictMode                    plugin.TValue[bool]
+	DeterminismLevel              plugin.TValue[string]
+	DataGovernanceType            plugin.TValue[string]
+	ImportedLibraries             plugin.TValue[[]any]
+	RemoteFunctionEndpoint        plugin.TValue[string]
+	RemoteFunctionMaxBatchingRows plugin.TValue[int64]
+	SparkRuntimeVersion           plugin.TValue[string]
+	SparkContainerImage           plugin.TValue[string]
+	SparkMainFileUri              plugin.TValue[string]
+	Connection                    plugin.TValue[*mqlGcpProjectBigqueryServiceConnection]
 }
 
 // createGcpProjectBigqueryServiceRoutine creates a new instance of this resource
@@ -69719,21 +70550,105 @@ func (c *mqlGcpProjectBigqueryServiceRoutine) GetBody() *plugin.TValue[string] {
 	return &c.Body
 }
 
+func (c *mqlGcpProjectBigqueryServiceRoutine) GetSecurityMode() *plugin.TValue[string] {
+	return &c.SecurityMode
+}
+
+func (c *mqlGcpProjectBigqueryServiceRoutine) GetStrictMode() *plugin.TValue[bool] {
+	return &c.StrictMode
+}
+
+func (c *mqlGcpProjectBigqueryServiceRoutine) GetDeterminismLevel() *plugin.TValue[string] {
+	return &c.DeterminismLevel
+}
+
+func (c *mqlGcpProjectBigqueryServiceRoutine) GetDataGovernanceType() *plugin.TValue[string] {
+	return &c.DataGovernanceType
+}
+
+func (c *mqlGcpProjectBigqueryServiceRoutine) GetImportedLibraries() *plugin.TValue[[]any] {
+	return &c.ImportedLibraries
+}
+
+func (c *mqlGcpProjectBigqueryServiceRoutine) GetRemoteFunctionEndpoint() *plugin.TValue[string] {
+	return &c.RemoteFunctionEndpoint
+}
+
+func (c *mqlGcpProjectBigqueryServiceRoutine) GetRemoteFunctionMaxBatchingRows() *plugin.TValue[int64] {
+	return &c.RemoteFunctionMaxBatchingRows
+}
+
+func (c *mqlGcpProjectBigqueryServiceRoutine) GetSparkRuntimeVersion() *plugin.TValue[string] {
+	return &c.SparkRuntimeVersion
+}
+
+func (c *mqlGcpProjectBigqueryServiceRoutine) GetSparkContainerImage() *plugin.TValue[string] {
+	return &c.SparkContainerImage
+}
+
+func (c *mqlGcpProjectBigqueryServiceRoutine) GetSparkMainFileUri() *plugin.TValue[string] {
+	return &c.SparkMainFileUri
+}
+
+func (c *mqlGcpProjectBigqueryServiceRoutine) GetConnection() *plugin.TValue[*mqlGcpProjectBigqueryServiceConnection] {
+	return plugin.GetOrCompute[*mqlGcpProjectBigqueryServiceConnection](&c.Connection, func() (*mqlGcpProjectBigqueryServiceConnection, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.bigqueryService.routine", c.__id, "connection")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectBigqueryServiceConnection), nil
+			}
+		}
+
+		return c.connection()
+	})
+}
+
 // mqlGcpProjectBigqueryServiceConnection for the gcp.project.bigqueryService.connection resource
 type mqlGcpProjectBigqueryServiceConnection struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlGcpProjectBigqueryServiceConnectionInternal it will be used here
-	Name          plugin.TValue[string]
-	ProjectId     plugin.TValue[string]
-	Location      plugin.TValue[string]
-	FriendlyName  plugin.TValue[string]
-	Description   plugin.TValue[string]
-	Type          plugin.TValue[string]
-	Properties    plugin.TValue[any]
-	Created       plugin.TValue[*time.Time]
-	Modified      plugin.TValue[*time.Time]
-	HasCredential plugin.TValue[bool]
+	mqlGcpProjectBigqueryServiceConnectionInternal
+	Name                              plugin.TValue[string]
+	ProjectId                         plugin.TValue[string]
+	Location                          plugin.TValue[string]
+	FriendlyName                      plugin.TValue[string]
+	Description                       plugin.TValue[string]
+	Type                              plugin.TValue[string]
+	Properties                        plugin.TValue[any]
+	Created                           plugin.TValue[*time.Time]
+	Modified                          plugin.TValue[*time.Time]
+	HasCredential                     plugin.TValue[bool]
+	ServiceAccountEmail               plugin.TValue[string]
+	CloudSqlInstance                  plugin.TValue[*mqlGcpProjectSqlServiceInstance]
+	CloudSqlDatabase                  plugin.TValue[string]
+	CloudSqlDatabaseType              plugin.TValue[string]
+	CloudSqlUsername                  plugin.TValue[string]
+	SpannerDatabase                   plugin.TValue[*mqlGcpProjectSpannerServiceInstanceDatabase]
+	SpannerDatabaseRole               plugin.TValue[string]
+	SpannerUseDataBoost               plugin.TValue[bool]
+	SpannerUseParallelism             plugin.TValue[bool]
+	SpannerMaxParallelism             plugin.TValue[int64]
+	SparkMetastoreService             plugin.TValue[string]
+	SparkHistoryServerCluster         plugin.TValue[*mqlGcpProjectDataprocServiceCluster]
+	AwsIamRoleArn                     plugin.TValue[string]
+	AwsIdentity                       plugin.TValue[string]
+	AzureFederatedApplicationClientId plugin.TValue[string]
+	AzureCustomerTenantId             plugin.TValue[string]
+	AzureApplication                  plugin.TValue[string]
+	AzureClientId                     plugin.TValue[string]
+	AzureObjectId                     plugin.TValue[string]
+	AzureRedirectUri                  plugin.TValue[string]
+	AzureIdentity                     plugin.TValue[string]
+	SalesforceInstanceUri             plugin.TValue[string]
+	SalesforceTenantId                plugin.TValue[string]
+	SalesforceIdentity                plugin.TValue[string]
+	Models                            plugin.TValue[[]any]
+	Routines                          plugin.TValue[[]any]
+	IamPolicy                         plugin.TValue[[]any]
+	Public                            plugin.TValue[bool]
 }
 
 // createGcpProjectBigqueryServiceConnection creates a new instance of this resource
@@ -69813,6 +70728,192 @@ func (c *mqlGcpProjectBigqueryServiceConnection) GetHasCredential() *plugin.TVal
 	return &c.HasCredential
 }
 
+func (c *mqlGcpProjectBigqueryServiceConnection) GetServiceAccountEmail() *plugin.TValue[string] {
+	return &c.ServiceAccountEmail
+}
+
+func (c *mqlGcpProjectBigqueryServiceConnection) GetCloudSqlInstance() *plugin.TValue[*mqlGcpProjectSqlServiceInstance] {
+	return plugin.GetOrCompute[*mqlGcpProjectSqlServiceInstance](&c.CloudSqlInstance, func() (*mqlGcpProjectSqlServiceInstance, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.bigqueryService.connection", c.__id, "cloudSqlInstance")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectSqlServiceInstance), nil
+			}
+		}
+
+		return c.cloudSqlInstance()
+	})
+}
+
+func (c *mqlGcpProjectBigqueryServiceConnection) GetCloudSqlDatabase() *plugin.TValue[string] {
+	return &c.CloudSqlDatabase
+}
+
+func (c *mqlGcpProjectBigqueryServiceConnection) GetCloudSqlDatabaseType() *plugin.TValue[string] {
+	return &c.CloudSqlDatabaseType
+}
+
+func (c *mqlGcpProjectBigqueryServiceConnection) GetCloudSqlUsername() *plugin.TValue[string] {
+	return &c.CloudSqlUsername
+}
+
+func (c *mqlGcpProjectBigqueryServiceConnection) GetSpannerDatabase() *plugin.TValue[*mqlGcpProjectSpannerServiceInstanceDatabase] {
+	return plugin.GetOrCompute[*mqlGcpProjectSpannerServiceInstanceDatabase](&c.SpannerDatabase, func() (*mqlGcpProjectSpannerServiceInstanceDatabase, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.bigqueryService.connection", c.__id, "spannerDatabase")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectSpannerServiceInstanceDatabase), nil
+			}
+		}
+
+		return c.spannerDatabase()
+	})
+}
+
+func (c *mqlGcpProjectBigqueryServiceConnection) GetSpannerDatabaseRole() *plugin.TValue[string] {
+	return &c.SpannerDatabaseRole
+}
+
+func (c *mqlGcpProjectBigqueryServiceConnection) GetSpannerUseDataBoost() *plugin.TValue[bool] {
+	return &c.SpannerUseDataBoost
+}
+
+func (c *mqlGcpProjectBigqueryServiceConnection) GetSpannerUseParallelism() *plugin.TValue[bool] {
+	return &c.SpannerUseParallelism
+}
+
+func (c *mqlGcpProjectBigqueryServiceConnection) GetSpannerMaxParallelism() *plugin.TValue[int64] {
+	return &c.SpannerMaxParallelism
+}
+
+func (c *mqlGcpProjectBigqueryServiceConnection) GetSparkMetastoreService() *plugin.TValue[string] {
+	return &c.SparkMetastoreService
+}
+
+func (c *mqlGcpProjectBigqueryServiceConnection) GetSparkHistoryServerCluster() *plugin.TValue[*mqlGcpProjectDataprocServiceCluster] {
+	return plugin.GetOrCompute[*mqlGcpProjectDataprocServiceCluster](&c.SparkHistoryServerCluster, func() (*mqlGcpProjectDataprocServiceCluster, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.bigqueryService.connection", c.__id, "sparkHistoryServerCluster")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectDataprocServiceCluster), nil
+			}
+		}
+
+		return c.sparkHistoryServerCluster()
+	})
+}
+
+func (c *mqlGcpProjectBigqueryServiceConnection) GetAwsIamRoleArn() *plugin.TValue[string] {
+	return &c.AwsIamRoleArn
+}
+
+func (c *mqlGcpProjectBigqueryServiceConnection) GetAwsIdentity() *plugin.TValue[string] {
+	return &c.AwsIdentity
+}
+
+func (c *mqlGcpProjectBigqueryServiceConnection) GetAzureFederatedApplicationClientId() *plugin.TValue[string] {
+	return &c.AzureFederatedApplicationClientId
+}
+
+func (c *mqlGcpProjectBigqueryServiceConnection) GetAzureCustomerTenantId() *plugin.TValue[string] {
+	return &c.AzureCustomerTenantId
+}
+
+func (c *mqlGcpProjectBigqueryServiceConnection) GetAzureApplication() *plugin.TValue[string] {
+	return &c.AzureApplication
+}
+
+func (c *mqlGcpProjectBigqueryServiceConnection) GetAzureClientId() *plugin.TValue[string] {
+	return &c.AzureClientId
+}
+
+func (c *mqlGcpProjectBigqueryServiceConnection) GetAzureObjectId() *plugin.TValue[string] {
+	return &c.AzureObjectId
+}
+
+func (c *mqlGcpProjectBigqueryServiceConnection) GetAzureRedirectUri() *plugin.TValue[string] {
+	return &c.AzureRedirectUri
+}
+
+func (c *mqlGcpProjectBigqueryServiceConnection) GetAzureIdentity() *plugin.TValue[string] {
+	return &c.AzureIdentity
+}
+
+func (c *mqlGcpProjectBigqueryServiceConnection) GetSalesforceInstanceUri() *plugin.TValue[string] {
+	return &c.SalesforceInstanceUri
+}
+
+func (c *mqlGcpProjectBigqueryServiceConnection) GetSalesforceTenantId() *plugin.TValue[string] {
+	return &c.SalesforceTenantId
+}
+
+func (c *mqlGcpProjectBigqueryServiceConnection) GetSalesforceIdentity() *plugin.TValue[string] {
+	return &c.SalesforceIdentity
+}
+
+func (c *mqlGcpProjectBigqueryServiceConnection) GetModels() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Models, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.bigqueryService.connection", c.__id, "models")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.models()
+	})
+}
+
+func (c *mqlGcpProjectBigqueryServiceConnection) GetRoutines() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Routines, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.bigqueryService.connection", c.__id, "routines")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.routines()
+	})
+}
+
+func (c *mqlGcpProjectBigqueryServiceConnection) GetIamPolicy() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IamPolicy, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.bigqueryService.connection", c.__id, "iamPolicy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.iamPolicy()
+	})
+}
+
+func (c *mqlGcpProjectBigqueryServiceConnection) GetPublic() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Public, func() (bool, error) {
+		return c.public()
+	})
+}
+
 // mqlGcpProjectBigqueryServiceReservation for the gcp.project.bigqueryService.reservation resource
 type mqlGcpProjectBigqueryServiceReservation struct {
 	MqlRuntime *plugin.Runtime
@@ -69832,6 +70933,10 @@ type mqlGcpProjectBigqueryServiceReservation struct {
 	Labels                  plugin.TValue[map[string]any]
 	Created                 plugin.TValue[*time.Time]
 	Updated                 plugin.TValue[*time.Time]
+	MaxSlots                plugin.TValue[int64]
+	ScalingMode             plugin.TValue[string]
+	ReplicationStatus       plugin.TValue[any]
+	Assignments             plugin.TValue[[]any]
 }
 
 // createGcpProjectBigqueryServiceReservation creates a new instance of this resource
@@ -69925,6 +71030,322 @@ func (c *mqlGcpProjectBigqueryServiceReservation) GetCreated() *plugin.TValue[*t
 
 func (c *mqlGcpProjectBigqueryServiceReservation) GetUpdated() *plugin.TValue[*time.Time] {
 	return &c.Updated
+}
+
+func (c *mqlGcpProjectBigqueryServiceReservation) GetMaxSlots() *plugin.TValue[int64] {
+	return &c.MaxSlots
+}
+
+func (c *mqlGcpProjectBigqueryServiceReservation) GetScalingMode() *plugin.TValue[string] {
+	return &c.ScalingMode
+}
+
+func (c *mqlGcpProjectBigqueryServiceReservation) GetReplicationStatus() *plugin.TValue[any] {
+	return &c.ReplicationStatus
+}
+
+func (c *mqlGcpProjectBigqueryServiceReservation) GetAssignments() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Assignments, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.bigqueryService.reservation", c.__id, "assignments")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.assignments()
+	})
+}
+
+// mqlGcpProjectBigqueryServiceReservationAssignment for the gcp.project.bigqueryService.reservation.assignment resource
+type mqlGcpProjectBigqueryServiceReservationAssignment struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGcpProjectBigqueryServiceReservationAssignmentInternal it will be used here
+	Name     plugin.TValue[string]
+	Assignee plugin.TValue[string]
+	JobType  plugin.TValue[string]
+	State    plugin.TValue[string]
+	Project  plugin.TValue[*mqlGcpProject]
+	Folder   plugin.TValue[*mqlGcpFolder]
+}
+
+// createGcpProjectBigqueryServiceReservationAssignment creates a new instance of this resource
+func createGcpProjectBigqueryServiceReservationAssignment(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectBigqueryServiceReservationAssignment{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.bigqueryService.reservation.assignment", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectBigqueryServiceReservationAssignment) MqlName() string {
+	return "gcp.project.bigqueryService.reservation.assignment"
+}
+
+func (c *mqlGcpProjectBigqueryServiceReservationAssignment) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectBigqueryServiceReservationAssignment) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectBigqueryServiceReservationAssignment) GetAssignee() *plugin.TValue[string] {
+	return &c.Assignee
+}
+
+func (c *mqlGcpProjectBigqueryServiceReservationAssignment) GetJobType() *plugin.TValue[string] {
+	return &c.JobType
+}
+
+func (c *mqlGcpProjectBigqueryServiceReservationAssignment) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlGcpProjectBigqueryServiceReservationAssignment) GetProject() *plugin.TValue[*mqlGcpProject] {
+	return plugin.GetOrCompute[*mqlGcpProject](&c.Project, func() (*mqlGcpProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.bigqueryService.reservation.assignment", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProject), nil
+			}
+		}
+
+		return c.project()
+	})
+}
+
+func (c *mqlGcpProjectBigqueryServiceReservationAssignment) GetFolder() *plugin.TValue[*mqlGcpFolder] {
+	return plugin.GetOrCompute[*mqlGcpFolder](&c.Folder, func() (*mqlGcpFolder, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.bigqueryService.reservation.assignment", c.__id, "folder")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpFolder), nil
+			}
+		}
+
+		return c.folder()
+	})
+}
+
+// mqlGcpProjectBigqueryServiceCapacityCommitment for the gcp.project.bigqueryService.capacityCommitment resource
+type mqlGcpProjectBigqueryServiceCapacityCommitment struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGcpProjectBigqueryServiceCapacityCommitmentInternal it will be used here
+	Name                plugin.TValue[string]
+	ProjectId           plugin.TValue[string]
+	Location            plugin.TValue[string]
+	SlotCount           plugin.TValue[int64]
+	Plan                plugin.TValue[string]
+	RenewalPlan         plugin.TValue[string]
+	State               plugin.TValue[string]
+	Edition             plugin.TValue[string]
+	IsFlatRate          plugin.TValue[bool]
+	CommitmentStartTime plugin.TValue[*time.Time]
+	CommitmentEndTime   plugin.TValue[*time.Time]
+	FailureStatus       plugin.TValue[any]
+}
+
+// createGcpProjectBigqueryServiceCapacityCommitment creates a new instance of this resource
+func createGcpProjectBigqueryServiceCapacityCommitment(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectBigqueryServiceCapacityCommitment{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.bigqueryService.capacityCommitment", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectBigqueryServiceCapacityCommitment) MqlName() string {
+	return "gcp.project.bigqueryService.capacityCommitment"
+}
+
+func (c *mqlGcpProjectBigqueryServiceCapacityCommitment) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectBigqueryServiceCapacityCommitment) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectBigqueryServiceCapacityCommitment) GetProjectId() *plugin.TValue[string] {
+	return &c.ProjectId
+}
+
+func (c *mqlGcpProjectBigqueryServiceCapacityCommitment) GetLocation() *plugin.TValue[string] {
+	return &c.Location
+}
+
+func (c *mqlGcpProjectBigqueryServiceCapacityCommitment) GetSlotCount() *plugin.TValue[int64] {
+	return &c.SlotCount
+}
+
+func (c *mqlGcpProjectBigqueryServiceCapacityCommitment) GetPlan() *plugin.TValue[string] {
+	return &c.Plan
+}
+
+func (c *mqlGcpProjectBigqueryServiceCapacityCommitment) GetRenewalPlan() *plugin.TValue[string] {
+	return &c.RenewalPlan
+}
+
+func (c *mqlGcpProjectBigqueryServiceCapacityCommitment) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlGcpProjectBigqueryServiceCapacityCommitment) GetEdition() *plugin.TValue[string] {
+	return &c.Edition
+}
+
+func (c *mqlGcpProjectBigqueryServiceCapacityCommitment) GetIsFlatRate() *plugin.TValue[bool] {
+	return &c.IsFlatRate
+}
+
+func (c *mqlGcpProjectBigqueryServiceCapacityCommitment) GetCommitmentStartTime() *plugin.TValue[*time.Time] {
+	return &c.CommitmentStartTime
+}
+
+func (c *mqlGcpProjectBigqueryServiceCapacityCommitment) GetCommitmentEndTime() *plugin.TValue[*time.Time] {
+	return &c.CommitmentEndTime
+}
+
+func (c *mqlGcpProjectBigqueryServiceCapacityCommitment) GetFailureStatus() *plugin.TValue[any] {
+	return &c.FailureStatus
+}
+
+// mqlGcpProjectBigqueryServiceBiReservation for the gcp.project.bigqueryService.biReservation resource
+type mqlGcpProjectBigqueryServiceBiReservation struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectBigqueryServiceBiReservationInternal
+	Name            plugin.TValue[string]
+	ProjectId       plugin.TValue[string]
+	Location        plugin.TValue[string]
+	Size            plugin.TValue[int64]
+	Updated         plugin.TValue[*time.Time]
+	PreferredTables plugin.TValue[[]any]
+}
+
+// createGcpProjectBigqueryServiceBiReservation creates a new instance of this resource
+func createGcpProjectBigqueryServiceBiReservation(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectBigqueryServiceBiReservation{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.bigqueryService.biReservation", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectBigqueryServiceBiReservation) MqlName() string {
+	return "gcp.project.bigqueryService.biReservation"
+}
+
+func (c *mqlGcpProjectBigqueryServiceBiReservation) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectBigqueryServiceBiReservation) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectBigqueryServiceBiReservation) GetProjectId() *plugin.TValue[string] {
+	return &c.ProjectId
+}
+
+func (c *mqlGcpProjectBigqueryServiceBiReservation) GetLocation() *plugin.TValue[string] {
+	return &c.Location
+}
+
+func (c *mqlGcpProjectBigqueryServiceBiReservation) GetSize() *plugin.TValue[int64] {
+	return &c.Size
+}
+
+func (c *mqlGcpProjectBigqueryServiceBiReservation) GetUpdated() *plugin.TValue[*time.Time] {
+	return &c.Updated
+}
+
+func (c *mqlGcpProjectBigqueryServiceBiReservation) GetPreferredTables() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PreferredTables, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.bigqueryService.biReservation", c.__id, "preferredTables")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.preferredTables()
+	})
 }
 
 // mqlGcpProjectCloudDomainsService for the gcp.project.cloudDomainsService resource

@@ -4856,6 +4856,10 @@ private gcp.project.bigqueryService @defaults("projectId") {
   connections() []gcp.project.bigqueryService.connection
   // List of BigQuery reservations across the dataset locations of this project
   reservations() []gcp.project.bigqueryService.reservation
+  // Slot capacity commitments purchased in this project, across BigQuery locations
+  capacityCommitments() []gcp.project.bigqueryService.capacityCommitment
+  // BI Engine reservations of this project, one per BigQuery location that has one
+  biReservations() []gcp.project.bigqueryService.biReservation
 }
 
 // Google BigQuery dataset
@@ -5126,10 +5130,17 @@ private gcp.project.bigqueryService.table.foreignKey @defaults("name") {
 
 // Google BigQuery ML model
 //
-// BigQuery ML model metadata and encryption configuration. The `type`,
-// `location`, `labels`, `created` and `modified` timestamps, and
+// BigQuery ML model metadata, training history, and encryption configuration.
+// The `type`, `location`, `labels`, `created` and `modified` timestamps, and
 // `expirationTime` describe the model, and `kmsKey` reports the
-// customer-managed key protecting the model artifacts.
+// customer-managed key protecting the model artifacts. Remote models (models
+// that call a Vertex AI endpoint, a Google-hosted foundation model, or a Cloud
+// AI service) carry `remoteEndpoint`, `remoteServiceType`, and the
+// `connection` whose service account BigQuery uses to call the remote
+// service. The `featureColumns`, `labelColumns`, `trainingRunCount`, and
+// hyperparameter tuning fields describe what the model was trained on, and
+// `vertexAiModel` resolves the Vertex AI Model Registry entry when the model
+// is registered there.
 private gcp.project.bigqueryService.model @defaults("id") {
   // Model ID
   id string
@@ -5155,6 +5166,71 @@ private gcp.project.bigqueryService.model @defaults("id") {
   expirationTime time
   // Customer-managed KMS key used to protect this model (null when Google-managed)
   kmsKey() gcp.project.kmsService.keyring.cryptokey
+  // Endpoint a remote model sends its requests to
+  //
+  // For a remote model over a Vertex AI endpoint this is the endpoint's HTTPS
+  // URL; for a Google-hosted or partner foundation model it is the model name,
+  // such as `gemini-2.0-flash`. Empty for models trained inside BigQuery.
+  remoteEndpoint string
+  // Cloud AI service a remote model calls
+  //
+  // One of CLOUD_AI_TRANSLATE_V3, CLOUD_AI_VISION_V1,
+  // CLOUD_AI_NATURAL_LANGUAGE_V1, or CLOUD_AI_SPEECH_TO_TEXT_V2. Empty for
+  // models that do not call a Cloud AI service.
+  remoteServiceType string
+  // Version of the remote model's endpoint, as reported by the remote service
+  remoteModelVersion string
+  // Maximum number of rows sent to the remote service in one request
+  remoteMaxBatchingRows int
+  // Speech recognizer a CLOUD_AI_SPEECH_TO_TEXT_V2 remote model uses
+  //
+  // Resource name in the form
+  // `projects/{project}/locations/{location}/recognizers/{recognizer}`.
+  // Empty for other models.
+  remoteSpeechRecognizer string
+  // Connection whose service account BigQuery uses to call the remote model
+  //
+  // Null for models trained inside BigQuery, and when the connection sits in
+  // another project.
+  connection() gcp.project.bigqueryService.connection
+  // Vertex AI endpoint a remote model calls
+  //
+  // Resolved when remoteEndpoint names a Vertex AI endpoint
+  // (`.../projects/{project}/locations/{location}/endpoints/{id}`). Null for
+  // foundation-model and Cloud AI service endpoints.
+  vertexAiEndpoint() gcp.project.vertexaiService.endpoint
+  // Names of the input feature columns the model was trained on
+  featureColumns []string
+  // Names of the label columns the model predicts
+  labelColumns []string
+  // Columns produced by the model's TRANSFORM clause
+  //
+  // One dict per column with `name`, `type` (the BigQuery Standard SQL type
+  // kind), and `transformSql` (the SQL expression that computes it).
+  transformColumns []dict
+  // Number of training runs recorded for the model
+  trainingRunCount int
+  // Start time of the most recent training run
+  lastTrainingRunTime time
+  // Model registry the most recent training run registered the model in (VERTEX_AI)
+  modelRegistry string
+  // Vertex AI Model Registry entry for this model
+  //
+  // Resolved from the most recent training run when the model is registered in
+  // Vertex AI. Null when the model is not registered there.
+  vertexAiModel() gcp.project.vertexaiService.model
+  // Hugging Face model the most recent training run deployed, such as `google/gemma-2-2b`
+  huggingFaceModelId string
+  // Vertex AI Model Garden model the most recent training run deployed
+  modelGardenModelName string
+  // Cloud Storage URI the model was imported from, for imported TensorFlow, ONNX, or XGBoost models
+  importedModelUri string
+  // Number of hyperparameter tuning trials recorded for the model
+  hparamTrialCount int
+  // Trial ID the model serves predictions from when hyperparameter tuning is used
+  defaultTrialId int
+  // Pareto-optimal trial IDs selected by hyperparameter tuning
+  optimalTrialIds []int
 }
 
 // Google BigQuery routine (UDF or stored procedure)
@@ -5163,7 +5239,12 @@ private gcp.project.bigqueryService.model @defaults("id") {
 // SCALAR_FUNCTION, PROCEDURE, TABLE_VALUED_FUNCTION, and other routine
 // kinds; `language` reports the implementation language (SQL, JAVASCRIPT,
 // PYTHON, and others); and `body` holds the routine's source, alongside
-// `description` and `created` / `modified` timestamps.
+// `description` and `created` / `modified` timestamps. Remote functions
+// report `remoteFunctionEndpoint` (the Cloud Run function or other HTTPS
+// service the routine calls), Spark procedures report their Spark runtime,
+// and `connection` resolves the connection whose service account either one
+// runs as. `securityMode` reports whether the routine runs with the
+// definer's or the caller's rights.
 private gcp.project.bigqueryService.routine @defaults("id") {
   // Routine ID
   id string
@@ -5183,15 +5264,52 @@ private gcp.project.bigqueryService.routine @defaults("id") {
   type string
   // The body of the routine
   body string
+  // Rights the routine runs with
+  //
+  // DEFINER runs the routine with the definer's rights, INVOKER with the
+  // caller's. Empty when the routine does not set a security mode.
+  securityMode string
+  // Whether a procedure's body is checked for errors such as nonexistent tables when it is created
+  strictMode bool
+  // Determinism of a JavaScript UDF (DETERMINISTIC or NOT_DETERMINISTIC)
+  determinismLevel string
+  // Data governance role of the routine (DATA_MASKING for a masking function)
+  dataGovernanceType string
+  // Cloud Storage paths of the JavaScript libraries the routine imports
+  importedLibraries []string
+  // HTTPS endpoint a remote function sends its rows to
+  //
+  // Typically a Cloud Run function URL. Empty for routines that are not
+  // remote functions.
+  remoteFunctionEndpoint string
+  // Maximum number of rows a remote function sends in one request (0 when BigQuery decides)
+  remoteFunctionMaxBatchingRows int
+  // Runtime version of a Spark stored procedure
+  sparkRuntimeVersion string
+  // Custom container image a Spark stored procedure runs in
+  sparkContainerImage string
+  // Main file a Spark stored procedure runs (a Python or JAR file URI)
+  sparkMainFileUri string
+  // Connection whose service account a remote function or Spark procedure runs as
+  //
+  // Null for routines that run inside BigQuery, and when the connection sits
+  // in another project.
+  connection() gcp.project.bigqueryService.connection
 }
 
 // Google BigQuery external data source connection
 //
-// BigQuery connection used to query data residing outside BigQuery. The
-// `type` distinguishes CLOUD_SQL, AWS, AZURE, CLOUD_SPANNER, CLOUD_RESOURCE,
-// SPARK, SALESFORCE_DATA_CLOUD, and UNKNOWN; `properties` carries the
-// type-specific credential, endpoint, and database settings; and
-// `hasCredential` reports whether authentication material is configured.
+// BigQuery connection used to query data residing outside BigQuery and to
+// call remote models and remote functions. The `type` distinguishes
+// CLOUD_SQL, AWS, AZURE, CLOUD_SPANNER, CLOUD_RESOURCE, SPARK,
+// SALESFORCE_DATA_CLOUD, and UNKNOWN; `properties` carries the type-specific
+// settings as a dict, and the typed fields lift them out: `serviceAccountEmail`
+// is the Google-managed service account BigQuery acts as, `cloudSqlInstance`,
+// `spannerDatabase`, and `sparkHistoryServerCluster` resolve the Google Cloud
+// resources the connection reaches, and the `aws*` and `azure*` fields name the
+// identity trusted in the other cloud. The `models` and `routines` lists are the
+// remote models and remote functions that use the connection, and `iamPolicy`
+// and `public` report who may use it.
 private gcp.project.bigqueryService.connection @defaults("name friendlyName type") {
   // Full resource name of the connection: projects/{project}/locations/{location}/connections/{id}
   name string
@@ -5213,6 +5331,79 @@ private gcp.project.bigqueryService.connection @defaults("name friendlyName type
   modified time
   // Whether a credential is configured for this connection
   hasCredential bool
+  // Google-managed service account BigQuery uses for this connection
+  //
+  // Set for CLOUD_RESOURCE, SPARK, and CLOUD_SQL connections. The account is a
+  // BigQuery service agent in a Google-owned project, so it cannot resolve to a
+  // service account of this project; grants to it show what remote models,
+  // remote functions, and BigLake tables using this connection can reach.
+  serviceAccountEmail string
+  // Cloud SQL instance a CLOUD_SQL connection queries
+  //
+  // Null when the instance is in another project.
+  cloudSqlInstance() gcp.project.sqlService.instance
+  // Database name a CLOUD_SQL connection queries
+  cloudSqlDatabase string
+  // Database engine of a CLOUD_SQL connection (POSTGRES or MYSQL)
+  cloudSqlDatabaseType string
+  // Database user a CLOUD_SQL connection signs in as
+  cloudSqlUsername string
+  // Spanner database a CLOUD_SPANNER connection queries
+  //
+  // Null when the database is in another project.
+  spannerDatabase() gcp.project.spannerService.instance.database
+  // Spanner database role a CLOUD_SPANNER connection reads with (empty for the default role)
+  spannerDatabaseRole string
+  // Whether a CLOUD_SPANNER connection reads through Spanner Data Boost
+  spannerUseDataBoost bool
+  // Whether a CLOUD_SPANNER connection runs reads in parallel
+  spannerUseParallelism bool
+  // Maximum parallelism of a CLOUD_SPANNER connection's reads
+  spannerMaxParallelism int
+  // Dataproc Metastore service a SPARK connection uses as its metastore
+  //
+  // Resource name in the form
+  // `projects/{project}/locations/{location}/services/{service}`.
+  sparkMetastoreService string
+  // Dataproc cluster serving the Spark history server for a SPARK connection
+  //
+  // Null when the cluster is in another project.
+  sparkHistoryServerCluster() gcp.project.dataprocService.cluster
+  // ARN of the AWS IAM role an AWS connection assumes
+  //
+  // An AWS identifier, kept as a string because AWS roles are not modeled in
+  // this provider.
+  awsIamRoleArn string
+  // Google identity AWS trusts to assume awsIamRoleArn
+  awsIdentity string
+  // Azure application (client) ID an AZURE connection federates with
+  azureFederatedApplicationClientId string
+  // Azure tenant ID of an AZURE connection
+  azureCustomerTenantId string
+  // Name of the Azure application an AZURE connection uses
+  azureApplication string
+  // Client ID of the Azure application an AZURE connection uses
+  azureClientId string
+  // Object ID of the Azure application an AZURE connection uses
+  azureObjectId string
+  // Redirect URI of the Azure application an AZURE connection uses
+  azureRedirectUri string
+  // Google identity Azure trusts for an AZURE connection
+  azureIdentity string
+  // Salesforce Data Cloud instance URI of a SALESFORCE_DATA_CLOUD connection
+  salesforceInstanceUri string
+  // Salesforce Data Cloud tenant ID of a SALESFORCE_DATA_CLOUD connection
+  salesforceTenantId string
+  // Google identity Salesforce Data Cloud trusts for a SALESFORCE_DATA_CLOUD connection
+  salesforceIdentity string
+  // Remote models that call through this connection
+  models() []gcp.project.bigqueryService.model
+  // Remote functions and Spark procedures that run through this connection
+  routines() []gcp.project.bigqueryService.routine
+  // IAM policy bindings that grant access to this connection
+  iamPolicy() []gcp.resourcemanager.binding
+  // Whether the connection's IAM policy grants any role to allUsers or allAuthenticatedUsers
+  public() bool
 }
 
 // Google BigQuery slot reservation
@@ -5256,6 +5447,103 @@ private gcp.project.bigqueryService.reservation @defaults("name slotCapacity edi
   created time
   // Last update timestamp
   updated time
+  // Total slots the reservation may use, baseline plus autoscaling (0 when not set)
+  maxSlots int
+  // How the reservation scales above its baseline toward maxSlots
+  //
+  // One of AUTOSCALE_ONLY, IDLE_SLOTS_ONLY, ALL_SLOTS, or
+  // SCALING_MODE_UNSPECIFIED when maxSlots is not set.
+  scalingMode string
+  // Replication status of a managed disaster-recovery reservation
+  //
+  // Dict with `lastReplicationTime`, `lastErrorTime`, `softFailoverStartTime`,
+  // and `error` (a dict with `code` and `message`). Null when the reservation
+  // has no secondary location.
+  replicationStatus dict
+  // Assignments that route projects, folders, or the organization to this reservation
+  assignments() []gcp.project.bigqueryService.reservation.assignment
+}
+
+// Assignment of a BigQuery reservation
+//
+// Routes the jobs of one project, folder, or organization (`assignee`) to a
+// reservation for one `jobType`: QUERY, PIPELINE, ML_EXTERNAL (BigQuery ML jobs
+// that train on Vertex AI), BACKGROUND, CONTINUOUS, and the background index
+// and refresh job types. The `project` and `folder` fields resolve the
+// assignee, and `state` reports whether the assignment is active.
+private gcp.project.bigqueryService.reservation.assignment @defaults("assignee jobType state") {
+  // Full resource name: projects/{project}/locations/{location}/reservations/{reservation}/assignments/{id}
+  name string
+  // Resource whose jobs use the reservation: projects/{id}, folders/{id}, or organizations/{id}
+  assignee string
+  // Type of job that uses the reservation
+  jobType string
+  // State of the assignment (PENDING or ACTIVE)
+  state string
+  // Project whose jobs use the reservation (null when the assignee is a folder or organization)
+  project() gcp.project
+  // Folder whose jobs use the reservation (null when the assignee is a project or organization)
+  folder() gcp.folder
+}
+
+// BigQuery slot capacity commitment
+//
+// Purchased slot capacity that reservations draw on. The `slotCount`, `plan`
+// (FLEX, MONTHLY, ANNUAL, THREE_YEAR, and the TRIAL plans), `renewalPlan`, and
+// `edition` describe what was bought; `state` and the commitment start and end
+// times report its lifecycle; and `failureStatus` reports why a pending
+// commitment failed.
+private gcp.project.bigqueryService.capacityCommitment @defaults("name slotCount plan state") {
+  // Full resource name: projects/{project}/locations/{location}/capacityCommitments/{id}
+  name string
+  // Project ID
+  projectId string
+  // Location of the commitment
+  location string
+  // Number of slots in the commitment
+  slotCount int
+  // Commitment plan
+  plan string
+  // Plan the commitment renews to when it ends
+  renewalPlan string
+  // State of the commitment (PENDING, ACTIVE, or FAILED)
+  state string
+  // Edition of the commitment (STANDARD, ENTERPRISE, or ENTERPRISE_PLUS)
+  edition string
+  // Whether the commitment is a legacy flat-rate commitment
+  isFlatRate bool
+  // Start of the current commitment period
+  commitmentStartTime time
+  // End of the current commitment period
+  commitmentEndTime time
+  // Why a commitment failed
+  //
+  // Dict with `code` and `message`. Null unless the commitment is FAILED.
+  failureStatus dict
+}
+
+// BigQuery BI Engine reservation
+//
+// In-memory BI Engine capacity for one BigQuery location. The `size` is the
+// reserved memory in bytes, and `preferredTables` lists the tables BI Engine
+// accelerates when set; an empty list means every table in the project may use
+// the reservation.
+private gcp.project.bigqueryService.biReservation @defaults("location size") {
+  // Full resource name: projects/{project}/locations/{location}/biReservation
+  name string
+  // Project ID
+  projectId string
+  // Location of the BI Engine reservation
+  location string
+  // Reserved memory in bytes
+  size int
+  // Last update timestamp
+  updated time
+  // Tables BI Engine accelerates
+  //
+  // Empty when every table may use the reservation. Tables in other projects
+  // are left out.
+  preferredTables() []gcp.project.bigqueryService.table
 }
 
 // Google Cloud Domains
