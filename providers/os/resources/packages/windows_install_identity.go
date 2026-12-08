@@ -664,8 +664,13 @@ func mergeInstallIdentity(keep *Package, dup Package) {
 }
 
 // withInstallIdentity stamps the identity qualifiers on the final, collapsed
-// package list. See applyInstallIdentityQualifiers for why it runs last.
+// package list. See applyInstallIdentityQualifiers for why it runs last. A Burn
+// bundle in a user hive whose packages are all per machine is re-scoped first
+// (windows_burn_scope.go), so its purl carries no install-scope=user.
 func (w *WinPkgManager) withInstallIdentity(pkgs []Package) []Package {
+	if w.msiMachineProducts != nil && hasUserScopedBurnBundle(pkgs) {
+		applyBurnBundleMachineScope(pkgs, w.msiMachineProducts())
+	}
 	applyInstallIdentityQualifiers(pkgs, w.msiUpgradeCodes)
 	return pkgs
 }
