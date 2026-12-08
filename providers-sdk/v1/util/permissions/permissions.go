@@ -1265,6 +1265,15 @@ func hasGCPPermissionOverride(service, clientType, method string) bool {
 // gcpPermissionOverrides maps (service, method) to the correct IAM permission
 // for cases where the automatic derivation produces incorrect results.
 var gcpPermissionOverrides = map[string]map[string]string{
+	"tpu": {
+		// Cloud TPU permissions are all lower case (roles/tpu.viewer grants
+		// tpu.acceleratortypes.list and tpu.runtimeversions.list), and
+		// queuedResources.list is gated on tpu.nodes.list: no
+		// tpu.queuedresources.* permission exists.
+		"AcceleratorTypes.List": "tpu.acceleratortypes.list",
+		"RuntimeVersions.List":  "tpu.runtimeversions.list",
+		"QueuedResources.List":  "tpu.nodes.list",
+	},
 	"accessapproval": {
 		"GetAccessApprovalSettings": "accessapproval.settings.get",
 	},
