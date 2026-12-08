@@ -731,7 +731,18 @@ type FindingsUploadRequest struct {
 	// field keeps its meaning. A platform that predates the field rejects the
 	// file, so a producer sends it only for a format the platform lists as
 	// convertible (PolicyResolver.GetSupportedReportFormats).
-	Report        *ThirdPartyReport `protobuf:"bytes,15,opt,name=report,proto3" json:"report,omitempty"`
+	Report *ThirdPartyReport `protobuf:"bytes,15,opt,name=report,proto3" json:"report,omitempty"`
+	// The asset every finding of this upload belongs to, named by the uploader
+	// (an asset MRN in the upload's space). It wins over the target a finding
+	// names itself. A platform refuses the upload when the asset is not in the
+	// space. Set at most one of target_asset_mrn and target.
+	TargetAssetMrn string `protobuf:"bytes,16,opt,name=target_asset_mrn,json=targetAssetMrn,proto3" json:"target_asset_mrn,omitempty"`
+	// The target, as a component, for the findings that name none themselves: a
+	// code scanner's file paths or an SCA tool's packages say what is affected,
+	// not which repository or image it was found in. For a git repository the
+	// identifiers are host, owner and repository. A finding that names its own
+	// target keeps it. Set at most one of target_asset_mrn and target.
+	Target        *Component `protobuf:"bytes,17,opt,name=target,proto3" json:"target,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -832,6 +843,20 @@ func (x *FindingsUploadRequest) GetReporter() string {
 func (x *FindingsUploadRequest) GetReport() *ThirdPartyReport {
 	if x != nil {
 		return x.Report
+	}
+	return nil
+}
+
+func (x *FindingsUploadRequest) GetTargetAssetMrn() string {
+	if x != nil {
+		return x.TargetAssetMrn
+	}
+	return ""
+}
+
+func (x *FindingsUploadRequest) GetTarget() *Component {
+	if x != nil {
+		return x.Target
 	}
 	return nil
 }
@@ -4440,7 +4465,7 @@ const file_fex_proto_rawDesc = "" +
 	"\x0fFindingDocument\x125\n" +
 	"\x03vex\x18\x01 \x01(\v2!.mql.fex.v1.VulnerabilityExchangeH\x00R\x03vex\x12/\n" +
 	"\x03fex\x18\x02 \x01(\v2\x1b.mql.fex.v1.FindingExchangeH\x00R\x03fexB\t\n" +
-	"\afinding\"\xf7\x03\n" +
+	"\afinding\"\xd0\x04\n" +
 	"\x15FindingsUploadRequest\x127\n" +
 	"\bfindings\x18\x01 \x03(\v2\x1b.mql.fex.v1.FindingDocumentR\bfindings\x12\x16\n" +
 	"\x06source\x18\x02 \x01(\tR\x06source\x12+\n" +
@@ -4451,7 +4476,9 @@ const file_fex_proto_rawDesc = "" +
 	"\x0ecomplete_kinds\x18\t \x03(\x0e2\x17.mql.fex.v1.FindingKindR\rcompleteKinds\x12D\n" +
 	"\x12scanned_components\x18\r \x03(\v2\x15.mql.fex.v1.ComponentR\x11scannedComponents\x12\x1a\n" +
 	"\breporter\x18\x0e \x01(\tR\breporter\x124\n" +
-	"\x06report\x18\x0f \x01(\v2\x1c.mql.fex.v1.ThirdPartyReportR\x06report\">\n" +
+	"\x06report\x18\x0f \x01(\v2\x1c.mql.fex.v1.ThirdPartyReportR\x06report\x12(\n" +
+	"\x10target_asset_mrn\x18\x10 \x01(\tR\x0etargetAssetMrn\x12-\n" +
+	"\x06target\x18\x11 \x01(\v2\x15.mql.fex.v1.ComponentR\x06target\">\n" +
 	"\x10ThirdPartyReport\x12\x16\n" +
 	"\x06format\x18\x01 \x01(\tR\x06format\x12\x12\n" +
 	"\x04data\x18\x02 \x01(\fR\x04data\"\xd0\x06\n" +
@@ -4932,95 +4959,96 @@ var file_fex_proto_depIdxs = []int32{
 	0,  // 4: mql.fex.v1.FindingsUploadRequest.complete_kinds:type_name -> mql.fex.v1.FindingKind
 	17, // 5: mql.fex.v1.FindingsUploadRequest.scanned_components:type_name -> mql.fex.v1.Component
 	11, // 6: mql.fex.v1.FindingsUploadRequest.report:type_name -> mql.fex.v1.ThirdPartyReport
-	15, // 7: mql.fex.v1.VulnerabilityExchange.details:type_name -> mql.fex.v1.VulnerabilityDetails
-	14, // 8: mql.fex.v1.VulnerabilityExchange.source:type_name -> mql.fex.v1.Source
-	20, // 9: mql.fex.v1.VulnerabilityExchange.ratings:type_name -> mql.fex.v1.Rating
-	56, // 10: mql.fex.v1.VulnerabilityExchange.first_seen:type_name -> google.protobuf.Timestamp
-	56, // 11: mql.fex.v1.VulnerabilityExchange.last_seen:type_name -> google.protobuf.Timestamp
-	56, // 12: mql.fex.v1.VulnerabilityExchange.remediated:type_name -> google.protobuf.Timestamp
-	16, // 13: mql.fex.v1.VulnerabilityExchange.affects:type_name -> mql.fex.v1.Affects
-	1,  // 14: mql.fex.v1.VulnerabilityExchange.status:type_name -> mql.fex.v1.Status
-	13, // 15: mql.fex.v1.VulnerabilityExchange.references:type_name -> mql.fex.v1.Reference
-	22, // 16: mql.fex.v1.VulnerabilityExchange.remediations:type_name -> mql.fex.v1.Remediation
-	57, // 17: mql.fex.v1.VulnerabilityExchange.database_specific:type_name -> google.protobuf.Struct
-	26, // 18: mql.fex.v1.VulnerabilityExchange.evidences:type_name -> mql.fex.v1.Evidence
-	46, // 19: mql.fex.v1.Reference.metadata:type_name -> mql.fex.v1.Reference.MetadataEntry
-	56, // 20: mql.fex.v1.VulnerabilityDetails.created:type_name -> google.protobuf.Timestamp
-	56, // 21: mql.fex.v1.VulnerabilityDetails.published:type_name -> google.protobuf.Timestamp
-	56, // 22: mql.fex.v1.VulnerabilityDetails.updated:type_name -> google.protobuf.Timestamp
-	17, // 23: mql.fex.v1.Affects.component:type_name -> mql.fex.v1.Component
-	17, // 24: mql.fex.v1.Affects.sub_components:type_name -> mql.fex.v1.Component
-	47, // 25: mql.fex.v1.Component.identifiers:type_name -> mql.fex.v1.Component.IdentifiersEntry
-	48, // 26: mql.fex.v1.Component.properties:type_name -> mql.fex.v1.Component.PropertiesEntry
-	19, // 27: mql.fex.v1.Component.file:type_name -> mql.fex.v1.FileComponent
-	18, // 28: mql.fex.v1.Component.cloud_resource:type_name -> mql.fex.v1.CloudResource
-	49, // 29: mql.fex.v1.CloudResource.tags:type_name -> mql.fex.v1.CloudResource.TagsEntry
-	14, // 30: mql.fex.v1.Rating.source:type_name -> mql.fex.v1.Source
-	2,  // 31: mql.fex.v1.Rating.method:type_name -> mql.fex.v1.ScoringMethod
-	14, // 32: mql.fex.v1.Severity.source:type_name -> mql.fex.v1.Source
-	2,  // 33: mql.fex.v1.Severity.method:type_name -> mql.fex.v1.ScoringMethod
-	5,  // 34: mql.fex.v1.Severity.rating:type_name -> mql.fex.v1.SeverityRating
-	6,  // 35: mql.fex.v1.Remediation.category:type_name -> mql.fex.v1.Remediation.Category
-	25, // 36: mql.fex.v1.FindingExchange.details:type_name -> mql.fex.v1.FindingDetail
-	56, // 37: mql.fex.v1.FindingExchange.first_seen_at:type_name -> google.protobuf.Timestamp
-	56, // 38: mql.fex.v1.FindingExchange.last_seen_at:type_name -> google.protobuf.Timestamp
-	56, // 39: mql.fex.v1.FindingExchange.remediated_at:type_name -> google.protobuf.Timestamp
-	1,  // 40: mql.fex.v1.FindingExchange.status:type_name -> mql.fex.v1.Status
-	14, // 41: mql.fex.v1.FindingExchange.source:type_name -> mql.fex.v1.Source
-	16, // 42: mql.fex.v1.FindingExchange.affects:type_name -> mql.fex.v1.Affects
-	26, // 43: mql.fex.v1.FindingExchange.evidences:type_name -> mql.fex.v1.Evidence
-	22, // 44: mql.fex.v1.FindingExchange.remediations:type_name -> mql.fex.v1.Remediation
-	23, // 45: mql.fex.v1.FindingExchange.sub_findings:type_name -> mql.fex.v1.FindingExchange
-	24, // 46: mql.fex.v1.FindingExchange.scan_error:type_name -> mql.fex.v1.ScanError
-	3,  // 47: mql.fex.v1.ScanError.kind:type_name -> mql.fex.v1.ScanErrorKind
-	50, // 48: mql.fex.v1.ScanError.metadata:type_name -> mql.fex.v1.ScanError.MetadataEntry
-	7,  // 49: mql.fex.v1.FindingDetail.category:type_name -> mql.fex.v1.FindingDetail.Category
-	21, // 50: mql.fex.v1.FindingDetail.severity:type_name -> mql.fex.v1.Severity
-	4,  // 51: mql.fex.v1.FindingDetail.confidence:type_name -> mql.fex.v1.Confidence
-	13, // 52: mql.fex.v1.FindingDetail.references:type_name -> mql.fex.v1.Reference
-	51, // 53: mql.fex.v1.FindingDetail.properties:type_name -> mql.fex.v1.FindingDetail.PropertiesEntry
-	44, // 54: mql.fex.v1.Evidence.tactic:type_name -> mql.fex.v1.AttackTactic
-	45, // 55: mql.fex.v1.Evidence.technique:type_name -> mql.fex.v1.AttackTechnique
-	4,  // 56: mql.fex.v1.Evidence.confidence:type_name -> mql.fex.v1.Confidence
-	29, // 57: mql.fex.v1.Evidence.user:type_name -> mql.fex.v1.User
-	28, // 58: mql.fex.v1.Evidence.file:type_name -> mql.fex.v1.File
-	30, // 59: mql.fex.v1.Evidence.process:type_name -> mql.fex.v1.Process
-	31, // 60: mql.fex.v1.Evidence.container:type_name -> mql.fex.v1.Container
-	32, // 61: mql.fex.v1.Evidence.kubernetes:type_name -> mql.fex.v1.Kubernetes
-	33, // 62: mql.fex.v1.Evidence.registry_key:type_name -> mql.fex.v1.RegistryKey
-	34, // 63: mql.fex.v1.Evidence.connection:type_name -> mql.fex.v1.Connection
-	35, // 64: mql.fex.v1.Evidence.http_request:type_name -> mql.fex.v1.HttpRequest
-	36, // 65: mql.fex.v1.Evidence.dns_record:type_name -> mql.fex.v1.DnsRecord
-	37, // 66: mql.fex.v1.Evidence.certificate:type_name -> mql.fex.v1.Certificate
-	38, // 67: mql.fex.v1.Evidence.domain_registration:type_name -> mql.fex.v1.DomainRegistration
-	39, // 68: mql.fex.v1.Evidence.network_range:type_name -> mql.fex.v1.NetworkRange
-	40, // 69: mql.fex.v1.Evidence.threat_intel_indicator:type_name -> mql.fex.v1.ThreatIntelIndicator
-	41, // 70: mql.fex.v1.Evidence.malware:type_name -> mql.fex.v1.Malware
-	42, // 71: mql.fex.v1.Evidence.ai_model:type_name -> mql.fex.v1.AiModel
-	43, // 72: mql.fex.v1.Evidence.ai_agent:type_name -> mql.fex.v1.AiAgent
-	52, // 73: mql.fex.v1.Evidence.properties:type_name -> mql.fex.v1.Evidence.PropertiesEntry
-	27, // 74: mql.fex.v1.Evidence.source_version:type_name -> mql.fex.v1.SourceVersion
-	56, // 75: mql.fex.v1.SourceVersion.date:type_name -> google.protobuf.Timestamp
-	53, // 76: mql.fex.v1.User.properties:type_name -> mql.fex.v1.User.PropertiesEntry
-	28, // 77: mql.fex.v1.Process.binary:type_name -> mql.fex.v1.File
-	28, // 78: mql.fex.v1.Process.script:type_name -> mql.fex.v1.File
-	29, // 79: mql.fex.v1.Process.user:type_name -> mql.fex.v1.User
-	30, // 80: mql.fex.v1.Process.parent:type_name -> mql.fex.v1.Process
-	54, // 81: mql.fex.v1.Kubernetes.pods:type_name -> mql.fex.v1.Kubernetes.Pod
-	55, // 82: mql.fex.v1.Kubernetes.nodes:type_name -> mql.fex.v1.Kubernetes.Node
-	8,  // 83: mql.fex.v1.Connection.protocol:type_name -> mql.fex.v1.Connection.ConnectionProtocol
-	56, // 84: mql.fex.v1.Certificate.not_before:type_name -> google.protobuf.Timestamp
-	56, // 85: mql.fex.v1.Certificate.not_after:type_name -> google.protobuf.Timestamp
-	56, // 86: mql.fex.v1.DomainRegistration.created_at:type_name -> google.protobuf.Timestamp
-	56, // 87: mql.fex.v1.DomainRegistration.updated_at:type_name -> google.protobuf.Timestamp
-	56, // 88: mql.fex.v1.DomainRegistration.expires_at:type_name -> google.protobuf.Timestamp
-	56, // 89: mql.fex.v1.ThreatIntelIndicator.last_observed_at:type_name -> google.protobuf.Timestamp
-	31, // 90: mql.fex.v1.Kubernetes.Pod.containers:type_name -> mql.fex.v1.Container
-	91, // [91:91] is the sub-list for method output_type
-	91, // [91:91] is the sub-list for method input_type
-	91, // [91:91] is the sub-list for extension type_name
-	91, // [91:91] is the sub-list for extension extendee
-	0,  // [0:91] is the sub-list for field type_name
+	17, // 7: mql.fex.v1.FindingsUploadRequest.target:type_name -> mql.fex.v1.Component
+	15, // 8: mql.fex.v1.VulnerabilityExchange.details:type_name -> mql.fex.v1.VulnerabilityDetails
+	14, // 9: mql.fex.v1.VulnerabilityExchange.source:type_name -> mql.fex.v1.Source
+	20, // 10: mql.fex.v1.VulnerabilityExchange.ratings:type_name -> mql.fex.v1.Rating
+	56, // 11: mql.fex.v1.VulnerabilityExchange.first_seen:type_name -> google.protobuf.Timestamp
+	56, // 12: mql.fex.v1.VulnerabilityExchange.last_seen:type_name -> google.protobuf.Timestamp
+	56, // 13: mql.fex.v1.VulnerabilityExchange.remediated:type_name -> google.protobuf.Timestamp
+	16, // 14: mql.fex.v1.VulnerabilityExchange.affects:type_name -> mql.fex.v1.Affects
+	1,  // 15: mql.fex.v1.VulnerabilityExchange.status:type_name -> mql.fex.v1.Status
+	13, // 16: mql.fex.v1.VulnerabilityExchange.references:type_name -> mql.fex.v1.Reference
+	22, // 17: mql.fex.v1.VulnerabilityExchange.remediations:type_name -> mql.fex.v1.Remediation
+	57, // 18: mql.fex.v1.VulnerabilityExchange.database_specific:type_name -> google.protobuf.Struct
+	26, // 19: mql.fex.v1.VulnerabilityExchange.evidences:type_name -> mql.fex.v1.Evidence
+	46, // 20: mql.fex.v1.Reference.metadata:type_name -> mql.fex.v1.Reference.MetadataEntry
+	56, // 21: mql.fex.v1.VulnerabilityDetails.created:type_name -> google.protobuf.Timestamp
+	56, // 22: mql.fex.v1.VulnerabilityDetails.published:type_name -> google.protobuf.Timestamp
+	56, // 23: mql.fex.v1.VulnerabilityDetails.updated:type_name -> google.protobuf.Timestamp
+	17, // 24: mql.fex.v1.Affects.component:type_name -> mql.fex.v1.Component
+	17, // 25: mql.fex.v1.Affects.sub_components:type_name -> mql.fex.v1.Component
+	47, // 26: mql.fex.v1.Component.identifiers:type_name -> mql.fex.v1.Component.IdentifiersEntry
+	48, // 27: mql.fex.v1.Component.properties:type_name -> mql.fex.v1.Component.PropertiesEntry
+	19, // 28: mql.fex.v1.Component.file:type_name -> mql.fex.v1.FileComponent
+	18, // 29: mql.fex.v1.Component.cloud_resource:type_name -> mql.fex.v1.CloudResource
+	49, // 30: mql.fex.v1.CloudResource.tags:type_name -> mql.fex.v1.CloudResource.TagsEntry
+	14, // 31: mql.fex.v1.Rating.source:type_name -> mql.fex.v1.Source
+	2,  // 32: mql.fex.v1.Rating.method:type_name -> mql.fex.v1.ScoringMethod
+	14, // 33: mql.fex.v1.Severity.source:type_name -> mql.fex.v1.Source
+	2,  // 34: mql.fex.v1.Severity.method:type_name -> mql.fex.v1.ScoringMethod
+	5,  // 35: mql.fex.v1.Severity.rating:type_name -> mql.fex.v1.SeverityRating
+	6,  // 36: mql.fex.v1.Remediation.category:type_name -> mql.fex.v1.Remediation.Category
+	25, // 37: mql.fex.v1.FindingExchange.details:type_name -> mql.fex.v1.FindingDetail
+	56, // 38: mql.fex.v1.FindingExchange.first_seen_at:type_name -> google.protobuf.Timestamp
+	56, // 39: mql.fex.v1.FindingExchange.last_seen_at:type_name -> google.protobuf.Timestamp
+	56, // 40: mql.fex.v1.FindingExchange.remediated_at:type_name -> google.protobuf.Timestamp
+	1,  // 41: mql.fex.v1.FindingExchange.status:type_name -> mql.fex.v1.Status
+	14, // 42: mql.fex.v1.FindingExchange.source:type_name -> mql.fex.v1.Source
+	16, // 43: mql.fex.v1.FindingExchange.affects:type_name -> mql.fex.v1.Affects
+	26, // 44: mql.fex.v1.FindingExchange.evidences:type_name -> mql.fex.v1.Evidence
+	22, // 45: mql.fex.v1.FindingExchange.remediations:type_name -> mql.fex.v1.Remediation
+	23, // 46: mql.fex.v1.FindingExchange.sub_findings:type_name -> mql.fex.v1.FindingExchange
+	24, // 47: mql.fex.v1.FindingExchange.scan_error:type_name -> mql.fex.v1.ScanError
+	3,  // 48: mql.fex.v1.ScanError.kind:type_name -> mql.fex.v1.ScanErrorKind
+	50, // 49: mql.fex.v1.ScanError.metadata:type_name -> mql.fex.v1.ScanError.MetadataEntry
+	7,  // 50: mql.fex.v1.FindingDetail.category:type_name -> mql.fex.v1.FindingDetail.Category
+	21, // 51: mql.fex.v1.FindingDetail.severity:type_name -> mql.fex.v1.Severity
+	4,  // 52: mql.fex.v1.FindingDetail.confidence:type_name -> mql.fex.v1.Confidence
+	13, // 53: mql.fex.v1.FindingDetail.references:type_name -> mql.fex.v1.Reference
+	51, // 54: mql.fex.v1.FindingDetail.properties:type_name -> mql.fex.v1.FindingDetail.PropertiesEntry
+	44, // 55: mql.fex.v1.Evidence.tactic:type_name -> mql.fex.v1.AttackTactic
+	45, // 56: mql.fex.v1.Evidence.technique:type_name -> mql.fex.v1.AttackTechnique
+	4,  // 57: mql.fex.v1.Evidence.confidence:type_name -> mql.fex.v1.Confidence
+	29, // 58: mql.fex.v1.Evidence.user:type_name -> mql.fex.v1.User
+	28, // 59: mql.fex.v1.Evidence.file:type_name -> mql.fex.v1.File
+	30, // 60: mql.fex.v1.Evidence.process:type_name -> mql.fex.v1.Process
+	31, // 61: mql.fex.v1.Evidence.container:type_name -> mql.fex.v1.Container
+	32, // 62: mql.fex.v1.Evidence.kubernetes:type_name -> mql.fex.v1.Kubernetes
+	33, // 63: mql.fex.v1.Evidence.registry_key:type_name -> mql.fex.v1.RegistryKey
+	34, // 64: mql.fex.v1.Evidence.connection:type_name -> mql.fex.v1.Connection
+	35, // 65: mql.fex.v1.Evidence.http_request:type_name -> mql.fex.v1.HttpRequest
+	36, // 66: mql.fex.v1.Evidence.dns_record:type_name -> mql.fex.v1.DnsRecord
+	37, // 67: mql.fex.v1.Evidence.certificate:type_name -> mql.fex.v1.Certificate
+	38, // 68: mql.fex.v1.Evidence.domain_registration:type_name -> mql.fex.v1.DomainRegistration
+	39, // 69: mql.fex.v1.Evidence.network_range:type_name -> mql.fex.v1.NetworkRange
+	40, // 70: mql.fex.v1.Evidence.threat_intel_indicator:type_name -> mql.fex.v1.ThreatIntelIndicator
+	41, // 71: mql.fex.v1.Evidence.malware:type_name -> mql.fex.v1.Malware
+	42, // 72: mql.fex.v1.Evidence.ai_model:type_name -> mql.fex.v1.AiModel
+	43, // 73: mql.fex.v1.Evidence.ai_agent:type_name -> mql.fex.v1.AiAgent
+	52, // 74: mql.fex.v1.Evidence.properties:type_name -> mql.fex.v1.Evidence.PropertiesEntry
+	27, // 75: mql.fex.v1.Evidence.source_version:type_name -> mql.fex.v1.SourceVersion
+	56, // 76: mql.fex.v1.SourceVersion.date:type_name -> google.protobuf.Timestamp
+	53, // 77: mql.fex.v1.User.properties:type_name -> mql.fex.v1.User.PropertiesEntry
+	28, // 78: mql.fex.v1.Process.binary:type_name -> mql.fex.v1.File
+	28, // 79: mql.fex.v1.Process.script:type_name -> mql.fex.v1.File
+	29, // 80: mql.fex.v1.Process.user:type_name -> mql.fex.v1.User
+	30, // 81: mql.fex.v1.Process.parent:type_name -> mql.fex.v1.Process
+	54, // 82: mql.fex.v1.Kubernetes.pods:type_name -> mql.fex.v1.Kubernetes.Pod
+	55, // 83: mql.fex.v1.Kubernetes.nodes:type_name -> mql.fex.v1.Kubernetes.Node
+	8,  // 84: mql.fex.v1.Connection.protocol:type_name -> mql.fex.v1.Connection.ConnectionProtocol
+	56, // 85: mql.fex.v1.Certificate.not_before:type_name -> google.protobuf.Timestamp
+	56, // 86: mql.fex.v1.Certificate.not_after:type_name -> google.protobuf.Timestamp
+	56, // 87: mql.fex.v1.DomainRegistration.created_at:type_name -> google.protobuf.Timestamp
+	56, // 88: mql.fex.v1.DomainRegistration.updated_at:type_name -> google.protobuf.Timestamp
+	56, // 89: mql.fex.v1.DomainRegistration.expires_at:type_name -> google.protobuf.Timestamp
+	56, // 90: mql.fex.v1.ThreatIntelIndicator.last_observed_at:type_name -> google.protobuf.Timestamp
+	31, // 91: mql.fex.v1.Kubernetes.Pod.containers:type_name -> mql.fex.v1.Container
+	92, // [92:92] is the sub-list for method output_type
+	92, // [92:92] is the sub-list for method input_type
+	92, // [92:92] is the sub-list for extension type_name
+	92, // [92:92] is the sub-list for extension extendee
+	0,  // [0:92] is the sub-list for field type_name
 }
 
 func init() { file_fex_proto_init() }

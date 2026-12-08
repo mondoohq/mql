@@ -83,6 +83,17 @@ message FindingsUploadRequest {
   // file, so a producer sends it only for a format the platform lists as
   // convertible (PolicyResolver.GetSupportedReportFormats).
   ThirdPartyReport report = 15;
+  // The asset every finding of this upload belongs to, named by the uploader
+  // (an asset MRN in the upload's space). It wins over the target a finding
+  // names itself. A platform refuses the upload when the asset is not in the
+  // space. Set at most one of target_asset_mrn and target.
+  string target_asset_mrn = 16;
+  // The target, as a component, for the findings that name none themselves: a
+  // code scanner's file paths or an SCA tool's packages say what is affected,
+  // not which repository or image it was found in. For a git repository the
+  // identifiers are host, owner and repository. A finding that names its own
+  // target keeps it. Set at most one of target_asset_mrn and target.
+  Component target = 17;
 }
 
 // ThirdPartyReport is a report file as a third-party tool wrote it.
