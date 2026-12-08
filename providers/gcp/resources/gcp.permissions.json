@@ -1,7 +1,7 @@
 {
   "provider": "gcp",
   "version": "14.16.2",
-  "generated_at": "2026-12-08T11:24:41-08:00",
+  "generated_at": "2026-12-08T11:46:11-08:00",
   "permissions": [
     "accessapproval.settings.get",
     "agentidentity.authProviders.getIamPolicy",
@@ -392,6 +392,11 @@
     "spanner.instancePartitions.list",
     "spanner.instances.getIamPolicy",
     "spanner.instances.list",
+    "speech.config.get",
+    "speech.customClasses.list",
+    "speech.locations.list",
+    "speech.phraseSets.list",
+    "speech.recognizers.list",
     "storage.buckets.get",
     "storage.buckets.getIamPolicy",
     "storage.buckets.list",
@@ -2945,6 +2950,36 @@
       "service": "spanner",
       "action": "ListInstances",
       "source_file": "spanner.go"
+    },
+    {
+      "permission": "speech.config.get",
+      "service": "speech",
+      "action": "GetConfig",
+      "source_file": "speech.go"
+    },
+    {
+      "permission": "speech.customClasses.list",
+      "service": "speech",
+      "action": "ListCustomClasses",
+      "source_file": "speech.go"
+    },
+    {
+      "permission": "speech.locations.list",
+      "service": "speech",
+      "action": "ListLocations",
+      "source_file": "speech.go"
+    },
+    {
+      "permission": "speech.phraseSets.list",
+      "service": "speech",
+      "action": "ListPhraseSets",
+      "source_file": "speech.go"
+    },
+    {
+      "permission": "speech.recognizers.list",
+      "service": "speech",
+      "action": "ListRecognizers",
+      "source_file": "speech.go"
     },
     {
       "permission": "storage.buckets.get",
