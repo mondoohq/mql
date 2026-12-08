@@ -1251,6 +1251,8 @@ gcp.project @defaults("name number") {
   agentRegistry() gcp.project.agentRegistryService
   // GCP Agent Identity resources (auth providers agents use to reach other services)
   agentIdentity() gcp.project.agentIdentityService
+  // GCP Cloud Translation resources (glossaries, custom models and their datasets)
+  translation() gcp.project.translationService
   // GCP Identity Platform resources
   identityPlatform() gcp.project.identityPlatformService
   // GCP Discovery Engine (AI Applications / Agentspace) resources
@@ -21818,3 +21820,158 @@ private gcp.folder.loggingService.sink @defaults("name destination") {
   updated time
 }
 
+// Google Cloud (GCP) Cloud Translation
+//
+// Cloud Translation Advanced resources stored in the project: glossaries,
+// AutoML translation datasets and the custom models trained from them, and
+// adaptive translation datasets. Listed across every location the API
+// reports.
+private gcp.project.translationService {
+  // Project ID
+  projectId string
+  // Glossaries
+  glossaries() []gcp.project.translationService.glossary
+  // AutoML translation datasets
+  datasets() []gcp.project.translationService.dataset
+  // Custom translation models
+  models() []gcp.project.translationService.model
+  // Adaptive translation datasets
+  adaptiveMtDatasets() []gcp.project.translationService.adaptiveMtDataset
+}
+
+// Google Cloud (GCP) Cloud Translation glossary
+//
+// A glossary of custom terminology applied to translation requests.
+// `glossaryType` says whether it maps terms from one language to another
+// (UNIDIRECTIONAL, with `sourceLanguageCode` and `targetLanguageCode`) or
+// holds sets of equivalent terms (EQUIVALENT_TERMS_SET, with
+// `languageCodes`). `inputBucket` is the Cloud Storage bucket the glossary
+// was built from.
+private gcp.project.translationService.glossary @defaults("displayName glossaryType entryCount") {
+  // Full resource name
+  name string
+  // Location of the glossary
+  location string
+  // Display name
+  displayName string
+  // Glossary type (UNIDIRECTIONAL or EQUIVALENT_TERMS_SET)
+  glossaryType string
+  // Source language of a unidirectional glossary
+  sourceLanguageCode string
+  // Target language of a unidirectional glossary
+  targetLanguageCode string
+  // Languages of an equivalent term set glossary
+  languageCodes []string
+  // Number of entries in the glossary
+  entryCount int
+  // Cloud Storage URI the glossary was built from
+  inputUri string
+  // Cloud Storage bucket the glossary was built from
+  inputBucket() gcp.project.storageService.bucket
+  // Time the glossary was submitted for creation
+  submittedAt time
+  // Time the glossary creation finished
+  completedAt time
+}
+
+// Google Cloud (GCP) Cloud Translation dataset
+//
+// An AutoML translation dataset of sentence pairs used to train custom
+// translation models. `models` lists the models trained from it.
+private gcp.project.translationService.dataset @defaults("displayName sourceLanguageCode targetLanguageCode") {
+  // Full resource name
+  name string
+  // Project ID
+  projectId string
+  // Location of the dataset
+  location string
+  // Display name
+  displayName string
+  // Source language
+  sourceLanguageCode string
+  // Target language
+  targetLanguageCode string
+  // Number of examples in the dataset
+  exampleCount int
+  // Number of training examples
+  trainExampleCount int
+  // Number of validation examples
+  validateExampleCount int
+  // Number of test examples
+  testExampleCount int
+  // Creation time
+  createdAt time
+  // Last update time
+  updatedAt time
+  // Custom models trained from this dataset
+  models() []gcp.project.translationService.model
+}
+
+// Google Cloud (GCP) Cloud Translation custom model
+//
+// A custom translation model trained with AutoML from a dataset. `dataset`
+// is the dataset it was trained from; it reads as null once that dataset has
+// been deleted.
+private gcp.project.translationService.model @defaults("displayName sourceLanguageCode targetLanguageCode") {
+  // Full resource name
+  name string
+  // Location of the model
+  location string
+  // Display name
+  displayName string
+  // Dataset the model was trained from
+  dataset() gcp.project.translationService.dataset
+  // Source language
+  sourceLanguageCode string
+  // Target language
+  targetLanguageCode string
+  // Number of examples used for training
+  trainExampleCount int
+  // Number of examples used for validation
+  validateExampleCount int
+  // Number of examples used for testing
+  testExampleCount int
+  // Creation time, which is also when training started
+  createdAt time
+  // Last update time
+  updatedAt time
+}
+
+// Google Cloud (GCP) Cloud Translation adaptive dataset
+//
+// A dataset of example translations that adaptive translation requests use to
+// match a style or domain. `files` lists the files imported into it.
+private gcp.project.translationService.adaptiveMtDataset @defaults("displayName sourceLanguageCode targetLanguageCode") {
+  // Full resource name
+  name string
+  // Location of the dataset
+  location string
+  // Display name
+  displayName string
+  // Source language
+  sourceLanguageCode string
+  // Target language
+  targetLanguageCode string
+  // Number of examples in the dataset
+  exampleCount int
+  // Creation time
+  createdAt time
+  // Last update time
+  updatedAt time
+  // Files imported into the dataset
+  files() []gcp.project.translationService.adaptiveMtDataset.file
+}
+
+// Google Cloud (GCP) Cloud Translation adaptive dataset file
+private gcp.project.translationService.adaptiveMtDataset.file @defaults("displayName entryCount") {
+  // Full resource name
+  name string
+  // Display name
+  displayName string
+  // Number of entries in the file
+  entryCount int
+  // Creation time
+  createdAt time
+  // Last update time
+  updatedAt time
+}
