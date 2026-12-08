@@ -20,6 +20,7 @@ func TestUnixFilesCmdGeneration(t *testing.T) {
 		Depth       *int64
 		HasGNUFind  bool
 		NoMaxDepth  bool
+		Prune       []string
 		ExpectedCmd string
 	}{
 		{
@@ -151,10 +152,40 @@ func TestUnixFilesCmdGeneration(t *testing.T) {
 			NoMaxDepth:  true,
 			ExpectedCmd: "find -H \"/opt/a*b/\" -xdev -path '/opt/a\\*b/?*/?*/?*' -prune -o -perm -0 -print",
 		},
+		{
+			// localOnly: mount points are pruned before every test, glob
+			// characters and quotes in them match themselves
+			From:       "/",
+			Xdev:       true,
+			FileType:   "file",
+			Permission: 0o4000,
+			HasGNUFind: true,
+			Prune:      []string{"/mnt/a*b", "/mnt/it's", "/proc"},
+			ExpectedCmd: "find -L \"/\" \\( -path '/' -o -xtype l -prune -o -true \\)" +
+				" \\( -path '/mnt/a\\*b' -o -path '/mnt/it'\\''s' -o -path '/proc' \\) -prune -o -type f -perm -4000 -print",
+		},
+		{
+			// the POSIX command prunes in both walks; the depth prune follows
+			From:       "/",
+			Xdev:       true,
+			FileType:   "file",
+			Permission: 0o4000,
+			Depth:      new(int64(3)),
+			NoMaxDepth: true,
+			Prune:      []string{"/proc"},
+			ExpectedCmd: "find -H \"/\" \\( -path '/proc' \\) -prune -o -path '/?*/?*/?*/?*' -prune -o ! -type l -type f -perm -4000 -print; " +
+				"find -H \"/\" \\( -path '/proc' \\) -prune -o -path '/?*/?*/?*/?*' -prune -o -type l -exec sh -c 'find -L \"$@\" -prune -type f -perm -4000 -print' sh {} +",
+		},
+		{
+			// with xdev false the prune still applies on the start filesystem
+			From:        "/srv",
+			Prune:       []string{"/srv/share"},
+			ExpectedCmd: "find -H \"/srv\" -xdev \\( -path '/srv/share' \\) -prune -o -perm -0 -print",
+		},
 	}
 
 	for _, tt := range tests {
-		cmd := BuildFilesFindCmd(tt.From, tt.Xdev, tt.FileType, tt.Regex, tt.Permission, tt.Search, tt.Depth, FindFlavor{GNU: tt.HasGNUFind, NoMaxDepth: tt.NoMaxDepth})
+		cmd := BuildFilesFindCmd(tt.From, tt.Xdev, tt.FileType, tt.Regex, tt.Permission, tt.Search, tt.Depth, FindFlavor{GNU: tt.HasGNUFind, NoMaxDepth: tt.NoMaxDepth}, tt.Prune)
 		assert.Equal(t, tt.ExpectedCmd, cmd)
 	}
 }

@@ -1,6 +1,5 @@
-// copyright: 2020, Dominik Richter and Christoph Hartmann
-// author: Dominik Richter
-// author: Christoph Hartmann
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
@@ -17,13 +16,20 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/shared"
+	"go.mondoo.com/mql/providers/os/connection/tar"
 	"go.mondoo.com/mql/providers/os/fsutil"
 	"go.mondoo.com/mql/providers/os/resources/filesfind"
+	"go.mondoo.com/mql/providers/os/resources/mount"
 )
 
 func initFilesFind(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
 	if args["permissions"] == nil {
 		args["permissions"] = llx.IntData(int64(0o777))
+	}
+	// A local-only search covers every local filesystem below from, so it
+	// crosses into local mounts unless xdev: false keeps it on one.
+	if localOnly, ok := args["localOnly"]; ok && localOnly != nil && localOnly.Value == true && args["xdev"] == nil {
+		args["xdev"] = llx.BoolData(true)
 	}
 
 	return args, nil, nil
@@ -35,6 +41,9 @@ func (l *mqlFilesFind) id() (string, error) {
 
 	if !l.Xdev.Data {
 		id.WriteString(" -xdev")
+	}
+	if l.LocalOnly.Data {
+		id.WriteString(" localOnly")
 	}
 	if l.Type.Data != "" {
 		id.WriteString(" type=" + l.Type.Data)
@@ -69,13 +78,27 @@ func (l *mqlFilesFind) list() ([]any, error) {
 		return nil, errors.New("missing platform information")
 	}
 
+	from := l.From.Data
+	var prune []string
+	if l.LocalOnly.Data {
+		scope, err := l.localOnlyScope(conn)
+		if err != nil {
+			return nil, err
+		}
+		if scope.StartNonLocal {
+			return []any{}, nil
+		}
+		from = path.Clean(from)
+		prune = scope.Prune
+	}
+
 	if conn.Capabilities().Has(shared.Capability_FindFile) {
-		foundFiles, err = l.fsFilesFind(conn)
+		foundFiles, err = l.fsFilesFind(conn, from, prune)
 		if err != nil {
 			return nil, err
 		}
 	} else if conn.Capabilities().Has(shared.Capability_RunCommand) && pf.IsFamily("unix") {
-		foundFiles, err = l.unixFilesFindCmd(conn)
+		foundFiles, err = l.unixFilesFindCmd(conn, from, prune)
 		if err != nil {
 			return nil, err
 		}
@@ -104,7 +127,37 @@ func (l *mqlFilesFind) list() ([]any, error) {
 	return files, nil
 }
 
-func (l *mqlFilesFind) fsFilesFind(conn shared.Connection) ([]string, error) {
+// localOnlyScope returns the mount points that a localOnly search leaves out,
+// read from the asset's mount table.
+func (l *mqlFilesFind) localOnlyScope(conn shared.Connection) (mount.LocalSearchScope, error) {
+	pf := conn.Asset().Platform
+	if pf.IsFamily("windows") {
+		return mount.LocalSearchScope{}, errors.New("files.find localOnly is not supported on Windows")
+	}
+	if !path.IsAbs(l.From.Data) {
+		return mount.LocalSearchScope{}, fmt.Errorf("files.find localOnly needs an absolute from path, not %q", l.From.Data)
+	}
+	// A container image or archive has no mounts: everything in it is local.
+	if _, ok := conn.FileSystem().(*tar.FS); ok && conn.Capabilities().Has(shared.Capability_FindFile) {
+		return mount.LocalSearchScope{}, nil
+	}
+
+	mm, err := mount.ResolveManager(conn)
+	if err != nil {
+		return mount.LocalSearchScope{}, fmt.Errorf("files.find localOnly cannot read the mount table: %w", err)
+	}
+	mounts, err := mm.List()
+	if err != nil {
+		return mount.LocalSearchScope{}, fmt.Errorf("files.find localOnly cannot read the mount table: %w", err)
+	}
+	scope, err := mount.LocalSearch(mounts, path.Clean(l.From.Data))
+	if err != nil {
+		return mount.LocalSearchScope{}, fmt.Errorf("files.find localOnly: %w", err)
+	}
+	return scope, nil
+}
+
+func (l *mqlFilesFind) fsFilesFind(conn shared.Connection, from string, prune []string) ([]string, error) {
 	log.Debug().Msgf("use native files find approach")
 	fs := conn.FileSystem()
 	fsSearch, ok := fs.(interface {
@@ -140,7 +193,7 @@ func (l *mqlFilesFind) fsFilesFind(conn shared.Connection) ([]string, error) {
 		return nil, err
 	}
 
-	found, err := fsSearch.FindWithOptions(l.From.Data, compiledRegexp, l.Type.Data, perm, depth, fsutil.FindOptions{CrossFileSystems: l.Xdev.Data})
+	found, err := fsSearch.FindWithOptions(from, compiledRegexp, l.Type.Data, perm, depth, fsutil.FindOptions{CrossFileSystems: l.Xdev.Data, Prune: prune})
 	if err != nil || matchesName == nil {
 		return found, err
 	}
@@ -183,13 +236,13 @@ func (w walkFileSearch) FindWithOptions(from string, r *regexp.Regexp, typ strin
 	return fsutil.FindFilesWithOptions(afero.NewIOFS(w.fs), from, r, typ, perm, depth, options)
 }
 
-func (l *mqlFilesFind) unixFilesFindCmd(conn shared.Connection) ([]string, error) {
+func (l *mqlFilesFind) unixFilesFindCmd(conn shared.Connection, from string, prune []string) ([]string, error) {
 	var depth *int64
 	if l.Depth.IsSet() {
 		depth = &l.Depth.Data
 	}
 
-	callCmd := filesfind.BuildFilesFindCmd(l.From.Data, l.Xdev.Data, l.Type.Data, l.Regex.Data, l.Permissions.Data, l.Name.Data, depth, filesfind.FindFlavor{GNU: l.hasGNUFind(), NoMaxDepth: l.findLacksMaxDepth()})
+	callCmd := filesfind.BuildFilesFindCmd(from, l.Xdev.Data, l.Type.Data, l.Regex.Data, l.Permissions.Data, l.Name.Data, depth, filesfind.FindFlavor{GNU: l.hasGNUFind(), NoMaxDepth: l.findLacksMaxDepth()}, prune)
 	rawCmd, err := CreateResource(l.MqlRuntime, "command", map[string]*llx.RawData{
 		"command": llx.StringData(callCmd),
 	})
@@ -206,8 +259,8 @@ func (l *mqlFilesFind) unixFilesFindCmd(conn shared.Connection) ([]string, error
 	// Its output read as no files at all; the connection can still walk
 	// the file system itself.
 	if exit := cmd.GetExitcode(); exit.Error == nil && isCommandNotFound(exit.Data, cmd.GetStderr().Data) {
-		log.Debug().Str("from", l.From.Data).Msg("files.find> find is not installed, walking the file system instead")
-		return l.fsFilesFind(conn)
+		log.Debug().Str("from", from).Msg("files.find> find is not installed, walking the file system instead")
+		return l.fsFilesFind(conn, from, prune)
 	}
 
 	var foundFiles []string

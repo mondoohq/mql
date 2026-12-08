@@ -1,0 +1,213 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+package mount
+
+import (
+	"fmt"
+	"path"
+	"sort"
+	"strings"
+)
+
+// FSClass says where the files of a filesystem live.
+type FSClass int
+
+const (
+	// FSLocal is a filesystem whose files are stored on the host: a disk,
+	// a partition, an image or memory (tmpfs). Every type not listed in
+	// nonLocalFSTypes is local.
+	FSLocal FSClass = iota
+	// FSRemote is a filesystem served by another host.
+	FSRemote
+	// FSPseudo is a filesystem the kernel synthesizes, which holds no stored
+	// files (proc, sysfs, cgroup and the like).
+	FSPseudo
+)
+
+func (c FSClass) String() string {
+	switch c {
+	case FSRemote:
+		return "remote"
+	case FSPseudo:
+		return "pseudo"
+	default:
+		return "local"
+	}
+}
+
+// nonLocalFSTypes is the one list of filesystem types that a local-only file
+// search never enters. Types are matched in lower case, as the mount tables of
+// Linux, macOS, the BSDs, AIX and Solaris write them. A type missing here is
+// local, so a disk filesystem nobody listed is still searched.
+var nonLocalFSTypes = map[string]FSClass{
+	// remote: network filesystems
+	"9p":              FSRemote, // virtio and WSL host shares
+	"afpfs":           FSRemote, // macOS Apple Filing Protocol
+	"afs":             FSRemote,
+	"ceph":            FSRemote,
+	"cifs":            FSRemote,
+	"davfs":           FSRemote,
+	"fuse.gcsfuse":    FSRemote,
+	"fuse.glusterfs":  FSRemote,
+	"fuse.gvfsd-fuse": FSRemote, // GNOME's view of network shares
+	"fuse.rclone":     FSRemote,
+	"fuse.s3fs":       FSRemote,
+	"fuse.sshfs":      FSRemote,
+	"fusefs.sshfs":    FSRemote, // FreeBSD
+	"glusterfs":       FSRemote,
+	"lustre":          FSRemote,
+	"ncpfs":           FSRemote,
+	"nfs":             FSRemote,
+	"nfs3":            FSRemote, // AIX
+	"nfs4":            FSRemote,
+	"smb3":            FSRemote,
+	"smbfs":           FSRemote, // macOS, FreeBSD, Solaris
+	"sshfs":           FSRemote,
+	"stnfs":           FSRemote, // AIX
+	"webdav":          FSRemote, // macOS
+	// The automounter mounts a share when a path below it is first read, so
+	// walking into it mounts every share of the map.
+	"autofs": FSRemote,
+
+	// pseudo: synthesized by the kernel
+	"ahafs":       FSPseudo, // AIX event infrastructure
+	"binder":      FSPseudo,
+	"binfmt_misc": FSPseudo,
+	"bpf":         FSPseudo,
+	"cgroup":      FSPseudo,
+	"cgroup2":     FSPseudo,
+	"configfs":    FSPseudo,
+	"ctfs":        FSPseudo, // Solaris contracts
+	"debugfs":     FSPseudo,
+	"dev":         FSPseudo, // Solaris /dev
+	"devfs":       FSPseudo, // macOS, FreeBSD, Solaris /devices
+	"devpts":      FSPseudo,
+	"devtmpfs":    FSPseudo,
+	"efivarfs":    FSPseudo,
+	"fd":          FSPseudo, // Solaris /dev/fd
+	"fdescfs":     FSPseudo, // FreeBSD /dev/fd
+	"fuse.lxcfs":  FSPseudo,
+	"fusectl":     FSPseudo,
+	"hugetlbfs":   FSPseudo,
+	"kernfs":      FSPseudo, // NetBSD
+	"linprocfs":   FSPseudo, // FreeBSD
+	"linsysfs":    FSPseudo, // FreeBSD
+	"mntfs":       FSPseudo, // Solaris /etc/mnttab
+	"mqueue":      FSPseudo,
+	"nfsd":        FSPseudo, // the NFS server's control files, not a share
+	"nsfs":        FSPseudo,
+	"objfs":       FSPseudo, // Solaris
+	"proc":        FSPseudo,
+	"procfs":      FSPseudo, // AIX, FreeBSD
+	"pstore":      FSPseudo,
+	"ptyfs":       FSPseudo, // NetBSD
+	"rpc_pipefs":  FSPseudo,
+	"securityfs":  FSPseudo,
+	"selinuxfs":   FSPseudo,
+	"sharefs":     FSPseudo, // Solaris
+	"sysfs":       FSPseudo,
+	"tracefs":     FSPseudo,
+}
+
+// ClassifyFSType says whether a filesystem type is local, remote or pseudo.
+func ClassifyFSType(fstype string) FSClass {
+	if c, ok := nonLocalFSTypes[strings.ToLower(strings.TrimSpace(fstype))]; ok {
+		return c
+	}
+	return FSLocal
+}
+
+// LocalSearchScope is what a search of a directory tree has to leave out to
+// stay on local filesystems.
+type LocalSearchScope struct {
+	// Prune holds the mount points below the start of the search that carry a
+	// remote or pseudo filesystem, sorted. A search neither reports nor enters
+	// them. A mount point below another one in the list is left out, since
+	// the walk never reaches it.
+	Prune []string
+	// StartNonLocal is set when the start of the search itself lies on a
+	// remote or pseudo filesystem. Such a search has no local files to report.
+	StartNonLocal bool
+}
+
+// LocalSearch returns what a search starting at from leaves out to stay on
+// local filesystems, from the mounts of the running system. Mounts read from
+// fstab rather than from the running system, and mounts hidden by a later
+// mount on the same path, are not what a path shows, so they are ignored.
+// from must be an absolute, clean path.
+//
+// It fails when a mount that the search would reach has no filesystem type,
+// because whether that mount is local cannot be told.
+func LocalSearch(mounts []MountPoint, from string) (LocalSearchScope, error) {
+	scope := LocalSearchScope{}
+	if !path.IsAbs(from) || path.Clean(from) != from {
+		return scope, fmt.Errorf("a local-only search needs an absolute, clean start path, not %q", from)
+	}
+
+	visible := make([]MountPoint, len(mounts))
+	copy(visible, mounts)
+	MarkOvermounted(visible)
+
+	// the mount holding from is the longest mount point that contains it
+	holder := ""
+	holderClass := FSLocal
+	nonLocal := []string{}
+	for _, m := range visible {
+		if m.Unmounted || m.Overmounted || m.MountPoint == "" {
+			continue
+		}
+		mp := path.Clean(m.MountPoint)
+		below := isBelow(mp, from)
+		holds := isBelow(from, mp) || mp == from
+		if !below && !holds {
+			continue
+		}
+		if strings.TrimSpace(m.FSType) == "" {
+			return LocalSearchScope{}, fmt.Errorf("cannot tell whether the filesystem mounted at %s is local: the mount table names no filesystem type", mp)
+		}
+		class := ClassifyFSType(m.FSType)
+		if holds && len(mp) >= len(holder) {
+			holder = mp
+			holderClass = class
+		}
+		if below && class != FSLocal {
+			nonLocal = append(nonLocal, mp)
+		}
+	}
+	scope.StartNonLocal = holder != "" && holderClass != FSLocal
+	if scope.StartNonLocal {
+		return scope, nil
+	}
+
+	// Shorter paths first, so a mount point is kept before any below it.
+	sort.Slice(nonLocal, func(i, j int) bool {
+		if len(nonLocal[i]) != len(nonLocal[j]) {
+			return len(nonLocal[i]) < len(nonLocal[j])
+		}
+		return nonLocal[i] < nonLocal[j]
+	})
+	for _, mp := range nonLocal {
+		covered := false
+		for _, kept := range scope.Prune {
+			if kept == mp || isBelow(mp, kept) {
+				covered = true
+				break
+			}
+		}
+		if !covered {
+			scope.Prune = append(scope.Prune, mp)
+		}
+	}
+	sort.Strings(scope.Prune)
+	return scope, nil
+}
+
+// isBelow reports whether p lies strictly below dir. Both are clean,
+// absolute paths.
+func isBelow(p, dir string) bool {
+	if dir == "/" {
+		return p != "/"
+	}
+	return strings.HasPrefix(p, dir+"/")
+}

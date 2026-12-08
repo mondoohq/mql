@@ -28,9 +28,14 @@ type FindOptions struct {
 	// SingleFileSystem is only for a backend known to be virtual and unable
 	// to contain host mounts. Missing stat device data alone never proves it.
 	SingleFileSystem bool
-	Timeout          time.Duration
-	MaxEntries       int
-	MaxMatches       int
+	// Prune holds paths below the start of the search that are neither
+	// reported nor entered, such as the mount points of remote and pseudo
+	// filesystems. They are compared with the walked paths as written, so the
+	// start must be a clean path.
+	Prune      []string
+	Timeout    time.Duration
+	MaxEntries int
+	MaxMatches int
 }
 
 // ErrFindLimit identifies an incomplete search that exhausted its entry or match budget.
@@ -146,6 +151,10 @@ func FindFilesWithOptions(iofs fs.FS, from string, r *regexp.Regexp, typ string,
 	}
 
 	matcher := createFindFilesMatcher(iofs, typ, from, r, perm, depth)
+	prune := make(map[string]struct{}, len(options.Prune))
+	for _, p := range options.Prune {
+		prune[p] = struct{}{}
+	}
 	matchedPaths := []string{}
 	// Note: matcher.Match resolves a symlink to its target type so a symlink is
 	// reported under the type it points at (mirroring `find -L`), but WalkDir
@@ -165,6 +174,14 @@ func FindFilesWithOptions(iofs fs.FS, from string, r *regexp.Regexp, typ string,
 		// look like a successfully completed, empty search.
 		if err != nil && p == from && !errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("native file search cannot read root %q: %w", from, err)
+		}
+		// A pruned path is skipped before its error is looked at: a stale
+		// network mount fails to stat, and must not end the search.
+		if _, ok := prune[p]; ok && p != from {
+			if d != nil && d.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
 		}
 		skipFile, err := handleFsError(err)
 		if err != nil {

@@ -220,6 +220,36 @@ func TestFindFiles(t *testing.T) {
 	assert.ElementsMatch(t, depthFiles, []string{"root/c/d/file5"})
 }
 
+// Synthetic: a local-only search passes the mount points of remote and pseudo
+// filesystems as Prune; a pruned directory or file is neither reported nor
+// entered, and a sibling sharing its name prefix still is.
+func TestFindFilesPrune(t *testing.T) {
+	fs := afero.NewMemMapFs()
+	mkDir(t, fs, "/root/proc/1")
+	mkDir(t, fs, "/root/procs")
+	mkDir(t, fs, "/root/mnt/nfs/sub")
+	mkFile(t, fs, "/root/proc/1/status")
+	mkFile(t, fs, "/root/procs/keep")
+	mkFile(t, fs, "/root/mnt/nfs/sub/remote")
+	mkFile(t, fs, "/root/mnt/local")
+	mkFile(t, fs, "/root/netns")
+
+	found, err := FindFilesWithOptions(afero.NewIOFS(fs), "/root", nil, "", nil, nil, FindOptions{
+		CrossFileSystems: true,
+		Prune:            []string{"/root/proc", "/root/mnt/nfs", "/root/netns"},
+	})
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"/root", "/root/procs", "/root/procs/keep", "/root/mnt", "/root/mnt/local"}, found)
+
+	// a prune of the start itself does not apply: the caller decides that
+	found, err = FindFilesWithOptions(afero.NewIOFS(fs), "/root/proc", nil, "f", nil, nil, FindOptions{
+		CrossFileSystems: true,
+		Prune:            []string{"/root/proc"},
+	})
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"/root/proc/1/status"}, found)
+}
+
 func mkFile(t *testing.T, fs afero.Fs, name string) {
 	t.Helper()
 	f, err := fs.Create(name)

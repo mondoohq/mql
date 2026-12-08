@@ -73,10 +73,10 @@ func TestBuildFilesFindCmd_SymlinkStartIsWalked(t *testing.T) {
 	require.NoError(t, os.Symlink("usr/bin", weird))
 
 	bin := filepath.Join(root, "bin")
-	suid := runFind(t, BuildFilesFindCmd(bin, false, "file", "", 0o4000, "", nil, FindFlavor{GNU: true}))
+	suid := runFind(t, BuildFilesFindCmd(bin, false, "file", "", 0o4000, "", nil, FindFlavor{GNU: true}, nil))
 	assert.Equal(t, []string{filepath.Join(bin, "su")}, suid)
 
-	all := runFind(t, BuildFilesFindCmd(bin, false, "", "", 0o777, "", nil, FindFlavor{GNU: true}))
+	all := runFind(t, BuildFilesFindCmd(bin, false, "", "", 0o777, "", nil, FindFlavor{GNU: true}, nil))
 	assert.Equal(t, []string{
 		bin,
 		filepath.Join(bin, "linkdir"),
@@ -86,11 +86,11 @@ func TestBuildFilesFindCmd_SymlinkStartIsWalked(t *testing.T) {
 		filepath.Join(bin, "sub", "f"),
 	}, all)
 
-	weirdSuid := runFind(t, BuildFilesFindCmd(weird, false, "file", "", 0o4000, "", nil, FindFlavor{GNU: true}))
+	weirdSuid := runFind(t, BuildFilesFindCmd(weird, false, "file", "", 0o4000, "", nil, FindFlavor{GNU: true}, nil))
 	assert.Equal(t, []string{filepath.Join(weird, "su")}, weirdSuid)
 
 	// a start path that is a real directory is unchanged
-	real := runFind(t, BuildFilesFindCmd(usrBin, false, "file", "", 0o4000, "", nil, FindFlavor{GNU: true}))
+	real := runFind(t, BuildFilesFindCmd(usrBin, false, "file", "", 0o4000, "", nil, FindFlavor{GNU: true}, nil))
 	assert.Equal(t, []string{filepath.Join(usrBin, "su")}, real)
 }
 
@@ -227,9 +227,48 @@ func TestBuildFilesFindCmd_NeverLeavesFrom(t *testing.T) {
 					// through it.
 					want = slices.DeleteFunc(slices.Clone(want), func(s string) bool { return s == p("a", "b", "up") })
 				}
-				got := runFind(t, BuildFilesFindCmd(from, false, tt.fileType, "", tt.perm, tt.search, nil, f.flavor))
+				got := runFind(t, BuildFilesFindCmd(from, false, tt.fileType, "", tt.perm, tt.search, nil, f.flavor, nil))
 				assert.Equal(t, want, got)
 			})
 		}
+	}
+}
+
+// The pruned paths of a localOnly search are neither reported nor walked,
+// whichever find runs the command, while everything beside them still is.
+func TestBuildFilesFindCmd_Prune(t *testing.T) {
+	// Synthetic: directories stand in for the mount points; find's -path
+	// prune does not look at the filesystem type.
+	root := t.TempDir()
+	p := func(elem ...string) string { return filepath.Join(append([]string{root}, elem...)...) }
+	for _, d := range []string{"keep", "remote", "proc", "a*b", "proc2"} {
+		require.NoError(t, os.MkdirAll(p(d), 0o755))
+		writeSuid(t, p(d, "suid"))
+	}
+	// a file mount point, as an nsfs mount is
+	writeSuid(t, p("netns"))
+	// a link to a pruned directory is reported by its own path, not walked
+	require.NoError(t, os.Symlink("remote", p("remote-link")))
+
+	prune := []string{p("a*b"), p("netns"), p("proc"), p("remote")}
+	for _, f := range []struct {
+		name   string
+		flavor FindFlavor
+	}{
+		{"posix", FindFlavor{}},
+		{"gnu", FindFlavor{GNU: true}},
+	} {
+		t.Run(f.name, func(t *testing.T) {
+			if f.flavor.GNU {
+				requireGNUFind(t)
+			}
+			all := runFind(t, BuildFilesFindCmd(root, true, "", "", 0o777, "", nil, f.flavor, prune))
+			want := []string{root, p("keep"), p("keep", "suid"), p("proc2"), p("proc2", "suid"), p("remote-link")}
+			sort.Strings(want)
+			assert.Equal(t, want, all)
+
+			suid := runFind(t, BuildFilesFindCmd(root, true, "file", "", 0o4000, "", nil, f.flavor, prune))
+			assert.Equal(t, []string{p("keep", "suid"), p("proc2", "suid")}, suid)
+		})
 	}
 }
