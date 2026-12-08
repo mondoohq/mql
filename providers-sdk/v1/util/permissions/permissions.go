@@ -801,6 +801,7 @@ func awsConnectionMethodToService(method string) string {
 		"lexmodelsv2":              "lexmodelsv2",
 		"kendra":                   "kendra",
 		"comprehend":               "comprehend",
+		"quicksight":               "quicksight",
 		"personalize":              "personalize",
 		"opensearchserverless":     "opensearchserverless",
 		"redshiftserverless":       "redshiftserverless",

@@ -106,6 +106,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/polly v1.69.3
 	github.com/aws/aws-sdk-go-v2/service/qbusiness v1.43.8
 	github.com/aws/aws-sdk-go-v2/service/qconnect v1.45.1
+	github.com/aws/aws-sdk-go-v2/service/quicksight v1.142.0
 	github.com/aws/aws-sdk-go-v2/service/ram v1.46.4
 	github.com/aws/aws-sdk-go-v2/service/rds v1.136.0
 	github.com/aws/aws-sdk-go-v2/service/redshift v1.73.1

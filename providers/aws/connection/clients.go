@@ -104,6 +104,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/polly"
 	"github.com/aws/aws-sdk-go-v2/service/qbusiness"
 	"github.com/aws/aws-sdk-go-v2/service/qconnect"
+	"github.com/aws/aws-sdk-go-v2/service/quicksight"
 	"github.com/aws/aws-sdk-go-v2/service/ram"
 	"github.com/aws/aws-sdk-go-v2/service/rds"
 	"github.com/aws/aws-sdk-go-v2/service/redshift"
@@ -721,6 +722,10 @@ func (t *AwsConnection) Kendra(region string) *kendra.Client {
 
 func (t *AwsConnection) Comprehend(region string) *comprehend.Client {
 	return regionalClient(t, "comprehend", region, comprehend.NewFromConfig)
+}
+
+func (t *AwsConnection) QuickSight(region string) *quicksight.Client {
+	return regionalClient(t, "quicksight", region, quicksight.NewFromConfig)
 }
 
 func (t *AwsConnection) AgentRegistryControl(region string) *agentregistrycontrol.Client {

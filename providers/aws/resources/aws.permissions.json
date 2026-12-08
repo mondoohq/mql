@@ -917,6 +917,43 @@
     "qbusiness:ListRetrievers",
     "qbusiness:ListTagsForResource",
     "qbusiness:ListWebExperiences",
+    "quicksight:DescribeAccountCustomPermission",
+    "quicksight:DescribeAccountSettings",
+    "quicksight:DescribeAccountSubscription",
+    "quicksight:DescribeAnalysis",
+    "quicksight:DescribeAnalysisPermissions",
+    "quicksight:DescribeDashboard",
+    "quicksight:DescribeDashboardPermissions",
+    "quicksight:DescribeDashboardsQAConfiguration",
+    "quicksight:DescribeDataSet",
+    "quicksight:DescribeDataSetPermissions",
+    "quicksight:DescribeDataSourcePermissions",
+    "quicksight:DescribeDefaultQBusinessApplication",
+    "quicksight:DescribeIAMPolicyAssignment",
+    "quicksight:DescribeIpRestriction",
+    "quicksight:DescribeKeyRegistration",
+    "quicksight:DescribeQPersonalizationConfiguration",
+    "quicksight:DescribeQuickSightQSearchConfiguration",
+    "quicksight:DescribeRoleCustomPermission",
+    "quicksight:DescribeSelfUpgradeConfiguration",
+    "quicksight:DescribeTopic",
+    "quicksight:DescribeTopicPermissions",
+    "quicksight:ListAnalyses",
+    "quicksight:ListCustomPermissions",
+    "quicksight:ListDashboards",
+    "quicksight:ListDataSets",
+    "quicksight:ListDataSources",
+    "quicksight:ListGroupMemberships",
+    "quicksight:ListGroups",
+    "quicksight:ListIAMPolicyAssignments",
+    "quicksight:ListIdentityPropagationConfigs",
+    "quicksight:ListNamespaces",
+    "quicksight:ListRoleMemberships",
+    "quicksight:ListTagsForResource",
+    "quicksight:ListTopics",
+    "quicksight:ListUserGroups",
+    "quicksight:ListUsers",
+    "quicksight:ListVPCConnections",
     "ram:GetPermission",
     "ram:GetResourceShares",
     "ram:ListPrincipals",
@@ -7001,6 +7038,228 @@
       "service": "qbusiness",
       "action": "ListWebExperiences",
       "source_file": "aws_qbusiness.go"
+    },
+    {
+      "permission": "quicksight:DescribeAccountCustomPermission",
+      "service": "quicksight",
+      "action": "DescribeAccountCustomPermission",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:DescribeAccountSettings",
+      "service": "quicksight",
+      "action": "DescribeAccountSettings",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:DescribeAccountSubscription",
+      "service": "quicksight",
+      "action": "DescribeAccountSubscription",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:DescribeAnalysis",
+      "service": "quicksight",
+      "action": "DescribeAnalysis",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:DescribeAnalysisPermissions",
+      "service": "quicksight",
+      "action": "DescribeAnalysisPermissions",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:DescribeDashboard",
+      "service": "quicksight",
+      "action": "DescribeDashboard",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:DescribeDashboardPermissions",
+      "service": "quicksight",
+      "action": "DescribeDashboardPermissions",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:DescribeDashboardsQAConfiguration",
+      "service": "quicksight",
+      "action": "DescribeDashboardsQAConfiguration",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:DescribeDataSet",
+      "service": "quicksight",
+      "action": "DescribeDataSet",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:DescribeDataSetPermissions",
+      "service": "quicksight",
+      "action": "DescribeDataSetPermissions",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:DescribeDataSourcePermissions",
+      "service": "quicksight",
+      "action": "DescribeDataSourcePermissions",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:DescribeDefaultQBusinessApplication",
+      "service": "quicksight",
+      "action": "DescribeDefaultQBusinessApplication",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:DescribeIAMPolicyAssignment",
+      "service": "quicksight",
+      "action": "DescribeIAMPolicyAssignment",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:DescribeIpRestriction",
+      "service": "quicksight",
+      "action": "DescribeIpRestriction",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:DescribeKeyRegistration",
+      "service": "quicksight",
+      "action": "DescribeKeyRegistration",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:DescribeQPersonalizationConfiguration",
+      "service": "quicksight",
+      "action": "DescribeQPersonalizationConfiguration",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:DescribeQuickSightQSearchConfiguration",
+      "service": "quicksight",
+      "action": "DescribeQuickSightQSearchConfiguration",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:DescribeRoleCustomPermission",
+      "service": "quicksight",
+      "action": "DescribeRoleCustomPermission",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:DescribeSelfUpgradeConfiguration",
+      "service": "quicksight",
+      "action": "DescribeSelfUpgradeConfiguration",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:DescribeTopic",
+      "service": "quicksight",
+      "action": "DescribeTopic",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:DescribeTopicPermissions",
+      "service": "quicksight",
+      "action": "DescribeTopicPermissions",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:ListAnalyses",
+      "service": "quicksight",
+      "action": "ListAnalyses",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:ListCustomPermissions",
+      "service": "quicksight",
+      "action": "ListCustomPermissions",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:ListDashboards",
+      "service": "quicksight",
+      "action": "ListDashboards",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:ListDataSets",
+      "service": "quicksight",
+      "action": "ListDataSets",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:ListDataSources",
+      "service": "quicksight",
+      "action": "ListDataSources",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:ListGroupMemberships",
+      "service": "quicksight",
+      "action": "ListGroupMemberships",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:ListGroups",
+      "service": "quicksight",
+      "action": "ListGroups",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:ListIAMPolicyAssignments",
+      "service": "quicksight",
+      "action": "ListIAMPolicyAssignments",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:ListIdentityPropagationConfigs",
+      "service": "quicksight",
+      "action": "ListIdentityPropagationConfigs",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:ListNamespaces",
+      "service": "quicksight",
+      "action": "ListNamespaces",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:ListRoleMemberships",
+      "service": "quicksight",
+      "action": "ListRoleMemberships",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:ListTagsForResource",
+      "service": "quicksight",
+      "action": "ListTagsForResource",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:ListTopics",
+      "service": "quicksight",
+      "action": "ListTopics",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:ListUserGroups",
+      "service": "quicksight",
+      "action": "ListUserGroups",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:ListUsers",
+      "service": "quicksight",
+      "action": "ListUsers",
+      "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:ListVPCConnections",
+      "service": "quicksight",
+      "action": "ListVPCConnections",
+      "source_file": "aws_quicksight.go"
     },
     {
       "permission": "ram:GetPermission",
