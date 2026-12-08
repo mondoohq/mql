@@ -623,6 +623,10 @@
     "iam:GetServiceLastAccessedDetails",
     "iam:GetUser",
     "iam:GetUserPolicy",
+    "iam:GetWorkloadIdentityProvider",
+    "iam:GetWorkloadIdentityProviderResourcePolicy",
+    "iam:GetWorkloadIdentityTemplate",
+    "iam:GetWorkloadIdentityTemplateAttestationPolicy",
     "iam:ListAccessKeys",
     "iam:ListAccountAliases",
     "iam:ListAttachedGroupPolicies",
@@ -651,6 +655,9 @@
     "iam:ListUserTags",
     "iam:ListUsers",
     "iam:ListVirtualMFADevices",
+    "iam:ListWorkloadIdentityProviderOutboundSigners",
+    "iam:ListWorkloadIdentityProviders",
+    "iam:ListWorkloadIdentityTemplates",
     "identitystore:ListGroups",
     "identitystore:ListUsers",
     "imagebuilder:GetComponent",
@@ -5068,6 +5075,30 @@
       "source_file": "aws_iam_inline_policy.go"
     },
     {
+      "permission": "iam:GetWorkloadIdentityProvider",
+      "service": "iam",
+      "action": "GetWorkloadIdentityProvider",
+      "source_file": "aws_iam_workload_identity.go"
+    },
+    {
+      "permission": "iam:GetWorkloadIdentityProviderResourcePolicy",
+      "service": "iam",
+      "action": "GetWorkloadIdentityProviderResourcePolicy",
+      "source_file": "aws_iam_workload_identity.go"
+    },
+    {
+      "permission": "iam:GetWorkloadIdentityTemplate",
+      "service": "iam",
+      "action": "GetWorkloadIdentityTemplate",
+      "source_file": "aws_iam_workload_identity.go"
+    },
+    {
+      "permission": "iam:GetWorkloadIdentityTemplateAttestationPolicy",
+      "service": "iam",
+      "action": "GetWorkloadIdentityTemplateAttestationPolicy",
+      "source_file": "aws_iam_workload_identity.go"
+    },
+    {
       "permission": "iam:ListAccessKeys",
       "service": "iam",
       "action": "ListAccessKeys",
@@ -5240,6 +5271,24 @@
       "service": "iam",
       "action": "ListVirtualMFADevices",
       "source_file": "aws_iam.go"
+    },
+    {
+      "permission": "iam:ListWorkloadIdentityProviderOutboundSigners",
+      "service": "iam",
+      "action": "ListWorkloadIdentityProviderOutboundSigners",
+      "source_file": "aws_iam_workload_identity.go"
+    },
+    {
+      "permission": "iam:ListWorkloadIdentityProviders",
+      "service": "iam",
+      "action": "ListWorkloadIdentityProviders",
+      "source_file": "aws_iam_workload_identity.go"
+    },
+    {
+      "permission": "iam:ListWorkloadIdentityTemplates",
+      "service": "iam",
+      "action": "ListWorkloadIdentityTemplates",
+      "source_file": "aws_iam_workload_identity.go"
     },
     {
       "permission": "identitystore:ListGroups",

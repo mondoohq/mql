@@ -124,6 +124,9 @@ const (
 	ResourceAwsIamVirtualmfadevice                                              string = "aws.iam.virtualmfadevice"
 	ResourceAwsIamSamlProvider                                                  string = "aws.iam.samlProvider"
 	ResourceAwsIamOidcProvider                                                  string = "aws.iam.oidcProvider"
+	ResourceAwsIamWorkloadIdentityProvider                                      string = "aws.iam.workloadIdentityProvider"
+	ResourceAwsIamWorkloadIdentityProviderOutboundSigner                        string = "aws.iam.workloadIdentityProvider.outboundSigner"
+	ResourceAwsIamWorkloadIdentityTemplate                                      string = "aws.iam.workloadIdentityTemplate"
 	ResourceAwsIamContextProvider                                               string = "aws.iam.contextProvider"
 	ResourceAwsIamAccessAnalyzer                                                string = "aws.iam.accessAnalyzer"
 	ResourceAwsIamAccessAnalyzerAnalyzer                                        string = "aws.iam.accessAnalyzer.analyzer"
@@ -1035,6 +1038,7 @@ const (
 	ResourceAwsAgentRegistryRegistry                                            string = "aws.agentRegistry.registry"
 	ResourceAwsAgentRegistryRegistryRecord                                      string = "aws.agentRegistry.registryRecord"
 	ResourceAwsBedrockAgentCorePolicyEngine                                     string = "aws.bedrock.agentCore.policyEngine"
+	ResourceAwsBedrockAgentCorePolicyEngineGuardrailProvider                    string = "aws.bedrock.agentCore.policyEngine.guardrailProvider"
 	ResourceAwsBedrockAgentCorePolicy                                           string = "aws.bedrock.agentCore.policy"
 	ResourceAwsBedrockAgentCoreTokenVault                                       string = "aws.bedrock.agentCore.tokenVault"
 	ResourceAwsBedrockAgentCorePaymentManager                                   string = "aws.bedrock.agentCore.paymentManager"
@@ -1578,6 +1582,18 @@ func init() {
 		"aws.iam.oidcProvider": {
 			// to override args, implement: initAwsIamOidcProvider(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsIamOidcProvider,
+		},
+		"aws.iam.workloadIdentityProvider": {
+			Init:   initAwsIamWorkloadIdentityProvider,
+			Create: createAwsIamWorkloadIdentityProvider,
+		},
+		"aws.iam.workloadIdentityProvider.outboundSigner": {
+			// to override args, implement: initAwsIamWorkloadIdentityProviderOutboundSigner(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsIamWorkloadIdentityProviderOutboundSigner,
+		},
+		"aws.iam.workloadIdentityTemplate": {
+			Init:   initAwsIamWorkloadIdentityTemplate,
+			Create: createAwsIamWorkloadIdentityTemplate,
 		},
 		"aws.iam.contextProvider": {
 			// to override args, implement: initAwsIamContextProvider(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -5223,6 +5239,10 @@ func init() {
 			// to override args, implement: initAwsBedrockAgentCorePolicyEngine(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsBedrockAgentCorePolicyEngine,
 		},
+		"aws.bedrock.agentCore.policyEngine.guardrailProvider": {
+			// to override args, implement: initAwsBedrockAgentCorePolicyEngineGuardrailProvider(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsBedrockAgentCorePolicyEngineGuardrailProvider,
+		},
 		"aws.bedrock.agentCore.policy": {
 			// to override args, implement: initAwsBedrockAgentCorePolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsBedrockAgentCorePolicy,
@@ -8118,6 +8138,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.iam.bedrockApiKeys": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsIam).GetBedrockApiKeys()).ToDataRes(types.Array(types.Resource("aws.iam.user.serviceSpecificCredential")))
 	},
+	"aws.iam.workloadIdentityProviders": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIam).GetWorkloadIdentityProviders()).ToDataRes(types.Array(types.Resource("aws.iam.workloadIdentityProvider")))
+	},
+	"aws.iam.workloadIdentityTemplates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIam).GetWorkloadIdentityTemplates()).ToDataRes(types.Array(types.Resource("aws.iam.workloadIdentityTemplate")))
+	},
 	"aws.iam.passwordPolicy.exists": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsIamPasswordPolicy).GetExists()).ToDataRes(types.Bool)
 	},
@@ -8732,6 +8758,111 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.iam.oidcProvider.identityStoreArn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsIamOidcProvider).GetIdentityStoreArn()).ToDataRes(types.String)
+	},
+	"aws.iam.workloadIdentityProvider.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamWorkloadIdentityProvider).GetArn()).ToDataRes(types.String)
+	},
+	"aws.iam.workloadIdentityProvider.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamWorkloadIdentityProvider).GetId()).ToDataRes(types.String)
+	},
+	"aws.iam.workloadIdentityProvider.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamWorkloadIdentityProvider).GetName()).ToDataRes(types.String)
+	},
+	"aws.iam.workloadIdentityProvider.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamWorkloadIdentityProvider).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.iam.workloadIdentityProvider.resourceScope": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamWorkloadIdentityProvider).GetResourceScope()).ToDataRes(types.String)
+	},
+	"aws.iam.workloadIdentityProvider.scheme": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamWorkloadIdentityProvider).GetScheme()).ToDataRes(types.String)
+	},
+	"aws.iam.workloadIdentityProvider.workloadIdentityDomain": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamWorkloadIdentityProvider).GetWorkloadIdentityDomain()).ToDataRes(types.String)
+	},
+	"aws.iam.workloadIdentityProvider.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamWorkloadIdentityProvider).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.iam.workloadIdentityProvider.oidcIssuerUri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamWorkloadIdentityProvider).GetOidcIssuerUri()).ToDataRes(types.String)
+	},
+	"aws.iam.workloadIdentityProvider.bundleEndpointUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamWorkloadIdentityProvider).GetBundleEndpointUrl()).ToDataRes(types.String)
+	},
+	"aws.iam.workloadIdentityProvider.outboundSigners": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamWorkloadIdentityProvider).GetOutboundSigners()).ToDataRes(types.Array(types.Resource("aws.iam.workloadIdentityProvider.outboundSigner")))
+	},
+	"aws.iam.workloadIdentityProvider.policy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamWorkloadIdentityProvider).GetPolicy()).ToDataRes(types.Dict)
+	},
+	"aws.iam.workloadIdentityProvider.templates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamWorkloadIdentityProvider).GetTemplates()).ToDataRes(types.Array(types.Resource("aws.iam.workloadIdentityTemplate")))
+	},
+	"aws.iam.workloadIdentityProvider.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamWorkloadIdentityProvider).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.iam.workloadIdentityProvider.outboundSigner.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamWorkloadIdentityProviderOutboundSigner).GetType()).ToDataRes(types.String)
+	},
+	"aws.iam.workloadIdentityProvider.outboundSigner.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamWorkloadIdentityProviderOutboundSigner).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.iam.workloadIdentityProvider.outboundSigner.startSigningTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamWorkloadIdentityProviderOutboundSigner).GetStartSigningTime()).ToDataRes(types.Time)
+	},
+	"aws.iam.workloadIdentityProvider.outboundSigner.endSigningTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamWorkloadIdentityProviderOutboundSigner).GetEndSigningTime()).ToDataRes(types.Time)
+	},
+	"aws.iam.workloadIdentityProvider.outboundSigner.discoveryExpirationTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamWorkloadIdentityProviderOutboundSigner).GetDiscoveryExpirationTime()).ToDataRes(types.Time)
+	},
+	"aws.iam.workloadIdentityProvider.outboundSigner.signingAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamWorkloadIdentityProviderOutboundSigner).GetSigningAlgorithm()).ToDataRes(types.String)
+	},
+	"aws.iam.workloadIdentityProvider.outboundSigner.keyAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamWorkloadIdentityProviderOutboundSigner).GetKeyAlgorithm()).ToDataRes(types.String)
+	},
+	"aws.iam.workloadIdentityProvider.outboundSigner.certificateAuthority": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamWorkloadIdentityProviderOutboundSigner).GetCertificateAuthority()).ToDataRes(types.Resource("aws.privateca.certificateAuthority"))
+	},
+	"aws.iam.workloadIdentityProvider.outboundSigner.certificateAuthorityId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamWorkloadIdentityProviderOutboundSigner).GetCertificateAuthorityId()).ToDataRes(types.String)
+	},
+	"aws.iam.workloadIdentityProvider.outboundSigner.certificateAuthorityAccountId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamWorkloadIdentityProviderOutboundSigner).GetCertificateAuthorityAccountId()).ToDataRes(types.String)
+	},
+	"aws.iam.workloadIdentityTemplate.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamWorkloadIdentityTemplate).GetArn()).ToDataRes(types.String)
+	},
+	"aws.iam.workloadIdentityTemplate.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamWorkloadIdentityTemplate).GetName()).ToDataRes(types.String)
+	},
+	"aws.iam.workloadIdentityTemplate.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamWorkloadIdentityTemplate).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.iam.workloadIdentityTemplate.pathPattern": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamWorkloadIdentityTemplate).GetPathPattern()).ToDataRes(types.String)
+	},
+	"aws.iam.workloadIdentityTemplate.pathPrefix": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamWorkloadIdentityTemplate).GetPathPrefix()).ToDataRes(types.String)
+	},
+	"aws.iam.workloadIdentityTemplate.resourceScope": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamWorkloadIdentityTemplate).GetResourceScope()).ToDataRes(types.String)
+	},
+	"aws.iam.workloadIdentityTemplate.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamWorkloadIdentityTemplate).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.iam.workloadIdentityTemplate.provider": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamWorkloadIdentityTemplate).GetProvider()).ToDataRes(types.Resource("aws.iam.workloadIdentityProvider"))
+	},
+	"aws.iam.workloadIdentityTemplate.templateId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamWorkloadIdentityTemplate).GetTemplateId()).ToDataRes(types.String)
+	},
+	"aws.iam.workloadIdentityTemplate.attestationPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamWorkloadIdentityTemplate).GetAttestationPolicy()).ToDataRes(types.Dict)
+	},
+	"aws.iam.workloadIdentityTemplate.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamWorkloadIdentityTemplate).GetTags()).ToDataRes(types.Map(types.String, types.String))
 	},
 	"aws.iam.contextProvider.subjectSourceKey": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsIamContextProvider).GetSubjectSourceKey()).ToDataRes(types.String)
@@ -29124,6 +29255,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.eks.podIdentityAssociation.ownerArn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEksPodIdentityAssociation).GetOwnerArn()).ToDataRes(types.String)
 	},
+	"aws.eks.podIdentityAssociation.workloadIdentityEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEksPodIdentityAssociation).GetWorkloadIdentityEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.eks.podIdentityAssociation.workloadIdentityProvider": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEksPodIdentityAssociation).GetWorkloadIdentityProvider()).ToDataRes(types.Resource("aws.iam.workloadIdentityProvider"))
+	},
+	"aws.eks.podIdentityAssociation.workloadIdentityTemplate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEksPodIdentityAssociation).GetWorkloadIdentityTemplate()).ToDataRes(types.Resource("aws.iam.workloadIdentityTemplate"))
+	},
 	"aws.eks.identityProviderConfig.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEksIdentityProviderConfig).GetName()).ToDataRes(types.String)
 	},
@@ -39294,6 +39434,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.bedrock.agentCore.policyEngine.policies": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockAgentCorePolicyEngine).GetPolicies()).ToDataRes(types.Array(types.Resource("aws.bedrock.agentCore.policy")))
 	},
+	"aws.bedrock.agentCore.policyEngine.guardrailProviders": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockAgentCorePolicyEngine).GetGuardrailProviders()).ToDataRes(types.Array(types.Resource("aws.bedrock.agentCore.policyEngine.guardrailProvider")))
+	},
+	"aws.bedrock.agentCore.policyEngine.guardrailProvider.providerId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockAgentCorePolicyEngineGuardrailProvider).GetProviderId()).ToDataRes(types.String)
+	},
+	"aws.bedrock.agentCore.policyEngine.guardrailProvider.url": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockAgentCorePolicyEngineGuardrailProvider).GetUrl()).ToDataRes(types.String)
+	},
+	"aws.bedrock.agentCore.policyEngine.guardrailProvider.credentialType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockAgentCorePolicyEngineGuardrailProvider).GetCredentialType()).ToDataRes(types.String)
+	},
+	"aws.bedrock.agentCore.policyEngine.guardrailProvider.apiKeyCredentialProvider": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockAgentCorePolicyEngineGuardrailProvider).GetApiKeyCredentialProvider()).ToDataRes(types.Resource("aws.bedrock.agentCore.apiKeyCredentialProvider"))
+	},
+	"aws.bedrock.agentCore.policyEngine.guardrailProvider.checks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockAgentCorePolicyEngineGuardrailProvider).GetChecks()).ToDataRes(types.Array(types.String))
+	},
+	"aws.bedrock.agentCore.policyEngine.guardrailProvider.settings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockAgentCorePolicyEngineGuardrailProvider).GetSettings()).ToDataRes(types.Dict)
+	},
 	"aws.bedrock.agentCore.policy.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockAgentCorePolicy).GetArn()).ToDataRes(types.String)
 	},
@@ -39485,6 +39646,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.bedrock.agentCore.gateway.workloadIdentityArn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockAgentCoreGateway).GetWorkloadIdentityArn()).ToDataRes(types.String)
+	},
+	"aws.bedrock.agentCore.gateway.workloadIdentityTemplate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockAgentCoreGateway).GetWorkloadIdentityTemplate()).ToDataRes(types.Resource("aws.iam.workloadIdentityTemplate"))
 	},
 	"aws.bedrock.agentCore.gateway.targets": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockAgentCoreGateway).GetTargets()).ToDataRes(types.Array(types.Resource("aws.bedrock.agentCore.gatewayTarget")))
@@ -39989,6 +40153,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.bedrock.agentCore.runtime.workloadIdentity": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockAgentCoreRuntime).GetWorkloadIdentity()).ToDataRes(types.Resource("aws.bedrock.agentCore.workloadIdentity"))
+	},
+	"aws.bedrock.agentCore.runtime.workloadIdentityTemplate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockAgentCoreRuntime).GetWorkloadIdentityTemplate()).ToDataRes(types.Resource("aws.iam.workloadIdentityTemplate"))
+	},
+	"aws.bedrock.agentCore.runtime.quarantineStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockAgentCoreRuntime).GetQuarantineStatus()).ToDataRes(types.String)
 	},
 	"aws.bedrock.agentCore.runtime.versions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockAgentCoreRuntime).GetVersions()).ToDataRes(types.Array(types.Resource("aws.bedrock.agentCore.runtimeVersion")))
@@ -46737,6 +46907,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsIam).BedrockApiKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"aws.iam.workloadIdentityProviders": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIam).WorkloadIdentityProviders, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.iam.workloadIdentityTemplates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIam).WorkloadIdentityTemplates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"aws.iam.passwordPolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsIamPasswordPolicy).__id, ok = v.Value.(string)
 		return
@@ -47635,6 +47813,158 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.iam.oidcProvider.identityStoreArn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsIamOidcProvider).IdentityStoreArn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.iam.workloadIdentityProvider.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamWorkloadIdentityProvider).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.iam.workloadIdentityProvider.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamWorkloadIdentityProvider).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.iam.workloadIdentityProvider.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamWorkloadIdentityProvider).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.iam.workloadIdentityProvider.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamWorkloadIdentityProvider).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.iam.workloadIdentityProvider.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamWorkloadIdentityProvider).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.iam.workloadIdentityProvider.resourceScope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamWorkloadIdentityProvider).ResourceScope, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.iam.workloadIdentityProvider.scheme": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamWorkloadIdentityProvider).Scheme, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.iam.workloadIdentityProvider.workloadIdentityDomain": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamWorkloadIdentityProvider).WorkloadIdentityDomain, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.iam.workloadIdentityProvider.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamWorkloadIdentityProvider).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.iam.workloadIdentityProvider.oidcIssuerUri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamWorkloadIdentityProvider).OidcIssuerUri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.iam.workloadIdentityProvider.bundleEndpointUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamWorkloadIdentityProvider).BundleEndpointUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.iam.workloadIdentityProvider.outboundSigners": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamWorkloadIdentityProvider).OutboundSigners, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.iam.workloadIdentityProvider.policy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamWorkloadIdentityProvider).Policy, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"aws.iam.workloadIdentityProvider.templates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamWorkloadIdentityProvider).Templates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.iam.workloadIdentityProvider.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamWorkloadIdentityProvider).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.iam.workloadIdentityProvider.outboundSigner.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamWorkloadIdentityProviderOutboundSigner).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.iam.workloadIdentityProvider.outboundSigner.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamWorkloadIdentityProviderOutboundSigner).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.iam.workloadIdentityProvider.outboundSigner.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamWorkloadIdentityProviderOutboundSigner).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.iam.workloadIdentityProvider.outboundSigner.startSigningTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamWorkloadIdentityProviderOutboundSigner).StartSigningTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.iam.workloadIdentityProvider.outboundSigner.endSigningTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamWorkloadIdentityProviderOutboundSigner).EndSigningTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.iam.workloadIdentityProvider.outboundSigner.discoveryExpirationTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamWorkloadIdentityProviderOutboundSigner).DiscoveryExpirationTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.iam.workloadIdentityProvider.outboundSigner.signingAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamWorkloadIdentityProviderOutboundSigner).SigningAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.iam.workloadIdentityProvider.outboundSigner.keyAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamWorkloadIdentityProviderOutboundSigner).KeyAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.iam.workloadIdentityProvider.outboundSigner.certificateAuthority": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamWorkloadIdentityProviderOutboundSigner).CertificateAuthority, ok = plugin.RawToTValue[*mqlAwsPrivatecaCertificateAuthority](v.Value, v.Error)
+		return
+	},
+	"aws.iam.workloadIdentityProvider.outboundSigner.certificateAuthorityId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamWorkloadIdentityProviderOutboundSigner).CertificateAuthorityId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.iam.workloadIdentityProvider.outboundSigner.certificateAuthorityAccountId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamWorkloadIdentityProviderOutboundSigner).CertificateAuthorityAccountId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.iam.workloadIdentityTemplate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamWorkloadIdentityTemplate).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.iam.workloadIdentityTemplate.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamWorkloadIdentityTemplate).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.iam.workloadIdentityTemplate.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamWorkloadIdentityTemplate).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.iam.workloadIdentityTemplate.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamWorkloadIdentityTemplate).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.iam.workloadIdentityTemplate.pathPattern": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamWorkloadIdentityTemplate).PathPattern, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.iam.workloadIdentityTemplate.pathPrefix": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamWorkloadIdentityTemplate).PathPrefix, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.iam.workloadIdentityTemplate.resourceScope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamWorkloadIdentityTemplate).ResourceScope, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.iam.workloadIdentityTemplate.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamWorkloadIdentityTemplate).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.iam.workloadIdentityTemplate.provider": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamWorkloadIdentityTemplate).Provider, ok = plugin.RawToTValue[*mqlAwsIamWorkloadIdentityProvider](v.Value, v.Error)
+		return
+	},
+	"aws.iam.workloadIdentityTemplate.templateId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamWorkloadIdentityTemplate).TemplateId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.iam.workloadIdentityTemplate.attestationPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamWorkloadIdentityTemplate).AttestationPolicy, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"aws.iam.workloadIdentityTemplate.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamWorkloadIdentityTemplate).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
 	"aws.iam.contextProvider.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -77293,6 +77623,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsEksPodIdentityAssociation).OwnerArn, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"aws.eks.podIdentityAssociation.workloadIdentityEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEksPodIdentityAssociation).WorkloadIdentityEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.eks.podIdentityAssociation.workloadIdentityProvider": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEksPodIdentityAssociation).WorkloadIdentityProvider, ok = plugin.RawToTValue[*mqlAwsIamWorkloadIdentityProvider](v.Value, v.Error)
+		return
+	},
+	"aws.eks.podIdentityAssociation.workloadIdentityTemplate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEksPodIdentityAssociation).WorkloadIdentityTemplate, ok = plugin.RawToTValue[*mqlAwsIamWorkloadIdentityTemplate](v.Value, v.Error)
+		return
+	},
 	"aws.eks.identityProviderConfig.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEksIdentityProviderConfig).__id, ok = v.Value.(string)
 		return
@@ -92029,6 +92371,38 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsBedrockAgentCorePolicyEngine).Policies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"aws.bedrock.agentCore.policyEngine.guardrailProviders": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockAgentCorePolicyEngine).GuardrailProviders, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.agentCore.policyEngine.guardrailProvider.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockAgentCorePolicyEngineGuardrailProvider).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.bedrock.agentCore.policyEngine.guardrailProvider.providerId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockAgentCorePolicyEngineGuardrailProvider).ProviderId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.agentCore.policyEngine.guardrailProvider.url": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockAgentCorePolicyEngineGuardrailProvider).Url, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.agentCore.policyEngine.guardrailProvider.credentialType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockAgentCorePolicyEngineGuardrailProvider).CredentialType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.agentCore.policyEngine.guardrailProvider.apiKeyCredentialProvider": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockAgentCorePolicyEngineGuardrailProvider).ApiKeyCredentialProvider, ok = plugin.RawToTValue[*mqlAwsBedrockAgentCoreApiKeyCredentialProvider](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.agentCore.policyEngine.guardrailProvider.checks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockAgentCorePolicyEngineGuardrailProvider).Checks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.agentCore.policyEngine.guardrailProvider.settings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockAgentCorePolicyEngineGuardrailProvider).Settings, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
 	"aws.bedrock.agentCore.policy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBedrockAgentCorePolicy).__id, ok = v.Value.(string)
 		return
@@ -92307,6 +92681,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.bedrock.agentCore.gateway.workloadIdentityArn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBedrockAgentCoreGateway).WorkloadIdentityArn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.agentCore.gateway.workloadIdentityTemplate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockAgentCoreGateway).WorkloadIdentityTemplate, ok = plugin.RawToTValue[*mqlAwsIamWorkloadIdentityTemplate](v.Value, v.Error)
 		return
 	},
 	"aws.bedrock.agentCore.gateway.targets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -93011,6 +93389,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.bedrock.agentCore.runtime.workloadIdentity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBedrockAgentCoreRuntime).WorkloadIdentity, ok = plugin.RawToTValue[*mqlAwsBedrockAgentCoreWorkloadIdentity](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.agentCore.runtime.workloadIdentityTemplate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockAgentCoreRuntime).WorkloadIdentityTemplate, ok = plugin.RawToTValue[*mqlAwsIamWorkloadIdentityTemplate](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.agentCore.runtime.quarantineStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockAgentCoreRuntime).QuarantineStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"aws.bedrock.agentCore.runtime.versions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -107209,22 +107595,24 @@ type mqlAwsIam struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAwsIamInternal
-	Users              plugin.TValue[[]any]
-	Roles              plugin.TValue[[]any]
-	Groups             plugin.TValue[[]any]
-	Policies           plugin.TValue[[]any]
-	AttachedPolicies   plugin.TValue[[]any]
-	CredentialReport   plugin.TValue[[]any]
-	PasswordPolicy     plugin.TValue[*mqlAwsIamPasswordPolicy]
-	AccountSummary     plugin.TValue[map[string]any]
-	VirtualMfaDevices  plugin.TValue[[]any]
-	ServerCertificates plugin.TValue[[]any]
-	TlsCertificates    plugin.TValue[[]any]
-	InstanceProfiles   plugin.TValue[[]any]
-	SamlProviders      plugin.TValue[[]any]
-	OidcProviders      plugin.TValue[[]any]
-	AccountAlias       plugin.TValue[string]
-	BedrockApiKeys     plugin.TValue[[]any]
+	Users                     plugin.TValue[[]any]
+	Roles                     plugin.TValue[[]any]
+	Groups                    plugin.TValue[[]any]
+	Policies                  plugin.TValue[[]any]
+	AttachedPolicies          plugin.TValue[[]any]
+	CredentialReport          plugin.TValue[[]any]
+	PasswordPolicy            plugin.TValue[*mqlAwsIamPasswordPolicy]
+	AccountSummary            plugin.TValue[map[string]any]
+	VirtualMfaDevices         plugin.TValue[[]any]
+	ServerCertificates        plugin.TValue[[]any]
+	TlsCertificates           plugin.TValue[[]any]
+	InstanceProfiles          plugin.TValue[[]any]
+	SamlProviders             plugin.TValue[[]any]
+	OidcProviders             plugin.TValue[[]any]
+	AccountAlias              plugin.TValue[string]
+	BedrockApiKeys            plugin.TValue[[]any]
+	WorkloadIdentityProviders plugin.TValue[[]any]
+	WorkloadIdentityTemplates plugin.TValue[[]any]
 }
 
 // createAwsIam creates a new instance of this resource
@@ -107487,6 +107875,38 @@ func (c *mqlAwsIam) GetBedrockApiKeys() *plugin.TValue[[]any] {
 		}
 
 		return c.bedrockApiKeys()
+	})
+}
+
+func (c *mqlAwsIam) GetWorkloadIdentityProviders() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.WorkloadIdentityProviders, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.iam", c.__id, "workloadIdentityProviders")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.workloadIdentityProviders()
+	})
+}
+
+func (c *mqlAwsIam) GetWorkloadIdentityTemplates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.WorkloadIdentityTemplates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.iam", c.__id, "workloadIdentityTemplates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.workloadIdentityTemplates()
 	})
 }
 
@@ -109965,6 +110385,370 @@ func (c *mqlAwsIamOidcProvider) GetIdentityCenterInstance() *plugin.TValue[*mqlA
 func (c *mqlAwsIamOidcProvider) GetIdentityStoreArn() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.IdentityStoreArn, func() (string, error) {
 		return c.identityStoreArn()
+	})
+}
+
+// mqlAwsIamWorkloadIdentityProvider for the aws.iam.workloadIdentityProvider resource
+type mqlAwsIamWorkloadIdentityProvider struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsIamWorkloadIdentityProviderInternal
+	Arn                    plugin.TValue[string]
+	Id                     plugin.TValue[string]
+	Name                   plugin.TValue[string]
+	Description            plugin.TValue[string]
+	ResourceScope          plugin.TValue[string]
+	Scheme                 plugin.TValue[string]
+	WorkloadIdentityDomain plugin.TValue[string]
+	CreatedAt              plugin.TValue[*time.Time]
+	OidcIssuerUri          plugin.TValue[string]
+	BundleEndpointUrl      plugin.TValue[string]
+	OutboundSigners        plugin.TValue[[]any]
+	Policy                 plugin.TValue[any]
+	Templates              plugin.TValue[[]any]
+	Tags                   plugin.TValue[map[string]any]
+}
+
+// createAwsIamWorkloadIdentityProvider creates a new instance of this resource
+func createAwsIamWorkloadIdentityProvider(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsIamWorkloadIdentityProvider{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.iam.workloadIdentityProvider", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsIamWorkloadIdentityProvider) MqlName() string {
+	return "aws.iam.workloadIdentityProvider"
+}
+
+func (c *mqlAwsIamWorkloadIdentityProvider) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsIamWorkloadIdentityProvider) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsIamWorkloadIdentityProvider) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsIamWorkloadIdentityProvider) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsIamWorkloadIdentityProvider) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsIamWorkloadIdentityProvider) GetResourceScope() *plugin.TValue[string] {
+	return &c.ResourceScope
+}
+
+func (c *mqlAwsIamWorkloadIdentityProvider) GetScheme() *plugin.TValue[string] {
+	return &c.Scheme
+}
+
+func (c *mqlAwsIamWorkloadIdentityProvider) GetWorkloadIdentityDomain() *plugin.TValue[string] {
+	return &c.WorkloadIdentityDomain
+}
+
+func (c *mqlAwsIamWorkloadIdentityProvider) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsIamWorkloadIdentityProvider) GetOidcIssuerUri() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.OidcIssuerUri, func() (string, error) {
+		return c.oidcIssuerUri()
+	})
+}
+
+func (c *mqlAwsIamWorkloadIdentityProvider) GetBundleEndpointUrl() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.BundleEndpointUrl, func() (string, error) {
+		return c.bundleEndpointUrl()
+	})
+}
+
+func (c *mqlAwsIamWorkloadIdentityProvider) GetOutboundSigners() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.OutboundSigners, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.iam.workloadIdentityProvider", c.__id, "outboundSigners")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.outboundSigners()
+	})
+}
+
+func (c *mqlAwsIamWorkloadIdentityProvider) GetPolicy() *plugin.TValue[any] {
+	return plugin.GetOrCompute[any](&c.Policy, func() (any, error) {
+		return c.policy()
+	})
+}
+
+func (c *mqlAwsIamWorkloadIdentityProvider) GetTemplates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Templates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.iam.workloadIdentityProvider", c.__id, "templates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.templates()
+	})
+}
+
+func (c *mqlAwsIamWorkloadIdentityProvider) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+// mqlAwsIamWorkloadIdentityProviderOutboundSigner for the aws.iam.workloadIdentityProvider.outboundSigner resource
+type mqlAwsIamWorkloadIdentityProviderOutboundSigner struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsIamWorkloadIdentityProviderOutboundSignerInternal
+	Type                          plugin.TValue[string]
+	Status                        plugin.TValue[string]
+	StartSigningTime              plugin.TValue[*time.Time]
+	EndSigningTime                plugin.TValue[*time.Time]
+	DiscoveryExpirationTime       plugin.TValue[*time.Time]
+	SigningAlgorithm              plugin.TValue[string]
+	KeyAlgorithm                  plugin.TValue[string]
+	CertificateAuthority          plugin.TValue[*mqlAwsPrivatecaCertificateAuthority]
+	CertificateAuthorityId        plugin.TValue[string]
+	CertificateAuthorityAccountId plugin.TValue[string]
+}
+
+// createAwsIamWorkloadIdentityProviderOutboundSigner creates a new instance of this resource
+func createAwsIamWorkloadIdentityProviderOutboundSigner(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsIamWorkloadIdentityProviderOutboundSigner{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.iam.workloadIdentityProvider.outboundSigner", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsIamWorkloadIdentityProviderOutboundSigner) MqlName() string {
+	return "aws.iam.workloadIdentityProvider.outboundSigner"
+}
+
+func (c *mqlAwsIamWorkloadIdentityProviderOutboundSigner) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsIamWorkloadIdentityProviderOutboundSigner) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlAwsIamWorkloadIdentityProviderOutboundSigner) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsIamWorkloadIdentityProviderOutboundSigner) GetStartSigningTime() *plugin.TValue[*time.Time] {
+	return &c.StartSigningTime
+}
+
+func (c *mqlAwsIamWorkloadIdentityProviderOutboundSigner) GetEndSigningTime() *plugin.TValue[*time.Time] {
+	return &c.EndSigningTime
+}
+
+func (c *mqlAwsIamWorkloadIdentityProviderOutboundSigner) GetDiscoveryExpirationTime() *plugin.TValue[*time.Time] {
+	return &c.DiscoveryExpirationTime
+}
+
+func (c *mqlAwsIamWorkloadIdentityProviderOutboundSigner) GetSigningAlgorithm() *plugin.TValue[string] {
+	return &c.SigningAlgorithm
+}
+
+func (c *mqlAwsIamWorkloadIdentityProviderOutboundSigner) GetKeyAlgorithm() *plugin.TValue[string] {
+	return &c.KeyAlgorithm
+}
+
+func (c *mqlAwsIamWorkloadIdentityProviderOutboundSigner) GetCertificateAuthority() *plugin.TValue[*mqlAwsPrivatecaCertificateAuthority] {
+	return plugin.GetOrCompute[*mqlAwsPrivatecaCertificateAuthority](&c.CertificateAuthority, func() (*mqlAwsPrivatecaCertificateAuthority, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.iam.workloadIdentityProvider.outboundSigner", c.__id, "certificateAuthority")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsPrivatecaCertificateAuthority), nil
+			}
+		}
+
+		return c.certificateAuthority()
+	})
+}
+
+func (c *mqlAwsIamWorkloadIdentityProviderOutboundSigner) GetCertificateAuthorityId() *plugin.TValue[string] {
+	return &c.CertificateAuthorityId
+}
+
+func (c *mqlAwsIamWorkloadIdentityProviderOutboundSigner) GetCertificateAuthorityAccountId() *plugin.TValue[string] {
+	return &c.CertificateAuthorityAccountId
+}
+
+// mqlAwsIamWorkloadIdentityTemplate for the aws.iam.workloadIdentityTemplate resource
+type mqlAwsIamWorkloadIdentityTemplate struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsIamWorkloadIdentityTemplateInternal
+	Arn               plugin.TValue[string]
+	Name              plugin.TValue[string]
+	Description       plugin.TValue[string]
+	PathPattern       plugin.TValue[string]
+	PathPrefix        plugin.TValue[string]
+	ResourceScope     plugin.TValue[string]
+	CreatedAt         plugin.TValue[*time.Time]
+	Provider          plugin.TValue[*mqlAwsIamWorkloadIdentityProvider]
+	TemplateId        plugin.TValue[string]
+	AttestationPolicy plugin.TValue[any]
+	Tags              plugin.TValue[map[string]any]
+}
+
+// createAwsIamWorkloadIdentityTemplate creates a new instance of this resource
+func createAwsIamWorkloadIdentityTemplate(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsIamWorkloadIdentityTemplate{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.iam.workloadIdentityTemplate", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsIamWorkloadIdentityTemplate) MqlName() string {
+	return "aws.iam.workloadIdentityTemplate"
+}
+
+func (c *mqlAwsIamWorkloadIdentityTemplate) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsIamWorkloadIdentityTemplate) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsIamWorkloadIdentityTemplate) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsIamWorkloadIdentityTemplate) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsIamWorkloadIdentityTemplate) GetPathPattern() *plugin.TValue[string] {
+	return &c.PathPattern
+}
+
+func (c *mqlAwsIamWorkloadIdentityTemplate) GetPathPrefix() *plugin.TValue[string] {
+	return &c.PathPrefix
+}
+
+func (c *mqlAwsIamWorkloadIdentityTemplate) GetResourceScope() *plugin.TValue[string] {
+	return &c.ResourceScope
+}
+
+func (c *mqlAwsIamWorkloadIdentityTemplate) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsIamWorkloadIdentityTemplate) GetProvider() *plugin.TValue[*mqlAwsIamWorkloadIdentityProvider] {
+	return plugin.GetOrCompute[*mqlAwsIamWorkloadIdentityProvider](&c.Provider, func() (*mqlAwsIamWorkloadIdentityProvider, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.iam.workloadIdentityTemplate", c.__id, "provider")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsIamWorkloadIdentityProvider), nil
+			}
+		}
+
+		return c.provider()
+	})
+}
+
+func (c *mqlAwsIamWorkloadIdentityTemplate) GetTemplateId() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.TemplateId, func() (string, error) {
+		return c.templateId()
+	})
+}
+
+func (c *mqlAwsIamWorkloadIdentityTemplate) GetAttestationPolicy() *plugin.TValue[any] {
+	return plugin.GetOrCompute[any](&c.AttestationPolicy, func() (any, error) {
+		return c.attestationPolicy()
+	})
+}
+
+func (c *mqlAwsIamWorkloadIdentityTemplate) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
 	})
 }
 
@@ -186523,16 +187307,19 @@ type mqlAwsEksPodIdentityAssociation struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAwsEksPodIdentityAssociationInternal
-	AssociationArn plugin.TValue[string]
-	AssociationId  plugin.TValue[string]
-	ClusterName    plugin.TValue[string]
-	Namespace      plugin.TValue[string]
-	ServiceAccount plugin.TValue[string]
-	IamRole        plugin.TValue[*mqlAwsIamRole]
-	Region         plugin.TValue[string]
-	CreatedAt      plugin.TValue[*time.Time]
-	ModifiedAt     plugin.TValue[*time.Time]
-	OwnerArn       plugin.TValue[string]
+	AssociationArn           plugin.TValue[string]
+	AssociationId            plugin.TValue[string]
+	ClusterName              plugin.TValue[string]
+	Namespace                plugin.TValue[string]
+	ServiceAccount           plugin.TValue[string]
+	IamRole                  plugin.TValue[*mqlAwsIamRole]
+	Region                   plugin.TValue[string]
+	CreatedAt                plugin.TValue[*time.Time]
+	ModifiedAt               plugin.TValue[*time.Time]
+	OwnerArn                 plugin.TValue[string]
+	WorkloadIdentityEnabled  plugin.TValue[bool]
+	WorkloadIdentityProvider plugin.TValue[*mqlAwsIamWorkloadIdentityProvider]
+	WorkloadIdentityTemplate plugin.TValue[*mqlAwsIamWorkloadIdentityTemplate]
 }
 
 // createAwsEksPodIdentityAssociation creates a new instance of this resource
@@ -186631,6 +187418,44 @@ func (c *mqlAwsEksPodIdentityAssociation) GetModifiedAt() *plugin.TValue[*time.T
 func (c *mqlAwsEksPodIdentityAssociation) GetOwnerArn() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.OwnerArn, func() (string, error) {
 		return c.ownerArn()
+	})
+}
+
+func (c *mqlAwsEksPodIdentityAssociation) GetWorkloadIdentityEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.WorkloadIdentityEnabled, func() (bool, error) {
+		return c.workloadIdentityEnabled()
+	})
+}
+
+func (c *mqlAwsEksPodIdentityAssociation) GetWorkloadIdentityProvider() *plugin.TValue[*mqlAwsIamWorkloadIdentityProvider] {
+	return plugin.GetOrCompute[*mqlAwsIamWorkloadIdentityProvider](&c.WorkloadIdentityProvider, func() (*mqlAwsIamWorkloadIdentityProvider, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.eks.podIdentityAssociation", c.__id, "workloadIdentityProvider")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsIamWorkloadIdentityProvider), nil
+			}
+		}
+
+		return c.workloadIdentityProvider()
+	})
+}
+
+func (c *mqlAwsEksPodIdentityAssociation) GetWorkloadIdentityTemplate() *plugin.TValue[*mqlAwsIamWorkloadIdentityTemplate] {
+	return plugin.GetOrCompute[*mqlAwsIamWorkloadIdentityTemplate](&c.WorkloadIdentityTemplate, func() (*mqlAwsIamWorkloadIdentityTemplate, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.eks.podIdentityAssociation", c.__id, "workloadIdentityTemplate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsIamWorkloadIdentityTemplate), nil
+			}
+		}
+
+		return c.workloadIdentityTemplate()
 	})
 }
 
@@ -223757,17 +224582,18 @@ type mqlAwsBedrockAgentCorePolicyEngine struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAwsBedrockAgentCorePolicyEngineInternal
-	Arn           plugin.TValue[string]
-	Id            plugin.TValue[string]
-	Name          plugin.TValue[string]
-	Region        plugin.TValue[string]
-	Status        plugin.TValue[string]
-	StatusReasons plugin.TValue[[]any]
-	Description   plugin.TValue[string]
-	CreatedAt     plugin.TValue[*time.Time]
-	UpdatedAt     plugin.TValue[*time.Time]
-	KmsKey        plugin.TValue[*mqlAwsKmsKey]
-	Policies      plugin.TValue[[]any]
+	Arn                plugin.TValue[string]
+	Id                 plugin.TValue[string]
+	Name               plugin.TValue[string]
+	Region             plugin.TValue[string]
+	Status             plugin.TValue[string]
+	StatusReasons      plugin.TValue[[]any]
+	Description        plugin.TValue[string]
+	CreatedAt          plugin.TValue[*time.Time]
+	UpdatedAt          plugin.TValue[*time.Time]
+	KmsKey             plugin.TValue[*mqlAwsKmsKey]
+	Policies           plugin.TValue[[]any]
+	GuardrailProviders plugin.TValue[[]any]
 }
 
 // createAwsBedrockAgentCorePolicyEngine creates a new instance of this resource
@@ -223868,6 +224694,103 @@ func (c *mqlAwsBedrockAgentCorePolicyEngine) GetPolicies() *plugin.TValue[[]any]
 
 		return c.policies()
 	})
+}
+
+func (c *mqlAwsBedrockAgentCorePolicyEngine) GetGuardrailProviders() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.GuardrailProviders, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.bedrock.agentCore.policyEngine", c.__id, "guardrailProviders")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.guardrailProviders()
+	})
+}
+
+// mqlAwsBedrockAgentCorePolicyEngineGuardrailProvider for the aws.bedrock.agentCore.policyEngine.guardrailProvider resource
+type mqlAwsBedrockAgentCorePolicyEngineGuardrailProvider struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsBedrockAgentCorePolicyEngineGuardrailProviderInternal
+	ProviderId               plugin.TValue[string]
+	Url                      plugin.TValue[string]
+	CredentialType           plugin.TValue[string]
+	ApiKeyCredentialProvider plugin.TValue[*mqlAwsBedrockAgentCoreApiKeyCredentialProvider]
+	Checks                   plugin.TValue[[]any]
+	Settings                 plugin.TValue[any]
+}
+
+// createAwsBedrockAgentCorePolicyEngineGuardrailProvider creates a new instance of this resource
+func createAwsBedrockAgentCorePolicyEngineGuardrailProvider(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsBedrockAgentCorePolicyEngineGuardrailProvider{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.bedrock.agentCore.policyEngine.guardrailProvider", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsBedrockAgentCorePolicyEngineGuardrailProvider) MqlName() string {
+	return "aws.bedrock.agentCore.policyEngine.guardrailProvider"
+}
+
+func (c *mqlAwsBedrockAgentCorePolicyEngineGuardrailProvider) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsBedrockAgentCorePolicyEngineGuardrailProvider) GetProviderId() *plugin.TValue[string] {
+	return &c.ProviderId
+}
+
+func (c *mqlAwsBedrockAgentCorePolicyEngineGuardrailProvider) GetUrl() *plugin.TValue[string] {
+	return &c.Url
+}
+
+func (c *mqlAwsBedrockAgentCorePolicyEngineGuardrailProvider) GetCredentialType() *plugin.TValue[string] {
+	return &c.CredentialType
+}
+
+func (c *mqlAwsBedrockAgentCorePolicyEngineGuardrailProvider) GetApiKeyCredentialProvider() *plugin.TValue[*mqlAwsBedrockAgentCoreApiKeyCredentialProvider] {
+	return plugin.GetOrCompute[*mqlAwsBedrockAgentCoreApiKeyCredentialProvider](&c.ApiKeyCredentialProvider, func() (*mqlAwsBedrockAgentCoreApiKeyCredentialProvider, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.bedrock.agentCore.policyEngine.guardrailProvider", c.__id, "apiKeyCredentialProvider")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsBedrockAgentCoreApiKeyCredentialProvider), nil
+			}
+		}
+
+		return c.apiKeyCredentialProvider()
+	})
+}
+
+func (c *mqlAwsBedrockAgentCorePolicyEngineGuardrailProvider) GetChecks() *plugin.TValue[[]any] {
+	return &c.Checks
+}
+
+func (c *mqlAwsBedrockAgentCorePolicyEngineGuardrailProvider) GetSettings() *plugin.TValue[any] {
+	return &c.Settings
 }
 
 // mqlAwsBedrockAgentCorePolicy for the aws.bedrock.agentCore.policy resource
@@ -224397,39 +225320,40 @@ type mqlAwsBedrockAgentCoreGateway struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAwsBedrockAgentCoreGatewayInternal
-	Arn                    plugin.TValue[string]
-	Name                   plugin.TValue[string]
-	Region                 plugin.TValue[string]
-	Status                 plugin.TValue[string]
-	Description            plugin.TValue[string]
-	ProtocolType           plugin.TValue[string]
-	AuthorizerType         plugin.TValue[string]
-	CreatedAt              plugin.TValue[*time.Time]
-	UpdatedAt              plugin.TValue[*time.Time]
-	GatewayUrl             plugin.TValue[string]
-	IamRole                plugin.TValue[*mqlAwsIamRole]
-	RoleArn                plugin.TValue[string]
-	KmsKey                 plugin.TValue[*mqlAwsKmsKey]
-	WorkloadIdentity       plugin.TValue[*mqlAwsBedrockAgentCoreWorkloadIdentity]
-	WorkloadIdentityArn    plugin.TValue[string]
-	Targets                plugin.TValue[[]any]
-	RateLimits             plugin.TValue[[]any]
-	AuthorizerDiscoveryUrl plugin.TValue[string]
-	AllowedClients         plugin.TValue[[]any]
-	AllowedAudiences       plugin.TValue[[]any]
-	AllowedScopes          plugin.TValue[[]any]
-	ExceptionLevel         plugin.TValue[string]
-	WebAcl                 plugin.TValue[*mqlAwsWafAcl]
-	WafFailureMode         plugin.TValue[string]
-	PolicyEngineArn        plugin.TValue[string]
-	PolicyEngine           plugin.TValue[*mqlAwsBedrockAgentCorePolicyEngine]
-	PolicyEngineMode       plugin.TValue[string]
-	Interceptors           plugin.TValue[[]any]
-	ResourcePolicy         plugin.TValue[string]
-	PolicyStatements       plugin.TValue[[]any]
-	IsPublic               plugin.TValue[bool]
-	HasWildcardPolicy      plugin.TValue[bool]
-	Tags                   plugin.TValue[map[string]any]
+	Arn                      plugin.TValue[string]
+	Name                     plugin.TValue[string]
+	Region                   plugin.TValue[string]
+	Status                   plugin.TValue[string]
+	Description              plugin.TValue[string]
+	ProtocolType             plugin.TValue[string]
+	AuthorizerType           plugin.TValue[string]
+	CreatedAt                plugin.TValue[*time.Time]
+	UpdatedAt                plugin.TValue[*time.Time]
+	GatewayUrl               plugin.TValue[string]
+	IamRole                  plugin.TValue[*mqlAwsIamRole]
+	RoleArn                  plugin.TValue[string]
+	KmsKey                   plugin.TValue[*mqlAwsKmsKey]
+	WorkloadIdentity         plugin.TValue[*mqlAwsBedrockAgentCoreWorkloadIdentity]
+	WorkloadIdentityArn      plugin.TValue[string]
+	WorkloadIdentityTemplate plugin.TValue[*mqlAwsIamWorkloadIdentityTemplate]
+	Targets                  plugin.TValue[[]any]
+	RateLimits               plugin.TValue[[]any]
+	AuthorizerDiscoveryUrl   plugin.TValue[string]
+	AllowedClients           plugin.TValue[[]any]
+	AllowedAudiences         plugin.TValue[[]any]
+	AllowedScopes            plugin.TValue[[]any]
+	ExceptionLevel           plugin.TValue[string]
+	WebAcl                   plugin.TValue[*mqlAwsWafAcl]
+	WafFailureMode           plugin.TValue[string]
+	PolicyEngineArn          plugin.TValue[string]
+	PolicyEngine             plugin.TValue[*mqlAwsBedrockAgentCorePolicyEngine]
+	PolicyEngineMode         plugin.TValue[string]
+	Interceptors             plugin.TValue[[]any]
+	ResourcePolicy           plugin.TValue[string]
+	PolicyStatements         plugin.TValue[[]any]
+	IsPublic                 plugin.TValue[bool]
+	HasWildcardPolicy        plugin.TValue[bool]
+	Tags                     plugin.TValue[map[string]any]
 }
 
 // createAwsBedrockAgentCoreGateway creates a new instance of this resource
@@ -224570,6 +225494,22 @@ func (c *mqlAwsBedrockAgentCoreGateway) GetWorkloadIdentity() *plugin.TValue[*mq
 func (c *mqlAwsBedrockAgentCoreGateway) GetWorkloadIdentityArn() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.WorkloadIdentityArn, func() (string, error) {
 		return c.workloadIdentityArn()
+	})
+}
+
+func (c *mqlAwsBedrockAgentCoreGateway) GetWorkloadIdentityTemplate() *plugin.TValue[*mqlAwsIamWorkloadIdentityTemplate] {
+	return plugin.GetOrCompute[*mqlAwsIamWorkloadIdentityTemplate](&c.WorkloadIdentityTemplate, func() (*mqlAwsIamWorkloadIdentityTemplate, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.bedrock.agentCore.gateway", c.__id, "workloadIdentityTemplate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsIamWorkloadIdentityTemplate), nil
+			}
+		}
+
+		return c.workloadIdentityTemplate()
 	})
 }
 
@@ -226012,6 +226952,8 @@ type mqlAwsBedrockAgentCoreRuntime struct {
 	CodeS3Prefix             plugin.TValue[string]
 	RequiresMmdsV2           plugin.TValue[bool]
 	WorkloadIdentity         plugin.TValue[*mqlAwsBedrockAgentCoreWorkloadIdentity]
+	WorkloadIdentityTemplate plugin.TValue[*mqlAwsIamWorkloadIdentityTemplate]
+	QuarantineStatus         plugin.TValue[string]
 	Versions                 plugin.TValue[[]any]
 	Endpoints                plugin.TValue[[]any]
 	CapacityProvider         plugin.TValue[*mqlAwsBedrockAgentCoreCapacityProvider]
@@ -226318,6 +227260,28 @@ func (c *mqlAwsBedrockAgentCoreRuntime) GetWorkloadIdentity() *plugin.TValue[*mq
 		}
 
 		return c.workloadIdentity()
+	})
+}
+
+func (c *mqlAwsBedrockAgentCoreRuntime) GetWorkloadIdentityTemplate() *plugin.TValue[*mqlAwsIamWorkloadIdentityTemplate] {
+	return plugin.GetOrCompute[*mqlAwsIamWorkloadIdentityTemplate](&c.WorkloadIdentityTemplate, func() (*mqlAwsIamWorkloadIdentityTemplate, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.bedrock.agentCore.runtime", c.__id, "workloadIdentityTemplate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsIamWorkloadIdentityTemplate), nil
+			}
+		}
+
+		return c.workloadIdentityTemplate()
+	})
+}
+
+func (c *mqlAwsBedrockAgentCoreRuntime) GetQuarantineStatus() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.QuarantineStatus, func() (string, error) {
+		return c.quarantineStatus()
 	})
 }
 
