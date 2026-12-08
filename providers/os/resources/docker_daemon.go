@@ -11,16 +11,16 @@ import (
 	"maps"
 	"os"
 	"path"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
 
 	"github.com/rs/zerolog/log"
-	"github.com/spf13/afero"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
-	"go.mondoo.com/mql/providers/os/resources/systemd"
+	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/users"
 )
 
@@ -509,36 +509,61 @@ func (d *mqlDockerDaemon) hosts() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if d.proc == nil && len(dockerStringList(cfg["hosts"])) == 0 {
+		// no command line to read: what docker.service starts dockerd with
+		// says where it listens once it runs, and which socket systemd holds
+		// open for it meanwhile
+		if hosts := d.serviceUnitHosts(); len(hosts) > 0 {
+			return hosts, nil
+		}
+	}
 	return dockerHosts(cfg, d.platform.host), nil
 }
 
-func (d *mqlDockerDaemon) sockets() ([]any, error) {
+// dockerServiceUnit is the systemd unit Docker's packages run dockerd from.
+const dockerServiceUnit = "docker.service"
+
+// serviceUnitHosts returns the --host flags of the dockerd command line in
+// docker.service's ExecStart, with the unit's drop-ins and environment
+// applied. It returns nil when the target has no such unit or the unit does
+// not start dockerd.
+func (d *mqlDockerDaemon) serviceUnitHosts() []any {
 	if runtimeOSFamily(d.MqlRuntime) == "windows" {
-		return nil, errors.New("docker.daemon.sockets is not read on Windows, where dockerd listens on a named pipe (see hosts)")
+		return nil
 	}
+	afs := connectionAfs(d.MqlRuntime)
+	argv := systemdServiceArgv(afs, systemdDropInDirs(d.MqlRuntime, afs), dockerServiceUnit)
+	if len(argv) == 0 || !isDockerdExecutable(argv[0]) {
+		return nil
+	}
+	return dockerStringList(parseDockerdCommandLine(strings.Join(argv, " ")).settings["hosts"])
+}
+
+func (d *mqlDockerDaemon) sockets() ([]any, error) {
 	if notInstalled(d, &d.Sockets) {
 		return nil, nil
+	}
+	if runtimeOSFamily(d.MqlRuntime) == "windows" {
+		// dockerd listens on a named pipe and TCP there, neither of them a file
+		return []any{}, nil
 	}
 	hosts := d.GetHosts()
 	if hosts.Error != nil {
 		return nil, hosts.Error
 	}
-	afs := connectionAfs(d.MqlRuntime)
 	paths, err := dockerSocketPaths(hosts.Data, func() ([]string, error) {
-		return dockerSocketUnitPaths(afs, systemdDropInDirs(d.MqlRuntime, afs))
+		return systemdActivationSocketPaths(d.MqlRuntime, dockerServiceUnit)
 	})
 	if err != nil {
 		return nil, err
 	}
-	res := []any{}
-	for _, p := range paths {
-		f, err := socketFile(d.MqlRuntime, p)
-		if err != nil {
-			return nil, err
-		}
-		if f != nil {
-			res = append(res, f)
-		}
+	files, err := socketFiles(d.MqlRuntime, paths)
+	if err != nil {
+		return nil, err
+	}
+	res := make([]any, len(files))
+	for i, f := range files {
+		res[i] = f
 	}
 	return res, nil
 }
@@ -584,83 +609,94 @@ func dockerSocketPaths(hosts []any, unitPaths func() ([]string, error)) ([]strin
 	return res, nil
 }
 
-// dockerSocketUnit is the systemd socket unit whose sockets dockerd takes
-// over when it listens on fd://.
-const dockerSocketUnit = "docker.socket"
-
-// dockerSocketUnitPaths returns the unix socket paths of the docker.socket
-// unit with its drop-ins applied. It is an error when the unit is not
-// installed or cannot be read, since then the sockets dockerd listens on are
-// unknown.
-func dockerSocketUnitPaths(afs *afero.Afero, dirs systemd.DropInDirs) ([]string, error) {
-	name, content, err := readSystemdUnit(afs, dockerSocketUnit)
+// systemdActivationSocketPaths returns the file system paths the socket units
+// that activate a service listen on: the sockets systemd holds open and
+// passes to the service, whether it runs or not. Every socket unit counts,
+// since any of them may name the service in Service=. Ports, IP addresses and
+// abstract sockets are not files and are left out. It is an error when no
+// socket unit activates the service, since the sockets a daemon listening on
+// fd:// gets are unknown then.
+func systemdActivationSocketPaths(runtime *plugin.Runtime, service string) ([]string, error) {
+	all, err := sharedSystemdSockets(runtime)
 	if err != nil {
-		return nil, classifyFsError(fmt.Errorf("cannot read the %s unit: %w", dockerSocketUnit, err))
+		return nil, err
 	}
-	if name == "" {
-		return nil, errors.New("dockerd listens on fd:// but no " + dockerSocketUnit + " unit is installed")
+	list := all.GetList()
+	if list.Error != nil {
+		return nil, list.Error
 	}
-	contents := []string{content}
-	for _, p := range systemd.FindDropIns(afs, name, dirs) {
-		data, err := afs.ReadFile(p)
+	paths := []string{}
+	found := false
+	for _, e := range list.Data {
+		socket := e.(*mqlSystemdSocket)
+		activates := socket.GetActivates()
+		if activates.Error != nil {
+			return nil, activates.Error
+		}
+		if !slices.Contains(strings.Fields(activates.Data), service) {
+			continue
+		}
+		found = true
+		addrs := socket.GetListenAddresses()
+		if addrs.Error != nil {
+			return nil, addrs.Error
+		}
+		for _, a := range addrs.Data {
+			if p, _ := a.(string); strings.HasPrefix(p, "/") {
+				paths = append(paths, p)
+			}
+		}
+	}
+	if !found {
+		return nil, llx.NotFound(errors.New("no systemd socket unit activates " + service + ", which is configured to take its sockets from systemd (fd://)"))
+	}
+	return paths, nil
+}
+
+// socketFiles returns the sockets at the given paths, once each: paths that
+// name the same file through a symlink (/var/run/docker.sock and
+// /run/docker.sock) give one entry, under the path with every link resolved.
+func socketFiles(runtime *plugin.Runtime, paths []string) ([]*mqlFile, error) {
+	real := resolveTruststorePaths(runtime.Connection.(shared.Connection), paths)
+	res := []*mqlFile{}
+	seen := map[string]bool{}
+	for _, p := range paths {
+		if r, ok := real[p]; ok && strings.HasPrefix(r, "/") {
+			p = r
+		}
+		if seen[p] {
+			continue
+		}
+		seen[p] = true
+		f, err := socketFile(runtime, p)
 		if err != nil {
-			return nil, classifyFsError(fmt.Errorf("cannot read %s: %w", p, err))
+			return nil, err
 		}
-		contents = append(contents, string(data))
-	}
-	return systemdListenStreamPaths(contents...), nil
-}
-
-// systemdListenStreamPaths returns the file system paths among the
-// ListenStream= settings of the [Socket] section of a socket unit and its
-// drop-ins, applied in order: an empty assignment clears the ones before.
-// Ports, IP addresses and abstract sockets (@name) are not files and are
-// left out. The %t specifier is the runtime directory of the system manager,
-// /run.
-func systemdListenStreamPaths(contents ...string) []string {
-	var res []string
-	for _, content := range contents {
-		inSocket := false
-		for _, line := range strings.Split(strings.ReplaceAll(content, "\r\n", "\n"), "\n") {
-			line = strings.TrimSpace(line)
-			if line == "" || line[0] == '#' || line[0] == ';' {
-				continue
-			}
-			if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") {
-				inSocket = line == "[Socket]"
-				continue
-			}
-			key, value, ok := strings.Cut(line, "=")
-			if !inSocket || !ok || strings.TrimSpace(key) != "ListenStream" {
-				continue
-			}
-			value = strings.TrimSpace(value)
-			if value == "" {
-				res = nil
-				continue
-			}
-			value = strings.NewReplacer("%t", "/run", "%%", "%").Replace(value)
-			if strings.HasPrefix(value, "/") {
-				res = append(res, value)
-			}
+		if f != nil {
+			res = append(res, f)
 		}
 	}
-	return res
+	return res, nil
 }
 
-// socketFile returns the file at a unix socket path a runtime's
-// configuration names, or nil when nothing is there, as when the runtime is
-// not running. A path that cannot be checked is an error, so that an
-// unprivileged scan does not read as a runtime without a socket.
+// socketFile returns the unix socket at a path a runtime's configuration
+// names, or nil when no socket is there: nothing at all, as when the runtime
+// is not running, or a file of another type, which nothing listens on. A
+// path that cannot be checked is an error, so that an unprivileged scan does
+// not read as a runtime without a socket.
 func socketFile(runtime *plugin.Runtime, p string) (*mqlFile, error) {
 	if !strings.HasPrefix(p, "/") {
-		return nil, fmt.Errorf("socket path %q is not absolute", p)
+		return nil, llx.MalformedData(fmt.Errorf("socket path %q is not absolute", p))
 	}
-	if _, err := connectionAfs(runtime).Stat(p); err != nil {
+	info, err := connectionAfs(runtime).Stat(p)
+	if err != nil {
 		if isAbsentPath(err) {
 			return nil, nil
 		}
 		return nil, classifyFsError(fmt.Errorf("cannot stat %s: %w", p, err))
+	}
+	if info.Mode()&os.ModeSocket == 0 {
+		return nil, nil
 	}
 	f, err := CreateResource(runtime, "file", map[string]*llx.RawData{
 		"path": llx.StringData(p),
@@ -669,6 +705,16 @@ func socketFile(runtime *plugin.Runtime, p string) (*mqlFile, error) {
 		return nil, err
 	}
 	return f.(*mqlFile), nil
+}
+
+// singleSocketFile returns the socket at one path, with its symlinks
+// resolved, or nil when no socket is there.
+func singleSocketFile(runtime *plugin.Runtime, p string) (*mqlFile, error) {
+	files, err := socketFiles(runtime, []string{p})
+	if err != nil || len(files) == 0 {
+		return nil, err
+	}
+	return files[0], nil
 }
 
 // dockerHosts returns the addresses dockerd listens on: the configured ones,

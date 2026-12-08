@@ -441,18 +441,16 @@ func resolveContainerdContainer(listed []any, id string, namespace string) (map[
 }
 
 func (c *mqlContainerd) socket() (*mqlFile, error) {
-	if runtimeOSFamily(c.MqlRuntime) == "windows" {
-		return nil, errors.New("containerd.socket is not read on Windows, where containerd listens on a named pipe (see grpcAddress)")
-	}
 	addr := c.GetGrpcAddress()
 	if addr.Error != nil {
 		return nil, addr.Error
 	}
-	if addr.IsNull() || addr.Data == "" {
+	// On Windows containerd listens on a named pipe, which is not a file.
+	if addr.IsNull() || addr.Data == "" || runtimeOSFamily(c.MqlRuntime) == "windows" {
 		c.Socket.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
-	f, err := socketFile(c.MqlRuntime, strings.TrimPrefix(addr.Data, "unix://"))
+	f, err := singleSocketFile(c.MqlRuntime, strings.TrimPrefix(addr.Data, "unix://"))
 	if err != nil {
 		return nil, err
 	}
