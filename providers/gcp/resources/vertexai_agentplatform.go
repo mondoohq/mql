@@ -24,14 +24,12 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// vertexaiChildListError classifies a refused list call on a child
-// collection (sessions, feature views, RAG files). Anything else is returned
-// unchanged.
-func vertexaiChildListError(err error, permission string) error {
-	if rerr := classifyRefusal(err, permission); rerr != nil {
-		return rerr
-	}
-	return err
+// vertexaiRegionRefusal is listRefusal for a per-region callback of
+// listAcrossRegions: a refusal reads as an empty region unless structured
+// errors are on, in which case it is returned classified.
+func vertexaiRegionRefusal(err error, msg string, permission string) ([]any, bool, error) {
+	items, err := listRefusal(err, msg, permission)
+	return items, false, err
 }
 
 // vertexaiClientOptions are the options for a Vertex AI gRPC client on the
@@ -89,7 +87,7 @@ func (a *mqlGcpProjectVertexaiServiceReasoningEngine) sessions() ([]any, error) 
 			break
 		}
 		if err != nil {
-			return nil, vertexaiChildListError(err, "aiplatform.sessions.list")
+			return listRefusal(err, "could not list reasoning engine sessions", "aiplatform.sessions.list")
 		}
 		// Session state and events hold conversation content and are never read.
 		expiresAt, ttl := sessionExpiration(s)
@@ -224,7 +222,7 @@ func (a *mqlGcpProjectVertexaiServiceFeatureOnlineStore) featureViews() ([]any, 
 			break
 		}
 		if err != nil {
-			return nil, vertexaiChildListError(err, "aiplatform.featureViews.list")
+			return listRefusal(err, "could not list feature views", "aiplatform.featureViews.list")
 		}
 		r, err := newMqlVertexaiFeatureView(a.MqlRuntime, a.cacheProjectId, fv)
 		if err != nil {
@@ -424,7 +422,7 @@ func (a *mqlGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView) syncs() ([]a
 			break
 		}
 		if err != nil {
-			return nil, vertexaiChildListError(err, "aiplatform.featureViewSyncs.list")
+			return listRefusal(err, "could not list feature view syncs", "aiplatform.featureViewSyncs.list")
 		}
 		sr := featureViewSyncResultOf(s)
 		r, err := CreateResource(a.MqlRuntime, "gcp.project.vertexaiService.featureOnlineStore.featureView.sync", map[string]*llx.RawData{
@@ -499,7 +497,7 @@ func (a *mqlGcpProjectVertexaiServiceRagCorpus) ragFiles() ([]any, error) {
 			break
 		}
 		if err != nil {
-			return nil, vertexaiChildListError(err, "aiplatform.ragFiles.list")
+			return listRefusal(err, "could not list RAG files", "aiplatform.ragFiles.list")
 		}
 		sourceType, gcsUris, src := ragFileSourceOf(f)
 		var source map[string]any
@@ -588,7 +586,7 @@ func (g *mqlGcpProjectVertexaiService) ragEngineConfigs() ([]any, error) {
 			if s, ok := status.FromError(err); ok && s.Code() == codes.NotFound {
 				return nil, false, nil
 			}
-			return nil, false, vertexaiChildListError(err, "aiplatform.ragEngineConfigs.get")
+			return vertexaiRegionRefusal(err, "could not get RAG Engine config", "aiplatform.ragEngineConfigs.get")
 		}
 		r, err := CreateResource(g.MqlRuntime, "gcp.project.vertexaiService.ragEngineConfig", map[string]*llx.RawData{
 			"name":     llx.StringData(cfg.GetName()),
@@ -652,7 +650,7 @@ func (g *mqlGcpProjectVertexaiService) specialistPools() ([]any, error) {
 				if isInapplicable(err) {
 					return items, true, nil
 				}
-				return nil, false, err
+				return vertexaiRegionRefusal(err, "could not list specialist pools", "aiplatform.specialistPools.list")
 			}
 			r, err := CreateResource(g.MqlRuntime, "gcp.project.vertexaiService.specialistPool", map[string]*llx.RawData{
 				"name":                    llx.StringData(pool.GetName()),

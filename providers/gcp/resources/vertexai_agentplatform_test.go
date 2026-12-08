@@ -11,7 +11,9 @@ import (
 	"cloud.google.com/go/aiplatform/apiv1/aiplatformpb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	statuspb "google.golang.org/genproto/googleapis/rpc/status"
 	"google.golang.org/genproto/googleapis/type/interval"
 	"google.golang.org/grpc/codes"
@@ -213,14 +215,26 @@ func TestRagManagedDbTierOf(t *testing.T) {
 	assert.Equal(t, "", ragManagedDbTierOf(nil))
 }
 
-func TestVertexaiChildListError(t *testing.T) {
-	// Synthetic: a refusal is classified Forbidden.
-	err := vertexaiChildListError(status.Error(codes.PermissionDenied, "denied"), "aiplatform.sessions.list")
+func TestVertexaiRegionRefusal(t *testing.T) {
+	t.Cleanup(func() { plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)})) })
+	denied := status.Error(codes.PermissionDenied, "denied")
+
+	// v13 behavior: a refused region reads as empty, not skipped.
+	plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)}))
+	items, skipped, err := vertexaiRegionRefusal(denied, "test", "aiplatform.specialistPools.list")
+	require.NoError(t, err)
+	assert.Nil(t, items)
+	assert.False(t, skipped)
+
+	// Structured errors: the refusal is returned, classified Forbidden.
+	plugin.ReadFeatures([]byte(mql.Features{byte(mql.StructuredErrors)}))
+	_, _, err = vertexaiRegionRefusal(denied, "test", "aiplatform.specialistPools.list")
+	require.Error(t, err)
 	assert.True(t, errors.Is(err, llx.ErrForbidden))
 
-	// Synthetic: a transport error passes through unclassified.
+	// A transport error passes through unclassified either way.
 	transport := status.Error(codes.Unavailable, "connection reset")
-	err = vertexaiChildListError(transport, "aiplatform.sessions.list")
+	_, _, err = vertexaiRegionRefusal(transport, "test", "aiplatform.specialistPools.list")
 	assert.Equal(t, transport, err)
 	assert.False(t, errors.Is(err, llx.ErrForbidden))
 }
