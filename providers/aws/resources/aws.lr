@@ -38389,8 +38389,6 @@ private aws.qConnect.aiAgent @defaults("name type origin versionNumber") {
   name string
   // Region where the AI agent exists
   region string
-  // Identifier of the assistant the AI agent belongs to
-  assistantId string
   // Description of the AI agent
   description string
   // Use case of the AI agent
@@ -38487,8 +38485,6 @@ private aws.qConnect.aiGuardrail @defaults("name visibilityStatus versionNumber"
   name string
   // Region where the AI guardrail exists
   region string
-  // Identifier of the assistant the AI guardrail belongs to
-  assistantId string
   // Description of the AI guardrail
   description string
   // Whether the AI guardrail is published or only saved
@@ -38564,8 +38560,6 @@ private aws.qConnect.aiPrompt @defaults("name type modelId versionNumber") {
   name string
   // Region where the AI prompt exists
   region string
-  // Identifier of the assistant the AI prompt belongs to
-  assistantId string
   // Description of the AI prompt
   description string
   // Task the AI prompt performs

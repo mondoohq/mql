@@ -9694,7 +9694,6 @@ aws.qConnect.aiAgent 14.23.5
 aws.qConnect.aiAgent.aiPrompts 14.23.5
 aws.qConnect.aiAgent.arn 14.23.5
 aws.qConnect.aiAgent.assistant 14.23.5
-aws.qConnect.aiAgent.assistantId 14.23.5
 aws.qConnect.aiAgent.connectInstanceArn 14.23.5
 aws.qConnect.aiAgent.description 14.23.5
 aws.qConnect.aiAgent.guardrail 14.23.5
@@ -9725,7 +9724,6 @@ aws.qConnect.aiAgent.visibilityStatus 14.23.5
 aws.qConnect.aiGuardrail 14.23.5
 aws.qConnect.aiGuardrail.arn 14.23.5
 aws.qConnect.aiGuardrail.assistant 14.23.5
-aws.qConnect.aiGuardrail.assistantId 14.23.5
 aws.qConnect.aiGuardrail.blockedInputMessaging 14.23.5
 aws.qConnect.aiGuardrail.blockedOutputsMessaging 14.23.5
 aws.qConnect.aiGuardrail.blockedWords 14.23.5
@@ -9752,7 +9750,6 @@ aws.qConnect.aiPrompt 14.23.5
 aws.qConnect.aiPrompt.apiFormat 14.23.5
 aws.qConnect.aiPrompt.arn 14.23.5
 aws.qConnect.aiPrompt.assistant 14.23.5
-aws.qConnect.aiPrompt.assistantId 14.23.5
 aws.qConnect.aiPrompt.description 14.23.5
 aws.qConnect.aiPrompt.foundationModel 14.23.5
 aws.qConnect.aiPrompt.id 14.23.5

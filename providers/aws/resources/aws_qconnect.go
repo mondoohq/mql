@@ -845,7 +845,6 @@ func newQConnectAiAgent(assistant *mqlAwsQConnectAssistant, s *qctypes.AIAgentSu
 		"id":                 llx.StringDataPtr(s.AiAgentId),
 		"name":               llx.StringDataPtr(s.Name),
 		"region":             llx.StringData(assistant.Region.Data),
-		"assistantId":        llx.StringData(assistant.Id.Data),
 		"description":        llx.StringDataPtr(s.Description),
 		"type":               llx.StringData(string(s.Type)),
 		"origin":             llx.StringData(string(s.Origin)),
@@ -995,7 +994,7 @@ func (a *mqlAwsQConnectAiAgent) versions() ([]any, error) {
 	}
 	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
 	svc := conn.QConnect(a.Region.Data)
-	assistantId := a.AssistantId.Data
+	assistantId := a.assistant_.Id.Data
 	id := a.Id.Data
 	res := []any{}
 	paginator := qconnect.NewListAIAgentVersionsPaginator(svc, &qconnect.ListAIAgentVersionsInput{AssistantId: &assistantId, AiAgentId: &id})
@@ -1044,7 +1043,6 @@ func newQConnectAiGuardrail(assistant *mqlAwsQConnectAssistant, s *qctypes.AIGua
 		"id":                 llx.StringDataPtr(s.AiGuardrailId),
 		"name":               llx.StringDataPtr(s.Name),
 		"region":             llx.StringData(assistant.Region.Data),
-		"assistantId":        llx.StringData(assistant.Id.Data),
 		"description":        llx.StringDataPtr(s.Description),
 		"visibilityStatus":   llx.StringData(string(s.VisibilityStatus)),
 		"status":             llx.StringData(string(s.Status)),
@@ -1082,7 +1080,7 @@ func (a *mqlAwsQConnectAiGuardrail) fetchDetail() (*qctypes.AIGuardrailData, err
 		return a.detail, nil
 	}
 	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
-	assistantId := a.AssistantId.Data
+	assistantId := a.assistant_.Id.Data
 	id := qconnectQualifiedId(a.qconnectKey())
 	out, err := conn.QConnect(a.Region.Data).GetAIGuardrail(context.Background(), &qconnect.GetAIGuardrailInput{
 		AssistantId:   &assistantId,
@@ -1195,7 +1193,7 @@ func (a *mqlAwsQConnectAiGuardrail) versions() ([]any, error) {
 	}
 	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
 	svc := conn.QConnect(a.Region.Data)
-	assistantId := a.AssistantId.Data
+	assistantId := a.assistant_.Id.Data
 	id := a.Id.Data
 	res := []any{}
 	paginator := qconnect.NewListAIGuardrailVersionsPaginator(svc, &qconnect.ListAIGuardrailVersionsInput{AssistantId: &assistantId, AiGuardrailId: &id})
@@ -1244,7 +1242,6 @@ func newQConnectAiPrompt(assistant *mqlAwsQConnectAssistant, s *qctypes.AIPrompt
 		"id":                 llx.StringDataPtr(s.AiPromptId),
 		"name":               llx.StringDataPtr(s.Name),
 		"region":             llx.StringData(assistant.Region.Data),
-		"assistantId":        llx.StringData(assistant.Id.Data),
 		"description":        llx.StringDataPtr(s.Description),
 		"type":               llx.StringData(string(s.Type)),
 		"templateType":       llx.StringData(string(s.TemplateType)),
@@ -1279,7 +1276,7 @@ func (a *mqlAwsQConnectAiPrompt) fetchDetail() (*qctypes.AIPromptData, error) {
 		return a.detail, nil
 	}
 	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
-	assistantId := a.AssistantId.Data
+	assistantId := a.assistant_.Id.Data
 	id := qconnectQualifiedId(a.qconnectKey())
 	out, err := conn.QConnect(a.Region.Data).GetAIPrompt(context.Background(), &qconnect.GetAIPromptInput{
 		AssistantId: &assistantId,
@@ -1357,7 +1354,7 @@ func (a *mqlAwsQConnectAiPrompt) versions() ([]any, error) {
 	}
 	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
 	svc := conn.QConnect(a.Region.Data)
-	assistantId := a.AssistantId.Data
+	assistantId := a.assistant_.Id.Data
 	id := a.Id.Data
 	res := []any{}
 	paginator := qconnect.NewListAIPromptVersionsPaginator(svc, &qconnect.ListAIPromptVersionsInput{AssistantId: &assistantId, AiPromptId: &id})

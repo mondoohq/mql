@@ -42265,9 +42265,6 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.qConnect.aiAgent.region": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsQConnectAiAgent).GetRegion()).ToDataRes(types.String)
 	},
-	"aws.qConnect.aiAgent.assistantId": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlAwsQConnectAiAgent).GetAssistantId()).ToDataRes(types.String)
-	},
 	"aws.qConnect.aiAgent.description": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsQConnectAiAgent).GetDescription()).ToDataRes(types.String)
 	},
@@ -42355,9 +42352,6 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.qConnect.aiGuardrail.region": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsQConnectAiGuardrail).GetRegion()).ToDataRes(types.String)
 	},
-	"aws.qConnect.aiGuardrail.assistantId": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlAwsQConnectAiGuardrail).GetAssistantId()).ToDataRes(types.String)
-	},
 	"aws.qConnect.aiGuardrail.description": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsQConnectAiGuardrail).GetDescription()).ToDataRes(types.String)
 	},
@@ -42429,9 +42423,6 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.qConnect.aiPrompt.region": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsQConnectAiPrompt).GetRegion()).ToDataRes(types.String)
-	},
-	"aws.qConnect.aiPrompt.assistantId": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlAwsQConnectAiPrompt).GetAssistantId()).ToDataRes(types.String)
 	},
 	"aws.qConnect.aiPrompt.description": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsQConnectAiPrompt).GetDescription()).ToDataRes(types.String)
@@ -97236,10 +97227,6 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsQConnectAiAgent).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
-	"aws.qConnect.aiAgent.assistantId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlAwsQConnectAiAgent).AssistantId, ok = plugin.RawToTValue[string](v.Value, v.Error)
-		return
-	},
 	"aws.qConnect.aiAgent.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsQConnectAiAgent).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -97364,10 +97351,6 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsQConnectAiGuardrail).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
-	"aws.qConnect.aiGuardrail.assistantId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlAwsQConnectAiGuardrail).AssistantId, ok = plugin.RawToTValue[string](v.Value, v.Error)
-		return
-	},
 	"aws.qConnect.aiGuardrail.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsQConnectAiGuardrail).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -97466,10 +97449,6 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.qConnect.aiPrompt.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsQConnectAiPrompt).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
-		return
-	},
-	"aws.qConnect.aiPrompt.assistantId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlAwsQConnectAiPrompt).AssistantId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"aws.qConnect.aiPrompt.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -236907,7 +236886,6 @@ type mqlAwsQConnectAiAgent struct {
 	Id                 plugin.TValue[string]
 	Name               plugin.TValue[string]
 	Region             plugin.TValue[string]
-	AssistantId        plugin.TValue[string]
 	Description        plugin.TValue[string]
 	Type               plugin.TValue[string]
 	Origin             plugin.TValue[string]
@@ -236974,10 +236952,6 @@ func (c *mqlAwsQConnectAiAgent) GetName() *plugin.TValue[string] {
 
 func (c *mqlAwsQConnectAiAgent) GetRegion() *plugin.TValue[string] {
 	return &c.Region
-}
-
-func (c *mqlAwsQConnectAiAgent) GetAssistantId() *plugin.TValue[string] {
-	return &c.AssistantId
 }
 
 func (c *mqlAwsQConnectAiAgent) GetDescription() *plugin.TValue[string] {
@@ -237207,7 +237181,6 @@ type mqlAwsQConnectAiGuardrail struct {
 	Id                            plugin.TValue[string]
 	Name                          plugin.TValue[string]
 	Region                        plugin.TValue[string]
-	AssistantId                   plugin.TValue[string]
 	Description                   plugin.TValue[string]
 	VisibilityStatus              plugin.TValue[string]
 	Status                        plugin.TValue[string]
@@ -237276,10 +237249,6 @@ func (c *mqlAwsQConnectAiGuardrail) GetName() *plugin.TValue[string] {
 
 func (c *mqlAwsQConnectAiGuardrail) GetRegion() *plugin.TValue[string] {
 	return &c.Region
-}
-
-func (c *mqlAwsQConnectAiGuardrail) GetAssistantId() *plugin.TValue[string] {
-	return &c.AssistantId
 }
 
 func (c *mqlAwsQConnectAiGuardrail) GetDescription() *plugin.TValue[string] {
@@ -237415,7 +237384,6 @@ type mqlAwsQConnectAiPrompt struct {
 	Id                 plugin.TValue[string]
 	Name               plugin.TValue[string]
 	Region             plugin.TValue[string]
-	AssistantId        plugin.TValue[string]
 	Description        plugin.TValue[string]
 	Type               plugin.TValue[string]
 	TemplateType       plugin.TValue[string]
@@ -237484,10 +237452,6 @@ func (c *mqlAwsQConnectAiPrompt) GetName() *plugin.TValue[string] {
 
 func (c *mqlAwsQConnectAiPrompt) GetRegion() *plugin.TValue[string] {
 	return &c.Region
-}
-
-func (c *mqlAwsQConnectAiPrompt) GetAssistantId() *plugin.TValue[string] {
-	return &c.AssistantId
 }
 
 func (c *mqlAwsQConnectAiPrompt) GetDescription() *plugin.TValue[string] {
