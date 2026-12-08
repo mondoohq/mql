@@ -894,13 +894,13 @@ func serverSupportsHybridKEXContext(parent context.Context, addr string) (bool, 
 // others can still log in; its error is returned as skipped, for the caller to
 // report if authentication then fails. When no credential yields an auth
 // method, the skipped errors are returned as err.
-func prepareConnectionContext(ctx context.Context, conf *inventory.Config) ([]ssh.AuthMethod, []io.Closer, error, error) {
-	auths := []ssh.AuthMethod{}
-	closer := []io.Closer{}
+func prepareConnectionContext(ctx context.Context, conf *inventory.Config) (auths []ssh.AuthMethod, closers []io.Closer, skipped error, err error) {
+	auths = []ssh.AuthMethod{}
+	closers = []io.Closer{}
 
 	// only one public auth method is allowed, therefore multiple keys need to be encapsulated into one auth method
 	sshSigners := []ssh.Signer{}
-	var skipped []error
+	var skippedErrs []error
 
 	// if no credential was provided, fallback to ssh-agent and ssh-config
 	if len(conf.Credentials) == 0 {
@@ -948,11 +948,11 @@ func prepareConnectionContext(ctx context.Context, conf *inventory.Config) ([]ss
 			priv, ssmConn, localPort, err := ssmSessionSigner(ctx, conf, credential.User)
 			if err != nil {
 				if ctx.Err() != nil {
-					return nil, closer, nil, ctx.Err()
+					return nil, closers, nil, ctx.Err()
 				}
 				// When SSM cannot be set up (no session-manager-plugin, no
 				// permission), the other credentials can still log in directly.
-				skipped = append(skipped, fmt.Errorf("AWS SSM session: %w", err))
+				skippedErrs = append(skippedErrs, fmt.Errorf("AWS SSM session: %w", err))
 				continue
 			}
 			// update endpoint information for ssh to connect via local ssm proxy
@@ -964,16 +964,16 @@ func prepareConnectionContext(ctx context.Context, conf *inventory.Config) ([]ss
 			// the instance id is okay
 			conf.Insecure = true
 			sshSigners = append(sshSigners, priv)
-			closer = append(closer, ssmConn)
+			closers = append(closers, ssmConn)
 		case vault.CredentialType_aws_ec2_instance_connect:
 			priv, publicIp, err := instanceConnectSigner(ctx, conf, credential.User)
 			if err != nil {
 				if ctx.Err() != nil {
-					return nil, closer, nil, ctx.Err()
+					return nil, closers, nil, ctx.Err()
 				}
 				// Instance Connect needs the AWS API and permission to push a
 				// key; when it fails, the other credentials can still log in.
-				skipped = append(skipped, fmt.Errorf("EC2 Instance Connect: %w", err))
+				skippedErrs = append(skippedErrs, fmt.Errorf("EC2 Instance Connect: %w", err))
 				continue
 			}
 			sshSigners = append(sshSigners, priv)
@@ -981,21 +981,21 @@ func prepareConnectionContext(ctx context.Context, conf *inventory.Config) ([]ss
 			// NOTE: this creates a side-effect where the host is overwritten
 			conf.Host = publicIp
 		default:
-			return nil, closer, nil, errors.New("unsupported authentication mechanism for ssh: " + credential.Type.String())
+			return nil, closers, nil, errors.New("unsupported authentication mechanism for ssh: " + credential.Type.String())
 		}
 	}
 
 	if len(sshSigners) > 0 {
 		auths = append(auths, ssh.PublicKeys(sshSigners...))
 	}
-	if len(auths) == 0 && len(skipped) > 0 {
-		return nil, closer, nil, errors.Join(skipped...)
+	if len(auths) == 0 && len(skippedErrs) > 0 {
+		return nil, closers, nil, errors.Join(skippedErrs...)
 	}
-	for _, err := range skipped {
+	for _, err := range skippedErrs {
 		log.Warn().Err(err).Msg("could not use a credential, trying the other credentials")
 	}
 
-	return auths, closer, errors.Join(skipped...), nil
+	return auths, closers, errors.Join(skippedErrs...), nil
 }
 
 // ssmSessionSigner opens an AWS SSM port forwarding session to the instance's
