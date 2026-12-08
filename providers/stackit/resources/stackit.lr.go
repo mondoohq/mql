@@ -5087,6 +5087,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"stackit.cdn.distribution.monthlyLimitBytes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitCdnDistribution).GetMonthlyLimitBytes()).ToDataRes(types.Int)
 	},
+	"stackit.cdn.distribution.defaultRootObject": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnDistribution).GetDefaultRootObject()).ToDataRes(types.String)
+	},
+	"stackit.cdn.distribution.custom404ErrorResponse": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnDistribution).GetCustom404ErrorResponse()).ToDataRes(types.String)
+	},
 	"stackit.cdn.distribution.domains": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitCdnDistribution).GetDomains()).ToDataRes(types.Array(types.Resource("stackit.cdn.distribution.domain")))
 	},
@@ -11640,6 +11646,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"stackit.cdn.distribution.monthlyLimitBytes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitCdnDistribution).MonthlyLimitBytes, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.distribution.defaultRootObject": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnDistribution).DefaultRootObject, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.distribution.custom404ErrorResponse": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnDistribution).Custom404ErrorResponse, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"stackit.cdn.distribution.domains": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -28188,6 +28202,8 @@ type mqlStackitCdnDistribution struct {
 	LogSinkPushUrl               plugin.TValue[string]
 	ForwardHostHeader            plugin.TValue[bool]
 	MonthlyLimitBytes            plugin.TValue[int64]
+	DefaultRootObject            plugin.TValue[string]
+	Custom404ErrorResponse       plugin.TValue[string]
 	Domains                      plugin.TValue[[]any]
 }
 
@@ -28338,6 +28354,14 @@ func (c *mqlStackitCdnDistribution) GetForwardHostHeader() *plugin.TValue[bool] 
 
 func (c *mqlStackitCdnDistribution) GetMonthlyLimitBytes() *plugin.TValue[int64] {
 	return &c.MonthlyLimitBytes
+}
+
+func (c *mqlStackitCdnDistribution) GetDefaultRootObject() *plugin.TValue[string] {
+	return &c.DefaultRootObject
+}
+
+func (c *mqlStackitCdnDistribution) GetCustom404ErrorResponse() *plugin.TValue[string] {
+	return &c.Custom404ErrorResponse
 }
 
 func (c *mqlStackitCdnDistribution) GetDomains() *plugin.TValue[[]any] {

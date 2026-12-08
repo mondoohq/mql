@@ -112,6 +112,38 @@ func TestCdnDistributionArgsBucketOrigin(t *testing.T) {
 	}
 }
 
+func TestCdnDistributionArgsRootObjectAnd404(t *testing.T) {
+	cases := []struct {
+		name       string
+		config     string
+		rootObject any
+		custom404  any
+	}{
+		// Synthetic: both paths set, as the API documents them.
+		{"set", `"defaultRootObject": "index.html", "custom404ErrorResponse": "/404.html",`, "index.html", "/404.html"},
+		// Synthetic: fields left out of the response read null, not "".
+		{"absent", ``, nil, nil},
+		// Synthetic: explicit JSON null reads null.
+		{"explicit null", `"defaultRootObject": null, "custom404ErrorResponse": null,`, nil, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			body := strings.Replace(cdnHTTPDistribution, `"monthlyLimitBytes": 1000`, tc.config+` "monthlyLimitBytes": 1000`, 1)
+			var d cdn.Distribution
+			if err := json.Unmarshal([]byte(body), &d); err != nil {
+				t.Fatalf("decoding distribution: %v", err)
+			}
+			args := cdnDistributionArgs(&d)
+			if args["defaultRootObject"].Value != tc.rootObject {
+				t.Fatalf("defaultRootObject = %v, want %v", args["defaultRootObject"].Value, tc.rootObject)
+			}
+			if args["custom404ErrorResponse"].Value != tc.custom404 {
+				t.Fatalf("custom404ErrorResponse = %v, want %v", args["custom404ErrorResponse"].Value, tc.custom404)
+			}
+		})
+	}
+}
+
 func TestListAllCdnDistributionsPaginates(t *testing.T) {
 	page := func(id, next string) *cdn.ListDistributionsResponse {
 		r := &cdn.ListDistributionsResponse{Distributions: []cdn.Distribution{{Id: id}}}

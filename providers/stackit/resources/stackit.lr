@@ -5590,6 +5590,15 @@ private stackit.cdn.distribution @defaults("id status backendType wafMode") {
   forwardHostHeader bool
   // Monthly traffic limit in bytes; null when unlimited
   monthlyLimitBytes int
+  // Object served for a request to the root path of the distribution
+  //
+  // The origin path returned when a request targets `/`, for example
+  // index.html. Null when the distribution sets none.
+  defaultRootObject string
+  // Origin path served when the origin answers 404 Not Found
+  //
+  // For example /404.html. Null when the distribution sets none.
+  custom404ErrorResponse string
   // Domains the distribution answers on
   domains() []stackit.cdn.distribution.domain
 }
