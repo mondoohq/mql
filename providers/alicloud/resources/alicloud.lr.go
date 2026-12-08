@@ -54,6 +54,7 @@ const (
 	ResourceAlicloudVpcRouteTable                 string = "alicloud.vpc.routeTable"
 	ResourceAlicloudVpcRouteTableRoute            string = "alicloud.vpc.routeTable.route"
 	ResourceAlicloudVpcNatGateway                 string = "alicloud.vpc.natGateway"
+	ResourceAlicloudVpcNatGatewayRateLimitRule    string = "alicloud.vpc.natGateway.rateLimitRule"
 	ResourceAlicloudVpcNatGatewaySnatEntry        string = "alicloud.vpc.natGateway.snatEntry"
 	ResourceAlicloudVpcNatGatewayForwardEntry     string = "alicloud.vpc.natGateway.forwardEntry"
 	ResourceAlicloudVpcEipAddress                 string = "alicloud.vpc.eipAddress"
@@ -365,6 +366,10 @@ func init() {
 		"alicloud.vpc.natGateway": {
 			Init:   initAlicloudVpcNatGateway,
 			Create: createAlicloudVpcNatGateway,
+		},
+		"alicloud.vpc.natGateway.rateLimitRule": {
+			// to override args, implement: initAlicloudVpcNatGatewayRateLimitRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAlicloudVpcNatGatewayRateLimitRule,
 		},
 		"alicloud.vpc.natGateway.snatEntry": {
 			// to override args, implement: initAlicloudVpcNatGatewaySnatEntry(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -2853,6 +2858,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"alicloud.vpc.vswitch.ipv6Only": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudVpcVswitch).GetIpv6Only()).ToDataRes(types.Bool)
 	},
+	"alicloud.vpc.vswitch.enableDns64": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudVpcVswitch).GetEnableDns64()).ToDataRes(types.Bool)
+	},
 	"alicloud.vpc.vswitch.status": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudVpcVswitch).GetStatus()).ToDataRes(types.String)
 	},
@@ -3039,6 +3047,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"alicloud.vpc.natGateway.securityProtectionEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudVpcNatGateway).GetSecurityProtectionEnabled()).ToDataRes(types.Bool)
 	},
+	"alicloud.vpc.natGateway.ipv6Enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudVpcNatGateway).GetIpv6Enabled()).ToDataRes(types.Bool)
+	},
 	"alicloud.vpc.natGateway.eipBindMode": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudVpcNatGateway).GetEipBindMode()).ToDataRes(types.String)
 	},
@@ -3083,6 +3094,33 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"alicloud.vpc.natGateway.forwardEntries": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudVpcNatGateway).GetForwardEntries()).ToDataRes(types.Array(types.Resource("alicloud.vpc.natGateway.forwardEntry")))
+	},
+	"alicloud.vpc.natGateway.rateLimitRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudVpcNatGateway).GetRateLimitRules()).ToDataRes(types.Array(types.Resource("alicloud.vpc.natGateway.rateLimitRule")))
+	},
+	"alicloud.vpc.natGateway.rateLimitRule.ruleId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudVpcNatGatewayRateLimitRule).GetRuleId()).ToDataRes(types.String)
+	},
+	"alicloud.vpc.natGateway.rateLimitRule.ruleName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudVpcNatGatewayRateLimitRule).GetRuleName()).ToDataRes(types.String)
+	},
+	"alicloud.vpc.natGateway.rateLimitRule.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudVpcNatGatewayRateLimitRule).GetDescription()).ToDataRes(types.String)
+	},
+	"alicloud.vpc.natGateway.rateLimitRule.matchType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudVpcNatGatewayRateLimitRule).GetMatchType()).ToDataRes(types.String)
+	},
+	"alicloud.vpc.natGateway.rateLimitRule.sourceCidrs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudVpcNatGatewayRateLimitRule).GetSourceCidrs()).ToDataRes(types.Array(types.String))
+	},
+	"alicloud.vpc.natGateway.rateLimitRule.tunnelIndex": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudVpcNatGatewayRateLimitRule).GetTunnelIndex()).ToDataRes(types.String)
+	},
+	"alicloud.vpc.natGateway.rateLimitRule.bandwidthLimit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudVpcNatGatewayRateLimitRule).GetBandwidthLimit()).ToDataRes(types.String)
+	},
+	"alicloud.vpc.natGateway.rateLimitRule.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudVpcNatGatewayRateLimitRule).GetStatus()).ToDataRes(types.String)
 	},
 	"alicloud.vpc.natGateway.snatEntry.snatEntryId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudVpcNatGatewaySnatEntry).GetSnatEntryId()).ToDataRes(types.String)
@@ -12200,6 +12238,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAlicloudVpcVswitch).Ipv6Only, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"alicloud.vpc.vswitch.enableDns64": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudVpcVswitch).EnableDns64, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"alicloud.vpc.vswitch.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudVpcVswitch).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -12460,6 +12502,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAlicloudVpcNatGateway).SecurityProtectionEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"alicloud.vpc.natGateway.ipv6Enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudVpcNatGateway).Ipv6Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"alicloud.vpc.natGateway.eipBindMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudVpcNatGateway).EipBindMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -12518,6 +12564,46 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"alicloud.vpc.natGateway.forwardEntries": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudVpcNatGateway).ForwardEntries, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"alicloud.vpc.natGateway.rateLimitRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudVpcNatGateway).RateLimitRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"alicloud.vpc.natGateway.rateLimitRule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudVpcNatGatewayRateLimitRule).__id, ok = v.Value.(string)
+		return
+	},
+	"alicloud.vpc.natGateway.rateLimitRule.ruleId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudVpcNatGatewayRateLimitRule).RuleId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.vpc.natGateway.rateLimitRule.ruleName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudVpcNatGatewayRateLimitRule).RuleName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.vpc.natGateway.rateLimitRule.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudVpcNatGatewayRateLimitRule).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.vpc.natGateway.rateLimitRule.matchType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudVpcNatGatewayRateLimitRule).MatchType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.vpc.natGateway.rateLimitRule.sourceCidrs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudVpcNatGatewayRateLimitRule).SourceCidrs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"alicloud.vpc.natGateway.rateLimitRule.tunnelIndex": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudVpcNatGatewayRateLimitRule).TunnelIndex, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.vpc.natGateway.rateLimitRule.bandwidthLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudVpcNatGatewayRateLimitRule).BandwidthLimit, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.vpc.natGateway.rateLimitRule.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudVpcNatGatewayRateLimitRule).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"alicloud.vpc.natGateway.snatEntry.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -27705,6 +27791,7 @@ type mqlAlicloudVpcVswitch struct {
 	Ipv6CidrBlock           plugin.TValue[string]
 	EnabledIpv6             plugin.TValue[bool]
 	Ipv6Only                plugin.TValue[bool]
+	EnableDns64             plugin.TValue[bool]
 	Status                  plugin.TValue[string]
 	Vpc                     plugin.TValue[*mqlAlicloudVpcNetwork]
 	ZoneId                  plugin.TValue[string]
@@ -27786,6 +27873,10 @@ func (c *mqlAlicloudVpcVswitch) GetIpv6Only() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.Ipv6Only, func() (bool, error) {
 		return c.ipv6Only()
 	})
+}
+
+func (c *mqlAlicloudVpcVswitch) GetEnableDns64() *plugin.TValue[bool] {
+	return &c.EnableDns64
 }
 
 func (c *mqlAlicloudVpcVswitch) GetStatus() *plugin.TValue[string] {
@@ -28194,6 +28285,7 @@ type mqlAlicloudVpcNatGateway struct {
 	PrivateLinkEnabled        plugin.TValue[bool]
 	PrivateLinkMode           plugin.TValue[string]
 	SecurityProtectionEnabled plugin.TValue[bool]
+	Ipv6Enabled               plugin.TValue[bool]
 	EipBindMode               plugin.TValue[string]
 	EnableSessionLog          plugin.TValue[string]
 	AutoPay                   plugin.TValue[bool]
@@ -28209,6 +28301,7 @@ type mqlAlicloudVpcNatGateway struct {
 	Tags                      plugin.TValue[map[string]any]
 	SnatEntries               plugin.TValue[[]any]
 	ForwardEntries            plugin.TValue[[]any]
+	RateLimitRules            plugin.TValue[[]any]
 }
 
 // createAlicloudVpcNatGateway creates a new instance of this resource
@@ -28336,6 +28429,10 @@ func (c *mqlAlicloudVpcNatGateway) GetSecurityProtectionEnabled() *plugin.TValue
 	return &c.SecurityProtectionEnabled
 }
 
+func (c *mqlAlicloudVpcNatGateway) GetIpv6Enabled() *plugin.TValue[bool] {
+	return &c.Ipv6Enabled
+}
+
 func (c *mqlAlicloudVpcNatGateway) GetEipBindMode() *plugin.TValue[string] {
 	return &c.EipBindMode
 }
@@ -28430,6 +28527,106 @@ func (c *mqlAlicloudVpcNatGateway) GetForwardEntries() *plugin.TValue[[]any] {
 
 		return c.forwardEntries()
 	})
+}
+
+func (c *mqlAlicloudVpcNatGateway) GetRateLimitRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RateLimitRules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("alicloud.vpc.natGateway", c.__id, "rateLimitRules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.rateLimitRules()
+	})
+}
+
+// mqlAlicloudVpcNatGatewayRateLimitRule for the alicloud.vpc.natGateway.rateLimitRule resource
+type mqlAlicloudVpcNatGatewayRateLimitRule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAlicloudVpcNatGatewayRateLimitRuleInternal it will be used here
+	RuleId         plugin.TValue[string]
+	RuleName       plugin.TValue[string]
+	Description    plugin.TValue[string]
+	MatchType      plugin.TValue[string]
+	SourceCidrs    plugin.TValue[[]any]
+	TunnelIndex    plugin.TValue[string]
+	BandwidthLimit plugin.TValue[string]
+	Status         plugin.TValue[string]
+}
+
+// createAlicloudVpcNatGatewayRateLimitRule creates a new instance of this resource
+func createAlicloudVpcNatGatewayRateLimitRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAlicloudVpcNatGatewayRateLimitRule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("alicloud.vpc.natGateway.rateLimitRule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAlicloudVpcNatGatewayRateLimitRule) MqlName() string {
+	return "alicloud.vpc.natGateway.rateLimitRule"
+}
+
+func (c *mqlAlicloudVpcNatGatewayRateLimitRule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAlicloudVpcNatGatewayRateLimitRule) GetRuleId() *plugin.TValue[string] {
+	return &c.RuleId
+}
+
+func (c *mqlAlicloudVpcNatGatewayRateLimitRule) GetRuleName() *plugin.TValue[string] {
+	return &c.RuleName
+}
+
+func (c *mqlAlicloudVpcNatGatewayRateLimitRule) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAlicloudVpcNatGatewayRateLimitRule) GetMatchType() *plugin.TValue[string] {
+	return &c.MatchType
+}
+
+func (c *mqlAlicloudVpcNatGatewayRateLimitRule) GetSourceCidrs() *plugin.TValue[[]any] {
+	return &c.SourceCidrs
+}
+
+func (c *mqlAlicloudVpcNatGatewayRateLimitRule) GetTunnelIndex() *plugin.TValue[string] {
+	return &c.TunnelIndex
+}
+
+func (c *mqlAlicloudVpcNatGatewayRateLimitRule) GetBandwidthLimit() *plugin.TValue[string] {
+	return &c.BandwidthLimit
+}
+
+func (c *mqlAlicloudVpcNatGatewayRateLimitRule) GetStatus() *plugin.TValue[string] {
+	return &c.Status
 }
 
 // mqlAlicloudVpcNatGatewaySnatEntry for the alicloud.vpc.natGateway.snatEntry resource
