@@ -106,7 +106,7 @@ func (a *mqlAwsConnect) instances() ([]any, error) {
 	jobs := make([]*jobpool.Job, 0, len(regions))
 	for _, region := range regions {
 		jobs = append(jobs, jobpool.NewJob(func() (jobpool.JobResult, error) {
-			res, err := connectInstancesInRegion(a.MqlRuntime, conn, region)
+			res, err := connectInstancesInRegion(a.MqlRuntime, conn.Connect(region), region)
 			if err != nil {
 				if isConnectAccessDenied(err) {
 					log.Warn().Str("region", region).Msg("error accessing region for Amazon Connect API")
@@ -135,12 +135,19 @@ func (a *mqlAwsConnect) instances() ([]any, error) {
 	return res, nil
 }
 
-func connectInstancesInRegion(runtime *plugin.Runtime, conn *connection.AwsConnection, region string) ([]any, error) {
+func connectInstancesInRegion(runtime *plugin.Runtime, client connect.ListInstancesAPIClient, region string) ([]any, error) {
 	res := []any{}
-	paginator := connect.NewListInstancesPaginator(conn.Connect(region), &connect.ListInstancesInput{})
-	for paginator.HasMorePages() {
+	paginator := connect.NewListInstancesPaginator(client, &connect.ListInstancesInput{})
+	for firstPage := true; paginator.HasMorePages(); firstPage = false {
 		page, err := paginator.NextPage(context.Background())
 		if err != nil {
+			// A region where Amazon Connect has not been set up rejects
+			// ListInstances as an invalid request. The first call carries no
+			// parameters, so only there does the rejection describe the region.
+			if firstPage && isConnectInvalidRequestException(err) {
+				log.Debug().Str("region", region).Msg("amazon connect is not set up in region")
+				return res, nil
+			}
 			return nil, err
 		}
 		for _, inst := range page.InstanceSummaryList {
@@ -419,6 +426,11 @@ func (a *mqlAwsConnectInstance) storageConfigs() ([]any, error) {
 		}
 	}
 	return res, nil
+}
+
+func isConnectInvalidRequestException(err error) bool {
+	_, ok := errors.AsType[*cntypes.InvalidRequestException](err)
+	return ok
 }
 
 func connectIsInvalidRequest(err error) bool {
