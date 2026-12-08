@@ -25,44 +25,68 @@ import (
 // captured on a real instance.
 
 func TestInterpretIMDSProbe(t *testing.T) {
+	yes, no := true, false
 	tests := []struct {
 		name      string
 		put, get  int
 		want      IMDSProbe
-		wantError bool
+		wantError string
 	}{
 		{
-			// Synthetic: httpTokens=optional, both requests answer; no target showed this.
+			// Synthetic: httpTokens=optional, both requests answer.
 			name: "v1 and v2", put: 200, get: 200,
-			want: IMDSProbe{Reachable: true, TokenRequired: false, Version: "v1+v2"},
+			want: IMDSProbe{Reachable: true, TokenRequired: &no, Versions: []string{"v1", "v2"}},
 		},
 		{
-			// Synthetic: httpTokens=required refuses a tokenless GET with 401; no target showed this.
+			// Synthetic: httpTokens=required refuses a tokenless GET with 401.
 			name: "v2 required", put: 200, get: 401,
-			want: IMDSProbe{Reachable: true, TokenRequired: true, Version: "v2"},
+			want: IMDSProbe{Reachable: true, TokenRequired: &yes, Versions: []string{"v2"}},
 		},
 		{
-			// Synthetic: endpoint disabled or not on EC2, curl prints 000 for both; no target showed this.
-			name: "unreachable", put: 0, get: 0,
-			want: IMDSProbe{Reachable: false},
+			// Synthetic: nothing answers, curl prints 000 for both.
+			name: "no answer", put: 0, get: 0,
+			want: IMDSProbe{Reachable: false, Versions: []string{}},
 		},
 		{
-			// Synthetic: the token endpoint refuses while a tokenless GET works; no target showed this.
+			// Synthetic: the token endpoint refuses while a tokenless GET works.
 			name: "v1 only", put: 403, get: 200,
-			want: IMDSProbe{Reachable: true, TokenRequired: false, Version: "v1"},
+			want: IMDSProbe{Reachable: true, TokenRequired: &no, Versions: []string{"v1"}},
 		},
-		// Synthetic: answers that do not decide the question are errors, never false.
-		{name: "both refused", put: 403, get: 403, wantError: true},
-		{name: "token without index", put: 200, get: 0, wantError: true},
-		{name: "index without token answer", put: 0, get: 200, wantError: true},
-		{name: "401 without a token endpoint", put: 404, get: 401, wantError: true},
-		{name: "server error", put: 500, get: 500, wantError: true},
+		{
+			// Synthetic: the token response does not arrive (hop limit 1 seen
+			// from a container network) and tokenless requests are served.
+			name: "token lost, tokenless served", put: 0, get: 200,
+			want: IMDSProbe{Reachable: true, TokenRequired: &no, Versions: []string{"v1"}},
+		},
+		{
+			// Synthetic: the token response does not arrive and a tokenless
+			// request is refused.
+			name: "token lost, tokenless refused", put: 0, get: 401,
+			want: IMDSProbe{Reachable: true, TokenRequired: &yes, Versions: []string{"v2"}},
+		},
+		{
+			// Synthetic: 403 on both, the documented answer of an endpoint
+			// that is turned off. It answered, so it is reachable, and
+			// whether it would require a token stays unknown.
+			name: "endpoint turned off", put: 403, get: 403,
+			want: IMDSProbe{Reachable: true, TokenRequired: nil, Versions: []string{}},
+		},
+		// Synthetic: answers that do not decide the question are errors
+		// naming both codes, never false.
+		{name: "token without index", put: 200, get: 0, wantError: "token request 200, metadata request no answer"},
+		{name: "401 without a token endpoint", put: 404, get: 401, wantError: "token request 404, metadata request 401"},
+		{name: "server error", put: 500, get: 500, wantError: "token request 500, metadata request 500"},
+		{name: "token served, index forbidden", put: 200, get: 403, wantError: "token request 200, metadata request 403"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := interpretIMDSProbe(tc.put, tc.get)
-			if tc.wantError {
-				require.Error(t, err)
+			if tc.wantError != "" {
+				require.ErrorContains(t, err, tc.wantError)
+				var answer *IMDSProbeAnswerError
+				require.ErrorAs(t, err, &answer)
+				assert.Equal(t, tc.put, answer.Token)
+				assert.Equal(t, tc.get, answer.Index)
 				return
 			}
 			require.NoError(t, err)
@@ -149,38 +173,70 @@ func curlResult(exit int, out string) shared.Command {
 
 func TestProbeIMDS(t *testing.T) {
 	linux := &inventory.Platform{Name: "amazonlinux", Family: []string{"linux", "unix", "os"}}
+	yes, no := true, false
 
 	t.Run("v2 required", func(t *testing.T) {
 		// Synthetic: httpTokens=required; no target showed this.
 		conn := &fakeConn{caps: shared.Capability_RunCommand, results: map[string]shared.Command{
+			curlProbeCmd:        curlResult(0, "/usr/bin/curl"),
 			imdsProbeTokenCmd(): curlResult(0, "200"),
 			imdsProbeIndexCmd(): curlResult(0, "401"),
 		}}
 		got, err := ProbeIMDS(conn, linux)
 		require.NoError(t, err)
-		assert.Equal(t, IMDSProbe{Reachable: true, TokenRequired: true, Version: "v2"}, got)
-		assert.Equal(t, []string{imdsProbeTokenCmd(), imdsProbeIndexCmd()}, conn.ran)
+		assert.Equal(t, IMDSProbe{Reachable: true, TokenRequired: &yes, Versions: []string{"v2"}}, got)
+		assert.Equal(t, []string{curlProbeCmd, imdsProbeTokenCmd(), imdsProbeIndexCmd()}, conn.ran)
 	})
 
 	t.Run("unreachable", func(t *testing.T) {
 		// Synthetic: both requests time out; no target showed this.
 		conn := &fakeConn{caps: shared.Capability_RunCommand, results: map[string]shared.Command{
+			curlProbeCmd:        curlResult(0, "/usr/bin/curl"),
 			imdsProbeTokenCmd(): curlResult(28, "000"),
 			imdsProbeIndexCmd(): curlResult(28, "000"),
 		}}
 		got, err := ProbeIMDS(conn, linux)
 		require.NoError(t, err)
 		assert.False(t, got.Reachable)
-		assert.Empty(t, got.Version)
+		assert.Nil(t, got.TokenRequired)
+		assert.Empty(t, got.Versions)
+	})
+
+	t.Run("token request times out, tokenless request is served", func(t *testing.T) {
+		// Synthetic: hop limit 1 seen from a container network.
+		conn := &fakeConn{caps: shared.Capability_RunCommand, results: map[string]shared.Command{
+			curlProbeCmd:        curlResult(0, "/usr/bin/curl"),
+			imdsProbeTokenCmd(): curlResult(28, "000"),
+			imdsProbeIndexCmd(): curlResult(0, "200"),
+		}}
+		got, err := ProbeIMDS(conn, linux)
+		require.NoError(t, err)
+		assert.Equal(t, IMDSProbe{Reachable: true, TokenRequired: &no, Versions: []string{"v1"}}, got)
+	})
+
+	t.Run("no curl under a privilege wrapper", func(t *testing.T) {
+		// Synthetic: sudo reports a missing command with exit status 1, so
+		// only asking the shell for curl first can name the cause.
+		conn := &fakeConn{caps: shared.Capability_RunCommand, results: map[string]shared.Command{
+			curlProbeCmd:        curlResult(1, ""),
+			imdsProbeTokenCmd(): curlResult(1, ""),
+			imdsProbeIndexCmd(): curlResult(1, ""),
+		}}
+		_, err := ProbeIMDS(conn, linux)
+		require.ErrorContains(t, err, "no curl on target")
+		require.ErrorIs(t, err, ErrIMDSProbeUnsupported)
+		assert.Equal(t, []string{curlProbeCmd}, conn.ran)
 	})
 
 	t.Run("no curl", func(t *testing.T) {
 		// Synthetic: curl is not installed; no target showed this.
 		conn := &fakeConn{caps: shared.Capability_RunCommand, results: map[string]shared.Command{
+			curlProbeCmd:        curlResult(127, ""),
 			imdsProbeTokenCmd(): curlResult(127, ""),
 		}}
 		_, err := ProbeIMDS(conn, linux)
 		require.ErrorContains(t, err, "no curl on target")
+		require.ErrorIs(t, err, ErrIMDSProbeUnsupported)
 	})
 
 	t.Run("windows", func(t *testing.T) {
@@ -188,6 +244,7 @@ func TestProbeIMDS(t *testing.T) {
 		conn := &fakeConn{caps: shared.Capability_RunCommand}
 		_, err := ProbeIMDS(conn, &inventory.Platform{Name: "windows", Family: []string{"windows", "os"}})
 		require.ErrorContains(t, err, "Windows")
+		require.ErrorIs(t, err, ErrIMDSProbeUnsupported)
 		assert.Empty(t, conn.ran)
 	})
 
@@ -195,7 +252,7 @@ func TestProbeIMDS(t *testing.T) {
 		// Synthetic: a connection without RunCommand.
 		conn := &fakeConn{caps: shared.Capability_File}
 		_, err := ProbeIMDS(conn, linux)
-		require.Error(t, err)
+		require.ErrorIs(t, err, ErrIMDSProbeUnsupported)
 		assert.Empty(t, conn.ran)
 	})
 }
@@ -212,6 +269,8 @@ func TestProbeIMDSWithCurl(t *testing.T) {
 		t.Skip("curl is not installed")
 	}
 	linux := &inventory.Platform{Name: "debian", Family: []string{"linux", "unix", "os"}}
+
+	yes, no := true, false
 
 	newIMDS := func(tokenRequired bool) (*httptest.Server, *[]string) {
 		var mu sync.Mutex
@@ -248,7 +307,7 @@ func TestProbeIMDSWithCurl(t *testing.T) {
 		setEndpoint(t, srv.URL)
 		got, err := ProbeIMDS(conn, linux)
 		require.NoError(t, err)
-		assert.Equal(t, IMDSProbe{Reachable: true, TokenRequired: true, Version: "v2"}, got)
+		assert.Equal(t, IMDSProbe{Reachable: true, TokenRequired: &yes, Versions: []string{"v2"}}, got)
 		assert.Equal(t, []string{"PUT /latest/api/token ttl=1", "GET /latest/meta-data/ ttl="}, *seen)
 	})
 
@@ -259,7 +318,7 @@ func TestProbeIMDSWithCurl(t *testing.T) {
 		setEndpoint(t, srv.URL)
 		got, err := ProbeIMDS(conn, linux)
 		require.NoError(t, err)
-		assert.Equal(t, IMDSProbe{Reachable: true, TokenRequired: false, Version: "v1+v2"}, got)
+		assert.Equal(t, IMDSProbe{Reachable: true, TokenRequired: &no, Versions: []string{"v1", "v2"}}, got)
 	})
 
 	t.Run("connection refused", func(t *testing.T) {
@@ -271,6 +330,41 @@ func TestProbeIMDSWithCurl(t *testing.T) {
 		setEndpoint(t, "http://"+addr)
 		got, err := ProbeIMDS(conn, linux)
 		require.NoError(t, err)
-		assert.Equal(t, IMDSProbe{Reachable: false}, got)
+		assert.Equal(t, IMDSProbe{Reachable: false, Versions: []string{}}, got)
+	})
+
+	t.Run("endpoint turned off", func(t *testing.T) {
+		// Synthetic: a server that answers 403 to everything, modelled on
+		// the documented answer of a disabled endpoint.
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusForbidden)
+		}))
+		defer srv.Close()
+		setEndpoint(t, srv.URL)
+		got, err := ProbeIMDS(conn, linux)
+		require.NoError(t, err)
+		assert.Equal(t, IMDSProbe{Reachable: true, Versions: []string{}}, got)
+	})
+
+	t.Run("token request gets no answer in time", func(t *testing.T) {
+		// Synthetic: a server that holds the token request past the probe's
+		// timeout and serves a tokenless request.
+		release := make(chan struct{})
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodPut {
+				select {
+				case <-release:
+				case <-r.Context().Done():
+				}
+				return
+			}
+			_, _ = w.Write([]byte("ami-id\n"))
+		}))
+		defer srv.Close()
+		defer close(release)
+		setEndpoint(t, srv.URL)
+		got, err := ProbeIMDS(conn, linux)
+		require.NoError(t, err)
+		assert.Equal(t, IMDSProbe{Reachable: true, TokenRequired: &no, Versions: []string{"v1"}}, got)
 	})
 }

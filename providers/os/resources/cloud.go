@@ -4,7 +4,9 @@
 package resources
 
 import (
+	"errors"
 	"fmt"
+	"sync"
 
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
@@ -50,6 +52,12 @@ func (c *mqlCloud) instance() (*mqlCloudInstance, error) {
 type mqlCloudInstanceInternal struct {
 	instanceMd *cloud.InstanceMetadata
 	provider   cloud.Provider
+
+	// one probe of the instance metadata endpoint feeds every imds field
+	imdsLock   sync.Mutex
+	imdsProbed bool
+	imdsProbe  *awsec2.IMDSProbe
+	imdsErr    error
 }
 
 func (i *mqlCloudInstance) id() (string, error) {
@@ -122,9 +130,11 @@ func (i *mqlCloudInstance) metadata() (value any, err error) {
 	return
 }
 
-// imdsProbeConnections are the connection types whose commands run on the
-// host itself. On a container, image, snapshot or mounted filesystem the
-// probe would not describe the host, or could not run at all.
+// imdsProbeConnections are the connection types whose commands run on a
+// host. A local connection inside a container is one of them: the probe
+// then says what that container reaches. On an image, snapshot, mounted
+// filesystem or a container entered from outside, the probe would not
+// describe a host, or could not run at all.
 var imdsProbeConnections = map[shared.ConnectionType]struct{}{
 	shared.Type_Local:   {},
 	shared.Type_SSH:     {},
@@ -132,22 +142,55 @@ var imdsProbeConnections = map[shared.ConnectionType]struct{}{
 }
 
 // imdsProbeApplies decides whether the instance metadata probe runs. It
-// returns false without an error when the host is not on AWS (the field is
-// null), and an error when the connection cannot answer for the host.
+// returns false without an error when the host is not on AWS (the fields
+// are null), whatever the connection, and an error when the host is on AWS
+// and the connection cannot answer for it.
 func imdsProbeApplies(connType shared.ConnectionType, caps shared.Capabilities, provider cloud.Provider) (bool, error) {
-	if _, ok := imdsProbeConnections[connType]; !ok {
-		return false, fmt.Errorf("the instance metadata probe does not describe the host over a %s connection", connType)
-	}
-	if !caps.Has(shared.Capability_RunCommand) {
-		return false, fmt.Errorf("the instance metadata probe needs a connection that runs commands, %s does not", connType)
-	}
 	if provider != cloud.AWS {
 		return false, nil
+	}
+	if _, ok := imdsProbeConnections[connType]; !ok {
+		return false, llx.NotApplicable(fmt.Errorf("the instance metadata probe does not describe a host over a %s connection", connType))
+	}
+	if !caps.Has(shared.Capability_RunCommand) {
+		return false, llx.NotApplicable(fmt.Errorf("the instance metadata probe needs a connection that runs commands, %s does not", connType))
 	}
 	return true, nil
 }
 
-func (i *mqlCloudInstance) imds() (*mqlCloudInstanceImdsProbe, error) {
+// classifyIMDSProbeError gives a probe failure its error kind. A target the
+// probe cannot run on is not applicable. A pair of answers that leaves the
+// question open is unavailable when a request timed out or the endpoint
+// failed, and malformed otherwise. Anything else stays unclassified.
+func classifyIMDSProbeError(err error) error {
+	if errors.Is(err, awsec2.ErrIMDSProbeUnsupported) {
+		return llx.NotApplicable(err)
+	}
+	var answer *awsec2.IMDSProbeAnswerError
+	if errors.As(err, &answer) {
+		if answer.Token == 0 || answer.Index == 0 || answer.Token >= 500 || answer.Index >= 500 {
+			return llx.Unavailable(err)
+		}
+		return llx.MalformedData(err)
+	}
+	return err
+}
+
+// imds probes the instance metadata endpoint once and keeps the outcome,
+// an error included, for every field that reads it. A nil probe without an
+// error means the host is not on AWS.
+func (i *mqlCloudInstance) imds() (*awsec2.IMDSProbe, error) {
+	i.imdsLock.Lock()
+	defer i.imdsLock.Unlock()
+	if i.imdsProbed {
+		return i.imdsProbe, i.imdsErr
+	}
+	i.imdsProbe, i.imdsErr = i.runIMDSProbe()
+	i.imdsProbed = true
+	return i.imdsProbe, i.imdsErr
+}
+
+func (i *mqlCloudInstance) runIMDSProbe() (*awsec2.IMDSProbe, error) {
 	conn := i.MqlRuntime.Connection.(shared.Connection)
 
 	provider := i.provider
@@ -160,33 +203,49 @@ func (i *mqlCloudInstance) imds() (*mqlCloudInstanceImdsProbe, error) {
 	}
 
 	ok, err := imdsProbeApplies(conn.Type(), conn.Capabilities(), provider)
-	if err != nil {
+	if err != nil || !ok {
 		return nil, err
-	}
-	if !ok {
-		i.Imds.State = plugin.StateIsSet | plugin.StateIsNull
-		return nil, nil
 	}
 
 	probe, err := awsec2.ProbeIMDS(conn, conn.Asset().GetPlatform())
 	if err != nil {
-		return nil, err
+		return nil, classifyIMDSProbeError(err)
 	}
+	return &probe, nil
+}
 
-	tokenRequired := llx.BoolData(probe.TokenRequired)
-	if !probe.Reachable {
-		// nothing answered, so whether a token is required is unknown
-		tokenRequired = llx.BoolDataPtr(nil)
+func (i *mqlCloudInstance) imdsReachable() (bool, error) {
+	probe, err := i.imds()
+	if err != nil {
+		return false, err
 	}
-	res, err := CreateResource(i.MqlRuntime, "cloudInstance.imdsProbe", map[string]*llx.RawData{
-		"__id":          llx.StringData("aws"),
-		"provider":      llx.StringData("aws"),
-		"reachable":     llx.BoolData(probe.Reachable),
-		"tokenRequired": tokenRequired,
-		"version":       llx.StringData(probe.Version),
-	})
+	if probe == nil {
+		i.ImdsReachable.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return probe.Reachable, nil
+}
+
+func (i *mqlCloudInstance) imdsTokenRequired() (bool, error) {
+	probe, err := i.imds()
+	if err != nil {
+		return false, err
+	}
+	if probe == nil || probe.TokenRequired == nil {
+		i.ImdsTokenRequired.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return *probe.TokenRequired, nil
+}
+
+func (i *mqlCloudInstance) imdsVersions() ([]any, error) {
+	probe, err := i.imds()
 	if err != nil {
 		return nil, err
 	}
-	return res.(*mqlCloudInstanceImdsProbe), nil
+	if probe == nil {
+		i.ImdsVersions.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return convert.SliceAnyToInterface(probe.Versions), nil
 }

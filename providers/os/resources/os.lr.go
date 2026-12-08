@@ -685,7 +685,6 @@ const (
 	ResourceIdpActiveDirectory                             string = "idp.activeDirectory"
 	ResourceCloud                                          string = "cloud"
 	ResourceCloudInstance                                  string = "cloudInstance"
-	ResourceCloudInstanceImdsProbe                         string = "cloudInstance.imdsProbe"
 	ResourceIpAddress                                      string = "ipAddress"
 	ResourceNetwork                                        string = "network"
 	ResourceNetworkNeighbor                                string = "networkNeighbor"
@@ -3574,10 +3573,6 @@ func init() {
 		"cloudInstance": {
 			// to override args, implement: initCloudInstance(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createCloudInstance,
-		},
-		"cloudInstance.imdsProbe": {
-			// to override args, implement: initCloudInstanceImdsProbe(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
-			Create: createCloudInstanceImdsProbe,
 		},
 		"ipAddress": {
 			// to override args, implement: initIpAddress(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -20894,20 +20889,14 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"cloudInstance.metadata": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudInstance).GetMetadata()).ToDataRes(types.Dict)
 	},
-	"cloudInstance.imds": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlCloudInstance).GetImds()).ToDataRes(types.Resource("cloudInstance.imdsProbe"))
+	"cloudInstance.imdsReachable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudInstance).GetImdsReachable()).ToDataRes(types.Bool)
 	},
-	"cloudInstance.imdsProbe.provider": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlCloudInstanceImdsProbe).GetProvider()).ToDataRes(types.String)
+	"cloudInstance.imdsTokenRequired": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudInstance).GetImdsTokenRequired()).ToDataRes(types.Bool)
 	},
-	"cloudInstance.imdsProbe.reachable": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlCloudInstanceImdsProbe).GetReachable()).ToDataRes(types.Bool)
-	},
-	"cloudInstance.imdsProbe.tokenRequired": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlCloudInstanceImdsProbe).GetTokenRequired()).ToDataRes(types.Bool)
-	},
-	"cloudInstance.imdsProbe.version": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlCloudInstanceImdsProbe).GetVersion()).ToDataRes(types.String)
+	"cloudInstance.imdsVersions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudInstance).GetImdsVersions()).ToDataRes(types.Array(types.String))
 	},
 	"ipAddress.ip": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIpAddress).GetIp()).ToDataRes(types.IP)
@@ -50867,28 +50856,16 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlCloudInstance).Metadata, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
 	},
-	"cloudInstance.imds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlCloudInstance).Imds, ok = plugin.RawToTValue[*mqlCloudInstanceImdsProbe](v.Value, v.Error)
+	"cloudInstance.imdsReachable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudInstance).ImdsReachable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
-	"cloudInstance.imdsProbe.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlCloudInstanceImdsProbe).__id, ok = v.Value.(string)
+	"cloudInstance.imdsTokenRequired": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudInstance).ImdsTokenRequired, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
-	"cloudInstance.imdsProbe.provider": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlCloudInstanceImdsProbe).Provider, ok = plugin.RawToTValue[string](v.Value, v.Error)
-		return
-	},
-	"cloudInstance.imdsProbe.reachable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlCloudInstanceImdsProbe).Reachable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
-		return
-	},
-	"cloudInstance.imdsProbe.tokenRequired": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlCloudInstanceImdsProbe).TokenRequired, ok = plugin.RawToTValue[bool](v.Value, v.Error)
-		return
-	},
-	"cloudInstance.imdsProbe.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlCloudInstanceImdsProbe).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+	"cloudInstance.imdsVersions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudInstance).ImdsVersions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"ipAddress.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -128064,12 +128041,14 @@ type mqlCloudInstance struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlCloudInstanceInternal
-	PublicHostname  plugin.TValue[string]
-	PublicIpv4      plugin.TValue[[]any]
-	PrivateHostname plugin.TValue[string]
-	PrivateIpv4     plugin.TValue[[]any]
-	Metadata        plugin.TValue[any]
-	Imds            plugin.TValue[*mqlCloudInstanceImdsProbe]
+	PublicHostname    plugin.TValue[string]
+	PublicIpv4        plugin.TValue[[]any]
+	PrivateHostname   plugin.TValue[string]
+	PrivateIpv4       plugin.TValue[[]any]
+	Metadata          plugin.TValue[any]
+	ImdsReachable     plugin.TValue[bool]
+	ImdsTokenRequired plugin.TValue[bool]
+	ImdsVersions      plugin.TValue[[]any]
 }
 
 // createCloudInstance creates a new instance of this resource
@@ -128159,79 +128138,22 @@ func (c *mqlCloudInstance) GetMetadata() *plugin.TValue[any] {
 	})
 }
 
-func (c *mqlCloudInstance) GetImds() *plugin.TValue[*mqlCloudInstanceImdsProbe] {
-	return plugin.GetOrCompute[*mqlCloudInstanceImdsProbe](&c.Imds, func() (*mqlCloudInstanceImdsProbe, error) {
-		if c.MqlRuntime.HasRecording {
-			d, err := c.MqlRuntime.FieldResourceFromRecording("cloudInstance", c.__id, "imds")
-			if err != nil {
-				return nil, err
-			}
-			if d != nil {
-				return d.Value.(*mqlCloudInstanceImdsProbe), nil
-			}
-		}
-
-		return c.imds()
+func (c *mqlCloudInstance) GetImdsReachable() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ImdsReachable, func() (bool, error) {
+		return c.imdsReachable()
 	})
 }
 
-// mqlCloudInstanceImdsProbe for the cloudInstance.imdsProbe resource
-type mqlCloudInstanceImdsProbe struct {
-	MqlRuntime *plugin.Runtime
-	__id       string
-	// optional: if you define mqlCloudInstanceImdsProbeInternal it will be used here
-	Provider      plugin.TValue[string]
-	Reachable     plugin.TValue[bool]
-	TokenRequired plugin.TValue[bool]
-	Version       plugin.TValue[string]
+func (c *mqlCloudInstance) GetImdsTokenRequired() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ImdsTokenRequired, func() (bool, error) {
+		return c.imdsTokenRequired()
+	})
 }
 
-// createCloudInstanceImdsProbe creates a new instance of this resource
-func createCloudInstanceImdsProbe(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
-	res := &mqlCloudInstanceImdsProbe{
-		MqlRuntime: runtime,
-	}
-
-	err := SetAllData(res, args)
-	if err != nil {
-		return res, err
-	}
-
-	// to override __id implement: id() (string, error)
-
-	if runtime.HasRecording {
-		args, err = runtime.ResourceFromRecording("cloudInstance.imdsProbe", res.__id)
-		if err != nil || args == nil {
-			return res, err
-		}
-		return res, SetAllData(res, args)
-	}
-
-	return res, nil
-}
-
-func (c *mqlCloudInstanceImdsProbe) MqlName() string {
-	return "cloudInstance.imdsProbe"
-}
-
-func (c *mqlCloudInstanceImdsProbe) MqlID() string {
-	return c.__id
-}
-
-func (c *mqlCloudInstanceImdsProbe) GetProvider() *plugin.TValue[string] {
-	return &c.Provider
-}
-
-func (c *mqlCloudInstanceImdsProbe) GetReachable() *plugin.TValue[bool] {
-	return &c.Reachable
-}
-
-func (c *mqlCloudInstanceImdsProbe) GetTokenRequired() *plugin.TValue[bool] {
-	return &c.TokenRequired
-}
-
-func (c *mqlCloudInstanceImdsProbe) GetVersion() *plugin.TValue[string] {
-	return &c.Version
+func (c *mqlCloudInstance) GetImdsVersions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ImdsVersions, func() ([]any, error) {
+		return c.imdsVersions()
+	})
 }
 
 // mqlIpAddress for the ipAddress resource

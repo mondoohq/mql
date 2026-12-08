@@ -14,17 +14,33 @@ import (
 	"go.mondoo.com/mql/providers/os/connection/shared"
 )
 
-// IMDSProbe is what the host observed when it reached the instance metadata
-// service.
+// IMDSProbe is what the account running the scan observed when it sent a
+// token request and a tokenless request to the instance metadata service.
 type IMDSProbe struct {
-	// Reachable is true when the endpoint answered with an HTTP status.
+	// Reachable is true when either request got an HTTP answer.
 	Reachable bool
 	// TokenRequired is true when a request without a session token is
-	// refused (IMDSv2 required). Only meaningful when Reachable is true.
-	TokenRequired bool
-	// Version is "v1", "v2" or "v1+v2", and "" when the endpoint is not
-	// reachable.
-	Version string
+	// refused (IMDSv2 required), false when it is served, and nil when no
+	// answer decides it.
+	TokenRequired *bool
+	// Versions are the API versions that answered: "v1", "v2". Empty when
+	// the endpoint did not answer or serves nothing.
+	Versions []string
+}
+
+// ErrIMDSProbeUnsupported marks a target the probe cannot run on: Windows,
+// a host without curl, or a connection that runs no commands.
+var ErrIMDSProbeUnsupported = errors.New("instance metadata probe not supported")
+
+// IMDSProbeAnswerError is a pair of answers that does not say whether the
+// endpoint requires a token. 0 means the request got no HTTP answer.
+type IMDSProbeAnswerError struct {
+	Token, Index int
+}
+
+func (e *IMDSProbeAnswerError) Error() string {
+	return fmt.Sprintf("instance metadata probe returned an unexpected answer: token request %s, metadata request %s",
+		statusText(e.Token), statusText(e.Index))
 }
 
 const (
@@ -66,10 +82,19 @@ func imdsProbeIndexCmd() string {
 // the metadata index without a token. Neither response body is read.
 func ProbeIMDS(conn shared.Connection, pf *inventory.Platform) (IMDSProbe, error) {
 	if pf != nil && pf.IsFamily(inventory.FAMILY_WINDOWS) {
-		return IMDSProbe{}, errors.New("the instance metadata probe is not supported on Windows")
+		return IMDSProbe{}, errors.Wrap(ErrIMDSProbeUnsupported, "the probe does not run on Windows")
 	}
 	if !conn.Capabilities().Has(shared.Capability_RunCommand) {
-		return IMDSProbe{}, errors.New("the instance metadata probe needs a connection that runs commands")
+		return IMDSProbe{}, errors.Wrap(ErrIMDSProbeUnsupported, "the connection runs no commands")
+	}
+	// Asked first and through sh: a privilege wrapper reports a missing
+	// command with its own exit status, not the shell's 127.
+	cmd, err := conn.RunCommand(curlProbeCmd)
+	if err != nil {
+		return IMDSProbe{}, err
+	}
+	if cmd.ExitStatus != 0 {
+		return IMDSProbe{}, errNoCurl
 	}
 
 	put, err := runProbeRequest(conn, imdsProbeTokenCmd())
@@ -82,6 +107,8 @@ func ProbeIMDS(conn shared.Connection, pf *inventory.Platform) (IMDSProbe, error
 	}
 	return interpretIMDSProbe(put, get)
 }
+
+var errNoCurl = errors.Wrap(ErrIMDSProbeUnsupported, "no curl on target")
 
 // runProbeRequest runs one probe request and returns its HTTP status, or 0
 // when no HTTP answer arrived (connection refused or timeout).
@@ -117,7 +144,7 @@ func parseProbeResult(exitStatus int, out string) (int, error) {
 		}
 		return 0, nil
 	case exitCommandNotFound:
-		return 0, errors.New("no curl on target")
+		return 0, errNoCurl
 	default:
 		return 0, fmt.Errorf("instance metadata probe failed (curl exit status %d)", exitStatus)
 	}
@@ -125,22 +152,35 @@ func parseProbeResult(exitStatus int, out string) (int, error) {
 
 // interpretIMDSProbe maps the status of the token request (put) and of the
 // tokenless index request (get) to the probe result. 0 means no answer.
-// A combination that does not answer the question unambiguously is an
-// error, never a false.
+// The tokenless request decides whether a token is required. A pair that
+// does not decide it is an error, never a false.
 func interpretIMDSProbe(put, get int) (IMDSProbe, error) {
+	yes, no := true, false
+	putRefused := put >= 400 && put < 500
 	switch {
 	case put == 0 && get == 0:
-		return IMDSProbe{Reachable: false}, nil
+		return IMDSProbe{Reachable: false, Versions: []string{}}, nil
 	case put == 200 && get == 200:
-		return IMDSProbe{Reachable: true, TokenRequired: false, Version: "v1+v2"}, nil
+		return IMDSProbe{Reachable: true, TokenRequired: &no, Versions: []string{"v1", "v2"}}, nil
 	case put == 200 && get == 401:
-		return IMDSProbe{Reachable: true, TokenRequired: true, Version: "v2"}, nil
-	case put >= 400 && put < 500 && get == 200:
-		// the token endpoint answered and refused; tokenless requests work
-		return IMDSProbe{Reachable: true, TokenRequired: false, Version: "v1"}, nil
+		return IMDSProbe{Reachable: true, TokenRequired: &yes, Versions: []string{"v2"}}, nil
+	case (put == 0 || putRefused) && get == 200:
+		// Tokenless requests are served although the token request was
+		// refused or lost. A token response is sent with a hop limit, so it
+		// does not arrive in a container network one hop further away.
+		return IMDSProbe{Reachable: true, TokenRequired: &no, Versions: []string{"v1"}}, nil
+	case put == 0 && get == 401:
+		// The token response was lost on the way, the endpoint still refuses
+		// a request without one.
+		return IMDSProbe{Reachable: true, TokenRequired: &yes, Versions: []string{"v2"}}, nil
+	case put == 403 && get == 403:
+		// AWS documents 403 as the answer of an endpoint that is turned off
+		// (HttpEndpoint disabled). Not verified on an EC2 instance. The
+		// endpoint answered and serves nothing, so no version is listed and
+		// whether it would require a token is unknown.
+		return IMDSProbe{Reachable: true, Versions: []string{}}, nil
 	default:
-		return IMDSProbe{}, fmt.Errorf("instance metadata probe returned an unexpected answer: token request %s, metadata request %s",
-			statusText(put), statusText(get))
+		return IMDSProbe{}, &IMDSProbeAnswerError{Token: put, Index: get}
 	}
 }
 
