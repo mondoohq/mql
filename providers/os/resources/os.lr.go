@@ -5760,6 +5760,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"auditd.rules.disablesSyscallAuditing": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAuditdRules).GetDisablesSyscallAuditing()).ToDataRes(types.Bool)
 	},
+	"auditd.loadedRules.lines": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuditdLoadedRules).GetLines()).ToDataRes(types.Array(types.String))
+	},
 	"auditd.loadedRules.files": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAuditdLoadedRules).GetFiles()).ToDataRes(types.Array(types.Resource("auditd.rule.file")))
 	},
@@ -28326,6 +28329,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"auditd.loadedRules.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAuditdLoadedRules).__id, ok = v.Value.(string)
+		return
+	},
+	"auditd.loadedRules.lines": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuditdLoadedRules).Lines, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"auditd.loadedRules.files": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -66270,6 +66277,7 @@ type mqlAuditdLoadedRules struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAuditdLoadedRulesInternal
+	Lines                   plugin.TValue[[]any]
 	Files                   plugin.TValue[[]any]
 	Syscalls                plugin.TValue[[]any]
 	Watches                 plugin.TValue[[]any]
@@ -66311,6 +66319,12 @@ func (c *mqlAuditdLoadedRules) MqlName() string {
 
 func (c *mqlAuditdLoadedRules) MqlID() string {
 	return c.__id
+}
+
+func (c *mqlAuditdLoadedRules) GetLines() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Lines, func() ([]any, error) {
+		return c.lines()
+	})
 }
 
 func (c *mqlAuditdLoadedRules) GetFiles() *plugin.TValue[[]any] {
