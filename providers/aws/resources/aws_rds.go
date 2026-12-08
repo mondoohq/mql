@@ -1534,6 +1534,10 @@ func newMqlAwsRdsCluster(runtime *plugin.Runtime, region string, accountID strin
 			"readReplicaClusterIds":              llx.ArrayData(stringSliceToAny(cluster.ReadReplicaIdentifiers), types.String),
 			"backtrackWindow":                    llx.IntDataDefault(cluster.BacktrackWindow, 0),
 			"earliestBacktrackTime":              llx.TimeDataPtr(cluster.EarliestBacktrackTime),
+			"customDataGroupPresent":             llx.BoolDataPtr(cluster.CustomDataGroupPresent),
+			"dbClusterGroupIdentifier":           llx.StringDataPtr(cluster.DBClusterGroupIdentifier),
+			"dbClusterGroupUpgradeWave":          llx.IntDataPtr(cluster.DBClusterGroupUpgradeWave),
+			"dataGroupDomainIdentifier":          llx.StringDataPtr(cluster.DataGroupDomainIdentifier),
 		})
 	if err != nil {
 		return nil, err

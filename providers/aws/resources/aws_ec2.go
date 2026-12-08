@@ -2937,23 +2937,26 @@ func buildVolumeResource(runtime *plugin.Runtime, region, accountID string, vol 
 	}
 	mqlVol, err := CreateResource(runtime, ResourceAwsEc2Volume,
 		map[string]*llx.RawData{
-			"arn":                llx.StringData(fmt.Sprintf(volumeArnPattern, region, accountID, convert.ToValue(vol.VolumeId))),
-			"attachments":        llx.ArrayData(jsonAttachments, types.Any),
-			"availabilityZone":   llx.StringDataPtr(vol.AvailabilityZone),
-			"createTime":         llx.TimeDataPtr(vol.CreateTime),
-			"encrypted":          llx.BoolDataPtr(vol.Encrypted),
-			"id":                 llx.StringDataPtr(vol.VolumeId),
-			"iops":               llx.IntDataDefault(vol.Iops, 0),
-			"multiAttachEnabled": llx.BoolDataPtr(vol.MultiAttachEnabled),
-			"region":             llx.StringData(region),
-			"size":               llx.IntDataDefault(vol.Size, 0),
-			"state":              llx.StringData(string(vol.State)),
-			"tags":               llx.MapData(toInterfaceMap(ec2TagsToMap(vol.Tags)), types.String),
-			"throughput":         llx.IntDataDefault(vol.Throughput, 0),
-			"volumeType":         llx.StringData(string(vol.VolumeType)),
-			"sseType":            llx.StringData(deriveVolumeSseType(vol)),
-			"fastRestored":       llx.BoolDataPtr(vol.FastRestored),
-			"snapshotId":         llx.StringDataPtr(vol.SnapshotId),
+			"arn":                             llx.StringData(fmt.Sprintf(volumeArnPattern, region, accountID, convert.ToValue(vol.VolumeId))),
+			"attachments":                     llx.ArrayData(jsonAttachments, types.Any),
+			"availabilityZone":                llx.StringDataPtr(vol.AvailabilityZone),
+			"createTime":                      llx.TimeDataPtr(vol.CreateTime),
+			"encrypted":                       llx.BoolDataPtr(vol.Encrypted),
+			"id":                              llx.StringDataPtr(vol.VolumeId),
+			"iops":                            llx.IntDataDefault(vol.Iops, 0),
+			"multiAttachEnabled":              llx.BoolDataPtr(vol.MultiAttachEnabled),
+			"region":                          llx.StringData(region),
+			"size":                            llx.IntDataDefault(vol.Size, 0),
+			"state":                           llx.StringData(string(vol.State)),
+			"tags":                            llx.MapData(toInterfaceMap(ec2TagsToMap(vol.Tags)), types.String),
+			"throughput":                      llx.IntDataDefault(vol.Throughput, 0),
+			"volumeType":                      llx.StringData(string(vol.VolumeType)),
+			"sseType":                         llx.StringData(deriveVolumeSseType(vol)),
+			"fastRestored":                    llx.BoolDataPtr(vol.FastRestored),
+			"snapshotId":                      llx.StringDataPtr(vol.SnapshotId),
+			"trimOnAttach":                    volumeTrimOnAttach(vol.TrimOnAttach),
+			"multiAzConfigurationType":        llx.StringDataPtr(volumeMultiAzConfigurationType(vol.MultiAvailabilityZoneConfiguration)),
+			"multiAzStandbyAvailabilityZones": volumeMultiAzStandbyZones(vol.MultiAvailabilityZoneConfiguration),
 		})
 	if err != nil {
 		return nil, err
@@ -2963,6 +2966,43 @@ func buildVolumeResource(runtime *plugin.Runtime, region, accountID string, vol 
 	v.cacheSourceVolumeId = vol.SourceVolumeId
 	v.cacheInstanceIds = volumeAttachedInstanceIds(vol.Attachments)
 	return v, nil
+}
+
+// volumeTrimOnAttach maps the two-state TrimOnAttach enum to a bool, null when
+// EBS doesn't report it.
+func volumeTrimOnAttach(v ec2types.TrimOnAttach) *llx.RawData {
+	switch v {
+	case ec2types.TrimOnAttachEnabled:
+		return llx.BoolData(true)
+	case ec2types.TrimOnAttachDisabled:
+		return llx.BoolData(false)
+	default:
+		return llx.NilData
+	}
+}
+
+// volumeMultiAzConfigurationType returns the Multi-AZ configuration type, nil
+// for a volume that is not a Multi-AZ volume.
+func volumeMultiAzConfigurationType(cfg *ec2types.MultiAvailabilityZoneVolumeConfiguration) *string {
+	if cfg == nil {
+		return nil
+	}
+	return nonEmptyEnum(cfg.ConfigurationType)
+}
+
+// volumeMultiAzStandbyZones returns the standby Availability Zone names of a
+// Multi-AZ volume, null for a volume that is not a Multi-AZ volume.
+func volumeMultiAzStandbyZones(cfg *ec2types.MultiAvailabilityZoneVolumeConfiguration) *llx.RawData {
+	if cfg == nil {
+		return llx.NilData
+	}
+	zones := make([]any, 0, len(cfg.StandbyAvailabilityZones))
+	for _, z := range cfg.StandbyAvailabilityZones {
+		if z.AvailabilityZone != nil && *z.AvailabilityZone != "" {
+			zones = append(zones, *z.AvailabilityZone)
+		}
+	}
+	return llx.ArrayData(zones, types.String)
 }
 
 type mqlAwsEc2VolumeInternal struct {

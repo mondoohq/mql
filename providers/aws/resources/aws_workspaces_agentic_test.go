@@ -75,12 +75,14 @@ func TestWorkspacesAgenticConnectorArgs(t *testing.T) {
 func TestWorkspaceAgenticConfigurationArgs(t *testing.T) {
 	// Synthetic: an agentic WorkSpace whose agent policy failed to apply.
 	args, refs := workspaceAgenticConfigurationArgs("ws/agenticConfiguration", &workspacestypes.AgenticWorkspaceConfiguration{
-		AgentRuntime:        &workspacestypes.WorkspaceAgentRuntime{Id: aws.String("rt-1"), Name: aws.String("default")},
-		Models:              []workspacestypes.WorkspaceModel{{Id: aws.String("m-1")}},
-		Connectors:          []workspacestypes.WorkspaceAgenticConnector{{Id: aws.String("conn-1")}, {Id: aws.String("conn-2")}},
-		AgentEnforcedPolicy: &workspacestypes.AgentEnforcedPolicyAssociation{PolicyId: aws.String("p-1"), SyncStatus: workspacestypes.EnforcedPolicySyncStatusFailed},
-		AgenticRuntimeState: &workspacestypes.AgenticRuntimeState{Status: workspacestypes.AgenticRuntimeStatusUnknown, ErrorMessage: aws.String("stopped")},
+		AgentRuntime:          &workspacestypes.WorkspaceAgentRuntime{Id: aws.String("rt-1"), Name: aws.String("default")},
+		Models:                []workspacestypes.WorkspaceModel{{Id: aws.String("m-1")}},
+		Connectors:            []workspacestypes.WorkspaceAgenticConnector{{Id: aws.String("conn-1")}, {Id: aws.String("conn-2")}},
+		AgentEnforcedPolicy:   &workspacestypes.AgentEnforcedPolicyAssociation{PolicyId: aws.String("p-1"), SyncStatus: workspacestypes.EnforcedPolicySyncStatusFailed},
+		AgenticRuntimeState:   &workspacestypes.AgenticRuntimeState{Status: workspacestypes.AgenticRuntimeStatusUnknown, ErrorMessage: aws.String("stopped")},
+		AgenticManagementMode: workspacestypes.AgenticManagementModeSelfManaged,
 	})
+	assert.Equal(t, "SELF_MANAGED", args["agenticManagementMode"].Value)
 	assert.Equal(t, "rt-1", args["agentRuntimeId"].Value)
 	assert.Equal(t, []any{"m-1"}, args["modelIds"].Value)
 	assert.Equal(t, "UNKNOWN", args["runtimeStatus"].Value)
@@ -94,6 +96,20 @@ func TestWorkspaceAgenticConfigurationArgs(t *testing.T) {
 	none, _ := workspaceAgenticConfigurationArgs("ws2/agenticConfiguration", &workspacestypes.AgenticWorkspaceConfiguration{})
 	assert.Nil(t, none["runtimeStatus"].Value)
 	assert.Nil(t, none["agentRuntimeId"].Value)
+	assert.Nil(t, none["agenticManagementMode"].Value)
+}
+
+func TestWorkspacesPersonaArgs(t *testing.T) {
+	// Synthetic: an Amazon-managed persona configuration; no target showed this.
+	args := workspacesPersonaArgs("us-east-1", workspacestypes.AgenticPersonaConfiguration{
+		Id:                    aws.String("pc-1"),
+		AgenticManagementMode: workspacestypes.AgenticManagementModeAmazonManaged,
+	})
+	assert.Equal(t, "AMAZON_MANAGED", args["agenticManagementMode"].Value)
+
+	// Synthetic: a persona configuration that reports no management mode.
+	args = workspacesPersonaArgs("us-east-1", workspacestypes.AgenticPersonaConfiguration{Id: aws.String("pc-2")})
+	assert.Nil(t, args["agenticManagementMode"].Value)
 }
 
 func TestConnectorEndpoint(t *testing.T) {

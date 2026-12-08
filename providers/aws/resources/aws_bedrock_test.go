@@ -237,3 +237,19 @@ func TestModelImportJobVpcIds(t *testing.T) {
 	assert.Nil(t, subnets)
 	assert.Nil(t, sgs)
 }
+
+func TestBedrockTrustedIdentitySourceArns(t *testing.T) {
+	// Synthetic: one identity provider and one identity store trusted; no target showed this.
+	providers, stores := bedrockTrustedIdentitySourceArns([]bedrockagenttypes.TrustedIdentitySource{
+		&bedrockagenttypes.TrustedIdentitySourceMemberIdentityProviderArn{Value: "arn:aws:iam::111122223333:saml-provider/corp"},
+		&bedrockagenttypes.TrustedIdentitySourceMemberIdentityStoreArn{Value: "arn:aws:identitystore::111122223333:identitystore/d-1234567890"},
+		&bedrockagenttypes.TrustedIdentitySourceMemberIdentityProviderArn{Value: ""},
+	})
+	assert.Equal(t, []any{"arn:aws:iam::111122223333:saml-provider/corp"}, providers)
+	assert.Equal(t, []any{"arn:aws:identitystore::111122223333:identitystore/d-1234567890"}, stores)
+
+	// Synthetic: no trusted identity sources gives empty lists, not null.
+	providers, stores = bedrockTrustedIdentitySourceArns(nil)
+	assert.Equal(t, []any{}, providers)
+	assert.Equal(t, []any{}, stores)
+}

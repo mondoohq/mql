@@ -15100,6 +15100,11 @@ private aws.drs.sourceServer @defaults("sourceServerID arn") {
   sourceCloudOriginRegion string
   // For EC2-originated source servers: the origin AWS availability zone
   sourceCloudOriginAvailabilityZone string
+  // Multi-AZ mode of the source server
+  //
+  // MULTI_AZ_ENABLED_VOLUME when Multi-AZ is enabled. Null when Multi-AZ is
+  // not enabled.
+  multiAzEnabledType string
   // ID of the source network protecting this source server's network
   sourceNetworkID string
   // For failed-over and failed-back EC2 source servers, the source server on the opposite replication direction
@@ -16535,6 +16540,22 @@ aws.rds.dbcluster @defaults("id region engine engineVersion") {
   upgradeRolloutOrder string
   // IAM role used by Enhanced Monitoring to send metrics to CloudWatch Logs
   monitoringRole() aws.iam.role
+  // Whether the cluster contains data groups that you created
+  customDataGroupPresent bool
+  // Identifier of the DB cluster group the cluster belongs to
+  //
+  // Null when the cluster doesn't belong to a DB cluster group.
+  dbClusterGroupIdentifier string
+  // Upgrade wave of the cluster in its DB cluster group
+  //
+  // RDS upgrades the member clusters of a group in waves, in ascending order
+  // of wave number. Null when the cluster doesn't belong to a DB cluster
+  // group.
+  dbClusterGroupUpgradeWave int
+  // Identifier of the data group domain of the cluster
+  //
+  // Data groups move only between clusters in the same data group domain.
+  dataGroupDomainIdentifier string
 }
 
 // Amazon RDS snapshot
@@ -20400,6 +20421,19 @@ private aws.lakeformation.dataLakeSettings @defaults("region") {
   authorizedSessionTagValueList []string
   // Key-value parameters configured for the data lake
   parameters map[string]string
+  // External accounts whose IAM roles may carry an identity propagated from an external identity provider
+  //
+  // Each entry is an AWS account ID, an organization ARN, or an
+  // organizational unit ARN. Empty when only roles in this account are
+  // trusted. Null when no identity provider settings are configured.
+  idpScope []string
+  // Whether IAM role permissions are combined with the permissions of a propagated identity
+  //
+  // When false, Lake Formation authorizes a session with an identity
+  // propagated from an external identity provider on the identity's own
+  // permissions only, without the grants made to the session's IAM role.
+  // Null when no identity provider settings are configured.
+  idpUseIamRoleGrants bool
 }
 
 // AWS Lake Formation permission grant
@@ -22671,8 +22705,11 @@ private aws.ec2.volume @defaults("id region volumeType size encrypted state") {
   //
   // Each entry carries InstanceId, Device (the mount point, such as
   // /dev/sda1), State (attaching, attached, detaching, detached, or busy),
-  // AttachTime, DeleteOnTermination, and the AssociatedResource /
-  // InstanceOwningService set when the volume is managed by an AWS service.
+  // AttachTime, DeleteOnTermination, AvailabilityZone and AvailabilityZoneId
+  // of the attachment, TrimState (enabled or disabled: whether the volume
+  // reports TRIM support to the OS for this attachment), and the
+  // AssociatedResource / InstanceOwningService set when the volume is managed
+  // by an AWS service.
   attachments []dict
   // Whether the volume is encrypted
   encrypted bool
@@ -22720,6 +22757,21 @@ private aws.ec2.volume @defaults("id region volumeType size encrypted state") {
   //
   // Read from `attachments`. More than one only for Multi-Attach volumes.
   instances() []aws.ec2.instance
+  // Whether the volume reports TRIM support to the operating system when attached
+  //
+  // Null when EBS doesn't report the setting.
+  trimOnAttach bool
+  // Multi-Availability Zone configuration type of the volume
+  //
+  // One of multi-az-1, where the volume is synchronously replicated to a
+  // standby replica in a second Availability Zone. Null for volumes that are
+  // not Multi-Availability Zone volumes.
+  multiAzConfigurationType string
+  // Standby Availability Zones of a Multi-Availability Zone volume
+  //
+  // `availabilityZone` is the active zone. Null for volumes that are not
+  // Multi-Availability Zone volumes.
+  multiAzStandbyAvailabilityZones []string
 }
 
 // AWS Signer
@@ -28050,6 +28102,8 @@ private aws.workspaces.agenticPersonaConfiguration @defaults("name region") {
   modelIds []string
   // Identifiers of the agentic contexts
   contextIds []string
+  // Management mode of the persona configuration: AMAZON_MANAGED or SELF_MANAGED
+  agenticManagementMode string
   // Connectors the persona configuration gives the agent
   connectors() []aws.workspaces.agenticConnector
   // Agent-enforced policy of the persona configuration
@@ -28115,6 +28169,10 @@ private aws.workspaces.workspace.agenticConfiguration @defaults("runtimeStatus")
   modelIds []string
   // Identifiers of the agentic contexts
   contextIds []string
+  // Management mode of the persona configuration the WorkSpace was created from
+  //
+  // One of AMAZON_MANAGED or SELF_MANAGED.
+  agenticManagementMode string
   // Health of the agent
   //
   // UNKNOWN when the service couldn't determine it, for example because the
@@ -33907,7 +33965,7 @@ private aws.privateca.certificateAuthority @defaults("arn status type") {
   status string
   // Type: ROOT or SUBORDINATE
   type string
-  // Usage mode: GENERAL_PURPOSE or SHORT_LIVED_CERTIFICATE
+  // Usage mode: GENERAL_PURPOSE, SHORT_LIVED_CERTIFICATE, or SERVICE_AFFILIATED
   usageMode string
   // Serial number of the CA certificate
   serial string
@@ -33954,6 +34012,54 @@ private aws.privateca.certificateAuthority @defaults("arn status type") {
   certificateChain() string
   // Resource-based policy for the CA (JSON string, empty if none)
   policy() string
+  // Role of the CA in a multi-Region CA: PRIMARY or REPLICA
+  //
+  // Null when the CA is not part of a multi-Region CA.
+  multiRegionType string
+  // Code of the AWS service the CA is affiliated with
+  //
+  // Only that service can issue certificates from a service-affiliated CA.
+  // Null when the CA is not service-affiliated.
+  serviceAffiliationCode string
+  // Replicas of the CA in other regions
+  //
+  // Includes replicas that are still being created or that failed. Empty
+  // unless the CA is the primary of a multi-Region CA.
+  replicas() []aws.privateca.certificateAuthority.replica
+  // AWS resources associated with the CA
+  //
+  // Empty unless the CA is service-affiliated.
+  associations() []aws.privateca.certificateAuthority.association
+}
+
+// Replica of a multi-Region AWS Private CA
+//
+// A copy of a primary private CA in another region, keyed by its arn.
+// `status` and `failureReason` report whether the replica was created, and
+// `certificateAuthority` resolves the replica to the CA in its region.
+private aws.privateca.certificateAuthority.replica @defaults("region status") {
+  // ARN of the replica
+  arn string
+  // Region of the replica
+  region string
+  // Status of the replica: CREATING, ACTIVE, DISABLED, or FAILED
+  status string
+  // Reason the replica could not be created
+  //
+  // Null unless the replica failed.
+  failureReason string
+  // Certificate authority of the replica in its region
+  //
+  // Null when the replica doesn't exist as a CA, for example when it failed.
+  certificateAuthority() aws.privateca.certificateAuthority
+}
+
+// Association of a service-affiliated AWS Private CA
+private aws.privateca.certificateAuthority.association @defaults("resourceArn") {
+  // ARN of the AWS resource associated with the CA
+  resourceArn string
+  // Time the association was created
+  createdAt time
 }
 
 // AWS Security Lake
@@ -36792,6 +36898,24 @@ private aws.bedrock.knowledgeBase @defaults("name status") {
   // or STRING_LIST), and `searchable` (true when the field is indexed for
   // search, so its values can be matched by retrieval queries).
   metadataConfigurations() []dict
+  // End-user identity the knowledge base uses to filter retrieval results by document access controls
+  //
+  // One of API_INPUT_ONLY, IDENTITY_ENHANCED_SESSION, or
+  // IDENTITY_ENHANCED_SESSION_ELSE_API_INPUT. Null when the knowledge base
+  // doesn't report a mode.
+  userContextModeForRetrieval() string
+  // ARNs of IAM SAML or OIDC identity providers the knowledge base trusts for identity-enhanced sessions
+  //
+  // Trusted in addition to the identity sources in the knowledge base's own
+  // account, so these usually name providers in other accounts. Empty when
+  // none is trusted.
+  trustedIdentityProviderArns() []string
+  // ARNs of IAM Identity Center identity stores the knowledge base trusts for identity-enhanced sessions
+  //
+  // Trusted in addition to the identity sources in the knowledge base's own
+  // account, so these usually name identity stores in other accounts. Empty
+  // when none is trusted.
+  trustedIdentityStoreArns() []string
   // Vended log deliveries of the knowledge base
   //
   // The CloudWatch Logs deliveries whose delivery source names this knowledge

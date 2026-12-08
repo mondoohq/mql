@@ -150,6 +150,8 @@ func newMqlPrivatecaCertificateAuthority(runtime *plugin.Runtime, ca acmpcatypes
 			"createdAt":                  llx.TimeDataPtr(ca.CreatedAt),
 			"lastStateChangeAt":          llx.TimeDataPtr(ca.LastStateChangeAt),
 			"failureReason":              llx.StringData(string(ca.FailureReason)),
+			"multiRegionType":            llx.StringDataPtr(privatecaMultiRegionType(ca.MultiRegionConfiguration)),
+			"serviceAffiliationCode":     llx.StringDataPtr(privatecaServiceAffiliationCode(ca.ServiceAffiliation)),
 		})
 	if err != nil {
 		return nil, err
@@ -157,6 +159,24 @@ func newMqlPrivatecaCertificateAuthority(runtime *plugin.Runtime, ca acmpcatypes
 	mqlCA := res.(*mqlAwsPrivatecaCertificateAuthority)
 	mqlCA.cacheRegion = region
 	return mqlCA, nil
+}
+
+// privatecaMultiRegionType returns PRIMARY or REPLICA for a CA that is part of
+// a multi-Region CA, and nil for a single-Region CA.
+func privatecaMultiRegionType(cfg *acmpcatypes.MultiRegionConfiguration) *string {
+	if cfg == nil {
+		return nil
+	}
+	return nonEmptyEnum(cfg.MultiRegionType)
+}
+
+// privatecaServiceAffiliationCode returns the code of the service a CA is
+// affiliated with, and nil when the CA is not service-affiliated.
+func privatecaServiceAffiliationCode(sa *acmpcatypes.ServiceAffiliation) *string {
+	if sa == nil || sa.ServiceAffiliationCode == nil || *sa.ServiceAffiliationCode == "" {
+		return nil
+	}
+	return sa.ServiceAffiliationCode
 }
 
 type mqlAwsPrivatecaCertificateAuthorityInternal struct {
@@ -251,6 +271,120 @@ func (a *mqlAwsPrivatecaCertificateAuthority) tags() (map[string]any, error) {
 			break
 		}
 		nextToken = resp.NextToken
+	}
+	return res, nil
+}
+
+func (a *mqlAwsPrivatecaCertificateAuthority) replicas() ([]any, error) {
+	// Only the primary of a multi-Region CA has replicas to list.
+	if a.MultiRegionType.Data != string(acmpcatypes.MultiRegionTypePrimary) {
+		return []any{}, nil
+	}
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	svc := conn.Acmpca(a.cacheRegion)
+	ctx := context.Background()
+
+	caArn := a.Arn.Data
+	res := []any{}
+	paginator := acmpca.NewListCertificateAuthorityReplicasPaginator(svc, &acmpca.ListCertificateAuthorityReplicasInput{
+		CertificateAuthorityArn: &caArn,
+	})
+	for paginator.HasMorePages() {
+		page, err := paginator.NextPage(ctx)
+		if err != nil {
+			if Is400AccessDeniedError(err) {
+				return nil, llx.Forbidden(err, llx.WithPermissions("acm-pca:ListCertificateAuthorityReplicas"))
+			}
+			return nil, err
+		}
+		for _, r := range page.Replicas {
+			mqlReplica, err := CreateResource(a.MqlRuntime, ResourceAwsPrivatecaCertificateAuthorityReplica, privatecaReplicaArgs(caArn, r))
+			if err != nil {
+				return nil, err
+			}
+			res = append(res, mqlReplica)
+		}
+	}
+	return res, nil
+}
+
+// privatecaReplicaArgs builds the resource args for one replica of a primary
+// CA. A replica that failed may have no ARN, so its id falls back to the
+// primary's ARN and the replica region, which is unique per primary.
+func privatecaReplicaArgs(primaryArn string, r acmpcatypes.Replica) map[string]*llx.RawData {
+	id := convert.ToValue(r.Arn)
+	if id == "" {
+		id = primaryArn + "/replica/" + convert.ToValue(r.Region)
+	}
+	return map[string]*llx.RawData{
+		"__id":          llx.StringData(id),
+		"arn":           llx.StringDataPtr(r.Arn),
+		"region":        llx.StringDataPtr(r.Region),
+		"status":        llx.StringDataPtr(nonEmptyEnum(r.Status)),
+		"failureReason": llx.StringDataPtr(nonEmptyEnum(r.FailureReason)),
+	}
+}
+
+func (a *mqlAwsPrivatecaCertificateAuthorityReplica) certificateAuthority() (*mqlAwsPrivatecaCertificateAuthority, error) {
+	replicaArn := a.Arn.Data
+	if replicaArn == "" || a.Status.Data == string(acmpcatypes.CertificateAuthorityStatusFailed) {
+		a.CertificateAuthority.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	// Match against the already listed CAs instead of a lookup per replica. A
+	// replica in a region outside the scan has no CA to resolve to.
+	obj, err := CreateResource(a.MqlRuntime, ResourceAwsPrivateca, map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	cas := obj.(*mqlAwsPrivateca).GetCertificateAuthorities()
+	if cas.Error != nil {
+		return nil, cas.Error
+	}
+	for _, raw := range cas.Data {
+		if ca, ok := raw.(*mqlAwsPrivatecaCertificateAuthority); ok && ca.Arn.Data == replicaArn {
+			return ca, nil
+		}
+	}
+	a.CertificateAuthority.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
+func (a *mqlAwsPrivatecaCertificateAuthority) associations() ([]any, error) {
+	// Only a service-affiliated CA has associations to list.
+	if a.UsageMode.Data != string(acmpcatypes.CertificateAuthorityUsageModeServiceAffiliated) && a.ServiceAffiliationCode.Data == "" {
+		return []any{}, nil
+	}
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	svc := conn.Acmpca(a.cacheRegion)
+	ctx := context.Background()
+
+	caArn := a.Arn.Data
+	res := []any{}
+	paginator := acmpca.NewListCertificateAuthorityAssociationsPaginator(svc, &acmpca.ListCertificateAuthorityAssociationsInput{
+		CertificateAuthorityArn: &caArn,
+	})
+	for paginator.HasMorePages() {
+		page, err := paginator.NextPage(ctx)
+		if err != nil {
+			if Is400AccessDeniedError(err) {
+				return nil, llx.Forbidden(err, llx.WithPermissions("acm-pca:ListCertificateAuthorityAssociations"))
+			}
+			return nil, err
+		}
+		for _, assoc := range page.Associations {
+			resourceArn := convert.ToValue(assoc.AssociatedResourceArn)
+			mqlAssoc, err := CreateResource(a.MqlRuntime, ResourceAwsPrivatecaCertificateAuthorityAssociation,
+				map[string]*llx.RawData{
+					"__id":        llx.StringData(caArn + "/association/" + resourceArn),
+					"resourceArn": llx.StringData(resourceArn),
+					"createdAt":   llx.TimeDataPtr(assoc.CreatedAt),
+				})
+			if err != nil {
+				return nil, err
+			}
+			res = append(res, mqlAssoc)
+		}
 	}
 	return res, nil
 }

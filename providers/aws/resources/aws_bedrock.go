@@ -1748,6 +1748,63 @@ func bedrockKnowledgeBaseMetadataConfigurations(cfgs []bedrockagenttypes.Metadat
 	return res
 }
 
+func (a *mqlAwsBedrockKnowledgeBase) userContextModeForRetrieval() (string, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return "", err
+	}
+	if detail == nil || detail.KnowledgeBase == nil || detail.KnowledgeBase.UserContextModeForRetrieval == "" {
+		a.UserContextModeForRetrieval.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return string(detail.KnowledgeBase.UserContextModeForRetrieval), nil
+}
+
+func (a *mqlAwsBedrockKnowledgeBase) trustedIdentityProviderArns() ([]any, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	if detail == nil || detail.KnowledgeBase == nil {
+		return []any{}, nil
+	}
+	providers, _ := bedrockTrustedIdentitySourceArns(detail.KnowledgeBase.TrustedIdentitySources)
+	return providers, nil
+}
+
+func (a *mqlAwsBedrockKnowledgeBase) trustedIdentityStoreArns() ([]any, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	if detail == nil || detail.KnowledgeBase == nil {
+		return []any{}, nil
+	}
+	_, stores := bedrockTrustedIdentitySourceArns(detail.KnowledgeBase.TrustedIdentitySources)
+	return stores, nil
+}
+
+// bedrockTrustedIdentitySourceArns splits a knowledge base's trusted identity
+// sources into identity provider ARNs and identity store ARNs. Each source is
+// a union holding exactly one of the two; unknown members are skipped.
+func bedrockTrustedIdentitySourceArns(srcs []bedrockagenttypes.TrustedIdentitySource) (providers []any, stores []any) {
+	providers = []any{}
+	stores = []any{}
+	for _, src := range srcs {
+		switch v := src.(type) {
+		case *bedrockagenttypes.TrustedIdentitySourceMemberIdentityProviderArn:
+			if v.Value != "" {
+				providers = append(providers, v.Value)
+			}
+		case *bedrockagenttypes.TrustedIdentitySourceMemberIdentityStoreArn:
+			if v.Value != "" {
+				stores = append(stores, v.Value)
+			}
+		}
+	}
+	return providers, stores
+}
+
 func (a *mqlAwsBedrockKnowledgeBase) dataSources() ([]any, error) {
 	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
 	svc := conn.BedrockAgent(a.cacheRegion)
