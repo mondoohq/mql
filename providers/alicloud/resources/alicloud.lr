@@ -2186,6 +2186,12 @@ alicloud.vpc.vswitch {
   // True when the vSwitch hands out IPv6 addresses only. Null when the service
   // does not report it.
   ipv6Only() bool
+  // Whether DNS64 is enabled for the vSwitch
+  //
+  // DNS64 answers IPv6-only clients with synthesized IPv6 addresses for
+  // IPv4-only names, so they can reach IPv4 services through a NAT64 gateway.
+  // Requires IPv6 on the vSwitch. Null when the service does not report it.
+  enableDns64 bool
   // Lifecycle status
   //
   // One of Pending or Available.
@@ -2378,6 +2384,10 @@ alicloud.vpc.natGateway {
   privateLinkMode string
   // Whether firewall (security protection) is enabled
   securityProtectionEnabled bool
+  // Whether IPv6 is enabled for the NAT gateway
+  //
+  // Null when the service does not report it.
+  ipv6Enabled bool
   // EIP binding mode of the NAT gateway
   //
   // One of MULTI_BINDED or NAT.
@@ -2428,6 +2438,40 @@ alicloud.vpc.natGateway {
   // the security group is evaluated against the private address the traffic
   // arrives at.
   forwardEntries() []alicloud.vpc.natGateway.forwardEntry
+  // Rate-limit rules capping the bandwidth of outbound traffic
+  //
+  // Each rule caps the bandwidth that a set of source CIDR blocks, or a
+  // tunnel, may use through the gateway.
+  rateLimitRules() []alicloud.vpc.natGateway.rateLimitRule
+}
+
+// Rate-limit rule of a NAT gateway
+//
+// A single rate-limit rule, keyed by ruleId, for example limit-rule-bp1abc.
+// Reports the traffic the rule matches (source CIDR blocks or a tunnel), the
+// bandwidth cap in Mbit/s, and the rule status.
+alicloud.vpc.natGateway.rateLimitRule @defaults("ruleName matchType bandwidthLimit status") {
+  // Rate-limit rule ID, for example limit-rule-bp1abc
+  ruleId string
+  // Name of the rule
+  ruleName string
+  // Description of the rule
+  description string
+  // How the rule matches traffic
+  //
+  // CIDR matches the source CIDR blocks in sourceCidrs. TUNNEL matches the
+  // tunnel in tunnelIndex, which needs a SNAT rule of the TUNNEL type.
+  matchType string
+  // Source CIDR blocks the rule matches
+  sourceCidrs []string
+  // Tunnel index the rule matches when matchType is TUNNEL
+  tunnelIndex string
+  // Bandwidth cap in Mbit/s, as reported by the service
+  bandwidthLimit string
+  // Lifecycle status of the rule
+  //
+  // Values include Created, Deleting, and Modifying.
+  status string
 }
 
 // SNAT rule of a NAT gateway

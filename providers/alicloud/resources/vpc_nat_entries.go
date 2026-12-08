@@ -12,6 +12,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/alicloud/connection"
+	"go.mondoo.com/mql/types"
 )
 
 // natEntryPageSize is the page size used for the NAT gateway rule listings.
@@ -170,6 +171,85 @@ func (r *mqlAlicloudVpcNatGateway) forwardEntries() ([]any, error) {
 			break
 		}
 		pageNumber++
+	}
+	return res, nil
+}
+
+// natRateLimitPageSize is the page size for ListNatRateLimitRules (1 to 100).
+const natRateLimitPageSize = 100
+
+func (r *mqlAlicloudVpcNatGatewayRateLimitRule) id() (string, error) {
+	return r.RuleId.Data, nil
+}
+
+// natRateLimitRuleArgs maps one ListNatRateLimitRules item onto the
+// alicloud.vpc.natGateway.rateLimitRule fields.
+func natRateLimitRuleArgs(rule *vpcclient.ListNatRateLimitRulesResponseBodyRuleInfos) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"__id":           llx.StringDataPtr(rule.RuleId),
+		"ruleId":         llx.StringDataPtr(rule.RuleId),
+		"ruleName":       llx.StringDataPtr(rule.RuleName),
+		"description":    llx.StringDataPtr(rule.RuleDescription),
+		"matchType":      llx.StringDataPtr(rule.MatchType),
+		"sourceCidrs":    llx.ArrayData(vpcStrSlice(rule.SourceCIDRs), types.String),
+		"tunnelIndex":    llx.StringDataPtr(rule.TunnelIndex),
+		"bandwidthLimit": llx.StringDataPtr(rule.BandwidthLimit),
+		"status":         llx.StringDataPtr(rule.Status),
+	}
+}
+
+// natRateLimitNextToken returns the token for the next page and whether there
+// is one. An empty token ends the listing, and so does a token equal to the one
+// just sent, which would otherwise request the same page forever.
+func natRateLimitNextToken(sent string, next *string) (string, bool) {
+	token := tea.StringValue(next)
+	if token == "" || token == sent {
+		return "", false
+	}
+	return token, true
+}
+
+// rateLimitRules lists the rate-limit rules on the gateway.
+func (r *mqlAlicloudVpcNatGateway) rateLimitRules() ([]any, error) {
+	conn := r.MqlRuntime.Connection.(*connection.AlicloudConnection)
+	client, err := conn.VpcClient(r.cacheRegion)
+	if err != nil {
+		return nil, err
+	}
+
+	res := []any{}
+	token := ""
+	for {
+		req := &vpcclient.ListNatRateLimitRulesRequest{
+			RegionId:     new(r.cacheRegion),
+			NatGatewayId: new(r.NatGatewayId.Data),
+			MaxResults:   tea.Int32(natRateLimitPageSize),
+		}
+		if token != "" {
+			req.NextToken = new(token)
+		}
+		resp, err := client.ListNatRateLimitRules(req)
+		if err != nil {
+			return nil, classifyAlicloudError(err, "vpc:ListNatRateLimitRules")
+		}
+		if resp == nil || resp.Body == nil {
+			break
+		}
+		for _, rule := range resp.Body.RuleInfos {
+			if rule == nil || rule.RuleId == nil {
+				continue
+			}
+			resource, err := CreateResource(r.MqlRuntime, "alicloud.vpc.natGateway.rateLimitRule", natRateLimitRuleArgs(rule))
+			if err != nil {
+				return nil, err
+			}
+			res = append(res, resource)
+		}
+		next, ok := natRateLimitNextToken(token, resp.Body.NextToken)
+		if !ok {
+			break
+		}
+		token = next
 	}
 	return res, nil
 }

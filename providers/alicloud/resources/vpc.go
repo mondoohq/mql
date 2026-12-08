@@ -482,6 +482,7 @@ func newVpcVswitch(runtime *plugin.Runtime, region string, vsw *vpcclient.Descri
 		"cidrBlock":               llx.StringDataPtr(vsw.CidrBlock),
 		"ipv6CidrBlock":           llx.StringDataPtr(vsw.Ipv6CidrBlock),
 		"enabledIpv6":             llx.BoolDataPtr(vsw.EnabledIpv6),
+		"enableDns64":             llx.BoolDataPtr(vsw.EnableDns64),
 		"status":                  llx.StringDataPtr(vsw.Status),
 		"zoneId":                  llx.StringDataPtr(vsw.ZoneId),
 		"availableIpAddressCount": llx.IntDataPtr(vsw.AvailableIpAddressCount),
@@ -898,6 +899,15 @@ func (r *mqlAlicloudVpc) natGateways() ([]any, error) {
 	return res, nil
 }
 
+// natIpv6Enabled reads Ipv6Config.Ipv6Enabled, nil when the service leaves
+// either out.
+func natIpv6Enabled(nat *vpcclient.DescribeNatGatewaysResponseBodyNatGatewaysNatGateway) *bool {
+	if nat == nil || nat.Ipv6Config == nil {
+		return nil
+	}
+	return nat.Ipv6Config.Ipv6Enabled
+}
+
 // newVpcNatGateway maps a DescribeNatGateways item into an
 // alicloud.vpc.natGateway resource. It is shared by the namespace and network
 // list accessors.
@@ -985,6 +995,7 @@ func newVpcNatGateway(runtime *plugin.Runtime, region string, nat *vpcclient.Des
 		"privateLinkEnabled":        llx.BoolDataPtr(nat.PrivateLinkEnabled),
 		"privateLinkMode":           llx.StringDataPtr(nat.PrivateLinkMode),
 		"securityProtectionEnabled": llx.BoolDataPtr(nat.SecurityProtectionEnabled),
+		"ipv6Enabled":               llx.BoolDataPtr(natIpv6Enabled(nat)),
 		"eipBindMode":               llx.StringDataPtr(nat.EipBindMode),
 		"enableSessionLog":          llx.StringDataPtr(nat.EnableSessionLog),
 		"autoPay":                   llx.BoolDataPtr(nat.AutoPay),

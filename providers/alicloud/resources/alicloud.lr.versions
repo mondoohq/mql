@@ -2659,6 +2659,7 @@ alicloud.vpc.natGateway.icmpReplyEnabled 13.0.0
 alicloud.vpc.natGateway.instanceChargeType 13.0.0
 alicloud.vpc.natGateway.internetChargeType 13.0.0
 alicloud.vpc.natGateway.ipLists 13.0.0
+alicloud.vpc.natGateway.ipv6Enabled 14.10.1
 alicloud.vpc.natGateway.name 13.0.0
 alicloud.vpc.natGateway.natGatewayId 13.0.0
 alicloud.vpc.natGateway.natGatewayPrivateInfo 13.0.0
@@ -2666,6 +2667,16 @@ alicloud.vpc.natGateway.natType 13.0.0
 alicloud.vpc.natGateway.networkType 13.0.0
 alicloud.vpc.natGateway.privateLinkEnabled 13.0.0
 alicloud.vpc.natGateway.privateLinkMode 13.0.0
+alicloud.vpc.natGateway.rateLimitRule 14.10.1
+alicloud.vpc.natGateway.rateLimitRule.bandwidthLimit 14.10.1
+alicloud.vpc.natGateway.rateLimitRule.description 14.10.1
+alicloud.vpc.natGateway.rateLimitRule.matchType 14.10.1
+alicloud.vpc.natGateway.rateLimitRule.ruleId 14.10.1
+alicloud.vpc.natGateway.rateLimitRule.ruleName 14.10.1
+alicloud.vpc.natGateway.rateLimitRule.sourceCidrs 14.10.1
+alicloud.vpc.natGateway.rateLimitRule.status 14.10.1
+alicloud.vpc.natGateway.rateLimitRule.tunnelIndex 14.10.1
+alicloud.vpc.natGateway.rateLimitRules 14.10.1
 alicloud.vpc.natGateway.regionId 13.0.0
 alicloud.vpc.natGateway.resourceGroup 13.3.2
 alicloud.vpc.natGateway.resourceGroupId 13.0.0
@@ -2961,6 +2972,7 @@ alicloud.vpc.vswitch.availableIpAddressCount 13.0.0
 alicloud.vpc.vswitch.cidrBlock 13.0.0
 alicloud.vpc.vswitch.creationTime 13.0.0
 alicloud.vpc.vswitch.description 13.0.0
+alicloud.vpc.vswitch.enableDns64 14.10.1
 alicloud.vpc.vswitch.enabledIpv6 13.0.0
 alicloud.vpc.vswitch.ipv6CidrBlock 13.0.0
 alicloud.vpc.vswitch.ipv6Only 14.5.2
