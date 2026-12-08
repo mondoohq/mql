@@ -1245,6 +1245,8 @@ gcp.project @defaults("name number") {
   backupdr() gcp.project.backupdrService
   // GCP Vertex AI resources
   vertexai() gcp.project.vertexaiService
+  // GCP Contact Center AI Insights resources (settings, issue models, phrase matchers, rules, views)
+  contactCenterInsights() gcp.project.contactCenterInsightsService
   // GCP Model Armor resources
   modelArmor() gcp.project.modelArmorService
   // GCP Agent Registry resources (agents, MCP servers, endpoints and bindings)
@@ -18059,6 +18061,415 @@ private gcp.accesscontextmanager.servicePerimeter.config {
   // describing who may leave, and `egressTo` (`operations`, `resources`,
   // `externalResources`) describing what they may reach.
   egressPolicies []dict
+}
+
+// Google Cloud (GCP) Contact Center AI Insights
+//
+// Conversational Insights configuration stored in the project: the
+// per-location settings (conversation retention, redaction, notifications,
+// encryption), topic (issue) models, phrase matchers, analysis and
+// assessment rules, saved views, authorized views, datasets and QA
+// scorecards. Listed across every location Insights serves. Conversations and
+// their transcripts are not read.
+private gcp.project.contactCenterInsightsService {
+  // Project ID
+  projectId string
+  // Per-location Insights settings
+  settings() []gcp.project.contactCenterInsightsService.settings
+  // Topic (issue) models
+  issueModels() []gcp.project.contactCenterInsightsService.issueModel
+  // Phrase matchers
+  phraseMatchers() []gcp.project.contactCenterInsightsService.phraseMatcher
+  // Saved conversation views
+  views() []gcp.project.contactCenterInsightsService.view
+  // Analysis rules
+  analysisRules() []gcp.project.contactCenterInsightsService.analysisRule
+  // Quality assessment rules
+  assessmentRules() []gcp.project.contactCenterInsightsService.assessmentRule
+  // Authorized view sets
+  authorizedViewSets() []gcp.project.contactCenterInsightsService.authorizedViewSet
+  // Conversation datasets
+  datasets() []gcp.project.contactCenterInsightsService.dataset
+  // Quality assurance scorecards
+  qaScorecards() []gcp.project.contactCenterInsightsService.qaScorecard
+  // Quality assurance question tags
+  qaQuestionTags() []gcp.project.contactCenterInsightsService.qaQuestionTag
+}
+
+// Google Cloud (GCP) Contact Center AI Insights settings
+//
+// The Insights settings of one location. `conversationTtlSeconds` is the
+// default retention of new conversations (null when they are kept until
+// deleted), `redactionInspectTemplate` and `redactionDeidentifyTemplate` are
+// the Sensitive Data Protection templates applied to transcripts on ingest,
+// `pubsubNotificationSettings` maps each notification trigger to its Pub/Sub
+// topic, and `kmsKey` is the customer-managed key that encrypts the
+// location's data (null for Google-managed encryption).
+private gcp.project.contactCenterInsightsService.settings @defaults("location conversationTtlSeconds") {
+  // Full resource name
+  name string
+  // Location of the settings
+  location string
+  // Default language code of transcripts
+  languageCode string
+  // Time zone of the project in Insights
+  timeZone string
+  // Default retention of new conversations in seconds
+  conversationTtlSeconds int
+  // Pub/Sub topic per notification trigger
+  pubsubNotificationSettings map[string]string
+  // Pub/Sub topics notifications are published to
+  pubsubNotificationTopics() []gcp.project.pubsubService.topic
+  // Cloud Storage URI holding conversation screen recordings
+  screenRecordingBucketUri string
+  // Cloud Storage bucket holding conversation screen recordings
+  screenRecordingBucket() gcp.project.storageService.bucket
+  // Sensitive Data Protection inspect template used to redact transcripts
+  redactionInspectTemplate() gcp.project.dlpService.inspectTemplate
+  // Sensitive Data Protection de-identify template used to redact transcripts
+  redactionDeidentifyTemplate() gcp.project.dlpService.deidentifyTemplate
+  // Speech-to-Text recognizer resource name used to transcribe audio
+  speechRecognizer string
+  // Whether word time offsets are left out of transcripts
+  disableWordTimeOffsets bool
+  // Percentage of Dialogflow runtime integration conversations analyzed automatically
+  runtimeIntegrationAnalysisPercentage float
+  // Percentage of uploaded conversations analyzed automatically
+  uploadConversationAnalysisPercentage float
+  // Annotators and models run by automatic analysis
+  analysisAnnotatorSelector gcp.project.contactCenterInsightsService.annotatorSelector
+  // Customer-managed encryption key protecting the location's data
+  kmsKey() gcp.project.kmsService.keyring.cryptokey
+  // Whether the settings satisfy zone separation
+  satisfiesPzs bool
+  // Whether the settings satisfy zone isolation
+  satisfiesPzi bool
+  // Creation time
+  createdAt time
+  // Last update time
+  updatedAt time
+}
+
+// Google Cloud (GCP) Contact Center AI Insights annotator selector
+//
+// The annotators an analysis runs. `annotators` lists the ones turned on
+// (for example SENTIMENT, SUMMARIZATION, ISSUE_MODEL), `issueModels` and
+// `phraseMatchers` the models and matchers it is limited to.
+private gcp.project.contactCenterInsightsService.annotatorSelector {
+  // Annotators turned on
+  annotators []string
+  // Issue models the analysis runs
+  issueModels() []gcp.project.contactCenterInsightsService.issueModel
+  // Phrase matchers the analysis runs
+  phraseMatchers() []gcp.project.contactCenterInsightsService.phraseMatcher
+  // Summarization model
+  summarizationModel string
+  // Dialogflow conversation profile used for summarization
+  summarizationConversationProfile string
+  // Generator used for summarization
+  summarizationGenerator string
+}
+
+// Google Cloud (GCP) Contact Center AI Insights issue model
+//
+// A topic model that classifies conversations into issues. `state` says
+// whether it is deployed, `trainingFilter` selects the conversations it was
+// trained on, and `issues` lists the issues it detects.
+private gcp.project.contactCenterInsightsService.issueModel @defaults("displayName state") {
+  // Full resource name
+  name string
+  // Location of the model
+  location string
+  // Display name
+  displayName string
+  // Language of the model
+  languageCode string
+  // Model type (TYPE_V1 or TYPE_V2)
+  modelType string
+  // Model state (UNDEPLOYED, DEPLOYING, DEPLOYED, UNDEPLOYING or DELETING)
+  state string
+  // Number of issues in the model
+  issueCount int
+  // Filter selecting the conversations used for training
+  trainingFilter string
+  // Medium of the training conversations (PHONE_CALL or CHAT)
+  trainingMedium string
+  // Number of conversations used in training
+  trainingConversationsCount int
+  // Number of conversations the model has analyzed
+  trainingAnalyzedConversationsCount int
+  // Number of analyzed conversations no issue applied to
+  trainingUnclassifiedConversationsCount int
+  // Creation time
+  createdAt time
+  // Last update time
+  updatedAt time
+  // Issues the model detects
+  issues() []gcp.project.contactCenterInsightsService.issueModel.issue
+}
+
+// Google Cloud (GCP) Contact Center AI Insights issue
+private gcp.project.contactCenterInsightsService.issueModel.issue @defaults("displayName") {
+  // Full resource name
+  name string
+  // Display name
+  displayName string
+  // Description of the issue
+  displayDescription string
+  // Creation time
+  createdAt time
+  // Last update time
+  updatedAt time
+}
+
+// Google Cloud (GCP) Contact Center AI Insights phrase matcher
+//
+// A set of phrase rules matched against transcripts. `active` says whether
+// analyses apply it and `roleMatch` whose utterances it is matched against.
+private gcp.project.contactCenterInsightsService.phraseMatcher @defaults("displayName type active") {
+  // Full resource name
+  name string
+  // Location of the phrase matcher
+  location string
+  // Display name
+  displayName string
+  // Matcher type (ALL_OF or ANY_OF)
+  type string
+  // Whether the matcher is applied
+  active bool
+  // Participant role whose utterances are matched
+  roleMatch string
+  // Version tag
+  versionTag string
+  // Revision ID
+  revisionId string
+  // Number of rule groups
+  ruleGroupCount int
+  // Time the activation status last changed
+  activationUpdatedAt time
+  // Creation time of the current revision
+  revisionCreatedAt time
+  // Last update time
+  updatedAt time
+}
+
+// Google Cloud (GCP) Contact Center AI Insights view
+private gcp.project.contactCenterInsightsService.view @defaults("displayName") {
+  // Full resource name
+  name string
+  // Location of the view
+  location string
+  // Display name
+  displayName string
+  // Conversation filter the view applies
+  filter string
+  // Creation time
+  createdAt time
+  // Last update time
+  updatedAt time
+}
+
+// Google Cloud (GCP) Contact Center AI Insights analysis rule
+//
+// A rule that analyzes a share of matching conversations automatically.
+// `conversationFilter` selects the conversations (empty means all) and
+// `annotatorSelector` the annotators it runs.
+private gcp.project.contactCenterInsightsService.analysisRule @defaults("displayName active analysisPercentage") {
+  // Full resource name
+  name string
+  // Location of the rule
+  location string
+  // Display name
+  displayName string
+  // Whether the rule is applied
+  active bool
+  // Percentage of matching conversations analyzed
+  analysisPercentage float
+  // Filter selecting the conversations the rule applies to
+  conversationFilter string
+  // Annotators and models the rule runs
+  annotatorSelector gcp.project.contactCenterInsightsService.annotatorSelector
+  // Whether the rule satisfies zone separation
+  satisfiesPzs bool
+  // Whether the rule satisfies zone isolation
+  satisfiesPzi bool
+  // Creation time
+  createdAt time
+  // Last update time
+  updatedAt time
+}
+
+// Google Cloud (GCP) Contact Center AI Insights assessment rule
+//
+// A rule that samples conversations for quality assessment on a schedule.
+private gcp.project.contactCenterInsightsService.assessmentRule @defaults("displayName active") {
+  // Full resource name
+  name string
+  // Location of the rule
+  location string
+  // Display name
+  displayName string
+  // Whether the rule is applied
+  active bool
+  // Filter selecting the conversations sampled
+  sampleConversationFilter string
+  // Dimension conversations are grouped by before sampling
+  sampleDimension string
+  // Percentage of conversations sampled
+  samplePercentage float
+  // Number of conversations sampled
+  sampleRowCount int
+  // Schedule expression, for example `every 24 hours`
+  schedule string
+  // Time zone of the schedule
+  scheduleTimeZone string
+  // Start of the schedule
+  scheduleStartsAt time
+  // End of the schedule
+  scheduleEndsAt time
+  // Whether the rule satisfies zone separation
+  satisfiesPzs bool
+  // Whether the rule satisfies zone isolation
+  satisfiesPzi bool
+  // Creation time
+  createdAt time
+  // Last update time
+  updatedAt time
+}
+
+// Google Cloud (GCP) Contact Center AI Insights authorized view set
+//
+// A group of authorized views, each granting its IAM members access to the
+// conversations its filter selects.
+private gcp.project.contactCenterInsightsService.authorizedViewSet @defaults("displayName") {
+  // Full resource name
+  name string
+  // Location of the set
+  location string
+  // Display name
+  displayName string
+  // Whether the set satisfies zone separation
+  satisfiesPzs bool
+  // Whether the set satisfies zone isolation
+  satisfiesPzi bool
+  // Creation time
+  createdAt time
+  // Last update time
+  updatedAt time
+  // Authorized views in the set
+  authorizedViews() []gcp.project.contactCenterInsightsService.authorizedView
+}
+
+// Google Cloud (GCP) Contact Center AI Insights authorized view
+//
+// A view that limits what its IAM members can read to the conversations
+// `conversationFilter` selects. `iamPolicy` lists who holds access.
+private gcp.project.contactCenterInsightsService.authorizedView @defaults("displayName conversationFilter") {
+  // Full resource name
+  name string
+  // Display name
+  displayName string
+  // Filter selecting the conversations the view grants access to
+  conversationFilter string
+  // Whether the view satisfies zone separation
+  satisfiesPzs bool
+  // Whether the view satisfies zone isolation
+  satisfiesPzi bool
+  // Creation time
+  createdAt time
+  // Last update time
+  updatedAt time
+  // IAM policy bindings of the view
+  iamPolicy() []gcp.resourcemanager.binding
+}
+
+// Google Cloud (GCP) Contact Center AI Insights dataset
+private gcp.project.contactCenterInsightsService.dataset @defaults("displayName type") {
+  // Full resource name
+  name string
+  // Location of the dataset
+  location string
+  // Display name
+  displayName string
+  // Description
+  description string
+  // Dataset usage type (EVAL or LIVE)
+  type string
+  // Retention of the dataset's conversations in seconds
+  ttlSeconds int
+  // Whether the dataset satisfies zone separation
+  satisfiesPzs bool
+  // Whether the dataset satisfies zone isolation
+  satisfiesPzi bool
+  // Creation time
+  createdAt time
+  // Last update time
+  updatedAt time
+}
+
+// Google Cloud (GCP) Contact Center AI Insights QA scorecard
+//
+// A set of questions scored against conversations during quality analysis.
+// `revisions` lists its published revisions.
+private gcp.project.contactCenterInsightsService.qaScorecard @defaults("displayName isDefault") {
+  // Full resource name
+  name string
+  // Location of the scorecard
+  location string
+  // Display name
+  displayName string
+  // Description
+  description string
+  // Whether the scorecard is the project default
+  isDefault bool
+  // Source of the scorecard
+  source string
+  // Whether the scorecard satisfies zone separation
+  satisfiesPzs bool
+  // Whether the scorecard satisfies zone isolation
+  satisfiesPzi bool
+  // Creation time
+  createdAt time
+  // Last update time
+  updatedAt time
+  // Revisions of the scorecard
+  revisions() []gcp.project.contactCenterInsightsService.qaScorecard.revision
+}
+
+// Google Cloud (GCP) Contact Center AI Insights QA scorecard revision
+private gcp.project.contactCenterInsightsService.qaScorecard.revision @defaults("name state") {
+  // Full resource name
+  name string
+  // Revision state (EDITABLE, TRAINING, TRAINING_FAILED, READY, DELETING, TRAINING_CANCELLED)
+  state string
+  // Alternative IDs of the revision, for example `latest`
+  alternateIds []string
+  // Whether the revision satisfies zone separation
+  satisfiesPzs bool
+  // Whether the revision satisfies zone isolation
+  satisfiesPzi bool
+  // Creation time
+  createdAt time
+}
+
+// Google Cloud (GCP) Contact Center AI Insights QA question tag
+private gcp.project.contactCenterInsightsService.qaQuestionTag @defaults("displayName") {
+  // Full resource name
+  name string
+  // Location of the tag
+  location string
+  // Display name
+  displayName string
+  // IDs of the scorecard questions the tag applies to
+  qaQuestionIds []string
+  // Whether the tag satisfies zone separation
+  satisfiesPzs bool
+  // Whether the tag satisfies zone isolation
+  satisfiesPzi bool
+  // Creation time
+  createdAt time
+  // Last update time
+  updatedAt time
 }
 
 // Google Cloud (GCP) Agent Registry

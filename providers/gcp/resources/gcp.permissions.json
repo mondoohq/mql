@@ -1,7 +1,7 @@
 {
   "provider": "gcp",
   "version": "14.16.2",
-  "generated_at": "2026-12-08T07:30:34-08:00",
+  "generated_at": "2026-12-08T10:24:39-08:00",
   "permissions": [
     "accessapproval.settings.get",
     "agentidentity.authProviders.getIamPolicy",
@@ -180,6 +180,21 @@
     "compute.vpnTunnels.list",
     "compute.zones.get",
     "compute.zones.list",
+    "contactcenterinsights.analysisRules.list",
+    "contactcenterinsights.assessmentRules.list",
+    "contactcenterinsights.authorizedViewSets.list",
+    "contactcenterinsights.authorizedViews.getIamPolicy",
+    "contactcenterinsights.authorizedViews.list",
+    "contactcenterinsights.datasets.list",
+    "contactcenterinsights.encryptionSpecs.get",
+    "contactcenterinsights.issueModels.list",
+    "contactcenterinsights.issues.list",
+    "contactcenterinsights.phraseMatchers.list",
+    "contactcenterinsights.qaQuestionTags.list",
+    "contactcenterinsights.qaScorecardRevisions.list",
+    "contactcenterinsights.qaScorecards.list",
+    "contactcenterinsights.settings.get",
+    "contactcenterinsights.views.list",
     "container.clusters.get",
     "container.clusters.list",
     "containeranalysis.occurrences.list",
@@ -1524,6 +1539,96 @@
       "source_file": "osconfig.go"
     },
     {
+      "permission": "contactcenterinsights.analysisRules.list",
+      "service": "contactcenterinsights",
+      "action": "AnalysisRules.List",
+      "source_file": "contactcenterinsights.go"
+    },
+    {
+      "permission": "contactcenterinsights.assessmentRules.list",
+      "service": "contactcenterinsights",
+      "action": "AssessmentRules.List",
+      "source_file": "contactcenterinsights.go"
+    },
+    {
+      "permission": "contactcenterinsights.authorizedViewSets.list",
+      "service": "contactcenterinsights",
+      "action": "AuthorizedViewSets.List",
+      "source_file": "contactcenterinsights.go"
+    },
+    {
+      "permission": "contactcenterinsights.authorizedViews.getIamPolicy",
+      "service": "contactcenterinsights",
+      "action": "AuthorizedViews.GetIamPolicy",
+      "source_file": "contactcenterinsights.go"
+    },
+    {
+      "permission": "contactcenterinsights.authorizedViews.list",
+      "service": "contactcenterinsights",
+      "action": "AuthorizedViews.List",
+      "source_file": "contactcenterinsights.go"
+    },
+    {
+      "permission": "contactcenterinsights.datasets.list",
+      "service": "contactcenterinsights",
+      "action": "Datasets.List",
+      "source_file": "contactcenterinsights.go"
+    },
+    {
+      "permission": "contactcenterinsights.encryptionSpecs.get",
+      "service": "contactcenterinsights",
+      "action": "Locations.GetEncryptionSpec",
+      "source_file": "contactcenterinsights.go"
+    },
+    {
+      "permission": "contactcenterinsights.issueModels.list",
+      "service": "contactcenterinsights",
+      "action": "IssueModels.List",
+      "source_file": "contactcenterinsights.go"
+    },
+    {
+      "permission": "contactcenterinsights.issues.list",
+      "service": "contactcenterinsights",
+      "action": "Issues.List",
+      "source_file": "contactcenterinsights.go"
+    },
+    {
+      "permission": "contactcenterinsights.phraseMatchers.list",
+      "service": "contactcenterinsights",
+      "action": "PhraseMatchers.List",
+      "source_file": "contactcenterinsights.go"
+    },
+    {
+      "permission": "contactcenterinsights.qaQuestionTags.list",
+      "service": "contactcenterinsights",
+      "action": "QaQuestionTags.List",
+      "source_file": "contactcenterinsights.go"
+    },
+    {
+      "permission": "contactcenterinsights.qaScorecardRevisions.list",
+      "service": "contactcenterinsights",
+      "action": "Revisions.List",
+      "source_file": "contactcenterinsights.go"
+    },
+    {
+      "permission": "contactcenterinsights.qaScorecards.list",
+      "service": "contactcenterinsights",
+      "action": "QaScorecards.List",
+      "source_file": "contactcenterinsights.go"
+    },
+    {
+      "permission": "contactcenterinsights.settings.get",
+      "service": "contactcenterinsights",
+      "action": "Locations.GetSettings",
+      "source_file": "contactcenterinsights.go"
+    },
+    {
+      "permission": "contactcenterinsights.views.list",
+      "service": "contactcenterinsights",
+      "action": "Views.List",
+      "source_file": "contactcenterinsights.go"
+    },
+    {
       "permission": "container.clusters.get",
       "service": "container",
       "action": "FetchClusterUpgradeInfo",
@@ -1809,6 +1914,12 @@
       "permission": "dlp.deidentifyTemplates.get",
       "service": "dlp",
       "action": "GetDeidentifyTemplate",
+      "source_file": "dlp.go"
+    },
+    {
+      "permission": "dlp.deidentifyTemplates.get",
+      "service": "dlp",
+      "action": "GetDeidentifyTemplate",
       "source_file": "modelarmor.go"
     },
     {
@@ -1821,6 +1932,12 @@
       "permission": "dlp.fileStoreProfiles.list",
       "service": "dlp",
       "action": "ListFileStoreDataProfiles",
+      "source_file": "dlp.go"
+    },
+    {
+      "permission": "dlp.inspectTemplates.get",
+      "service": "dlp",
+      "action": "GetInspectTemplate",
       "source_file": "dlp.go"
     },
     {

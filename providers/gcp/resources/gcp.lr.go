@@ -463,6 +463,21 @@ const (
 	ResourceGcpAccesscontextmanagerAccessLevel                                         string = "gcp.accesscontextmanager.accessLevel"
 	ResourceGcpAccesscontextmanagerServicePerimeter                                    string = "gcp.accesscontextmanager.servicePerimeter"
 	ResourceGcpAccesscontextmanagerServicePerimeterConfig                              string = "gcp.accesscontextmanager.servicePerimeter.config"
+	ResourceGcpProjectContactCenterInsightsService                                     string = "gcp.project.contactCenterInsightsService"
+	ResourceGcpProjectContactCenterInsightsServiceSettings                             string = "gcp.project.contactCenterInsightsService.settings"
+	ResourceGcpProjectContactCenterInsightsServiceAnnotatorSelector                    string = "gcp.project.contactCenterInsightsService.annotatorSelector"
+	ResourceGcpProjectContactCenterInsightsServiceIssueModel                           string = "gcp.project.contactCenterInsightsService.issueModel"
+	ResourceGcpProjectContactCenterInsightsServiceIssueModelIssue                      string = "gcp.project.contactCenterInsightsService.issueModel.issue"
+	ResourceGcpProjectContactCenterInsightsServicePhraseMatcher                        string = "gcp.project.contactCenterInsightsService.phraseMatcher"
+	ResourceGcpProjectContactCenterInsightsServiceView                                 string = "gcp.project.contactCenterInsightsService.view"
+	ResourceGcpProjectContactCenterInsightsServiceAnalysisRule                         string = "gcp.project.contactCenterInsightsService.analysisRule"
+	ResourceGcpProjectContactCenterInsightsServiceAssessmentRule                       string = "gcp.project.contactCenterInsightsService.assessmentRule"
+	ResourceGcpProjectContactCenterInsightsServiceAuthorizedViewSet                    string = "gcp.project.contactCenterInsightsService.authorizedViewSet"
+	ResourceGcpProjectContactCenterInsightsServiceAuthorizedView                       string = "gcp.project.contactCenterInsightsService.authorizedView"
+	ResourceGcpProjectContactCenterInsightsServiceDataset                              string = "gcp.project.contactCenterInsightsService.dataset"
+	ResourceGcpProjectContactCenterInsightsServiceQaScorecard                          string = "gcp.project.contactCenterInsightsService.qaScorecard"
+	ResourceGcpProjectContactCenterInsightsServiceQaScorecardRevision                  string = "gcp.project.contactCenterInsightsService.qaScorecard.revision"
+	ResourceGcpProjectContactCenterInsightsServiceQaQuestionTag                        string = "gcp.project.contactCenterInsightsService.qaQuestionTag"
 	ResourceGcpProjectAgentRegistryService                                             string = "gcp.project.agentRegistryService"
 	ResourceGcpProjectAgentRegistryServiceAgent                                        string = "gcp.project.agentRegistryService.agent"
 	ResourceGcpProjectAgentRegistryServiceMcpServer                                    string = "gcp.project.agentRegistryService.mcpServer"
@@ -2396,6 +2411,66 @@ func init() {
 			// to override args, implement: initGcpAccesscontextmanagerServicePerimeterConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createGcpAccesscontextmanagerServicePerimeterConfig,
 		},
+		"gcp.project.contactCenterInsightsService": {
+			Init:   initGcpProjectContactCenterInsightsService,
+			Create: createGcpProjectContactCenterInsightsService,
+		},
+		"gcp.project.contactCenterInsightsService.settings": {
+			// to override args, implement: initGcpProjectContactCenterInsightsServiceSettings(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectContactCenterInsightsServiceSettings,
+		},
+		"gcp.project.contactCenterInsightsService.annotatorSelector": {
+			// to override args, implement: initGcpProjectContactCenterInsightsServiceAnnotatorSelector(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectContactCenterInsightsServiceAnnotatorSelector,
+		},
+		"gcp.project.contactCenterInsightsService.issueModel": {
+			// to override args, implement: initGcpProjectContactCenterInsightsServiceIssueModel(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectContactCenterInsightsServiceIssueModel,
+		},
+		"gcp.project.contactCenterInsightsService.issueModel.issue": {
+			// to override args, implement: initGcpProjectContactCenterInsightsServiceIssueModelIssue(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectContactCenterInsightsServiceIssueModelIssue,
+		},
+		"gcp.project.contactCenterInsightsService.phraseMatcher": {
+			// to override args, implement: initGcpProjectContactCenterInsightsServicePhraseMatcher(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectContactCenterInsightsServicePhraseMatcher,
+		},
+		"gcp.project.contactCenterInsightsService.view": {
+			// to override args, implement: initGcpProjectContactCenterInsightsServiceView(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectContactCenterInsightsServiceView,
+		},
+		"gcp.project.contactCenterInsightsService.analysisRule": {
+			// to override args, implement: initGcpProjectContactCenterInsightsServiceAnalysisRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectContactCenterInsightsServiceAnalysisRule,
+		},
+		"gcp.project.contactCenterInsightsService.assessmentRule": {
+			// to override args, implement: initGcpProjectContactCenterInsightsServiceAssessmentRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectContactCenterInsightsServiceAssessmentRule,
+		},
+		"gcp.project.contactCenterInsightsService.authorizedViewSet": {
+			// to override args, implement: initGcpProjectContactCenterInsightsServiceAuthorizedViewSet(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectContactCenterInsightsServiceAuthorizedViewSet,
+		},
+		"gcp.project.contactCenterInsightsService.authorizedView": {
+			// to override args, implement: initGcpProjectContactCenterInsightsServiceAuthorizedView(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectContactCenterInsightsServiceAuthorizedView,
+		},
+		"gcp.project.contactCenterInsightsService.dataset": {
+			// to override args, implement: initGcpProjectContactCenterInsightsServiceDataset(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectContactCenterInsightsServiceDataset,
+		},
+		"gcp.project.contactCenterInsightsService.qaScorecard": {
+			// to override args, implement: initGcpProjectContactCenterInsightsServiceQaScorecard(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectContactCenterInsightsServiceQaScorecard,
+		},
+		"gcp.project.contactCenterInsightsService.qaScorecard.revision": {
+			// to override args, implement: initGcpProjectContactCenterInsightsServiceQaScorecardRevision(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectContactCenterInsightsServiceQaScorecardRevision,
+		},
+		"gcp.project.contactCenterInsightsService.qaQuestionTag": {
+			// to override args, implement: initGcpProjectContactCenterInsightsServiceQaQuestionTag(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectContactCenterInsightsServiceQaQuestionTag,
+		},
 		"gcp.project.agentRegistryService": {
 			Init:   initGcpProjectAgentRegistryService,
 			Create: createGcpProjectAgentRegistryService,
@@ -4150,6 +4225,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.vertexai": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProject).GetVertexai()).ToDataRes(types.Resource("gcp.project.vertexaiService"))
+	},
+	"gcp.project.contactCenterInsights": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProject).GetContactCenterInsights()).ToDataRes(types.Resource("gcp.project.contactCenterInsightsService"))
 	},
 	"gcp.project.modelArmor": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProject).GetModelArmor()).ToDataRes(types.Resource("gcp.project.modelArmorService"))
@@ -18500,6 +18578,468 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.accesscontextmanager.servicePerimeter.config.egressPolicies": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpAccesscontextmanagerServicePerimeterConfig).GetEgressPolicies()).ToDataRes(types.Array(types.Dict))
 	},
+	"gcp.project.contactCenterInsightsService.projectId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsService).GetProjectId()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.settings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsService).GetSettings()).ToDataRes(types.Array(types.Resource("gcp.project.contactCenterInsightsService.settings")))
+	},
+	"gcp.project.contactCenterInsightsService.issueModels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsService).GetIssueModels()).ToDataRes(types.Array(types.Resource("gcp.project.contactCenterInsightsService.issueModel")))
+	},
+	"gcp.project.contactCenterInsightsService.phraseMatchers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsService).GetPhraseMatchers()).ToDataRes(types.Array(types.Resource("gcp.project.contactCenterInsightsService.phraseMatcher")))
+	},
+	"gcp.project.contactCenterInsightsService.views": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsService).GetViews()).ToDataRes(types.Array(types.Resource("gcp.project.contactCenterInsightsService.view")))
+	},
+	"gcp.project.contactCenterInsightsService.analysisRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsService).GetAnalysisRules()).ToDataRes(types.Array(types.Resource("gcp.project.contactCenterInsightsService.analysisRule")))
+	},
+	"gcp.project.contactCenterInsightsService.assessmentRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsService).GetAssessmentRules()).ToDataRes(types.Array(types.Resource("gcp.project.contactCenterInsightsService.assessmentRule")))
+	},
+	"gcp.project.contactCenterInsightsService.authorizedViewSets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsService).GetAuthorizedViewSets()).ToDataRes(types.Array(types.Resource("gcp.project.contactCenterInsightsService.authorizedViewSet")))
+	},
+	"gcp.project.contactCenterInsightsService.datasets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsService).GetDatasets()).ToDataRes(types.Array(types.Resource("gcp.project.contactCenterInsightsService.dataset")))
+	},
+	"gcp.project.contactCenterInsightsService.qaScorecards": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsService).GetQaScorecards()).ToDataRes(types.Array(types.Resource("gcp.project.contactCenterInsightsService.qaScorecard")))
+	},
+	"gcp.project.contactCenterInsightsService.qaQuestionTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsService).GetQaQuestionTags()).ToDataRes(types.Array(types.Resource("gcp.project.contactCenterInsightsService.qaQuestionTag")))
+	},
+	"gcp.project.contactCenterInsightsService.settings.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceSettings).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.settings.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceSettings).GetLocation()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.settings.languageCode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceSettings).GetLanguageCode()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.settings.timeZone": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceSettings).GetTimeZone()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.settings.conversationTtlSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceSettings).GetConversationTtlSeconds()).ToDataRes(types.Int)
+	},
+	"gcp.project.contactCenterInsightsService.settings.pubsubNotificationSettings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceSettings).GetPubsubNotificationSettings()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"gcp.project.contactCenterInsightsService.settings.pubsubNotificationTopics": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceSettings).GetPubsubNotificationTopics()).ToDataRes(types.Array(types.Resource("gcp.project.pubsubService.topic")))
+	},
+	"gcp.project.contactCenterInsightsService.settings.screenRecordingBucketUri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceSettings).GetScreenRecordingBucketUri()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.settings.screenRecordingBucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceSettings).GetScreenRecordingBucket()).ToDataRes(types.Resource("gcp.project.storageService.bucket"))
+	},
+	"gcp.project.contactCenterInsightsService.settings.redactionInspectTemplate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceSettings).GetRedactionInspectTemplate()).ToDataRes(types.Resource("gcp.project.dlpService.inspectTemplate"))
+	},
+	"gcp.project.contactCenterInsightsService.settings.redactionDeidentifyTemplate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceSettings).GetRedactionDeidentifyTemplate()).ToDataRes(types.Resource("gcp.project.dlpService.deidentifyTemplate"))
+	},
+	"gcp.project.contactCenterInsightsService.settings.speechRecognizer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceSettings).GetSpeechRecognizer()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.settings.disableWordTimeOffsets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceSettings).GetDisableWordTimeOffsets()).ToDataRes(types.Bool)
+	},
+	"gcp.project.contactCenterInsightsService.settings.runtimeIntegrationAnalysisPercentage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceSettings).GetRuntimeIntegrationAnalysisPercentage()).ToDataRes(types.Float)
+	},
+	"gcp.project.contactCenterInsightsService.settings.uploadConversationAnalysisPercentage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceSettings).GetUploadConversationAnalysisPercentage()).ToDataRes(types.Float)
+	},
+	"gcp.project.contactCenterInsightsService.settings.analysisAnnotatorSelector": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceSettings).GetAnalysisAnnotatorSelector()).ToDataRes(types.Resource("gcp.project.contactCenterInsightsService.annotatorSelector"))
+	},
+	"gcp.project.contactCenterInsightsService.settings.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceSettings).GetKmsKey()).ToDataRes(types.Resource("gcp.project.kmsService.keyring.cryptokey"))
+	},
+	"gcp.project.contactCenterInsightsService.settings.satisfiesPzs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceSettings).GetSatisfiesPzs()).ToDataRes(types.Bool)
+	},
+	"gcp.project.contactCenterInsightsService.settings.satisfiesPzi": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceSettings).GetSatisfiesPzi()).ToDataRes(types.Bool)
+	},
+	"gcp.project.contactCenterInsightsService.settings.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceSettings).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.contactCenterInsightsService.settings.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceSettings).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.contactCenterInsightsService.annotatorSelector.annotators": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceAnnotatorSelector).GetAnnotators()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.contactCenterInsightsService.annotatorSelector.issueModels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceAnnotatorSelector).GetIssueModels()).ToDataRes(types.Array(types.Resource("gcp.project.contactCenterInsightsService.issueModel")))
+	},
+	"gcp.project.contactCenterInsightsService.annotatorSelector.phraseMatchers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceAnnotatorSelector).GetPhraseMatchers()).ToDataRes(types.Array(types.Resource("gcp.project.contactCenterInsightsService.phraseMatcher")))
+	},
+	"gcp.project.contactCenterInsightsService.annotatorSelector.summarizationModel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceAnnotatorSelector).GetSummarizationModel()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.annotatorSelector.summarizationConversationProfile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceAnnotatorSelector).GetSummarizationConversationProfile()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.annotatorSelector.summarizationGenerator": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceAnnotatorSelector).GetSummarizationGenerator()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.issueModel.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceIssueModel).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.issueModel.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceIssueModel).GetLocation()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.issueModel.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceIssueModel).GetDisplayName()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.issueModel.languageCode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceIssueModel).GetLanguageCode()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.issueModel.modelType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceIssueModel).GetModelType()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.issueModel.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceIssueModel).GetState()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.issueModel.issueCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceIssueModel).GetIssueCount()).ToDataRes(types.Int)
+	},
+	"gcp.project.contactCenterInsightsService.issueModel.trainingFilter": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceIssueModel).GetTrainingFilter()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.issueModel.trainingMedium": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceIssueModel).GetTrainingMedium()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.issueModel.trainingConversationsCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceIssueModel).GetTrainingConversationsCount()).ToDataRes(types.Int)
+	},
+	"gcp.project.contactCenterInsightsService.issueModel.trainingAnalyzedConversationsCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceIssueModel).GetTrainingAnalyzedConversationsCount()).ToDataRes(types.Int)
+	},
+	"gcp.project.contactCenterInsightsService.issueModel.trainingUnclassifiedConversationsCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceIssueModel).GetTrainingUnclassifiedConversationsCount()).ToDataRes(types.Int)
+	},
+	"gcp.project.contactCenterInsightsService.issueModel.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceIssueModel).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.contactCenterInsightsService.issueModel.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceIssueModel).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.contactCenterInsightsService.issueModel.issues": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceIssueModel).GetIssues()).ToDataRes(types.Array(types.Resource("gcp.project.contactCenterInsightsService.issueModel.issue")))
+	},
+	"gcp.project.contactCenterInsightsService.issueModel.issue.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceIssueModelIssue).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.issueModel.issue.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceIssueModelIssue).GetDisplayName()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.issueModel.issue.displayDescription": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceIssueModelIssue).GetDisplayDescription()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.issueModel.issue.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceIssueModelIssue).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.contactCenterInsightsService.issueModel.issue.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceIssueModelIssue).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.contactCenterInsightsService.phraseMatcher.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServicePhraseMatcher).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.phraseMatcher.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServicePhraseMatcher).GetLocation()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.phraseMatcher.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServicePhraseMatcher).GetDisplayName()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.phraseMatcher.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServicePhraseMatcher).GetType()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.phraseMatcher.active": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServicePhraseMatcher).GetActive()).ToDataRes(types.Bool)
+	},
+	"gcp.project.contactCenterInsightsService.phraseMatcher.roleMatch": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServicePhraseMatcher).GetRoleMatch()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.phraseMatcher.versionTag": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServicePhraseMatcher).GetVersionTag()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.phraseMatcher.revisionId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServicePhraseMatcher).GetRevisionId()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.phraseMatcher.ruleGroupCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServicePhraseMatcher).GetRuleGroupCount()).ToDataRes(types.Int)
+	},
+	"gcp.project.contactCenterInsightsService.phraseMatcher.activationUpdatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServicePhraseMatcher).GetActivationUpdatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.contactCenterInsightsService.phraseMatcher.revisionCreatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServicePhraseMatcher).GetRevisionCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.contactCenterInsightsService.phraseMatcher.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServicePhraseMatcher).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.contactCenterInsightsService.view.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceView).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.view.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceView).GetLocation()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.view.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceView).GetDisplayName()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.view.filter": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceView).GetFilter()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.view.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceView).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.contactCenterInsightsService.view.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceView).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.contactCenterInsightsService.analysisRule.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceAnalysisRule).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.analysisRule.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceAnalysisRule).GetLocation()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.analysisRule.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceAnalysisRule).GetDisplayName()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.analysisRule.active": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceAnalysisRule).GetActive()).ToDataRes(types.Bool)
+	},
+	"gcp.project.contactCenterInsightsService.analysisRule.analysisPercentage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceAnalysisRule).GetAnalysisPercentage()).ToDataRes(types.Float)
+	},
+	"gcp.project.contactCenterInsightsService.analysisRule.conversationFilter": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceAnalysisRule).GetConversationFilter()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.analysisRule.annotatorSelector": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceAnalysisRule).GetAnnotatorSelector()).ToDataRes(types.Resource("gcp.project.contactCenterInsightsService.annotatorSelector"))
+	},
+	"gcp.project.contactCenterInsightsService.analysisRule.satisfiesPzs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceAnalysisRule).GetSatisfiesPzs()).ToDataRes(types.Bool)
+	},
+	"gcp.project.contactCenterInsightsService.analysisRule.satisfiesPzi": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceAnalysisRule).GetSatisfiesPzi()).ToDataRes(types.Bool)
+	},
+	"gcp.project.contactCenterInsightsService.analysisRule.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceAnalysisRule).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.contactCenterInsightsService.analysisRule.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceAnalysisRule).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.contactCenterInsightsService.assessmentRule.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceAssessmentRule).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.assessmentRule.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceAssessmentRule).GetLocation()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.assessmentRule.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceAssessmentRule).GetDisplayName()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.assessmentRule.active": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceAssessmentRule).GetActive()).ToDataRes(types.Bool)
+	},
+	"gcp.project.contactCenterInsightsService.assessmentRule.sampleConversationFilter": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceAssessmentRule).GetSampleConversationFilter()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.assessmentRule.sampleDimension": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceAssessmentRule).GetSampleDimension()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.assessmentRule.samplePercentage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceAssessmentRule).GetSamplePercentage()).ToDataRes(types.Float)
+	},
+	"gcp.project.contactCenterInsightsService.assessmentRule.sampleRowCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceAssessmentRule).GetSampleRowCount()).ToDataRes(types.Int)
+	},
+	"gcp.project.contactCenterInsightsService.assessmentRule.schedule": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceAssessmentRule).GetSchedule()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.assessmentRule.scheduleTimeZone": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceAssessmentRule).GetScheduleTimeZone()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.assessmentRule.scheduleStartsAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceAssessmentRule).GetScheduleStartsAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.contactCenterInsightsService.assessmentRule.scheduleEndsAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceAssessmentRule).GetScheduleEndsAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.contactCenterInsightsService.assessmentRule.satisfiesPzs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceAssessmentRule).GetSatisfiesPzs()).ToDataRes(types.Bool)
+	},
+	"gcp.project.contactCenterInsightsService.assessmentRule.satisfiesPzi": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceAssessmentRule).GetSatisfiesPzi()).ToDataRes(types.Bool)
+	},
+	"gcp.project.contactCenterInsightsService.assessmentRule.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceAssessmentRule).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.contactCenterInsightsService.assessmentRule.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceAssessmentRule).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.contactCenterInsightsService.authorizedViewSet.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceAuthorizedViewSet).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.authorizedViewSet.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceAuthorizedViewSet).GetLocation()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.authorizedViewSet.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceAuthorizedViewSet).GetDisplayName()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.authorizedViewSet.satisfiesPzs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceAuthorizedViewSet).GetSatisfiesPzs()).ToDataRes(types.Bool)
+	},
+	"gcp.project.contactCenterInsightsService.authorizedViewSet.satisfiesPzi": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceAuthorizedViewSet).GetSatisfiesPzi()).ToDataRes(types.Bool)
+	},
+	"gcp.project.contactCenterInsightsService.authorizedViewSet.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceAuthorizedViewSet).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.contactCenterInsightsService.authorizedViewSet.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceAuthorizedViewSet).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.contactCenterInsightsService.authorizedViewSet.authorizedViews": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceAuthorizedViewSet).GetAuthorizedViews()).ToDataRes(types.Array(types.Resource("gcp.project.contactCenterInsightsService.authorizedView")))
+	},
+	"gcp.project.contactCenterInsightsService.authorizedView.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceAuthorizedView).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.authorizedView.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceAuthorizedView).GetDisplayName()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.authorizedView.conversationFilter": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceAuthorizedView).GetConversationFilter()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.authorizedView.satisfiesPzs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceAuthorizedView).GetSatisfiesPzs()).ToDataRes(types.Bool)
+	},
+	"gcp.project.contactCenterInsightsService.authorizedView.satisfiesPzi": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceAuthorizedView).GetSatisfiesPzi()).ToDataRes(types.Bool)
+	},
+	"gcp.project.contactCenterInsightsService.authorizedView.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceAuthorizedView).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.contactCenterInsightsService.authorizedView.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceAuthorizedView).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.contactCenterInsightsService.authorizedView.iamPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceAuthorizedView).GetIamPolicy()).ToDataRes(types.Array(types.Resource("gcp.resourcemanager.binding")))
+	},
+	"gcp.project.contactCenterInsightsService.dataset.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceDataset).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.dataset.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceDataset).GetLocation()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.dataset.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceDataset).GetDisplayName()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.dataset.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceDataset).GetDescription()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.dataset.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceDataset).GetType()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.dataset.ttlSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceDataset).GetTtlSeconds()).ToDataRes(types.Int)
+	},
+	"gcp.project.contactCenterInsightsService.dataset.satisfiesPzs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceDataset).GetSatisfiesPzs()).ToDataRes(types.Bool)
+	},
+	"gcp.project.contactCenterInsightsService.dataset.satisfiesPzi": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceDataset).GetSatisfiesPzi()).ToDataRes(types.Bool)
+	},
+	"gcp.project.contactCenterInsightsService.dataset.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceDataset).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.contactCenterInsightsService.dataset.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceDataset).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.contactCenterInsightsService.qaScorecard.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceQaScorecard).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.qaScorecard.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceQaScorecard).GetLocation()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.qaScorecard.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceQaScorecard).GetDisplayName()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.qaScorecard.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceQaScorecard).GetDescription()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.qaScorecard.isDefault": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceQaScorecard).GetIsDefault()).ToDataRes(types.Bool)
+	},
+	"gcp.project.contactCenterInsightsService.qaScorecard.source": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceQaScorecard).GetSource()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.qaScorecard.satisfiesPzs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceQaScorecard).GetSatisfiesPzs()).ToDataRes(types.Bool)
+	},
+	"gcp.project.contactCenterInsightsService.qaScorecard.satisfiesPzi": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceQaScorecard).GetSatisfiesPzi()).ToDataRes(types.Bool)
+	},
+	"gcp.project.contactCenterInsightsService.qaScorecard.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceQaScorecard).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.contactCenterInsightsService.qaScorecard.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceQaScorecard).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.contactCenterInsightsService.qaScorecard.revisions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceQaScorecard).GetRevisions()).ToDataRes(types.Array(types.Resource("gcp.project.contactCenterInsightsService.qaScorecard.revision")))
+	},
+	"gcp.project.contactCenterInsightsService.qaScorecard.revision.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceQaScorecardRevision).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.qaScorecard.revision.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceQaScorecardRevision).GetState()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.qaScorecard.revision.alternateIds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceQaScorecardRevision).GetAlternateIds()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.contactCenterInsightsService.qaScorecard.revision.satisfiesPzs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceQaScorecardRevision).GetSatisfiesPzs()).ToDataRes(types.Bool)
+	},
+	"gcp.project.contactCenterInsightsService.qaScorecard.revision.satisfiesPzi": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceQaScorecardRevision).GetSatisfiesPzi()).ToDataRes(types.Bool)
+	},
+	"gcp.project.contactCenterInsightsService.qaScorecard.revision.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceQaScorecardRevision).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.contactCenterInsightsService.qaQuestionTag.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceQaQuestionTag).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.qaQuestionTag.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceQaQuestionTag).GetLocation()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.qaQuestionTag.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceQaQuestionTag).GetDisplayName()).ToDataRes(types.String)
+	},
+	"gcp.project.contactCenterInsightsService.qaQuestionTag.qaQuestionIds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceQaQuestionTag).GetQaQuestionIds()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.contactCenterInsightsService.qaQuestionTag.satisfiesPzs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceQaQuestionTag).GetSatisfiesPzs()).ToDataRes(types.Bool)
+	},
+	"gcp.project.contactCenterInsightsService.qaQuestionTag.satisfiesPzi": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceQaQuestionTag).GetSatisfiesPzi()).ToDataRes(types.Bool)
+	},
+	"gcp.project.contactCenterInsightsService.qaQuestionTag.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceQaQuestionTag).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.contactCenterInsightsService.qaQuestionTag.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectContactCenterInsightsServiceQaQuestionTag).GetUpdatedAt()).ToDataRes(types.Time)
+	},
 	"gcp.project.agentRegistryService.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectAgentRegistryService).GetProjectId()).ToDataRes(types.String)
 	},
@@ -24001,6 +24541,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.vertexai": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProject).Vertexai, ok = plugin.RawToTValue[*mqlGcpProjectVertexaiService](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsights": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProject).ContactCenterInsights, ok = plugin.RawToTValue[*mqlGcpProjectContactCenterInsightsService](v.Value, v.Error)
 		return
 	},
 	"gcp.project.modelArmor": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -44815,6 +45359,682 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpAccesscontextmanagerServicePerimeterConfig).EgressPolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"gcp.project.contactCenterInsightsService.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsService).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.projectId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsService).ProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.settings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsService).Settings, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.issueModels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsService).IssueModels, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.phraseMatchers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsService).PhraseMatchers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.views": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsService).Views, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.analysisRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsService).AnalysisRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.assessmentRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsService).AssessmentRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.authorizedViewSets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsService).AuthorizedViewSets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.datasets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsService).Datasets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.qaScorecards": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsService).QaScorecards, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.qaQuestionTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsService).QaQuestionTags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.settings.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceSettings).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.settings.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceSettings).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.settings.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceSettings).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.settings.languageCode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceSettings).LanguageCode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.settings.timeZone": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceSettings).TimeZone, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.settings.conversationTtlSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceSettings).ConversationTtlSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.settings.pubsubNotificationSettings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceSettings).PubsubNotificationSettings, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.settings.pubsubNotificationTopics": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceSettings).PubsubNotificationTopics, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.settings.screenRecordingBucketUri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceSettings).ScreenRecordingBucketUri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.settings.screenRecordingBucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceSettings).ScreenRecordingBucket, ok = plugin.RawToTValue[*mqlGcpProjectStorageServiceBucket](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.settings.redactionInspectTemplate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceSettings).RedactionInspectTemplate, ok = plugin.RawToTValue[*mqlGcpProjectDlpServiceInspectTemplate](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.settings.redactionDeidentifyTemplate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceSettings).RedactionDeidentifyTemplate, ok = plugin.RawToTValue[*mqlGcpProjectDlpServiceDeidentifyTemplate](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.settings.speechRecognizer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceSettings).SpeechRecognizer, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.settings.disableWordTimeOffsets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceSettings).DisableWordTimeOffsets, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.settings.runtimeIntegrationAnalysisPercentage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceSettings).RuntimeIntegrationAnalysisPercentage, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.settings.uploadConversationAnalysisPercentage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceSettings).UploadConversationAnalysisPercentage, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.settings.analysisAnnotatorSelector": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceSettings).AnalysisAnnotatorSelector, ok = plugin.RawToTValue[*mqlGcpProjectContactCenterInsightsServiceAnnotatorSelector](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.settings.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceSettings).KmsKey, ok = plugin.RawToTValue[*mqlGcpProjectKmsServiceKeyringCryptokey](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.settings.satisfiesPzs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceSettings).SatisfiesPzs, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.settings.satisfiesPzi": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceSettings).SatisfiesPzi, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.settings.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceSettings).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.settings.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceSettings).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.annotatorSelector.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAnnotatorSelector).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.annotatorSelector.annotators": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAnnotatorSelector).Annotators, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.annotatorSelector.issueModels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAnnotatorSelector).IssueModels, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.annotatorSelector.phraseMatchers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAnnotatorSelector).PhraseMatchers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.annotatorSelector.summarizationModel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAnnotatorSelector).SummarizationModel, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.annotatorSelector.summarizationConversationProfile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAnnotatorSelector).SummarizationConversationProfile, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.annotatorSelector.summarizationGenerator": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAnnotatorSelector).SummarizationGenerator, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.issueModel.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceIssueModel).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.issueModel.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceIssueModel).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.issueModel.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceIssueModel).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.issueModel.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceIssueModel).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.issueModel.languageCode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceIssueModel).LanguageCode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.issueModel.modelType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceIssueModel).ModelType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.issueModel.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceIssueModel).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.issueModel.issueCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceIssueModel).IssueCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.issueModel.trainingFilter": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceIssueModel).TrainingFilter, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.issueModel.trainingMedium": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceIssueModel).TrainingMedium, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.issueModel.trainingConversationsCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceIssueModel).TrainingConversationsCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.issueModel.trainingAnalyzedConversationsCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceIssueModel).TrainingAnalyzedConversationsCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.issueModel.trainingUnclassifiedConversationsCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceIssueModel).TrainingUnclassifiedConversationsCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.issueModel.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceIssueModel).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.issueModel.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceIssueModel).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.issueModel.issues": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceIssueModel).Issues, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.issueModel.issue.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceIssueModelIssue).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.issueModel.issue.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceIssueModelIssue).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.issueModel.issue.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceIssueModelIssue).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.issueModel.issue.displayDescription": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceIssueModelIssue).DisplayDescription, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.issueModel.issue.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceIssueModelIssue).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.issueModel.issue.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceIssueModelIssue).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.phraseMatcher.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServicePhraseMatcher).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.phraseMatcher.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServicePhraseMatcher).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.phraseMatcher.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServicePhraseMatcher).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.phraseMatcher.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServicePhraseMatcher).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.phraseMatcher.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServicePhraseMatcher).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.phraseMatcher.active": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServicePhraseMatcher).Active, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.phraseMatcher.roleMatch": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServicePhraseMatcher).RoleMatch, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.phraseMatcher.versionTag": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServicePhraseMatcher).VersionTag, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.phraseMatcher.revisionId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServicePhraseMatcher).RevisionId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.phraseMatcher.ruleGroupCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServicePhraseMatcher).RuleGroupCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.phraseMatcher.activationUpdatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServicePhraseMatcher).ActivationUpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.phraseMatcher.revisionCreatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServicePhraseMatcher).RevisionCreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.phraseMatcher.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServicePhraseMatcher).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.view.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceView).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.view.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceView).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.view.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceView).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.view.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceView).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.view.filter": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceView).Filter, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.view.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceView).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.view.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceView).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.analysisRule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAnalysisRule).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.analysisRule.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAnalysisRule).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.analysisRule.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAnalysisRule).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.analysisRule.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAnalysisRule).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.analysisRule.active": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAnalysisRule).Active, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.analysisRule.analysisPercentage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAnalysisRule).AnalysisPercentage, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.analysisRule.conversationFilter": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAnalysisRule).ConversationFilter, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.analysisRule.annotatorSelector": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAnalysisRule).AnnotatorSelector, ok = plugin.RawToTValue[*mqlGcpProjectContactCenterInsightsServiceAnnotatorSelector](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.analysisRule.satisfiesPzs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAnalysisRule).SatisfiesPzs, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.analysisRule.satisfiesPzi": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAnalysisRule).SatisfiesPzi, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.analysisRule.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAnalysisRule).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.analysisRule.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAnalysisRule).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.assessmentRule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAssessmentRule).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.assessmentRule.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAssessmentRule).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.assessmentRule.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAssessmentRule).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.assessmentRule.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAssessmentRule).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.assessmentRule.active": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAssessmentRule).Active, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.assessmentRule.sampleConversationFilter": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAssessmentRule).SampleConversationFilter, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.assessmentRule.sampleDimension": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAssessmentRule).SampleDimension, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.assessmentRule.samplePercentage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAssessmentRule).SamplePercentage, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.assessmentRule.sampleRowCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAssessmentRule).SampleRowCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.assessmentRule.schedule": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAssessmentRule).Schedule, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.assessmentRule.scheduleTimeZone": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAssessmentRule).ScheduleTimeZone, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.assessmentRule.scheduleStartsAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAssessmentRule).ScheduleStartsAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.assessmentRule.scheduleEndsAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAssessmentRule).ScheduleEndsAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.assessmentRule.satisfiesPzs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAssessmentRule).SatisfiesPzs, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.assessmentRule.satisfiesPzi": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAssessmentRule).SatisfiesPzi, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.assessmentRule.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAssessmentRule).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.assessmentRule.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAssessmentRule).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.authorizedViewSet.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAuthorizedViewSet).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.authorizedViewSet.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAuthorizedViewSet).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.authorizedViewSet.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAuthorizedViewSet).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.authorizedViewSet.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAuthorizedViewSet).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.authorizedViewSet.satisfiesPzs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAuthorizedViewSet).SatisfiesPzs, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.authorizedViewSet.satisfiesPzi": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAuthorizedViewSet).SatisfiesPzi, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.authorizedViewSet.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAuthorizedViewSet).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.authorizedViewSet.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAuthorizedViewSet).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.authorizedViewSet.authorizedViews": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAuthorizedViewSet).AuthorizedViews, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.authorizedView.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAuthorizedView).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.authorizedView.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAuthorizedView).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.authorizedView.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAuthorizedView).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.authorizedView.conversationFilter": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAuthorizedView).ConversationFilter, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.authorizedView.satisfiesPzs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAuthorizedView).SatisfiesPzs, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.authorizedView.satisfiesPzi": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAuthorizedView).SatisfiesPzi, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.authorizedView.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAuthorizedView).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.authorizedView.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAuthorizedView).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.authorizedView.iamPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceAuthorizedView).IamPolicy, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.dataset.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceDataset).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.dataset.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceDataset).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.dataset.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceDataset).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.dataset.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceDataset).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.dataset.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceDataset).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.dataset.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceDataset).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.dataset.ttlSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceDataset).TtlSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.dataset.satisfiesPzs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceDataset).SatisfiesPzs, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.dataset.satisfiesPzi": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceDataset).SatisfiesPzi, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.dataset.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceDataset).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.dataset.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceDataset).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.qaScorecard.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceQaScorecard).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.qaScorecard.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceQaScorecard).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.qaScorecard.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceQaScorecard).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.qaScorecard.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceQaScorecard).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.qaScorecard.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceQaScorecard).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.qaScorecard.isDefault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceQaScorecard).IsDefault, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.qaScorecard.source": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceQaScorecard).Source, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.qaScorecard.satisfiesPzs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceQaScorecard).SatisfiesPzs, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.qaScorecard.satisfiesPzi": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceQaScorecard).SatisfiesPzi, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.qaScorecard.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceQaScorecard).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.qaScorecard.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceQaScorecard).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.qaScorecard.revisions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceQaScorecard).Revisions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.qaScorecard.revision.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceQaScorecardRevision).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.qaScorecard.revision.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceQaScorecardRevision).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.qaScorecard.revision.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceQaScorecardRevision).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.qaScorecard.revision.alternateIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceQaScorecardRevision).AlternateIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.qaScorecard.revision.satisfiesPzs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceQaScorecardRevision).SatisfiesPzs, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.qaScorecard.revision.satisfiesPzi": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceQaScorecardRevision).SatisfiesPzi, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.qaScorecard.revision.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceQaScorecardRevision).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.qaQuestionTag.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceQaQuestionTag).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.qaQuestionTag.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceQaQuestionTag).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.qaQuestionTag.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceQaQuestionTag).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.qaQuestionTag.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceQaQuestionTag).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.qaQuestionTag.qaQuestionIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceQaQuestionTag).QaQuestionIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.qaQuestionTag.satisfiesPzs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceQaQuestionTag).SatisfiesPzs, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.qaQuestionTag.satisfiesPzi": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceQaQuestionTag).SatisfiesPzi, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.qaQuestionTag.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceQaQuestionTag).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.contactCenterInsightsService.qaQuestionTag.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectContactCenterInsightsServiceQaQuestionTag).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
 	"gcp.project.agentRegistryService.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectAgentRegistryService).__id, ok = v.Value.(string)
 		return
@@ -54214,6 +55434,7 @@ type mqlGcpProject struct {
 	ArtifactRegistry                        plugin.TValue[*mqlGcpProjectArtifactRegistryService]
 	Backupdr                                plugin.TValue[*mqlGcpProjectBackupdrService]
 	Vertexai                                plugin.TValue[*mqlGcpProjectVertexaiService]
+	ContactCenterInsights                   plugin.TValue[*mqlGcpProjectContactCenterInsightsService]
 	ModelArmor                              plugin.TValue[*mqlGcpProjectModelArmorService]
 	AgentRegistry                           plugin.TValue[*mqlGcpProjectAgentRegistryService]
 	AgentIdentity                           plugin.TValue[*mqlGcpProjectAgentIdentityService]
@@ -55171,6 +56392,22 @@ func (c *mqlGcpProject) GetVertexai() *plugin.TValue[*mqlGcpProjectVertexaiServi
 		}
 
 		return c.vertexai()
+	})
+}
+
+func (c *mqlGcpProject) GetContactCenterInsights() *plugin.TValue[*mqlGcpProjectContactCenterInsightsService] {
+	return plugin.GetOrCompute[*mqlGcpProjectContactCenterInsightsService](&c.ContactCenterInsights, func() (*mqlGcpProjectContactCenterInsightsService, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project", c.__id, "contactCenterInsights")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectContactCenterInsightsService), nil
+			}
+		}
+
+		return c.contactCenterInsights()
 	})
 }
 
@@ -104927,6 +106164,1683 @@ func (c *mqlGcpAccesscontextmanagerServicePerimeterConfig) GetIngressPolicies() 
 
 func (c *mqlGcpAccesscontextmanagerServicePerimeterConfig) GetEgressPolicies() *plugin.TValue[[]any] {
 	return &c.EgressPolicies
+}
+
+// mqlGcpProjectContactCenterInsightsService for the gcp.project.contactCenterInsightsService resource
+type mqlGcpProjectContactCenterInsightsService struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectContactCenterInsightsServiceInternal
+	ProjectId          plugin.TValue[string]
+	Settings           plugin.TValue[[]any]
+	IssueModels        plugin.TValue[[]any]
+	PhraseMatchers     plugin.TValue[[]any]
+	Views              plugin.TValue[[]any]
+	AnalysisRules      plugin.TValue[[]any]
+	AssessmentRules    plugin.TValue[[]any]
+	AuthorizedViewSets plugin.TValue[[]any]
+	Datasets           plugin.TValue[[]any]
+	QaScorecards       plugin.TValue[[]any]
+	QaQuestionTags     plugin.TValue[[]any]
+}
+
+// createGcpProjectContactCenterInsightsService creates a new instance of this resource
+func createGcpProjectContactCenterInsightsService(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectContactCenterInsightsService{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.contactCenterInsightsService", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectContactCenterInsightsService) MqlName() string {
+	return "gcp.project.contactCenterInsightsService"
+}
+
+func (c *mqlGcpProjectContactCenterInsightsService) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectContactCenterInsightsService) GetProjectId() *plugin.TValue[string] {
+	return &c.ProjectId
+}
+
+func (c *mqlGcpProjectContactCenterInsightsService) GetSettings() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Settings, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.contactCenterInsightsService", c.__id, "settings")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.settings()
+	})
+}
+
+func (c *mqlGcpProjectContactCenterInsightsService) GetIssueModels() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IssueModels, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.contactCenterInsightsService", c.__id, "issueModels")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.issueModels()
+	})
+}
+
+func (c *mqlGcpProjectContactCenterInsightsService) GetPhraseMatchers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PhraseMatchers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.contactCenterInsightsService", c.__id, "phraseMatchers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.phraseMatchers()
+	})
+}
+
+func (c *mqlGcpProjectContactCenterInsightsService) GetViews() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Views, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.contactCenterInsightsService", c.__id, "views")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.views()
+	})
+}
+
+func (c *mqlGcpProjectContactCenterInsightsService) GetAnalysisRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AnalysisRules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.contactCenterInsightsService", c.__id, "analysisRules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.analysisRules()
+	})
+}
+
+func (c *mqlGcpProjectContactCenterInsightsService) GetAssessmentRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AssessmentRules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.contactCenterInsightsService", c.__id, "assessmentRules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.assessmentRules()
+	})
+}
+
+func (c *mqlGcpProjectContactCenterInsightsService) GetAuthorizedViewSets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AuthorizedViewSets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.contactCenterInsightsService", c.__id, "authorizedViewSets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.authorizedViewSets()
+	})
+}
+
+func (c *mqlGcpProjectContactCenterInsightsService) GetDatasets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Datasets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.contactCenterInsightsService", c.__id, "datasets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.datasets()
+	})
+}
+
+func (c *mqlGcpProjectContactCenterInsightsService) GetQaScorecards() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.QaScorecards, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.contactCenterInsightsService", c.__id, "qaScorecards")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.qaScorecards()
+	})
+}
+
+func (c *mqlGcpProjectContactCenterInsightsService) GetQaQuestionTags() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.QaQuestionTags, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.contactCenterInsightsService", c.__id, "qaQuestionTags")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.qaQuestionTags()
+	})
+}
+
+// mqlGcpProjectContactCenterInsightsServiceSettings for the gcp.project.contactCenterInsightsService.settings resource
+type mqlGcpProjectContactCenterInsightsServiceSettings struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectContactCenterInsightsServiceSettingsInternal
+	Name                                 plugin.TValue[string]
+	Location                             plugin.TValue[string]
+	LanguageCode                         plugin.TValue[string]
+	TimeZone                             plugin.TValue[string]
+	ConversationTtlSeconds               plugin.TValue[int64]
+	PubsubNotificationSettings           plugin.TValue[map[string]any]
+	PubsubNotificationTopics             plugin.TValue[[]any]
+	ScreenRecordingBucketUri             plugin.TValue[string]
+	ScreenRecordingBucket                plugin.TValue[*mqlGcpProjectStorageServiceBucket]
+	RedactionInspectTemplate             plugin.TValue[*mqlGcpProjectDlpServiceInspectTemplate]
+	RedactionDeidentifyTemplate          plugin.TValue[*mqlGcpProjectDlpServiceDeidentifyTemplate]
+	SpeechRecognizer                     plugin.TValue[string]
+	DisableWordTimeOffsets               plugin.TValue[bool]
+	RuntimeIntegrationAnalysisPercentage plugin.TValue[float64]
+	UploadConversationAnalysisPercentage plugin.TValue[float64]
+	AnalysisAnnotatorSelector            plugin.TValue[*mqlGcpProjectContactCenterInsightsServiceAnnotatorSelector]
+	KmsKey                               plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
+	SatisfiesPzs                         plugin.TValue[bool]
+	SatisfiesPzi                         plugin.TValue[bool]
+	CreatedAt                            plugin.TValue[*time.Time]
+	UpdatedAt                            plugin.TValue[*time.Time]
+}
+
+// createGcpProjectContactCenterInsightsServiceSettings creates a new instance of this resource
+func createGcpProjectContactCenterInsightsServiceSettings(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectContactCenterInsightsServiceSettings{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.contactCenterInsightsService.settings", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceSettings) MqlName() string {
+	return "gcp.project.contactCenterInsightsService.settings"
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceSettings) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceSettings) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceSettings) GetLocation() *plugin.TValue[string] {
+	return &c.Location
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceSettings) GetLanguageCode() *plugin.TValue[string] {
+	return &c.LanguageCode
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceSettings) GetTimeZone() *plugin.TValue[string] {
+	return &c.TimeZone
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceSettings) GetConversationTtlSeconds() *plugin.TValue[int64] {
+	return &c.ConversationTtlSeconds
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceSettings) GetPubsubNotificationSettings() *plugin.TValue[map[string]any] {
+	return &c.PubsubNotificationSettings
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceSettings) GetPubsubNotificationTopics() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PubsubNotificationTopics, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.contactCenterInsightsService.settings", c.__id, "pubsubNotificationTopics")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.pubsubNotificationTopics()
+	})
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceSettings) GetScreenRecordingBucketUri() *plugin.TValue[string] {
+	return &c.ScreenRecordingBucketUri
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceSettings) GetScreenRecordingBucket() *plugin.TValue[*mqlGcpProjectStorageServiceBucket] {
+	return plugin.GetOrCompute[*mqlGcpProjectStorageServiceBucket](&c.ScreenRecordingBucket, func() (*mqlGcpProjectStorageServiceBucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.contactCenterInsightsService.settings", c.__id, "screenRecordingBucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectStorageServiceBucket), nil
+			}
+		}
+
+		return c.screenRecordingBucket()
+	})
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceSettings) GetRedactionInspectTemplate() *plugin.TValue[*mqlGcpProjectDlpServiceInspectTemplate] {
+	return plugin.GetOrCompute[*mqlGcpProjectDlpServiceInspectTemplate](&c.RedactionInspectTemplate, func() (*mqlGcpProjectDlpServiceInspectTemplate, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.contactCenterInsightsService.settings", c.__id, "redactionInspectTemplate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectDlpServiceInspectTemplate), nil
+			}
+		}
+
+		return c.redactionInspectTemplate()
+	})
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceSettings) GetRedactionDeidentifyTemplate() *plugin.TValue[*mqlGcpProjectDlpServiceDeidentifyTemplate] {
+	return plugin.GetOrCompute[*mqlGcpProjectDlpServiceDeidentifyTemplate](&c.RedactionDeidentifyTemplate, func() (*mqlGcpProjectDlpServiceDeidentifyTemplate, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.contactCenterInsightsService.settings", c.__id, "redactionDeidentifyTemplate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectDlpServiceDeidentifyTemplate), nil
+			}
+		}
+
+		return c.redactionDeidentifyTemplate()
+	})
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceSettings) GetSpeechRecognizer() *plugin.TValue[string] {
+	return &c.SpeechRecognizer
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceSettings) GetDisableWordTimeOffsets() *plugin.TValue[bool] {
+	return &c.DisableWordTimeOffsets
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceSettings) GetRuntimeIntegrationAnalysisPercentage() *plugin.TValue[float64] {
+	return &c.RuntimeIntegrationAnalysisPercentage
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceSettings) GetUploadConversationAnalysisPercentage() *plugin.TValue[float64] {
+	return &c.UploadConversationAnalysisPercentage
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceSettings) GetAnalysisAnnotatorSelector() *plugin.TValue[*mqlGcpProjectContactCenterInsightsServiceAnnotatorSelector] {
+	return &c.AnalysisAnnotatorSelector
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceSettings) GetKmsKey() *plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey] {
+	return plugin.GetOrCompute[*mqlGcpProjectKmsServiceKeyringCryptokey](&c.KmsKey, func() (*mqlGcpProjectKmsServiceKeyringCryptokey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.contactCenterInsightsService.settings", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectKmsServiceKeyringCryptokey), nil
+			}
+		}
+
+		return c.kmsKey()
+	})
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceSettings) GetSatisfiesPzs() *plugin.TValue[bool] {
+	return &c.SatisfiesPzs
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceSettings) GetSatisfiesPzi() *plugin.TValue[bool] {
+	return &c.SatisfiesPzi
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceSettings) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceSettings) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlGcpProjectContactCenterInsightsServiceAnnotatorSelector for the gcp.project.contactCenterInsightsService.annotatorSelector resource
+type mqlGcpProjectContactCenterInsightsServiceAnnotatorSelector struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectContactCenterInsightsServiceAnnotatorSelectorInternal
+	Annotators                       plugin.TValue[[]any]
+	IssueModels                      plugin.TValue[[]any]
+	PhraseMatchers                   plugin.TValue[[]any]
+	SummarizationModel               plugin.TValue[string]
+	SummarizationConversationProfile plugin.TValue[string]
+	SummarizationGenerator           plugin.TValue[string]
+}
+
+// createGcpProjectContactCenterInsightsServiceAnnotatorSelector creates a new instance of this resource
+func createGcpProjectContactCenterInsightsServiceAnnotatorSelector(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectContactCenterInsightsServiceAnnotatorSelector{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.contactCenterInsightsService.annotatorSelector", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAnnotatorSelector) MqlName() string {
+	return "gcp.project.contactCenterInsightsService.annotatorSelector"
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAnnotatorSelector) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAnnotatorSelector) GetAnnotators() *plugin.TValue[[]any] {
+	return &c.Annotators
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAnnotatorSelector) GetIssueModels() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IssueModels, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.contactCenterInsightsService.annotatorSelector", c.__id, "issueModels")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.issueModels()
+	})
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAnnotatorSelector) GetPhraseMatchers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PhraseMatchers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.contactCenterInsightsService.annotatorSelector", c.__id, "phraseMatchers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.phraseMatchers()
+	})
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAnnotatorSelector) GetSummarizationModel() *plugin.TValue[string] {
+	return &c.SummarizationModel
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAnnotatorSelector) GetSummarizationConversationProfile() *plugin.TValue[string] {
+	return &c.SummarizationConversationProfile
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAnnotatorSelector) GetSummarizationGenerator() *plugin.TValue[string] {
+	return &c.SummarizationGenerator
+}
+
+// mqlGcpProjectContactCenterInsightsServiceIssueModel for the gcp.project.contactCenterInsightsService.issueModel resource
+type mqlGcpProjectContactCenterInsightsServiceIssueModel struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectContactCenterInsightsServiceIssueModelInternal
+	Name                                   plugin.TValue[string]
+	Location                               plugin.TValue[string]
+	DisplayName                            plugin.TValue[string]
+	LanguageCode                           plugin.TValue[string]
+	ModelType                              plugin.TValue[string]
+	State                                  plugin.TValue[string]
+	IssueCount                             plugin.TValue[int64]
+	TrainingFilter                         plugin.TValue[string]
+	TrainingMedium                         plugin.TValue[string]
+	TrainingConversationsCount             plugin.TValue[int64]
+	TrainingAnalyzedConversationsCount     plugin.TValue[int64]
+	TrainingUnclassifiedConversationsCount plugin.TValue[int64]
+	CreatedAt                              plugin.TValue[*time.Time]
+	UpdatedAt                              plugin.TValue[*time.Time]
+	Issues                                 plugin.TValue[[]any]
+}
+
+// createGcpProjectContactCenterInsightsServiceIssueModel creates a new instance of this resource
+func createGcpProjectContactCenterInsightsServiceIssueModel(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectContactCenterInsightsServiceIssueModel{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.contactCenterInsightsService.issueModel", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceIssueModel) MqlName() string {
+	return "gcp.project.contactCenterInsightsService.issueModel"
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceIssueModel) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceIssueModel) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceIssueModel) GetLocation() *plugin.TValue[string] {
+	return &c.Location
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceIssueModel) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceIssueModel) GetLanguageCode() *plugin.TValue[string] {
+	return &c.LanguageCode
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceIssueModel) GetModelType() *plugin.TValue[string] {
+	return &c.ModelType
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceIssueModel) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceIssueModel) GetIssueCount() *plugin.TValue[int64] {
+	return &c.IssueCount
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceIssueModel) GetTrainingFilter() *plugin.TValue[string] {
+	return &c.TrainingFilter
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceIssueModel) GetTrainingMedium() *plugin.TValue[string] {
+	return &c.TrainingMedium
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceIssueModel) GetTrainingConversationsCount() *plugin.TValue[int64] {
+	return &c.TrainingConversationsCount
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceIssueModel) GetTrainingAnalyzedConversationsCount() *plugin.TValue[int64] {
+	return &c.TrainingAnalyzedConversationsCount
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceIssueModel) GetTrainingUnclassifiedConversationsCount() *plugin.TValue[int64] {
+	return &c.TrainingUnclassifiedConversationsCount
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceIssueModel) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceIssueModel) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceIssueModel) GetIssues() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Issues, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.contactCenterInsightsService.issueModel", c.__id, "issues")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.issues()
+	})
+}
+
+// mqlGcpProjectContactCenterInsightsServiceIssueModelIssue for the gcp.project.contactCenterInsightsService.issueModel.issue resource
+type mqlGcpProjectContactCenterInsightsServiceIssueModelIssue struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGcpProjectContactCenterInsightsServiceIssueModelIssueInternal it will be used here
+	Name               plugin.TValue[string]
+	DisplayName        plugin.TValue[string]
+	DisplayDescription plugin.TValue[string]
+	CreatedAt          plugin.TValue[*time.Time]
+	UpdatedAt          plugin.TValue[*time.Time]
+}
+
+// createGcpProjectContactCenterInsightsServiceIssueModelIssue creates a new instance of this resource
+func createGcpProjectContactCenterInsightsServiceIssueModelIssue(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectContactCenterInsightsServiceIssueModelIssue{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.contactCenterInsightsService.issueModel.issue", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceIssueModelIssue) MqlName() string {
+	return "gcp.project.contactCenterInsightsService.issueModel.issue"
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceIssueModelIssue) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceIssueModelIssue) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceIssueModelIssue) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceIssueModelIssue) GetDisplayDescription() *plugin.TValue[string] {
+	return &c.DisplayDescription
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceIssueModelIssue) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceIssueModelIssue) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlGcpProjectContactCenterInsightsServicePhraseMatcher for the gcp.project.contactCenterInsightsService.phraseMatcher resource
+type mqlGcpProjectContactCenterInsightsServicePhraseMatcher struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGcpProjectContactCenterInsightsServicePhraseMatcherInternal it will be used here
+	Name                plugin.TValue[string]
+	Location            plugin.TValue[string]
+	DisplayName         plugin.TValue[string]
+	Type                plugin.TValue[string]
+	Active              plugin.TValue[bool]
+	RoleMatch           plugin.TValue[string]
+	VersionTag          plugin.TValue[string]
+	RevisionId          plugin.TValue[string]
+	RuleGroupCount      plugin.TValue[int64]
+	ActivationUpdatedAt plugin.TValue[*time.Time]
+	RevisionCreatedAt   plugin.TValue[*time.Time]
+	UpdatedAt           plugin.TValue[*time.Time]
+}
+
+// createGcpProjectContactCenterInsightsServicePhraseMatcher creates a new instance of this resource
+func createGcpProjectContactCenterInsightsServicePhraseMatcher(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectContactCenterInsightsServicePhraseMatcher{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.contactCenterInsightsService.phraseMatcher", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServicePhraseMatcher) MqlName() string {
+	return "gcp.project.contactCenterInsightsService.phraseMatcher"
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServicePhraseMatcher) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServicePhraseMatcher) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServicePhraseMatcher) GetLocation() *plugin.TValue[string] {
+	return &c.Location
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServicePhraseMatcher) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServicePhraseMatcher) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServicePhraseMatcher) GetActive() *plugin.TValue[bool] {
+	return &c.Active
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServicePhraseMatcher) GetRoleMatch() *plugin.TValue[string] {
+	return &c.RoleMatch
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServicePhraseMatcher) GetVersionTag() *plugin.TValue[string] {
+	return &c.VersionTag
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServicePhraseMatcher) GetRevisionId() *plugin.TValue[string] {
+	return &c.RevisionId
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServicePhraseMatcher) GetRuleGroupCount() *plugin.TValue[int64] {
+	return &c.RuleGroupCount
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServicePhraseMatcher) GetActivationUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.ActivationUpdatedAt
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServicePhraseMatcher) GetRevisionCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.RevisionCreatedAt
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServicePhraseMatcher) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlGcpProjectContactCenterInsightsServiceView for the gcp.project.contactCenterInsightsService.view resource
+type mqlGcpProjectContactCenterInsightsServiceView struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGcpProjectContactCenterInsightsServiceViewInternal it will be used here
+	Name        plugin.TValue[string]
+	Location    plugin.TValue[string]
+	DisplayName plugin.TValue[string]
+	Filter      plugin.TValue[string]
+	CreatedAt   plugin.TValue[*time.Time]
+	UpdatedAt   plugin.TValue[*time.Time]
+}
+
+// createGcpProjectContactCenterInsightsServiceView creates a new instance of this resource
+func createGcpProjectContactCenterInsightsServiceView(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectContactCenterInsightsServiceView{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.contactCenterInsightsService.view", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceView) MqlName() string {
+	return "gcp.project.contactCenterInsightsService.view"
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceView) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceView) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceView) GetLocation() *plugin.TValue[string] {
+	return &c.Location
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceView) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceView) GetFilter() *plugin.TValue[string] {
+	return &c.Filter
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceView) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceView) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlGcpProjectContactCenterInsightsServiceAnalysisRule for the gcp.project.contactCenterInsightsService.analysisRule resource
+type mqlGcpProjectContactCenterInsightsServiceAnalysisRule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGcpProjectContactCenterInsightsServiceAnalysisRuleInternal it will be used here
+	Name               plugin.TValue[string]
+	Location           plugin.TValue[string]
+	DisplayName        plugin.TValue[string]
+	Active             plugin.TValue[bool]
+	AnalysisPercentage plugin.TValue[float64]
+	ConversationFilter plugin.TValue[string]
+	AnnotatorSelector  plugin.TValue[*mqlGcpProjectContactCenterInsightsServiceAnnotatorSelector]
+	SatisfiesPzs       plugin.TValue[bool]
+	SatisfiesPzi       plugin.TValue[bool]
+	CreatedAt          plugin.TValue[*time.Time]
+	UpdatedAt          plugin.TValue[*time.Time]
+}
+
+// createGcpProjectContactCenterInsightsServiceAnalysisRule creates a new instance of this resource
+func createGcpProjectContactCenterInsightsServiceAnalysisRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectContactCenterInsightsServiceAnalysisRule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.contactCenterInsightsService.analysisRule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAnalysisRule) MqlName() string {
+	return "gcp.project.contactCenterInsightsService.analysisRule"
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAnalysisRule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAnalysisRule) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAnalysisRule) GetLocation() *plugin.TValue[string] {
+	return &c.Location
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAnalysisRule) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAnalysisRule) GetActive() *plugin.TValue[bool] {
+	return &c.Active
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAnalysisRule) GetAnalysisPercentage() *plugin.TValue[float64] {
+	return &c.AnalysisPercentage
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAnalysisRule) GetConversationFilter() *plugin.TValue[string] {
+	return &c.ConversationFilter
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAnalysisRule) GetAnnotatorSelector() *plugin.TValue[*mqlGcpProjectContactCenterInsightsServiceAnnotatorSelector] {
+	return &c.AnnotatorSelector
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAnalysisRule) GetSatisfiesPzs() *plugin.TValue[bool] {
+	return &c.SatisfiesPzs
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAnalysisRule) GetSatisfiesPzi() *plugin.TValue[bool] {
+	return &c.SatisfiesPzi
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAnalysisRule) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAnalysisRule) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlGcpProjectContactCenterInsightsServiceAssessmentRule for the gcp.project.contactCenterInsightsService.assessmentRule resource
+type mqlGcpProjectContactCenterInsightsServiceAssessmentRule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGcpProjectContactCenterInsightsServiceAssessmentRuleInternal it will be used here
+	Name                     plugin.TValue[string]
+	Location                 plugin.TValue[string]
+	DisplayName              plugin.TValue[string]
+	Active                   plugin.TValue[bool]
+	SampleConversationFilter plugin.TValue[string]
+	SampleDimension          plugin.TValue[string]
+	SamplePercentage         plugin.TValue[float64]
+	SampleRowCount           plugin.TValue[int64]
+	Schedule                 plugin.TValue[string]
+	ScheduleTimeZone         plugin.TValue[string]
+	ScheduleStartsAt         plugin.TValue[*time.Time]
+	ScheduleEndsAt           plugin.TValue[*time.Time]
+	SatisfiesPzs             plugin.TValue[bool]
+	SatisfiesPzi             plugin.TValue[bool]
+	CreatedAt                plugin.TValue[*time.Time]
+	UpdatedAt                plugin.TValue[*time.Time]
+}
+
+// createGcpProjectContactCenterInsightsServiceAssessmentRule creates a new instance of this resource
+func createGcpProjectContactCenterInsightsServiceAssessmentRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectContactCenterInsightsServiceAssessmentRule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.contactCenterInsightsService.assessmentRule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAssessmentRule) MqlName() string {
+	return "gcp.project.contactCenterInsightsService.assessmentRule"
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAssessmentRule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAssessmentRule) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAssessmentRule) GetLocation() *plugin.TValue[string] {
+	return &c.Location
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAssessmentRule) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAssessmentRule) GetActive() *plugin.TValue[bool] {
+	return &c.Active
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAssessmentRule) GetSampleConversationFilter() *plugin.TValue[string] {
+	return &c.SampleConversationFilter
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAssessmentRule) GetSampleDimension() *plugin.TValue[string] {
+	return &c.SampleDimension
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAssessmentRule) GetSamplePercentage() *plugin.TValue[float64] {
+	return &c.SamplePercentage
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAssessmentRule) GetSampleRowCount() *plugin.TValue[int64] {
+	return &c.SampleRowCount
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAssessmentRule) GetSchedule() *plugin.TValue[string] {
+	return &c.Schedule
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAssessmentRule) GetScheduleTimeZone() *plugin.TValue[string] {
+	return &c.ScheduleTimeZone
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAssessmentRule) GetScheduleStartsAt() *plugin.TValue[*time.Time] {
+	return &c.ScheduleStartsAt
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAssessmentRule) GetScheduleEndsAt() *plugin.TValue[*time.Time] {
+	return &c.ScheduleEndsAt
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAssessmentRule) GetSatisfiesPzs() *plugin.TValue[bool] {
+	return &c.SatisfiesPzs
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAssessmentRule) GetSatisfiesPzi() *plugin.TValue[bool] {
+	return &c.SatisfiesPzi
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAssessmentRule) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAssessmentRule) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlGcpProjectContactCenterInsightsServiceAuthorizedViewSet for the gcp.project.contactCenterInsightsService.authorizedViewSet resource
+type mqlGcpProjectContactCenterInsightsServiceAuthorizedViewSet struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectContactCenterInsightsServiceAuthorizedViewSetInternal
+	Name            plugin.TValue[string]
+	Location        plugin.TValue[string]
+	DisplayName     plugin.TValue[string]
+	SatisfiesPzs    plugin.TValue[bool]
+	SatisfiesPzi    plugin.TValue[bool]
+	CreatedAt       plugin.TValue[*time.Time]
+	UpdatedAt       plugin.TValue[*time.Time]
+	AuthorizedViews plugin.TValue[[]any]
+}
+
+// createGcpProjectContactCenterInsightsServiceAuthorizedViewSet creates a new instance of this resource
+func createGcpProjectContactCenterInsightsServiceAuthorizedViewSet(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectContactCenterInsightsServiceAuthorizedViewSet{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.contactCenterInsightsService.authorizedViewSet", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAuthorizedViewSet) MqlName() string {
+	return "gcp.project.contactCenterInsightsService.authorizedViewSet"
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAuthorizedViewSet) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAuthorizedViewSet) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAuthorizedViewSet) GetLocation() *plugin.TValue[string] {
+	return &c.Location
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAuthorizedViewSet) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAuthorizedViewSet) GetSatisfiesPzs() *plugin.TValue[bool] {
+	return &c.SatisfiesPzs
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAuthorizedViewSet) GetSatisfiesPzi() *plugin.TValue[bool] {
+	return &c.SatisfiesPzi
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAuthorizedViewSet) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAuthorizedViewSet) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAuthorizedViewSet) GetAuthorizedViews() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AuthorizedViews, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.contactCenterInsightsService.authorizedViewSet", c.__id, "authorizedViews")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.authorizedViews()
+	})
+}
+
+// mqlGcpProjectContactCenterInsightsServiceAuthorizedView for the gcp.project.contactCenterInsightsService.authorizedView resource
+type mqlGcpProjectContactCenterInsightsServiceAuthorizedView struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectContactCenterInsightsServiceAuthorizedViewInternal
+	Name               plugin.TValue[string]
+	DisplayName        plugin.TValue[string]
+	ConversationFilter plugin.TValue[string]
+	SatisfiesPzs       plugin.TValue[bool]
+	SatisfiesPzi       plugin.TValue[bool]
+	CreatedAt          plugin.TValue[*time.Time]
+	UpdatedAt          plugin.TValue[*time.Time]
+	IamPolicy          plugin.TValue[[]any]
+}
+
+// createGcpProjectContactCenterInsightsServiceAuthorizedView creates a new instance of this resource
+func createGcpProjectContactCenterInsightsServiceAuthorizedView(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectContactCenterInsightsServiceAuthorizedView{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.contactCenterInsightsService.authorizedView", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAuthorizedView) MqlName() string {
+	return "gcp.project.contactCenterInsightsService.authorizedView"
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAuthorizedView) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAuthorizedView) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAuthorizedView) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAuthorizedView) GetConversationFilter() *plugin.TValue[string] {
+	return &c.ConversationFilter
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAuthorizedView) GetSatisfiesPzs() *plugin.TValue[bool] {
+	return &c.SatisfiesPzs
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAuthorizedView) GetSatisfiesPzi() *plugin.TValue[bool] {
+	return &c.SatisfiesPzi
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAuthorizedView) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAuthorizedView) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceAuthorizedView) GetIamPolicy() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IamPolicy, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.contactCenterInsightsService.authorizedView", c.__id, "iamPolicy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.iamPolicy()
+	})
+}
+
+// mqlGcpProjectContactCenterInsightsServiceDataset for the gcp.project.contactCenterInsightsService.dataset resource
+type mqlGcpProjectContactCenterInsightsServiceDataset struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGcpProjectContactCenterInsightsServiceDatasetInternal it will be used here
+	Name         plugin.TValue[string]
+	Location     plugin.TValue[string]
+	DisplayName  plugin.TValue[string]
+	Description  plugin.TValue[string]
+	Type         plugin.TValue[string]
+	TtlSeconds   plugin.TValue[int64]
+	SatisfiesPzs plugin.TValue[bool]
+	SatisfiesPzi plugin.TValue[bool]
+	CreatedAt    plugin.TValue[*time.Time]
+	UpdatedAt    plugin.TValue[*time.Time]
+}
+
+// createGcpProjectContactCenterInsightsServiceDataset creates a new instance of this resource
+func createGcpProjectContactCenterInsightsServiceDataset(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectContactCenterInsightsServiceDataset{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.contactCenterInsightsService.dataset", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceDataset) MqlName() string {
+	return "gcp.project.contactCenterInsightsService.dataset"
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceDataset) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceDataset) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceDataset) GetLocation() *plugin.TValue[string] {
+	return &c.Location
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceDataset) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceDataset) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceDataset) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceDataset) GetTtlSeconds() *plugin.TValue[int64] {
+	return &c.TtlSeconds
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceDataset) GetSatisfiesPzs() *plugin.TValue[bool] {
+	return &c.SatisfiesPzs
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceDataset) GetSatisfiesPzi() *plugin.TValue[bool] {
+	return &c.SatisfiesPzi
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceDataset) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceDataset) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlGcpProjectContactCenterInsightsServiceQaScorecard for the gcp.project.contactCenterInsightsService.qaScorecard resource
+type mqlGcpProjectContactCenterInsightsServiceQaScorecard struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectContactCenterInsightsServiceQaScorecardInternal
+	Name         plugin.TValue[string]
+	Location     plugin.TValue[string]
+	DisplayName  plugin.TValue[string]
+	Description  plugin.TValue[string]
+	IsDefault    plugin.TValue[bool]
+	Source       plugin.TValue[string]
+	SatisfiesPzs plugin.TValue[bool]
+	SatisfiesPzi plugin.TValue[bool]
+	CreatedAt    plugin.TValue[*time.Time]
+	UpdatedAt    plugin.TValue[*time.Time]
+	Revisions    plugin.TValue[[]any]
+}
+
+// createGcpProjectContactCenterInsightsServiceQaScorecard creates a new instance of this resource
+func createGcpProjectContactCenterInsightsServiceQaScorecard(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectContactCenterInsightsServiceQaScorecard{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.contactCenterInsightsService.qaScorecard", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceQaScorecard) MqlName() string {
+	return "gcp.project.contactCenterInsightsService.qaScorecard"
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceQaScorecard) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceQaScorecard) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceQaScorecard) GetLocation() *plugin.TValue[string] {
+	return &c.Location
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceQaScorecard) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceQaScorecard) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceQaScorecard) GetIsDefault() *plugin.TValue[bool] {
+	return &c.IsDefault
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceQaScorecard) GetSource() *plugin.TValue[string] {
+	return &c.Source
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceQaScorecard) GetSatisfiesPzs() *plugin.TValue[bool] {
+	return &c.SatisfiesPzs
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceQaScorecard) GetSatisfiesPzi() *plugin.TValue[bool] {
+	return &c.SatisfiesPzi
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceQaScorecard) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceQaScorecard) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceQaScorecard) GetRevisions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Revisions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.contactCenterInsightsService.qaScorecard", c.__id, "revisions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.revisions()
+	})
+}
+
+// mqlGcpProjectContactCenterInsightsServiceQaScorecardRevision for the gcp.project.contactCenterInsightsService.qaScorecard.revision resource
+type mqlGcpProjectContactCenterInsightsServiceQaScorecardRevision struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGcpProjectContactCenterInsightsServiceQaScorecardRevisionInternal it will be used here
+	Name         plugin.TValue[string]
+	State        plugin.TValue[string]
+	AlternateIds plugin.TValue[[]any]
+	SatisfiesPzs plugin.TValue[bool]
+	SatisfiesPzi plugin.TValue[bool]
+	CreatedAt    plugin.TValue[*time.Time]
+}
+
+// createGcpProjectContactCenterInsightsServiceQaScorecardRevision creates a new instance of this resource
+func createGcpProjectContactCenterInsightsServiceQaScorecardRevision(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectContactCenterInsightsServiceQaScorecardRevision{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.contactCenterInsightsService.qaScorecard.revision", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceQaScorecardRevision) MqlName() string {
+	return "gcp.project.contactCenterInsightsService.qaScorecard.revision"
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceQaScorecardRevision) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceQaScorecardRevision) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceQaScorecardRevision) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceQaScorecardRevision) GetAlternateIds() *plugin.TValue[[]any] {
+	return &c.AlternateIds
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceQaScorecardRevision) GetSatisfiesPzs() *plugin.TValue[bool] {
+	return &c.SatisfiesPzs
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceQaScorecardRevision) GetSatisfiesPzi() *plugin.TValue[bool] {
+	return &c.SatisfiesPzi
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceQaScorecardRevision) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+// mqlGcpProjectContactCenterInsightsServiceQaQuestionTag for the gcp.project.contactCenterInsightsService.qaQuestionTag resource
+type mqlGcpProjectContactCenterInsightsServiceQaQuestionTag struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGcpProjectContactCenterInsightsServiceQaQuestionTagInternal it will be used here
+	Name          plugin.TValue[string]
+	Location      plugin.TValue[string]
+	DisplayName   plugin.TValue[string]
+	QaQuestionIds plugin.TValue[[]any]
+	SatisfiesPzs  plugin.TValue[bool]
+	SatisfiesPzi  plugin.TValue[bool]
+	CreatedAt     plugin.TValue[*time.Time]
+	UpdatedAt     plugin.TValue[*time.Time]
+}
+
+// createGcpProjectContactCenterInsightsServiceQaQuestionTag creates a new instance of this resource
+func createGcpProjectContactCenterInsightsServiceQaQuestionTag(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectContactCenterInsightsServiceQaQuestionTag{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.contactCenterInsightsService.qaQuestionTag", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceQaQuestionTag) MqlName() string {
+	return "gcp.project.contactCenterInsightsService.qaQuestionTag"
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceQaQuestionTag) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceQaQuestionTag) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceQaQuestionTag) GetLocation() *plugin.TValue[string] {
+	return &c.Location
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceQaQuestionTag) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceQaQuestionTag) GetQaQuestionIds() *plugin.TValue[[]any] {
+	return &c.QaQuestionIds
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceQaQuestionTag) GetSatisfiesPzs() *plugin.TValue[bool] {
+	return &c.SatisfiesPzs
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceQaQuestionTag) GetSatisfiesPzi() *plugin.TValue[bool] {
+	return &c.SatisfiesPzi
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceQaQuestionTag) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGcpProjectContactCenterInsightsServiceQaQuestionTag) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
 }
 
 // mqlGcpProjectAgentRegistryService for the gcp.project.agentRegistryService resource
