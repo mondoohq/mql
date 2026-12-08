@@ -37,6 +37,7 @@ func newMqlComputeAccessConfig(runtime *plugin.Runtime, nicID string, segment st
 		"networkTier":         llx.StringData(cfg.NetworkTier),
 		"setPublicPtr":        llx.BoolData(cfg.SetPublicPtr),
 		"publicPtrDomainName": llx.StringData(cfg.PublicPtrDomainName),
+		"ipCollection":        llx.StringData(cfg.IpCollection),
 	})
 	if err != nil {
 		return nil, err

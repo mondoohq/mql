@@ -148,21 +148,10 @@ func (g *mqlGcpProjectSecretmanagerService) secrets() ([]any, error) {
 	// global listing above. The locations come from the Secret Manager
 	// locations API; when they cannot be read only the global secrets are
 	// reported, as before regional secrets were listed.
-	var locations []string
-	locIt := client.ListLocations(ctx, &locationpb.ListLocationsRequest{Name: "projects/" + projectId})
-	for {
-		loc, err := locIt.Next()
-		if err == iterator.Done {
-			break
-		}
-		if err != nil {
-			log.Warn().Err(err).Str("project", projectId).Msg("could not list Secret Manager locations, skipping regional secrets")
-			locations = nil
-			break
-		}
-		if loc.GetLocationId() != "" {
-			locations = append(locations, loc.GetLocationId())
-		}
+	locations, err := listSecretManagerLocations(ctx, creds, projectId)
+	if err != nil {
+		log.Warn().Err(err).Str("project", projectId).Msg("could not list Secret Manager locations, skipping regional secrets")
+		locations = nil
 	}
 	regional := listRegionalSecrets(ctx, conn, projectId, locations)
 	for _, rs := range regional {
@@ -232,24 +221,9 @@ type regionalSecret struct {
 // refuses the call or is unreachable is logged and skipped, and the secrets
 // read from every other location stay.
 func listRegionalSecrets(ctx context.Context, conn *connection.GcpConnection, projectId string, locations []string) []regionalSecret {
-	results := make([][]*secretmanagerpb.Secret, len(locations))
-	var wg sync.WaitGroup
-	sem := make(chan struct{}, 8)
-	for i, location := range locations {
-		wg.Add(1)
-		go func(i int, location string) {
-			defer wg.Done()
-			sem <- struct{}{}
-			defer func() { <-sem }()
-			secrets, err := listSecretsInLocation(ctx, conn, projectId, location)
-			if err != nil {
-				log.Warn().Err(err).Str("project", projectId).Str("location", location).Msg("could not list regional secrets, skipping location")
-				return
-			}
-			results[i] = secrets
-		}(i, location)
-	}
-	wg.Wait()
+	results := fanOutSecretManagerLocations(projectId, locations, "regional secrets", func(location string) ([]*secretmanagerpb.Secret, error) {
+		return listSecretsInLocation(ctx, conn, projectId, location)
+	})
 
 	var res []regionalSecret
 	for i, secrets := range results {
@@ -258,6 +232,60 @@ func listRegionalSecrets(ctx context.Context, conn *connection.GcpConnection, pr
 		}
 	}
 	return res
+}
+
+// fanOutSecretManagerLocations calls list once per location, at most eight at
+// a time, and returns the results in the order of locations.
+//
+// Each location is its own partition (ADR 046 section 8): a location whose
+// call fails is logged and skipped, its slot stays nil, and the results read
+// from every other location stay.
+func fanOutSecretManagerLocations[T any](projectId string, locations []string, what string, list func(location string) ([]T, error)) [][]T {
+	results := make([][]T, len(locations))
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, 8)
+	for i, location := range locations {
+		wg.Add(1)
+		go func(i int, location string) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			items, err := list(location)
+			if err != nil {
+				log.Warn().Err(err).Str("project", projectId).Str("location", location).Msg("could not list " + what + ", skipping location")
+				return
+			}
+			results[i] = items
+		}(i, location)
+	}
+	wg.Wait()
+	return results
+}
+
+// listSecretManagerLocations returns the IDs of the locations Secret Manager
+// serves for a project, such as us-central1.
+func listSecretManagerLocations(ctx context.Context, creds *googleoauth.Credentials, projectId string) ([]string, error) {
+	client, err := secretmanager.NewClient(ctx, secretManagerClientOptions(creds, "")...)
+	if err != nil {
+		return nil, err
+	}
+	defer client.Close()
+
+	var locations []string
+	it := client.ListLocations(ctx, &locationpb.ListLocationsRequest{Name: "projects/" + projectId})
+	for {
+		loc, err := it.Next()
+		if err == iterator.Done {
+			break
+		}
+		if err != nil {
+			return nil, err
+		}
+		if loc.GetLocationId() != "" {
+			locations = append(locations, loc.GetLocationId())
+		}
+	}
+	return locations, nil
 }
 
 func listSecretsInLocation(ctx context.Context, conn *connection.GcpConnection, projectId, location string) ([]*secretmanagerpb.Secret, error) {
@@ -367,6 +395,7 @@ func (g *mqlGcpProjectSecretmanagerService) newMqlSecret(projectId, location str
 		"secretType":                llx.StringData(s.GetSecretType().String()),
 		"policyMemberNamePrincipal": llx.StringData(s.GetPolicyMember().GetIamPolicyNamePrincipal()),
 		"policyMemberUidPrincipal":  llx.StringData(s.GetPolicyMember().GetIamPolicyUidPrincipal()),
+		"state":                     llx.StringData(s.GetState().String()),
 	})
 	if err != nil {
 		return nil, err
@@ -784,6 +813,154 @@ func durationToString(d *durationpb.Duration) string {
 		return ""
 	}
 	return fmt.Sprintf("%ds", d.Seconds)
+}
+
+func (g *mqlGcpProjectSecretmanagerService) backups() ([]any, error) {
+	enabled, err := g.isEnabled()
+	if err != nil {
+		return nil, err
+	}
+	if !enabled {
+		return nil, nil
+	}
+
+	if g.ProjectId.Error != nil {
+		return nil, g.ProjectId.Error
+	}
+	projectId := g.ProjectId.Data
+
+	conn := g.MqlRuntime.Connection.(*connection.GcpConnection)
+	ctx := context.Background()
+
+	creds, err := conn.Credentials(secretmanager.DefaultAuthScopes()...)
+	if err != nil {
+		return nil, err
+	}
+
+	// Backups are always stored in a location and served only by that
+	// location's endpoint, so every location is listed on its own.
+	locations, err := listSecretManagerLocations(ctx, creds, projectId)
+	if err != nil {
+		return nil, err
+	}
+
+	results := fanOutSecretManagerLocations(projectId, locations, "secret backups", func(location string) ([]*secretmanagerpb.Backup, error) {
+		return listSecretBackupsInLocation(ctx, conn, projectId, location)
+	})
+
+	res := []any{}
+	for i, backups := range results {
+		for _, b := range backups {
+			mqlBackup, err := CreateResource(g.MqlRuntime, "gcp.project.secretmanagerService.backup", secretBackupArgs(projectId, locations[i], b))
+			if err != nil {
+				return nil, err
+			}
+			res = append(res, mqlBackup)
+		}
+	}
+	return res, nil
+}
+
+func listSecretBackupsInLocation(ctx context.Context, conn *connection.GcpConnection, projectId, location string) ([]*secretmanagerpb.Backup, error) {
+	creds, err := conn.Credentials(secretmanager.DefaultAuthScopes()...)
+	if err != nil {
+		return nil, err
+	}
+	client, err := secretmanager.NewSecretOperationsClient(ctx, secretManagerClientOptions(creds, location)...)
+	if err != nil {
+		return nil, err
+	}
+	defer client.Close()
+
+	var res []*secretmanagerpb.Backup
+	it := client.ListBackups(ctx, &secretmanagerpb.ListBackupsRequest{
+		Parent: secretManagerParent(projectId, location),
+	})
+	for {
+		b, err := it.Next()
+		if err == iterator.Done {
+			break
+		}
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, b)
+	}
+	return res, nil
+}
+
+// secretBackupArgs maps one secret backup onto the arguments of its MQL
+// resource. Timestamps the API leaves unset read null.
+func secretBackupArgs(projectId, location string, b *secretmanagerpb.Backup) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"projectId":              llx.StringData(projectId),
+		"resourcePath":           llx.StringData(b.GetName()),
+		"name":                   llx.StringData(parseResourceName(b.GetName())),
+		"location":               llx.StringData(location),
+		"sourceSecretPath":       llx.StringData(b.GetSourceSecret()),
+		"createTime":             llx.TimeDataPtr(timestampAsTimePtr(b.GetCreateTime())),
+		"updateTime":             llx.TimeDataPtr(timestampAsTimePtr(b.GetUpdateTime())),
+		"sourceSecretCreateTime": llx.TimeDataPtr(timestampAsTimePtr(b.GetSourceSecretCreateTime())),
+		"versionCount":           llx.IntData(int64(b.GetVersionCount())),
+		"labels":                 llx.MapData(convert.MapToInterfaceMap(b.GetLabels()), types.String),
+		"state":                  llx.StringData(b.GetState().String()),
+		"etag":                   llx.StringData(b.GetEtag()),
+	}
+}
+
+func (g *mqlGcpProjectSecretmanagerServiceBackup) id() (string, error) {
+	return g.ResourcePath.Data, g.ResourcePath.Error
+}
+
+// parseSecretName splits a secret resource name into its location and secret
+// name: projects/p/secrets/s is the global secret s (location ""), and
+// projects/p/locations/l/secrets/s the regional secret s in l. ok is false for
+// anything else.
+func parseSecretName(path string) (location, name string, ok bool) {
+	parts := strings.Split(path, "/")
+	switch {
+	case len(parts) == 4 && parts[0] == "projects" && parts[1] != "" && parts[2] == "secrets" && parts[3] != "":
+		return "", parts[3], true
+	case len(parts) == 6 && parts[0] == "projects" && parts[1] != "" && parts[2] == "locations" && parts[3] != "" && parts[4] == "secrets" && parts[5] != "":
+		return parts[3], parts[5], true
+	}
+	return "", "", false
+}
+
+// sourceSecret resolves the secret the backup was taken from among the
+// project's secrets. It reads null when that secret no longer exists, which is
+// how a backup of a deleted secret shows.
+func (g *mqlGcpProjectSecretmanagerServiceBackup) sourceSecret() (*mqlGcpProjectSecretmanagerServiceSecret, error) {
+	if g.SourceSecretPath.Error != nil {
+		return nil, g.SourceSecretPath.Error
+	}
+	if g.ProjectId.Error != nil {
+		return nil, g.ProjectId.Error
+	}
+	location, name, ok := parseSecretName(g.SourceSecretPath.Data)
+	if !ok {
+		g.SourceSecret.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+
+	obj, err := CreateResource(g.MqlRuntime, "gcp.project.secretmanagerService", map[string]*llx.RawData{
+		"projectId": llx.StringData(g.ProjectId.Data),
+	})
+	if err != nil {
+		return nil, err
+	}
+	secrets := obj.(*mqlGcpProjectSecretmanagerService).GetSecrets()
+	if secrets.Error != nil {
+		return nil, secrets.Error
+	}
+	for _, s := range secrets.Data {
+		candidate, ok := s.(*mqlGcpProjectSecretmanagerServiceSecret)
+		if ok && candidate.Name.Data == name && candidate.Location.Data == location {
+			return candidate, nil
+		}
+	}
+	g.SourceSecret.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
 }
 
 // isEnabled reports whether the API is enabled on this project.

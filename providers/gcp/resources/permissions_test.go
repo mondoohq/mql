@@ -372,6 +372,7 @@ var validatedGCPPermissions = []string{
 	"run.operations.list",
 	"run.services.getIamPolicy",
 	"run.services.list",
+	"secretmanager.backups.list",
 	"secretmanager.locations.list",
 	"secretmanager.secrets.getIamPolicy",
 	"secretmanager.secrets.list",

@@ -1953,6 +1953,16 @@ private gcp.project.computeService.address @defaults("name address addressType")
   subnetwork() gcp.project.computeService.subnetwork
   // URLs of the resources that are using this address
   resourceUrls []string
+  // Network attachment the address comes from
+  //
+  // Resource name of the Private Service Connect network attachment, in the
+  // form `projects/{project}/regions/{region}/networkAttachments/{name}`.
+  // Empty when the address does not come from a network attachment.
+  networkAttachment string
+  // Service class of the producer service for the address's region
+  //
+  // Only set together with networkAttachment. Empty otherwise.
+  serviceClassId string
 }
 
 // Google Cloud (GCP) Compute Engine forwarding rule
@@ -2545,6 +2555,11 @@ private gcp.project.computeService.instance.networkInterface.accessConfig @defau
   publicPtrDomainName string
   // Cloud Armor security policy filtering traffic to the external address
   securityPolicy() gcp.project.computeService.securityPolicy
+  // Address pool the external IPv4 address is drawn from
+  //
+  // URL of the public delegated prefix (BYOIP) the address is allocated from.
+  // Empty when Google assigns the address from its own pool.
+  ipCollection string
 }
 
 // VM Manager OS inventory for a Compute Engine instance
@@ -2675,6 +2690,19 @@ private gcp.project.computeService.instance.confidentialCompute @defaults("enabl
   //
   // One of SEV, SEV_SNP, TDX, CCA, BMSAI, or CONFIDENTIAL_INSTANCE_TYPE_UNSPECIFIED. Empty when confidential compute is not enabled.
   instanceType string
+  // vTPM the Confidential Paravisor (SVSM) provides to the instance
+  //
+  // EPHEMERAL for an ephemeral vTPM running in the paravisor, NO_CC_TPM when
+  // the paravisor provides no confidential computing vTPM, or
+  // CONFIDENTIAL_TPM_TYPE_UNSPECIFIED. Null when no paravisor settings are
+  // configured.
+  paravisorTpmType string
+  // AMD SEV-SNP interrupt injection mode of the Confidential Paravisor (SVSM)
+  //
+  // RESTRICTED or UNRESTRICTED interrupt injection, or
+  // SEV_SNP_IRQ_MODE_UNSPECIFIED. Null when no paravisor settings are
+  // configured.
+  paravisorSevSnpIrqMode string
 }
 
 // Google Cloud (GCP) Compute Shielded Instance configuration
@@ -3309,6 +3337,8 @@ gcp.project.computeService.network @defaults("name") {
   firewallPolicyRef() gcp.project.computeService.firewallPolicy
   // URL of the network profile applied to this network
   networkProfile string
+  // Additional tags Google reports for the network
+  additionalTags []string
   // Compute Engine instances with a network interface on this network
   //
   // Only instances in the network's own project are listed; instances in
@@ -10521,6 +10551,10 @@ private gcp.project.secretmanagerService {
   projectId string
   // Secrets in the current project, both global and regional
   secrets() []gcp.project.secretmanagerService.secret
+  // Secret backups stored in the project, across all Secret Manager locations
+  //
+  // Includes backups whose source secret has since been deleted.
+  backups() []gcp.project.secretmanagerService.backup
 }
 
 // Google Cloud (GCP) Secret Manager secret
@@ -10625,6 +10659,57 @@ private gcp.project.secretmanagerService.secret @defaults("name createTime") {
   // tools apply: "terraform", "config-connector", or "cloud-composer". Empty
   // when the resource carries no management signal.
   managedBy() string
+  // Lifecycle state of the secret
+  //
+  // STATE_ACTIVE when the secret can be used, STATE_RESTORING while it is
+  // being restored from a backup and operations on it and its versions are
+  // restricted, or STATE_UNSPECIFIED.
+  state string
+}
+
+// Google Cloud (GCP) Secret Manager secret backup
+//
+// Backup of a Secret Manager secret and its non-destroyed versions, stored in
+// one location. `sourceSecret` links the secret it was taken from, which is
+// null once that secret is deleted while `sourceSecretPath` keeps its
+// resource name. `state` reports whether the backup is usable (ACTIVE) or
+// failed, and `createTime` and `versionCount` show how old it is and how much
+// it holds.
+private gcp.project.secretmanagerService.backup @defaults("name location state") {
+  // Project ID
+  projectId string
+  // Full resource path (projects/*/locations/*/backups/*)
+  resourcePath string
+  // Backup name
+  name string
+  // Location the backup is stored in, such as `us-central1`
+  location string
+  // Secret the backup was taken from
+  //
+  // Null when the secret no longer exists.
+  sourceSecret() gcp.project.secretmanagerService.secret
+  // Resource name of the secret the backup was taken from
+  //
+  // Either `projects/{project}/secrets/{secret}` for a global secret or
+  // `projects/{project}/locations/{location}/secrets/{secret}` for a regional
+  // one. Kept after the secret is deleted.
+  sourceSecretPath string
+  // Time the backup was created
+  createTime time
+  // Time the backup was last updated
+  updateTime time
+  // Creation time of the source secret when the backup was taken
+  sourceSecretCreateTime time
+  // Number of non-destroyed secret versions the backup contains
+  versionCount int
+  // User-assigned labels
+  labels map[string]string
+  // Current state
+  //
+  // One of CREATING, ACTIVE, UPDATING, FAILED, or STATE_UNSPECIFIED.
+  state string
+  // Etag of the backup
+  etag string
 }
 
 // Google Cloud (GCP) Secret Manager secret version

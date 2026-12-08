@@ -277,3 +277,31 @@ func TestFlattenBackendServiceTlsSettings(t *testing.T) {
 	assert.Empty(t, got.authenticationConfig)
 	assert.Equal(t, []any{}, got.subjectAltNames)
 }
+
+// TestParavisorSettings reads the Confidential Paravisor (SVSM) settings off an
+// instance's confidential config.
+func TestParavisorSettings(t *testing.T) {
+	// Synthetic: an instance without a confidential config, or one without
+	// paravisor settings, reads null rather than an empty string.
+	assert.Nil(t, paravisorTpmType(nil))
+	assert.Nil(t, paravisorSevSnpIrqMode(nil))
+	noParavisor := &compute.ConfidentialInstanceConfig{EnableConfidentialCompute: true, ConfidentialInstanceType: "SEV_SNP"}
+	assert.Nil(t, paravisorTpmType(noParavisor))
+	assert.Nil(t, paravisorSevSnpIrqMode(noParavisor))
+
+	// Synthetic: values taken from the enum lists in the compute API docs.
+	withParavisor := &compute.ConfidentialInstanceConfig{
+		EnableConfidentialCompute: true,
+		ConfidentialInstanceType:  "SEV_SNP",
+		ConfidentialParavisorConfig: &compute.ConfidentialParavisorConfig{
+			ConfidentialTpmType: "EPHEMERAL",
+			SevSnpIrqMode:       "RESTRICTED",
+		},
+	}
+	tpm := paravisorTpmType(withParavisor)
+	irq := paravisorSevSnpIrqMode(withParavisor)
+	if assert.NotNil(t, tpm) && assert.NotNil(t, irq) {
+		assert.Equal(t, "EPHEMERAL", *tpm)
+		assert.Equal(t, "RESTRICTED", *irq)
+	}
+}

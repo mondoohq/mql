@@ -1,7 +1,7 @@
 {
   "provider": "gcp",
   "version": "14.16.1",
-  "generated_at": "2026-12-07T22:35:59-08:00",
+  "generated_at": "2026-12-07T23:01:55-08:00",
   "permissions": [
     "accessapproval.settings.get",
     "agentidentity.authProviders.getIamPolicy",
@@ -319,6 +319,7 @@
     "run.operations.list",
     "run.services.getIamPolicy",
     "run.services.list",
+    "secretmanager.backups.list",
     "secretmanager.locations.list",
     "secretmanager.secrets.getIamPolicy",
     "secretmanager.secrets.list",
@@ -2435,6 +2436,12 @@
       "service": "run",
       "action": "ListServices",
       "source_file": "cloudrun.go"
+    },
+    {
+      "permission": "secretmanager.backups.list",
+      "service": "secretmanager",
+      "action": "ListBackups",
+      "source_file": "secretmanager.go"
     },
     {
       "permission": "secretmanager.locations.list",
