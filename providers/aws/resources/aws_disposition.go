@@ -189,6 +189,27 @@ var serviceRules = map[string][]dispositionRule{
 			disposition: dispositionEmpty,
 		},
 	},
+	// Transcribe features that are not offered in a region answer
+	// BadRequestException, for example "Call Analytics isn't supported in this
+	// region".
+	"transcribe": {
+		{
+			code:        "BadRequestException",
+			messageAny:  []string{"isn't supported in this region", "is not supported in this region"},
+			disposition: dispositionEmpty,
+		},
+	},
+	// Custom language models answer "Your account isn't authorized to call
+	// this operation" as a BadRequestException in regions that do not offer
+	// them. An IAM denial arrives as AccessDeniedException instead, so this is
+	// scoped to the language model listing and to the 400 code.
+	"transcribe/languageModels": {
+		{
+			code:        "BadRequestException",
+			messageAny:  []string{"isn't authorized to call this operation", "is not authorized to call this operation"},
+			disposition: dispositionEmpty,
+		},
+	},
 }
 
 // transportRegionMisses are the failures that happen below the API layer, where

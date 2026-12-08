@@ -214,3 +214,30 @@ func TestClassifyTranslateParallelDataRegionMiss(t *testing.T) {
 	// The wording is only trusted on the parallel data listing.
 	require.Equal(t, dispositionFail, classifyError("translate", err))
 }
+
+// Measured: eu-north-1, 2026-12-08. Call Analytics is not offered there and
+// answers with a 400 naming the region; that is an absent feature.
+func TestClassifyTranscribeUnsupportedRegionIsEmpty(t *testing.T) {
+	err := apiErr("BadRequestException", "Call Analytics isn't supported in this region. Check the region that you're using and try your request again.")
+	require.Equal(t, dispositionEmpty, classifyError("transcribe", err))
+	require.Equal(t, dispositionEmpty, classifyError("transcribe/languageModels", err))
+
+	// Synthetic: any other bad request stays a failure.
+	require.Equal(t, dispositionFail, classifyError("transcribe", apiErr("BadRequestException", "Invalid NextToken")))
+	// Synthetic: an IAM denial on any Transcribe listing is a coverage gap for
+	// that region (accessDeniedCodes), not a failure of the whole list.
+	denied := apiErr("AccessDeniedException", "User is not authorized to perform transcribe:ListVocabularies")
+	require.Equal(t, dispositionUnreadable, classifyError("transcribe", denied))
+}
+
+// Measured: eu-north-1, 2026-12-08. Custom language models are not offered
+// there, and ListLanguageModels answers a 400 that reads like a denial.
+func TestClassifyTranscribeLanguageModelRegionMiss(t *testing.T) {
+	err := apiErr("BadRequestException", "Your account isn't authorized to call this operation. Check your account permissions and try your request again.")
+	require.Equal(t, dispositionEmpty, classifyError("transcribe/languageModels", err))
+	// The wording is only trusted on the language model listing.
+	require.Equal(t, dispositionFail, classifyError("transcribe", err))
+	// Synthetic: a real IAM denial is still unreadable there.
+	denied := apiErr("AccessDeniedException", "User is not authorized to perform transcribe:ListLanguageModels")
+	require.Equal(t, dispositionUnreadable, classifyError("transcribe/languageModels", denied))
+}

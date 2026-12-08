@@ -816,6 +816,7 @@ func awsConnectionMethodToService(method string) string {
 		"ram":                      "ram",
 		"transfer":                 "transfer",
 		"osis":                     "osis",
+		"transcribe":               "transcribe",
 	}
 	if svc, ok := knownMethods[lower]; ok {
 		return svc

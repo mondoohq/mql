@@ -139,6 +139,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/textract v1.51.3
 	github.com/aws/aws-sdk-go-v2/service/timestreaminfluxdb v1.33.7
 	github.com/aws/aws-sdk-go-v2/service/timestreamwrite v1.45.9
+	github.com/aws/aws-sdk-go-v2/service/transcribe v1.68.3
 	github.com/aws/aws-sdk-go-v2/service/transfer v1.86.11
 	github.com/aws/aws-sdk-go-v2/service/translate v1.43.12
 	github.com/aws/aws-sdk-go-v2/service/vpclattice v1.34.3

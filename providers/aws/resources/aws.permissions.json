@@ -1,7 +1,7 @@
 {
   "provider": "aws",
   "version": "14.23.4",
-  "generated_at": "2026-12-08T12:27:24-08:00",
+  "generated_at": "2026-12-08T12:40:27-08:00",
   "permissions": [
     "access-analyzer:GetFinding",
     "access-analyzer:ListAnalyzers",
@@ -1323,6 +1323,15 @@
     "timestream:ListDatabases",
     "timestream:ListTables",
     "timestream:ListTagsForResource",
+    "transcribe:GetMedicalVocabulary",
+    "transcribe:GetVocabulary",
+    "transcribe:GetVocabularyFilter",
+    "transcribe:ListCallAnalyticsCategories",
+    "transcribe:ListLanguageModels",
+    "transcribe:ListMedicalVocabularies",
+    "transcribe:ListTagsForResource",
+    "transcribe:ListVocabularies",
+    "transcribe:ListVocabularyFilters",
     "transfer:DescribeConnector",
     "transfer:DescribeSecurityPolicy",
     "transfer:DescribeServer",
@@ -9672,6 +9681,60 @@
       "service": "timestream",
       "action": "ListTagsForResource",
       "source_file": "aws_timestream.go"
+    },
+    {
+      "permission": "transcribe:GetMedicalVocabulary",
+      "service": "transcribe",
+      "action": "GetMedicalVocabulary",
+      "source_file": "aws_transcribe.go"
+    },
+    {
+      "permission": "transcribe:GetVocabulary",
+      "service": "transcribe",
+      "action": "GetVocabulary",
+      "source_file": "aws_transcribe.go"
+    },
+    {
+      "permission": "transcribe:GetVocabularyFilter",
+      "service": "transcribe",
+      "action": "GetVocabularyFilter",
+      "source_file": "aws_transcribe.go"
+    },
+    {
+      "permission": "transcribe:ListCallAnalyticsCategories",
+      "service": "transcribe",
+      "action": "ListCallAnalyticsCategories",
+      "source_file": "aws_transcribe.go"
+    },
+    {
+      "permission": "transcribe:ListLanguageModels",
+      "service": "transcribe",
+      "action": "ListLanguageModels",
+      "source_file": "aws_transcribe.go"
+    },
+    {
+      "permission": "transcribe:ListMedicalVocabularies",
+      "service": "transcribe",
+      "action": "ListMedicalVocabularies",
+      "source_file": "aws_transcribe.go"
+    },
+    {
+      "permission": "transcribe:ListTagsForResource",
+      "service": "transcribe",
+      "action": "ListTagsForResource",
+      "source_file": "aws_transcribe.go"
+    },
+    {
+      "permission": "transcribe:ListVocabularies",
+      "service": "transcribe",
+      "action": "ListVocabularies",
+      "source_file": "aws_transcribe.go"
+    },
+    {
+      "permission": "transcribe:ListVocabularyFilters",
+      "service": "transcribe",
+      "action": "ListVocabularyFilters",
+      "source_file": "aws_transcribe.go"
     },
     {
       "permission": "transfer:DescribeConnector",
