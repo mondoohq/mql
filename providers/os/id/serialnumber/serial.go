@@ -66,6 +66,10 @@ func SerialNumber(conn shared.Connection, p *inventory.Platform) (string, error)
 	if !isValidSerialNumber(serial) {
 		return "", nil
 	}
+	// Every partition on the server reports the same serial (AIX LPARs).
+	if info.SharedSerial {
+		return "", nil
+	}
 
 	return serial, nil
 }

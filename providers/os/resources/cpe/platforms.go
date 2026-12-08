@@ -11,7 +11,6 @@ import (
 	"text/template"
 
 	"github.com/facebookincubator/nvdtools/wfn"
-	"go.mondoo.com/mql/utils/stringx"
 )
 
 // amznLegacyVersion matches the Amazon Linux 1 version scheme.
@@ -173,10 +172,8 @@ var platformCPES = []platformCPEEntry{
 	{
 		Platform: "ubuntu",
 		CPEBuilder: func(platform, version string, workstation bool) (string, error) {
-			lts := []string{"14.04", "16.04", "18.04", "20.04", "22.04", "24.04"}
 			swEdition := "*"
-			isLts := stringx.Contains(lts, version)
-			if isLts {
+			if ubuntuIsLTS(version) {
 				swEdition = "lts"
 			}
 			return cpeVersionPatternFunc(
@@ -212,6 +209,14 @@ var platformCPES = []platformCPEEntry{
 				productVersion = "-"
 			} else if v == 20348 {
 				product = "windows_server_2022"
+				productVersion = "-"
+			} else if v == 25398 {
+				// Annual Channel release Windows Server, version 23H2. NVD lists it
+				// as its own product.
+				product = "windows_server_2022_23h2"
+				productVersion = "-"
+			} else if v == 26100 {
+				product = "windows_server_2025"
 				productVersion = "-"
 			} else {
 				return "", nil
@@ -331,7 +336,7 @@ func PlatformCPE(platform string, version string, workstation bool) (string, boo
 		entry := platformCPES[i]
 		if entry.Platform == platform && entry.CPEBuilder != nil {
 			cpe, err := entry.CPEBuilder(platform, version, workstation)
-			if err != nil {
+			if err != nil || cpe == "" {
 				return "", false
 			}
 			return cpe, true
@@ -339,4 +344,19 @@ func PlatformCPE(platform string, version string, workstation bool) (string, boo
 	}
 
 	return "", false
+}
+
+// ubuntuIsLTS reports whether an Ubuntu version is a long-term support
+// release. Since 8.04, every April release of an even year (YY.04 with an
+// even YY) is an LTS release. 6.06 was the only LTS outside that pattern.
+func ubuntuIsLTS(version string) bool {
+	major, minor, ok := strings.Cut(version, ".")
+	if !ok || minor != "04" {
+		return false
+	}
+	yy, err := strconv.Atoi(major)
+	if err != nil {
+		return false
+	}
+	return yy >= 6 && yy%2 == 0
 }

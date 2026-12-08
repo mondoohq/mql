@@ -25,6 +25,17 @@ func TestWhitelistEntryAllowsAllAddresses(t *testing.T) {
 		"::/0",                    // the IPv6 any-address block
 		"::",                      // the bare IPv6 unspecified address
 		" 0.0.0.0/0 ",             // padded by the comma-separated API response
+		// Synthetic: an IPv6 range over the whole space, which the old range
+		// test compared against the last address exactly.
+		"::-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+		// Synthetic: all of IPv4 written as IPv4-mapped IPv6, which the old
+		// zero-length-prefix test read as closed.
+		"::ffff:0.0.0.0/96",
+		// Synthetic: other spellings of the bare unspecified address.
+		"::0",
+		"0:0:0:0:0:0:0:0",
+		"0000::",
+		"::ffff:0.0.0.0",
 	}
 	for _, entry := range open {
 		t.Run("open: "+entry, func(t *testing.T) {
@@ -125,4 +136,41 @@ func TestPolardbWhitelistAllowsAllAddressesIncludesProjects(t *testing.T) {
 	open, err = c.whitelistAllowsAllAddresses()
 	assert.NoError(t, err)
 	assert.False(t, open)
+}
+
+// TestWhitelistAdmitsInternet covers the union check behind internetReachable:
+// broad entries that together admit the internet count as open even when no
+// single entry admits every address.
+func TestWhitelistAdmitsInternet(t *testing.T) {
+	cases := []struct {
+		name    string
+		entries []string
+		want    bool
+	}{
+		// Synthetic: the any-address entries already caught per entry.
+		{"ipv4 any", []string{"0.0.0.0/0"}, true},
+		{"ipv6 any", []string{"::/0"}, true},
+		{"bare 0.0.0.0", []string{"0.0.0.0"}, true},
+		// Synthetic: halves and broad blocks that admit every internet host.
+		{"two ipv4 halves", []string{"0.0.0.0/1", "128.0.0.0/1"}, true},
+		{"ipv6 global unicast", []string{"2000::/3"}, true},
+		{"aligned ipv4 /7", []string{"10.0.0.1", "4.0.0.0/7"}, true},
+		{"range over half the ipv4 space", []string{"1.0.0.0-200.0.0.0"}, true},
+		// Synthetic: private, narrow, and unparseable entries stay closed.
+		{"private /8", []string{"10.0.0.0/8"}, false},
+		{"single host /32", []string{"203.0.113.7/32"}, false},
+		{"rds default", []string{"127.0.0.1"}, false},
+		{"empty", []string{}, false},
+		{"unaligned /7 split over two /8s", []string{"5.0.0.0/8", "6.0.0.0/8"}, false},
+		{"ipv6 unique local", []string{"fc00::/7"}, false},
+		{"malformed", []string{"0.0.0.0/33", "garbage", "10.0.0.5-10.0.0.1"}, false},
+		// Synthetic: 0.0.0.0/0 written as IPv4-mapped IPv6 is read as the
+		// IPv4 block it maps.
+		{"ipv4-mapped any", []string{"::ffff:0.0.0.0/96"}, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, whitelistAdmitsInternet(tc.entries))
+		})
+	}
 }

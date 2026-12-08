@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/rs/zerolog/log"
 	"github.com/spf13/afero"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -288,6 +289,21 @@ var javaHomeGlobs = []string{
 	"/opt/*jdk*",
 	"/opt/*jre*",
 	"/usr/local/jdk*",
+	// IBM Java and IBM Semeru on AIX install as /usr/java<version>[_64]:
+	// /usr/java8_64, /usr/java8 (32-bit), /usr/java11_64, /usr/java17_64.
+	"/usr/java[0-9]*",
+	// Homebrew's openjdk formulae (openjdk, openjdk@21, ...) on Apple Silicon
+	// and Intel Macs. They are linked into /Library/Java/JavaVirtualMachines
+	// only if the user follows the install caveat, which needs sudo.
+	"/opt/homebrew/opt/openjdk*/libexec/openjdk.jdk/Contents/Home",
+	"/usr/local/opt/openjdk*/libexec/openjdk.jdk/Contents/Home",
+}
+
+// javaUserHomeRoots are directories under each user's home that JVMs get
+// installed in, scanned like javaHomeRoots. macOS's per-user location, where
+// IntelliJ IDEA and other tools download JDKs.
+var javaUserHomeRoots = []string{
+	"Library/Java/JavaVirtualMachines",
 }
 
 // javaTruststoreFiles are absolute paths that hold a trust store in their own
@@ -380,7 +396,18 @@ func (s *mqlJavaTruststores) id() (string, error) {
 
 func (s *mqlJavaTruststores) paths() ([]any, error) {
 	conn := s.MqlRuntime.Connection.(shared.Connection)
-	out := findJavaTruststores(conn, &afero.Afero{Fs: conn.FileSystem()})
+	var userHomes []string
+	if asset := conn.Asset(); asset != nil && asset.Platform != nil && asset.Platform.IsFamily("darwin") {
+		users, err := targetUserHomes(s.MqlRuntime)
+		if err != nil {
+			// The system-wide locations are still worth reading.
+			log.Debug().Err(err).Msg("could not list user homes for per-user JVMs")
+		}
+		for _, u := range users {
+			userHomes = append(userHomes, u.home)
+		}
+	}
+	out := findJavaTruststores(conn, &afero.Afero{Fs: conn.FileSystem()}, userHomes)
 
 	res := make([]any, 0, len(out))
 	for _, p := range out {
@@ -390,15 +417,15 @@ func (s *mqlJavaTruststores) paths() ([]any, error) {
 }
 
 // findJavaTruststores returns the trust stores on the asset, one name per
-// file, sorted.
-func findJavaTruststores(conn shared.Connection, afs *afero.Afero) []string {
+// file, sorted. userHomes are searched for per-user JVMs.
+func findJavaTruststores(conn shared.Connection, afs *afero.Afero, userHomes []string) []string {
 	// Windows has no distribution store and no symlinked JVM aliases to fold
 	// together, and resolving links goes through readlink, which it lacks.
 	if conn.Asset().Platform.IsFamily("windows") {
 		return dedupeByRealPath(javaWindowsTruststoreCandidates(afs), nil)
 	}
 
-	candidates := javaTruststoreCandidates(afs)
+	candidates := javaTruststoreCandidates(afs, userHomes)
 
 	// Distributions point every JVM's cacerts at one shared store (RHEL links
 	// all of them to /etc/pki/ca-trust/extracted/java/cacerts, Debian to
@@ -409,8 +436,9 @@ func findJavaTruststores(conn shared.Connection, afs *afero.Afero) []string {
 }
 
 // javaTruststoreCandidates returns every trust store found in the known
-// distribution locations and JVM homes, in no particular order.
-func javaTruststoreCandidates(afs *afero.Afero) []string {
+// distribution locations and JVM homes, including those under userHomes, in no
+// particular order.
+func javaTruststoreCandidates(afs *afero.Afero, userHomes []string) []string {
 	found := map[string]struct{}{}
 
 	add := func(p string) {
@@ -426,7 +454,13 @@ func javaTruststoreCandidates(afs *afero.Afero) []string {
 	// A machine usually has more than one runtime installed, and they do not
 	// have to agree about what they trust, so every one of them is reported
 	// rather than the first that turns up.
-	for _, root := range javaHomeRoots {
+	roots := slices.Clone(javaHomeRoots)
+	for _, home := range userHomes {
+		for _, dir := range javaUserHomeRoots {
+			roots = append(roots, path.Join(home, dir))
+		}
+	}
+	for _, root := range roots {
 		entries, err := afs.ReadDir(root)
 		if err != nil {
 			continue
@@ -491,39 +525,64 @@ func resolveTruststorePaths(conn shared.Connection, candidates []string) map[str
 		return real
 	}
 	// Candidate names include directory entries read from the target (the
-	// JVM directories under each javaHomeRoots entry), so every name is
-	// shell-quoted rather than trusted.
-	var script strings.Builder
-	script.WriteString("for p in")
-	for _, p := range candidates {
-		script.WriteString(" " + shellQuote(p))
-	}
-	script.WriteString(`; do printf '%s\t%s\n' "$p" "$(readlink -f "$p" 2>/dev/null)"; done`)
-	// Run through sh -c so that --sudo elevates the loop as one command rather
-	// than prefixing only its first word.
-	cmd, err := conn.RunCommand("sh -c " + shellQuote(script.String()))
-	if err != nil || cmd.ExitStatus != 0 {
-		return real
-	}
-	data, err := io.ReadAll(cmd.Stdout)
+	// JVM directories under each javaHomeRoots entry).
+	res, err := runPathLoop(conn, candidates, `readlink -f "$p" 2>/dev/null`)
 	if err != nil {
 		return real
 	}
-	return parseReadlinkOutput(string(data))
+	return res
 }
 
-// parseReadlinkOutput reads the "<path>\t<resolved>" lines the readlink loop
-// prints. An empty resolution (a dangling link, or no readlink -f) is skipped.
-func parseReadlinkOutput(out string) map[string]string {
-	res := map[string]string{}
-	for line := range strings.SplitSeq(out, "\n") {
-		p, r, ok := strings.Cut(line, "\t")
-		if !ok || p == "" || !strings.HasPrefix(r, "/") {
-			continue
-		}
-		res[p] = r
+// runPathLoop runs fragment for every path in one shell loop and returns
+// each path's output, leaving out the paths whose output is empty. fragment
+// reads the path from $p and prints one line.
+//
+// Path names come from the target, so each is shell-quoted, and the loop
+// prints only the result: line i belongs to paths[i]. Printing the name
+// beside its result would let a name holding a tab and a newline (any user
+// can create one under a directory a glob reaches) add a line claiming
+// another path's result. A name or result holding a newline shifts the
+// lines, so output with any other number of lines than paths is refused.
+// The loop runs through sh -c so that --sudo elevates it as one command
+// rather than prefixing only its first word.
+func runPathLoop(conn shared.Connection, paths []string, fragment string) (map[string]string, error) {
+	if len(paths) == 0 {
+		return map[string]string{}, nil
 	}
-	return res
+	var script strings.Builder
+	script.WriteString("for p in")
+	for _, p := range paths {
+		script.WriteString(" " + shellQuote(p))
+	}
+	script.WriteString(`; do printf '%s\n' "$(` + fragment + `)"; done`)
+	cmd, err := conn.RunCommand("sh -c " + shellQuote(script.String()))
+	if err != nil {
+		return nil, err
+	}
+	if cmd.ExitStatus != 0 {
+		return nil, fmt.Errorf("resolving paths failed with exit status %d", cmd.ExitStatus)
+	}
+	data, err := io.ReadAll(cmd.Stdout)
+	if err != nil {
+		return nil, err
+	}
+	return parsePathLoopOutput(paths, string(data))
+}
+
+// parsePathLoopOutput matches the lines runPathLoop's loop printed to the
+// paths by position.
+func parsePathLoopOutput(paths []string, out string) (map[string]string, error) {
+	lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
+	if len(lines) != len(paths) {
+		return nil, fmt.Errorf("resolving %d paths printed %d lines", len(paths), len(lines))
+	}
+	res := make(map[string]string, len(paths))
+	for i, p := range paths {
+		if lines[i] != "" {
+			res[p] = lines[i]
+		}
+	}
+	return res, nil
 }
 
 // resolveSymlinks is filepath.EvalSymlinks over a connection's filesystem: it

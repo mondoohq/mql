@@ -1,0 +1,235 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: edge
+  namespace: team-a
+spec:
+  gatewayClassName: example
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: shared
+  namespace: infra
+spec:
+  gatewayClassName: example
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  namespace: team-a
+spec:
+  ports:
+    - port: 80
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+  namespace: team-b
+spec:
+  ports:
+    - port: 80
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: db
+  namespace: team-b
+spec:
+  ports:
+    - port: 5432
+---
+# Synthetic: HTTPRoutes in team-a may refer to team-b/api only. The UDPRoute's
+# ref to team-b/api and the HTTPRoute's ref to team-b/db are not granted.
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: team-a-routes
+  namespace: team-b
+spec:
+  from:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      namespace: team-a
+  to:
+    - group: ""
+      kind: Service
+      name: api
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: web
+  namespace: team-a
+spec:
+  parentRefs:
+    - name: edge
+    - name: edge
+      sectionName: http
+    - name: shared
+      namespace: infra
+    - name: missing
+    - group: example.com
+      kind: Proxy
+      name: edge
+  rules:
+    - backendRefs:
+        - name: web
+          port: 80
+        - name: api
+          namespace: team-b
+          port: 80
+    - backendRefs:
+        - name: web
+          port: 80
+        - group: example.com
+          kind: Bucket
+          name: web
+        - name: gone
+          port: 80
+        - name: db
+          namespace: team-b
+          port: 5432
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: GRPCRoute
+metadata:
+  name: grpc
+  namespace: team-a
+spec:
+  parentRefs:
+    - name: shared
+      namespace: infra
+  rules:
+    - backendRefs:
+        - name: web
+          port: 80
+---
+apiVersion: gateway.networking.k8s.io/v1alpha2
+kind: TLSRoute
+metadata:
+  name: tls
+  namespace: team-a
+spec:
+  parentRefs:
+    - name: edge
+  rules:
+    - backendRefs:
+        - name: web
+          port: 443
+---
+apiVersion: gateway.networking.k8s.io/v1alpha2
+kind: TCPRoute
+metadata:
+  name: tcp
+  namespace: team-a
+spec:
+  parentRefs:
+    - name: edge
+  rules:
+    - backendRefs:
+        - name: web
+          port: 5432
+---
+apiVersion: gateway.networking.k8s.io/v1alpha2
+kind: UDPRoute
+metadata:
+  name: udp
+  namespace: team-a
+spec:
+  parentRefs:
+    - name: shared
+      namespace: infra
+  rules:
+    - backendRefs:
+        - name: api
+          namespace: team-b
+          port: 53
+---
+# Synthetic: "open" accepts ListenerSets from every namespace, "closed" keeps
+# the default allowedListeners (None). via-listenerset attaches through a
+# ListenerSet to each, and through one that does not exist.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: open
+  namespace: infra
+spec:
+  gatewayClassName: example
+  allowedListeners:
+    namespaces:
+      from: All
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: closed
+  namespace: infra
+spec:
+  gatewayClassName: example
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: ListenerSet
+metadata:
+  name: to-open
+  namespace: team-a
+spec:
+  parentRef:
+    group: ""
+    name: open
+    namespace: infra
+  listeners:
+    - name: extra
+      protocol: HTTP
+      port: 8080
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: ListenerSet
+metadata:
+  name: to-closed
+  namespace: team-a
+spec:
+  parentRef:
+    name: closed
+    namespace: infra
+  listeners:
+    - name: extra
+      protocol: HTTP
+      port: 8080
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: via-listenerset
+  namespace: team-a
+spec:
+  parentRefs:
+    - kind: ListenerSet
+      name: to-closed
+    - kind: ListenerSet
+      group: gateway.networking.k8s.io
+      name: to-open
+    - kind: ListenerSet
+      name: missing
+  rules:
+    - backendRefs:
+        - name: web
+          port: 80

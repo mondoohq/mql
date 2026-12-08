@@ -43,6 +43,7 @@ exoscale.compute.instance.elasticIps 14.0.0
 exoscale.compute.instance.id 14.0.0
 exoscale.compute.instance.instancePool 14.0.0
 exoscale.compute.instance.instanceType 14.0.0
+exoscale.compute.instance.internetReachable 14.0.14
 exoscale.compute.instance.ipForwarding 14.0.0
 exoscale.compute.instance.ipv6Address 14.0.0
 exoscale.compute.instance.labels 14.0.0
@@ -51,6 +52,7 @@ exoscale.compute.instance.name 14.0.0
 exoscale.compute.instance.privateNetworks 14.0.0
 exoscale.compute.instance.publicIp 14.0.0
 exoscale.compute.instance.publicIpAssignment 14.0.0
+exoscale.compute.instance.publicNetworkAccess 14.0.14
 exoscale.compute.instance.securebootEnabled 14.0.0
 exoscale.compute.instance.securityGroups 14.0.0
 exoscale.compute.instance.snapshots 14.0.0
@@ -121,6 +123,7 @@ exoscale.compute.template.zone 14.0.0
 exoscale.dbaas.service 14.0.0
 exoscale.dbaas.service.created 14.0.0
 exoscale.dbaas.service.diskSize 14.0.0
+exoscale.dbaas.service.internetReachable 14.0.14
 exoscale.dbaas.service.ipFilter 14.0.0
 exoscale.dbaas.service.maintenanceDow 14.0.0
 exoscale.dbaas.service.maintenanceTime 14.0.0
@@ -129,6 +132,7 @@ exoscale.dbaas.service.nodeCount 14.0.0
 exoscale.dbaas.service.nodeCpuCount 14.0.0
 exoscale.dbaas.service.nodeMemory 14.0.0
 exoscale.dbaas.service.plan 14.0.0
+exoscale.dbaas.service.publicNetworkAccess 14.0.14
 exoscale.dbaas.service.state 14.0.0
 exoscale.dbaas.service.terminationProtection 14.0.0
 exoscale.dbaas.service.type 14.0.0
@@ -232,9 +236,11 @@ exoscale.nlb.addressFamily 14.0.0
 exoscale.nlb.created 14.0.0
 exoscale.nlb.description 14.0.0
 exoscale.nlb.id 14.0.0
+exoscale.nlb.internetReachable 14.0.14
 exoscale.nlb.ip 14.0.0
 exoscale.nlb.labels 14.0.0
 exoscale.nlb.name 14.0.0
+exoscale.nlb.publicNetworkAccess 14.0.14
 exoscale.nlb.service 14.0.0
 exoscale.nlb.service.description 14.0.0
 exoscale.nlb.service.healthcheckInterval 14.0.0
@@ -290,6 +296,7 @@ exoscale.securityGroup.rule.icmpCode 14.0.0
 exoscale.securityGroup.rule.icmpType 14.0.0
 exoscale.securityGroup.rule.id 14.0.0
 exoscale.securityGroup.rule.network 14.0.0
+exoscale.securityGroup.rule.openToInternet 14.0.14
 exoscale.securityGroup.rule.protocol 14.0.0
 exoscale.securityGroup.rule.securityGroup 14.0.0
 exoscale.securityGroup.rule.startPort 14.0.0
@@ -309,6 +316,7 @@ exoscale.sks.cluster.enableKubeProxy 14.0.0
 exoscale.sks.cluster.endpoint 14.0.0
 exoscale.sks.cluster.featureGates 14.0.0
 exoscale.sks.cluster.id 14.0.0
+exoscale.sks.cluster.internetReachable 14.0.14
 exoscale.sks.cluster.labels 14.0.0
 exoscale.sks.cluster.level 14.0.0
 exoscale.sks.cluster.name 14.0.0
@@ -320,6 +328,7 @@ exoscale.sks.cluster.oidcIssuerUrl 14.0.0
 exoscale.sks.cluster.oidcRequiredClaim 14.0.0
 exoscale.sks.cluster.oidcUsernameClaim 14.0.0
 exoscale.sks.cluster.oidcUsernamePrefix 14.0.0
+exoscale.sks.cluster.publicNetworkAccess 14.0.14
 exoscale.sks.cluster.state 14.0.0
 exoscale.sks.cluster.version 14.0.0
 exoscale.sks.cluster.zone 14.0.0

@@ -5,8 +5,11 @@ package resources
 
 import (
 	"bytes"
+	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"slices"
+	"strings"
 	"sync"
 
 	"go.mondoo.com/mql/llx"
@@ -39,7 +42,7 @@ func (k *mqlK8s) secrets() ([]any, error) {
 			"name":            llx.StringData(obj.GetName()),
 			"namespace":       llx.StringData(obj.GetNamespace()),
 			"kind":            llx.StringData(objT.GetKind()),
-			"created":         llx.TimeData(ts.Time),
+			"created":         creationTimestampData(ts),
 			"type":            llx.StringData(string(s.Type)),
 		})
 		if err != nil {
@@ -52,11 +55,63 @@ func (k *mqlK8s) secrets() ([]any, error) {
 }
 
 func (k *mqlK8sSecret) manifest() (map[string]any, error) {
-	manifest, err := convert.JsonToDict(k.obj)
+	return redactedSecretManifest(k.obj)
+}
+
+const (
+	redactedSecretValue   = "<redacted>"
+	lastAppliedAnnotation = "kubectl.kubernetes.io/last-applied-configuration"
+)
+
+// redactedSecretManifest returns the Secret as a dict with every value under
+// data and stringData replaced by a placeholder. The keys stay, so checks on
+// which keys a Secret holds keep working, but scan results never carry the
+// secret material. kubectl apply copies the whole object, values included,
+// into the last-applied-configuration annotation, so that is redacted too.
+func redactedSecretManifest(s *corev1.Secret) (map[string]any, error) {
+	manifest, err := convert.JsonToDict(s)
 	if err != nil {
 		return nil, err
 	}
+	redactSecretData(manifest)
+	if md, ok := manifest["metadata"].(map[string]any); ok {
+		if ann, ok := md["annotations"].(map[string]any); ok {
+			if v, ok := ann[lastAppliedAnnotation].(string); ok {
+				ann[lastAppliedAnnotation] = redactLastAppliedSecret(v)
+			}
+		}
+	}
 	return manifest, nil
+}
+
+func redactSecretData(obj map[string]any) {
+	for _, field := range []string{"data", "stringData"} {
+		values, ok := obj[field].(map[string]any)
+		if !ok {
+			continue
+		}
+		for key := range values {
+			values[key] = redactedSecretValue
+		}
+	}
+}
+
+// redactLastAppliedSecret redacts the data and stringData values in a
+// last-applied-configuration annotation. A value that does not parse as a JSON
+// object is replaced whole, since it cannot be shown to hold no secret.
+func redactLastAppliedSecret(v string) string {
+	var obj map[string]any
+	if err := json.Unmarshal([]byte(v), &obj); err != nil || obj == nil {
+		return redactedSecretValue
+	}
+	redactSecretData(obj)
+	var out bytes.Buffer
+	enc := json.NewEncoder(&out)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(obj); err != nil {
+		return redactedSecretValue
+	}
+	return strings.TrimSuffix(out.String(), "\n")
 }
 
 func (k *mqlK8sSecret) id() (string, error) {
@@ -68,7 +123,11 @@ func initK8sSecret(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[s
 }
 
 func (k *mqlK8sSecret) annotations() (map[string]any, error) {
-	return convert.MapToInterfaceMap(k.obj.GetAnnotations()), nil
+	annotations := convert.MapToInterfaceMap(k.obj.GetAnnotations())
+	if v, ok := annotations[lastAppliedAnnotation].(string); ok {
+		annotations[lastAppliedAnnotation] = redactLastAppliedSecret(v)
+	}
+	return annotations, nil
 }
 
 func (k *mqlK8sSecret) labels() (map[string]any, error) {
@@ -147,53 +206,14 @@ func (k *mqlK8sSecret) usedBy() ([]any, error) {
 }
 
 func podReferencesSecret(pod *corev1.Pod, secretName string) bool {
-	for _, v := range pod.Spec.Volumes {
-		if v.Secret != nil && v.Secret.SecretName == secretName {
-			return true
-		}
-		if v.Projected != nil {
-			for _, src := range v.Projected.Sources {
-				if src.Secret != nil && src.Secret.Name == secretName {
-					return true
-				}
-			}
-		}
-	}
-	for _, ips := range pod.Spec.ImagePullSecrets {
-		if ips.Name == secretName {
-			return true
-		}
-	}
-	for _, c := range pod.Spec.Containers {
-		if containerReferencesSecret(c, secretName) {
-			return true
-		}
-	}
-	for _, c := range pod.Spec.InitContainers {
-		if containerReferencesSecret(c, secretName) {
-			return true
-		}
-	}
-	for _, c := range pod.Spec.EphemeralContainers {
-		if containerReferencesSecret(corev1.Container(c.EphemeralContainerCommon), secretName) {
-			return true
-		}
-	}
-	return false
+	return podSpecReferencesSecret(&pod.Spec, secretName)
 }
 
-func containerReferencesSecret(c corev1.Container, secretName string) bool {
-	for _, e := range c.Env {
-		if e.ValueFrom != nil && e.ValueFrom.SecretKeyRef != nil && e.ValueFrom.SecretKeyRef.Name == secretName {
-			return true
-		}
-	}
-	for _, ef := range c.EnvFrom {
-		if ef.SecretRef != nil && ef.SecretRef.Name == secretName {
-			return true
-		}
-	}
-	return false
+// podSpecReferencesSecret reports whether a pod spec references the named
+// Secret in its namespace. podSpecReferences decides what counts as a
+// reference, so this predicate and the secrets lists agree.
+func podSpecReferencesSecret(spec *corev1.PodSpec, secretName string) bool {
+	return slices.Contains(podSpecReferences(spec).secrets, secretName)
 }
 
 func (k *mqlK8sSecret) ownerReferences() ([]any, error) {
@@ -202,4 +222,8 @@ func (k *mqlK8sSecret) ownerReferences() ([]any, error) {
 
 func (k *mqlK8sSecret) managedFields() ([]any, error) {
 	return k8sManagedFields(k.MqlRuntime, k.obj)
+}
+
+func (k *mqlK8sSecret) immutable() (bool, error) {
+	return k.obj.Immutable != nil && *k.obj.Immutable, nil
 }

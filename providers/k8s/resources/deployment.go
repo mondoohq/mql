@@ -40,7 +40,7 @@ func (k *mqlK8s) deployments() ([]any, error) {
 			"name":            llx.StringData(obj.GetName()),
 			"namespace":       llx.StringData(obj.GetNamespace()),
 			"kind":            llx.StringData(objT.GetKind()),
-			"created":         llx.TimeData(ts.Time),
+			"created":         creationTimestampData(ts),
 		})
 		if err != nil {
 			return nil, err
@@ -116,7 +116,11 @@ func (k *mqlK8sDeployment) pods() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return podsMatchingSelector(k.MqlRuntime, d.Spec.Selector, d.Namespace)
+	owners, err := deploymentOwners(k.MqlRuntime, d)
+	if err != nil {
+		return nil, err
+	}
+	return workloadPods(k.MqlRuntime, d.Spec.Selector, d.Namespace, owners)
 }
 
 func (k *mqlK8sDeployment) desiredReplicas() (int64, error) {
@@ -261,4 +265,47 @@ func (k *mqlK8sDeployment) ownerReferences() ([]any, error) {
 
 func (k *mqlK8sDeployment) managedFields() ([]any, error) {
 	return k8sManagedFields(k.MqlRuntime, k.obj)
+}
+
+func (k *mqlK8sDeployment) horizontalPodAutoscalers() ([]any, error) {
+	w, err := k.getDeployment()
+	if err != nil {
+		return nil, err
+	}
+	return autoscalersTargeting(k.MqlRuntime, "Deployment", w.Namespace, w.Name)
+}
+
+func (k *mqlK8sDeployment) podDisruptionBudgets() ([]any, error) {
+	w, err := k.getDeployment()
+	if err != nil {
+		return nil, err
+	}
+	return disruptionBudgetsSelecting(k.MqlRuntime, w.Namespace, w.Spec.Template.Labels)
+}
+
+func deploymentObject(item any) metav1.Object {
+	r, ok := item.(*mqlK8sDeployment)
+	if !ok {
+		return nil
+	}
+	d, err := r.getDeployment()
+	if err != nil {
+		return nil
+	}
+	return d
+}
+
+// replicaSets returns the ReplicaSets the Deployment controls, current and
+// old revisions alike.
+func (k *mqlK8sDeployment) replicaSets() ([]any, error) {
+	d, err := k.getDeployment()
+	if err != nil {
+		return nil, err
+	}
+	root, err := k8sRoot(k.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	return controlledObjects(root, "replicasets by controller", func() *plugin.TValue[[]any] { return root.GetReplicasets() },
+		replicaSetObject, deploymentOwner, d)
 }

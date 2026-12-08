@@ -135,6 +135,7 @@ To learn about Mondoo Platform, read the [Mondoo Platform docs](https://mondoo.c
 | Elasticsearch cluster         | `elasticsearch`            | `mql shell elasticsearch localhost --user elastic --ask-pass`                                                                                   |
 | Exoscale organizations        | `exoscale`                 | `mql shell exoscale --api-key EXOSCALE_KEY --api-secret EXOSCALE_SECRET`                                                                        |
 | F5 BIG-IP load balancers      | `bigip`                    | `mql shell bigip --hostname HOST --user USER --password PASSWORD`                                                                               |
+| Fastly accounts               | `fastly`                   | `mql shell fastly --api-token API_TOKEN`                                                                                                        |
 | Fortinet FortiOS devices      | `fortios`                  | `mql shell fortios --hostname HOSTNAME --token TOKEN`                                                                                           |
 | GitHub organizations          | `github org`               | `mql shell github org mondoohq`                                                                                                                 |
 | GitHub repositories           | `github repo`              | `mql shell github repo mondoohq/mql`                                                                                                            |
@@ -144,6 +145,7 @@ To learn about Mondoo Platform, read the [Mondoo Platform docs](https://mondoo.c
 | Grafana organizations         | `grafana`                  | `mql shell grafana --url https://myorg.grafana.net --token TOKEN`                                                                               |
 | HPE Aruba Networking AOS-CX   | `aoscx`                    | `mql shell aoscx --hostname HOST --username USER --ask-pass`                                                                                    |
 | HashiCorp Cloud Platform      | `hcp`                      | `mql shell hcp --client-id CLIENT_ID --client-secret CLIENT_SECRET`                                                                             |
+| HashiCorp Vault cluster       | `vault`                    | `mql shell vault https://vault.example.com:8200 --token TOKEN`                                                                                  |
 | Hetzner Cloud projects        | `hetzner`                  | `mql shell hetzner --token API_TOKEN`                                                                                                           |
 | Hugging Face                  | `huggingface`              | `mql shell huggingface --token HF_TOKEN`                                                                                                        |
 | IBM Cloud accounts            | `ibm`                      | `mql shell ibm --api-key IBM_CLOUD_API_KEY`                                                                                                     |
@@ -200,6 +202,7 @@ To learn about Mondoo Platform, read the [Mondoo Platform docs](https://mondoo.c
 | Snowflake account             | `snowflake`                | `mql shell snowflake --account ACCOUNT_ID --region REGION --user USER --role ROLE --ask-pass`                                                   |
 | SSL certificates on websites  | `host`                     | `mql shell host mondoo.com`                                                                                                                     |
 | STACKIT projects              | `stackit`                  | `mql shell stackit --project-id PROJECT_ID --service-account-key-path KEY_FILE`                                                                |
+| Supabase organization         | `supabase`                 | `mql shell supabase --token TOKEN`                                                                                                              |
 | Tailscale organization        | `tailscale`                | `mql shell tailscale --token ACCESS_TOKEN`                                                                                                      |
 | Talos Linux node              | `talos`                    | `mql shell talos 10.5.0.2 --talosconfig talosconfig`                                                                                            |
 | Terraform HCL                 | `terraform`                | `mql shell terraform HCL_FILE_OR_PATH`                                                                                                          |
@@ -214,6 +217,7 @@ To learn about Mondoo Platform, read the [Mondoo Platform docs](https://mondoo.c
 | VMware vSphere                | `vsphere`                  | `mql shell vsphere user@domain@host --ask-pass`                                                                                                 |
 | Weaviate vector database      | `weaviate`                 | `mql shell weaviate localhost --api-key API_KEY`                                                                                                |
 | Windows hosts                 | `local`, `ssh`, `winrm`    | `mql shell local`,<br></br>`mql shell ssh Administrator@IP_ADDRESS --ask-pass` or<br></br>`mql shell winrm Administrator@IP_ADDRESS --ask-pass` |
+| YugabyteDB cluster            | `yugabyte`                 | `mql shell yugabyte localhost`                                                                                                                  |
 | Zoom accounts                 | `zoom`                     | `mql shell zoom --account-id ACCOUNT_ID --client-id CLIENT_ID --client-secret CLIENT_SECRET`                                                    |
 | YARA rule scanning            | `yara`                     | `mql run local -c "yara.scan('/path/to/rules.yar').result"`                                                                                     |
 

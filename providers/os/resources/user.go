@@ -130,6 +130,10 @@ type mqlUsersInternal struct {
 	uidRangeOnce sync.Once
 	uidRange     uidRange
 	uidRangeErr  error
+
+	loggedInOnce sync.Once
+	loggedIn     map[string]bool
+	loggedInErr  error
 }
 
 func (x *mqlUsers) list() ([]any, error) {
@@ -240,20 +244,127 @@ func (x *mqlUsers) findID(id int64) (*mqlUser, error) {
 	return res, nil
 }
 
-// loggedInUsers returns the set of currently logged-in usernames. The result
-// is cached via the command resource so repeated calls (e.g. iterating
-// users.list { loggedIn }) only execute the command once.
+// loggedInUsers returns the set of currently logged-in usernames, read once
+// per scan and shared by every user (e.g. users.list { loggedIn }).
 func loggedInUsers(runtime *plugin.Runtime, conn shared.Connection) (map[string]bool, error) {
-	isWindows := false
-	if pf := conn.Asset().Platform; pf != nil && pf.IsFamily("windows") {
-		isWindows = true
+	raw, err := CreateResource(runtime, "users", nil)
+	if err != nil {
+		return nil, err
+	}
+	x := raw.(*mqlUsers)
+	x.loggedInOnce.Do(func() {
+		x.loggedIn, x.loggedInErr = readLoggedInUsers(runtime, conn)
+	})
+	return x.loggedIn, x.loggedInErr
+}
+
+// logindSessionsDir holds one file per systemd-logind session.
+const logindSessionsDir = "/run/systemd/sessions"
+
+func readLoggedInUsers(runtime *plugin.Runtime, conn shared.Connection) (map[string]bool, error) {
+	pf := conn.Asset().Platform
+	if pf.IsFamily("windows") {
+		return commandLoggedInUsers(runtime, "query user", true)
 	}
 
-	cmdStr := "who"
-	if isWindows {
-		cmdStr = "query user"
+	// Hosts without utmp (Ubuntu 26.04 and later, whose uutils `who` reads
+	// only utmp) record logins only in logind. Hosts whose logins skip
+	// pam_systemd record them only in utmp. Take the union of both.
+	var logind map[string]bool
+	if pf.IsFamily("linux") {
+		var err error
+		logind, err = logindLoggedInUsers(conn.FileSystem())
+		if err != nil {
+			return nil, err
+		}
 	}
 
+	if !conn.Capabilities().Has(shared.Capability_RunCommand) {
+		if logind == nil {
+			return nil, errors.New("cannot determine logged-in users without command execution")
+		}
+		return logind, nil
+	}
+
+	users, err := commandLoggedInUsers(runtime, "who", false)
+	if err != nil {
+		if logind != nil {
+			return logind, nil
+		}
+		return nil, err
+	}
+	for name := range logind {
+		users[name] = true
+	}
+	return users, nil
+}
+
+// logindLoggedInUsers reads the users with a login session from
+// /run/systemd/sessions. It returns nil when the directory does not exist
+// (no systemd-logind), and an empty map when logind runs with no sessions.
+func logindLoggedInUsers(fs afero.Fs) (map[string]bool, error) {
+	paths, err := globDir(fs, logindSessionsDir, "*", false)
+	if err != nil {
+		return nil, err
+	}
+	if paths == nil {
+		return nil, nil
+	}
+
+	users := map[string]bool{}
+	for _, p := range paths {
+		// <id>.ref is the session's FIFO, not a session record.
+		if strings.HasSuffix(p, ".ref") {
+			continue
+		}
+		data, err := afero.ReadFile(fs, p)
+		if err != nil {
+			if isAbsentPath(err) {
+				// The session closed between listing and reading.
+				continue
+			}
+			return nil, classifyFsError(err)
+		}
+		if name, ok := parseLogindSession(string(data)); ok {
+			users[name] = true
+		}
+	}
+	return users, nil
+}
+
+// parseLogindSession returns the user of a logind session file if the
+// session is a login. The systemd --user manager (CLASS=manager), greeters,
+// lock screens and background sessions are not logins, and a session in
+// STATE=closing belongs to a user who has logged out.
+func parseLogindSession(content string) (string, bool) {
+	var user, class, state string
+	for line := range strings.SplitSeq(content, "\n") {
+		key, val, ok := strings.Cut(line, "=")
+		if !ok {
+			continue
+		}
+		switch key {
+		case "USER":
+			user = val
+		case "CLASS":
+			class = val
+		case "STATE":
+			state = val
+		}
+	}
+	if user == "" || state == "closing" {
+		return "", false
+	}
+	// user, user-early, user-incomplete; older systemd may omit CLASS.
+	if class != "" && !strings.HasPrefix(class, "user") {
+		return "", false
+	}
+	return user, true
+}
+
+// commandLoggedInUsers parses the users from `who` or, on Windows,
+// `query user`. A failed `who` is an error, never "nobody logged in".
+func commandLoggedInUsers(runtime *plugin.Runtime, cmdStr string, isWindows bool) (map[string]bool, error) {
 	o, err := CreateResource(runtime, "command", map[string]*llx.RawData{
 		"command": llx.StringData(cmdStr),
 	})
@@ -261,8 +372,15 @@ func loggedInUsers(runtime *plugin.Runtime, conn shared.Connection) (map[string]
 		return nil, err
 	}
 	cmd := o.(*mqlCommand)
-	if exit := cmd.GetExitcode(); exit.Data != 0 {
-		return map[string]bool{}, nil
+	if exit := cmd.GetExitcode(); exit.Error != nil {
+		return nil, exit.Error
+	} else if exit.Data != 0 {
+		// `query user` exits 1 when there is no session at all.
+		if isWindows {
+			return map[string]bool{}, nil
+		}
+		return nil, errors.New("cannot determine logged-in users: '" + cmdStr + "' exited with " +
+			strconv.FormatInt(exit.Data, 10) + ": " + strings.TrimSpace(cmd.GetStderr().Data))
 	}
 
 	users := map[string]bool{}

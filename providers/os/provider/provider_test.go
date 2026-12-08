@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -16,6 +17,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
 	"go.mondoo.com/mql/providers/os/connection/mock"
+	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/id/ids"
 	"go.mondoo.com/mql/providers/os/resources"
 )
@@ -157,6 +159,67 @@ func TestService_ParseCLI(t *testing.T) {
 
 	require.Len(t, res.Asset.Connections[0].Credentials, 1)
 	require.Equal(t, vault.CredentialType_private_key, res.Asset.Connections[0].Credentials[0].Type)
+}
+
+func TestParseCLITarget(t *testing.T) {
+	tests := []struct {
+		name      string
+		connector string
+		target    string
+		password  string
+		wantUser  string
+		wantHost  string
+		wantPort  int32
+		wantPath  string
+	}{
+		// Measured: `mql run winrm 'DOMAIN\user@<host>'` failed with "incorrect
+		// format of target" against a Windows Server 2025 domain member,
+		// 2026-12-05; DOMAIN%5Cuser@<host> connected as that domain user.
+		{name: "down-level logon name", connector: "winrm", target: `EXAMPLE\alice@192.0.2.10`, wantUser: `EXAMPLE\alice`, wantHost: "192.0.2.10", wantPort: 5985},
+		{name: "down-level logon name, percent-encoded", connector: "winrm", target: `EXAMPLE%5Calice@192.0.2.10`, wantUser: `EXAMPLE\alice`, wantHost: "192.0.2.10", wantPort: 5985},
+		// Synthetic: explicit port after a down-level logon name; no target showed this.
+		{name: "down-level logon name with port", connector: "winrm", target: `EXAMPLE\alice@win1.example.com:5986`, wantUser: `EXAMPLE\alice`, wantHost: "win1.example.com", wantPort: 5986},
+		// Measured: the UPN form alice@<domain>@<host> connected on the same member.
+		{name: "UPN", connector: "winrm", target: "alice@corp.example.com@192.0.2.10", wantUser: "alice@corp.example.com", wantHost: "192.0.2.10", wantPort: 5985},
+		// Synthetic: forms that parsed before the change and must keep parsing the same way.
+		{name: "plain user", connector: "winrm", target: "Administrator@192.0.2.10", wantUser: "Administrator", wantHost: "192.0.2.10", wantPort: 5985},
+		{name: "IPv6 host", connector: "winrm", target: `EXAMPLE\alice@[2001:db8::10]:5986`, wantUser: `EXAMPLE\alice`, wantHost: "2001:db8::10", wantPort: 5986},
+		{name: "IPv6 host, plain user", connector: "ssh", target: "pi@[2001:db8::10]", wantUser: "pi", wantHost: "2001:db8::10", wantPort: 22},
+		{name: "ssh down-level logon name", connector: "ssh", target: `EXAMPLE\alice@192.0.2.10:2222`, wantUser: `EXAMPLE\alice`, wantHost: "192.0.2.10", wantPort: 2222},
+		{name: "explicit scheme", connector: "ssh", target: `ssh://EXAMPLE\alice@192.0.2.10/home`, wantUser: `EXAMPLE\alice`, wantHost: "192.0.2.10", wantPort: 22, wantPath: "/home"},
+		{name: "password with special characters", connector: "winrm", target: `EXAMPLE\alice@192.0.2.10`, password: strings.Join([]string{"@", ":", `\`, "/", "%5C", "#"}, "x"), wantUser: `EXAMPLE\alice`, wantHost: "192.0.2.10", wantPort: 5985},
+		{name: "no user", connector: "winrm", target: "192.0.2.10", wantHost: "192.0.2.10", wantPort: 5985},
+		{name: "filesystem path with @", connector: "fs", target: "/mnt/a@b/c", wantPath: "/mnt/a@b/c"},
+	}
+
+	s := &Service{Service: plugin.NewService()}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			flags := map[string]*llx.Primitive{}
+			if tc.password != "" {
+				flags["password"] = llx.StringPrimitive(tc.password)
+			}
+			res, err := s.ParseCLI(&plugin.ParseCLIReq{Connector: tc.connector, Args: []string{tc.target}, Flags: flags})
+			require.NoError(t, err)
+			conf := res.Asset.Connections[0]
+			assert.Equal(t, tc.wantHost, conf.Host)
+			assert.Equal(t, tc.wantPort, conf.Port)
+			assert.Equal(t, tc.wantPath, conf.Path)
+
+			if tc.wantUser == "" {
+				assert.Empty(t, conf.Credentials)
+				return
+			}
+			require.NotEmpty(t, conf.Credentials)
+			for _, c := range conf.Credentials {
+				assert.Equal(t, tc.wantUser, c.User)
+			}
+			if tc.password != "" {
+				assert.Equal(t, vault.CredentialType_password, conf.Credentials[0].Type)
+				assert.Equal(t, tc.password, string(conf.Credentials[0].Secret))
+			}
+		})
+	}
 }
 
 func TestConnect_ContainerImage(t *testing.T) {
@@ -343,4 +406,68 @@ func TestMockConnectKeepsAssetName(t *testing.T) {
 
 	_, err = srv.Shutdown(&plugin.ShutdownReq{})
 	require.NoError(t, err)
+}
+
+func parseContainerCLI(t *testing.T, platform string, args ...string) (*plugin.ParseCLIRes, error) {
+	t.Helper()
+	s := &Service{Service: plugin.NewService()}
+	return s.ParseCLI(&plugin.ParseCLIReq{
+		Connector: "container",
+		Args:      args,
+		Flags: map[string]*llx.Primitive{
+			shared.ImagePlatformOption: llx.StringPrimitive(platform),
+		},
+	})
+}
+
+// Synthetic: --platform on the container connector's subcommands.
+func TestParseCLIPlatform(t *testing.T) {
+	t.Run("no platform keeps the image connection and sets no option", func(t *testing.T) {
+		res, err := parseContainerCLI(t, "", "image", "alpine:3")
+		require.NoError(t, err)
+		conf := res.Asset.Connections[0]
+		assert.Equal(t, shared.Type_DockerImage.String(), conf.Type)
+		assert.NotContains(t, conf.Options, shared.ImagePlatformOption)
+	})
+
+	t.Run("a platform is stored on the image connection", func(t *testing.T) {
+		res, err := parseContainerCLI(t, "linux/arm64", "image", "alpine:3")
+		require.NoError(t, err)
+		conf := res.Asset.Connections[0]
+		assert.Equal(t, shared.Type_DockerImage.String(), conf.Type)
+		assert.Equal(t, "linux/arm64", conf.Options[shared.ImagePlatformOption])
+		assert.NotContains(t, conf.Options, shared.ImageTargetOption)
+	})
+
+	t.Run("all turns an image into a discovery of its platforms", func(t *testing.T) {
+		res, err := parseContainerCLI(t, "all", "alpine:3")
+		require.NoError(t, err)
+		conf := res.Asset.Connections[0]
+		assert.Equal(t, shared.Type_DockerRegistry.String(), conf.Type)
+		assert.Equal(t, "alpine:3", conf.Host)
+		assert.True(t, conf.DelayDiscovery)
+		assert.Equal(t, "all", conf.Options[shared.ImagePlatformOption])
+		assert.Equal(t, "true", conf.Options[shared.ImageTargetOption])
+	})
+
+	t.Run("all on a registry keeps the registry connection", func(t *testing.T) {
+		res, err := parseContainerCLI(t, "all", "registry", "harbor.example.com/library")
+		require.NoError(t, err)
+		conf := res.Asset.Connections[0]
+		assert.Equal(t, shared.Type_DockerRegistry.String(), conf.Type)
+		assert.Equal(t, "all", conf.Options[shared.ImagePlatformOption])
+		assert.NotContains(t, conf.Options, shared.ImageTargetOption)
+	})
+
+	t.Run("a platform does not apply to a tar or a running container", func(t *testing.T) {
+		_, err := parseContainerCLI(t, "linux/arm64", "tar", "image.tar")
+		require.ErrorContains(t, err, "--platform applies to container images and registries")
+		_, err = parseContainerCLI(t, "linux/arm64", "container", "abc123")
+		require.ErrorContains(t, err, "--platform applies to container images and registries")
+	})
+
+	t.Run("an invalid platform is rejected", func(t *testing.T) {
+		_, err := parseContainerCLI(t, "arm64", "image", "alpine:3")
+		require.ErrorContains(t, err, "invalid platform")
+	})
 }

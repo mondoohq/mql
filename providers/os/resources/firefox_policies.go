@@ -4,7 +4,10 @@
 package resources
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
+	"io/fs"
 	"runtime"
 	"strings"
 	"sync"
@@ -15,6 +18,7 @@ import (
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/registry"
 	"go.mondoo.com/mql/providers/os/resources/firefox"
+	"go.mondoo.com/mql/providers/os/resources/plist"
 	"go.mondoo.com/mql/providers/os/resources/powershell"
 	"go.mondoo.com/ranger-rpc/codes"
 	"go.mondoo.com/ranger-rpc/status"
@@ -103,7 +107,59 @@ func (f *mqlFirefoxPolicies) resolve() ([]firefox.Source, *mqlFile, error) {
 		}
 	}
 
+	// On macOS the org.mozilla.firefox preferences take the registry's place.
+	if platform == "darwin" {
+		prefSources, err := f.readPreferences()
+		if err != nil {
+			f.err = err
+			return nil, nil, err
+		}
+		f.policySources = append(f.policySources, prefSources...)
+	}
+
 	return f.policySources, f.policyFile, nil
+}
+
+// readPreferences reads the org.mozilla.firefox preference files that carry
+// policy on macOS, in increasing order of precedence, and returns one source
+// per file that declares a policy. Firefox ignores them all unless
+// EnterprisePoliciesEnabled is true, so they then contribute nothing.
+func (f *mqlFirefoxPolicies) readPreferences() ([]firefox.Source, error) {
+	afs := connectionAfs(f.MqlRuntime)
+	var paths []string
+	var layers []map[string]any
+	for _, p := range firefox.DarwinPreferenceFiles {
+		data, err := afs.ReadFile(p)
+		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			if errors.Is(err, fs.ErrPermission) {
+				if !plugin.StructuredErrors() {
+					log.Debug().Err(err).Str("path", p).Msg("firefox.policies> cannot read preferences")
+					continue
+				}
+				return nil, llx.Forbidden(err)
+			}
+			return nil, err
+		}
+		prefs, err := plist.Decode(bytes.NewReader(data))
+		if err != nil {
+			return nil, llx.MalformedData(fmt.Errorf("cannot parse %s: %w", p, err))
+		}
+		paths = append(paths, p)
+		layers = append(layers, prefs)
+	}
+	if !firefox.PreferencesEnabled(layers) {
+		return nil, nil
+	}
+	var res []firefox.Source
+	for i, layer := range layers {
+		if params := firefox.ParsePreferences(layer); params != nil {
+			res = append(res, firefox.Source{Kind: firefox.KindPreferences, Path: paths[i], Params: params})
+		}
+	}
+	return res, nil
 }
 
 // firefoxPlatform reduces the asset's platform to the three policy layouts that

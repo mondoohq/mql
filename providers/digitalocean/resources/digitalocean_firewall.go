@@ -38,9 +38,11 @@ type mqlDigitaloceanFirewallEgressRuleInternal struct {
 	destinationKubernetesIDs    []any
 }
 
-// firewallRuleAction returns the action a rule takes. The API omits the
-// action on rules created before deny rules existed and treats them as
-// allow rules, so an absent action reads as allow.
+// firewallRuleAction returns the action a rule takes. The DigitalOcean API
+// spec (firewalls/models/firewall_rule.yml) makes the action optional for
+// backward compatibility and defines an unset action as allow, so an absent
+// action reads as allow. Any other value is kept as written; openToInternet
+// treats it as not allow.
 func firewallRuleAction(action godo.FirewallRuleAction) string {
 	if action == "" {
 		return string(godo.FirewallRuleActionAllow)

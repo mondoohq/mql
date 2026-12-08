@@ -22,10 +22,30 @@ type VercelConnection struct {
 	Conf  *inventory.Config
 	asset *inventory.Asset
 
-	token   string
-	baseURL string
-	client  *http.Client
+	token string
+	// elevatedToken, when set, authenticates the reads that a Vercel
+	// integration's permissions do not cover (see elevatedRead). Every other
+	// request uses token.
+	elevatedToken string
+	// integration is true when token is the access token of a Vercel
+	// integration installation. Such a token is read-only and cannot read the
+	// firewall or every environment variable, so a refusal is reported as a
+	// classified error rather than as null.
+	integration bool
+	baseURL     string
+	client      *http.Client
 }
+
+// Credential users that select a token's role. A password credential without a
+// user is a personal or team access token, as it has always been.
+const (
+	// IntegrationTokenUser marks the access token of a Vercel integration
+	// installation.
+	IntegrationTokenUser = "integration-token"
+	// ElevatedTokenUser marks an access token used only for the reads an
+	// integration token cannot make: the firewall and environment variables.
+	ElevatedTokenUser = "elevated-token"
+)
 
 func NewVercelConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*VercelConnection, error) {
 	conn := &VercelConnection{
@@ -40,12 +60,12 @@ func NewVercelConnection(id uint32, asset *inventory.Asset, conf *inventory.Conf
 	if token == "" {
 		token = os.Getenv("VERCEL_API_TOKEN")
 	}
-	if len(conf.Credentials) > 0 {
-		for _, cred := range conf.Credentials {
-			if cred.Type == vault.CredentialType_password && len(cred.Secret) > 0 {
-				token = string(cred.Secret)
-			}
-		}
+	conn.elevatedToken = conf.PasswordSecret(ElevatedTokenUser)
+	if t := conf.PasswordSecret(IntegrationTokenUser); t != "" {
+		token = t
+		conn.integration = true
+	} else if t := accessToken(conf); t != "" {
+		token = t
 	}
 	if token == "" {
 		return nil, errors.New("a valid Vercel token is required (set VERCEL_TOKEN or use --token)")
@@ -53,6 +73,31 @@ func NewVercelConnection(id uint32, asset *inventory.Asset, conf *inventory.Conf
 	conn.token = token
 
 	return conn, nil
+}
+
+// accessToken returns a personal or team access token: the last password
+// credential that is not tagged with a token role. Any other User is accepted,
+// as it always has been, so existing inventories keep working.
+func accessToken(conf *inventory.Config) string {
+	token := ""
+	for _, cred := range conf.GetCredentials() {
+		if cred.GetType() != vault.CredentialType_password || len(cred.GetSecret()) == 0 {
+			continue
+		}
+		if cred.GetUser() == IntegrationTokenUser || cred.GetUser() == ElevatedTokenUser {
+			continue
+		}
+		token = string(cred.GetSecret())
+	}
+	return token
+}
+
+// StructuredErrors reports whether a refused read is returned as a classified
+// error (see Classify) instead of as null. A scan that authenticates as a
+// Vercel integration always gets them: its token is read-only by design, and a
+// firewall it may not read must not look like a firewall that is off.
+func (c *VercelConnection) StructuredErrors() bool {
+	return c.integration || plugin.StructuredErrors()
 }
 
 func (c *VercelConnection) Name() string {

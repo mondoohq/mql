@@ -46,7 +46,7 @@ func (k *mqlK8s) certificateSigningRequests() ([]any, error) {
 			"resourceVersion":   llx.StringData(obj.GetResourceVersion()),
 			"name":              llx.StringData(obj.GetName()),
 			"kind":              llx.StringData(objT.GetKind()),
-			"created":           llx.TimeData(ts.Time),
+			"created":           creationTimestampData(ts),
 			"request":           llx.StringData(string(csr.Spec.Request)),
 			"signerName":        llx.StringData(csr.Spec.SignerName),
 			"expirationSeconds": llx.IntDataPtr(csr.Spec.ExpirationSeconds),

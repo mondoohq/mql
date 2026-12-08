@@ -37,6 +37,7 @@ func newMqlComputeAccessConfig(runtime *plugin.Runtime, nicID string, segment st
 		"networkTier":         llx.StringData(cfg.NetworkTier),
 		"setPublicPtr":        llx.BoolData(cfg.SetPublicPtr),
 		"publicPtrDomainName": llx.StringData(cfg.PublicPtrDomainName),
+		"ipCollection":        llx.StringData(cfg.IpCollection),
 	})
 	if err != nil {
 		return nil, err
@@ -60,6 +61,23 @@ func (g *mqlGcpProjectComputeServiceInstanceNetworkInterfaceAccessConfig) securi
 		return nil, nil
 	}
 	return policy, nil
+}
+
+// externalAddressFamilies reports whether the interface has an external IPv4
+// address (an access config) and an external IPv6 address (an IPv6 access
+// config). An instance with only an external IPv6 address is on the internet
+// just the same.
+func (g *mqlGcpProjectComputeServiceInstanceNetworkInterface) externalAddressFamilies() (v4, v6 bool) {
+	return hasAccessConfig(g.cacheAccessConfigs), hasAccessConfig(g.cacheIpv6AccessConfigs)
+}
+
+func hasAccessConfig(configs []*compute.AccessConfig) bool {
+	for _, c := range configs {
+		if c != nil {
+			return true
+		}
+	}
+	return false
 }
 
 func (g *mqlGcpProjectComputeServiceInstanceNetworkInterface) externalIpConfigs() ([]any, error) {

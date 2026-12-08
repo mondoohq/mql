@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,6 +17,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/fs"
+	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/utils/syncx"
 )
 
@@ -344,4 +346,381 @@ func TestDockerDaemonLinuxBinaryMeansInstalled(t *testing.T) {
 	d := newTestDockerDaemon(t, rt)
 	assert.Equal(t, []any{"unix:///var/run/docker.sock"}, d.GetHosts().Data)
 	assert.Equal(t, "/var/lib/docker", d.GetDataRoot().Data)
+}
+
+func TestSelinuxLabelsContainers(t *testing.T) {
+	// Synthetic: the modes selinux.mode reports; no target showed the last one.
+	for mode, want := range map[string]bool{
+		"enforcing":  true,
+		"permissive": true,
+		"disabled":   false,
+		// a disk or image scan without /etc/selinux/config
+		"": false,
+	} {
+		got, err := selinuxLabelsContainers(mode)
+		require.NoError(t, err, mode)
+		assert.Equal(t, want, got, mode)
+	}
+	_, err := selinuxLabelsContainers("unknown")
+	assert.Error(t, err)
+}
+
+func TestDockerRemappedRoot(t *testing.T) {
+	passwd := []byte("root:x:0:0:root:/root:/bin/bash\n" +
+		"dockremap:x:499:499::/home/dockremap:/bin/false\n" +
+		"builder:x:1001:1001::/home/builder:/bin/bash\n")
+
+	tests := []struct {
+		name           string
+		dataRoot       string
+		remap          string
+		passwd         []byte
+		subuid, subgid string
+		want           string
+		ok             bool
+	}{
+		{
+			// Measured: SLES 15 SP5 docker 28.5/29.4, from the issue report:
+			// "userns-remap": "default" and docker info's DockerRootDir.
+			// The dockremap passwd entry's IDs are synthetic.
+			name:     "default remaps to dockremap",
+			dataRoot: "/var/lib/docker",
+			remap:    "default",
+			passwd:   passwd,
+			subuid:   "dockremap:100000:65536\n",
+			subgid:   "dockremap:100000:65536\n",
+			want:     "/var/lib/docker/100000.100000",
+			ok:       true,
+		},
+		{
+			// Synthetic: dockerd creates dockremap when it is missing and
+			// takes the ranges the files already grant the name.
+			name:     "default before dockremap exists",
+			dataRoot: "/var/lib/docker",
+			remap:    "default",
+			passwd:   []byte("root:x:0:0:root:/root:/bin/bash\n"),
+			subuid:   "dockremap:100000:65536\n",
+			subgid:   "dockremap:100000:65536\n",
+			want:     "/var/lib/docker/100000.100000",
+			ok:       true,
+		},
+		{
+			// Synthetic: an explicit user, with different subuid and subgid starts
+			name:     "explicit user",
+			dataRoot: "/var/lib/docker",
+			remap:    "builder",
+			passwd:   passwd,
+			subuid:   "dockremap:100000:65536\nbuilder:200000:65536\n",
+			subgid:   "dockremap:100000:65536\nbuilder:300000:65536\n",
+			want:     "/var/lib/docker/200000.300000",
+			ok:       true,
+		},
+		{
+			// Synthetic: the group part picks no range, the user's subgid
+			// line decides the GID
+			name:     "user and group",
+			dataRoot: "/var/lib/docker",
+			remap:    "builder:dockremap",
+			passwd:   passwd,
+			subuid:   "builder:200000:65536\n",
+			subgid:   "dockremap:100000:65536\nbuilder:300000:65536\n",
+			want:     "/var/lib/docker/200000.300000",
+			ok:       true,
+		},
+		{
+			// Synthetic: a numeric UID, with the subuid line keyed by UID
+			name:     "numeric uid",
+			dataRoot: "/var/lib/docker",
+			remap:    "1001",
+			passwd:   passwd,
+			subuid:   "1001:500000:65536\n",
+			subgid:   "builder:600000:65536\n",
+			want:     "/var/lib/docker/500000.600000",
+			ok:       true,
+		},
+		{
+			// Synthetic: a custom data-root, written with a trailing slash
+			name:     "custom data-root",
+			dataRoot: "/srv/docker/",
+			remap:    "default",
+			passwd:   passwd,
+			subuid:   "dockremap:100000:65536\n",
+			subgid:   "dockremap:100000:65536\n",
+			want:     "/srv/docker/100000.100000",
+			ok:       true,
+		},
+		{
+			// Synthetic: container root maps into the first range that holds
+			// an ID; empty ranges and malformed lines are skipped
+			name:     "first non-empty range",
+			dataRoot: "/var/lib/docker",
+			remap:    "builder",
+			passwd:   passwd,
+			subuid:   "# comment\nbuilder:150000:0\nbuilder:x:65536\nbuilder:200000:65536\nbuilder:400000:65536\n",
+			subgid:   "builder:300000:65536\nbuilder:700000:65536\n",
+			want:     "/var/lib/docker/200000.300000",
+			ok:       true,
+		},
+		{
+			// Synthetic: remapping to root leaves IDs unmapped
+			name:     "root",
+			dataRoot: "/var/lib/docker",
+			remap:    "root",
+			passwd:   passwd,
+			want:     "/var/lib/docker/0.0",
+			ok:       true,
+		},
+		{
+			// Synthetic: dockerd refuses to start without a subuid range
+			name:     "missing subuid entry",
+			dataRoot: "/var/lib/docker",
+			remap:    "builder",
+			passwd:   passwd,
+			subuid:   "dockremap:100000:65536\n",
+			subgid:   "builder:300000:65536\n",
+		},
+		{
+			name:     "missing subgid entry",
+			dataRoot: "/var/lib/docker",
+			remap:    "builder",
+			passwd:   passwd,
+			subuid:   "builder:200000:65536\n",
+			subgid:   "dockremap:100000:65536\n",
+		},
+		{
+			// Synthetic: an account that is not in /etc/passwd
+			name:     "unknown user",
+			dataRoot: "/var/lib/docker",
+			remap:    "ghost",
+			passwd:   passwd,
+			subuid:   "ghost:200000:65536\n",
+			subgid:   "ghost:200000:65536\n",
+		},
+		{
+			name:     "too many parts",
+			dataRoot: "/var/lib/docker",
+			remap:    "builder:builder:x",
+			passwd:   passwd,
+			subuid:   "builder:200000:65536\n",
+			subgid:   "builder:200000:65536\n",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := dockerRemappedRoot(tc.dataRoot, tc.remap, tc.passwd, []byte(tc.subuid), []byte(tc.subgid))
+			assert.Equal(t, tc.ok, ok)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
+// Measured: SLES 15 SP5 docker 28.5/29.4, from the issue report. An AppArmor
+// host (no /etc/selinux/config) whose daemon.json turns selinux-enabled on
+// and remaps to the default user: dockerd labels nothing and keeps its state
+// in /var/lib/docker/100000.100000. The passwd entry's IDs are synthetic.
+func TestDockerDaemonSLESAppArmorUsernsRemap(t *testing.T) {
+	rt := dockerDaemonTestRuntime(t, []string{"sles", "suse", "linux", "unix"}, map[string]string{
+		"/etc/docker/daemon.json": `{"selinux-enabled": true, "userns-remap": "default"}`,
+		"/etc/passwd":             "root:x:0:0:root:/root:/bin/bash\ndockremap:x:499:499::/home/dockremap:/bin/false\n",
+		"/etc/subuid":             "dockremap:100000:65536\n",
+		"/etc/subgid":             "dockremap:100000:65536\n",
+	})
+	d := newTestDockerDaemon(t, rt)
+
+	sel := d.GetSelinuxEnabled()
+	require.NoError(t, sel.Error)
+	assert.False(t, sel.IsNull())
+	assert.False(t, sel.Data)
+
+	root := d.GetDataRoot()
+	require.NoError(t, root.Error)
+	assert.Equal(t, "/var/lib/docker/100000.100000", root.Data)
+}
+
+// Synthetic: the same remap without a subordinate range leaves the directory
+// unknown, which reads null rather than the unremapped data-root.
+func TestDockerDaemonUsernsRemapWithoutSubuid(t *testing.T) {
+	rt := dockerDaemonTestRuntime(t, []string{"debian", "linux", "unix"}, map[string]string{
+		"/etc/docker/daemon.json": `{"userns-remap": "default", "data-root": "/srv/docker"}`,
+		"/etc/passwd":             "root:x:0:0:root:/root:/bin/bash\n",
+	})
+	root := newTestDockerDaemon(t, rt).GetDataRoot()
+	require.NoError(t, root.Error)
+	assert.True(t, root.IsNull())
+}
+
+// Synthetic: selinux-enabled against the SELinux mode of a scanned disk, read
+// from /etc/selinux/config.
+func TestDockerDaemonSelinuxEnabled(t *testing.T) {
+	for _, tc := range []struct {
+		name, daemonJSON, selinuxConfig string
+		want                            bool
+	}{
+		{"enforcing", `{"selinux-enabled": true}`, "SELINUX=enforcing\nSELINUXTYPE=targeted\n", true},
+		{"permissive", `{"selinux-enabled": true}`, "SELINUX=permissive\nSELINUXTYPE=targeted\n", true},
+		{"disabled", `{"selinux-enabled": true}`, "SELINUX=disabled\n", false},
+		{"absent", `{"selinux-enabled": true}`, "", false},
+		{"setting off", `{}`, "SELINUX=enforcing\n", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := map[string]string{"/etc/docker/daemon.json": tc.daemonJSON}
+			if tc.selinuxConfig != "" {
+				files["/etc/selinux/config"] = tc.selinuxConfig
+			}
+			sel := newTestDockerDaemon(t, dockerDaemonTestRuntime(t, []string{"redhat", "linux", "unix"}, files)).GetSelinuxEnabled()
+			require.NoError(t, sel.Error)
+			assert.Equal(t, tc.want, sel.Data)
+		})
+	}
+}
+
+// dockerDesktopMacConn is a macOS filesystem that answers
+// dockerDesktopUserCommand with userOut and no other command.
+type dockerDesktopMacConn struct {
+	*fs.FileSystemConnection
+	userOut string
+}
+
+func (c *dockerDesktopMacConn) Capabilities() shared.Capabilities {
+	return shared.Capability_File | shared.Capability_RunCommand
+}
+
+func (c *dockerDesktopMacConn) RunCommand(command string) (*shared.Command, error) {
+	out, exit := "", 127
+	if command == dockerDesktopUserCommand && c.userOut != "" {
+		out, exit = c.userOut, 0
+	}
+	return &shared.Command{Command: command, Stdout: bytes.NewBufferString(out), Stderr: &bytes.Buffer{}, ExitStatus: exit}, nil
+}
+
+// dockerDesktopMacRuntime is a Mac with users alice (501) and bob (502).
+func dockerDesktopMacRuntime(t *testing.T, userOut string, files map[string]string) *plugin.Runtime {
+	t.Helper()
+	mfs := afero.NewMemMapFs()
+	for p, content := range files {
+		writeMemFSFile(t, mfs, p, []byte(content))
+	}
+	asset := &inventory.Asset{Platform: &inventory.Platform{Name: "macos", Family: []string{"darwin", "bsd", "unix", "os"}}}
+	base, err := fs.NewFileSystemConnectionWithFs(0, &inventory.Config{}, asset, "", nil, mfs)
+	require.NoError(t, err)
+	rt := &plugin.Runtime{
+		Resources:  &syncx.Map[plugin.Resource]{},
+		Connection: &dockerDesktopMacConn{FileSystemConnection: base, userOut: userOut},
+		Callback:   &providerCallbacks{},
+	}
+	seedUsersCache(t, rt,
+		&mqlUser{Name: plugin.TValue[string]{Data: "alice", State: plugin.StateIsSet}, Home: plugin.TValue[string]{Data: "/Users/alice", State: plugin.StateIsSet}, Uid: plugin.TValue[int64]{Data: 501, State: plugin.StateIsSet}},
+		&mqlUser{Name: plugin.TValue[string]{Data: "bob", State: plugin.StateIsSet}, Home: plugin.TValue[string]{Data: "/Users/bob", State: plugin.StateIsSet}, Uid: plugin.TValue[int64]{Data: 502, State: plugin.StateIsSet}},
+	)
+	return rt
+}
+
+// Synthetic: ps and stat output in the shape a macOS 27.2 VM printed,
+// 2026-12-05 (the VM ran no Docker Desktop).
+const (
+	dockerDesktopNotRunning = "    0 /sbin/launchd\n  501 /System/Library/CoreServices/Finder.app/Contents/MacOS/Finder\n---\n"
+	dockerDesktopRunByBob   = "    0 /sbin/launchd\n  502 /Applications/Docker.app/Contents/MacOS/com.docker.backend\n---\n501\n"
+)
+
+func TestDockerDaemonDockerDesktopMac(t *testing.T) {
+	// Measured: the daemon.json planted for Docker Desktop on a macOS 27.2
+	// VM, 2026-12-05. Synthetic: alice, logged in at the console, runs it;
+	// bob's file must not shadow hers.
+	rt := dockerDesktopMacRuntime(t, dockerDesktopNotRunning+"501\n", map[string]string{
+		"/Users/alice/.docker/daemon.json": `{"insecure-registries":["10.0.0.5:5000"],"experimental":true,"icc":true,"userland-proxy":true}`,
+		"/Users/bob/.docker/daemon.json":   `{}`,
+	})
+	d := newTestDockerDaemon(t, rt)
+	assert.Equal(t, "/Users/alice/.docker/daemon.json", d.GetConfigFile().Data.Path.Data)
+	regs := d.GetInsecureRegistries()
+	require.NoError(t, regs.Error)
+	assert.Equal(t, []any{"10.0.0.5:5000"}, regs.Data)
+	// dockerd runs in Docker Desktop's Linux VM and keeps its Linux defaults
+	assert.Equal(t, []any{"unix:///var/run/docker.sock"}, d.GetHosts().Data)
+	assert.Equal(t, "/var/lib/docker", d.GetDataRoot().Data)
+}
+
+// Synthetic: a backend runs for bob while alice is logged in; which file
+// applies is unknown, so neither is read.
+func TestDockerDaemonDockerDesktopMacBackendDisagrees(t *testing.T) {
+	rt := dockerDesktopMacRuntime(t, dockerDesktopRunByBob, map[string]string{
+		dockerDesktopMacBackend:            "Mach-O",
+		"/Users/alice/.docker/daemon.json": `{}`,
+		"/Users/bob/.docker/daemon.json":   `{"insecure-registries":["192.0.2.1:5000"]}`,
+	})
+	d := newTestDockerDaemon(t, rt)
+	assert.True(t, d.GetConfigFile().IsNull())
+	assert.Error(t, d.GetInsecureRegistries().Error)
+}
+
+func TestDockerDaemonDockerDesktopMacWithoutConfig(t *testing.T) {
+	// Synthetic: Docker Desktop installed, Docker Engine settings never edited.
+	rt := dockerDesktopMacRuntime(t, dockerDesktopNotRunning+"501\n", map[string]string{
+		dockerDesktopMacBackend:   "Mach-O",
+		"/etc/docker/daemon.json": `{"insecure-registries":["192.0.2.1:5000"]}`,
+	})
+	d := newTestDockerDaemon(t, rt)
+	assert.Equal(t, "/Users/alice/.docker/daemon.json", d.GetConfigFile().Data.Path.Data)
+	regs := d.GetInsecureRegistries()
+	require.NoError(t, regs.Error)
+	assert.Empty(t, regs.Data, "/etc/docker/daemon.json is not Docker Desktop's")
+	icc := d.GetIcc()
+	require.NoError(t, icc.Error)
+	assert.False(t, icc.IsNull())
+	assert.True(t, icc.Data)
+}
+
+// Nobody at the console and no backend running: whose configuration applies
+// is unknown, and another user's file is no answer.
+func TestDockerDaemonDockerDesktopMacUserUnknown(t *testing.T) {
+	rt := dockerDesktopMacRuntime(t, dockerDesktopNotRunning+"0\n", map[string]string{
+		dockerDesktopMacBackend:          "Mach-O",
+		"/Users/bob/.docker/daemon.json": `{}`,
+	})
+	d := newTestDockerDaemon(t, rt)
+	assert.True(t, d.GetConfigFile().IsNull())
+	assert.Error(t, d.GetInsecureRegistries().Error)
+	assert.Error(t, d.GetIcc().Error)
+}
+
+func TestDockerDaemonMacWithoutDockerDesktop(t *testing.T) {
+	d := newTestDockerDaemon(t, dockerDesktopMacRuntime(t, dockerDesktopNotRunning+"501\n", nil))
+	assert.True(t, d.GetIcc().IsNull())
+	assert.True(t, d.GetHosts().IsNull())
+	regs := d.GetInsecureRegistries()
+	require.NoError(t, regs.Error)
+	assert.Empty(t, regs.Data)
+}
+
+func TestParseDockerDesktopUser(t *testing.T) {
+	homes := map[int64]string{501: "/Users/alice", 502: "/Users/bob"}
+	const (
+		launchd   = "    0 /sbin/launchd\n"
+		bobSystem = "  502 /Applications/Docker.app/Contents/MacOS/com.docker.backend\n"
+		bobHome   = "  502 /Users/bob/Applications/Docker.app/Contents/MacOS/com.docker.backend\n"
+		alice     = "  501 /Applications/Docker.app/Contents/MacOS/com.docker.backend\n"
+	)
+	for _, tc := range []struct {
+		name string
+		out  string
+		uid  int64
+		ok   bool
+	}{
+		{"console user", dockerDesktopNotRunning + "501\n", 501, true},
+		{"console user confirmed by backend", launchd + alice + "---\n501\n", 501, true},
+		{"backend owner without console user", dockerDesktopRunByBob[:strings.Index(dockerDesktopRunByBob, "---")] + "---\n0\n", 502, true},
+		{"backend in own home", launchd + bobHome + "---\n0\n", 502, true},
+		{"login window, no backend", dockerDesktopNotRunning + "0\n", -1, false},
+		{"backend disagrees with console user", dockerDesktopRunByBob, -1, false},
+		{"backends of two users", launchd + alice + bobSystem + "---\n501\n", -1, false},
+		{"decoy name elsewhere", launchd + "  502 /tmp/com.docker.backend\n---\n501\n", 501, true},
+		{"decoy in another user's home", launchd + "  502 /Users/alice/Applications/Docker.app/Contents/MacOS/com.docker.backend\n---\n0\n", -1, false},
+		{"no output", "", -1, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			uid, ok := parseDockerDesktopUser(tc.out, homes)
+			assert.Equal(t, tc.ok, ok)
+			assert.Equal(t, tc.uid, uid)
+		})
+	}
 }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // Synthetic: a GET /v1/aliases body shaped after the Go client's alias type,
@@ -56,6 +57,22 @@ func TestAliasesNotSupported(t *testing.T) {
 	}))
 	defer srv.Close()
 	list, err := testInstance(t, serverRuntime(t, srv)).aliases()
+	require.NoError(t, err)
+	assert.Empty(t, list)
+}
+
+// Synthetic: a server refusing the alias list; no live server was checked.
+func TestAliasesRefused(t *testing.T) {
+	assertRefusal(t, func(rt *plugin.Runtime) ([]any, error) {
+		return testInstance(t, rt).aliases()
+	}, "read_aliases")
+}
+
+// Synthetic: with structured errors on, a server that predates aliases still
+// reports none; no live server was checked.
+func TestAliasesNotSupportedStructured(t *testing.T) {
+	enableStructuredErrors(t)
+	list, err := testInstance(t, refusingServer(t, http.StatusNotFound)).aliases()
 	require.NoError(t, err)
 	assert.Empty(t, list)
 }

@@ -513,3 +513,41 @@ func (r *mqlAlicloudWafDomain) certExpireTime() (*time.Time, error) {
 	}
 	return configEpochMillis(d.CertDetail.EndTime), nil
 }
+
+func (r *mqlAlicloudWafDomain) cipherSuite() (int64, error) {
+	d, err := r.domainDetail()
+	if err != nil {
+		return 0, err
+	}
+	if d == nil || d.Listen == nil || d.Listen.CipherSuite == nil {
+		r.CipherSuite.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
+	}
+	return *d.Listen.CipherSuite, nil
+}
+
+func (r *mqlAlicloudWafDomain) customCiphers() ([]any, error) {
+	d, err := r.domainDetail()
+	if err != nil {
+		return nil, err
+	}
+	if d == nil || d.Listen == nil {
+		return []any{}, nil
+	}
+	return wafCustomCiphers(d.Listen.CustomCiphers), nil
+}
+
+// wafCustomCiphers flattens the custom cipher suite list, skipping nil and
+// empty entries.
+func wafCustomCiphers(ciphers []*string) []any {
+	res := []any{}
+	for _, c := range ciphers {
+		if c == nil {
+			continue
+		}
+		if v := strings.TrimSpace(*c); v != "" {
+			res = append(res, v)
+		}
+	}
+	return res
+}

@@ -1466,6 +1466,14 @@ func dictMapV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*RawD
 		return nil, dref, err
 	}
 
+	// A block reports everything it computes: its value, and what the value
+	// was computed from. Only the first of those is what an element maps to.
+	block := e.ctx.code.Block(fref)
+	if block == nil || len(block.Entrypoints) == 0 {
+		return nil, 0, errors.New("failed to retrieve the function of the 'map' call")
+	}
+	value := e.ctx.code.Checksums[block.Entrypoints[0]]
+
 	ct := items.Type.Child()
 	mappedType := types.Unset
 	resMap := map[int]any{}
@@ -1474,6 +1482,9 @@ func dictMapV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*RawD
 	for it := range list {
 		i := it
 		err := e.runFunctionBlock([]*RawData{{Type: ct, Value: list[i]}}, fref, func(res *RawResult) {
+			if res.CodeID != value {
+				return
+			}
 			resList := func() []any {
 				l.Lock()
 				defer l.Unlock()
@@ -1534,7 +1545,9 @@ func dictFlat(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*RawDa
 		res = append(res, flatten(list[i])...)
 	}
 
-	return &RawData{Type: bind.Type.Child(), Value: res}, 0, nil
+	// A list of dicts, which is what the compiler announces for this call
+	// and compiles what follows for. A dict has no child type to take.
+	return &RawData{Type: types.Array(types.Dict), Value: res}, 0, nil
 }
 
 func dictDifferenceV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*RawData, uint64, error) {
@@ -2243,13 +2256,17 @@ func regexNotDictV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (
 
 // dict ==/!= arrays
 
+// opDictCmpArray compares a list out of a dict with a list written in the
+// query, as two lists out of dicts. The elements of the two need not be of
+// the same Go type: a number out of JSON is a float64 and one in a query an
+// int64. That is fine because opDictCmpDict compares each pair with the
+// comparison of the left one's kind, and each of those takes any kind on the
+// right.
 func opDictCmpArray(left any, right any) bool {
-	switch left.(type) {
-	case string:
-		return false
-	default:
-		return false
+	if _, ok := left.([]any); ok {
+		return opDictCmpDict(left, right)
 	}
+	return false
 }
 
 func dictCmpArrayV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*RawData, uint64, error) {
@@ -2298,27 +2315,31 @@ func dictNotRegexarrayV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint
 	return rawboolNotOpV2(e, bind, chunk, ref, opDictCmpRegexarray)
 }
 
-func opDictCmpBoolarray(left *RawData, right *RawData) bool { //nolint:unused
+func opDictCmpBoolarray(left *RawData, right *RawData) bool {
 	switch left.Value.(type) {
 	case string:
 		return cmpArrayOne(right, left, opBoolCmpString)
+	case []any:
+		return cmpArrays(left, right, opDictCmpBool)
 	default:
 		return false
 	}
 }
 
 func dictCmpBoolarrayV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*RawData, uint64, error) {
-	return rawboolOpV2(e, bind, chunk, ref, opDictCmpStringarray)
+	return rawboolOpV2(e, bind, chunk, ref, opDictCmpBoolarray)
 }
 
 func dictNotBoolarrayV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*RawData, uint64, error) {
-	return rawboolNotOpV2(e, bind, chunk, ref, opDictCmpStringarray)
+	return rawboolNotOpV2(e, bind, chunk, ref, opDictCmpBoolarray)
 }
 
 func opDictCmpIntarray(left *RawData, right *RawData) bool {
 	switch left.Value.(type) {
 	case string:
 		return cmpArrayOne(right, left, opIntCmpString)
+	case []any:
+		return cmpArrays(left, right, opDictCmpInt)
 	default:
 		return false
 	}
@@ -2336,6 +2357,8 @@ func opDictCmpFloatarray(left *RawData, right *RawData) bool {
 	switch left.Value.(type) {
 	case string:
 		return cmpArrayOne(right, left, opFloatCmpString)
+	case []any:
+		return cmpArrays(left, right, opDictCmpFloat)
 	default:
 		return false
 	}
@@ -2351,8 +2374,14 @@ func dictNotFloatarrayV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint
 
 // dict ==/!= dict
 
+// opDictCmpDict says whether two values out of dicts are equal. Two lists are
+// if they have equal elements in the same order, two maps if they have equal
+// values under the same keys; elements and values are compared as the values
+// out of dicts they are, so a null equals a null here.
 func opDictCmpDict(left any, right any) bool {
 	switch x := left.(type) {
+	case nil:
+		return right == nil
 	case bool:
 		return opBoolCmpDict(x, right)
 	case int64:
@@ -2361,6 +2390,29 @@ func opDictCmpDict(left any, right any) bool {
 		return opFloatCmpDict(x, right)
 	case string:
 		return opStringCmpDict(x, right)
+	case []any:
+		y, ok := right.([]any)
+		if !ok || len(x) != len(y) {
+			return false
+		}
+		for i := range x {
+			if !opDictCmpDict(x[i], y[i]) {
+				return false
+			}
+		}
+		return true
+	case map[string]any:
+		y, ok := right.(map[string]any)
+		if !ok || len(x) != len(y) {
+			return false
+		}
+		for key, value := range x {
+			other, ok := y[key]
+			if !ok || !opDictCmpDict(value, other) {
+				return false
+			}
+		}
+		return true
 	default:
 		return false
 	}
@@ -2494,7 +2546,7 @@ func opIntLTEDict(left any, right any) *RawData {
 	}
 }
 
-func opIntGTDict(left any, right any) *RawData { //nolint:unused
+func opIntGTDict(left any, right any) *RawData {
 	switch x := right.(type) {
 	case int64:
 		return BoolData(left.(int64) > x)
@@ -2511,7 +2563,7 @@ func opIntGTDict(left any, right any) *RawData { //nolint:unused
 	}
 }
 
-func opIntGTEDict(left any, right any) *RawData { //nolint:unused
+func opIntGTEDict(left any, right any) *RawData {
 	switch x := right.(type) {
 	case int64:
 		return BoolData(left.(int64) >= x)
@@ -2537,11 +2589,11 @@ func intLTEDictV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*R
 }
 
 func intGTDictV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*RawData, uint64, error) {
-	return nonNilDataOpV2(e, bind, chunk, ref, types.Bool, opIntLTEDict)
+	return nonNilDataOpV2(e, bind, chunk, ref, types.Bool, opIntGTDict)
 }
 
 func intGTEDictV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*RawData, uint64, error) {
-	return nonNilDataOpV2(e, bind, chunk, ref, types.Bool, opIntLTDict)
+	return nonNilDataOpV2(e, bind, chunk, ref, types.Bool, opIntGTEDict)
 }
 
 // dict </>/<=/>= float
@@ -2952,11 +3004,11 @@ func dictGTDictV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*R
 	return nonNilDataOpV2(e, bind, chunk, ref, types.Bool, func(left any, right any) *RawData {
 		switch x := right.(type) {
 		case int64:
-			return opDictLTEInt(left, x)
+			return opDictGTInt(left, x)
 		case float64:
-			return opDictLTEFloat(left, x)
+			return opDictGTFloat(left, x)
 		case string:
-			return opDictLTString(left, x)
+			return opDictGTString(left, x)
 		default:
 			return &RawData{Error: errors.New("type conflict for '>'"), Type: types.Bool}
 		}
@@ -2967,11 +3019,11 @@ func dictGTEDictV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*
 	return nonNilDataOpV2(e, bind, chunk, ref, types.Bool, func(left any, right any) *RawData {
 		switch x := right.(type) {
 		case int64:
-			return opDictLTInt(left, x)
+			return opDictGTEInt(left, x)
 		case float64:
-			return opDictLTFloat(left, x)
+			return opDictGTEFloat(left, x)
 		case string:
-			return opDictLTString(left, x)
+			return opDictGTEString(left, x)
 		default:
 			return &RawData{Error: errors.New("type conflict for '>='"), Type: types.Bool}
 		}
@@ -3293,7 +3345,7 @@ func mapOrDictV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*Ra
 // dict + - * /
 
 func dictPlusStringV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*RawData, uint64, error) {
-	return dataOpV2(e, bind, chunk, ref, types.Time, func(left any, right any) *RawData {
+	return dataOpV2(e, bind, chunk, ref, types.String, func(left any, right any) *RawData {
 		r := right.(string)
 
 		switch l := left.(type) {
@@ -3310,7 +3362,7 @@ func dictPlusStringV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64)
 }
 
 func stringPlusDictV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*RawData, uint64, error) { //nolint:unused
-	return dataOpV2(e, bind, chunk, ref, types.Time, func(left any, right any) *RawData {
+	return dataOpV2(e, bind, chunk, ref, types.String, func(left any, right any) *RawData {
 		l := left.(string)
 
 		switch r := right.(type) {
@@ -3327,7 +3379,7 @@ func stringPlusDictV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64)
 }
 
 func intPlusDictV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*RawData, uint64, error) {
-	return dataOpV2(e, bind, chunk, ref, types.Time, func(left any, right any) *RawData {
+	return dataOpV2(e, bind, chunk, ref, types.Int, func(left any, right any) *RawData {
 		l := left.(int64)
 
 		switch r := right.(type) {
@@ -3346,7 +3398,7 @@ func intPlusDictV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*
 }
 
 func dictPlusIntV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*RawData, uint64, error) {
-	return dataOpV2(e, bind, chunk, ref, types.Time, func(left any, right any) *RawData {
+	return dataOpV2(e, bind, chunk, ref, types.Int, func(left any, right any) *RawData {
 		r := right.(int64)
 
 		switch l := left.(type) {
@@ -3365,7 +3417,7 @@ func dictPlusIntV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*
 }
 
 func floatPlusDictV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*RawData, uint64, error) {
-	return dataOpV2(e, bind, chunk, ref, types.Time, func(left any, right any) *RawData {
+	return dataOpV2(e, bind, chunk, ref, types.Float, func(left any, right any) *RawData {
 		l := left.(float64)
 
 		switch r := right.(type) {
@@ -3384,7 +3436,7 @@ func floatPlusDictV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) 
 }
 
 func dictPlusFloatV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*RawData, uint64, error) {
-	return dataOpV2(e, bind, chunk, ref, types.Time, func(left any, right any) *RawData {
+	return dataOpV2(e, bind, chunk, ref, types.Float, func(left any, right any) *RawData {
 		r := right.(float64)
 
 		switch l := left.(type) {
@@ -3403,7 +3455,7 @@ func dictPlusFloatV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) 
 }
 
 func intMinusDictV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*RawData, uint64, error) {
-	return dataOpV2(e, bind, chunk, ref, types.Time, func(left any, right any) *RawData {
+	return dataOpV2(e, bind, chunk, ref, types.Int, func(left any, right any) *RawData {
 		l := left.(int64)
 
 		switch r := right.(type) {
@@ -3422,7 +3474,7 @@ func intMinusDictV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (
 }
 
 func dictMinusIntV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*RawData, uint64, error) {
-	return dataOpV2(e, bind, chunk, ref, types.Time, func(left any, right any) *RawData {
+	return dataOpV2(e, bind, chunk, ref, types.Int, func(left any, right any) *RawData {
 		r := right.(int64)
 
 		switch l := left.(type) {
@@ -3441,7 +3493,7 @@ func dictMinusIntV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (
 }
 
 func floatMinusDictV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*RawData, uint64, error) {
-	return dataOpV2(e, bind, chunk, ref, types.Time, func(left any, right any) *RawData {
+	return dataOpV2(e, bind, chunk, ref, types.Float, func(left any, right any) *RawData {
 		l := left.(float64)
 
 		switch r := right.(type) {
@@ -3460,7 +3512,7 @@ func floatMinusDictV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64)
 }
 
 func dictMinusFloatV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*RawData, uint64, error) {
-	return dataOpV2(e, bind, chunk, ref, types.Time, func(left any, right any) *RawData {
+	return dataOpV2(e, bind, chunk, ref, types.Float, func(left any, right any) *RawData {
 		r := right.(float64)
 
 		switch l := left.(type) {
@@ -3479,7 +3531,7 @@ func dictMinusFloatV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64)
 }
 
 func intTimesDictV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*RawData, uint64, error) {
-	return dataOpV2(e, bind, chunk, ref, types.Time, func(left any, right any) *RawData {
+	return dataOpV2(e, bind, chunk, ref, types.Int, func(left any, right any) *RawData {
 		l := left.(int64)
 
 		switch r := right.(type) {
@@ -3498,7 +3550,7 @@ func intTimesDictV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (
 }
 
 func dictTimesIntV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*RawData, uint64, error) {
-	return dataOpV2(e, bind, chunk, ref, types.Time, func(left any, right any) *RawData {
+	return dataOpV2(e, bind, chunk, ref, types.Int, func(left any, right any) *RawData {
 		r := right.(int64)
 
 		switch l := left.(type) {
@@ -3517,7 +3569,7 @@ func dictTimesIntV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (
 }
 
 func floatTimesDictV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*RawData, uint64, error) {
-	return dataOpV2(e, bind, chunk, ref, types.Time, func(left any, right any) *RawData {
+	return dataOpV2(e, bind, chunk, ref, types.Float, func(left any, right any) *RawData {
 		l := left.(float64)
 
 		switch r := right.(type) {
@@ -3536,7 +3588,7 @@ func floatTimesDictV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64)
 }
 
 func dictTimesFloatV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*RawData, uint64, error) {
-	return dataOpV2(e, bind, chunk, ref, types.Time, func(left any, right any) *RawData {
+	return dataOpV2(e, bind, chunk, ref, types.Float, func(left any, right any) *RawData {
 		r := right.(float64)
 
 		switch l := left.(type) {
@@ -3555,7 +3607,7 @@ func dictTimesFloatV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64)
 }
 
 func intDividedDictV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*RawData, uint64, error) {
-	return dataOpV2(e, bind, chunk, ref, types.Time, func(left any, right any) *RawData {
+	return dataOpV2(e, bind, chunk, ref, types.Int, func(left any, right any) *RawData {
 		l := left.(int64)
 
 		switch r := right.(type) {
@@ -3574,7 +3626,7 @@ func intDividedDictV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64)
 }
 
 func dictDividedIntV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*RawData, uint64, error) {
-	return dataOpV2(e, bind, chunk, ref, types.Time, func(left any, right any) *RawData {
+	return dataOpV2(e, bind, chunk, ref, types.Int, func(left any, right any) *RawData {
 		r := right.(int64)
 
 		switch l := left.(type) {
@@ -3593,7 +3645,7 @@ func dictDividedIntV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64)
 }
 
 func floatDividedDictV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*RawData, uint64, error) {
-	return dataOpV2(e, bind, chunk, ref, types.Time, func(left any, right any) *RawData {
+	return dataOpV2(e, bind, chunk, ref, types.Float, func(left any, right any) *RawData {
 		l := left.(float64)
 
 		switch r := right.(type) {
@@ -3612,7 +3664,7 @@ func floatDividedDictV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint6
 }
 
 func dictDividedFloatV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*RawData, uint64, error) {
-	return dataOpV2(e, bind, chunk, ref, types.Time, func(left any, right any) *RawData {
+	return dataOpV2(e, bind, chunk, ref, types.Float, func(left any, right any) *RawData {
 		r := right.(float64)
 
 		switch l := left.(type) {

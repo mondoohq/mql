@@ -30,6 +30,7 @@ type FileProbe func(path string) (exists bool, isDir bool)
 // identify MySQL, because MariaDB also installs a mysqld name pointing here.
 var mariadbBinaries = []string{
 	"/usr/sbin/mariadbd",
+	"/usr/bin/mariadbd", // Alpine, Arch
 	"/usr/libexec/mariadbd",
 	"/usr/local/libexec/mariadbd", // FreeBSD ports
 	"/usr/local/mariadb/bin/mariadbd",
@@ -42,10 +43,16 @@ var mariadbBinaries = []string{
 // So a binary here identifies a server without identifying the product.
 var mysqldBinaries = []string{
 	"/usr/sbin/mysqld",
+	"/usr/bin/mysqld", // Alpine and Arch link it to mariadbd
 	"/usr/libexec/mysqld",
 	"/usr/local/libexec/mysqld", // FreeBSD ports
 	"/usr/local/mysql/bin/mysqld",
 	"/opt/homebrew/bin/mysqld",
+	"/opt/freeware/libexec/mysqld", // the AIX Toolbox's MariaDB 10.4
+	// Solaris 11 (database/mysql-84, database/mysql-80), installable side
+	// by side; the mysql mediator links /usr/bin to the newest.
+	"/usr/mysql/8.4/bin/mysqld",
+	"/usr/mysql/8.0/bin/mysqld",
 }
 
 // ServerBinaries returns the known server binary paths, MariaDB's first.

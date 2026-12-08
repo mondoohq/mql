@@ -128,6 +128,35 @@ func TestReaddirSkipsEntryThatCannotBeStatted(t *testing.T) {
 	assert.Equal(t, []string{".hidden", "kept"}, names)
 }
 
+// linkStat is a statter whose Stat follows links and whose Lstat does not.
+type linkStat struct {
+	dangling map[string]bool
+}
+
+func (s linkStat) Stat(name string) (os.FileInfo, error) {
+	if s.dangling[name] {
+		return nil, os.ErrNotExist
+	}
+	return s.Lstat(name)
+}
+
+func (s linkStat) Lstat(name string) (os.FileInfo, error) {
+	return &shared.FileInfo{FName: filepath.Base(name), FMode: os.ModeSymlink | 0o777, FModTime: time.Unix(0, 0)}, nil
+}
+
+// A listing keeps a dangling symlink, as os.File.Readdir does: conf.d readers
+// decide themselves to skip it.
+func TestReaddirKeepsDanglingSymlink(t *testing.T) {
+	run := &fakeRun{stdout: "50-default.conf\n99-sysctl.conf\n"}
+	fs := &Fs{commandRunner: run, statter: linkStat{dangling: map[string]bool{"/d/99-sysctl.conf": true}}}
+
+	infos, err := NewFile(fs, "/d", false).Readdir(-1)
+	require.NoError(t, err)
+	require.Len(t, infos, 2)
+	assert.Equal(t, "99-sysctl.conf", infos[1].Name())
+	assert.NotZero(t, infos[1].Mode()&os.ModeSymlink)
+}
+
 func TestReaddirnamesFailedListing(t *testing.T) {
 	t.Cleanup(func() { plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)})) })
 

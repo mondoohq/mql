@@ -21,7 +21,10 @@ import (
 // that is not one of the well-known paths (a data directory relocated with a
 // systemd drop-in, a PGDG versioned layout).
 type Instance struct {
-	// DataDir is the directory passed with -D (or PGDATA).
+	// DataDir is the directory passed with -D (or PGDATA). PostgreSQL
+	// calls it the configuration directory: it holds postgresql.conf,
+	// pg_hba.conf and pg_ident.conf, and it is also the data directory
+	// unless data_directory names another one.
 	DataDir string
 	// Settings are given on the command line (-p, -c name=value,
 	// --name=value). They override postgresql.conf. Names are lowercase with
@@ -78,7 +81,9 @@ func Overlay(params map[string]string, inst *Instance) map[string]string {
 	if inst == nil {
 		return out
 	}
-	maps.Copy(out, inst.Settings)
+	for k, v := range inst.Settings {
+		SetParam(out, k, v)
+	}
 	return out
 }
 
@@ -279,8 +284,10 @@ func ParseSystemctlShow(out string) []Unit {
 					cur.Environment[k] = v
 				}
 			}
-		case "EnvironmentFiles":
-			// one line per file: "/etc/sysconfig/postgresql (ignore_errors=yes)"
+		case "EnvironmentFiles", "EnvironmentFile":
+			// one line per file: "/etc/sysconfig/postgresql (ignore_errors=yes)".
+			// systemd before 229 names the line after the unit setting,
+			// EnvironmentFile=, rather than the property asked for.
 			if f, _, _ := strings.Cut(value, " ("); f != "" {
 				cur.EnvironmentFiles = append(cur.EnvironmentFiles, f)
 			}
@@ -496,11 +503,16 @@ func InstanceFor(confPath string, running, units []Instance) *Instance {
 
 // DataDirectory returns the data directory of the server that loads the
 // postgresql.conf at confPath: data_directory when set (relative to the
-// file's directory), otherwise the directory holding postgresql.conf.
-func DataDirectory(confPath string, params map[string]string) string {
+// file's directory), otherwise instDataDir, the -D (or PGDATA) of the cluster
+// that loads the file, otherwise the directory holding postgresql.conf.
+// instDataDir may be empty.
+func DataDirectory(confPath string, params map[string]string, instDataDir string) string {
 	confDir := path.Dir(confPath)
 	dd := params["data_directory"]
 	if dd == "" {
+		if instDataDir != "" {
+			return path.Clean(instDataDir)
+		}
 		return confDir
 	}
 	if path.IsAbs(dd) {
@@ -511,17 +523,40 @@ func DataDirectory(confPath string, params map[string]string) string {
 
 // AuxFilePath returns the pg_hba.conf or pg_ident.conf the server loads for
 // the postgresql.conf at confPath: the value of param (hba_file, ident_file)
-// when set, otherwise defaultName in the data directory. Relative paths
-// resolve against the data directory, which is the server's working
-// directory. The data directory is data_directory when set, otherwise the
-// directory holding postgresql.conf.
-func AuxFilePath(confPath string, params map[string]string, param, defaultName string) string {
-	dataDir := DataDirectory(confPath, params)
+// when set, otherwise defaultName in the configuration directory. Relative
+// paths resolve against the data directory, which is the server's working
+// directory.
+//
+// The configuration directory is the -D (or PGDATA) the server was started
+// with, never data_directory: PostgreSQL's SelectConfigFiles (guc.c) builds
+// the hba_file and ident_file defaults from that directory alone, so a server
+// started as `postgres -D /etc/postgresql --data-directory=/var/lib/...`
+// reads /etc/postgresql/pg_hba.conf. instConfigDir is that directory, empty
+// when no cluster is known to load the file; the data directory (see
+// DataDirectory) is the best guess then.
+func AuxFilePath(confPath string, params map[string]string, instConfigDir, param, defaultName string) string {
+	dataDir := DataDirectory(confPath, params, instConfigDir)
 	if v := params[param]; v != "" {
 		if path.IsAbs(v) {
 			return path.Clean(v)
 		}
 		return path.Join(dataDir, v)
 	}
+	if instConfigDir != "" {
+		return path.Join(path.Clean(instConfigDir), defaultName)
+	}
 	return path.Join(dataDir, defaultName)
+}
+
+// AutoConfPath returns the postgresql.auto.conf that the server loading the
+// postgresql.conf at confPath reads. ALTER SYSTEM writes it in the data
+// directory, which is data_directory from the file or the command line
+// (`--data-directory=`, `-c data_directory=`), otherwise the cluster's -D.
+// params are the file's own settings; inst may be nil.
+func AutoConfPath(confPath string, params map[string]string, inst *Instance) string {
+	instDir := ""
+	if inst != nil {
+		instDir = inst.DataDir
+	}
+	return path.Join(DataDirectory(confPath, Overlay(params, inst), instDir), "postgresql.auto.conf")
 }

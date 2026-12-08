@@ -705,6 +705,111 @@ func (r *mqlOllamaModel) info() (*mqlOllamaModelInfo, error) {
 	return res.(*mqlOllamaModelInfo), nil
 }
 
+func (r *mqlOllamaModel) templateSource() (string, error) {
+	show, err := r.fetchShow()
+	if err != nil {
+		return "", err
+	}
+	if show.TemplateSource == "" {
+		r.TemplateSource.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return show.TemplateSource, nil
+}
+
+// thinkValueString spells a think control the way a request carries it. The
+// server describes the accepted controls as booleans (on and off) or strings
+// (effort levels), so both kinds share one list.
+func thinkValueString(v any) string {
+	switch t := v.(type) {
+	case string:
+		return t
+	case bool:
+		return strconv.FormatBool(t)
+	default:
+		return fmt.Sprint(t)
+	}
+}
+
+func (r *mqlOllamaModel) thinkingValues() ([]any, error) {
+	show, err := r.fetchShow()
+	if err != nil {
+		return nil, err
+	}
+	if show.Thinking == nil {
+		r.ThinkingValues.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	values := make([]any, 0, len(show.Thinking.Values))
+	for _, v := range show.Thinking.Values {
+		values = append(values, thinkValueString(v))
+	}
+	return values, nil
+}
+
+func (r *mqlOllamaModel) thinkingDefault() (string, error) {
+	show, err := r.fetchShow()
+	if err != nil {
+		return "", err
+	}
+	if show.Thinking == nil || show.Thinking.Default == nil {
+		r.ThinkingDefault.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return thinkValueString(show.Thinking.Default), nil
+}
+
+func (r *mqlOllamaModel) projectorInfo() (any, error) {
+	show, err := r.fetchShow()
+	if err != nil {
+		return nil, err
+	}
+	if len(show.ProjectorInfo) == 0 {
+		r.ProjectorInfo.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return show.ProjectorInfo, nil
+}
+
+func (r *mqlOllamaModel) manifests() ([]any, error) {
+	show, err := r.fetchShow()
+	if err != nil {
+		return nil, err
+	}
+	// The server leaves the list out for a tag with a single manifest, and an
+	// older server never sends it, so an absent list says nothing.
+	if len(show.Manifests) == 0 {
+		r.Manifests.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res := make([]any, 0, len(show.Manifests))
+	for i, m := range show.Manifests {
+		mf, err := CreateResource(r.MqlRuntime, "ollama.model.manifest", modelManifestArgs(r.Name.Data, i, m))
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, mf)
+	}
+	return res, nil
+}
+
+// modelManifestArgs builds the resource arguments for one manifest under a
+// model's tag. The digest identifies the manifest; the position stands in only
+// when the server sent none.
+func modelManifestArgs(modelName string, i int, m api.ManifestSummary) map[string]*llx.RawData {
+	key := m.Digest
+	if key == "" {
+		key = strconv.Itoa(i)
+	}
+	return map[string]*llx.RawData{
+		"__id":     llx.StringData(modelName + "/manifest/" + key),
+		"digest":   llx.StringData(m.Digest),
+		"runner":   llx.StringData(m.Runner),
+		"format":   llx.StringData(m.Format),
+		"selected": llx.BoolData(m.Selected),
+	}
+}
+
 func getString(m map[string]any, key string) string {
 	if v, ok := m[key]; ok {
 		if s, ok := v.(string); ok {

@@ -180,7 +180,8 @@ func (f *File) Readdir(count int) (res []os.FileInfo, err error) {
 		} else {
 			statPath = filepath.Join(f.path, name)
 		}
-		fi, err := f.catfs.Stat(statPath)
+		// A directory listing includes dangling symlinks, as os.File.Readdir does.
+		fi, err := f.catfs.Lstat(statPath)
 		if err != nil {
 			// An entry can vanish between the listing and the stat (a process
 			// leaving /proc, a rotated log), and a name containing a newline

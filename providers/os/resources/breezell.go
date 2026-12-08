@@ -100,7 +100,7 @@ func (r *mqlBreezell) mcpServers() ([]any, error) {
 	var result []any
 	for name, server := range config.McpServers {
 		fields := map[string]*llx.RawData{
-			"__id":    llx.StringData("breezell.mcpServer/" + name),
+			"__id":    llx.StringData(mcpServerResourceID("breezell.mcpServer", configFile, name)),
 			"name":    llx.StringData(name),
 			"type":    llx.StringData(deriveMcpTransport(server.Type, server.Command, server.URL)),
 			"command": llx.StringData(server.Command),
@@ -154,7 +154,7 @@ func (r *mqlBreezellMcpServer) MqlAsset() (*inventory.Asset, error) {
 }
 
 func (r *mqlBreezellMcpServer) id() (string, error) {
-	return "breezell.mcpServer/" + r.Name.Data, nil
+	return mcpServerResourceID("breezell.mcpServer", r.Source.Data, r.Name.Data), nil
 }
 
 func (r *mqlBreezellSkill) id() (string, error) {

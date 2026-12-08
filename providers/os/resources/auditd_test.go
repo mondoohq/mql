@@ -982,6 +982,36 @@ func TestAuditdArchName(t *testing.T) {
 	assert.Equal(t, "0xzz", auditdArchName("0xzz"))   // not a number
 }
 
+// lines are what auditctl -l printed, rule by rule and in its order, so a
+// check can match a rule as text.
+func TestAuditdLoadedRulesLines(t *testing.T) {
+	out := readAuditctlList(t, "arm64.txt")
+	rules := newAuditdLoadedRules(t, &mock.Command{Stdout: out})
+
+	lines, err := rules.lines()
+	require.NoError(t, err)
+	want := strings.Split(strings.TrimRight(out, "\n"), "\n")
+	require.Len(t, lines, len(want))
+	for i := range want {
+		assert.Equal(t, want[i], lines[i])
+	}
+	assert.Equal(t, "-a never,task", lines[0])
+	assert.Equal(t, "-w /etc/localtime -p wa -k time-change", lines[1])
+
+	t.Run("blank lines and carriage returns are dropped", func(t *testing.T) {
+		rules := newAuditdLoadedRules(t, &mock.Command{Stdout: "-w /etc/passwd -p wa -k identity\r\n\n-a never,task\n"})
+		lines, err := rules.lines()
+		require.NoError(t, err)
+		assert.Equal(t, []any{"-w /etc/passwd -p wa -k identity", "-a never,task"}, lines)
+	})
+
+	t.Run("an error when auditctl cannot list the rules", func(t *testing.T) {
+		rules := newAuditdLoadedRules(t, &mock.Command{Stderr: "You must be root to run this program.\n", ExitStatus: 4})
+		_, err := rules.lines()
+		require.Error(t, err)
+	})
+}
+
 func TestAuditdLoadedRulesNoRules(t *testing.T) {
 	rules := newAuditdLoadedRules(t, &mock.Command{Stdout: "No rules\n"})
 
@@ -992,6 +1022,10 @@ func TestAuditdLoadedRulesNoRules(t *testing.T) {
 	watches, err := rules.watches()
 	require.NoError(t, err)
 	assert.Empty(t, watches)
+	lines, err := rules.lines()
+	require.NoError(t, err)
+	assert.NotNil(t, lines)
+	assert.Empty(t, lines)
 }
 
 func TestAuditdLoadedRulesErrors(t *testing.T) {

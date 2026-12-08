@@ -1,0 +1,70 @@
+# Cron files on Alpine 3.21 (BusyBox v1.37.0 crond), contents, modes and
+# owners as `stat -c "%a %u"` showed them. /var/spool/cron/crontabs links to
+# /etc/crontabs. A per-minute job in /etc/crontab or /etc/cron.d never ran;
+# one in the alpine user's crontab did. cron.update is the signal file
+# `crontab -u alpine` leaves for crond.
+
+[files."/etc/crontab"]
+path = "/etc/crontab"
+content = """SHELL=/bin/sh
+17 3 * * * root echo g04-etc-crontab
+"""
+[files."/etc/crontab".stat]
+mode = 420
+
+[files."/etc/cron.d"]
+path = "/etc/cron.d"
+[files."/etc/cron.d".stat]
+isdir = true
+
+[files."/etc/cron.d/g04"]
+path = "/etc/cron.d/g04"
+content = """23 2 * * * root echo g04-crond
+"""
+[files."/etc/cron.d/g04".stat]
+mode = 420
+
+[files."/var/spool/cron/crontabs"]
+path = "/var/spool/cron/crontabs"
+[files."/var/spool/cron/crontabs".stat]
+isdir = true
+
+[files."/var/spool/cron/crontabs/alpine"]
+path = "/var/spool/cron/crontabs/alpine"
+content = """# alpine user crontab
+5 4 * * 1 echo g04-user >> /tmp/g04cron.user
+*/10 * * * * /bin/true # g04 trailing
+"""
+[files."/var/spool/cron/crontabs/alpine".stat]
+mode = 384
+
+[files."/var/spool/cron/crontabs/cron.update"]
+path = "/var/spool/cron/crontabs/cron.update"
+content = """alpine
+"""
+[files."/var/spool/cron/crontabs/cron.update".stat]
+mode = 384
+
+[files."/var/spool/cron/crontabs/root"]
+path = "/var/spool/cron/crontabs/root"
+content = """# do daily/weekly/monthly maintenance
+# min	hour	day	month	weekday	command
+*/15	*	*	*	*	run-parts /etc/periodic/15min
+0	*	*	*	*	run-parts /etc/periodic/hourly
+0	2	*	*	*	run-parts /etc/periodic/daily
+0	3	*	*	6	run-parts /etc/periodic/weekly
+0	5	1	*	*	run-parts /etc/periodic/monthly
+
+"""
+[files."/var/spool/cron/crontabs/root".stat]
+mode = 384
+
+# Synthetic: a user crontab owned by its user (uid 1000) rather than root,
+# which BusyBox crond does not load; no target showed this.
+[files."/var/spool/cron/crontabs/bob"]
+path = "/var/spool/cron/crontabs/bob"
+content = """0 1 * * * /bin/true g04-bob
+"""
+[files."/var/spool/cron/crontabs/bob".stat]
+mode = 384
+uid = 1000

@@ -15,6 +15,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/mock"
+	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/utils/syncx"
 )
 
@@ -308,6 +309,91 @@ func TestJbossRealmUsersEmptyVersusAbsent(t *testing.T) {
 		assert.Empty(t, users.Data)
 		assert.Zero(t, users.State&plugin.StateIsNull,
 			"a realm that declares no users is an empty list, not an unknown")
+	})
+}
+
+// jbossMockInstallDenied is jbossMockInstall on a filesystem that refuses to
+// open the denied paths, the way a non-root scan sees a 0600 file owned by
+// the WildFly service account.
+func jbossMockInstallDenied(t *testing.T, extra map[string]*mock.MockFileData, denied ...string) *mqlJboss {
+	t.Helper()
+
+	files := map[string]*mock.MockFileData{
+		jbossTestHome:                        jbossDir(),
+		jbossTestHome + "/jboss-modules.jar": jbossFile("jar"),
+		jbossTestHome + "/bin":               jbossDir(),
+	}
+	maps.Copy(files, extra)
+
+	runtime := jbossMockRuntime(t, files)
+	conn := runtime.Connection.(shared.Connection)
+	deny := map[string]bool{}
+	for _, p := range denied {
+		deny[p] = true
+	}
+	runtime.Connection = &fsWrapConn{Connection: conn, fs: &unlistableFs{Fs: conn.FileSystem(), denied: deny}}
+
+	raw, err := CreateResource(runtime, "jboss", map[string]*llx.RawData{})
+	require.NoError(t, err)
+	return raw.(*mqlJboss)
+}
+
+// Synthetic: realm properties files that exist but cannot be read. A refused
+// users file must not read as a realm without a users file, and a refused
+// roles file must not strip the users' roles.
+func TestJbossRealmUsersUnreadable(t *testing.T) {
+	const conf = jbossTestHome + "/standalone/configuration"
+	files := map[string]*mock.MockFileData{
+		jbossTestHome + "/standalone":          jbossDir(),
+		conf:                                   jbossDir(),
+		conf + "/standalone.xml":               jbossFile(`<server xmlns="urn:jboss:domain:1.7"/>`),
+		conf + "/application-users.properties": jbossFile("alice=0123456789abcdef0123456789abcdef\n"),
+		conf + "/application-roles.properties": jbossFile("alice=admin,deployer\n"),
+	}
+
+	t.Run("users file, v13 behavior", func(t *testing.T) {
+		withStructuredErrors(t, false)
+		installation := jbossMockInstallDenied(t, files, conf+"/application-users.properties")
+		users := installation.GetApplicationUsers()
+		requireResolvedNull(t, users.State, users.Error, users.Data, "jboss.applicationUsers")
+	})
+
+	t.Run("users file, structured errors", func(t *testing.T) {
+		withStructuredErrors(t, true)
+		installation := jbossMockInstallDenied(t, files, conf+"/application-users.properties")
+		users := installation.GetApplicationUsers()
+		require.Error(t, users.Error)
+		assert.ErrorIs(t, users.Error, llx.ErrForbidden)
+		assert.ErrorIs(t, users.Error, os.ErrPermission)
+		assert.Contains(t, users.Error.Error(), conf+"/application-users.properties")
+	})
+
+	t.Run("roles file, v13 behavior", func(t *testing.T) {
+		withStructuredErrors(t, false)
+		installation := jbossMockInstallDenied(t, files, conf+"/application-roles.properties")
+		users := installation.GetApplicationUsers()
+		require.NoError(t, users.Error)
+		require.Len(t, users.Data, 1)
+		user := users.Data[0].(*mqlJbossUser)
+		assert.Equal(t, "alice", user.Username.Data)
+		assert.Empty(t, user.Roles.Data, "v13 listed the users without their roles")
+	})
+
+	t.Run("roles file, structured errors", func(t *testing.T) {
+		withStructuredErrors(t, true)
+		installation := jbossMockInstallDenied(t, files, conf+"/application-roles.properties")
+		users := installation.GetApplicationUsers()
+		require.Error(t, users.Error)
+		assert.ErrorIs(t, users.Error, llx.ErrForbidden)
+		assert.Contains(t, users.Error.Error(), conf+"/application-roles.properties")
+	})
+
+	t.Run("both readable", func(t *testing.T) {
+		installation := jbossMockInstallDenied(t, files)
+		users := installation.GetApplicationUsers()
+		require.NoError(t, users.Error)
+		require.Len(t, users.Data, 1)
+		assert.Equal(t, []any{"admin", "deployer"}, users.Data[0].(*mqlJbossUser).Roles.Data)
 	})
 }
 

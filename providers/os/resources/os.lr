@@ -63,11 +63,13 @@ alias os.base.nginx = nginx
 alias os.base.openclaw = openclaw
 alias os.base.opencode = opencode
 alias os.base.openhands = openhands
+alias os.base.orca = orca
 alias os.base.package = package
 alias os.base.pi = pi
 alias os.base.pkg = pkg
 alias os.base.podman = podman
 alias os.base.port = port
+alias os.base.postgresql = postgresql
 alias os.base.ports = ports
 alias os.base.privatekey = privatekey
 alias os.base.process = process
@@ -78,6 +80,7 @@ alias os.base.qualia = qualia
 alias os.base.rmm = rmm
 alias os.base.roo = roo
 alias os.base.squid = squid
+alias os.base.t3code = t3code
 alias os.base.tomcat = tomcat
 alias os.base.trae = trae
 alias os.base.vscode = vscode
@@ -99,6 +102,7 @@ alias os.unix.geli = geli
 alias os.unix.ipfw = ipfw
 alias os.unix.jails = jails
 alias os.unix.kernel = kernel
+alias os.unix.limine = limine
 alias os.unix.loginconf = loginconf
 alias os.unix.logrotate = logrotate
 alias os.unix.masterpasswd = masterpasswd
@@ -112,10 +116,12 @@ alias os.unix.sudoers = sudoers
 alias os.unix.sysrc = sysrc
 alias os.unix.umask = umask
 alias os.unix.zfs = zfs
+alias os.linux.auditd = auditd
 alias os.linux.authselect = authselect
 alias os.linux.cgroups = cgroups
 alias os.linux.cryptoPolicy = cryptoPolicy
 alias os.linux.dconf = dconf
+alias os.linux.faillock = faillock
 alias os.linux.limits = limits
 alias os.linux.logindefs = logindefs
 alias os.linux.lsblk = lsblk
@@ -143,12 +149,14 @@ alias os.macos.safari = safari
 alias os.macos.usb = usb
 alias os.any.aide = aide
 alias os.any.apparmor = apparmor
+alias os.any.auditd = auditd
 alias os.any.auditpol = auditpol
 alias os.any.cgroups = cgroups
 alias os.any.crontab = crontab
 alias os.any.cryptoPolicy = cryptoPolicy
 alias os.any.dconf = dconf
 alias os.any.exim = exim
+alias os.any.faillock = faillock
 alias os.any.firewalld = firewalld
 alias os.any.fstab = fstab
 alias os.any.iis = iis
@@ -516,8 +524,10 @@ machine.cpu @defaults("manufacturer model processorCount coreCount") {
 // whether it is in setup mode (`setupMode`, meaning keys can be modified
 // without authentication). Read from EFI variables on Linux and from the
 // UEFI firmware on Windows; legacy-BIOS systems resolve to `efi` and
-// `enabled` false rather than erroring. Used to assert that Secure Boot is
-// enforced and that setup mode is not active.
+// `enabled` false rather than erroring. On AIX, `enabled` is the partition's
+// secure boot policy: true from policy 1 (log only) on, null on AIX levels
+// without the policy. Used to assert that Secure Boot is enforced and that
+// setup mode is not active.
 machine.secureboot @defaults("enabled") {
   // Whether the system is booted in EFI/UEFI mode
   efi() bool
@@ -703,19 +713,39 @@ os.date @defaults("time timezone") {
 // Single pending OS update: its name, category, severity, whether it
 // requires a restart, and the package format it belongs to. Read from
 // `os.updates` to audit patch state and prioritize outstanding updates by
-// severity.
+// severity, for example `os.updates.where(category == "security")`.
 os.update @defaults("name")  {
   // Name of the update
+  //
+  // The advisory ID on SUSE ("SUSE-SLES-16.0-1784") and on dnf or yum
+  // systems ("RLSA-2025:23343", "FEDORA-2025-4daec13254", "ALAS2-2026-4045").
+  // The package name on Debian-family systems, where apt has no advisories.
+  // On macOS, Apple's update identifier ("MSU_UPDATE_25G342_patch_26.7.3_minor",
+  // "Safari27.2TahoeAuto").
   name string
   // Category of the update
   //
-  // The advisory type on Linux, such as "security" or "bugfix". On Windows,
+  // The advisory type on SUSE and dnf or yum systems, such as "security",
+  // "bugfix", "enhancement", or "newpackage". On Debian-family systems,
+  // "security" when the new version comes from a security suite (such as
+  // bookworm-security or noble-security), otherwise "updates". On Windows,
   // the Windows Update classification, such as "Security Updates",
-  // "Definition Updates", or "Update Rollups", never a product name.
+  // "Definition Updates", or "Update Rollups", never a product name. On
+  // macOS, "major" for an upgrade to the next major macOS release and
+  // "minor" for an update within the installed one; empty for other software.
   category string
   // Severity of the update
+  //
+  // Lowercase on SUSE and dnf or yum systems: "critical", "important",
+  // "moderate", or "low" ("medium" on Amazon Linux 2). Empty when the
+  // advisory has none, as for most non-security advisories. Null on
+  // Debian-family systems, where apt has no severity.
   severity string
   // Whether a restart is required to complete the update
+  //
+  // Null on dnf, yum, and Debian-family systems, whose package managers do
+  // not report it. On macOS, true for updates of macOS itself and null for
+  // other software, which the update list does not describe.
   restart bool
   // Package format for this update (e.g., "rpm", "deb")
   format string
@@ -758,6 +788,14 @@ os.base @root {
   // Current uptime
   uptime() time
   // List of available OS updates
+  //
+  // Pending patches on SUSE (zypper), advisories on Red Hat family systems,
+  // Fedora, Amazon Linux, and openEuler (dnf or yum), upgradable packages on
+  // Debian-family systems (apt), Windows Update, and macOS software update.
+  // dnf, yum, and apt answer from the repository metadata already on the
+  // system without refreshing it (yum downloads it only when it has none),
+  // so the list is as current as the system's last metadata refresh. An
+  // error when there is no metadata to read.
   updates() []os.update
   // Time the most recent operating system update was installed
   //
@@ -1103,8 +1141,9 @@ files {}
 // Files discovered by a recursive filesystem walk rooted at `from`.
 // Narrow the walk with `type` (file, directory, device, and so on),
 // `regex` (path/name pattern), `permissions` (octal mode floor),
-// `name` (filename glob), `depth` (maximum traversal depth), and
-// `xdev` (whether to cross into other mounted filesystems). Resolves
+// `name` (filename glob), `depth` (maximum traversal depth), `xdev`
+// (whether to cross into other mounted filesystems), and `localOnly`
+// (skip remote and pseudo filesystems). Resolves
 // to the matching `[]file` list, so content, ownership, and permission
 // checks can be layered on the result. For example
 // `files.find(from: "/etc", type: "file", permissions: 0002) { path }`
@@ -1134,6 +1173,21 @@ files.find {
   name string
   // Maximum directory depth to descend (find's -maxdepth); unset means unlimited
   depth int
+  // Whether to search only filesystems stored on the asset
+  //
+  // When true, the search neither reports nor enters a mount point, as the
+  // running system's mount table lists it, whose filesystem is remote (nfs, cifs, smbfs,
+  // sshfs, autofs, and similar) or synthesized by the kernel (proc, sysfs,
+  // devtmpfs, devfs, cgroup, and similar). Every other filesystem, tmpfs
+  // included, is local. Local mounts below `from` are searched unless `xdev`
+  // is set to false, which keeps the search on the filesystem holding
+  // `from`. A `from` on a remote or pseudo filesystem finds no files. A
+  // mount table that cannot be read or parsed, or that lists two visible
+  // mounts on one path the search reaches, is an error. A scan of a disk,
+  // snapshot, or image has nothing mounted, so all of it is searched. For
+  // example `files.find(from: "/", localOnly: true, permissions: 04000)`
+  // finds every SUID file on local filesystems. Not supported on Windows.
+  localOnly bool
 }
 
 // Parse INI configuration files
@@ -1349,7 +1403,7 @@ user @defaults("name uid gid") {
 // stored in user home directories.
 privatekey {
   // PEM data
-  pem string
+  pem() string
   // Path to the private key file
   //
   // Deprecated in favor of the `file` field.
@@ -1357,7 +1411,7 @@ privatekey {
   // File on disk for this private key
   file file
   // Whether the key material is passphrase-encrypted
-  encrypted bool
+  encrypted() bool
   // Public key algorithm of the key material (e.g., RSA, ECDSA, Ed25519, DSA, ML-DSA)
   publicKeyAlgorithm() string
   // Key size in bits (e.g., 2048, 256, 384, 521)
@@ -1387,7 +1441,9 @@ users {
 // resolves each user's `~/.ssh/authorized_keys` automatically (for
 // example `users.where(name == "root") { authorizedkeys { list { key } } }`).
 // Used to audit which keys actually grant SSH access to a given user and
-// to detect entries with no source or command restrictions.
+// to detect entries with no source or command restrictions. Lines that hold
+// no key, such as a key that does not decode, are skipped as sshd skips them
+// and counted in `unreadableLines`.
 authorizedkeys {
   []authorizedkeys.entry(file, content)
   init(path string)
@@ -1397,6 +1453,8 @@ authorizedkeys {
   file file
   // Key file content
   content(file) string
+  // Number of lines that could not be read as keys
+  unreadableLines(file, content) int
 }
 
 // SSH authorized key
@@ -1786,7 +1844,8 @@ packages {
 // read from `/etc/pam.d` or, for a service with no file there, from the
 // distribution defaults in `/usr/lib/pam.d` or `/usr/etc/pam.d`, the same
 // order PAM uses. The legacy single-file `/etc/pam.conf` is read only when
-// none of those directories exists. `entries` returns parsed service
+// none of those directories exists, except on Solaris, which reads
+// `/etc/pam.conf` before `/etc/pam.d`. `entries` returns parsed service
 // entries keyed by service, each carrying its type, control, and
 // module; `modules` deduplicates the modules loaded across every
 // service. Used to audit authentication policy, such as which services
@@ -1807,7 +1866,13 @@ pam.conf {
   //
   // The file PAM loads for each service. A service file in `/etc/pam.d`
   // shadows the one of the same name in `/usr/lib/pam.d` or `/usr/etc/pam.d`,
-  // so only the `/etc/pam.d` copy is listed.
+  // so only the `/etc/pam.d` copy is listed. Backups and hidden files are
+  // left out unless a listed file includes them: names starting with `.` or
+  // ending in `.pam-config-backup`, `.rpmsave`, `.rpmnew`, `.rpmorig`,
+  // `.dpkg-old`, `.dpkg-dist`, `.dpkg-new`, `.dpkg-bak`, `.dpkg-tmp`,
+  // `.ucf-old`, `.ucf-dist`, `.ucf-new`, `.bak`, `.orig`, `.swp` or `~`.
+  // On Solaris also `/etc/pam.conf` and the files the include lines name,
+  // such as `/usr/lib/security/pam_authtok_common`.
   files() []file
   // The raw PAM configuration (across all files)
   content(files) string
@@ -1817,8 +1882,16 @@ pam.conf {
   // service entries.
   services(files) @maturity("deprecated") map[string][]string
   // Parsed service entries keyed by service name
+  //
+  // Keyed by the file path for a pam.d file, and by the service name in
+  // the first column for `/etc/pam.conf`. A Solaris included file whose
+  // lines start with the service name is keyed by its path.
   entries(files) map[string][]pam.conf.serviceEntry
   // All PAM modules loaded across every service (deduplicated by name)
+  //
+  // A file that another listed file is a symlink to, such as SUSE's
+  // `common-session-pc` behind `common-session`, contributes its lines once,
+  // under the link's name.
   modules(entries) []pam.module
 }
 
@@ -1828,7 +1901,8 @@ private pam.conf.serviceEntry @defaults("service module") {
   //
   // The path of the file the line came from, such as `/etc/pam.d/su` or
   // `/usr/lib/pam.d/su`, or the service name in the first column when read
-  // from the single-file `/etc/pam.conf`.
+  // from the single-file `/etc/pam.conf`. A line of a Solaris included file,
+  // such as `/usr/lib/security/pam_authtok_common`, has the file's path.
   service string
   // Line number the entry was read from
   //
@@ -1854,6 +1928,11 @@ private pam.conf.serviceEntry @defaults("service module") {
   // PAM module used
   module string
   // Configuration options for pam service entry
+  //
+  // The arguments PAM passes to the module. A bracketed argument such as
+  // `[badwords=foo bar]` is one option, without the brackets. A line
+  // continued with a trailing backslash is one entry, numbered by the line it
+  // starts on.
   options []string
   // Options parsed into key/value pairs
   //
@@ -1871,7 +1950,9 @@ private pam.conf.serviceEntry @defaults("service module") {
 // `pam.conf.service(name: "su")` or `pam.conf.service(name: "sshd")`.
 // The service is resolved from its `/etc/pam.d/<name>` file, falling back
 // to `/usr/lib/pam.d/<name>` and then `/usr/etc/pam.d/<name>` as PAM does,
-// or from the lines naming it in the legacy single-file `/etc/pam.conf`. `entries`
+// or from the lines naming it in the legacy single-file `/etc/pam.conf`. On
+// Solaris each module type comes from the `/etc/pam.conf` lines naming the
+// service when there are any, else from `/etc/pam.d/<name>`. `entries`
 // are the parsed lines for that service and `modules` aggregates the
 // modules it loads keyed by name, so audits such as
 // `pam.conf.service(name: "su").modules["pam_wheel"].params["use_uid"]`
@@ -1885,8 +1966,9 @@ private pam.conf.service {
   // `/etc/pam.d/<name>` on systems that use the pam.d directory,
   // `/usr/lib/pam.d/<name>` or `/usr/etc/pam.d/<name>` when the service has
   // only a distribution default, or
-  // `/etc/pam.conf` when the service comes from the legacy single file. Empty
-  // when no such service is configured.
+  // `/etc/pam.conf` when the service comes from the legacy single file, or on
+  // Solaris when any of its lines comes from there. Empty when no such
+  // service is configured.
   path string
   // Parsed entries for this service, in source order
   //
@@ -1901,7 +1983,12 @@ private pam.conf.service {
   // file name is looked up in the pam.d directories as a service is. Each
   // entry's `service` names the file it came from, such as
   // `/etc/pam.d/common-auth`. An included file that does not exist is an
-  // error, since PAM then fails the service.
+  // error, since PAM then fails the service. On Solaris the stack lists the
+  // types in the order auth, account, session, password; a type the service
+  // does not configure comes from the `other` service; a relative include
+  // names a file in `/usr/lib/security`; and an included file whose lines
+  // start with the service name brings in the lines naming this service,
+  // or `other` when none does for that type.
   stack() []pam.conf.serviceEntry
   // Modules this service runs, keyed by canonical module name
   //
@@ -2075,10 +2162,22 @@ sshd.config {
   // Blocks with match conditions in this SSH server config
   blocks(file) []sshd.config.matchBlock
   // Ciphers configured for this SSH server
+  //
+  // A value starting with +, - or ^ changes sshd's built-in default list
+  // instead of replacing it. The list here is then the one sshd -T reports
+  // for this configuration file, or an error when sshd -T cannot run.
   ciphers(params) []string
   // MACs configured for this SSH server
+  //
+  // A value starting with +, - or ^ changes sshd's built-in default list
+  // instead of replacing it. The list here is then the one sshd -T reports
+  // for this configuration file, or an error when sshd -T cannot run.
   macs(params) []string
   // Key exchange algorithms configured for this SSH server
+  //
+  // A value starting with +, - or ^ changes sshd's built-in default list
+  // instead of replacing it. The list here is then the one sshd -T reports
+  // for this configuration file, or an error when sshd -T cannot run.
   kexs(params) []string
   // Effective ciphers reported by sshd -T
   effectiveCiphers() []string
@@ -2089,9 +2188,47 @@ sshd.config {
   // Host keys configured for this SSH server
   hostkeys(params) []string
   // Host key algorithms configured for this SSH server
+  //
+  // A value starting with +, - or ^ changes sshd's built-in default list
+  // instead of replacing it. The list here is then the one sshd -T reports
+  // for this configuration file, or an error when sshd -T cannot run.
   hostkeyalgorithms(params) []string
   // PermitRootLogin setting in SSH server
   permitRootLogin(params) []string
+  // Effective host key algorithms reported by sshd -T
+  //
+  // The signature algorithms the server offers for its host keys, after
+  // defaults and options on the daemon's command line apply.
+  effectiveHostkeyalgorithms() []string
+  // Effective public key algorithms reported by sshd -T
+  //
+  // The signature algorithms the server accepts for public key user
+  // authentication (PubkeyAcceptedAlgorithms, PubkeyAcceptedKeyTypes before
+  // OpenSSH 8.5).
+  effectivePubkeyAcceptedAlgorithms() []string
+  // Host keys of this SSH server, read from their public key files
+  //
+  // One entry per host key file sshd loads, with the key type, size, and
+  // SHA-256 fingerprint, for finding weak host keys such as DSA or RSA keys
+  // under 2048 bits. The files are the `hostkey` lines of sshd -T when it
+  // runs (which includes the defaults when HostKey is not set), otherwise the
+  // configured HostKey files, otherwise OpenSSH's default rsa, ecdsa, and
+  // ed25519 key files. Each key is read from the world-readable `.pub` file
+  // next to the private key, so no root access is needed; a key without a
+  // `.pub` file is left out.
+  hostPublicKeys(params) []sshd.config.hostKey
+}
+
+// Host key of an SSH server
+private sshd.config.hostKey @defaults("path type bits") {
+  // Path of the private key file
+  path string
+  // Key type (e.g., ssh-ed25519, ecdsa-sha2-nistp256, ssh-rsa, ssh-dss)
+  type string
+  // Key size in bits (e.g., 1024, 2048, 256, 384)
+  bits int
+  // SHA-256 fingerprint as ssh-keygen -l prints it (e.g., SHA256:...)
+  fingerprint string
 }
 
 // A block of SSH server configuration
@@ -2123,8 +2260,10 @@ ssh {}
 // OpenSSH client configuration
 //
 // Host and Match blocks of an OpenSSH client configuration (ssh_config),
-// with the files it includes. The default file is /etc/ssh/ssh_config; pass a
-// path for a user's configuration, for example
+// with the files it includes. The default file is /etc/ssh/ssh_config, or
+// /usr/etc/ssh/ssh_config when /etc has none (SUSE Linux Enterprise 16,
+// openSUSE Leap 16); without either, ssh runs on its defaults and the
+// configuration is empty. Pass a path for a user's configuration, for example
 // `ssh.config("/home/alice/.ssh/config")`. Relative Include paths resolve
 // against the configuration's directory, as ssh resolves them. `blocks` lists
 // the Host and Match blocks in the order ssh reads them, where the first value
@@ -2138,6 +2277,10 @@ ssh.config @defaults("file.path hosts") {
   // Files making up this configuration: the file and the ones it includes
   files(file) []file
   // Settings outside any Host or Match block, keyed by lowercase keyword
+  //
+  // The first value ssh reads wins, except for IdentityFile, CertificateFile,
+  // LocalForward, RemoteForward, and DynamicForward, whose values add up and are
+  // joined with commas, and SendEnv, whose names add up and are joined with spaces.
   params(file) map[string]string
   // Host and Match blocks, in the order ssh reads them
   blocks(file) []ssh.config.block
@@ -2153,7 +2296,11 @@ private ssh.config.block @defaults("kind criteria") @context("file.context") {
   criteria string
   // Host patterns of a Host block (e.g., "bastion", "*.internal", "!jump")
   patterns []string
-  // Settings in this block, keyed by lowercase keyword; ssh uses the first value it reads
+  // Settings in this block, keyed by lowercase keyword
+  //
+  // The first value ssh reads wins, except for IdentityFile, CertificateFile,
+  // LocalForward, RemoteForward, and DynamicForward, whose values add up and are
+  // joined with commas, and SendEnv, whose names add up and are joined with spaces.
   params map[string]string
 }
 
@@ -2164,7 +2311,8 @@ private ssh.config.block @defaults("kind criteria") @context("file.context") {
 // `ssh.knownHosts("/home/alice/.ssh/known_hosts")`. Each entry lists the
 // hosts it applies to (empty when they are hashed), the key type and key, and
 // whether it marks a certificate authority or a revoked key. Lines that are
-// not entries are skipped and counted in `unreadableLines`.
+// not entries, including a key that does not decode or names another key
+// type, are skipped and counted in `unreadableLines`.
 ssh.knownHosts @defaults("file.path") {
   init(path? string)
   // File of this known hosts list
@@ -2351,6 +2499,13 @@ private snmpd.config.user @defaults("name access securityLevel") @context("file.
   contextName string
 }
 
+// Linux Audit Daemon namespace
+//
+// Namespace hosting `auditd.config`, `auditd.rules`, `auditd.loadedRules`,
+// and `auditd.status`, the entry points for examining how the Linux audit
+// daemon is configured, which rules it loads, and whether it is running.
+auditd {}
+
 // auditd (Linux Audit Daemon) global configuration
 //
 // /etc/audit/auditd.conf parameters as a key-value map, covering log
@@ -2484,6 +2639,15 @@ auditd.rules {
 // list the rules, and on a connection that cannot run commands, such as a
 // container image or a mounted disk.
 auditd.loadedRules {
+  // Loaded rules as auditctl prints them, one rule per line
+  //
+  // The output of `auditctl -l` without parsing, in the kernel's order:
+  // `-w /etc/passwd -p wa -k identity` or
+  // `-a always,exit -F arch=b64 -S adjtimex,settimeofday -F key=time-change`.
+  // Empty when the kernel has no rules. For a check that reads a rule's
+  // parts, prefer `syscalls` and `watches`; this is for matching a rule as
+  // text, as an audit procedure that greps `auditctl -l` does.
+  lines() []string
   // File watch rules (-w entries)
   files() []auditd.rule.file
   // Syscall audit rules (-a entries)
@@ -2740,6 +2904,20 @@ private apache2.conf.virtualHost @defaults("address serverName ssl") {
   sslCertificateKeyFile string
   // Path to the certificate chain (SSLCertificateChainFile, deprecated in favor of full chain in SSLCertificateFile)
   sslCertificateChainFile string
+  // OpenSSL configuration commands from SSLOpenSSLConfCmd directives (command name -> value)
+  //
+  // The server-level commands followed by the virtual host's own, which is
+  // the order httpd applies them in, so a command the virtual host sets
+  // replaces the server-level value and the others still apply. A command
+  // given twice keeps its last value. Names match case-insensitively, and
+  // Curves, OpenSSL's other name for the Groups command, is reported as
+  // Groups. `sslOpenSSLConfCmds["Groups"]` holds the key exchange groups the
+  // virtual host offers when set, for example "X25519MLKEM768:X25519" for
+  // hybrid post-quantum key exchange; when unset, OpenSSL's default list
+  // applies, which includes X25519MLKEM768 from OpenSSL 3.5. For virtual
+  // hosts that share an address, the first one's commands decide the groups
+  // offered, whatever server name the client sends.
+  sslOpenSSLConfCmds map[string]string
   // X.509 certificates parsed from sslCertificateFile
   //
   // Empty when the file does not exist. A file that exists but cannot be
@@ -3168,6 +3346,27 @@ private nginx.conf.server @defaults("serverName ssl") {
   // From the server block, else the http or stream block. False when
   // neither sets it, which is the nginx default.
   sslPreferServerCiphers bool
+  // ssl_ecdh_curve directive value (e.g., "X25519:prime256v1")
+  //
+  // From the server block, else the http or stream block. "auto" when
+  // neither sets it, which is the nginx default and leaves the key exchange
+  // groups to OpenSSL's default list, which includes X25519MLKEM768 from
+  // OpenSSL 3.5. A Groups command in sslConfCommands takes precedence over this
+  // value. For servers that share a listen address, the default server's
+  // value decides the groups offered, whatever server name the client sends.
+  sslEcdhCurve string
+  // OpenSSL configuration commands from ssl_conf_command directives (command name -> value)
+  //
+  // From the server block when it has any ssl_conf_command, else the http or
+  // stream block's: nginx does not merge the two lists. A command given
+  // twice keeps its last value, as OpenSSL applies them in order. Names
+  // match case-insensitively, and Curves, OpenSSL's other name for the
+  // Groups command, is reported as Groups. `sslConfCommands["Groups"]`
+  // holds the key exchange groups the server offers when set, for example
+  // "X25519MLKEM768:X25519" for hybrid post-quantum key exchange. For servers
+  // that share a listen address, the default server's commands decide the
+  // groups offered.
+  sslConfCommands map[string]string
   // ssl_session_tickets directive value ("on" or "off")
   //
   // From the server block, else the http or stream block. "on" when neither
@@ -3209,6 +3408,8 @@ private nginx.conf.upstream @defaults("name loadBalancingMethod") {
   // Backend server addresses (raw `server` directive arguments)
   servers []string
   // Parsed backend entries (address, weight, maxFails, failTimeout, backup, down, slowStart, route)
+  //
+  // An unset weight, maxFails or failTimeout reports nginx's default: 1, 1 and 10s.
   serverDetails []dict
   // Load-balancing method (round_robin, least_conn, ip_hash, hash, random, least_time)
   loadBalancingMethod string
@@ -5626,7 +5827,7 @@ private frr.routingRule @defaults("priority source table") {
   action string
   // Protocol that installed the rule (e.g. kernel, static)
   protocol string
-  // Firewall mark the rule matches
+  // Firewall mark the rule matches, as mark/mask when the rule sets a mask (e.g. 0x10/0xff)
   fwmark string
   // Rule matches everything but its selectors
   invert bool
@@ -6177,6 +6378,13 @@ private haproxy.config.peersSection @defaults("name") {
   file string
 }
 
+// PostgreSQL server namespace
+//
+// Namespace hosting `postgresql.conf`, `postgresql.hba`, and
+// `postgresql.ident`, the entry points for examining a PostgreSQL server's
+// main configuration, client authentication rules, and user name maps.
+postgresql {}
+
 // PostgreSQL postgresql.conf file
 //
 // Settings from the main PostgreSQL configuration file on disk, useful for
@@ -6222,6 +6430,19 @@ postgresql.conf {
   sslMinProtocolVersion(params) string
   // ssl_ciphers directive
   sslCiphers(params) string
+  // ssl_max_protocol_version directive (TLSv1, TLSv1.1, TLSv1.2, TLSv1.3)
+  //
+  // Empty when unset, which allows the highest version the SSL library supports.
+  sslMaxProtocolVersion(params) string
+  // TLS key exchange groups the server offers
+  //
+  // The ssl_groups directive (PostgreSQL 18 and later), or ssl_ecdh_curve, the
+  // name it had before PostgreSQL 18 and still accepts; when both are set, the
+  // one written last applies. Entries are the group names in the order OpenSSL
+  // reads them, for example `["X25519MLKEM768", "X25519", "prime256v1"]`.
+  // Empty when unset: the server default is X25519 and prime256v1 on
+  // PostgreSQL 18, and prime256v1 before.
+  sslGroups(params) []string
   // password_encryption directive (md5, scram-sha-256)
   passwordEncryption(params) string
   // data_directory directive (empty when implied by environment)
@@ -6726,6 +6947,9 @@ mariadb.conf {
   // bind_address split into individual addresses
   bindAddress(serverOptions) []string
   // socket option (path to the Unix socket file)
+  //
+  // Null when neither the option files nor the server command line set it, in
+  // which case the server uses its built-in default.
   socket(serverOptions) string
   // skip_networking option, which disables TCP connections entirely
   skipNetworking(serverOptions) bool
@@ -6783,6 +7007,9 @@ mariadb.conf {
   // identity of whichever account started it.
   runAsUser() user
   // datadir option (root of the data directory)
+  //
+  // Null when neither the option files nor the server command line set it, in
+  // which case the server uses its built-in default.
   datadir(serverOptions) string
   // basedir option (installation root)
   basedir(serverOptions) string
@@ -6808,6 +7035,9 @@ mariadb.conf {
   // chroot option (directory the server confines itself to)
   chroot(serverOptions) string
   // pid_file option
+  //
+  // Null when neither the option files nor the server command line set it, in
+  // which case the server writes <hostname>.pid in its data directory.
   pidFile(serverOptions) string
   // skip_show_database option, which restricts SHOW DATABASES to privileged accounts
   skipShowDatabase(serverOptions) bool
@@ -6982,6 +7212,12 @@ mongodb {
 // the file is located by probing the well-known paths for Debian/Ubuntu,
 // RPM, and Homebrew installations; pass an explicit path with
 // `mongodb.conf("/path/to/mongod.conf")`.
+//
+// When no configuration file is found, `file`, `params` and the settings are
+// null. The exception is a running mongod started without a configuration
+// file, as in the official container image: it runs on the server defaults
+// and its command line options, which the settings then report. An explicit
+// path that does not exist is an error.
 mongodb.conf {
   init(path? string)
   // Configuration file
@@ -7332,7 +7568,8 @@ cassandra.conf {
   // server_encryption_options.legacy_ssl_storage_port_enabled option
   //
   // Opens an encrypted listener on ssl_storage_port, intended only for the
-  // duration of an upgrade to 4.0.
+  // duration of an upgrade to 4.0. Cassandra 4.0 names it
+  // enable_legacy_ssl_storage_port, which is read when the 4.1 name is absent.
   legacySslStoragePortEnabled(params) bool
 
   // transparent_data_encryption_options.enabled option, encrypting commit log and hints on disk
@@ -7374,6 +7611,8 @@ cassandra.conf {
   fullQueryLogAllowNodetoolArchiveCommand(params) bool
 
   // user_defined_functions_enabled option, allowing user code to run in the server
+  //
+  // Cassandra 4.0 names it enable_user_defined_functions, which is read when the 4.1 name is absent.
   userDefinedFunctionsEnabled(params) bool
   // scripted_user_defined_functions_enabled option, allowing JavaScript UDFs
   //
@@ -7382,12 +7621,20 @@ cassandra.conf {
   // and refuses to start when this option is true.
   scriptedUserDefinedFunctionsEnabled(params) bool
   // materialized_views_enabled option
+  //
+  // Cassandra 4.0 names it enable_materialized_views, which is read when the 4.1 name is absent.
   materializedViewsEnabled(params) bool
   // sasi_indexes_enabled option
+  //
+  // Cassandra 4.0 names it enable_sasi_indexes, which is read when the 4.1 name is absent.
   sasiIndexesEnabled(params) bool
   // drop_compact_storage_enabled option
+  //
+  // Cassandra 4.0 names it enable_drop_compact_storage, which is read when the 4.1 name is absent.
   dropCompactStorageEnabled(params) bool
   // transient_replication_enabled option
+  //
+  // Cassandra 4.0 names it enable_transient_replication, which is read when the 4.1 name is absent.
   transientReplicationEnabled(params) bool
 
   // commitlog_sync option (periodic, group, or batch)
@@ -7603,7 +7850,7 @@ journald.config.section.param @defaults("name value") {
 //
 // Single init/service-manager unit (systemd, SysV, launchd, and others),
 // selected by name (e.g., `service(name: "sshd")`). Exposes install,
-// enable, and run state plus the unit type and mask/static metadata, so
+// enable, and run state plus the service manager and mask/static metadata, so
 // you can assert that required services run and unwanted ones stay off.
 service @defaults("name running enabled type") {
   init(name string)
@@ -7622,10 +7869,13 @@ service @defaults("name running enabled type") {
   // subsystem or group an S script of /etc/rc.d/rc2.d starts. A start line
   // that runs only under a condition (nfsd only with an /etc/exports) counts.
   enabled bool
-  // Service type (e.g., simple, forking, oneshot, notify)
+  // Service manager that runs this service
   //
-  // On AIX, aix for a subsystem of the System Resource Controller and
-  // inittab for a daemon that init keeps running, such as cron.
+  // One of systemd, sysv, upstart, openrc, launchd, smf, windows, bsd,
+  // openbsd, or netbsd. On AIX, aix for a subsystem of the System Resource
+  // Controller and inittab for a daemon that init keeps running, such as
+  // cron. This is not the start-up type of a systemd unit (simple, forking,
+  // oneshot, notify); read that from `systemd.unit(name: "ssh.service").type`.
   type string
   // Whether the service is masked (symlinked to /dev/null so it cannot start)
   masked bool
@@ -7931,7 +8181,8 @@ systemd.units {
 // resolv.conf mode, and whether caching is enabled. Backed by
 // `resolvectl status` (`systemd-resolve --status` before systemd 239) for the
 // Global scope, with what that report leaves out read from resolved.conf and
-// its drop-ins. Useful for asserting that DNSSEC or DNS-over-TLS is enforced.
+// its drop-ins. On a host without systemd-resolved installed, every field but
+// `active` is null. Useful for asserting that DNSSEC or DNS-over-TLS is enforced.
 systemd.resolved @defaults("active dns") {
   // Whether the systemd-resolved daemon is currently active
   active() bool
@@ -8542,7 +8793,7 @@ private kernel.aslr @defaults("level enabled") {
 // are not modeled. Iterate `list` to query every cgroup on the host,
 // or walk down from `root` to traverse the hierarchy.
 cgroups @defaults("version controllers") {
-  // cgroup version in use: 2 (unified), 1 (legacy v1 only), or 0 if cgroups are not available
+  // cgroup version in use: 2 (unified), 1 (v1 hierarchies, alone or in a hybrid setup), or 0 if cgroups are not available
   version() int
   // Controllers available on the host (e.g., memory, cpu, io, pids)
   controllers() []string
@@ -8560,7 +8811,9 @@ cgroups @defaults("version controllers") {
 // controllers enabled on it, memory/CPU/PIDs limits and current
 // usage, and the process IDs assigned to the cgroup. Iterated from
 // `cgroups.list` or traversed via `children`. Limit fields use `-1`
-// to mean unlimited (the kernel's `max` literal).
+// to mean unlimited (the kernel's `max` literal). A limit or usage field
+// is null when the cgroup has no such file: the root cgroup, or a cgroup
+// whose parent does not enable that controller.
 private cgroup @defaults("path unitType memoryMax") {
   // Path relative to the cgroup root (e.g., /system.slice/docker-<id>.scope)
   path string
@@ -8969,9 +9222,11 @@ private docker.file.run.command @defaults("binary subcommand") {
   binary string
   // First non-flag argument, e.g. "install" or "add"
   //
-  // Empty when the command takes no subcommand. Resolved independently of flag
-  // position, so `apt-get -y install` and `apt-get install -y` both report
-  // `install`.
+  // Empty when the command takes no subcommand, and always empty for `set`.
+  // Resolved independently of flag position, so `apt-get -y install` and
+  // `apt-get install -y` both report `install`. For zypper, apt, apt-get, dnf,
+  // yum, microdnf, apk, and install, the value of an option that takes one is
+  // skipped, so `zypper --installroot /target install` reports `install`.
   subcommand string
   // Dash-prefixed options, e.g. ["--no-install-recommends", "-y"]
   //
@@ -9165,8 +9420,11 @@ private docker.file.onbuild @defaults("expression") @context("file.context") {
 // inventory images and check provenance, for example
 // `docker.images.where(tags.none(_ == /latest/))` to find images not pinned to
 // a floating tag, or `docker.images.where(runsAsRoot)` to find images whose
-// containers run as root unless told otherwise.
+// containers run as root unless told otherwise. The `id` field, or a unique
+// start of it, selects one image, with or without `sha256:`, for example
+// `docker.image(id: "49340b346798")`.
 docker.image {
+  init(id string)
   // Image ID, the content-addressable digest of the image config
   id string
   // Image size in bytes, including all layers
@@ -9250,7 +9508,7 @@ docker.image {
 //
 // On a scan of a container, `docker.container` with no argument is the
 // container being scanned, as its engine reports it; `docker.container("web")`
-// looks one up by ID, ID prefix, or name.
+// looks one up by ID, name, or unique ID prefix.
 docker.container @defaults("names.first status"){
   init(id string)
   // The running container as its own asset
@@ -9331,11 +9589,12 @@ docker.container @defaults("names.first status"){
   apparmorProfile() string
   // Whether the container's processes are prevented from gaining privileges
   //
-  // True when the container was started with the `no-new-privileges` security
-  // option, which stops setuid binaries and file capabilities from raising the
-  // privileges of a process. Reports the container's own option only: false
-  // when the option is absent, even if the daemon applies it to every container
-  // by default, which `docker.daemon.noNewPrivileges` reports.
+  // True when the container runs with the `no-new-privileges` security option,
+  // which stops setuid binaries and file capabilities from raising the
+  // privileges of a process. A container that does not set the option runs
+  // with the daemon's setting (`no-new-privileges` in daemon.json or the
+  // `--no-new-privileges` flag); `no-new-privileges=false` on the container
+  // turns it off.
   noNewPrivileges() bool
   // Whether the container's root filesystem is read-only
   readOnlyRootfs() bool
@@ -9581,9 +9840,10 @@ docker.volume @defaults("name driver mountpoint") {
 // Docker Engine daemon configuration
 //
 // The settings dockerd runs with, read from its configuration file
-// (`configFile`, /etc/docker/daemon.json or, on Windows,
-// C:\ProgramData\docker\config\daemon.json, unless the running dockerd names
-// another with `--config-file`) and the command-line flags of the running
+// (`configFile`, /etc/docker/daemon.json, on Windows
+// C:\ProgramData\docker\config\daemon.json, and for Docker Desktop on macOS
+// ~/.docker/daemon.json, unless the running dockerd names another with
+// `--config-file`) and the command-line flags of the running
 // `process`. It reads files and the process list, not the Docker API, so it
 // works over SSH and on images and mounted filesystems where nothing is
 // running. Settings neither source sets report the value dockerd uses by
@@ -9597,9 +9857,12 @@ docker.daemon @defaults("configFile.path hosts") {
   // Daemon configuration file
   //
   // The file the running dockerd's `--config-file` flag names, otherwise
-  // /etc/docker/daemon.json, or C:\ProgramData\docker\config\daemon.json on
-  // Windows. Reported even when it does not exist, since dockerd runs without
-  // one.
+  // /etc/docker/daemon.json, C:\ProgramData\docker\config\daemon.json on
+  // Windows, or on macOS Docker Desktop's ~/.docker/daemon.json of the user
+  // logged in to the desktop, or else of the user running Docker Desktop.
+  // Reported even when it does not exist, since dockerd runs without one.
+  // Null on a Mac where that user is not known or the two disagree; settings
+  // are then an error.
   configFile() file
   // Running dockerd process; null when dockerd is not running or the process list cannot be read
   process() process
@@ -9663,13 +9926,26 @@ docker.daemon @defaults("configFile.path hosts") {
   // configured. "unconfined" turns seccomp off; any other value is the path of
   // a profile file.
   seccompProfile() string
-  // Whether dockerd applies SELinux labels to containers; dockerd's default is false
+  // Whether dockerd applies SELinux labels to containers
+  //
+  // True when the `selinux-enabled` setting is on (dockerd's default is off)
+  // and SELinux is enabled in the kernel, enforcing or permissive. dockerd
+  // ignores the setting on a host without SELinux, such as an AppArmor host.
+  // The setting as configured is in `configuration`.
   selinuxEnabled() bool
   // Default resource limits for containers
   defaultUlimits() []docker.daemon.ulimit
   // Parent cgroup of all containers; empty when dockerd uses its default for the cgroup driver
   cgroupParent() string
-  // Root directory of the daemon's persistent state; dockerd's default is "/var/lib/docker", or "C:\ProgramData\docker" on Windows
+  // Root directory of the daemon's persistent state
+  //
+  // The `data-root` setting, by default "/var/lib/docker", or
+  // "C:\ProgramData\docker" on Windows. With `usernsRemap` set, dockerd keeps
+  // its state in a subdirectory named after the host user and group IDs that
+  // container root maps to: the first subordinate IDs of the remap user in
+  // /etc/subuid and /etc/subgid, for example "/var/lib/docker/100000.100000".
+  // Null when the remap user or its subordinate IDs cannot be found. The
+  // setting as configured is in `configuration`.
   dataRoot() string
   // Storage driver for images and containers; empty when dockerd picks one itself
   storageDriver() string
@@ -9893,8 +10169,13 @@ containerd.registryHost @defaults("namespace url") {
 // seccomp, AppArmor, the host namespaces it shares, its mounts and resource
 // limits. For a Kubernetes container they also name its pod, for example
 // `containerd.containers.where(privileged) { podNamespace podName name }`.
-// The pod sandbox (pause) containers are listed too.
+// The pod sandbox (pause) containers are listed too. The `id` field, or a
+// unique start of it, selects one container, for example
+// `containerd.container(id: "3f1c2a9b")`; add `namespace` when the same id
+// is used in more than one namespace, for example
+// `containerd.container(id: "web", namespace: "k8s.io")`.
 containerd.container @defaults("id status") {
+  init(id string, namespace? string)
   // Container ID
   id string
   // Container image reference
@@ -10276,7 +10557,9 @@ crio.image @defaults("names id") {
   digest string
   // Size of the image in bytes, as crictl and Kubernetes report it
   //
-  // The uncompressed size of its layers and the size of its stored metadata.
+  // The uncompressed size of its layers, the size of its stored metadata
+  // (manifests, configuration and signatures), and the size of its signatures
+  // a second time, as CRI-O adds them up.
   size int
   // Image labels, as key-value pairs
   labels() map[string]string
@@ -10345,6 +10628,9 @@ crio.container.mount @defaults("containerPath hostPath readOnly") {
 // refused from. `unqualifiedSearchRegistries` lists where a short image name
 // is looked up, `shortNameMode` how a short name found in several of them is
 // resolved, and `aliases` the short names mapped to fully qualified images.
+// A configuration the tools refuse to load, such as a registry with
+// `mirrorByDigestOnly` that also sets `pullFromMirror` on a mirror, makes
+// every field an error that names the file and the rule it breaks.
 containers.registries {
   []containers.registry
   // Configuration files, in the order they are applied
@@ -10358,7 +10644,14 @@ containers.registries {
   // there is no terminal to ask, and "disabled" always tries them all. When
   // the configuration sets none, the tools use "permissive", which is reported.
   shortNameMode() string
-  // Short image names and the fully qualified images they stand for (for example "fedora": "registry.fedoraproject.org/fedora")
+  // Short image names and the fully qualified images they stand for
+  //
+  // For example "fedora": "registry.fedoraproject.org/fedora". Includes the
+  // aliases the tools recorded after short-name pulls, in
+  // /var/cache/containers/short-name-aliases.conf for root and in
+  // $XDG_CACHE_HOME/containers/short-name-aliases.conf (by default under
+  // ~/.cache) for other users. When the scan is not allowed to read that file,
+  // the aliases are not reported, and the other fields still are.
   aliases() map[string]string
 }
 
@@ -10712,7 +11005,11 @@ podman.container @defaults("name state imageName") {
   // Pod the container belongs to, null when it belongs to none
   pod() podman.pod
   // Names of the networks the container is attached to
-  networks []string
+  //
+  // A container that joins another container's network namespace reports the
+  // networks of that container, so a pod member reports the networks of its
+  // pod. A container on the host network, or without networking, reports none.
+  networks() []string
   // Published port mappings
   //
   // One entry per mapping, each carrying `hostIp` and `protocol` as strings,
@@ -11420,6 +11717,127 @@ private nftables.set @defaults("family table name") {
   timeout int
 }
 
+// Persistent nftables ruleset
+//
+// The ruleset the nftables service loads at boot, read from its files rather
+// than from the kernel, so it shows whether firewall rules survive a reboot.
+// The entry file is the `-f` file of the nftables.service ExecStart, or the
+// distribution default when no unit names one: /etc/sysconfig/nftables.conf
+// on the Red Hat family, /etc/nftables.nft (or `rules_file` in
+// /etc/conf.d/nftables) on Alpine, and /etc/nftables.conf elsewhere. Pass a
+// path to read another file: `nftables.config("/etc/nftables/main.nft")`.
+// Includes are followed as nft resolves them, globs included, and the
+// commands of every file are applied in load order, so `flush ruleset`,
+// `delete table`, and `insert rule` shape the result. `tables`, `chains`, and
+// `rules` use the same names as the running `nftables` view, so the same
+// predicates check both, for example
+// `nftables.config.chains.where(hook == "input").all(policy == "drop")`. When
+// a file is missing or unbalanced, the files cannot load at boot, and these
+// fields return an error. Rules are the statement text with variables
+// substituted, not the expression tree. Commands that address a rule by
+// handle or position are not applied, variables ignore block scoping, and
+// named sets, maps, and flowtables are not listed.
+nftables.config @defaults("file.path") {
+  init(path? string)
+  // Entry file the nftables service loads
+  file() file
+  // Files that make up the ruleset
+  //
+  // The entry file first, then each included file in the order nft reads
+  // it.
+  files(file) []file
+  // Tables the files declare
+  tables(file) []nftables.config.table
+  // Chains across all tables
+  chains() []nftables.config.chain
+  // Rules across all tables and chains
+  rules() []nftables.config.rule
+}
+
+// nftables table in the persistent ruleset
+private nftables.config.table @defaults("family name") {
+  // Address family (ip, ip6, inet, arp, bridge, netdev)
+  family string
+  // Table name
+  name string
+  // Chains in this table
+  chains []nftables.config.chain
+  // Rules in this table across all chains
+  rules []nftables.config.rule
+  // File that first declares the table
+  file file
+}
+
+// nftables chain in the persistent ruleset
+//
+// A base chain carries a type, hook, priority, and policy; a regular chain is
+// only reached by jump or goto and leaves them empty. Check `isBaseChain` to
+// tell the two apart.
+private nftables.config.chain @defaults("family table name") {
+  // Address family
+  family string
+  // Name of the table this chain belongs to
+  table string
+  // Chain name
+  name string
+  // Chain type (filter, route, nat), only for base chains
+  type string
+  // Hook point (input, output, forward, prerouting, postrouting, ingress, egress), only for base chains
+  hook string
+  // Chain priority, only for base chains
+  //
+  // Named priorities resolve to their numbers: `filter + 20` is 20, `srcnat`
+  // is 100 (300 in the bridge family). Null for a regular chain and for a
+  // priority that does not resolve, such as an undefined variable.
+  prio int
+  // Default policy (accept, drop), only for base chains
+  //
+  // A base chain whose files set no policy reports "accept", the policy nft
+  // gives it.
+  policy string
+  // Whether this is a base chain (has a type and a hook)
+  isBaseChain bool
+  // Rules in this chain, in evaluation order
+  rules []nftables.config.rule
+  // File that first declares the chain
+  file file
+}
+
+// nftables rule in the persistent ruleset
+//
+// One rule as written in the files, with variables substituted, comments
+// removed, and whitespace collapsed, for example `tcp dport 22 accept`.
+// `verdict` and `verdictTarget` give the final action, and `file` and `line`
+// say where the rule is declared.
+private nftables.config.rule @defaults("family table chain text") {
+  // Address family
+  family string
+  // Name of the table this rule belongs to
+  table string
+  // Name of the chain this rule belongs to
+  chain string
+  // Position of the rule in its chain, starting at 0
+  position int
+  // Rule statement text
+  text string
+  // Verdict of the rule
+  //
+  // One of "accept", "drop", "reject", "jump", "goto", "return", "continue",
+  // or "queue". Empty when the rule has no verdict statement, or when its
+  // verdict comes from a verdict map.
+  verdict string
+  // Chain the rule jumps to
+  //
+  // Set when `verdict` is "jump" or "goto", empty otherwise.
+  verdictTarget string
+  // Rule comment
+  comment string
+  // File the rule is declared in
+  file file
+  // Line of the file the rule starts on
+  line int
+}
+
 // UFW (Uncomplicated Firewall) state and rules
 //
 // Uncomplicated Firewall status, default policies, configured rules, and
@@ -11519,10 +11937,12 @@ private ufw.application @defaults("name ports") {
 // firewalld dynamic firewall manager (RHEL/CentOS/Fedora)
 //
 // firewalld daemon state, the default zone, and the full set of configured
-// zones on RHEL, CentOS, and Fedora systems. Check `status` to confirm the
-// daemon is running and `defaultZone` for the zone applied to unclassified
-// interfaces and sources. Enumerate `zones` to audit the per-zone services,
-// ports, and rich rules that make up the effective policy.
+// zones and policies on RHEL, CentOS, and Fedora systems. Check `status` to
+// confirm the daemon is running and `defaultZone` for the zone applied to
+// unclassified interfaces and sources. Enumerate `zones` to audit the
+// per-zone services, ports, and rich rules, and `policies` for the services,
+// ports, and rich rules allowed between zones, which together make up the
+// effective firewall configuration.
 firewalld @defaults("status defaultZone") {
   // Whether firewalld is running ("running", "failed", "not running", "not installed")
   //
@@ -11533,6 +11953,14 @@ firewalld @defaults("status defaultZone") {
   defaultZone() string
   // All configured zones
   zones() []firewalld.zone
+  // All configured policies
+  //
+  // Policies (firewalld 0.9 and later) filter traffic flowing from ingress
+  // zones to egress zones. A policy with egress zone HOST admits traffic to
+  // this host that no zone lists, so an audit of the services a host accepts
+  // must check both `zones` and `policies`. Empty on firewalld releases
+  // without policies and when firewalld is not running.
+  policies() []firewalld.policy
 }
 
 // firewalld zone configuration
@@ -11575,6 +12003,56 @@ private firewalld.zone @defaults("name target") {
   richRules []firewalld.richrule
   // Allowed protocols (e.g., "icmp", "ipv6-icmp")
   protocols []string
+}
+
+// firewalld policy configuration
+//
+// Single firewalld policy: the services, ports, protocols, and rich rules
+// allowed for traffic flowing from its `ingressZones` to its `egressZones`,
+// applied in `priority` order. Besides zone names, both lists can hold the
+// symbolic zones HOST (traffic to or from this host) and ANY (every zone),
+// so `ingressZones.contains("public") && egressZones.contains("HOST")`
+// selects policies that admit traffic from the public zone to this host.
+// `target` is the action for traffic the policy matches but does not
+// otherwise handle (CONTINUE, ACCEPT, REJECT, or DROP). Select a policy by
+// name with `firewalld.policy(name: "allow-host-ipv6")`.
+private firewalld.policy @defaults("name target") {
+  init(name? string)
+  // Policy name (e.g., "allow-host-ipv6")
+  name string
+  // Whether the policy is in effect
+  //
+  // True when the policy is enabled and both its ingress and egress sides
+  // are active zones or the symbolic zones HOST or ANY.
+  active bool
+  // Whether the policy is disabled
+  //
+  // False on firewalld releases without the setting, such as 0.9 and 1.3.
+  disabled bool
+  // Priority; policies with a lower value apply first, negative values before zone rules
+  priority int
+  // Default target (CONTINUE, ACCEPT, REJECT, DROP)
+  target string
+  // Zones the traffic comes from, including the symbolic zones HOST and ANY
+  ingressZones []string
+  // Zones the traffic goes to, including the symbolic zones HOST and ANY
+  egressZones []string
+  // Allowed service names (e.g., "ssh", "http", "https")
+  services []string
+  // Allowed ports (e.g., "80/tcp", "443/tcp", "8080-8090/udp")
+  ports []string
+  // Allowed protocols (e.g., "gre", "ipv6-icmp")
+  protocols []string
+  // Whether masquerading is enabled
+  masquerade bool
+  // Port forwarding rules (e.g., "port=80:proto=tcp:toport=8080")
+  forwardPorts []string
+  // Source ports
+  sourcePorts []string
+  // ICMP types that are blocked
+  icmpBlocks []string
+  // Rich rules (expressive firewall rules)
+  richRules []firewalld.richrule
 }
 
 // firewalld rich rule
@@ -11789,10 +12267,11 @@ private geli.provider @defaults("name encryptionAlgorithm keyLength") {
 
 // fstab persistent mount table
 //
-// Filesystem mount table (/etc/fstab) that defines which devices are
-// mounted where at boot and with what options. Each `entries` row carries
-// the device, mount point, filesystem type, and mount options, so audits
-// can check for hardening flags (nodev, nosuid, noexec) on sensitive mounts.
+// Filesystem mount table (/etc/fstab, or /etc/vfstab on Solaris) that
+// defines which devices are mounted where at boot and with what options.
+// Each `entries` row carries the device, mount point, filesystem type, and
+// mount options, so audits can check for hardening flags (nodev, nosuid,
+// noexec) on sensitive mounts.
 // Select an alternate file with `fstab(path: "...")`.
 fstab @defaults("path") {
   init(path? string)
@@ -11942,6 +12421,173 @@ private grub.config.entry @defaults("title kind") {
   initrd string
   // Whether this is a submenu
   isSubmenu bool
+}
+
+// Limine bootloader configuration
+//
+// Settings and boot entries of the Limine bootloader, read from its
+// `limine.conf`. Alpine Linux cloud images boot with Limine from 3.24 on and
+// keep the file at `/boot/limine/limine.conf` on the EFI system partition.
+// `entries` lists the menu entries with their kernel command lines, and the
+// global options report the settings a boot hardening check looks at: the
+// menu `timeout`, the `defaultEntry`, whether the entry editor is enabled,
+// whether a file hash mismatch stops the boot, and whether measured boot is on.
+// Without an argument the file is looked for where Limine looks for it on the
+// FAT partitions mounted at `/boot/efi`, `/efi` and `/boot`. Read another
+// file with `limine("/path/to/limine.conf")` or
+// `limine(path: "/path/to/limine.conf")`.
+limine @defaults("path timeout") {
+  init(path? string)
+  // Path of the configuration file
+  //
+  // Null when no `limine.conf` exists, which is the case on a host that does
+  // not boot with Limine. A scan that may not look inside the partition, such
+  // as a non-root scan of the root-only `/boot` of the Alpine images, reports
+  // an access error rather than a host without Limine.
+  path string
+  // Menu timeout
+  //
+  // The `timeout` option as written: seconds before the default entry boots,
+  // such as `10` or `0.25`, `0` to boot without showing the menu, or `no` to
+  // wait for a selection. Null when the option is not set, where Limine waits
+  // 5 seconds.
+  timeout() string
+  // Entry selected at startup
+  //
+  // The `default_entry` option as written: a 1-based entry index such as `1`,
+  // or a menu path such as `OSes/Arch Linux`, which matches the `menuPath` of
+  // an entry. Null when the option is not set, where Limine selects the first
+  // entry.
+  defaultEntry() string
+  // Whether the boot entry editor is enabled
+  //
+  // The `editor_enabled` option, which lets anyone at the console change an
+  // entry's command line before it boots. Limine enables the editor unless the
+  // option is set, and turns it off for any value other than `yes`. True when
+  // the option is not set. Limine also turns the editor off when Secure Boot
+  // is active and a hash of this file is enrolled in the Limine EFI binary,
+  // which the file itself does not show.
+  editorEnabled() bool
+  // Whether a file hash mismatch stops the boot
+  //
+  // The `hash_mismatch_panic` option. False only when it is set to `no`, where
+  // Limine warns and lets the person at the console continue the boot with a
+  // file whose hash does not match the one in its path. True when the option is
+  // not set.
+  hashMismatchPanic() bool
+  // Whether measured boot is enabled
+  //
+  // The `measured_boot` option. True only when it is set to `yes`, where
+  // Limine measures the files it loads into the TPM. Limine also turns it on
+  // when Secure Boot is active and a hash of this file is enrolled, and off
+  // when the firmware exposes no TPM 2.0.
+  measuredBoot() bool
+  // Global options
+  //
+  // Every option set before the first menu entry, keyed by its name in lower
+  // case, such as `timeout`, `serial` or `quiet`. Limine reads the first
+  // occurrence of an option, so a repeated option keeps its first value.
+  // Macros are expanded in the values.
+  options() map[string]string
+  // Macros the file defines
+  //
+  // Each `${NAME}=value` line, keyed by the macro name. Limine expands the
+  // macros in every option and entry before reading them, and the other fields
+  // report the expanded values. A macro defined twice keeps its last value.
+  macros() map[string]string
+  // Menu entries
+  //
+  // Every entry of the boot menu in file order, including the directories that
+  // group sub-entries and the sub-entries themselves. Null when no
+  // configuration file exists, and an empty list for a file that declares no
+  // entry.
+  entries() []limine.entry
+}
+
+// Limine menu entry
+//
+// Single entry of the Limine boot menu. `cmdline` is the kernel command line
+// the entry passes, and `parameters` and `flags` hold it split into key-value
+// directives and bare tokens, so a check can assert on a parameter such as
+// audit without matching text. `kernel` and `modules` are the files the entry
+// loads, and `hashed` reports whether each of them carries a BLAKE2b hash.
+// `bootable` separates an entry that boots a kernel from a directory and from
+// an entry that chainloads a BIOS boot sector or reboots into a firmware boot
+// entry.
+private limine.entry @defaults("menuPath protocol") {
+  // Entry title
+  title string
+  // Path of the entry in the menu
+  //
+  // The titles of the directories above the entry and of the entry itself,
+  // separated by `/`, in the form the `default_entry` option takes, such as
+  // `OSes/Arch Linux`. A `/`, `\` or `#` inside a title is escaped with `\`,
+  // and the second entry of a directory with the same title as an earlier one
+  // ends in `#1`, the third in `#2`.
+  menuPath string
+  // Whether the entry is a directory of sub-entries
+  directory bool
+  // Whether the entry boots a kernel or an EFI application
+  //
+  // True for an entry with a protocol that takes a command line: `linux`,
+  // `limine`, `multiboot`, `multiboot1`, `multiboot2` and `efi` with its
+  // aliases. False for a directory, for an entry without a protocol, and for
+  // the `bios` and `efi_boot_entry` protocols, which pass no command line.
+  bootable bool
+  // Boot protocol
+  //
+  // The `protocol` option, such as `linux`, `limine`, `multiboot2`, `efi` or
+  // `bios`.
+  protocol string
+  // Kernel or executable the entry loads
+  //
+  // The `path` option or its `kernel_path` or `image_path` alias, as written,
+  // such as `boot():/vmlinuz-virt`, followed by `#` and its BLAKE2b hash when
+  // the path carries one.
+  kernel string
+  // Modules the entry loads
+  //
+  // Each `module_path` option in order, such as the initramfs of a Linux
+  // entry, as written.
+  modules []string
+  // Kernel command line
+  //
+  // The `cmdline` option, with macros expanded. Its `kernel_cmdline` alias
+  // takes precedence when both are set, as Limine reads it first.
+  cmdline string
+  // Kernel command line parameters
+  //
+  // Key-value tokens from the kernel command line. When a parameter appears
+  // more than once the last occurrence wins, which is how the kernel reads
+  // most of them. `parameterValues` keeps every occurrence.
+  parameters map[string]string
+  // Every value of each kernel command line parameter
+  //
+  // Values of each key-value token in command-line order, for a parameter the
+  // kernel reads once per occurrence. Alpine's x86_64 cloud images boot with
+  // `console=ttyS0,115200n8 console=ttyAMA0,115200n8`, which is
+  // `parameterValues["console"] == ["ttyS0,115200n8", "ttyAMA0,115200n8"]`.
+  parameterValues map[string][]string
+  // Bare kernel command line tokens, such as ro, quiet, or single
+  flags []string
+  // Whether every file the entry loads carries a BLAKE2b hash
+  //
+  // True when the entry names at least one file, through `path`,
+  // `module_path` or `dtb_path`, and each of them ends in `#` and a BLAKE2b
+  // hash, which Limine checks before using the file. When Secure Boot is active
+  // and a hash of the configuration file is enrolled, Limine refuses to load a
+  // file without one.
+  hashed bool
+  // Text Limine shows when the entry is selected
+  //
+  // The `comment` option.
+  comment string
+  // Options of the entry
+  //
+  // Every option of the entry, keyed by its name in lower case, with macros
+  // expanded. A repeated option keeps its first value, which is what Limine
+  // reads. `modules` lists every `module_path`.
+  options map[string]string
 }
 
 // Secure Boot image builder configuration
@@ -12183,8 +12829,8 @@ jail @defaults("name jid path") {
 
 // Single process on the system
 //
-// Running process identified by its PID. Exposes the executable path, the
-// full command line it was invoked with, its current state, and a map of
+// Running process identified by its PID. Exposes the process name, the full
+// command line it was invoked with, its current state, and a map of
 // additional per-process flags. Select a process with `process(pid: 1)`.
 process @defaults("executable pid state") {
   init(pid int)
@@ -12192,11 +12838,22 @@ process @defaults("executable pid state") {
   pid int
   // State of the process (i.e., sleeping, running, etc)
   state() string
-  // Executable that is running this process
+  // Process name
+  //
+  // The name of the program, not its path: `sshd` for `/usr/sbin/sshd`. On
+  // Linux it is the name in `/proc/<pid>/status`, completed from the command
+  // line when the kernel cut it to 15 characters. On Windows it is the image
+  // name without `.exe`. The full command line is in `command`, and the
+  // executable files of running processes are in `runningBinaries`.
   executable() string
   // Full command used to run this process
   command() string
-  // Map of additional flags
+  // Command-line flags of this process, mapped to their values
+  //
+  // A flag's value is the text after `=`, or the next word when that word is
+  // not itself a flag. On Linux and Unix, flag names keep their case, so `-D`
+  // and `-d` are different flags. On Windows, `/name` switches are flags too,
+  // and flag names are lowercased. Positional arguments are not included.
   flags() map[string]string
 }
 
@@ -12204,7 +12861,7 @@ process @defaults("executable pid state") {
 //
 // Collection of every running process, for filtering by executable,
 // command line, user, or state. For example
-// `processes.where(executable == "/usr/sbin/sshd")` finds all instances of
+// `processes.where(executable == "sshd")` finds all instances of
 // a daemon, or filter on state to spot zombie or stopped processes.
 processes {
   []process
@@ -12346,12 +13003,15 @@ port @defaults("port protocol address process.executable") {
 // All TCP/UDP ports on the system
 //
 // Collection of all network sockets, both listening and connected. The
-// `listening` accessor narrows the set to sockets in the listen state, which
-// is the usual starting point for an exposure audit (for example
-// `ports.listening.where(address != "127.0.0.1")`).
+// `listening` accessor narrows the set to sockets that accept traffic from
+// any peer, which is the usual starting point for an exposure audit (for
+// example `ports.listening.where(address != "127.0.0.1")`).
 ports {
   []port
   // All listening ports
+  //
+  // TCP sockets in the listen state, and UDP sockets bound to a port with no
+  // remote peer (remote address unset or all zeros, remote port 0).
   listening() []port
 }
 
@@ -12359,11 +13019,13 @@ ports {
 //
 // The sites the web servers on this host are configured to serve, one
 // `website` per host name on each listener, whatever software serves it:
-// nginx, Apache HTTP Server, or IIS. Each web server is read only when it is
-// installed, and a site is listed whether or not its server is running. A web
-// server whose configuration cannot be read is left out, and the sites of the
-// others are still listed. Configuration audits of each web server stay on
-// `nginx.conf`, `apache2.conf`, and `iis`.
+// nginx, Apache HTTP Server, HAProxy, Traefik, or IIS. Each web server is
+// read only when it is installed or running, and a site is listed whether or
+// not its server is running. A Traefik that runs in a container is read on
+// the container's own asset rather than on its host. A web server whose
+// configuration cannot be read is left out, and the sites of the others are
+// still listed. Configuration audits of each web server stay on `nginx.conf`,
+// `apache2.conf`, `haproxy.config`, and `iis`.
 websites {
   []website
 }
@@ -12379,11 +13041,16 @@ websites {
 private website @defaults("name port tls") {
   // Host name the site answers for, as configured
   //
-  // Lowercase, and can be a wildcard such as `*.example.com` or, for nginx, a
-  // regular expression starting with `~`. Empty when the configuration names
-  // none: an IIS binding without a host name, an nginx server block named `_`,
-  // or an Apache virtual host without ServerName or ServerAlias whose main
-  // configuration sets no ServerName either.
+  // Lowercase, and can be a wildcard such as `*.example.com` or, for nginx,
+  // HAProxy and Traefik, a regular expression starting with `~`. For HAProxy,
+  // a name its use_backend rules route on the Host header or the TLS server
+  // name: a domain match is both `example.com` and `*.example.com`, a prefix
+  // match is written `www.*`. For Traefik, a name a router's Host or
+  // HostRegexp rule matches. Empty when the configuration names none: an IIS
+  // binding without a host name, an nginx server block named `_`, an Apache
+  // virtual host without ServerName or ServerAlias whose main configuration
+  // sets no ServerName either, or the HAProxy or Traefik site taking the
+  // requests no rule routes.
   name string
   // Local address the listener accepts connections on
   //
@@ -12397,21 +13064,31 @@ private website @defaults("name port tls") {
   tls bool
   // Web servers whose configuration declares the site
   //
-  // One or more of `nginx`, `apache2`, and `iis`.
+  // One or more of `nginx`, `apache2`, `haproxy`, `traefik`, and `iis`.
   sources []string
   // Configuration file that declares the site
   //
-  // The file holding the nginx server block or the Apache virtual host, the
-  // main Apache configuration file for a site the main server answers, or
-  // applicationHost.config for IIS.
+  // The file holding the nginx server block, the Apache virtual host, the
+  // HAProxy frontend or listen section, or the Traefik router, the main Apache
+  // configuration file for a site the main server answers, or
+  // applicationHost.config for IIS. For Traefik's dashboard and an entry point
+  // without routers, the static configuration file. Null for a Traefik router
+  // from Docker labels, and when Traefik's static configuration comes from
+  // command-line flags or environment variables.
   file() file
   // Certificates the site presents
   //
   // The leaf certificate of each certificate the configuration names for the
   // site, without the intermediates a chain file holds after it, so the
-  // fingerprints identify this site rather than its issuer. Empty when the
-  // listener does not speak TLS. A certificate file that exists but cannot be
-  // read, for example by a scan without root, is an error.
+  // fingerprints identify this site rather than its issuer. For HAProxy and
+  // Traefik, the certificate the listener presents for the site's name: the
+  // ones naming it, else the ones whose wildcard covers it, else the default
+  // certificate. Traefik's come from its default TLS store, the certificates
+  // its ACME resolvers stored, and its default certificate, and are empty for
+  // a name only the certificate Traefik generates covers. Empty when the
+  // listener does not speak TLS. A certificate
+  // file that exists but cannot be read, for example by a scan without root,
+  // is an error.
   certificates() []network.certificate
   // Process listening on the port
   //
@@ -12424,21 +13101,28 @@ private website @defaults("name port tls") {
   //
   // nginx's root for `location /` or the server block, Apache's DocumentRoot,
   // or the physical path of the IIS site's root application. Empty when the
-  // configuration sets none.
+  // configuration sets none, and for HAProxy and Traefik, which serve no
+  // files.
   documentRoot string
   // Upstream that requests for `/` are forwarded to
   //
   // The proxy_pass of nginx's `location /` or Apache's `ProxyPass /`, as
-  // written, which can name an nginx upstream group or an Apache balancer.
-  // Set when this server is the edge in front of another server rather than
-  // the origin of the content. Empty when the site serves `/` itself.
+  // written, which can name an nginx upstream group or an Apache balancer, or
+  // the HAProxy backend or Traefik service that requests for the site's `/`
+  // reach. Set when this
+  // server is the edge in front of another server rather than the origin of
+  // the content. Empty when the site serves `/` itself.
   proxyTarget string
   // Whether the site answers for names no other site claims on its listener
   //
   // For nginx, the server block marked default_server on the listener, or
   // else the first one on it. For Apache, the first virtual host on the
   // address and port, or the main server on a port no virtual host claims.
-  // For IIS, a binding without a host name.
+  // For IIS, a binding without a host name. For HAProxy, the unnamed site that
+  // takes the requests no use_backend rule routes. For Traefik, the unnamed
+  // site of an entry point: the router for every host, such as
+  // PathPrefix(`/`), or the entry point itself when it redirects every request
+  // or no router listens on it.
   isDefault bool
 }
 
@@ -12520,17 +13204,35 @@ secpol {
 // `restrict` reports the access control directives that govern which peers
 // and clients may interact with the daemon, and `fudge` carries
 // reference-clock adjustments. `settings` returns every effective directive
-// line. The default file is /etc/ntp.conf, or /etc/ntpsec/ntp.conf where
-// NTPsec keeps it (Debian 12 and later, Ubuntu 24.04 and later). Select a
-// file with `ntp.conf("...")`.
+// line, including those of files read through `includefile` (and NTPsec's
+// `ntp.d` directory), and `files` lists the files read. The default file is
+// /etc/ntp.conf, or /etc/ntpsec/ntp.conf where NTPsec keeps it (Debian 12 and
+// later, Ubuntu 24.04 and later). Select a file with `ntp.conf("...")`.
 ntp.conf {
   init(path string)
-  // File of the NTP service configuration
+  // Main file of the NTP service configuration
   file() file
-  // Raw contents of the NTP service configuration
+  // Files that make up the NTP service configuration
+  //
+  // The main file first, then every file read through `includefile`
+  // directives, in the order ntpd first reads them. Includes nest up to five
+  // levels below the main file. A relative path is resolved against / for
+  // classic ntpd and against the including file's directory for NTPsec.
+  // NTPsec also reads the `.conf` files of an included directory and of the
+  // `ntp.d` directory next to the main file. An included file that does not
+  // exist is skipped, as ntpd skips it.
+  files(file) []file
+  // Raw contents of the main NTP service configuration file
+  //
+  // Only the main file. Included files are listed in `files`, and their
+  // directives are part of `settings`.
   content(file) string
-  // List of settings for the NTP service
-  settings(content) []string
+  // Effective settings with comments and blank lines removed
+  //
+  // Directives from the main file and every included file, in the order
+  // ntpd reads them. Each `includefile` directive is followed by the settings
+  // of the file it pulls in.
+  settings(file) []string
   // List of servers for the NTP service
   servers(settings) []string
   // List of pools for the NTP service
@@ -13011,24 +13713,34 @@ logindefs {
   // Content of the configuration file
   content(file) string
   // Parsed login.defs parameters as a name/value map (e.g. PASS_MAX_DAYS, UMASK, ENCRYPT_METHOD)
+  //
+  // Each value is the rest of the line after the name, without surrounding
+  // double quotes, as the shadow tools read it. login.defs has no inline
+  // comments: `PASS_MIN_DAYS 3 # x` has the value `3 # x`, which the shadow
+  // tools reject as a number.
   params(content) map[string]string
 }
 
 // Default file creation mask (umask) of user sessions
 //
 // The umask settings that apply when users log in: UMASK in login.defs and
-// its drop-ins (the files `logindefs` reads), UMASK in /etc/default/login, the
-// pam_umask session lines, and umask statements in the startup files every
-// Bourne-compatible login or interactive shell reads: /etc/profile,
+// its drop-ins (the files `logindefs` reads, and those pam_umask reads, which
+// can differ), UMASK in /etc/default/login, on AIX the umask attribute of
+// /etc/security/user that login applies, the pam_umask session lines, and
+// umask statements in the startup files every Bourne-compatible login or
+// interactive shell reads: /etc/profile,
 // /etc/profile.local, the *.sh files of /etc/profile.d (and of SUSE's
 // /usr/etc/profile.d, unless /etc/profile.d has a file of the same name),
 // /etc/profile.d/sh.local, /etc/bashrc, /etc/bash.bashrc and
-// /etc/bash.bashrc.local. Each setting has its mask normalized from octal or
+// /etc/bash.bashrc.local. /etc/profile.local and /etc/bash.bashrc.local are
+// read only when /etc/profile and /etc/bash.bashrc source them, as on SUSE.
+// Each setting has its mask normalized from octal or
 // symbolic form, with the permissions new files keep, so a check for 027 or
 // more restrictive reads
 // `umask.settings.where(source == "shell").all(groupWriteable == false && otherReadable == false && otherWriteable == false && otherExecutable == false)`.
 // Initialize with a user name, `umask(user: "root")`, to also read that
-// user's ~/.bash_profile, ~/.bash_login, ~/.profile and ~/.bashrc.
+// user's ~/.bash_profile, ~/.bash_login, ~/.profile and ~/.bashrc, and on
+// AIX the umask of the user's stanza in /etc/security/user.
 umask @defaults("loginDefs") {
   init(user? string)
   // User whose own shell startup files are read
@@ -13048,7 +13760,7 @@ umask @defaults("loginDefs") {
   // UMASK that login.defs sets
   //
   // The last UMASK line of login.defs and its drop-ins, the value that the
-  // shadow tools and pam_umask read. Null when no file sets it.
+  // shadow tools read. Null when no file sets it.
   loginDefs(settings) umask.setting
   // pam_umask lines of the session stacks, with the mask each sets
   //
@@ -13064,7 +13776,10 @@ private umask.setting @defaults("source value") {
   // Where the setting is
   //
   // One of `login.defs` (login.defs or a drop-in), `default-login`
-  // (/etc/default/login), `pam` (a pam_umask `umask=` argument), `shell` (a
+  // (/etc/default/login), `aix-security-user` (the umask attribute of the
+  // default stanza or the user's stanza in AIX /etc/security/user, octal
+  // without a leading zero, such as 22), `pam` (a pam_umask `umask=`
+  // argument), `shell` (a
   // system-wide shell startup file) or `user` (a startup file in the home
   // directory of `umask.user`).
   source string
@@ -13121,7 +13836,9 @@ private umask.setting @defaults("source value") {
 //
 // A `session` line of a PAM service that loads pam_umask, with the mask it
 // sets: its `umask=` argument, else UMASK of login.defs, else UMASK of
-// /etc/default/login, as pam_umask looks them up.
+// /etc/default/login, as pam_umask looks them up. pam_umask reads the
+// login.defs drop-ins only when it or libpam is linked against libeconf
+// (SLES 16); otherwise, as on SLES 12 and 15, it reads /etc/login.defs alone.
 private umask.pamModule @defaults("service setting.octal") {
   // PAM service file of the line, such as /etc/pam.d/common-session
   service string
@@ -13162,6 +13879,9 @@ pwquality {
   // assignment of a setting wins.
   files() []file
   // Settings from the configuration files, with libpwquality's defaults for the rest
+  //
+  // Null when libpwquality is not installed: no configuration file, no PAM
+  // service loads pam_pwquality, and no libpwquality package is installed.
   settings(files) pwquality.settings
   // pam_pwquality lines in the PAM configuration, with the settings each applies
   //
@@ -13239,6 +13959,109 @@ private pwquality.pamModule @defaults("service") {
   arguments []string
   // Settings the line applies: the configuration files with its arguments on top
   settings pwquality.settings
+}
+
+// Account lockout settings of pam_faillock (faillock.conf)
+//
+// The settings pam_faillock locks accounts with after repeated failed
+// authentications, read as the module reads them: its built-in defaults, then
+// /etc/security/faillock.conf (or the vendor file the module is built with,
+// such as /usr/etc/security/faillock.conf on openSUSE, where the /etc one does
+// not exist), then the arguments of a pam_faillock line in a PAM service. A
+// line's `conf=` argument names another file to read in place of the default
+// one. `faillock.pam` lists every pam_faillock line with the settings it
+// applies; a service enforces lockout only when such a line is in its stack.
+// The pam_faillock of RHEL 7 and Amazon Linux 2, which predates Linux-PAM 1.4,
+// reads no configuration file and takes its arguments alone.
+faillock {
+  // Configuration file pam_faillock reads unless a line names another with conf=
+  //
+  // /etc/security/faillock.conf, or the vendor file pam_faillock is built
+  // with, such as /usr/etc/security/faillock.conf, when only that one exists.
+  // Check `file.exists`: without a file the defaults apply.
+  file() file
+  // Settings of the configuration file, with pam_faillock's defaults for the rest
+  //
+  // Null when no configuration file exists and no PAM service loads
+  // pam_faillock. These are the settings a pam_faillock line without
+  // arguments applies; `pam` lists the lines that are in use.
+  settings(file) faillock.settings
+  // pam_faillock lines in the PAM configuration, with the settings each applies
+  //
+  // Every line that loads pam_faillock, of any type, in each PAM service file
+  // (`pam.conf.entries`). A line's settings are those of the configuration
+  // file, or of the file its `conf=` argument names, with its arguments
+  // applied on top. Empty when no service uses pam_faillock.
+  pam() []faillock.pamModule
+}
+
+// Account lockout settings of pam_faillock
+//
+// The value pam_faillock uses for each setting: the one set, or the module's
+// default. A value pam_faillock rejects, such as `deny=abc` or an
+// `unlock_time` over 604800 (7 days), leaves the previous value in place, as
+// in the module. A flag such as even_deny_root is set by its name alone,
+// whatever value follows it.
+private faillock.settings {
+  // Settings as written, by name; a flag such as even_deny_root has an empty value
+  params map[string]string
+  // Number of consecutive failures within failInterval that lock the account (`deny`, default 3)
+  //
+  // 0 turns locking off.
+  deny int
+  // Seconds within which consecutive failures count towards deny (`fail_interval`, default 900)
+  failInterval int
+  // Seconds after which a locked account unlocks (`unlock_time`, default 600)
+  //
+  // 0 when the account stays locked until an administrator resets it, written
+  // as `unlock_time=0` or `unlock_time=never`.
+  unlockTime int
+  // Seconds after which a locked root account unlocks (`root_unlock_time`)
+  //
+  // Applies to root, and to members of adminGroup, when evenDenyRoot is set.
+  // Equal to unlockTime when not set. 0 when root stays locked until reset.
+  rootUnlockTime int
+  // Whether root, and members of adminGroup, are locked too (`even_deny_root`, default off)
+  evenDenyRoot bool
+  // Directory of the per-user failure records (`dir`)
+  //
+  // The default is the one pam_faillock is built with: /var/run/faillock on
+  // most distributions, /run/faillock on newer builds such as openSUSE.
+  dir string
+  // Whether user names are logged for failures of unknown users (`audit`, default off)
+  audit bool
+  // Whether pam_faillock prints no informational messages to the user (`silent`, default off)
+  silent bool
+  // Whether locked-account messages are left out of the system log (`no_log_info`, default off)
+  noLogInfo bool
+  // Whether only users in /etc/passwd are tracked (`local_users_only`, default off)
+  localUsersOnly bool
+  // Whether the delay after a failed authentication is turned off (`nodelay`, default off)
+  //
+  // Linux-PAM 1.5.1 and later; earlier versions ignore the option.
+  nodelay bool
+  // Group whose members are handled as root, empty for none (`admin_group`)
+  adminGroup string
+}
+
+// A pam_faillock line of a PAM service
+private faillock.pamModule @defaults("service pamType") {
+  // PAM service file of the line, such as /etc/pam.d/system-auth
+  service string
+  // Line number in the file, counted from 0 as in pam.conf.serviceEntry
+  lineNumber int
+  // PAM type of the line: auth or account
+  pamType string
+  // Control field of the line, such as required
+  control string
+  // Module arguments, such as preauth, authfail or deny=5
+  arguments []string
+  // Configuration file the line reads: the one its conf= argument names, or the default
+  //
+  // pam_faillock fails the line when a file named by conf= does not exist.
+  file file
+  // Settings the line applies: the configuration file with its arguments on top
+  settings faillock.settings
 }
 
 // System-wide crypto policy (crypto-policies)
@@ -13500,6 +14323,9 @@ sudo @defaults("version path") {
   // Approval plugins (sudo 1.9.1+)
   approvalPlugins(plugins) []sudo.plugin
   // Whether the build supports Python-based plugins
+  //
+  // Null when the scan does not run as root and no Python plugin is loaded,
+  // because sudo prints its configure options only to root.
   pythonSupport() bool
   // Result of `visudo -c`. Null when sudoers files cannot be read (e.g., running unprivileged against a mode-0440 /etc/sudoers).
   validate() sudo.validation
@@ -13554,7 +14380,10 @@ private sudo.validation.error @defaults("file line") {
 // files (/etc/sudoers plus /etc/sudoers.d). Use userSpecs to audit who may
 // run which commands as which users, and defaults to check hardening
 // settings such as env_reset, secure_path, requiretty, and NOPASSWD grants.
-// Point at an alternate root file with the `path` argument.
+// Point at an alternate root file with the `path` argument; its @include and
+// @includedir lines are followed as for /etc/sudoers. A directory given as
+// `path` is read like an @includedir: the files directly in it whose names
+// have no `.` and do not end in `~`.
 sudoers @defaults("files") {
   init(path? string)
   // List of files that make up the sudoers configuration
@@ -13573,7 +14402,10 @@ sudoers @defaults("files") {
 //
 // Single sudoers permission rule: which users, on which hosts, may run
 // which commands, as which run-as users/groups, under which tags
-// (e.g. NOPASSWD). The building block for auditing privilege grants.
+// (e.g. NOPASSWD). The building block for auditing privilege grants. A line
+// that gives several host specs separated by `:` (`alice ALL = /bin/ls :
+// web1 = /bin/df`) yields one entry per host spec, with the same users and
+// line number.
 private sudoers.userSpec @defaults("users hosts commands") {
   // File where this entry is defined
   file string
@@ -13588,6 +14420,9 @@ private sudoers.userSpec @defaults("users hosts commands") {
   // RunAs groups (groups the command can be run as)
   runasGroups []string
   // Commands or command aliases
+  //
+  // Without the option specs (`CWD=/tmp`, `TIMEOUT=10m`, ...) and digests
+  // (`sha256:...`) written in front of a command.
   commands []string
   // Tags applied to the command (NOPASSWD, SETENV, etc.)
   tags []string
@@ -13631,7 +14466,8 @@ private sudoers.default @defaults("parameter") {
 //
 // One alias declaration (User_Alias, Host_Alias, Cmnd_Alias, or
 // Runas_Alias) and the members assigned to it, used to expand aliases
-// referenced in user specifications.
+// referenced in user specifications. A line that defines several aliases
+// separated by `:` (`User_Alias A = alice : B = bob`) yields one entry each.
 private sudoers.alias @defaults("type name") {
   // File where this entry is defined
   file string
@@ -13902,8 +14738,8 @@ private selinux.module @defaults("name status") {
 // System-wide polkit (formerly PolicyKit) authorization state: the `actions`
 // that privileged operations are registered under, the JavaScript `rules`
 // that decide who may invoke them, the legacy local-authority grants in
-// `localAuthorityRules`, and the `adminIdentities` the local authority
-// treats as administrators. Polkit governs whether an unprivileged session
+// `localAuthorityRules`, and the `adminIdentities` polkit treats as
+// administrators. Polkit governs whether an unprivileged session
 // may restart a unit, mount a disk, or install a package, so an over-broad
 // grant is a local privilege escalation path. Read `version` before drawing
 // conclusions: polkit 0.106 and later evaluate the JavaScript rules and
@@ -13929,12 +14765,18 @@ polkit @defaults("installed version") {
   rules() []polkit.rule
   // Grants from the legacy local-authority .pkla files
   localAuthorityRules() []polkit.localAuthorityRule
-  // Identities the local authority treats as administrators
+  // Identities polkit treats as administrators
   //
-  // AdminIdentities from /etc/polkit-1/localauthority.conf.d, for example
-  // `unix-group:sudo` or `unix-user:root`. Honored only by polkit 0.105 and
-  // earlier. On newer releases administrator selection moves into a rule that
-  // calls polkit.addAdminRule, which `rules` reports through `adminRule`.
+  // The users and groups polkit asks to authenticate when an action requires
+  // `auth_admin`, for example `unix-group:wheel` or `unix-user:0`. On polkit
+  // 0.105 and earlier these are the AdminIdentities from
+  // /etc/polkit-1/localauthority.conf.d. On 0.106 and later they come from
+  // the first polkit.addAdminRule rule, in `rules` order, that returns a list,
+  // falling back to `unix-user:0` when none does. With polkit-pkla-compat
+  // installed, its rule returns the localauthority.conf.d identities when any
+  // are set. Null when `version` is unknown, or when a rule that could decide
+  // the result computes it at run time (a condition or a variable) rather
+  // than returning a fixed list of strings.
   adminIdentities() []string
 }
 
@@ -14682,7 +15524,9 @@ yum.repo {
   size string
   // Metalink or mirror list URL for this repository
   mirrors string
-  // Whether the repository is used as a package source (status is enabled)
+  // Whether the repository is configured as a package source
+  //
+  // Read from the `enabled` setting in its repo file (true when unset). A repository the package manager skips while its metadata cannot be fetched (`skip_if_unavailable`) stays enabled, while `status` reports it as disabled.
   enabled() bool
 }
 
@@ -14975,6 +15819,7 @@ registrykey.property @defaults("path name") {
 // source `repository`. Records exactly which image a running container
 // or scan target was built from.
 container.image @defaults("name") {
+  init(reference? string)
   // Original image reference as provided
   reference string
   // Fully-qualified reference name
@@ -15161,6 +16006,35 @@ python.package @defaults("name version") {
   cpes []core.cpe
   // List of packages depended on
   dependencies() []python.package
+  // Operating system package that owns this Python package
+  //
+  // The rpm or dpkg package that lists the metadata of this Python package
+  // among its files, the same entry the packages list holds. Null when no
+  // operating system package owns it, as for a library installed with pip,
+  // and when ownership cannot be determined (see osOwned). With several
+  // owners, such as python3-jwt and python3-jwt+crypto, the one without a
+  // `+extra` suffix is returned, then the first by name. Read `osProvided`
+  // and `source` on the returned package to tell a distribution package from
+  // a vendor's.
+  osPackage() package
+  // Whether an operating system package owns this Python package
+  //
+  // True when an rpm or dpkg package lists the metadata among its files. That
+  // says who installed the library, not who maintains it: a package from the
+  // distribution usually backports security fixes without changing the
+  // upstream version, but a vendor's own deb or rpm that bundles its Python
+  // libraries (an agent under `/opt`) is owned too and carries upstream
+  // versions. Check `osPackage.osProvided` before assuming backports. False
+  // when the package database was read in full and no package owns the
+  // metadata, as for a library installed with pip, and for one that Homebrew
+  // or nix put on Linux. Null when that cannot be told: a host whose package
+  // manager is not rpm or dpkg, a failed query, a package read from a
+  // requirements or lock file, a dpkg listing that reported missing file
+  // lists, and a container image or disk scan of a dpkg system, where only
+  // the file lists of packages that depend on Python are read. A file that
+  // pip overwrote inside an operating system package's metadata directory
+  // still reads as owned.
+  osOwned() bool
 }
 
 // npm package inventory
@@ -15546,7 +16420,9 @@ swift.package @defaults("name version purl") {
 // init` resolved, the `*.tf` files for the modules the configuration calls and
 // the providers it requires, and `.terraform/modules/modules.json` for what
 // init actually installed. A dependency stated in more than one of them is
-// reported once, at the most precise version available.
+// reported once, at the most precise version available. Without `path`, the
+// workspace roots `/app`, `/usr/src/app`, `/home/*/app` and `/workspace` are
+// searched; pass `path` to inventory a workspace anywhere else.
 //
 // Note: the terraform.* namespace is also used by the dedicated Terraform
 // provider for IaC resource scanning. These SBOM resources inventory
@@ -16225,9 +17101,19 @@ macos {
   // macOS computer name
   computerName() string
   // Per-user macOS defaults (preferences), keyed by preference domain
-  userPreferences() map[string]dict
+  //
+  // Deprecated, please use `macos.preferences(domain)`: `users` holds each
+  // local user's values, and `values` the computer's. This field holds the
+  // defaults of the account that runs the scan, which is root in a privileged
+  // scan, not those of the people who use the computer.
+  userPreferences() @maturity("deprecated") map[string]dict
   // Per-user, per-host macOS defaults (ByHost preferences), keyed by preference domain
-  userHostPreferences() map[string]dict
+  //
+  // Deprecated, please use `macos.preferences(domain).users`, whose `byHost`
+  // holds each local user's values for this Mac. This field holds the ByHost
+  // defaults of the account that runs the scan, which is root in a privileged
+  // scan.
+  userHostPreferences() @maturity("deprecated") map[string]dict
   // Global account (password) policy directives applied to all local users
   globalAccountPolicies() dict
   // Installed system extensions (network, endpoint security, and driver extensions)
@@ -16709,6 +17595,86 @@ private macos.profile.payload @defaults("type displayName") {
   content dict
 }
 
+// macOS authorization database
+//
+// The rights and rules in the authorization database (`/var/db/auth.db`)
+// that decide who may perform privileged operations, such as unlocking
+// System Settings panes, installing software, or unlocking the screen saver.
+// `rights` lists every entry in the database, including the rules that
+// rights delegate to and the entries third-party software added. Listing
+// reads the database directly and needs root; a scan without root gets a
+// permission error rather than an empty list. A single right can be read
+// without root by name, for example
+// `macos.authorizationdb.right("system.preferences")`.
+macos.authorizationdb @defaults("rights.length") {
+  // Every right and rule in the authorization database
+  rights() []macos.authorizationdb.right
+}
+
+// Right or rule in the macOS authorization database
+//
+// One entry of the authorization database, as `security authorizationdb read`
+// reports it. The `name` field selects the entry, for example
+// `macos.authorizationdb.right("system.preferences.sharing")`. Audits that
+// require an administrator password for a system-wide setting check that
+// `authenticateUser` is true, `group` is `admin`, and `shared` is false.
+// Fields the entry does not set are null.
+macos.authorizationdb.right @defaults("name class") {
+  init(name string)
+  // Name of the right or rule
+  name string
+  // Evaluation class
+  //
+  // One of `user` (the user must authenticate, usually as a member of
+  // `group`), `rule` (delegates to the entries in `rules`), `evaluate-mechanisms`
+  // (runs the plug-in `mechanisms`), `allow`, or `deny`.
+  class string
+  // Rules this entry delegates to, for the `rule` class
+  rules() []macos.authorizationdb.right
+  // Number of `rules` that must succeed
+  //
+  // Null when every rule must succeed.
+  kOfN int
+  // Authorization plug-in mechanisms run for the `evaluate-mechanisms` class
+  mechanisms []string
+  // Group the authenticating user must belong to
+  group string
+  // Whether a credential obtained for this right is shared with other rights and processes
+  shared bool
+  // Whether the user must authenticate
+  authenticateUser bool
+  // Whether a process running as root is granted the right without authenticating
+  allowRoot bool
+  // Whether the user of the current session must be the one to authenticate
+  sessionOwner bool
+  // Whether only a password is accepted, not a smart card
+  passwordOnly bool
+  // Whether the authenticating user's password is passed to the mechanisms
+  extractPassword bool
+  // Whether the requesting process must be signed by Apple
+  requireAppleSigned bool
+  // Whether a process holding the right's entitlement is granted it
+  entitled bool
+  // Whether a process holding the right's entitlement is granted it when its user is a member of `group`
+  entitledGroup bool
+  // Whether a VPN process holding the right's entitlement is granted it when its user is a member of `group`
+  vpnEntitledGroup bool
+  // Seconds an obtained credential stays valid
+  //
+  // 0 means the credential is used once. 2147483647 means it does not expire.
+  timeout int
+  // Number of authentication attempts allowed
+  tries int
+  // Description of the entry
+  comment string
+  // Version of the entry's definition
+  version int
+  // When the entry was created in the database
+  created time
+  // When the entry was last changed in the database
+  modified time
+}
+
 // Apple Intelligence restrictions on macOS
 //
 // Apple Intelligence features that the configuration profiles installed for
@@ -16858,12 +17824,18 @@ macos.softwareupdate @defaults("autoCheckEnabled autoInstallMacOSUpdates") {
   // Whether `Software Update` is configured to automatically check for updates
   autoCheckEnabled() bool
   // Whether updates are downloaded automatically in the background
+  //
+  // True when no source sets it, which is the macOS default.
   autoDownloadEnabled() bool
   // Whether macOS updates (point releases and security updates) install automatically
   autoInstallMacOSUpdates() bool
   // Whether system data files (XProtect, MRT definitions) install automatically
+  //
+  // True when no source sets it, which is the macOS default.
   installSystemDataFiles() bool
   // Whether Rapid Security Responses install automatically
+  //
+  // True when no source sets it, which is the macOS default.
   installSecurityResponses() bool
   // Last successful check timestamp as reported by Software Update
   //
@@ -16905,6 +17877,151 @@ private macos.softwareupdate.entry @defaults("label title recommended") {
 macos.timemachine {
   // Time Machine preferences (destinations, schedule, and exclusions) as a dict
   preferences() dict
+}
+
+// macOS power management settings
+//
+// Power management settings that `pmset` reports: the system-wide settings
+// and the settings in effect now (from `pmset -g`) as typed fields, and the configured settings of each
+// power source (from `pmset -g custom`) in `sources`, `acPower`,
+// `batteryPower` and `upsPower`. Covers sleep timers, Power Nap, wake for
+// network access, standby, hibernation, and whether FileVault keys are
+// destroyed on standby, for example
+// `macos.power.acPower.wakeOnNetworkAccess == false` or
+// `macos.power.powerNap == false`. A setting that this Mac does not have,
+// such as `standbyDelayLow` on Apple silicon, is null. `wakeOnNetworkAccess`
+// reads the same setting as `macos.systemsetup.wakeOnNetworkAccess`, as a
+// boolean and without needing admin privileges.
+macos.power @defaults("powerNap wakeOnNetworkAccess sleep displaySleep") {
+  // Minutes of idle time before the system sleeps, 0 when it never sleeps
+  sleep() int
+  // Minutes of idle time before the display sleeps, 0 when it never sleeps
+  displaySleep() int
+  // Minutes of idle time before disks spin down, 0 when they never do
+  diskSleep() int
+  // Whether Power Nap is on
+  powerNap() bool
+  // Whether the Mac wakes for network access (Wake on LAN)
+  wakeOnNetworkAccess() bool
+  // Whether the Mac enters standby after sleeping for a while
+  standby() bool
+  // Seconds of sleep before standby when the battery is below highStandbyThreshold
+  standbyDelayLow() int
+  // Seconds of sleep before standby when the battery is at or above highStandbyThreshold
+  standbyDelayHigh() int
+  // Battery percentage that selects between standbyDelayHigh and standbyDelayLow
+  highStandbyThreshold() int
+  // Hibernation mode
+  //
+  // 0 keeps memory powered during sleep and writes no image, 3 writes memory
+  // to disk and keeps it powered, 25 writes memory to disk and removes power.
+  hibernateMode() int
+  // Whether FileVault keys are removed from memory when the Mac enters standby
+  //
+  // With this on, the FileVault password is needed to wake from standby. A
+  // system-wide setting, so it is not part of `sources`.
+  destroyFileVaultKeyOnStandby() bool
+  // Whether the Mac powers off after sleeping for autoPowerOffDelay
+  autoPowerOff() bool
+  // Seconds of sleep before the Mac powers off when autoPowerOff is on
+  autoPowerOffDelay() int
+  // Whether the Mac keeps TCP connections alive while it sleeps
+  tcpKeepAlive() bool
+  // Whether Low Power Mode is on
+  //
+  // Read from the lowpowermode setting, or, on Macs that report an energy
+  // mode instead, true when powerMode is 1.
+  lowPowerMode() bool
+  // Energy mode: 0 automatic, 1 low power, 2 high power
+  powerMode() int
+  // Whether the Mac starts up automatically after a power failure
+  autoRestart() bool
+  // Whether an active remote terminal session keeps the Mac awake
+  ttysKeepAwake() bool
+  // Whether the Mac wakes when its lid opens
+  lidWake() bool
+  // Whether the Mac wakes when the power adapter is connected or removed
+  acWake() bool
+  // Whether the Mac wakes when a device signed in to the same iCloud account is near
+  proximityWake() bool
+  // Whether pressing the power button puts the Mac to sleep
+  sleepOnPowerButton() bool
+  // All settings in effect, keyed by the setting name `pmset` prints
+  settings() map[string]string
+  // Configured settings of each power source
+  sources() []macos.power.source
+  // Configured settings used on AC power, null when the Mac has none
+  acPower() macos.power.source
+  // Configured settings used on battery power, null when the Mac has no battery
+  batteryPower() macos.power.source
+  // Configured settings used on UPS power, null when no UPS is attached
+  upsPower() macos.power.source
+}
+
+// macOS power settings for one power source
+//
+// The settings `pmset -g custom` reports for one power source, selected by
+// `name`: AC Power, Battery Power, or UPS Power. A setting that this Mac
+// does not have is null.
+private macos.power.source @defaults("name powerNap wakeOnNetworkAccess sleep") {
+  // Power source name, for example AC Power, Battery Power, or UPS Power
+  name string
+  // Minutes of idle time before the system sleeps, 0 when it never sleeps
+  sleep int
+  // Minutes of idle time before the display sleeps, 0 when it never sleeps
+  displaySleep int
+  // Minutes of idle time before disks spin down, 0 when they never do
+  diskSleep int
+  // Whether Power Nap is on
+  powerNap bool
+  // Whether the Mac wakes for network access (Wake on LAN)
+  wakeOnNetworkAccess bool
+  // Whether the Mac enters standby after sleeping for a while
+  standby bool
+  // Seconds of sleep before standby when the battery is below highStandbyThreshold
+  standbyDelayLow int
+  // Seconds of sleep before standby when the battery is at or above highStandbyThreshold
+  standbyDelayHigh int
+  // Battery percentage that selects between standbyDelayHigh and standbyDelayLow
+  highStandbyThreshold int
+  // Hibernation mode
+  //
+  // 0 keeps memory powered during sleep and writes no image, 3 writes memory
+  // to disk and keeps it powered, 25 writes memory to disk and removes power.
+  hibernateMode int
+  // Whether the Mac powers off after sleeping for autoPowerOffDelay
+  autoPowerOff bool
+  // Seconds of sleep before the Mac powers off when autoPowerOff is on
+  autoPowerOffDelay int
+  // Whether the Mac keeps TCP connections alive while it sleeps
+  tcpKeepAlive bool
+  // Whether Low Power Mode is on
+  //
+  // Read from the lowpowermode setting, or, on Macs that report an energy
+  // mode instead, true when powerMode is 1.
+  lowPowerMode bool
+  // Energy mode: 0 automatic, 1 low power, 2 high power
+  powerMode int
+  // Whether the Mac starts up automatically after a power failure
+  autoRestart bool
+  // Whether an active remote terminal session keeps the Mac awake
+  ttysKeepAwake bool
+  // Whether the Mac wakes when its lid opens
+  lidWake bool
+  // Whether the Mac wakes when the power adapter is connected or removed
+  acWake bool
+  // Whether the Mac wakes when a device signed in to the same iCloud account is near
+  proximityWake bool
+  // Whether pressing the power button puts the Mac to sleep
+  sleepOnPowerButton bool
+  // Battery percentage at which the Mac shuts down on UPS power, -1 when off
+  haltLevel int
+  // Minutes on UPS power after which the Mac shuts down, -1 when off
+  haltAfter int
+  // Minutes of UPS power remaining at which the Mac shuts down, -1 when off
+  haltRemain int
+  // All configured settings, keyed by the setting name `pmset` prints
+  settings map[string]string
 }
 
 // macOS machine settings via the systemsetup CLI
@@ -17267,15 +18384,39 @@ private windows.scheduledTask @defaults("path name state enabled") {
 // Security context of a Windows scheduled task
 //
 // Account a task runs as: the `userId` or `groupId` it is
-// associated with, the `logonType` used to obtain credentials, and the
+// associated with and their SIDs (`userSid`, `groupSid`), the `logonType` used to obtain credentials, and the
 // `runLevel` that determines whether it runs with the highest available
 // privileges. A task whose `runLevel` is "Highest" and whose principal is a
 // privileged account is a common privilege-escalation surface.
 private windows.scheduledTask.principal @defaults("userId logonType runLevel") {
   // User account the task runs as
+  //
+  // The account name as Task Scheduler reports it, in the display language of
+  // the host, for example `SYSTEM` on an English host and `NT-AUTORITÄT\SYSTEM`
+  // on a German one. Use `userSid` for a check that works in every language.
   userId string
   // Group the task is associated with, when run for a group rather than a user
+  //
+  // The group name as Task Scheduler reports it, in the display language of the
+  // host, for example `Users` or `VORDEFINIERT\Benutzer`. Use `groupSid` for a
+  // check that works in every language.
   groupId string
+  // Security identifier (SID) of the user account the task runs as
+  //
+  // For example `S-1-5-18` for the local system account. Empty when the task
+  // has no user account or the name does not resolve on the host. A check on
+  // the SID works in every display language, for example
+  // `windows.scheduledTasks.where(principal.userSid == "S-1-5-19")` for tasks
+  // that run as LOCAL SERVICE.
+  userSid string
+  // Security identifier (SID) of the group the task is associated with
+  //
+  // For example `S-1-5-32-545` for the built-in Users group. Empty when the
+  // task has no group or the name does not resolve on the host. A check on
+  // the SID works in every display language, for example
+  // `windows.scheduledTasks.none(principal.groupSid == "S-1-1-0")` for no task
+  // that runs for Everyone.
+  groupSid string
   // Friendly name of the principal
   displayName string
   // How credentials are obtained
@@ -17562,6 +18703,12 @@ private launchd.job @defaults("label type") {
   // Command arguments
   programArguments []string
   // Whether the job is disabled
+  //
+  // For a daemon, the override launchd keeps for its label (set by `launchctl
+  // enable`, `launchctl disable`, or System Settings toggles such as Remote
+  // Login and Screen Sharing) takes precedence over the plist's `Disabled` key.
+  // An agent reports the plist's `Disabled` key, since each user can override
+  // it separately.
   disabled bool
   // Keep alive configuration
   //
@@ -19901,9 +21048,10 @@ private windows.smb.connection @defaults("serverName shareName") {
 
 // Windows access control list
 //
-// Discretionary access control list of a filesystem object, selected by
-// `path`, for example `windows.acl("C:\\inetpub")` or
-// `windows.acl(path: "C:\\Windows\\System32\\dns")`. Exposes the object's
+// Discretionary access control list of a filesystem object or a registry key,
+// selected by `path`, for example `windows.acl("C:\\inetpub")`,
+// `windows.acl(path: "C:\\Windows\\System32\\dns")` or
+// `windows.acl("HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Lsa")`. Exposes the object's
 // owner and primary group, whether it still inherits permissions from its
 // parent, the security descriptor in SDDL form, and every access control
 // entry with the principal it applies to and the rights it grants or denies.
@@ -19957,9 +21105,10 @@ windows.acl @defaults("path owner") {
   // Principals granted write access by an allow entry
   //
   // The account names of every allow entry whose rights include any form of
-  // write, in the order the entries appear. Answers "who can change this
-  // object" directly, for example
-  // `windows.acl("C:\\inetpub").allowedWritePrincipals.all(_ in ["BUILTIN\\Administrators", "NT AUTHORITY\\SYSTEM"])`.
+  // write, in the order the entries appear. Account names are localized
+  // (NT AUTHORITY\SYSTEM reads AUTORITE NT\Système on a French system), so
+  // compare `allowedWritePrincipalSids` in an audit that must pass in every
+  // language.
   //
   // Deny entries are not subtracted. A deny entry only removes access, so
   // this list is a superset of the principals that can really write, and an
@@ -19967,6 +21116,17 @@ windows.acl @defaults("path owner") {
   // stopped rather than missing one that can write. Read `entries` when the
   // deny entries matter.
   allowedWritePrincipals() []string
+  // Security identifiers of the principals granted write access by an allow entry
+  //
+  // The SIDs of every allow entry whose rights include any form of write, in
+  // the order the entries appear and without repeats. Answers "who can change
+  // this object" in a form that does not depend on the system language, for
+  // example
+  // `windows.acl("C:\\Windows\\System32\\config").allowedWritePrincipalSids.all(_.in(["S-1-3-0", "S-1-5-18", "S-1-5-32-544", "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464"]))`
+  // for CREATOR OWNER, SYSTEM, Administrators and TrustedInstaller.
+  //
+  // Deny entries are not subtracted, as for `allowedWritePrincipals`.
+  allowedWritePrincipalSids() []string
 }
 
 // Windows access control entry
@@ -19996,10 +21156,10 @@ private windows.acl.entry @defaults("identity type rights") {
   type string
   // Rights as Windows labels them
   //
-  // For example FullControl, or "Modify, Synchronize". Unreliable for
-  // assertions: a mask containing generic bits has no label and renders as a
-  // bare signed number, and Modify grants write without saying so. Use the
-  // allows* predicates instead.
+  // For example FullControl, "Modify, Synchronize", or ReadKey on a registry
+  // key. Unreliable for assertions: a mask containing generic bits has no
+  // label and renders as a bare signed number, and Modify grants write
+  // without saying so. Use the allows* predicates instead.
   rights string
   // Raw access mask
   //
@@ -22794,7 +23954,8 @@ private firefox.addon @defaults("name version active browser") {
 // down (TLS floor, telemetry, private browsing, sanitize-on-shutdown, locked
 // preferences, and so on). Firefox shows this state at `about:policies`; this
 // resource resolves it off-host from the policy file and, on Windows,
-// additionally from the Mozilla policy keys in the registry.
+// additionally from the Mozilla policy keys in the registry, on macOS from the
+// org.mozilla.firefox preferences.
 //
 // `params` holds the normalized policy set — the contents of the top-level
 // "policies" object — in the same shape regardless of which platform or
@@ -22805,7 +23966,11 @@ private firefox.addon @defaults("name version active browser") {
 // Precedence follows Firefox. On Windows the registry and the policy file are
 // combined with the registry winning per top-level policy key, and the merge
 // is shallow: if the registry sets a policy at all, the file's entire object
-// for that policy is discarded rather than merged into. On Linux and macOS
+// for that policy is discarded rather than merged into. macOS works the same
+// way with the org.mozilla.firefox preferences in place of the registry, read
+// when `EnterprisePoliciesEnabled` is true: `/Library/Preferences`, outranked
+// by the managed preferences a configuration profile installs
+// (`/Library/Managed Preferences`). On Linux and macOS
 // Firefox reads exactly one policy file — on Linux the administrator-owned
 // `/etc/firefox/policies/policies.json` outranks the install prefix, and the
 // files are never merged with each other. Flathub's Firefox ignores both and
@@ -22824,14 +23989,16 @@ firefox.policies @defaults("configured source") {
   configured() bool
   // Where the effective configuration came from
   //
-  // One of `file`, `registry`, or `file+registry`, and empty when the host
-  // carries no enterprise policy configuration at all.
+  // One of `file`, `registry`, `preferences`, `file+registry`, or
+  // `file+preferences`, and empty when the host carries no enterprise policy
+  // configuration at all.
   source() string
   // Policy file that contributed to the effective configuration
   //
-  // Null when the configuration came from the registry alone, or when the
-  // host is unmanaged. Compose permission and ownership checks onto it to
-  // confirm the file an administrator deployed is not writable by others.
+  // Null when the configuration came from the registry or the macOS
+  // preferences alone, or when the host is unmanaged. Compose permission
+  // and ownership checks onto it to confirm the file an administrator
+  // deployed is not writable by others.
   file() file
   // Normalized enterprise policy configuration
   //
@@ -22860,12 +24027,12 @@ firefox.policies @defaults("configured source") {
 // `params` that source alone declared. Use it to see what a single source
 // contributes when several disagree.
 private firefox.policies.input @defaults("source path") {
-  // Kind of source: `file` or `registry`
+  // Kind of source: `file`, `registry`, or `preferences`
   source string
   // Path this configuration was read from
   //
-  // A filesystem path for a `file` source, or the registry key path for a
-  // `registry` source.
+  // A filesystem path for a `file` or `preferences` source, or the registry
+  // key path for a `registry` source.
   path string
   // Normalized policy configuration declared by this source alone
   params dict
@@ -23598,6 +24765,311 @@ private solaris.zone.device @defaults("match") {
   allowRawIo bool
 }
 
+// Solaris IP stack properties
+//
+// Tunables of the IP stack as `ipadm` reports them. `protocolProperties`
+// lists the properties of the ip, ipv4, ipv6, icmp, tcp, udp and sctp
+// protocols (`ipadm show-prop`), `interfaceProperties` those of each IP
+// interface (`ipadm show-ifprop`). A property that `ipadm show-prop` does
+// not list, such as a private tunable whose name starts with an
+// underscore, is read with `solaris.ipadm.property`, for example
+// `solaris.ipadm.property(protocol: "tcp", name: "_conn_req_max_q").current`.
+// Oracle Solaris only.
+solaris.ipadm {
+  // Protocol properties (ipadm show-prop)
+  protocolProperties() []solaris.ipadm.property
+  // Interface properties (ipadm show-ifprop)
+  interfaceProperties() []solaris.ipadm.interfaceProperty
+}
+
+// Solaris IP protocol property
+//
+// One property of an IP protocol as `ipadm show-prop` reports it, with its
+// current, persistent and default value, for example the `forwarding`
+// property of ipv4 or the `_conn_req_max_q` property of tcp. The `protocol`
+// and `name` fields select the property, for example
+// `solaris.ipadm.property(protocol: "ipv4", name: "forwarding")`; this reads
+// private properties that the full list leaves out. Oracle Solaris only.
+solaris.ipadm.property @defaults("protocol name current") {
+  init(protocol string, name string)
+  // Protocol, such as ip, ipv4, ipv6, icmp, tcp, udp, or sctp
+  protocol string
+  // Property name
+  name string
+  // Value in effect (CURRENT)
+  //
+  // Null when ipadm reports no value or an unknown one.
+  current string
+  // Value set to persist across reboots (PERSISTENT)
+  //
+  // Null when the property has no persistent setting, so the default applies at boot.
+  persistent string
+  // Default value (DEFAULT)
+  //
+  // Null when the property has no default.
+  default string
+  // Values the property accepts (POSSIBLE)
+  //
+  // Each comma-separated item, a numeric range such as 1-65535 being one
+  // item. Empty when the values are unbounded or unknown.
+  possible []string
+}
+
+// IP interface property on Solaris
+private solaris.ipadm.interfaceProperty @defaults("interface protocol name current") {
+  // IP interface name, such as net0
+  interface string
+  // Protocol, such as ip, ipv4, or ipv6
+  protocol string
+  // Property name, such as forwarding or mtu
+  name string
+  // Value in effect (CURRENT); null when ipadm reports no value or an unknown one
+  current string
+  // Value set to persist across reboots (PERSISTENT); null when not set
+  persistent string
+  // Default value (DEFAULT); null when the property has no default
+  default string
+  // Values the property accepts (POSSIBLE); empty when unbounded or unknown
+  possible []string
+}
+
+// Solaris auditing
+//
+// The audit service as `auditconfig` reports it: whether auditing runs
+// (`condition`), the default audit preselection flags of users (`activeFlags`,
+// `configuredFlags`), the flags for events that no user can be attributed
+// to (`activeNonAttributableFlags`, `configuredNonAttributableFlags`), the
+// audit policies, and the audit plugins with their attributes. Active
+// values are those in effect in the kernel; configured values are what the
+// audit service applies when it next starts or refreshes. Reading them
+// requires the Audit Configuration rights profile; without it each field
+// reports a permission error. Oracle Solaris only.
+solaris.audit @defaults("condition activeFlags activePolicies") {
+  // Audit condition (auditconfig -getcond)
+  //
+  // One of auditing (auditing is on), noaudit (the audit service is
+  // enabled but auditing is off), disabled (the audit module is not
+  // loaded), or nospace.
+  condition() string
+  // Default audit preselection flags in effect (auditconfig -getflags, active)
+  //
+  // Audit class expressions, such as lo, ps, or -fw for failed file
+  // writes only.
+  activeFlags() []string
+  // Configured default audit preselection flags (auditconfig -getflags, configured)
+  configuredFlags() []string
+  // Non-attributable audit flags in effect (auditconfig -getnaflags, active)
+  activeNonAttributableFlags() []string
+  // Configured non-attributable audit flags (auditconfig -getnaflags, configured)
+  configuredNonAttributableFlags() []string
+  // Audit policies in effect (auditconfig -getpolicy, active)
+  //
+  // Policy names such as cnt, ahlt, argv, or perzone. Empty when the policy is none.
+  activePolicies() []string
+  // Configured audit policies (auditconfig -getpolicy, configured)
+  configuredPolicies() []string
+  // Audit plugins (auditconfig -getplugin)
+  plugins() []solaris.audit.plugin
+}
+
+// Solaris audit plugin
+private solaris.audit.plugin @defaults("name active") {
+  // Plugin name, such as audit_binfile, audit_syslog, or audit_remote
+  name string
+  // Whether the plugin is active
+  active bool
+  // Plugin attributes, such as p_dir, p_fsize, and p_minfree of audit_binfile
+  attributes map[string]string
+}
+
+// Solaris core file configuration
+//
+// How the system writes core files, as `coreadm` reports it: the global
+// and per-process (init) core file name patterns and content, and which
+// kinds of core dump are enabled, including core dumps of set-id
+// processes, which can hold credentials, and syslog logging of global core
+// dumps. A field the system does not report, such as the kernel zone
+// settings inside a non-global zone, is null. Oracle Solaris only.
+solaris.coreadm @defaults("globalEnabled globalSetidEnabled processSetidEnabled") {
+  // Global core file pattern (global core file pattern)
+  //
+  // Empty when no global pattern is set.
+  globalPattern() string
+  // Global core file content (global core file content), such as default or all
+  globalContent() string
+  // Per-process core file pattern of init, inherited by processes (init core file pattern)
+  initPattern() string
+  // Per-process core file content of init (init core file content)
+  initContent() string
+  // Kernel zone core file pattern (kernel zone core file pattern)
+  kernelZonePattern() string
+  // Whether core dumps that use the global pattern are enabled (global core dumps)
+  globalEnabled() bool
+  // Whether core dumps that use the per-process pattern are enabled (per-process core dumps)
+  processEnabled() bool
+  // Whether set-id processes write core dumps that use the global pattern (global setid core dumps)
+  globalSetidEnabled() bool
+  // Whether set-id processes write core dumps that use the per-process pattern (per-process setid core dumps)
+  processSetidEnabled() bool
+  // Whether a syslog message is logged when a global core file is attempted (global core dump logging)
+  loggingEnabled() bool
+  // Whether kernel zone core dumps are enabled (kernel zone core dumps)
+  kernelZoneEnabled() bool
+  // Whether diagnostic core dumps are enabled (diagnostic core dumps)
+  diagnosticEnabled() bool
+  // Core file retention policy (retention policy), such as summary
+  retentionPolicy() string
+  // Every setting coreadm reports, keyed by its label
+  settings() map[string]string
+}
+
+// Solaris password policy defaults
+//
+// Settings of /etc/default/passwd that passwd(1) applies when a password
+// is set: aging (`maxweeks`, `minweeks`, `warnweeks` and their day
+// variants), length and complexity (`passlength`, `mindiff`, `minalpha`,
+// `minnonalpha`, `minupper`, `minlower`, `mindigit`, `minspecial`,
+// `maxrepeats`, `whitespace`, `namecheck`), `history`, and the dictionary
+// check. A field is null when the file does not set it, and the system
+// default applies: passlength 8, mindiff 3, minalpha 2, minnonalpha 1,
+// and no aging, history, or other complexity checks. When the
+// account-policy SMF service manages this file (its
+// `config/etc_default_passwd` stencil is enabled), the service's
+// properties hold the policy. Oracle Solaris only.
+solaris.security.defaultPasswd @defaults("passlength maxweeks history") {
+  // The /etc/default/passwd file
+  file() file
+  // Every setting of the file
+  settings() map[string]string
+  // Maximum weeks a password is valid (MAXWEEKS)
+  maxweeks() int
+  // Minimum weeks before a password can be changed (MINWEEKS)
+  minweeks() int
+  // Weeks before expiry a user is warned (WARNWEEKS)
+  warnweeks() int
+  // Maximum days a password is valid (MAXDAYS)
+  maxdays() int
+  // Minimum days before a password can be changed (MINDAYS)
+  mindays() int
+  // Days before expiry a user is warned (WARNDAYS)
+  warndays() int
+  // Minimum password length in characters (PASSLENGTH)
+  passlength() int
+  // Number of prior passwords kept and refused, at most 26 (HISTORY)
+  history() int
+  // Minimum characters that must differ from the old password (MINDIFF)
+  mindiff() int
+  // Minimum alphabetic characters (MINALPHA)
+  minalpha() int
+  // Minimum non-alphabetic characters, digits and special characters (MINNONALPHA)
+  minnonalpha() int
+  // Minimum uppercase letters (MINUPPER)
+  minupper() int
+  // Minimum lowercase letters (MINLOWER)
+  minlower() int
+  // Minimum digits (MINDIGIT)
+  mindigit() int
+  // Minimum special characters (MINSPECIAL)
+  minspecial() int
+  // Maximum consecutive repeating characters; 0 does not check (MAXREPEATS)
+  maxrepeats() int
+  // Whether passwords may contain white space (WHITESPACE)
+  whitespace() bool
+  // Whether a password may not contain the login name (NAMECHECK)
+  //
+  // Null when unset, in which case the check is on.
+  namecheck() bool
+  // Dictionary files passwords are checked against (DICTIONLIST)
+  dictionlist() []string
+  // Directory of the generated dictionary databases (DICTIONDBDIR)
+  dictiondbdir() string
+}
+
+// Solaris login defaults
+//
+// Settings of /etc/default/login that login(1) applies: the device root may
+// log in on (`console`), whether a password is required (`passreq`),
+// failed login handling (`retries`, `sleeptime`, `disabletime`,
+// `syslogFailedLogins`), logging of root logins (`syslog`), the session
+// `timeout`, and the initial `umask`, `path` and `supath`. A field is null
+// when the file does not set it. A null `console` lets root log in on any
+// terminal. When the account-policy SMF service manages this file (its
+// `config/etc_default_login` stencil is enabled), the service's
+// properties hold the policy. Oracle Solaris only.
+solaris.security.defaultLogin @defaults("console passreq retries") {
+  // The /etc/default/login file
+  file() file
+  // Every setting of the file
+  settings() map[string]string
+  // Device root can log in on, such as /dev/console (CONSOLE)
+  //
+  // Null when unset, which lets root log in on any terminal.
+  console() string
+  // Whether login requires a non-empty password (PASSREQ)
+  passreq() bool
+  // Whether login sets the SHELL environment variable (ALTSHELL)
+  altshell() bool
+  // Initial PATH of users (PATH)
+  path() string
+  // Initial PATH of root (SUPATH)
+  supath() string
+  // Seconds before an unfinished login is abandoned, 0 to 900 (TIMEOUT)
+  timeout() int
+  // Initial file creation mask, such as 022 (UMASK)
+  umask() string
+  // Whether root logins and repeated failed logins are logged to syslog (SYSLOG)
+  syslog() bool
+  // Failed login attempts before a failed login is logged; 0 logs every one (SYSLOG_FAILED_LOGINS)
+  syslogFailedLogins() int
+  // Login attempts allowed before the session ends, at most 15; the system default is 5 (RETRIES)
+  retries() int
+  // Seconds before the login failure message is printed, 0 to 5; the system default is 4 (SLEEPTIME)
+  sleeptime() int
+  // Seconds login waits after the last failed attempt; the system default is 20 (DISABLETIME)
+  disabletime() int
+}
+
+// Solaris security policy defaults
+//
+// Settings of /etc/security/policy.conf: the authorizations and rights
+// profiles every user is granted (`authsGranted`, `profsGranted`,
+// `consoleUser`), the default and limit privilege sets (`privDefault`,
+// `privLimit`), account locking after `retries` failed logins
+// (`lockAfterRetries`, `unlockAfter`), and the password hashing
+// algorithms (`cryptDefault`, `cryptAlgorithmsAllow`,
+// `cryptAlgorithmsDeprecate`). Keys compare case-insensitively. A field is
+// null when the file does not set it. When the account-policy SMF
+// service holds these settings as properties, they take precedence over
+// this file. Oracle Solaris only.
+solaris.security.policyConf @defaults("cryptDefault lockAfterRetries") {
+  // The /etc/security/policy.conf file
+  file() file
+  // Every setting of the file, keys in uppercase
+  settings() map[string]string
+  // Authorizations granted to every user (AUTHS_GRANTED)
+  authsGranted() []string
+  // Rights profiles granted to every user (PROFS_GRANTED)
+  profsGranted() []string
+  // Rights profiles granted to the user logged in on the console (CONSOLE_USER)
+  consoleUser() []string
+  // Default privilege set of users, such as basic,!file_link_any (PRIV_DEFAULT)
+  privDefault() []string
+  // Limit privilege set of users, such as all,!sys_linkdir (PRIV_LIMIT)
+  privLimit() []string
+  // Whether an account is locked after RETRIES failed logins (LOCK_AFTER_RETRIES)
+  //
+  // Null when unset, in which case accounts are not locked.
+  lockAfterRetries() bool
+  // Time after which a locked account is unlocked, such as 30m or 1d (UNLOCK_AFTER)
+  unlockAfter() string
+  // Algorithm identifier new passwords are hashed with, such as 5 or 6 (CRYPT_DEFAULT)
+  cryptDefault() string
+  // Algorithm identifiers allowed for passwords (CRYPT_ALGORITHMS_ALLOW)
+  cryptAlgorithmsAllow() []string
+  // Algorithm identifiers no longer allowed for new passwords (CRYPT_ALGORITHMS_DEPRECATE)
+  cryptAlgorithmsDeprecate() []string
+}
+
 // AI Model Cache
 //
 // Locally cached AI models discovered from tools such as Ollama, Hugging
@@ -23695,12 +25167,13 @@ private ai.model @defaults("name source") @maturity("preview") {
 // Configuration the Ollama server on this host runs with. Ollama keeps no
 // configuration file: every setting is an environment variable read when the
 // daemon starts, so the settings are reconstructed from the systemd unit that
-// starts the server, the drop-ins and environment files that override it, and
-// server.json in the server account's Ollama directory. Each field reports the
-// value the server would actually use, so a setting nothing declares reads as
-// Ollama's own default rather than as empty. That matters most where the
-// default is the safe one: an undeclared bind address is the loopback
-// interface, not nothing.
+// starts the server, the drop-ins and environment files that override it (on
+// macOS, the launchd job that starts it, such as the one `brew services`
+// installs), and server.json in the server account's Ollama directory. Each
+// field reports the value the server would actually use, so a setting nothing
+// declares reads as Ollama's own default rather than as empty. That matters
+// most where the default is the safe one: an undeclared bind address is the
+// loopback interface, not nothing.
 //
 // bindAddress, listensOnAllInterfaces, origins, and authEnabled describe who
 // can reach the API. Ollama requires no authentication and serves plain HTTP
@@ -23740,14 +25213,15 @@ ollama.config @defaults("host listensOnAllInterfaces authEnabled") @maturity("pr
   version() string
   // Account the server runs as
   //
-  // From the unit's User= setting. Empty when the unit names none, in which
-  // case a system service runs as root.
+  // From the unit's User= setting, or a macOS launchd daemon's UserName. Empty
+  // when neither names one, in which case a system service runs as root.
   user() string
   // Files the configuration was read from, in the order they were applied
   //
-  // The unit, then its drop-ins, then the environment files they name. Empty
-  // when nothing on the host declares the server's environment, in which case
-  // every setting reported is Ollama's default.
+  // The unit, then its drop-ins, then the environment files they name; on
+  // macOS the launchd job's property list. Empty when nothing on the host
+  // declares the server's environment, in which case every setting reported
+  // is Ollama's default.
   files() []string
   // Ollama settings as declared, before defaults are applied
   //
@@ -23761,9 +25235,10 @@ ollama.config @defaults("host listensOnAllInterfaces authEnabled") @maturity("pr
   // File each declared variable was read from
   //
   // Keyed the same as variables, so a setting can be traced to the unit, a
-  // drop-in, or an environment file. For a server that runs, or is started
-  // by a scanned container image, the environment is the server's own:
-  // `/proc/<pid>/environ` or `image configuration`.
+  // drop-in, an environment file, or a launchd job's property list. For a
+  // server that runs, or is started by a scanned container image, the
+  // environment is the server's own: `/proc/<pid>/environ` or
+  // `image configuration`.
   variableSources() map[string]string
 
   // Address the API is served on
@@ -23984,7 +25459,11 @@ claude.code @defaults("configPath") @maturity("preview") {
   //
   // Parsed from settings.json. Secret values (API keys, tokens, passwords,
   // header values, and env values inside MCP server definitions) are replaced
-  // with `<redacted>`; values that only reference a variable are kept.
+  // with `<redacted>`. Other env values are kept only when they are booleans,
+  // short numbers, or model, region or project settings. A URL in them keeps
+  // only its scheme and host, except in base URL, proxy, endpoint and host
+  // settings, which keep the path without credentials. Values that only
+  // reference a variable are kept.
   settings() dict
   // List of enabled plugin names
   enabledPlugins() []string
@@ -24027,11 +25506,11 @@ claude.code @defaults("configPath") @maturity("preview") {
   model() string
   // Observed model usage
   //
-  // AI models Claude Code has actually run on this host, aggregated across
-  // every known project. Each entry pairs a model identifier with its
-  // cumulative token counters and cost, derived from the recorded
-  // per-project usage history, so you can audit which models run on a host
-  // and their relative spend.
+  // AI models Claude Code has run on this host, summed across every known
+  // project from each project's most recent session. Claude Code replaces a
+  // project's record when a new session starts there, so the token counters
+  // and cost cover one session per project, not all usage over time. Shows
+  // which models run on a host and their recent spend.
   models() []claude.code.modelUsage
   // Whether an organization policy manages Claude Code on this host
   //
@@ -24053,7 +25532,8 @@ claude.code @defaults("configPath") @maturity("preview") {
   // Managed settings Claude Code applies
   //
   // The organization policy resolved across `managedSources`. Secret values
-  // are replaced with `<redacted>`. Null when no managed source is present.
+  // are replaced with `<redacted>`, following the same rules as `settings`.
+  // Null when no managed source is present.
   managedSettings() dict
   // Permission mode new sessions start in
   //
@@ -24321,19 +25801,20 @@ private claude.code.project @defaults("path") @maturity("preview") {
   hasMemory bool
   // Observed model usage within this project
   //
-  // AI models Claude Code has run while working in this project, each with
-  // its cumulative token counters and cost from the project's recorded
-  // usage history.
+  // AI models Claude Code used in the most recent session in this project,
+  // each with that session's token counters and cost. Earlier sessions in the
+  // project are not included.
   models() []claude.code.modelUsage
 }
 
 // Claude Code model usage
 //
-// Cumulative usage of a single AI model by Claude Code, summed from the
-// recorded usage history. The `name` field is the model identifier (for
+// Usage of a single AI model by Claude Code in the most recent session of a
+// project, or summed over the most recent session of every project when read
+// from `claude.code.models`. The `name` field is the model identifier (for
 // example "claude-opus-4-5-20251101" or "claude-haiku-4-5-20251001"). The
-// token counters and `cost` reveal how heavily each model has been used,
-// so you can audit which models run on a host and their relative spend.
+// token counters and `cost` show how heavily each model was used in those
+// sessions; they are not lifetime totals.
 private claude.code.modelUsage @defaults("name cost") @maturity("preview") {
   // Model identifier
   name string
@@ -24347,7 +25828,7 @@ private claude.code.modelUsage @defaults("name cost") @maturity("preview") {
   cacheCreationInputTokens int
   // Web search requests issued
   webSearchRequests int
-  // Cumulative cost in US dollars
+  // Cost in US dollars
   cost float
 }
 
@@ -24536,7 +26017,8 @@ private claude.code.mcpServerRule @defaults("serverName serverUrl") @maturity("p
 //
 // Anthropic's Claude desktop application configured on the host. Queryable
 // through it are the installed desktop extensions and the MCP servers they
-// run or claude_desktop_config.json declares, along with the package that
+// run or claude_desktop_config.json declares, the skills synced from the
+// user's Claude account, along with the package that
 // installed the app and the runtime it runs in.
 // The configuration directory is AppData\Roaming\Claude on Windows,
 // Library/Application Support/Claude on macOS, and .config/Claude elsewhere,
@@ -24574,6 +26056,12 @@ claude.desktop @defaults("configPath") @maturity("preview") {
   mcpServers() []claude.desktop.mcpServer
   // Installed desktop extensions
   extensions() []claude.desktop.extension
+  // Skills synced to the app from the user's Claude account
+  //
+  // Skills the user added in their Claude settings. The app keeps a copy of
+  // each under local-agent-mode-sessions/skills-plugin in its configuration
+  // directory. Skills in the Claude Code skills directory are not included.
+  skills() []claude.code.skill
 }
 
 // Claude desktop MCP server
@@ -24730,9 +26218,9 @@ openai.codex @defaults("configPath") @maturity("preview") {
   accountId() string
   // Last refresh timestamp
   lastRefresh() string
-  // Installed plugins
+  // Installed plugins that config.toml enables
   plugins() []openai.codex.plugin
-  // Skills the user installed, skills bundled with Codex, and plugin skills
+  // Skills the user installed, skills bundled with Codex, and skills of enabled plugins
   skills() []openai.codex.skill
   // MCP servers configured across plugins
   mcpServers() []openai.codex.mcpServer
@@ -24748,6 +26236,12 @@ openai.codex @defaults("configPath") @maturity("preview") {
   hooks() []openai.codex.hook
   // Git repositories worked in across recorded sessions
   repos() []openai.codex.repo
+  // Token usage per model across recorded sessions
+  //
+  // Summed from the token counts Codex records in its session files under
+  // <configPath>/sessions. Each count goes to the model of the turn it was
+  // recorded in. Codex does not record cost.
+  models() []openai.codex.modelUsage
   // Configured default model
   //
   // The model Codex is configured to use, taken from the `model` key in
@@ -24836,6 +26330,27 @@ openai.codex @defaults("configPath") @maturity("preview") {
   // allowed.
   // Host-specific `[[remote_sandbox_config]]` overrides are not applied.
   allowedSandboxModes() []string
+}
+
+// OpenAI Codex model usage
+//
+// Cumulative token usage of one model across the Codex sessions recorded on
+// the host. The `name` field is the model identifier (for example
+// "gpt-5.3-codex"). The token counters show how heavily each model has been
+// used.
+private openai.codex.modelUsage @defaults("name inputTokens outputTokens") @maturity("preview") {
+  // Model identifier
+  name string
+  // Non-cached input tokens consumed
+  inputTokens int
+  // Output tokens generated, including reasoning tokens
+  outputTokens int
+  // Reasoning tokens generated (part of outputTokens)
+  reasoningOutputTokens int
+  // Input tokens served from the prompt cache
+  cacheReadInputTokens int
+  // Input tokens written to the prompt cache
+  cacheCreationInputTokens int
 }
 
 // OpenAI Codex hook
@@ -25502,6 +27017,9 @@ goose @defaults("configPath") @maturity("preview") {
   // which Goose runs as Model Context Protocol servers.
   mcpServers() []goose.mcpServer
   // Installed skills
+  //
+  // Read from .agents/skills, skills in the configuration directory,
+  // .claude/skills and .config/agents/skills in every user's home.
   skills() []goose.skill
 }
 
@@ -25669,8 +27187,11 @@ gemini @defaults("configPath") @maturity("preview") {
   // Full settings dictionary parsed from the Gemini configuration
   //
   // Secret values (API keys, tokens, passwords, header values, and env values
-  // inside MCP server definitions) are replaced with `<redacted>`; values that
-  // only reference a variable are kept.
+  // inside MCP server definitions) are replaced with `<redacted>`. Other env
+  // values are kept only when they are booleans, short numbers, or model, region
+  // or project settings. A URL in them keeps only its scheme and host, except
+  // in base URL, proxy, endpoint and host settings, which keep the path
+  // without credentials. Values that only reference a variable are kept.
   settings() dict
   // MCP servers the tool connects to
   //
@@ -26272,8 +27793,11 @@ zed @defaults("configPath") @maturity("preview") {
   // Full settings dictionary parsed from the Zed configuration
   //
   // Secret values (API keys, tokens, passwords, header values, and env values
-  // inside context server definitions) are replaced with `<redacted>`; values
-  // that only reference a variable are kept.
+  // inside context server definitions) are replaced with `<redacted>`. Other
+  // env values are kept only when they are booleans, short numbers, or model, region
+  // or project settings. A URL in them keeps only its scheme and host, except
+  // in base URL, proxy, endpoint and host settings, which keep the path
+  // without credentials. Values that only reference a variable are kept.
   settings() dict
   // Names of installed extensions
   extensions() []string
@@ -26391,9 +27915,9 @@ private roo.skill @defaults("name") @maturity("preview") {
 // Cline AI agent instance
 //
 // Cline AI coding agent installed on the host. Queryable through it are
-// the installed skills (read from the shared ~/.agents/skills directory),
-// along with the package that installed the agent and the runtime it
-// executes in.
+// the installed skills (read from ~/.cline/skills and the shared
+// ~/.agents/skills directory), along with the package that installed the
+// agent and the runtime it executes in.
 // URL: https://cline.bot/
 cline @defaults("configPath") @maturity("preview") {
   init(configPath? string)
@@ -26746,15 +28270,185 @@ private trae.skill @defaults("name") @maturity("preview") {
   purl() string
 }
 
+// Orca agent IDE instance
+//
+// Orca, Stably AI's desktop IDE that runs several CLI coding agents side by
+// side, each in its own git worktree and terminal. Reports its presence and
+// version via package, the host it runs in via runtime, the permission level
+// and launch settings it applies to the agents it starts, the repositories it
+// manages, and which integrations are connected. Settings are read from the
+// active profile in Orca's user data directory (default
+// Library/Application Support/Orca on macOS, .config/Orca on Linux and
+// AppData\Roaming\Orca on Windows, in the user's home); pass configPath to
+// target a non-default install. Integration credentials are never read: only
+// whether they are present.
+// URL: https://orca.dev/
+orca @defaults("configPath") @maturity("preview") {
+  init(configPath? string)
+  // Path to the Orca user data directory
+  configPath string
+
+  // Package that installed this tool
+  //
+  // Resolves to the system-package-manager entry that installed the tool
+  // when one can be identified; otherwise an abstract package (origin
+  // "unknown", empty format, absent from `packages`) that records the tool's
+  // presence and, where determinable, an inferred version. Read `.installed`
+  // for the install signal, or any package field (`version`, `purl`,
+  // `vendor`) for detail.
+  package() package
+
+  // Host the agent runs in
+  //
+  // The environment the agent runs inside: the operating system for a standalone
+  // agent, the IDE/editor for an editor plugin, or the browser for a browser
+  // extension. The runtime's `package` carries the host's software identity
+  // (version and purl where known) so its own version and vulnerabilities can be
+  // looked up like any other software. Optional; null when the host cannot be
+  // determined.
+  runtime() extensionRuntime
+  // Permission level Orca gives every agent it launches
+  //
+  // One of `own` (the agent's own configuration decides), `ask`,
+  // `accept-edits`, `auto` or `full-access` (the agent runs without asking,
+  // for example Claude Code with --dangerously-skip-permissions). New
+  // profiles default to `full-access`. An agent can override it; see
+  // `agents`. Empty when the profile cannot be read.
+  permissionMode() string
+  // Agent Orca starts in a new workspace
+  //
+  // The agent's id in Orca (for example `claude`, `codex` or `opencode`),
+  // `blank` when Orca starts no agent, or empty when Orca picks the first
+  // agent it detects.
+  defaultAgent() string
+  // Agents with their own settings in Orca
+  //
+  // One entry per agent that Orca has a stored setting for: a permission
+  // override, a command override, default arguments or environment, or
+  // being turned off. Agents without stored settings follow
+  // `permissionMode` and their defaults.
+  agents() []orca.agent
+  // Whether Orca installs its status hooks into the agents it launches
+  //
+  // When true (the default), Orca adds hook entries to each agent's global
+  // configuration (for example Claude Code's settings.json and Codex's
+  // hooks), pointing at scripts under ~/.orca/agent-hooks. Null when
+  // configPath does not exist.
+  agentHooks() bool
+  // Whether coordinator agents may approve other agents' permission prompts
+  //
+  // When true, an orchestrating agent can answer the permission prompts of
+  // the worker agents it starts on this machine. Off by default. Null when
+  // configPath does not exist.
+  coordinatorApprovals() bool
+  // Git repositories added to Orca
+  repos() []orca.repo
+  // SSH hosts Orca connects to for remote worktrees
+  //
+  // The host names of the SSH targets in the active profile, deduplicated.
+  sshHosts() []string
+  // Whether a Linear workspace is connected
+  //
+  // True when Orca holds a Linear credential. The credential itself is never
+  // read.
+  linearConnected() bool
+  // Number of phones paired with Orca's mobile companion
+  //
+  // Paired mobile devices that have connected at least once.
+  pairedMobileDevices() int
+  // Claude Code, when Orca can launch it
+  //
+  // The claude.code resource, or null when Claude Code is turned off in
+  // Orca or configPath does not exist. Read its package to see whether Claude Code is installed.
+  claudeCode() claude.code
+  // Codex, when Orca can launch it
+  //
+  // The openai.codex resource, or null when Codex is turned off in Orca or
+  // configPath does not exist.
+  openaiCodex() openai.codex
+  // OpenCode, when Orca can launch it
+  //
+  // The opencode resource, or null when OpenCode is turned off in Orca or
+  // configPath does not exist.
+  opencode() opencode
+  // Pi, when Orca can launch it
+  //
+  // The pi resource, or null when Pi is turned off in Orca or configPath
+  // does not exist.
+  pi() pi
+}
+
+// Agent settings in Orca
+//
+// The settings Orca stores for one agent it launches: whether it is turned
+// off, the permission level it runs with, and the command, arguments and
+// environment Orca starts it with. Secret-looking argument values are
+// redacted, and environment values are never reported, only their names.
+private orca.agent @defaults("name permissionMode") @maturity("preview") {
+  // Agent id in Orca, for example `claude`, `codex` or `opencode`
+  name string
+  // Whether the agent is turned off in Orca
+  disabled bool
+  // Permission level the agent runs with
+  //
+  // The agent's own override when it has one, otherwise Orca's
+  // `permissionMode`.
+  permissionMode string
+  // Command Orca runs instead of the agent's default binary
+  //
+  // Empty when Orca uses the default.
+  command string
+  // Arguments Orca adds when it launches the agent
+  //
+  // Split on whitespace. Values of secret-looking flags are redacted.
+  args []string
+  // Names of the environment variables Orca sets for the agent
+  envNames []string
+}
+
+// Orca repository
+//
+// Git repository added to Orca on this machine, resolved through its
+// `.git/config`. Exposes the origin remote `url`, the parsed `host` (for
+// example github.com) and `name` (org/repo slug), the checked-out `branch`,
+// all configured `remotes`, and the working-tree root `path`. Repositories on
+// SSH hosts and paths that are not git working trees are omitted.
+private orca.repo @defaults("name branch") @maturity("preview") {
+  // Working-tree root path on disk
+  path string
+  // Origin remote URL
+  //
+  // The fetch URL of the remote named origin, or the first remote found
+  // when there is no origin. Empty for a repository with no remotes.
+  url string
+  // Remote host parsed from the origin URL
+  //
+  // For example github.com or gitlab.com. Empty when there is no remote or
+  // the URL cannot be parsed.
+  host string
+  // Repository slug parsed from the origin URL
+  //
+  // The owner-and-name path, for example mondoohq/mql. Empty when there is
+  // no remote or the URL cannot be parsed.
+  name string
+  // Currently checked-out branch
+  //
+  // The branch referenced by HEAD, for example main. Empty when HEAD is
+  // detached or cannot be read.
+  branch string
+  // All configured remotes, keyed by remote name
+  remotes map[string]string
+}
+
 // OpenCode AI coding assistant instance
 //
 // OpenCode, an open-source terminal AI coding assistant, installed on the
 // target. Reports its presence and version via package, the host it runs in
 // via runtime, and the SKILL.md definitions installed for it via skills.
-// Skills are scanned under the configuration directory (default
-// .config/opencode in the user's home); pass configPath to target a
-// non-default install. Auditing this resource shows whether the agent is
-// present and what skills extend it.
+// Skills are scanned in skill and skills under the configuration directory
+// (default .config/opencode in the user's home, on Windows too); pass
+// configPath to target a non-default install. Auditing this resource
+// shows whether the agent is present and what skills extend it.
 // URL: https://opencode.ai/
 opencode @defaults("configPath") @maturity("preview") {
   init(configPath? string)
@@ -27187,8 +28881,9 @@ antigravity @defaults("configPath") @maturity("preview") {
   runtime() extensionRuntime
   // Skills installed for the agent, one resource per discovered SKILL.md file
   //
-  // Read from skills/ under the IDE's configPath and under the CLI's
-  // .gemini/config directory.
+  // Read from skills under the IDE's configPath and under the CLI's
+  // .gemini/config directory, and from .gemini/antigravity-cli/skills and
+  // .gemini/skills, which the CLI also reads.
   skills() []antigravity.skill
   // MCP servers the agent connects to
   //
@@ -27938,8 +29633,9 @@ private warp.skill @defaults("name") @maturity("preview") {
 // Kilo Code, an open-source AI coding agent, installed on the target. Reports
 // its presence and version via package, the host it runs in via runtime, and
 // the SKILL.md definitions installed for it via skills. Skills are scanned
-// under the configuration directory (default .kilocode in the user's home);
-// pass configPath to target a non-default install. Auditing this resource
+// in skill and skills under .kilocode (the default configPath), .kilo and
+// .config/kilo in the user's home, and in .agents/skills; pass
+// configPath to target a non-default install. Auditing this resource
 // shows whether the agent is present and what skills extend it.
 // URL: https://kilo.ai/
 kilocode @defaults("configPath") @maturity("preview") {
@@ -28625,6 +30321,171 @@ private zcode.skill @defaults("name") @maturity("preview") {
   purl() string
 }
 
+// T3 Code instance
+//
+// T3 Code, a desktop and web app that drives coding agents such as Codex and
+// Claude Code, installed on the target. It has no logins of its own: it runs
+// the agent CLIs already installed and signed in on the machine. Reports its
+// presence and version via package, the host it runs in via runtime, the
+// agents it is set up to drive, the projects it manages and the git
+// repositories behind them, and the settings that decide how much the agents
+// may do unattended. Its home directory is .t3 in the user's home on every
+// platform (T3CODE_HOME overrides it); settings and the state database live
+// in its userdata directory. Pass configPath to target a non-default home.
+// URL: https://github.com/pingdotgg/t3code
+t3code @defaults("configPath") @maturity("preview") {
+  init(configPath? string)
+  // Path to the T3 Code home directory
+  //
+  // Defaults to .t3 in the user's home. The app reads T3CODE_HOME instead
+  // when it is set, which a scan cannot see; pass configPath for such a home.
+  configPath string
+
+  // Package that installed this tool
+  //
+  // Resolves to the system-package-manager entry that installed the tool
+  // when one can be identified; otherwise an abstract package (origin
+  // "unknown", empty format, absent from `packages`) that records the tool's
+  // presence and, where determinable, an inferred version. Read `.installed`
+  // for the install signal, or any package field (`version`, `purl`,
+  // `vendor`) for detail.
+  package() package
+
+  // Host the agent runs in
+  //
+  // The environment the agent runs inside: the operating system for a standalone
+  // agent, the IDE/editor for an editor plugin, or the browser for a browser
+  // extension. The runtime's `package` carries the host's software identity
+  // (version and purl where known) so its own version and vulnerabilities can be
+  // looked up like any other software. Optional; null when the host cannot be
+  // determined.
+  runtime() extensionRuntime
+  // Access mode new threads start in
+  //
+  // How much the driven agent may do without asking: approval-required
+  // (Supervised), auto-accept-edits, auto, or full-access. Taken from
+  // defaultRuntimeMode in settings.json; full-access, the app's own default,
+  // when unset. Null when configPath does not exist.
+  defaultRuntimeMode() string
+  // Whether agents may drive the built-in browser
+  //
+  // enableAgentBrowserAccess in settings.json; true, the app's default, when
+  // unset. Null when configPath does not exist.
+  agentBrowserAccess() bool
+  // Whether clients may reach this machine's loopback ports through the app
+  //
+  // enablePreviewTunnel in settings.json, which serves local ports over
+  // /api/preview/tunnel; true, the app's default, when unset. Null when
+  // configPath does not exist.
+  previewTunnel() bool
+  // Whether threads can be shared with guests
+  //
+  // guestSharingEnabled in settings.json; false when unset. Null when
+  // configPath does not exist.
+  guestSharing() bool
+  // Agents T3 Code is set up to drive
+  //
+  // Provider instances configured in settings.json, plus any provider a
+  // thread in the state database uses.
+  agents() []t3code.agent
+  // Claude Code installation T3 Code drives
+  //
+  // Null when no T3 Code agent uses the Claude Code driver (claudeAgent).
+  claudeCode() claude.code
+  // Codex installation T3 Code drives
+  //
+  // Null when no T3 Code agent uses the Codex driver.
+  codex() openai.codex
+  // Projects T3 Code manages
+  //
+  // Read from the state database (userdata/statev2.sqlite). Deleted projects
+  // are left out. Only paths and metadata are read, never thread messages.
+  projects() []t3code.project
+  // Git repositories backing the projects' workspace folders
+  repos() []t3code.repo
+}
+
+// T3 Code agent
+//
+// A coding agent T3 Code can drive: a provider instance from settings.json or
+// a provider a thread uses. The driver names the agent CLI, for example codex,
+// claudeAgent, cursor or opencode.
+private t3code.agent @defaults("id driver") @maturity("preview") {
+  // Provider instance ID, for example codex or claudeAgent for the defaults
+  id string
+  // Agent driver, for example codex or claudeAgent
+  driver string
+  // Name shown for the instance in the app; empty when not customized
+  displayName string
+  // Whether the instance is enabled
+  //
+  // False only when settings.json turns it off.
+  enabled bool
+  // Number of threads that use this agent
+  threads int
+}
+
+// T3 Code project
+//
+// A project T3 Code manages: a workspace folder and the threads opened in it.
+// Read from the state database; thread messages are never read.
+private t3code.project @defaults("title path") @maturity("preview") {
+  // Project ID
+  id string
+  // Project title
+  title string
+  // Workspace folder on disk
+  path string
+  // When the project was added
+  createdAt time
+  // When the project last changed
+  updatedAt time
+  // Whether the project is archived
+  archived bool
+  // Number of threads in the project, archived ones included
+  threads int
+  // Number of the project's threads in each access mode
+  //
+  // Keyed by runtime mode: approval-required, auto-accept-edits, auto or
+  // full-access.
+  runtimeModes map[string]int
+}
+
+// T3 Code project repository
+//
+// Git repository backing a project workspace folder in T3 Code, resolved
+// through its `.git/config`. Exposes the origin remote `url`, the parsed
+// `host` (for example github.com) and `name` (org/repo slug), the
+// checked-out `branch`, all configured `remotes`, and the working-tree root
+// `path`. Repositories are deduplicated by their working-tree root. Folders
+// that are not git working trees are omitted.
+private t3code.repo @defaults("name branch") @maturity("preview") {
+  // Working-tree root path on disk
+  path string
+  // Origin remote URL
+  //
+  // The fetch URL of the remote named origin, or the first remote found
+  // when there is no origin. Empty for a repository with no remotes.
+  url string
+  // Remote host parsed from the origin URL
+  //
+  // For example github.com or gitlab.com. Empty when there is no remote or
+  // the URL cannot be parsed.
+  host string
+  // Repository slug parsed from the origin URL
+  //
+  // The owner-and-name path, for example mondoohq/mql. Empty when there is
+  // no remote or the URL cannot be parsed.
+  name string
+  // Currently checked-out branch
+  //
+  // The branch referenced by HEAD, for example main. Empty when HEAD is
+  // detached or cannot be read.
+  branch string
+  // All configured remotes, keyed by remote name
+  remotes map[string]string
+}
+
 // Qualia (Quadrillion) instance
 //
 // Qualia, Quadrillion's AI research assistant that runs agents against Jupyter
@@ -28906,6 +30767,243 @@ private devin.cli.mcpServer @defaults("name") @maturity("preview") {
 // is a Markdown file with YAML frontmatter that adds instructions and tool
 // access to the assistant; auditing them surfaces the capabilities granted.
 private devin.cli.skill @defaults("name") @maturity("preview") {
+  // Skill name
+  //
+  // Name from the SKILL.md YAML frontmatter `name` field, falling back to
+  // the skill's directory name when the frontmatter omits it.
+  name string
+  // Skill description
+  //
+  // Free-text summary from the frontmatter `description` field, stating what
+  // the skill does and when the agent should invoke it.
+  description string
+  // Tools the skill is allowed to use
+  //
+  // Tool identifiers parsed from the frontmatter `allowed-tools` field (a
+  // comma-separated list), naming the capabilities the skill may invoke such
+  // as file edits, shell commands, or web access. Empty when the skill
+  // declares no restriction. The key field for reviewing what an installed
+  // skill is permitted to do.
+  allowedTools []string
+  // Hint for expected arguments
+  //
+  // Usage hint from the frontmatter `argument-hint` field, shown when the
+  // skill is invoked. Empty when unset.
+  argumentHint string
+  // Filesystem path to the SKILL.md file that defines the skill
+  source string
+  // Full raw content of the SKILL.md file
+  //
+  // Complete Markdown body of the skill, including the YAML frontmatter and
+  // the prose instructions the agent follows. Inspect it to review exactly
+  // what an installed skill tells the agent to do.
+  content string
+  // SHA-256 hash of the skill content
+  //
+  // Hex-encoded SHA-256 digest of content, for detecting drift or pinning a
+  // known-good skill definition against a baseline.
+  sha256() string
+  // Package URL identifying the skill's git origin
+  purl() string
+}
+
+// Grok Build (xAI) instance
+//
+// Grok Build, xAI's terminal coding agent (binary `grok`), installed on the
+// target. Reports its presence and version via package, the host it runs in
+// via runtime, the permission and sandbox settings of its config.toml, the
+// SKILL.md definitions installed for it via skills, and the MCP servers it
+// connects to via mcpServers. Its home directory is `$GROK_HOME`, by default
+// .grok in the user's home on every OS. Other tools named grok also write
+// there, so the directory alone is not an install signal: Grok Build counts as
+// installed through its Homebrew cask (grok-build), its WinGet package
+// (xAI.GrokBuild), its npm package (@xai-official/grok), or the bin/grok
+// (bin\grok.exe on Windows) its installers write into the home directory. The
+// scan cannot read `$GROK_HOME`; pass configPath to target a home directory
+// it moved.
+// URL: https://x.ai/cli
+grok.build @defaults("configPath") @maturity("preview") {
+  init(configPath? string)
+  // Path to the Grok Build home directory
+  configPath string
+
+  // Package that installed this tool
+  //
+  // Resolves to the system-package-manager entry that installed the tool
+  // when one can be identified; otherwise an abstract package (origin
+  // "unknown", empty format, absent from `packages`) that records the tool's
+  // presence and, where determinable, an inferred version. Read `.installed`
+  // for the install signal, or any package field (`version`, `purl`,
+  // `vendor`) for detail.
+  package() package
+
+  // Host the agent runs in
+  //
+  // The environment the agent runs inside: the operating system for a standalone
+  // agent, the IDE/editor for an editor plugin, or the browser for a browser
+  // extension. The runtime's `package` carries the host's software identity
+  // (version and purl where known) so its own version and vulnerabilities can be
+  // looked up like any other software. Optional; null when the host cannot be
+  // determined.
+  runtime() extensionRuntime
+  // How Grok Build was installed
+  //
+  // The `installer` setting of the `[cli]` table in config.toml, which every
+  // installer writes: "internal" for the install script and "npm" for the npm
+  // package. Empty when config.toml does not set it.
+  installer() string
+  // Permission mode new sessions start in
+  //
+  // One of "ask" (prompt before a tool use), "auto" (a classifier decides), or
+  // "always-approve" (run every tool use without asking), from
+  // `permission_mode` in the `[ui]` table of config.toml, or its older
+  // spellings `approval_mode` and `yolo = true`. Empty when config.toml sets
+  // none; Grok Build then asks.
+  permissionMode() string
+  // Tool uses approved without asking
+  //
+  // Rules of `[[permission.rules]]` in config.toml whose action is "allow",
+  // spelled as the tool followed by its pattern in parentheses, for example
+  // "bash(git status *)", "webfetch(domain:docs.x.ai)", or "mcp" for a rule
+  // without a pattern.
+  allowedPermissions() []string
+  // Tool uses that always prompt
+  //
+  // Rules of `[[permission.rules]]` whose action is "ask", spelled like
+  // `allowedPermissions`.
+  askPermissions() []string
+  // Tool uses that are always refused
+  //
+  // Rules of `[[permission.rules]]` whose action is "deny", or that set no
+  // action (Grok Build denies those), spelled like `allowedPermissions`.
+  deniedPermissions() []string
+  // Sandbox profile that commands run in
+  //
+  // The `profile` setting of the `[sandbox]` table in config.toml: "off",
+  // "workspace", "devbox", "read-only", "strict", or the name of a profile
+  // defined in sandbox.toml. Empty when config.toml does not set it; Grok
+  // Build then runs commands unsandboxed.
+  sandboxProfile() string
+  // Whether shell commands run without asking while the sandbox is on
+  //
+  // The `auto_allow_bash` setting of the `[sandbox]` table. False when unset.
+  sandboxAutoAllowBash() bool
+  // Sandbox profiles defined in sandbox.toml
+  //
+  // One entry per `[profiles.<name>]` table of sandbox.toml in the home
+  // directory, with the keys name, extends (the profile it builds on),
+  // restrictNetwork (null when unset), readOnly and readWrite (paths the
+  // agent may read, or read and write), and deny (paths it may not touch).
+  sandboxProfiles() []dict
+  // Whether a session token is stored in auth.json
+  //
+  // True when auth.json, where Grok Build keeps the token of a signed-in
+  // user in plain text, exists in the home directory. The file is never read.
+  hasAuthFile() bool
+  // Whether MCP OAuth tokens are stored in mcp_credentials.json
+  //
+  // True when mcp_credentials.json, where Grok Build keeps the OAuth tokens of
+  // the MCP servers it signed in to in plain text, exists in the home
+  // directory. The file is never read.
+  hasMcpCredentialsFile() bool
+  // Skills installed for the agent, one resource per discovered SKILL.md file
+  //
+  // Read from skills/ in the home directory and from .grok/skills in each
+  // project Grok Build has run in, found through the sessions/ directory.
+  // Skills Grok Build loads from the .claude, .cursor, and .agents
+  // directories are reported by those tools' resources.
+  skills() []grok.build.skill
+  // MCP servers the agent connects to
+  //
+  // Read from the `[mcp_servers.<name>]` tables of config.toml in the home
+  // directory, and of .grok/config.toml in each project Grok Build has run
+  // in, found through the sessions/ directory. The same name in two files is
+  // two servers, told apart by source. Servers Grok Build imports from
+  // Claude Code and Cursor are reported on `claude.code` and `cursor`.
+  mcpServers() []grok.build.mcpServer
+}
+
+// Grok Build MCP server
+//
+// Model Context Protocol server Grok Build is configured to use. Stdio
+// servers launch a local command with args; http servers connect to a url.
+// `type` reports the transport, `enabled` whether the server is switched on,
+// and hasEnv and hasHeaders whether environment variables or HTTP headers
+// (often holding API keys or tokens) are configured for the server.
+private grok.build.mcpServer @defaults("name") @maturity("preview") {
+  // Server name
+  name string
+  // Server transport type, for example "stdio" or "http"
+  type string
+  // Local command launched for stdio-type servers
+  command string
+  // Command-line arguments passed to the server command, with secret values redacted
+  args []string
+  // Endpoint URL for http servers
+  url string
+  // Whether environment variables (for example API keys) are configured
+  hasEnv bool
+  // Whether HTTP headers or a bearer token are configured
+  //
+  // True when the server sets `headers`, or reads a bearer token from
+  // `bearer_token_env_var` or `bearer_token_file`.
+  hasHeaders bool
+  // Whether the server is enabled
+  //
+  // False for a server declared with `enabled = false`, or named in the
+  // `disabled_mcp_servers` list of the user's config.toml or of the file
+  // that declares it.
+  enabled bool
+  // Path of the configuration file that declares the server
+  source string
+  // Names of the environment variables set for the server
+  //
+  // Variable names only, sorted. Their values often hold API keys or tokens
+  // and are never read.
+  envNames []string
+  // Names of the HTTP headers sent to the server
+  //
+  // Header names only, sorted, for example "Authorization". Their values are
+  // never read.
+  headerNames []string
+  // Package runner that launches the server
+  //
+  // One of "npx", "bunx", "pnpm dlx", "yarn dlx", "uvx", "pipx run",
+  // "docker run", or "podman run" when command starts one of these runners.
+  // Empty for any other command and for remote servers.
+  launcher string
+  // Package or container image the launcher fetches
+  //
+  // Name without version, tag, or digest, for example
+  // "@modelcontextprotocol/server-github" or "ghcr.io/github/github-mcp-server".
+  // Empty when there is no launcher.
+  packageName string
+  // Whether the fetched package is pinned to one exact release
+  //
+  // True for an exact npm version (`@1.2.3`), an exact PyPI version
+  // (`==1.2.3`, or `@1.2.3` with uvx), or a container image pinned by
+  // `@sha256:` digest. A version range, a tag such as latest, an image tag,
+  // or no version at all is not pinned. Null when there is no launcher.
+  packagePinned bool
+  // Whether the server is reached over plain HTTP
+  //
+  // True when url uses http:// to a host other than localhost or a loopback
+  // address, so requests and any header credentials travel unencrypted.
+  insecureTransport bool
+  // Discovered MCP server asset
+  //
+  // Points at the asset discovered for this MCP server, anchored on this
+  // resource. The reference is typed to the `mcp` root: the resource that
+  // roots the MCP server's own tree. See ADR 030 and ADR 031.
+  running() asset<mcp>
+}
+
+// Grok Build skill
+//
+// A single SKILL.md definition discovered for Grok Build. Each skill is a
+// Markdown file with YAML frontmatter that adds instructions and tool access
+// to the assistant; auditing them surfaces the capabilities granted.
+private grok.build.skill @defaults("name") @maturity("preview") {
   // Skill name
   //
   // Name from the SKILL.md YAML frontmatter `name` field, falling back to
@@ -29677,6 +31775,10 @@ private java.keystore.entry @defaults("alias isTrustedCertificate") {
 // use, such as `Java`, `Eclipse Adoptium`, `Microsoft`, `Amazon Corretto`,
 // `Zulu` and `BellSoft`. A runtime installed elsewhere, or per user under
 // `AppData`, is not found.
+//
+// On macOS the runtimes in `/Library/Java/JavaVirtualMachines`, in each
+// user's `Library/Java/JavaVirtualMachines`, and Homebrew's `openjdk`
+// formulae are found.
 java.truststores {
   []java.keystore(paths)
   // Paths of the trust stores that were found
@@ -29867,7 +31969,9 @@ aix.security.limits {
 //
 // One user's effective soft and hard limits from /etc/security/limits.
 // File, core, data, stack and rss sizes are in 512-byte blocks and cpu in
-// seconds; -1 means unlimited. A field is null when neither the user's
+// seconds; -1 means unlimited. A value of the user's stanza that is not a
+// number, such as `unlimited`, is ignored and the default stanza's value
+// applies, as on AIX itself. A field is null when neither the user's
 // stanza nor the default stanza sets it. The `name` field selects the
 // user, for example `aix.security.limit(name: "root")`.
 aix.security.limit @defaults("name core fsize") {
@@ -30028,11 +32132,22 @@ aix.filesystem @defaults("mountPoint vfs dev mountAtBoot") {
 // takes effect only while its family's device is available. Reading the
 // rules requires root. AIX only.
 aix.ipsec @defaults("ipv4Active ipv6Active") {
-  // Whether the IPv4 IPsec device is available (ipsec_v4)
+  // Whether IPv4 filter rules are in effect
+  //
+  // True when the ipsec_v4 device is available and `lsfilt -v 4 -a` lists
+  // loaded rules. A rule table that was never activated with `mkfilt -u`
+  // reads false. Requires root.
   ipv4Active() bool
-  // Whether the IPv6 IPsec device is available (ipsec_v6)
+  // Whether IPv6 filter rules are in effect
+  //
+  // True when the ipsec_v6 device is available and `lsfilt -v 6 -a` lists
+  // loaded rules. Requires root.
   ipv6Active() bool
-  // Filter rules of both families, in the order they are applied
+  // Filter rules in effect for both families, in the order they are applied
+  //
+  // The rules loaded in the kernel (`lsfilt -a`), numbered as the kernel
+  // numbers them. Empty when no rules are loaded, even if the stored rule
+  // table holds rules. Requires root.
   filters() []aix.ipsec.filter
 }
 

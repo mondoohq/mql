@@ -43,6 +43,10 @@ var bind9ConfCandidates = []string{
 	"/etc/named.conf",
 	"/usr/local/etc/namedb/named.conf",
 	"/usr/local/etc/named.conf",
+	// Homebrew's bind (--sysconfdir=<prefix>/etc/bind), Apple Silicon then
+	// Intel.
+	"/opt/homebrew/etc/bind/named.conf",
+	"/usr/local/etc/bind/named.conf",
 }
 
 type mqlBind9Internal struct {

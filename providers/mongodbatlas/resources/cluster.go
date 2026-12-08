@@ -11,7 +11,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/types"
-	"go.mongodb.org/atlas-sdk/v20250312027/admin"
+	"go.mongodb.org/atlas-sdk/v20250312029/admin"
 )
 
 // newMqlMongodbatlasCluster maps a cluster to its resource, shared by the
@@ -127,6 +127,7 @@ func newMqlMongodbatlasCluster(runtime *plugin.Runtime, pid string, c admin.Clus
 		"globalClusterSelfManagedSharding":          llx.BoolData(c.GetGlobalClusterSelfManagedSharding()),
 		"databaseEdition":                           llx.StringDataPtr(c.DatabaseEdition),
 		"effectiveDatabaseEdition":                  llx.StringDataPtr(c.EffectiveDatabaseEdition),
+		"searchAutoMigrationDisabled":               llx.BoolDataPtr(clusterSearchAutoMigrationDisabled(c)),
 	})
 	if err != nil {
 		return nil, err
@@ -134,6 +135,15 @@ func newMqlMongodbatlasCluster(runtime *plugin.Runtime, pid string, c admin.Clus
 	cluster := res.(*mqlMongodbatlasCluster)
 	cluster.cacheProjectID = pid
 	return cluster, nil
+}
+
+// clusterSearchAutoMigrationDisabled reports whether automatic Search Node
+// provisioning is switched off, nil when Atlas returns no setting.
+func clusterSearchAutoMigrationDisabled(c admin.ClusterDescription20240805) *bool {
+	if sam, ok := c.GetSearchAutoMigrationOk(); ok {
+		return sam.Disabled
+	}
+	return nil
 }
 
 // initMongodbatlasCluster resolves a single cluster by name within the connected

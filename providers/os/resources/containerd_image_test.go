@@ -6,15 +6,19 @@ package resources
 import (
 	"crypto/sha256"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
+	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // The fixtures in testdata/containerd-image come from a kindest/node:v1.34.0
@@ -33,16 +37,22 @@ func loadCtrImageFixture(t *testing.T, name string) []byte {
 
 // ctrContentStore serves the fixture blobs by their digest, as containerd's
 // content store does.
-func ctrContentStore(t *testing.T, names ...string) func(string) ([]byte, bool) {
+func ctrContentStore(t *testing.T, names ...string) func(string) ([]byte, bool, error) {
+	blobs := ctrBlobs(t, names...)
+	return func(digest string) ([]byte, bool, error) {
+		b, ok := blobs[digest]
+		return b, ok, nil
+	}
+}
+
+// ctrBlobs maps the fixture blobs' digests to their content.
+func ctrBlobs(t *testing.T, names ...string) map[string][]byte {
 	blobs := map[string][]byte{}
 	for _, name := range names {
 		data := loadCtrImageFixture(t, name)
 		blobs[fmt.Sprintf("sha256:%x", sha256.Sum256(data))] = data
 	}
-	return func(digest string) ([]byte, bool) {
-		b, ok := blobs[digest]
-		return b, ok
-	}
+	return blobs
 }
 
 func TestParseCtrImageList(t *testing.T) {
@@ -79,6 +89,37 @@ func TestParseCtrImageList(t *testing.T) {
 
 	assert.Empty(t, parseCtrImageList("REF TYPE DIGEST SIZE PLATFORMS LABELS \n"))
 	assert.Empty(t, parseCtrImageList(""))
+}
+
+// Measured: `ctr -n default images list` of ctr 1.7.10 and ctr 1.7.23
+// (release binaries, linux/arm64) against containerd 2.3.4 in
+// gcr.io/k8s-minikube/kicbase:v0.0.51 on Docker Desktop, 2026-12-04, after
+// pulling docker.io/library/alpine:3.22, whose index carries BuildKit
+// attestation manifests. ctr 1.7.10 lists their platform as unknown/unknown,
+// ctr 1.7.23 leaves it out.
+func TestParseCtrImageListAttestations(t *testing.T) {
+	want := []string{"linux/386", "linux/amd64", "linux/arm/v6", "linux/arm/v7", "linux/arm64/v8", "linux/ppc64le", "linux/riscv64", "linux/s390x"}
+	for _, name := range []string{"ls-default-ctr-1.7.10.txt", "ls-default-ctr-1.7.23.txt"} {
+		t.Run(name, func(t *testing.T) {
+			images := parseCtrImageList(string(loadCtrImageFixture(t, name)))
+			require.Len(t, images, 1)
+			assert.Equal(t, "docker.io/library/alpine:3.22", images[0].name)
+			assert.Equal(t, want, images[0].platforms)
+		})
+	}
+}
+
+// Synthetic: an entry is left out when either its OS or its architecture is
+// unknown, and a column of only such entries is no platforms.
+func TestParseCtrImageListUnknownPlatforms(t *testing.T) {
+	out := "REF TYPE DIGEST SIZE PLATFORMS                               LABELS \n" +
+		"a   t    d      1    linux/unknown,unknown/amd64,linux/amd64 -      \n" +
+		"b   t    d      1    unknown/unknown                         -      \n"
+	images := parseCtrImageList(out)
+	require.Len(t, images, 2)
+	assert.Equal(t, []string{"linux/amd64"}, images[0].platforms)
+	assert.NotNil(t, images[1].platforms)
+	assert.Empty(t, images[1].platforms)
 }
 
 func TestResolveOCIImageIndex(t *testing.T) {
@@ -143,11 +184,99 @@ func TestResolveOCIImageManifest(t *testing.T) {
 }
 
 func TestResolveOCIImageMalformed(t *testing.T) {
-	read := func(string) ([]byte, bool) { return []byte("{not json"), true }
+	read := func(string) ([]byte, bool, error) { return []byte("{not json"), true, nil }
 	_, err := resolveOCIImage(read, "sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8",
 		ocispec.MediaTypeImageIndex, "linux", "arm64", "")
 	require.Error(t, err)
 	assert.ErrorIs(t, err, llx.ErrMalformedData)
+}
+
+// Synthetic: a non-root scan of a host whose containerd socket it may use
+// (Alpine 3.25 hands the socket to uid 1000) lists the images, but the
+// content store under /var/lib/containerd is root's, mode 0700. A refused
+// read is an error at every step, never an image without content.
+func TestResolveOCIImageRefused(t *testing.T) {
+	const index = "sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8"
+	blobs := ctrBlobs(t, "alpine-index.json", "alpine-manifest-arm64.json", "alpine-config.json")
+	refuse := func(denied map[string]bool) func(string) ([]byte, bool, error) {
+		return func(digest string) ([]byte, bool, error) {
+			if denied[digest] || denied["*"] {
+				return nil, false, llx.Forbidden(&fs.PathError{Op: "stat", Path: digest, Err: os.ErrPermission})
+			}
+			b, ok := blobs[digest]
+			return b, ok, nil
+		}
+	}
+	var config, manifest string
+	for digest, b := range blobs {
+		switch {
+		case strings.Contains(string(b), `"rootfs"`):
+			config = digest
+		case strings.Contains(string(b), `"layers"`):
+			manifest = digest
+		}
+	}
+	require.NotEmpty(t, config)
+	require.NotEmpty(t, manifest)
+
+	for name, denied := range map[string]map[string]bool{
+		"index":         {"*": true},
+		"manifest":      {manifest: true},
+		"configuration": {config: true},
+	} {
+		c, err := resolveOCIImage(refuse(denied), index, ocispec.MediaTypeImageIndex, "linux", "arm64", "")
+		assert.ErrorIs(t, err, llx.ErrForbidden, name)
+		assert.Nil(t, c, name)
+	}
+
+	// without a known host architecture the index is searched for a stored
+	// manifest; a refused manifest is not a missing one
+	c, err := resolveOCIImage(refuse(map[string]bool{manifest: true}), index, ocispec.MediaTypeImageIndex, "", "", "")
+	assert.ErrorIs(t, err, llx.ErrForbidden)
+	assert.Nil(t, c)
+}
+
+// Synthetic: the blobs of alpine:3.22 in a content store, read through the
+// connection's filesystem as containerd.image does.
+func TestContainerdImageLoad(t *testing.T) {
+	const root = "/var/lib/containerd"
+	const blobDir = root + "/io.containerd.content.v1.content/blobs"
+	mem := afero.NewMemMapFs()
+	for digest, b := range ctrBlobs(t, "alpine-index.json", "alpine-manifest-arm64.json", "alpine-config.json") {
+		writeMemFSFile(t, mem, blobDir+"/sha256/"+strings.TrimPrefix(digest, "sha256:"), b)
+	}
+	image := func(fsys afero.Fs) *mqlContainerdImage {
+		return &mqlContainerdImage{
+			MqlRuntime: memFSRuntime(t, fsys),
+			Digest:     plugin.TValue[string]{Data: "sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8", State: plugin.StateIsSet},
+			MediaType:  plugin.TValue[string]{Data: ocispec.MediaTypeImageIndex, State: plugin.StateIsSet},
+			mqlContainerdImageInternal: mqlContainerdImageInternal{
+				contentRoot: root, hostOS: "linux", hostArch: "arm64",
+			},
+		}
+	}
+
+	img := image(mem)
+	user, err := img.user()
+	require.NoError(t, err)
+	assert.Equal(t, "", user)
+	runsAsRoot, err := img.runsAsRoot()
+	require.NoError(t, err)
+	assert.True(t, runsAsRoot)
+
+	// root's content store, as a non-root scan sees it
+	img = image(&denyFs{Fs: mem, deny: blobDir})
+	_, err = img.user()
+	assert.ErrorIs(t, err, llx.ErrForbidden)
+	_, err = img.runsAsRoot()
+	require.ErrorIs(t, err, llx.ErrForbidden)
+	assert.Contains(t, err.Error(), blobDir)
+
+	// content that is not stored is null
+	img = image(afero.NewMemMapFs())
+	_, err = img.runsAsRoot()
+	require.NoError(t, err)
+	assert.True(t, img.RunsAsRoot.IsNull())
 }
 
 func TestSelectPlatformManifestSkipsAttestations(t *testing.T) {

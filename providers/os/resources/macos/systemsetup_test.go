@@ -46,6 +46,19 @@ func TestSystemSetup(t *testing.T) {
 	assert.Equal(t, "No", so.ParseDisableKeyboardWhenEnclosureLockIsEngaged(mustRunCmd(mock, "systemsetup -getdisablekeyboardwhenenclosurelockisengaged")))
 }
 
+func TestSystemSetupUnsetValues(t *testing.T) {
+	so := SystemSetupCmdOutput{}
+	// Measured: macOS 26.6.2 (25G83) VM, 2026-12-05.
+	assert.Equal(t, "", so.ParseNetworkTimeServer("Network Time Server: (null)\n"))
+	assert.Equal(t, "Not supported on this machine", so.ParseWakeOnNetwork("Wake On Network Access: Not supported on this machine.\n"))
+	assert.Equal(t, "Not supported on this machine", so.ParseWakeOnModem("Wake On Modem: Not supported on this machine.\n"))
+	assert.Equal(t, "Not supported on this machine", so.ParseRestartPowerFailure("Restart After Power Failure: Not supported on this machine.\n"))
+	// Measured: macOS 26.6.2 and 27.2 VMs, 2026-12-05.
+	assert.Equal(t, "", so.ParseStartupDisk("(null)\n"))
+	// Synthetic: a named startup disk is passed through; no target showed this.
+	assert.Equal(t, "Macintosh HD", so.ParseStartupDisk("Macintosh HD\n"))
+}
+
 func mustRunCmd(c shared.Connection, command string) string {
 	cmd, err := c.RunCommand(command)
 	if err != nil {

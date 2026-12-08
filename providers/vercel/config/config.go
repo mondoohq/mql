@@ -15,7 +15,7 @@ var Config = plugin.Provider{
 	// A connection reports the concrete kind through ConnectRes.Root.
 	Root:    "vercel",
 	ID:      "go.mondoo.com/mql/providers/vercel",
-	Version: "14.0.14",
+	Version: "14.1.0",
 	// Every root carries `asset`, which core owns (ADR 042).
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
@@ -49,6 +49,12 @@ Notes:
 					Type:    plugin.FlagType_String,
 					Default: "",
 					Desc:    "Vercel API token for authentication",
+				},
+				{
+					Long:    "elevated-token",
+					Type:    plugin.FlagType_String,
+					Default: "",
+					Desc:    "Vercel API token used only to read the firewall and environment variables",
 				},
 				{
 					Long:    "team",

@@ -39,14 +39,15 @@ func TestVideoIndexerAccountDecode(t *testing.T) {
 	assert.Equal(t, "/subscriptions/s/resourceGroups/rg/providers/Microsoft.CognitiveServices/accounts/oai", *p.OpenAiServices.ResourceID)
 	assert.Nil(t, p.OpenAiServices.UserAssignedIdentity)
 	assert.Equal(t, int64(10), *p.TotalMinutesIndexed)
-	assert.Equal(t, "Disabled", orDefault(p.PublicNetworkAccess, "Enabled"))
+	require.NotNil(t, p.PublicNetworkAccess)
+	assert.Equal(t, "Disabled", *p.PublicNetworkAccess)
 	require.Len(t, p.PrivateEndpointConnections, 1)
 	assert.Equal(t, "Succeeded", *p.ProvisioningState)
 
 	// Synthetic: an account created before publicNetworkAccess existed omits
-	// it, and is reachable from the public internet.
+	// it, and the field reads null rather than a default.
 	var old videoIndexerAccount
 	require.NoError(t, json.Unmarshal([]byte(`{"id":"x","properties":{"accountId":"y"}}`), &old))
-	assert.Equal(t, "Enabled", orDefault(old.Properties.PublicNetworkAccess, "Enabled"))
+	assert.Nil(t, old.Properties.PublicNetworkAccess)
 	assert.Nil(t, old.Properties.StorageServices)
 }

@@ -6,6 +6,7 @@ package resources
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"strings"
@@ -25,7 +26,10 @@ import (
 	"go.mondoo.com/mql/utils/syncx"
 	admissionv1 "k8s.io/api/admission/v1"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/version"
 )
@@ -69,6 +73,30 @@ func TestDiscoverStagedDiscoveryWithCommaSeparatedNamespacesStartsClusterStage(t
 	require.Equal(t, "team-b", inv.Spec.Assets[1].Connections[0].Options[shared.OPTION_NAMESPACE])
 }
 
+// refusedPodList is the error the API connection returns for a pod list the
+// API server refused, with structured errors on.
+func refusedPodList() error {
+	return sharedres.ClassifyListRefusal(
+		apierrors.NewForbidden(schema.GroupResource{Resource: "pods"}, "", errors.New("denied")),
+		sharedres.ApiResource{
+			Resource:     metav1.APIResource{Name: "pods", Namespaced: true, Kind: "Pod"},
+			GroupVersion: schema.GroupVersion{Version: "v1"},
+		})
+}
+
+// One kind the scan may not list is left out of discovery; it does not fail
+// the whole inventory. Anything else still does.
+func TestSkipRefusedDiscovery(t *testing.T) {
+	assert.NoError(t, skipRefusedDiscovery("pods", nil))
+	assert.NoError(t, skipRefusedDiscovery("pods", refusedPodList()))
+
+	unauthenticated := sharedres.ClassifyListRefusal(apierrors.NewUnauthorized("expired"), sharedres.ApiResource{})
+	assert.ErrorIs(t, skipRefusedDiscovery("pods", unauthenticated), llx.ErrUnauthenticated)
+
+	other := errors.New("etcdserver: request timed out")
+	assert.ErrorIs(t, skipRefusedDiscovery("pods", other), other)
+}
+
 func newTestNamespace(name, uid string) corev1.Namespace {
 	return corev1.Namespace{
 		APIVersion: "v1",
@@ -86,7 +114,10 @@ type namespaceDiscoveryConnection struct {
 	// forbidClusterWidePods makes a cluster-wide pod list come back empty, as the
 	// API connection does when namespace-scoped RBAC forbids it.
 	forbidClusterWidePods bool
-	namespaceGetCalls     []string
+	// refusedPodNamespaces answers a pod list in these namespaces with the
+	// classified Forbidden the API connection returns under structured errors.
+	refusedPodNamespaces map[string]bool
+	namespaceGetCalls    []string
 }
 
 func (c *namespaceDiscoveryConnection) Name() string {
@@ -106,6 +137,9 @@ func (c *namespaceDiscoveryConnection) Resources(kind string, name string, names
 	}
 	if namespace == "" && c.forbidClusterWidePods {
 		return res, nil
+	}
+	if c.refusedPodNamespaces[namespace] {
+		return nil, refusedPodList()
 	}
 	for i := range c.pods {
 		if namespace != "" && c.pods[i].Namespace != namespace {
@@ -842,4 +876,178 @@ func TestDiscoverLegacyLabelsImagesAcrossNamespaces(t *testing.T) {
 	for _, a := range byHost["web@sha256:alpha"] {
 		assert.Equal(t, map[string]string{"my.company.com/team": "alpha"}, a.Labels)
 	}
+}
+
+// discoverGatewayManifest runs discovery over the gateway fixture.
+func discoverGatewayManifest(t *testing.T, options map[string]string, targets ...string) *inventory.Inventory {
+	t.Helper()
+	cfg := &inventory.Config{Type: "k8s", Options: options, Discover: &inventory.Discovery{Targets: targets}}
+	asset := &inventory.Asset{Connections: []*inventory.Config{cfg}}
+	conn, err := manifest.NewConnection(0, asset, manifest.WithManifestFile("testdata/gateway_discovery.yaml"))
+	require.NoError(t, err)
+	inv, err := Discover(newDiscoveryTestRuntime(conn), mql.Features{})
+	require.NoError(t, err)
+	return inv
+}
+
+func assetsByName(inv *inventory.Inventory, platform string) map[string]*inventory.Asset {
+	out := map[string]*inventory.Asset{}
+	for _, a := range inv.Spec.Assets {
+		if a.GetPlatform().GetName() == platform {
+			out[a.Name] = a
+		}
+	}
+	return out
+}
+
+func TestDiscoverGateways(t *testing.T) {
+	// Synthetic: testdata/gateway_discovery.yaml.
+	inv := discoverGatewayManifest(t, map[string]string{}, DiscoveryGateways, DiscoveryDeployments)
+
+	gateways := assetsByName(inv, "k8s-gateway")
+	require.Len(t, gateways, 1, "only the Gateway API Gateway is discovered, not the Istio one")
+	gw := gateways["prod/public"]
+	require.NotNil(t, gw)
+	assert.Equal(t, "Kubernetes Gateway", gw.Platform.Title)
+	assert.Equal(t, []string{"k8s", "k8s-gateway"}, gw.Platform.Family)
+	require.Len(t, gw.PlatformIds, 1)
+	assert.True(t, strings.HasSuffix(gw.PlatformIds[0], "/namespace/prod/gateways/name/public"), gw.PlatformIds[0])
+	assert.Equal(t, "edge", gw.Labels["team"])
+	assert.Equal(t, "public", gw.Labels["k8s.mondoo.com/name"])
+	assert.Equal(t, "prod", gw.Labels["k8s.mondoo.com/namespace"])
+
+	deployments := assetsByName(inv, "k8s-deployment")
+	require.Contains(t, deployments, "prod/public-istio")
+	assert.Contains(t, relatedPlatformIDs(deployments["prod/public-istio"]), gw.PlatformIds[0],
+		"the data plane Deployment is related to the Gateway that owns it")
+
+	require.Contains(t, deployments, "prod/legacy")
+	for _, r := range deployments["prod/legacy"].RelatedAssets {
+		assert.NotEqual(t, "k8s-gateway", r.GetPlatform().GetName(),
+			"an Istio Gateway owner must not be related as a Gateway API Gateway")
+	}
+}
+
+func TestDiscoverGatewaysInAuto(t *testing.T) {
+	inv := discoverGatewayManifest(t, map[string]string{}, DiscoveryAuto)
+	assert.Contains(t, assetsByName(inv, "k8s-gateway"), "prod/public")
+}
+
+func TestDiscoverGatewaysAppliesFilters(t *testing.T) {
+	t.Run("resource filter for another kind", func(t *testing.T) {
+		inv := discoverGatewayManifest(t, map[string]string{"k8s-resources": "deployment:prod:legacy"}, DiscoveryGateways)
+		assert.Empty(t, assetsByName(inv, "k8s-gateway"))
+	})
+	t.Run("resource filter naming the gateway", func(t *testing.T) {
+		inv := discoverGatewayManifest(t, map[string]string{"k8s-resources": "gateway:prod:public"}, DiscoveryGateways)
+		assert.Contains(t, assetsByName(inv, "k8s-gateway"), "prod/public")
+	})
+	t.Run("excluded namespace", func(t *testing.T) {
+		inv := discoverGatewayManifest(t, map[string]string{shared.OPTION_NAMESPACE_EXCLUDE: "prod"}, DiscoveryGateways)
+		assert.Empty(t, assetsByName(inv, "k8s-gateway"))
+	})
+	t.Run("object label selector", func(t *testing.T) {
+		inv := discoverGatewayManifest(t, map[string]string{shared.OPTION_OBJECT_LABEL_SELECTOR: "team=core"}, DiscoveryGateways)
+		assert.Empty(t, assetsByName(inv, "k8s-gateway"))
+	})
+}
+
+func TestCoveredByOwner(t *testing.T) {
+	controller := func(apiVersion, kind string) metav1.OwnerReference {
+		return metav1.OwnerReference{APIVersion: apiVersion, Kind: kind, Name: "owner", Controller: new(true)}
+	}
+	auto := []string{DiscoveryAuto}
+
+	tests := []struct {
+		name    string
+		refs    []metav1.OwnerReference
+		targets []string
+		owners  []workloadOwner
+		want    bool
+	}{
+		// Synthetic: no owner references.
+		{name: "no owner references", refs: nil, targets: auto, owners: podOwners, want: false},
+		// Synthetic: a Deployment-controlled ReplicaSet pod chain of apps/v1 kinds.
+		{name: "apps ReplicaSet controller", refs: []metav1.OwnerReference{controller("apps/v1", "ReplicaSet")}, targets: auto, owners: podOwners, want: true},
+		{name: "apps StatefulSet controller", refs: []metav1.OwnerReference{controller("apps/v1", "StatefulSet")}, targets: auto, owners: podOwners, want: true},
+		{name: "apps DaemonSet controller", refs: []metav1.OwnerReference{controller("apps/v1", "DaemonSet")}, targets: auto, owners: podOwners, want: true},
+		{name: "batch Job controller", refs: []metav1.OwnerReference{controller("batch/v1", "Job")}, targets: auto, owners: podOwners, want: true},
+		{name: "batch CronJob controller of a job", refs: []metav1.OwnerReference{controller("batch/v1", "CronJob")}, targets: auto, owners: jobOwners, want: true},
+		{name: "apps Deployment controller of a replicaset", refs: []metav1.OwnerReference{controller("apps/v1", "Deployment")}, targets: []string{DiscoveryAll}, owners: replicaSetOwners, want: true},
+		// Synthetic: same-named kinds of other API groups, which discovery does not list.
+		{name: "OpenKruise StatefulSet controller", refs: []metav1.OwnerReference{controller("apps.kruise.io/v1beta1", "StatefulSet")}, targets: auto, owners: podOwners, want: false},
+		{name: "OpenKruise DaemonSet controller", refs: []metav1.OwnerReference{controller("apps.kruise.io/v1alpha1", "DaemonSet")}, targets: auto, owners: podOwners, want: false},
+		{name: "Volcano Job controller", refs: []metav1.OwnerReference{controller("batch.volcano.sh/v1alpha1", "Job")}, targets: auto, owners: podOwners, want: false},
+		{name: "core group Job is not batch", refs: []metav1.OwnerReference{controller("v1", "Job")}, targets: auto, owners: podOwners, want: false},
+		{name: "unparsable apiVersion", refs: []metav1.OwnerReference{controller("a/b/c", "ReplicaSet")}, targets: auto, owners: podOwners, want: false},
+		// Synthetic: owner references that are not the controller.
+		{name: "non-controller ReplicaSet reference", refs: []metav1.OwnerReference{{APIVersion: "apps/v1", Kind: "ReplicaSet", Name: "rs"}}, targets: auto, owners: podOwners, want: false},
+		{name: "controller false", refs: []metav1.OwnerReference{{APIVersion: "apps/v1", Kind: "ReplicaSet", Name: "rs", Controller: new(false)}}, targets: auto, owners: podOwners, want: false},
+		{
+			name: "non-controller modeled reference beside an unmodeled controller",
+			refs: []metav1.OwnerReference{
+				{APIVersion: "apps/v1", Kind: "StatefulSet", Name: "sts"},
+				controller("apps.kruise.io/v1beta1", "StatefulSet"),
+			},
+			targets: auto, owners: podOwners, want: false,
+		},
+		{
+			name: "modeled controller after a non-controller reference",
+			refs: []metav1.OwnerReference{
+				{APIVersion: "v1", Kind: "ConfigMap", Name: "cm"},
+				controller("apps/v1", "ReplicaSet"),
+			},
+			targets: auto, owners: podOwners, want: true,
+		},
+		// Synthetic: the owner's kind is not a discovery target.
+		{name: "pods target alone keeps a ReplicaSet pod", refs: []metav1.OwnerReference{controller("apps/v1", "ReplicaSet")}, targets: []string{DiscoveryPods}, owners: podOwners, want: false},
+		{name: "replicasets target covers a ReplicaSet pod", refs: []metav1.OwnerReference{controller("apps/v1", "ReplicaSet")}, targets: []string{DiscoveryPods, DiscoveryReplicaSets}, owners: podOwners, want: true},
+		{name: "jobs target alone keeps a CronJob job", refs: []metav1.OwnerReference{controller("batch/v1", "CronJob")}, targets: []string{DiscoveryJobs}, owners: jobOwners, want: false},
+		{name: "replicasets target alone keeps a Deployment replicaset", refs: []metav1.OwnerReference{controller("apps/v1", "Deployment")}, targets: []string{DiscoveryReplicaSets}, owners: replicaSetOwners, want: false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, coveredByOwner(tc.refs, tc.targets, tc.owners))
+		})
+	}
+}
+
+// discoverOwnersManifest runs discovery over the controller ownership fixture.
+func discoverOwnersManifest(t *testing.T, options map[string]string, targets ...string) *inventory.Inventory {
+	t.Helper()
+	cfg := &inventory.Config{Type: "k8s", Options: options, Discover: &inventory.Discovery{Targets: targets}}
+	asset := &inventory.Asset{Connections: []*inventory.Config{cfg}}
+	conn, err := manifest.NewConnection(0, asset, manifest.WithManifestFile("testdata/discovery_owners.yaml"))
+	require.NoError(t, err)
+	inv, err := Discover(newDiscoveryTestRuntime(conn), mql.Features{})
+	require.NoError(t, err)
+	return inv
+}
+
+func TestDiscoverSkipsObjectsCoveredByTheirController(t *testing.T) {
+	// Synthetic: testdata/discovery_owners.yaml.
+	t.Run("auto", func(t *testing.T) {
+		inv := discoverOwnersManifest(t, map[string]string{}, DiscoveryAuto)
+		pods := assetsByName(inv, "k8s-pod")
+		assert.NotContains(t, pods, "prod/web-5d9c-x2k4p", "the ReplicaSet asset covers its pod")
+		assert.Contains(t, pods, "prod/kruise-0", "an OpenKruise StatefulSet is not discovered, so its pod is")
+		assert.Contains(t, pods, "prod/volcano-0", "a Volcano Job is not discovered, so its pod is")
+		assert.Contains(t, pods, "prod/gc-dependent", "an owner reference that is not the controller does not cover the pod")
+		assert.NotContains(t, assetsByName(inv, "k8s-replicaset"), "prod/web-5d9c", "the Deployment asset covers its ReplicaSet")
+		assert.NotContains(t, assetsByName(inv, "k8s-job"), "prod/nightly-29000000", "the CronJob asset covers its Job")
+	})
+	t.Run("pods target alone", func(t *testing.T) {
+		inv := discoverOwnersManifest(t, map[string]string{}, DiscoveryPods)
+		assert.Contains(t, assetsByName(inv, "k8s-pod"), "prod/web-5d9c-x2k4p", "replicasets is no target, so the pod is discovered")
+	})
+	t.Run("owner kind not a target", func(t *testing.T) {
+		inv := discoverOwnersManifest(t, map[string]string{}, DiscoveryPods, DiscoveryJobs, DiscoveryReplicaSets)
+		assert.NotContains(t, assetsByName(inv, "k8s-pod"), "prod/web-5d9c-x2k4p", "replicasets is a target, so its asset covers the pod")
+		assert.Contains(t, assetsByName(inv, "k8s-replicaset"), "prod/web-5d9c", "deployments is no target, so the ReplicaSet is discovered")
+		assert.Contains(t, assetsByName(inv, "k8s-job"), "prod/nightly-29000000", "cronjobs is no target, so the Job is discovered")
+	})
+	t.Run("resource filter names an owned pod", func(t *testing.T) {
+		inv := discoverOwnersManifest(t, map[string]string{"k8s-resources": "pod:prod:web-5d9c-x2k4p"}, DiscoveryAuto)
+		assert.Contains(t, assetsByName(inv, "k8s-pod"), "prod/web-5d9c-x2k4p")
+	})
 }

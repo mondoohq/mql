@@ -230,6 +230,22 @@ func (g gheTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 // A repository on a <name>.ghe.com host must not share its platform id with a
 // repository of the same owner and name on github.com.
 func TestRepoDiscoveryOnGheComQualifiesPlatformID(t *testing.T) {
+	assert.Equal(t,
+		[]string{"//platformid.api.mondoo.app/runtime/github/host/acme.ghe.com/owner/acme/repository/app"},
+		discoverRepoPlatformIDs(t, "https://acme.ghe.com"))
+}
+
+// The same applies to a GitHub Enterprise Server host on a custom domain.
+func TestRepoDiscoveryOnEnterpriseServerQualifiesPlatformID(t *testing.T) {
+	assert.Equal(t,
+		[]string{"//platformid.api.mondoo.app/runtime/github/host/github.example.com/owner/acme/repository/app"},
+		discoverRepoPlatformIDs(t, "https://github.example.com"))
+}
+
+// discoverRepoPlatformIDs discovers the repository acme/app through a
+// connection to enterpriseURL and returns the platform ids of the asset.
+func discoverRepoPlatformIDs(t *testing.T, enterpriseURL string) []string {
+	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
@@ -254,7 +270,7 @@ func TestRepoDiscoveryOnGheComQualifiesPlatformID(t *testing.T) {
 		Connections: []*inventory.Config{{
 			Options: map[string]string{
 				connection.OPTION_TOKEN:          "token",
-				connection.OPTION_ENTERPRISE_URL: "https://acme.ghe.com",
+				connection.OPTION_ENTERPRISE_URL: enterpriseURL,
 				"owner":                          "acme",
 				"repository":                     "app",
 			},
@@ -267,8 +283,5 @@ func TestRepoDiscoveryOnGheComQualifiesPlatformID(t *testing.T) {
 	assets, err := repo(runtime, "app", "acme", conn, []string{connection.DiscoveryRepos})
 	require.NoError(t, err)
 	require.Len(t, assets, 1)
-
-	assert.Equal(t,
-		[]string{"//platformid.api.mondoo.app/runtime/github/host/acme.ghe.com/owner/acme/repository/app"},
-		assets[0].PlatformIds)
+	return assets[0].PlatformIds
 }

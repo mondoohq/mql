@@ -15,8 +15,8 @@ import (
 )
 
 // TestParseCsMasterURL covers the ACK MasterUrl parser, which drives the
-// apiServerInternetExposed security signal. A parsing bug would misreport
-// whether a cluster's API server is reachable from the internet.
+// apiServerPublicNetworkAccess security signal. A parsing bug would misreport
+// whether a cluster's API server has a public endpoint.
 func TestParseCsMasterURL(t *testing.T) {
 	t.Run("public and intranet endpoints present", func(t *testing.T) {
 		public, intranet := parseCsMasterURL(new(`{"api_server_endpoint":"https://1.2.3.4:6443","intranet_api_server_endpoint":"https://10.0.0.1:6443"}`))

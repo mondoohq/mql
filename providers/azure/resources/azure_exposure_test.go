@@ -4,8 +4,6 @@
 package resources
 
 import (
-	"math"
-	"math/big"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -13,6 +11,80 @@ import (
 
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
+
+func TestNoNsgAdmitsInternet(t *testing.T) {
+	// Synthetic: SKU names as the public IP and load balancer APIs spell them,
+	// one case per combination the decision depends on.
+	tests := []struct {
+		name       string
+		skus       []string
+		wantAdmits bool
+		wantKnown  bool
+	}{
+		{"standard public ip blocks unsolicited inbound", []string{"Standard"}, false, true},
+		{"standard v2 public ip blocks it too", []string{"StandardV2"}, false, true},
+		{"standard ip and standard load balancer", []string{"Standard", "Standard"}, false, true},
+		{"basic public ip passes everything", []string{"Basic"}, true, true},
+		{"basic sku in any case", []string{"basic"}, true, true},
+		{"basic load balancer beside a standard ip still passes", []string{"Standard", "Basic"}, true, true},
+		{"unreadable sku leaves it unknown", []string{""}, false, false},
+		{"unreadable sku beside a standard one is still unknown", []string{"Standard", " "}, false, false},
+		{"basic decides even when another sku is unreadable", []string{"", "Basic"}, true, true},
+		{"no public path at all", nil, false, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			admits, known := noNsgAdmitsInternet(tt.skus)
+			assert.Equal(t, tt.wantAdmits, admits)
+			assert.Equal(t, tt.wantKnown, known)
+		})
+	}
+}
+
+func TestSecuredByPerimeter(t *testing.T) {
+	assert.True(t, securedByPerimeter("SecuredByPerimeter"))
+	assert.True(t, securedByPerimeter(" securedByPerimeter "), "search spells it in camel case")
+	assert.False(t, securedByPerimeter("Enabled"))
+	assert.False(t, securedByPerimeter("Disabled"))
+	assert.False(t, securedByPerimeter(""))
+}
+
+func TestDatabaseInternetReachableSecuredByPerimeterIsNull(t *testing.T) {
+	// Synthetic: the perimeter overrides the server's own firewall, so the
+	// verdict cannot come from those rules.
+	srv := &mqlAzureSubscriptionPostgreSqlServiceFlexibleServer{}
+	srv.PublicNetworkAccess = plugin.TValue[string]{Data: "SecuredByPerimeter", State: plugin.StateIsSet}
+	srv.FirewallRules = plugin.TValue[[]any]{Data: []any{}, State: plugin.StateIsSet}
+	got, err := srv.internetReachable()
+	require.NoError(t, err)
+	assert.False(t, got)
+	assert.True(t, srv.InternetReachable.IsNull(), "a perimeter decides, so the verdict is null")
+
+	srv = &mqlAzureSubscriptionPostgreSqlServiceFlexibleServer{}
+	srv.PublicNetworkAccess = plugin.TValue[string]{Data: "Disabled", State: plugin.StateIsSet}
+	srv.FirewallRules = plugin.TValue[[]any]{Data: []any{}, State: plugin.StateIsSet}
+	got, err = srv.internetReachable()
+	require.NoError(t, err)
+	assert.False(t, got)
+	assert.False(t, srv.InternetReachable.IsNull(), "disabled is a known false")
+}
+
+func TestCognitiveAccountSecuredByPerimeterIsNull(t *testing.T) {
+	// Synthetic: no network ACLs at all, which would otherwise read as open.
+	acct := &mqlAzureSubscriptionCognitiveServicesServiceAccount{}
+	acct.PublicNetworkAccess = plugin.TValue[string]{Data: "SecuredByPerimeter", State: plugin.StateIsSet}
+	got, err := acct.internetReachable()
+	require.NoError(t, err)
+	assert.False(t, got)
+	assert.True(t, acct.InternetReachable.IsNull())
+
+	acct = &mqlAzureSubscriptionCognitiveServicesServiceAccount{}
+	acct.PublicNetworkAccess = plugin.TValue[string]{Data: "Enabled", State: plugin.StateIsSet}
+	got, err = acct.internetReachable()
+	require.NoError(t, err)
+	assert.True(t, got, "enabled with no network ACLs is open")
+	assert.False(t, acct.InternetReachable.IsNull())
+}
 
 func TestIsInternetOpenSourcePrefix(t *testing.T) {
 	cases := []struct {
@@ -177,6 +249,37 @@ func TestStorageAccountIsPublic(t *testing.T) {
 	})
 }
 
+// TestStorageAccountAllowsAnonymousBlobAccess checks that the deprecated
+// isPublic answers the same as allowsAnonymousBlobAccess, null included.
+func TestStorageAccountAllowsAnonymousBlobAccess(t *testing.T) {
+	// Synthetic: setting combinations; no target showed these.
+	cases := []struct {
+		pna, defaultAction string
+		allowBlob          bool
+		want, null         bool
+	}{
+		{"Enabled", "Allow", true, true, false},
+		{"Enabled", "Allow", false, false, false},
+		{"Disabled", "Allow", true, false, false},
+		{"SecuredByPerimeter", "Allow", true, false, true},
+	}
+	for _, c := range cases {
+		acct := &mqlAzureSubscriptionStorageServiceAccount{
+			PublicNetworkAccess:      plugin.TValue[string]{Data: c.pna, State: plugin.StateIsSet},
+			NetworkRuleDefaultAction: plugin.TValue[string]{Data: c.defaultAction, State: plugin.StateIsSet},
+			AllowBlobPublicAccess:    plugin.TValue[bool]{Data: c.allowBlob, State: plugin.StateIsSet},
+		}
+		got, err := acct.allowsAnonymousBlobAccess()
+		require.NoError(t, err)
+		assert.Equal(t, c.want, got, c.pna)
+		assert.Equal(t, c.null, acct.AllowsAnonymousBlobAccess.IsNull(), c.pna)
+		old, err := acct.isPublic()
+		require.NoError(t, err)
+		assert.Equal(t, got, old, c.pna)
+		assert.Equal(t, c.null, acct.IsPublic.IsNull(), c.pna)
+	}
+}
+
 func TestRuleSourceIsInternet(t *testing.T) {
 	assert.True(t, ruleSourceIsInternet(map[string]any{"sourceAddressPrefix": "*"}))
 	assert.True(t, ruleSourceIsInternet(map[string]any{"sourceAddressPrefix": "Internet"}))
@@ -254,6 +357,119 @@ func TestDenyDominatesAllow(t *testing.T) {
 
 	denyOtherDest := map[string]any{"protocol": "*", "destinationPortRange": "*", "destinationAddressPrefix": "10.0.0.5"}
 	assert.False(t, denyDominatesAllow(denyOtherDest, allowSsh), "deny on a different destination does not shadow")
+}
+
+func TestNsgOpenRulesByPort(t *testing.T) {
+	// Synthetic: rule sets built for the per-port union; no target showed these.
+	tcp := func(lo, hi int, sources ...string) nsgPortRule {
+		return nsgPortRule{protocol: "Tcp", ports: []portInterval{{lo, hi}}, sources: sources}
+	}
+	tests := []struct {
+		name  string
+		rules []nsgPortRule
+		want  []int
+	}{
+		// The halves of 2.0.0.0/7: neither admits the internet on its own.
+		{"split halves on the same port", []nsgPortRule{tcp(22, 22, "2.0.0.0/8"), tcp(22, 22, "3.0.0.0/8")}, []int{0, 1}},
+		{"split halves on different ports", []nsgPortRule{tcp(22, 22, "2.0.0.0/8"), tcp(443, 443, "3.0.0.0/8")}, []int{}},
+		{"range plus single port with complementary halves", []nsgPortRule{tcp(20, 25, "2.0.0.0/8"), tcp(22, 22, "3.0.0.0/8")}, []int{0, 1}},
+		{"all-ports rule plus single-port rule with complementary halves", []nsgPortRule{tcp(0, 65535, "2.0.0.0/8"), tcp(22, 22, "3.0.0.0/8")}, []int{0, 1}},
+		{
+			"any-protocol rule plus a tcp rule",
+			[]nsgPortRule{{protocol: "*", ports: []portInterval{{0, 65535}}, sources: []string{"2.0.0.0/8"}}, tcp(22, 22, "3.0.0.0/8")},
+			[]int{0, 1},
+		},
+		{
+			"a second interval of a rule counts",
+			[]nsgPortRule{{protocol: "Tcp", ports: []portInterval{{80, 80}, {22, 22}}, sources: []string{"2.0.0.0/8"}}, tcp(22, 22, "3.0.0.0/8")},
+			[]int{0, 1},
+		},
+		{"tcp and udp do not combine", []nsgPortRule{tcp(22, 22, "2.0.0.0/8"), {protocol: "Udp", ports: []portInterval{{22, 22}}, sources: []string{"3.0.0.0/8"}}}, []int{}},
+		{"lone public /8", []nsgPortRule{tcp(22, 22, "13.0.0.0/8")}, []int{}},
+		{"empty", nil, []int{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, nsgOpenRulesByPort(tt.rules))
+		})
+	}
+}
+
+func TestSourceFamilies(t *testing.T) {
+	// Synthetic: allow-rule sources covering each way an entry is placed in a
+	// family, including the IPv4-mapped boundary netx unmaps at.
+	tests := []struct {
+		name     string
+		prefixes []string
+		v4, v6   bool
+	}{
+		{"IPv4 CIDR", []string{"0.0.0.0/0"}, true, false},
+		{"IPv6 CIDR", []string{"::/0"}, false, true},
+		{"any-source tag", []string{"Internet"}, true, true},
+		{"bare IPv4 address", []string{"203.0.113.7"}, true, false},
+		{"IPv4-mapped /96 is IPv4", []string{"::ffff:0.0.0.0/96"}, true, false},
+		{"IPv4-mapped /80 is IPv6, as netx reads it", []string{"::ffff:0:0/80"}, false, true},
+		{"unparseable entry counts as both", []string{"cidr:0.0.0.0/0"}, true, true},
+		{"empty", nil, false, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			v4, v6 := sourceFamilies(tt.prefixes)
+			assert.Equal(t, tt.v4, v4, "IPv4")
+			assert.Equal(t, tt.v6, v6, "IPv6")
+		})
+	}
+}
+
+func TestNsgAllowsInternetIngressPerPortUnion(t *testing.T) {
+	// Synthetic: NSG effective rules built for the per-port union and the
+	// strict deny reading.
+	allow := func(prio float64, port string, sources ...any) map[string]any {
+		return map[string]any{
+			"direction": "Inbound", "access": "Allow", "sourceAddressPrefixes": sources,
+			"protocol": "Tcp", "destinationPortRange": port, "priority": prio,
+			"destinationAddressPrefix": "*",
+		}
+	}
+	deny := func(prio float64, sources ...any) map[string]any {
+		return map[string]any{
+			"direction": "Inbound", "access": "Deny", "sourceAddressPrefixes": sources,
+			"protocol": "*", "destinationPortRange": "*", "priority": prio,
+			"destinationAddressPrefix": "*",
+		}
+	}
+	lower, upper := allow(300, "22", "2.0.0.0/8"), allow(310, "22", "3.0.0.0/8")
+
+	open, rules := nsgAllowsInternetIngress([]map[string]any{lower, upper})
+	assert.True(t, open, "two rules for the halves of a /7 on one port")
+	assert.Len(t, rules, 2)
+
+	open, _ = nsgAllowsInternetIngress([]map[string]any{lower, allow(310, "443", "3.0.0.0/8")})
+	assert.False(t, open, "the same halves on different ports")
+
+	open, _ = nsgAllowsInternetIngress([]map[string]any{lower, upper, deny(100, "0.0.0.0/1", "128.0.0.0/1")})
+	assert.False(t, open, "a deny holding every address shadows both")
+
+	open, _ = nsgAllowsInternetIngress([]map[string]any{allow(300, "22", "0.0.0.0/0"), deny(100, "0.0.0.0/1")})
+	assert.True(t, open, "a deny holding half the space is not read as every address")
+
+	open, _ = nsgAllowsInternetIngress([]map[string]any{allow(300, "22", "0.0.0.0/0"), deny(100, "10.1.2.3/0")})
+	assert.True(t, open, "a deny with host bits set is not read wider than written")
+
+	open, _ = nsgAllowsInternetIngress([]map[string]any{allow(300, "22", "::/0"), deny(100, "0.0.0.0/0")})
+	assert.True(t, open, "an IPv4 deny does not hide an IPv6 allow")
+
+	open, _ = nsgAllowsInternetIngress([]map[string]any{allow(300, "22", "0.0.0.0/0", "::/0"), deny(100, "0.0.0.0/0")})
+	assert.True(t, open, "an allow of both families survives a deny of one")
+
+	open, _ = nsgAllowsInternetIngress([]map[string]any{allow(300, "22", "0.0.0.0/0", "::/0"), deny(100, "0.0.0.0/0", "::/0")})
+	assert.False(t, open, "a deny of both families shadows an allow of both")
+
+	open, _ = nsgAllowsInternetIngress([]map[string]any{allow(300, "22", "Internet"), deny(100, "0.0.0.0/0")})
+	assert.True(t, open, "an Internet-tag allow admits IPv6 too, which an IPv4 deny leaves open")
+
+	open, _ = nsgAllowsInternetIngress([]map[string]any{allow(300, "22", "::/0"), deny(100, "*")})
+	assert.False(t, open, "an any-source deny covers both families")
 }
 
 func TestNsgAllowsInternetIngress(t *testing.T) {
@@ -578,58 +794,6 @@ func TestEffectiveRulesReturnedWhenEvaluated(t *testing.T) {
 
 // --- Database firewall rules are judged as a union ---
 
-// TestNonRoutableIPv4Blocks pins the discount table the coverage measure is
-// built on. The entries are parsed from strings, and a typo drops one silently
-// -- which moves the threshold without touching any of the logic around it.
-func TestNonRoutableIPv4Blocks(t *testing.T) {
-	assert.Len(t, nonRoutableIPv4Blocks, 15, "an entry that fails to parse is dropped, not reported")
-	assert.Equal(t, uint64(3702258432), routableIPv4Total)
-
-	for i := 1; i < len(nonRoutableIPv4Blocks); i++ {
-		assert.Greaterf(t, nonRoutableIPv4Blocks[i].lo, nonRoutableIPv4Blocks[i-1].hi,
-			"blocks must be ascending and disjoint, or the total double-counts at index %d", i)
-	}
-}
-
-func TestMergeIPv4Ranges(t *testing.T) {
-	t.Run("the two halves coalesce into the whole space", func(t *testing.T) {
-		assert.Equal(t, []ipRange{{0, math.MaxUint32}}, mergeIPv4Ranges([]ipRange{
-			{0, 2147483647}, {2147483648, math.MaxUint32},
-		}))
-	})
-	t.Run("touching ranges merge", func(t *testing.T) {
-		assert.Equal(t, []ipRange{{10, 30}}, mergeIPv4Ranges([]ipRange{{10, 20}, {21, 30}}))
-	})
-	t.Run("a one-address gap does not merge", func(t *testing.T) {
-		assert.Equal(t, []ipRange{{10, 20}, {22, 30}}, mergeIPv4Ranges([]ipRange{{22, 30}, {10, 20}}))
-	})
-	t.Run("a contained range is absorbed", func(t *testing.T) {
-		assert.Equal(t, []ipRange{{10, 100}}, mergeIPv4Ranges([]ipRange{{10, 100}, {20, 30}}))
-	})
-	t.Run("inverted ranges admit nothing and are dropped", func(t *testing.T) {
-		assert.Nil(t, mergeIPv4Ranges([]ipRange{{30, 10}}))
-		assert.Empty(t, mergeIPv4Ranges(nil))
-	})
-	t.Run("the caller's slice is not reordered", func(t *testing.T) {
-		in := []ipRange{{10, 20}, {0, 5}}
-		mergeIPv4Ranges(in)
-		assert.Equal(t, []ipRange{{10, 20}, {0, 5}}, in, "the input is often a resource's own rule list")
-	})
-}
-
-func TestIPv4RoutableCoverage(t *testing.T) {
-	whole := []ipRange{{0, math.MaxUint32}}
-	assert.Equal(t, routableIPv4Total, ipv4RoutableCoverage(whole))
-
-	// 10.0.0.0/8 is private: a rule spanning it admits nothing on the internet
-	assert.Equal(t, uint64(0), ipv4RoutableCoverage([]ipRange{{167772160, 184549375}}))
-
-	// 20.10.0.0/24, an ordinary public /24
-	assert.Equal(t, uint64(256), ipv4RoutableCoverage([]ipRange{{336855040, 336855295}}))
-
-	assert.Equal(t, uint64(0), ipv4RoutableCoverage(nil))
-}
-
 // TestDatabaseFirewallRangesJudgedAsUnion is the case that was live-confirmed
 // on an Azure SQL server: five rules, no catch-all, and between them every
 // address on the internet. Each rule was judged on its own, none of them
@@ -641,9 +805,11 @@ func TestDatabaseFirewallRangesJudgedAsUnion(t *testing.T) {
 		{"170.0.0.0", "255.255.255.255"},
 	}
 
-	t.Run("no single third is open on its own", func(t *testing.T) {
+	// Synthetic expectation change: each third used to read closed on its
+	// own; netx counts a range holding an aligned /7 as admitting the internet.
+	t.Run("each third holds an aligned /7 and is open on its own", func(t *testing.T) {
 		for _, r := range thirds {
-			assert.Falsef(t, firewallRuleAllowsAnyInternet(r[0], r[1]), "%s-%s", r[0], r[1])
+			assert.Truef(t, firewallRuleAllowsAnyInternet(r[0], r[1]), "%s-%s", r[0], r[1])
 		}
 	})
 	t.Run("the three together are the whole internet", func(t *testing.T) {
@@ -666,15 +832,22 @@ func TestDatabaseFirewallRangesJudgedAsUnion(t *testing.T) {
 			{"0.0.0.0", "127.255.255.255"}, {"128.0.0.0", "255.255.255.255"},
 		}))
 	})
-	t.Run("the upper half alone is not", func(t *testing.T) {
-		assert.False(t, firewallRuleAllowsAnyInternet("128.0.0.0", "255.255.255.255"))
+	// Synthetic expectation change: the upper half used to read closed; it
+	// holds 128.0.0.0/7, so netx counts it.
+	t.Run("the upper half alone is open", func(t *testing.T) {
+		assert.True(t, firewallRuleAllowsAnyInternet("128.0.0.0", "255.255.255.255"))
 	})
-
-	// half the internet written without touching 0.0.0.0/8, which a raw
-	// half-of-IPv4 threshold scored as an allowlist by 16.7 million addresses
 	t.Run("1.0.0.0 to 127.255.255.255 alone is open", func(t *testing.T) {
 		assert.True(t, firewallRuleAllowsAnyInternet("1.0.0.0", "127.255.255.255"))
 		assert.True(t, databaseInternetReachable("Enabled", [][2]string{{"1.0.0.0", "127.255.255.255"}}))
+	})
+	// Synthetic: rules for the halves of 2.0.0.0/7 open the server between
+	// them; neither does alone.
+	t.Run("two rules for the halves of a /7", func(t *testing.T) {
+		assert.False(t, firewallRuleAllowsAnyInternet("2.0.0.0", "2.255.255.255"))
+		assert.True(t, databaseInternetReachable("Enabled", [][2]string{
+			{"2.0.0.0", "2.255.255.255"}, {"3.0.0.0", "3.255.255.255"},
+		}))
 	})
 
 	t.Run("the allow-all-Azure-services sentinel alone is not exposure", func(t *testing.T) {
@@ -695,62 +868,19 @@ func TestDatabaseFirewallRangesJudgedAsUnion(t *testing.T) {
 	})
 }
 
-// TestFirewallRangeSets pins the split that feeds the union, including the
-// pairs that describe no coherent range at all. A pair that survived
-// mis-classified would be summed into the coverage measure.
-func TestFirewallRangeSets(t *testing.T) {
-	v4, v6 := firewallRangeSets([][2]string{
-		{"1.2.3.4", "1.2.3.5"},
-		{"::", "::ffff"},
-		{"0.0.0.0", ""},                      // unparseable end
-		{"not-an-address", "1.2.3.4"},        // unparseable start
-		{"1.2.3.5", "1.2.3.4"},               // inverted
-		{"::2", "::1"},                       // inverted, IPv6
-		{"0.0.0.0", "ffff::"},                // mixed families
-		{"::ffff:0.0.0.0", "::ffff:1.2.3.4"}, // IPv4-mapped is not the IPv6 internet
-	})
-	assert.Equal(t, []ipRange{{16909060, 16909061}}, v4)
-	require.Len(t, v6, 1)
-	assert.Equal(t, "0", v6[0].lo.String())
-	assert.Equal(t, "65535", v6[0].hi.String())
-}
-
-// TestMergeIPv6RangesSkipsNilBounds guards against a panic, not a wrong answer.
-// big.Int methods dereference their receiver, so a zero-value ipv6Range reaching
-// the Cmp in mergeIPv6Ranges would panic, and a panic in provider code takes down
-// the entire scan rather than one field. Every production range is built by
-// firewallRangeSets with non-nil bounds, so this pins the precondition for any
-// future caller.
-func TestMergeIPv6RangesSkipsNilBounds(t *testing.T) {
-	full := ipv6Range{lo: big.NewInt(0), hi: new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), 128), big.NewInt(1))}
-
-	cases := []struct {
-		name   string
-		ranges []ipv6Range
-	}{
-		{"zero value", []ipv6Range{{}}},
-		{"nil lo only", []ipv6Range{{lo: nil, hi: big.NewInt(10)}}},
-		{"nil hi only", []ipv6Range{{lo: big.NewInt(10), hi: nil}}},
-		{"nil beside a real range", []ipv6Range{{}, full}},
+// TestFirewallRangeEntries pins the pairs that describe no coherent range: they
+// must not be read as admitting anything.
+func TestFirewallRangeEntries(t *testing.T) {
+	// Synthetic: malformed firewall rule pairs.
+	for _, r := range [][2]string{
+		{"0.0.0.0", ""},
+		{"not-an-address", "255.255.255.255"},
+		{"255.255.255.255", "0.0.0.0"},
+		{"0.0.0.0", "ffff::"},
+	} {
+		assert.Falsef(t, firewallRangesAdmitInternet([][2]string{r}), "%s-%s", r[0], r[1])
 	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			require.NotPanics(t, func() { mergeIPv6Ranges(tc.ranges) })
-			require.NotPanics(t, func() { ipv6RangesAdmitInternet(tc.ranges) })
-		})
-	}
-
-	// A malformed neighbour must not swallow a range that is genuinely there:
-	// the full-space range still has to be merged and still has to read as open.
-	merged := mergeIPv6Ranges([]ipv6Range{{}, full})
-	require.Len(t, merged, 1)
-	assert.Equal(t, 0, merged[0].lo.Cmp(full.lo))
-	assert.Equal(t, 0, merged[0].hi.Cmp(full.hi))
-	assert.True(t, ipv6RangesAdmitInternet([]ipv6Range{{}, full}))
-
-	// A list with nothing usable in it admits nothing.
-	assert.False(t, ipv6RangesAdmitInternet([]ipv6Range{{}}))
+	assert.Equal(t, []string{"1.2.3.4-1.2.3.5"}, firewallRangeEntries([][2]string{{" 1.2.3.4 ", "1.2.3.5"}, {"", "1.2.3.4"}}))
 }
 
 // TestIPv6RangesAdmitInternet mirrors the IPv4 union for the family Azure keeps
@@ -766,22 +896,23 @@ func TestIPv6RangesAdmitInternet(t *testing.T) {
 	t.Run("a documentation prefix is not", func(t *testing.T) {
 		assert.False(t, databaseInternetReachable("Enabled", [][2]string{{"2001:db8::", "2001:db8::ffff"}}))
 	})
-	t.Run("quarters of the space sum to half", func(t *testing.T) {
+	t.Run("quarters of the space together are open", func(t *testing.T) {
 		assert.True(t, databaseInternetReachable("Enabled", [][2]string{
 			{"::", "3fff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"},
 			{"4000::", "7fff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"},
 		}))
 	})
-	t.Run("one quarter alone is not half", func(t *testing.T) {
-		assert.False(t, databaseInternetReachable("Enabled", [][2]string{
+	// Synthetic expectation change: a quarter of the space used to read closed
+	// because it is not half of all IPv6; it holds all of 2000::/3, the routed
+	// IPv6 internet, so netx counts it.
+	t.Run("the lowest quarter holds 2000::/3 and is open", func(t *testing.T) {
+		assert.True(t, databaseInternetReachable("Enabled", [][2]string{
 			{"::", "3fff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"},
 		}))
 	})
-	t.Run("overlapping ranges are not double counted", func(t *testing.T) {
+	t.Run("a quarter outside 2000::/3 is not", func(t *testing.T) {
 		assert.False(t, databaseInternetReachable("Enabled", [][2]string{
-			{"::", "3fff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"},
-			{"::", "3fff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"},
-			{"1000::", "2fff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"},
+			{"c000::", "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"},
 		}))
 	})
 }

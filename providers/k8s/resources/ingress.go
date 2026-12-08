@@ -17,6 +17,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	extensionsv1beta1 "k8s.io/api/extensions/v1beta1"
 	networkingv1 "k8s.io/api/networking/v1"
+	networkingv1beta1 "k8s.io/api/networking/v1beta1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -30,6 +31,15 @@ type mqlK8sIngressInternal struct {
 	// ingress is obj in networking.k8s.io/v1 form.
 	ingress *networkingv1.Ingress
 	objId   string
+}
+
+type mqlK8sIngressservicebackendInternal struct {
+	// namespace is the Ingress's namespace, where the backend Service lives.
+	namespace string
+}
+
+type mqlK8sIngresstlsInternal struct {
+	tlsSecret *mqlK8sSecret
 }
 
 func (k *mqlK8sIngress) getIngress() (*networkingv1.Ingress, error) {
@@ -62,7 +72,7 @@ func (k *mqlK8s) ingresses() ([]any, error) {
 			"name":            llx.StringData(obj.GetName()),
 			"namespace":       llx.StringData(obj.GetNamespace()),
 			"kind":            llx.StringData(objT.GetKind()),
-			"created":         llx.TimeData(ts.Time),
+			"created":         creationTimestampData(ts),
 			"rules":           llx.ArrayData(rules, types.Resource("k8s.ingressrule")),
 		})
 		if err != nil {
@@ -189,6 +199,52 @@ func (k *mqlK8sIngress) tls() ([]any, error) {
 	return tls, nil
 }
 
+func (k *mqlK8sIngress) defaultBackend() (*mqlK8sIngressbackend, error) {
+	ing, err := k.getIngress()
+	if err != nil {
+		return nil, err
+	}
+	if ing.Spec.DefaultBackend == nil {
+		k.DefaultBackend.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	r, err := buildIngressBackend(*ing.Spec.DefaultBackend, ing.Namespace, k.objId+"/defaultBackend", k.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	return r.(*mqlK8sIngressbackend), nil
+}
+
+// service resolves the backend Service in the Ingress's namespace. A backend
+// that names no Service (a resource backend) or a Service that does not exist
+// is null.
+func (k *mqlK8sIngressservicebackend) service() (*mqlK8sService, error) {
+	if k.Name.Data == "" {
+		k.Service.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	r, err := NewResource(k.MqlRuntime, "k8s.service", map[string]*llx.RawData{
+		"name":      llx.StringData(k.Name.Data),
+		"namespace": llx.StringData(k.namespace),
+	})
+	if err != nil {
+		if errors.Is(err, ErrResourceNotFound) {
+			k.Service.State = plugin.StateIsSet | plugin.StateIsNull
+			return nil, nil
+		}
+		return nil, err
+	}
+	return r.(*mqlK8sService), nil
+}
+
+func (k *mqlK8sIngresstls) secret() (*mqlK8sSecret, error) {
+	if k.tlsSecret == nil {
+		k.Secret.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return k.tlsSecret, nil
+}
+
 func (k *mqlK8sIngress) manifest() (map[string]any, error) {
 	manifest, err := convert.JsonToDict(k.obj)
 	if err != nil {
@@ -262,12 +318,38 @@ func (k *mqlK8sIngress) ingressClass() (*mqlK8sIngressclass, error) {
 	if err != nil {
 		return nil, err
 	}
-	if ing.Spec.IngressClassName == nil || *ing.Spec.IngressClassName == "" {
+
+	name := ""
+	if ing.Spec.IngressClassName != nil {
+		name = *ing.Spec.IngressClassName
+	}
+	if name == "" {
+		// Without spec.ingressClassName the class comes from the legacy
+		// annotation or the default IngressClass, both of which need the
+		// cluster's IngressClasses.
+		obj, err := CreateResource(k.MqlRuntime, "k8s", nil)
+		if err != nil {
+			return nil, err
+		}
+		list := obj.(*mqlK8s).GetIngressClasses()
+		if list.Error != nil {
+			return nil, list.Error
+		}
+		classes := make([]*networkingv1.IngressClass, 0, len(list.Data))
+		for _, c := range list.Data {
+			if ic, ok := c.(*mqlK8sIngressclass); ok && ic.obj != nil {
+				classes = append(classes, ic.obj)
+			}
+		}
+		name = resolveIngressClassName(ing, classes)
+	}
+	if name == "" {
 		k.IngressClass.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
+
 	ic, err := NewResource(k.MqlRuntime, "k8s.ingressclass", map[string]*llx.RawData{
-		"name": llx.StringData(*ing.Spec.IngressClassName),
+		"name": llx.StringData(name),
 	})
 	if err != nil {
 		// IngressClass is cluster-scoped, so it isn't loaded when queried
@@ -280,6 +362,38 @@ func (k *mqlK8sIngress) ingressClass() (*mqlK8sIngressclass, error) {
 		return nil, err
 	}
 	return ic.(*mqlK8sIngressclass), nil
+}
+
+// resolveIngressClassName returns the name of the IngressClass that handles
+// an Ingress without spec.ingressClassName, or "" when none does. The legacy
+// kubernetes.io/ingress.class annotation names the class; it counts only when
+// an IngressClass of that name exists. An Ingress with the annotation never
+// falls back to the default class, matching the API server, which assigns the
+// default only to an Ingress that names no class either way. Otherwise the
+// class is the single IngressClass marked default; with several marked
+// default the API server picks none, so neither does this.
+func resolveIngressClassName(ing *networkingv1.Ingress, classes []*networkingv1.IngressClass) string {
+	if ing.Spec.IngressClassName != nil && *ing.Spec.IngressClassName != "" {
+		return *ing.Spec.IngressClassName
+	}
+	if legacy, ok := ing.GetAnnotations()[networkingv1beta1.AnnotationIngressClass]; ok {
+		for _, c := range classes {
+			if c.GetName() == legacy {
+				return legacy
+			}
+		}
+		return ""
+	}
+	def := ""
+	for _, c := range classes {
+		if ingressClassIsDefault(c) {
+			if def != "" {
+				return ""
+			}
+			def = c.GetName()
+		}
+	}
+	return def
 }
 
 func (k *mqlK8sIngress) loadBalancerIngress() ([]any, error) {
@@ -300,7 +414,7 @@ func buildRules(ingress *networkingv1.Ingress, objId string, runtime *plugin.Run
 		if rule.HTTP != nil {
 			for i, path := range rule.HTTP.Paths {
 				pathId := fmt.Sprintf("%s/path%d", ruleId, i)
-				ingresshttprulepath, err := buildIngressHttpRulePaths(path, pathId, runtime)
+				ingresshttprulepath, err := buildIngressHttpRulePaths(path, ingress.Namespace, pathId, runtime)
 				if err != nil {
 					return nil, err
 				}
@@ -323,14 +437,14 @@ func buildRules(ingress *networkingv1.Ingress, objId string, runtime *plugin.Run
 	return k8sIngressRules, nil
 }
 
-func buildIngressHttpRulePaths(path networkingv1.HTTPIngressPath, id string, runtime *plugin.Runtime) (plugin.Resource, error) {
+func buildIngressHttpRulePaths(path networkingv1.HTTPIngressPath, namespace, id string, runtime *plugin.Runtime) (plugin.Resource, error) {
 	pathType := ""
 
 	if path.PathType != nil {
 		pathType = string(*path.PathType)
 	}
 
-	ingressbackend, err := buildIngressBackend(path.Backend, id, runtime)
+	ingressbackend, err := buildIngressBackend(path.Backend, namespace, id, runtime)
 	if err != nil {
 		return nil, err
 	}
@@ -348,8 +462,8 @@ func buildIngressHttpRulePaths(path networkingv1.HTTPIngressPath, id string, run
 	return ingresshttprulepath, nil
 }
 
-func buildIngressBackend(networkingIngressBackend networkingv1.IngressBackend, id string, runtime *plugin.Runtime) (plugin.Resource, error) {
-	ingressservicebackend, err := buildIngressServiceBackend(networkingIngressBackend.Service, id, runtime)
+func buildIngressBackend(networkingIngressBackend networkingv1.IngressBackend, namespace, id string, runtime *plugin.Runtime) (plugin.Resource, error) {
+	ingressservicebackend, err := buildIngressServiceBackend(networkingIngressBackend.Service, namespace, id, runtime)
 	if err != nil {
 		return nil, err
 	}
@@ -379,7 +493,7 @@ func buildIngressBackend(networkingIngressBackend networkingv1.IngressBackend, i
 	return ingressbackend, nil
 }
 
-func buildIngressServiceBackend(networkingIngressServiceBackend *networkingv1.IngressServiceBackend, id string, runtime *plugin.Runtime) (plugin.Resource, error) {
+func buildIngressServiceBackend(networkingIngressServiceBackend *networkingv1.IngressServiceBackend, namespace, id string, runtime *plugin.Runtime) (plugin.Resource, error) {
 	ingressServiceBackendName := ""
 	portName := ""
 	var portNumber int64
@@ -399,6 +513,7 @@ func buildIngressServiceBackend(networkingIngressServiceBackend *networkingv1.In
 	if err != nil {
 		return nil, fmt.Errorf("error creating k8s.ingresservicebackend: %s", err)
 	}
+	ingressservicebackend.(*mqlK8sIngressservicebackend).namespace = namespace
 	return ingressservicebackend, nil
 }
 
@@ -475,45 +590,37 @@ func getTLS(ingress *networkingv1.Ingress, objId string, runtime *plugin.Runtime
 			secrets[secret.Name.Data] = secret
 		}
 
-		// There is the potential for no Secret to be found or that a Secret
-		// is found (can happen when scanning static manifest files or simply an Ingress
-		// which references a non-existent Secret) but either improperly-formatted
-		// or simply not containing TLS data. In either event just keep trying to
-		// process as much as we can.
+		// Every spec.tls entry is listed as written. The Secret it names may be
+		// missing (always the case in a manifest scan, or in a cluster when the
+		// Secret was never created), or its tls.crt may be absent or not
+		// parseable. Then the entry keeps its hosts and secretName, the secret is
+		// null, and certificates is empty.
 		for i, tls := range ingress.Spec.TLS {
-			secret, ok := secrets[tls.SecretName]
-			if !ok {
-				continue
-			}
-
-			certs := secret.GetCertificates()
-			if certs.Error != nil {
-				// A Secret whose tls.crt is absent or not parseable as PEM is a
-				// property of this one entry, not of the Ingress. Skip it and keep
-				// the remaining entries, the same way a missing Secret and a Secret
-				// with no TLS data are handled.
-				log.Debug().Err(certs.Error).
-					Str("ingress", ingress.Name).
-					Str("secret", tls.SecretName).
-					Msg("skipping ingress TLS entry whose certificate could not be read")
-				continue
-			}
-			if len(certs.Data) == 0 {
-				// no TLS data in Secret referenced
-				// k8s will allow this, so we'll just follow along with this being
-				// a non-critical issue and skip processing the Secret
-				continue
+			secret := secrets[tls.SecretName]
+			certs := []any{}
+			if secret != nil {
+				c := secret.GetCertificates()
+				if c.Error != nil {
+					log.Debug().Err(c.Error).
+						Str("ingress", ingress.Name).
+						Str("secret", tls.SecretName).
+						Msg("ingress TLS entry's certificate could not be read")
+				} else if c.Data != nil {
+					certs = c.Data
+				}
 			}
 
 			ingressTls, err := CreateResource(runtime, "k8s.ingresstls", map[string]*llx.RawData{
 				"id":           llx.StringData(fmt.Sprintf("%s-tls%d", objId, i)),
 				"hosts":        llx.ArrayData(convert.SliceAnyToInterface(tls.Hosts), types.String),
-				"certificates": llx.ArrayData(secret.Certificates.Data, types.Resource("network.certificate")),
+				"secretName":   llx.StringData(tls.SecretName),
+				"certificates": llx.ArrayData(certs, types.Resource("network.certificate")),
 			})
 			if err != nil {
 				return nil, fmt.Errorf("error creating k8s.ingresstls: %s", err)
 			}
 
+			ingressTls.(*mqlK8sIngresstls).tlsSecret = secret
 			tlsData = append(tlsData, ingressTls)
 		}
 	}
@@ -527,4 +634,17 @@ func (k *mqlK8sIngress) ownerReferences() ([]any, error) {
 
 func (k *mqlK8sIngress) managedFields() ([]any, error) {
 	return k8sManagedFields(k.MqlRuntime, k.obj)
+}
+
+// controllerServices returns the Services, in any namespace, that are reached
+// at an address published in the Ingress's status. Ingress controllers publish
+// the address of the Service in front of them there, so these are the Services
+// that carry the Ingress's traffic. An Ingress without status addresses has
+// none.
+func (k *mqlK8sIngress) controllerServices() ([]any, error) {
+	ing, err := k.getIngress()
+	if err != nil {
+		return nil, err
+	}
+	return servicesByExternalAddress(k.MqlRuntime, ingressStatusAddresses(ing))
 }

@@ -14,8 +14,9 @@ import (
 
 // Trusted publishers and access requests are read per repository, and only
 // when the field is queried. Reading either needs write or admin rights on the
-// repository; like the provider's other listers, a refused or missing answer
-// (401, 403, 404) reads as an empty list.
+// repository. A missing answer (404) reads as an empty list. A refusal (401,
+// 403) is returned as a classified error; through v14 it reads as an empty list
+// too unless structured errors are on (ADR 046 §9).
 
 func (r *mqlHuggingfaceModel) trustedPublishers() ([]any, error) {
 	return fetchTrustedPublishers(r.MqlRuntime, hfmodels.RepoTypeModel, r.Id.Data)
@@ -32,11 +33,11 @@ func (r *mqlHuggingfaceSpace) trustedPublishers() ([]any, error) {
 func fetchTrustedPublishers(runtime *plugin.Runtime, repoType hfmodels.RepoType, repoID string) ([]any, error) {
 	client := hfConn(runtime).Client()
 	pubs, err := client.ListTrustedPublishers(context.Background(), repoType, repoID)
-	if isAccessDenied(err) || isNotFound(err) {
+	if isNotFound(err) || keepLegacyRefusal(err) {
 		return []any{}, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, classifyHFError(err)
 	}
 
 	res := make([]any, 0, len(pubs))
@@ -92,11 +93,11 @@ func fetchAccessRequests(runtime *plugin.Runtime, repoType hfmodels.RepoType, re
 	res := []any{}
 	for _, status := range []hfmodels.AccessRequestStatus{hfmodels.AccessRequestPending, hfmodels.AccessRequestAccepted} {
 		reqs, err := client.ListAccessRequests(context.Background(), repoType, repoID, status)
-		if isAccessDenied(err) || isNotFound(err) {
+		if isNotFound(err) || keepLegacyRefusal(err) {
 			return []any{}, nil
 		}
 		if err != nil {
-			return nil, err
+			return nil, classifyHFError(err)
 		}
 		for _, req := range reqs {
 			rres, err := CreateResource(runtime, "huggingface.accessRequest", accessRequestArgs(repoType, repoID, req))

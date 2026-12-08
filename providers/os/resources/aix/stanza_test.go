@@ -49,6 +49,9 @@ func TestParseStanzasSecurityUser(t *testing.T) {
 	_, ok = st.Effective("root", "notanattribute")
 	assert.False(t, ok)
 
+	assert.Equal(t, 17, st.Get("default").Lines["umask"])
+	assert.Equal(t, 98, st.Get("esaadmin").Lines["umask"])
+
 	eff := st.EffectiveAttrs("mqluser1")
 	assert.Equal(t, "12", eff["minlen"])
 	assert.Equal(t, "5", eff["loginretries"])
@@ -90,4 +93,22 @@ func TestParseStanzasFilesystems(t *testing.T) {
 func TestSplitList(t *testing.T) {
 	assert.Equal(t, []string{"ALL", "!staff"}, SplitList(" ALL, !staff ,"))
 	assert.Equal(t, []string{}, SplitList(""))
+}
+
+func TestStanzasEffectiveInt(t *testing.T) {
+	// Measured: see TestAixSecurityLimitNotANumberFallsBackToDefault in the
+	// resources package (AIX 7.1, 7.2 and 7.3, 2026-12-05).
+	st, err := ParseStanzas(strings.NewReader("default:\n\tnofiles = 2000\n\trss = 65536\n\nu1:\n\tnofiles = unlimited\n\tstack = 12345\n"))
+	require.NoError(t, err)
+	v, ok := st.EffectiveInt("u1", "nofiles")
+	assert.True(t, ok)
+	assert.Equal(t, "2000", v)
+	v, ok = st.EffectiveInt("u1", "stack")
+	assert.True(t, ok)
+	assert.Equal(t, "12345", v)
+	v, ok = st.EffectiveInt("u1", "rss")
+	assert.True(t, ok)
+	assert.Equal(t, "65536", v)
+	_, ok = st.EffectiveInt("u1", "core")
+	assert.False(t, ok)
 }

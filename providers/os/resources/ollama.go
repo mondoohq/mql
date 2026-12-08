@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"bytes"
 	"errors"
 	"io"
 	"io/fs"
@@ -13,11 +14,13 @@ import (
 	"sync"
 
 	"github.com/rs/zerolog/log"
+	"github.com/spf13/afero"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/aimodel"
 	"go.mondoo.com/mql/providers/os/resources/ollama"
+	"go.mondoo.com/mql/providers/os/resources/plist"
 	"go.mondoo.com/mql/providers/os/resources/systemd"
 	"go.mondoo.com/mql/types"
 )
@@ -50,6 +53,11 @@ type mqlOllamaConfigInternal struct {
 	// image's when one is known, otherwise the unit's.
 	vars    map[string]string
 	sources map[string]string
+
+	// launchd is the launchd job that starts the server on macOS, nil when
+	// none was found; launchdPath is its property list.
+	launchd     *ollama.LaunchdServer
+	launchdPath string
 
 	isInstalled  bool
 	serverBinary string
@@ -92,13 +100,14 @@ func (c *mqlOllamaConfig) resolve() (*ollama.Config, error) {
 	}
 
 	c.vars, c.sources = unit.Vars, unit.Sources
-	launched := false
+	launched, envFromProcess := false, false
 	if launches := findServerLaunches(c.MqlRuntime, ollamaLaunch); len(launches) > 0 {
 		launched = true
 		l := launches[0]
 		switch {
 		case l.Env != nil:
 			c.vars, c.sources = l.Env, ollamaEnvSources(l)
+			envFromProcess = true
 		case l.EnvErr != nil && errors.Is(l.EnvErr, fs.ErrPermission) && plugin.StructuredErrors():
 			// The unit only says how the next start would run; the
 			// running server may have been given anything.
@@ -110,10 +119,29 @@ func (c *mqlOllamaConfig) resolve() (*ollama.Config, error) {
 		}
 	}
 
+	// macOS has no systemd: launchd starts the server, with the environment
+	// its job's property list declares.
+	launchdHome := ""
+	if !hasUnit && !envFromProcess && runtimeOSFamily(c.MqlRuntime) == "darwin" {
+		if job, p, home := c.findLaunchdServer(afs); job != nil {
+			c.launchd, c.launchdPath, launchdHome = job, p, home
+			c.vars = job.Env
+			c.sources = map[string]string{}
+			for k := range job.Env {
+				c.sources[k] = p
+			}
+			if c.serverBinary == "" && path.IsAbs(job.Binary) {
+				if ok, err := afs.Exists(job.Binary); err == nil && ok {
+					c.serverBinary = job.Binary
+				}
+			}
+		}
+	}
+
 	if c.serverBinary == "" {
 		c.serverBinary = c.findBinary(unit)
 	}
-	c.isInstalled = hasUnit || launched || c.serverBinary != ""
+	c.isInstalled = hasUnit || launched || c.launchd != nil || c.serverBinary != ""
 
 	if !c.isInstalled {
 		c.resolved = true
@@ -125,6 +153,9 @@ func (c *mqlOllamaConfig) resolve() (*ollama.Config, error) {
 	// failing that it is the home of the account named by User=, and failing
 	// that the home of the user being scanned.
 	home := c.vars["HOME"]
+	if home == "" {
+		home = launchdHome
+	}
 	if home == "" && unit.User != "" {
 		home = c.homeOfUser(unit.User)
 	}
@@ -153,8 +184,72 @@ func (c *mqlOllamaConfig) resolve() (*ollama.Config, error) {
 	c.cfg = ollama.Resolve(c.vars, home, settings)
 	c.cfg.Sources = c.sources
 	c.cfg.Files = unit.Files()
+	if c.launchd != nil {
+		c.cfg.Files = []string{c.launchdPath}
+	}
 	c.resolved = true
 	return c.cfg, nil
+}
+
+// maxLaunchdJobSize bounds the launchd property lists read; a job is a few
+// kilobytes.
+const maxLaunchdJobSize = 1 << 20
+
+// findLaunchdServer looks for the launchd job that starts the server: the
+// system-wide daemons and agents first, then each user's agents. It returns
+// the job, its property list and the home of the account it runs as, or nil
+// when no job starts the server. A directory or job that cannot be read is
+// skipped: a scan without root cannot list other users' agents.
+func (c *mqlOllamaConfig) findLaunchdServer(afs *afero.Afero) (*ollama.LaunchdServer, string, string) {
+	type dir struct{ path, home string }
+	var dirs []dir
+	for _, d := range ollama.LaunchdDirs {
+		dirs = append(dirs, dir{path: d})
+	}
+	if users, err := targetUserHomes(c.MqlRuntime); err == nil {
+		for _, u := range users {
+			dirs = append(dirs, dir{path.Join(u.home, ollama.UserLaunchAgentsDir), u.home})
+		}
+	}
+	for _, d := range dirs {
+		entries, err := afs.ReadDir(d.path)
+		if err != nil {
+			if !errors.Is(err, fs.ErrNotExist) {
+				log.Debug().Err(err).Str("path", d.path).Msg("mql[ollama.config]> cannot list launchd jobs")
+			}
+			continue
+		}
+		for _, e := range entries {
+			if e.IsDir() || !strings.HasSuffix(e.Name(), ".plist") {
+				continue
+			}
+			p := path.Join(d.path, e.Name())
+			data, err := readBoundedRegularFile(afs, p, maxLaunchdJobSize)
+			if err != nil {
+				log.Debug().Err(err).Str("path", p).Msg("mql[ollama.config]> cannot read launchd job")
+				continue
+			}
+			job, err := plist.Decode(bytes.NewReader(data))
+			if err != nil {
+				log.Debug().Err(err).Str("path", p).Msg("mql[ollama.config]> cannot parse launchd job")
+				continue
+			}
+			srv, ok := ollama.ParseLaunchdServer(job)
+			if !ok {
+				continue
+			}
+			home := d.home
+			if home == "" {
+				// A daemon runs as root unless it names an account.
+				home = "/var/root"
+				if srv.UserName != "" {
+					home = c.homeOfUser(srv.UserName)
+				}
+			}
+			return srv, p, home
+		}
+	}
+	return nil, "", ""
 }
 
 // ollamaLaunch recognizes the Ollama server: `ollama serve`. The model
@@ -341,6 +436,9 @@ func (c *mqlOllamaConfig) user() (string, error) {
 	if _, err := c.resolve(); err != nil {
 		return "", err
 	}
+	if c.launchd != nil && c.launchd.UserName != "" {
+		return c.launchd.UserName, nil
+	}
 	if c.unit == nil || c.unit.User == "" {
 		c.User.State = plugin.StateIsSet | plugin.StateIsNull
 		return "", nil
@@ -351,6 +449,9 @@ func (c *mqlOllamaConfig) user() (string, error) {
 func (c *mqlOllamaConfig) files() ([]any, error) {
 	if _, err := c.resolve(); err != nil {
 		return nil, err
+	}
+	if c.launchd != nil {
+		return []any{c.launchdPath}, nil
 	}
 	if c.unit == nil {
 		return []any{}, nil

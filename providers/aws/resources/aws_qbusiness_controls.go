@@ -453,6 +453,12 @@ func (a *mqlAwsQBusinessApplication) isPublic() (bool, error) {
 	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.IsPublic)
 }
 
+// hasWildcardPolicy reports whether the policy grants a wildcard principal
+// access without a source-scoping condition. isPublic is its deprecated name.
+func (a *mqlAwsQBusinessApplication) hasWildcardPolicy() (bool, error) {
+	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.HasWildcardPolicy)
+}
+
 // --- Data accessors ---
 
 type mqlAwsQBusinessDataAccessorInternal struct {

@@ -71,6 +71,13 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 	if token != "" {
 		conf.Credentials = append(conf.Credentials, vault.NewPasswordCredential("", token))
 	}
+	// An elevated token is used only for the reads a Vercel integration's
+	// read-only permissions cannot make (the firewall and environment
+	// variables). The connection picks it out by its user.
+	if x, ok := flags["elevated-token"]; ok && len(x.Value) != 0 {
+		conf.Credentials = append(conf.Credentials,
+			vault.NewPasswordCredential(connection.ElevatedTokenUser, string(x.Value)))
+	}
 
 	asset := inventory.Asset{
 		Connections: []*inventory.Config{conf},

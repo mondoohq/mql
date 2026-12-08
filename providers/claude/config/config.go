@@ -15,7 +15,7 @@ var Config = plugin.Provider{
 	// Every kind this provider hands out as its own asset is a root (ADR 031).
 	Root:    "claude",
 	ID:      "go.mondoo.com/mql/providers/claude",
-	Version: "14.3.0",
+	Version: "14.7.0",
 	// Every root carries `asset`, which core owns (ADR 042).
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
@@ -39,7 +39,9 @@ Notes:
   If you set the ANTHROPIC_API_KEY environment variable, you can omit the token flag.
 
   Organization and workspace resources require an Admin API key. Supply it with
-  --admin-token or by setting the ANTHROPIC_ADMIN_API_KEY environment variable.
+  --admin-token or by setting the ANTHROPIC_ADMIN_API_KEY environment variable,
+  or pass an org:admin OAuth access token with --admin-auth-token. Service
+  account and federation resources accept only the OAuth access token.
 `,
 			Discovery: []string{
 				connection.DiscoveryAll,
@@ -57,6 +59,16 @@ Notes:
 					Long: "admin-token",
 					Type: plugin.FlagType_String,
 					Desc: "Claude Admin API key for organization resources (or set ANTHROPIC_ADMIN_API_KEY env var)",
+				},
+				{
+					Long: "auth-token",
+					Type: plugin.FlagType_String,
+					Desc: "OAuth access token for the Claude API, sent as a bearer (for example a token minted by Workload Identity Federation)",
+				},
+				{
+					Long: "admin-auth-token",
+					Type: plugin.FlagType_String,
+					Desc: "OAuth access token with the org:admin scope for organization resources, sent as a bearer; required for service accounts and federation resources",
 				},
 				{
 					Long: "identity-token-file",

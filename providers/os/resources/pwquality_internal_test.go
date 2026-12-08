@@ -43,20 +43,43 @@ func TestIsRegularTarget(t *testing.T) {
 	assert.False(t, isRegularTarget(fakeInfo{0o644 | fs.ModeNamedPipe}))
 }
 
-func TestPwqualityExists(t *testing.T) {
+func TestRegularFileExists(t *testing.T) {
 	mem := afero.NewMemMapFs()
 	require.NoError(t, afero.WriteFile(mem, "/etc/security/pwquality.conf", []byte("minlen = 14\n"), 0o644))
 	require.NoError(t, mem.MkdirAll("/etc/security/pwquality.conf.d/dir.conf", 0o755))
 
-	ok, err := pwqualityExists(mem, "/etc/security/pwquality.conf")
+	ok, err := regularFileExists(mem, "/etc/security/pwquality.conf")
 	require.NoError(t, err)
 	assert.True(t, ok)
 
-	ok, err = pwqualityExists(mem, "/usr/lib/security/pwquality.conf")
+	ok, err = regularFileExists(mem, "/usr/lib/security/pwquality.conf")
 	require.NoError(t, err)
 	assert.False(t, ok, "a missing file")
 
-	ok, err = pwqualityExists(mem, "/etc/security/pwquality.conf.d/dir.conf")
+	ok, err = regularFileExists(mem, "/etc/security/pwquality.conf.d/dir.conf")
 	require.NoError(t, err)
 	assert.False(t, ok, "a directory named like a drop-in is not read")
+}
+
+// pwquality.settings reported libpwquality's defaults (minlen 8, enforcing
+// true) on hosts without libpwquality, so `pwquality.settings.minlen >= 8`
+// passed where nothing checks a password.
+func TestPwqualityAbsent(t *testing.T) {
+	notInstalled := pwqualityPackage{known: true}
+
+	// Measured: Solaris 11.4 SRU 86, 2026-12-05: no pwquality.conf, no
+	// pam_pwquality line, `pkg list '*pwquality*'` finds nothing.
+	assert.True(t, pwqualityAbsent(0, 0, notInstalled))
+
+	// Synthetic: the package is installed without a configuration file; its
+	// defaults apply.
+	assert.False(t, pwqualityAbsent(0, 0, pwqualityPackage{known: true, installed: true, version: "1.4.5"}))
+	// Synthetic: a configuration file exists.
+	assert.False(t, pwqualityAbsent(1, 0, notInstalled))
+	// Synthetic: a PAM service loads pam_pwquality, so the library is there
+	// whatever the package database says.
+	assert.False(t, pwqualityAbsent(0, 1, notInstalled))
+	// Synthetic: packages cannot be listed (a minimal image): not known to be
+	// absent.
+	assert.False(t, pwqualityAbsent(0, 0, pwqualityPackage{}))
 }

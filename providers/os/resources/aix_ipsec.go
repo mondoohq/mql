@@ -35,12 +35,34 @@ func (i *mqlAixIpsec) deviceAvailable(name string) (bool, error) {
 	return false, nil
 }
 
+// activeRules returns the filter rules loaded in the kernel for an IP
+// version, from `lsfilt -a`. Plain `lsfilt` prints the rule table stored in
+// the ODM, which is only enforced after `mkfilt -u` loads it. ok is false
+// when no rules are loaded: the device is not available, or lsfilt reports
+// filtering as inactive.
+func (i *mqlAixIpsec) activeRules(version int) (string, bool, error) {
+	available, err := i.deviceAvailable("ipsec_v" + strconv.Itoa(version))
+	if err != nil || !available {
+		return "", false, err
+	}
+	out, _, err := runAixCommand(i.MqlRuntime, "lsfilt -v "+strconv.Itoa(version)+" -a")
+	if err != nil {
+		return "", false, err
+	}
+	if aix.LsfiltInactive(out) {
+		return "", false, nil
+	}
+	return out, true, nil
+}
+
 func (i *mqlAixIpsec) ipv4Active() (bool, error) {
-	return i.deviceAvailable("ipsec_v4")
+	_, ok, err := i.activeRules(4)
+	return ok, err
 }
 
 func (i *mqlAixIpsec) ipv6Active() (bool, error) {
-	return i.deviceAvailable("ipsec_v6")
+	_, ok, err := i.activeRules(6)
+	return ok, err
 }
 
 func (i *mqlAixIpsec) filters() ([]any, error) {
@@ -49,9 +71,12 @@ func (i *mqlAixIpsec) filters() ([]any, error) {
 	}
 	res := []any{}
 	for _, version := range []int{4, 6} {
-		out, _, err := runAixCommand(i.MqlRuntime, "lsfilt -v"+strconv.Itoa(version))
+		out, ok, err := i.activeRules(version)
 		if err != nil {
 			return nil, err
+		}
+		if !ok {
+			continue
 		}
 		for _, f := range aix.ParseLsfilt(out, version) {
 			a := f.Attrs

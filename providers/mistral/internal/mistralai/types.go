@@ -159,6 +159,62 @@ type Connector struct {
 	SupportedAuthMethods  []ConnectorAuthMethod  `json:"supported_auth_methods"`
 	CreatedAt             *time.Time             `json:"created_at"`
 	ModifiedAt            *time.Time             `json:"modified_at"`
+	// Tools is nil when the payload does not carry the tool list, which is
+	// distinct from a connector with no tools.
+	Tools *[]ConnectorTool `json:"tools"`
+}
+
+// ConnectorTool is a tool a connector exposes, as the connector payload
+// reports it. Its JSON schema is left undecoded.
+type ConnectorTool struct {
+	ID              string                  `json:"id"`
+	Name            string                  `json:"name"`
+	Description     string                  `json:"description"`
+	Visibility      string                  `json:"visibility"`
+	Active          *bool                   `json:"active"`
+	SystemPrompt    *string                 `json:"system_prompt"`
+	ExecutionConfig *ConnectorToolExecution `json:"execution_config"`
+	CreatedAt       *time.Time              `json:"created_at"`
+	ModifiedAt      *time.Time              `json:"modified_at"`
+}
+
+// ConnectorToolExecution decodes only the execution type; the rest of the
+// execution configuration is untyped in the API.
+type ConnectorToolExecution struct {
+	Type string `json:"type"`
+}
+
+// ExecutionType returns how the tool is executed, or nil when the tool
+// reports no execution configuration.
+func (t ConnectorTool) ExecutionType() *string {
+	if t.ExecutionConfig == nil || t.ExecutionConfig.Type == "" {
+		return nil
+	}
+	return &t.ExecutionConfig.Type
+}
+
+// ConnectorCredential describes a set of credentials configured on a
+// connector. Only metadata is decoded: the API does not return credential
+// values here and none would be read.
+type ConnectorCredential struct {
+	Name               string            `json:"name"`
+	Title              *string           `json:"title"`
+	AuthenticationType string            `json:"authentication_type"`
+	Scope              string            `json:"scope"`
+	IsDefault          bool              `json:"is_default"`
+	CreatorID          *string           `json:"creator_id"`
+	Status             *CredentialStatus `json:"status"`
+}
+
+// CredentialStatus is the result of the last check of a credential.
+type CredentialStatus struct {
+	StatusType    string     `json:"status_type"`
+	LastCheckedAt *time.Time `json:"last_checked_at"`
+	ErrorMessage  *string    `json:"error_message"`
+}
+
+type connectorCredentialList struct {
+	Credentials []ConnectorCredential `json:"credentials"`
 }
 
 // ConnectionPreference is one level's preference on a connector. Only the
@@ -269,6 +325,41 @@ type Agent struct {
 	Handoffs     []string          `json:"handoffs"`
 	CreatedAt    *time.Time        `json:"created_at"`
 	UpdatedAt    *time.Time        `json:"updated_at"`
+
+	CompletionArgs *CompletionArgs `json:"completion_args"`
+	DeploymentChat bool            `json:"deployment_chat"`
+	Source         string          `json:"source"`
+	OwnerID        *string         `json:"owner_id"`
+	Metadata       map[string]any  `json:"metadata"`
+	Versions       []int64         `json:"versions"`
+	VersionMessage *string         `json:"version_message"`
+}
+
+// CompletionArgs decodes the sampling settings an agent fixes for its
+// completions. Stop sequences, prediction, and response format are left
+// undecoded.
+type CompletionArgs struct {
+	Temperature     *float64 `json:"temperature"`
+	MaxTokens       *int64   `json:"max_tokens"`
+	ToolChoice      *string  `json:"tool_choice"`
+	ReasoningEffort *string  `json:"reasoning_effort"`
+}
+
+// Args returns the agent's completion arguments, never nil, so a caller can
+// read each setting as null when the agent sets none.
+func (a Agent) Args() CompletionArgs {
+	if a.CompletionArgs == nil {
+		return CompletionArgs{}
+	}
+	return *a.CompletionArgs
+}
+
+// AgentAlias names a version of an agent.
+type AgentAlias struct {
+	Alias     string     `json:"alias"`
+	Version   int64      `json:"version"`
+	CreatedAt *time.Time `json:"created_at"`
+	UpdatedAt *time.Time `json:"updated_at"`
 }
 
 // AgentTool is one entry of an agent's tool list. The API returns a union
@@ -391,6 +482,152 @@ type TriggerAction struct {
 // TriggerActionStartAgentSession is the action type whose primitive id names an
 // agent.
 const TriggerActionStartAgentSession = "start_agent_session"
+
+// Skill is a reusable set of instructions registered in the workspace. The
+// API reports its fields in camel case. The skill body and assets are content
+// and are not decoded; only the model-facing description is. The per-version
+// notes and aliases the listing also carries come from the versions endpoint.
+type Skill struct {
+	ID            string           `json:"id"`
+	Name          string           `json:"name"`
+	Definition    *SkillDefinition `json:"definition"`
+	LatestVersion *int64           `json:"latestVersion"`
+	SharingScope  *string          `json:"sharingScope"`
+	CreatedAt     *time.Time       `json:"createdAt"`
+	UpdatedAt     *time.Time       `json:"updatedAt"`
+}
+
+// SkillDefinition decodes only the description models read to decide when to
+// use a skill.
+type SkillDefinition struct {
+	Description *string `json:"description"`
+}
+
+// DefinitionDescription returns the skill's model-facing description, or nil
+// when the listing did not carry one.
+func (s Skill) DefinitionDescription() *string {
+	if s.Definition == nil {
+		return nil
+	}
+	return s.Definition.Description
+}
+
+type skillPage struct {
+	Data          []Skill `json:"data"`
+	NextPageToken *string `json:"nextPageToken"`
+}
+
+// SkillVersion is one published version of a skill.
+type SkillVersion struct {
+	Version   int64      `json:"version"`
+	Notes     *string    `json:"notes"`
+	Aliases   []string   `json:"aliases"`
+	CreatedAt *time.Time `json:"createdAt"`
+}
+
+type skillVersionList struct {
+	Data []SkillVersion `json:"data"`
+}
+
+// Workflow is a workflow registered in the workspace.
+type Workflow struct {
+	ID          string            `json:"id"`
+	Name        string            `json:"name"`
+	DisplayName string            `json:"display_name"`
+	Description *string           `json:"description"`
+	Archived    bool              `json:"archived"`
+	Tags        []string          `json:"tags"`
+	Metadata    *WorkflowMetadata `json:"metadata"`
+}
+
+type WorkflowMetadata struct {
+	SharedNamespace *string `json:"shared_namespace"`
+}
+
+// SharedNamespace returns the namespace a shared workflow lives in, or nil for
+// a workflow the workspace owns.
+func (w Workflow) SharedNamespace() *string {
+	if w.Metadata == nil || w.Metadata.SharedNamespace == nil || *w.Metadata.SharedNamespace == "" {
+		return nil
+	}
+	return w.Metadata.SharedNamespace
+}
+
+type workflowPage struct {
+	Workflows  []Workflow `json:"workflows"`
+	NextCursor *string    `json:"next_cursor"`
+}
+
+// WorkflowDeployment is a set of workers that runs workflows. The deprecated
+// updated_at and location fields are not decoded.
+type WorkflowDeployment struct {
+	ID                string     `json:"id"`
+	Name              string     `json:"name"`
+	IsActive          bool       `json:"is_active"`
+	IsHardened        bool       `json:"is_hardened"`
+	Owner             *string    `json:"owner"`
+	WorkerCount       int64      `json:"worker_count"`
+	ActiveWorkerCount int64      `json:"active_worker_count"`
+	Locations         []string   `json:"locations"`
+	CreatedAt         *time.Time `json:"created_at"`
+	LastHeartbeat     *time.Time `json:"last_heartbeat"`
+}
+
+type workflowDeploymentPage struct {
+	Deployments []WorkflowDeployment `json:"deployments"`
+	NextCursor  *string              `json:"next_cursor"`
+}
+
+// WorkflowSchedule starts a workflow on a timetable. The input it passes to
+// the workflow is content and is not decoded.
+type WorkflowSchedule struct {
+	ScheduleID          string     `json:"schedule_id"`
+	WorkflowName        string     `json:"workflow_name"`
+	DeploymentName      *string    `json:"deployment_name"`
+	Paused              bool       `json:"paused"`
+	CronExpressions     []string   `json:"cron_expressions"`
+	StartAt             *time.Time `json:"start_at"`
+	EndAt               *time.Time `json:"end_at"`
+	TimeZoneName        *string    `json:"time_zone_name"`
+	RemainingExecutions *int64     `json:"remaining_executions"`
+	UserID              *string    `json:"user_id"`
+}
+
+type workflowSchedulePage struct {
+	Schedules     []WorkflowSchedule `json:"schedules"`
+	NextPageToken *string            `json:"next_page_token"`
+}
+
+// itemsPage is the envelope of endpoints that return their results under
+// "items".
+type itemsPage[T any] struct {
+	Items []T `json:"items"`
+}
+
+// ServiceAccount is a non-human principal of the organization. The payload
+// also carries the billing customer id, which is left undecoded.
+type ServiceAccount struct {
+	ID             string     `json:"id"`
+	Name           string     `json:"name"`
+	Description    *string    `json:"description"`
+	OrganizationID string     `json:"organization_id"`
+	WorkspaceID    string     `json:"workspace_id"`
+	CreatedAt      *time.Time `json:"created_at"`
+	UpdatedAt      *time.Time `json:"updated_at"`
+}
+
+// ServiceAccountRole is one workspace-role binding of a service account.
+type ServiceAccountRole struct {
+	RoleID string `json:"role_id"`
+}
+
+// WorkspaceRole is a role that can be held in a workspace.
+type WorkspaceRole struct {
+	UUID         string `json:"uuid"`
+	Name         string `json:"name"`
+	Description  string `json:"description"`
+	IsCustomRole bool   `json:"is_custom_role"`
+}
 
 type APIError struct {
 	Message string `json:"message"`

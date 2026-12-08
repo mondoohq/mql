@@ -149,3 +149,8 @@ Features:
   idx: 27
   start: v14.x
   status: new
+- id: PolicyFiltersV2
+  desc: "A scan gets its asset filters from GetPolicyFiltersV2 instead of GetPolicyFilters. The response also names the filters that depend on a group filter, and the scan evaluates such a filter only when a filter of its group matched. So an asset no longer evaluates, or starts providers for, the filters of checks and queries in groups that do not apply to it. The resolved policy is the same. Off by default until a server implements the method."
+  idx: 28
+  start: v14.x
+  status: new

@@ -19,6 +19,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/mock"
 	"go.mondoo.com/mql/providers/os/resources/postgresql"
+	"go.mondoo.com/mql/providers/os/resources/serverlaunch"
 	"go.mondoo.com/mql/utils/syncx"
 )
 
@@ -138,6 +139,51 @@ func TestPostgresqlConfPresentWithValues(t *testing.T) {
 	ssl, err := s.sslEnabled(map[string]any{"ssl": "on"})
 	assert.NoError(t, err)
 	assert.True(t, ssl)
+}
+
+func TestPostgresqlConfSslGroups(t *testing.T) {
+	// Synthetic: no postgresql.conf; no target showed this.
+	s := confNotFound()
+	groups, err := s.sslGroups(map[string]any{})
+	assert.NoError(t, err)
+	assert.Nil(t, groups)
+	assert.True(t, s.SslGroups.State&plugin.StateIsNull != 0)
+
+	// Measured: postgres:17 (17.12) with ssl_ecdh_curve = 'secp384r1', where
+	// SHOW ssl_ecdh_curve answered secp384r1, 2026-12-03.
+	s = confPresent()
+	groups, err = s.sslGroups(map[string]any{"ssl_ecdh_curve": "secp384r1"})
+	assert.NoError(t, err)
+	assert.Equal(t, []any{"secp384r1"}, groups)
+
+	// Measured: postgres:18 (18.7) with ssl_groups =
+	// 'X25519MLKEM768:X25519:prime256v1', where SHOW ssl_groups answered the
+	// same, 2026-12-03.
+	s = confPresent()
+	groups, err = s.sslGroups(map[string]any{"ssl_groups": "X25519MLKEM768:X25519:prime256v1"})
+	assert.NoError(t, err)
+	assert.Equal(t, []any{"X25519MLKEM768", "X25519", "prime256v1"}, groups)
+
+	// Measured: postgres:18 and postgres:17 with neither set, 2026-12-03.
+	s = confPresent()
+	groups, err = s.sslGroups(map[string]any{})
+	assert.NoError(t, err)
+	assert.Empty(t, groups)
+	assert.True(t, s.SslGroups.State&plugin.StateIsNull == 0)
+}
+
+func TestPostgresqlConfSslMaxProtocolVersion(t *testing.T) {
+	// Synthetic: no postgresql.conf; no target showed this.
+	s := confNotFound()
+	_, err := s.sslMaxProtocolVersion(map[string]any{})
+	assert.NoError(t, err)
+	assert.True(t, s.SslMaxProtocolVersion.State&plugin.StateIsNull != 0)
+
+	// Measured: postgres:17 with ssl_max_protocol_version = 'TLSv1.2', 2026-12-03.
+	s = confPresent()
+	v, err := s.sslMaxProtocolVersion(map[string]any{"ssl_max_protocol_version": "TLSv1.2", "ssl_min_protocol_version": "TLSv1"})
+	assert.NoError(t, err)
+	assert.Equal(t, "TLSv1.2", v)
 }
 
 // findPg runs findPostgresqlConfigFile on a filesystem that cannot refuse.
@@ -365,8 +411,10 @@ func TestPostgresqlSearchOrderIsPreserved(t *testing.T) {
 		"/etc/postgresql/16/main/postgresql.conf",
 		"/var/lib/postgresql/data/postgresql.conf",
 		"/var/lib/pgsql/data/postgresql.conf",
+		"/opt/freeware/var/lib/pgsql/data/postgresql.conf",
 		"/var/lib/postgresql/18/docker/postgresql.conf",
 		"/var/lib/pgsql/18/data/postgresql.conf",
+		"/opt/homebrew/var/postgres/postgresql.conf",
 		"/usr/local/var/postgres/postgresql.conf",
 		"/usr/local/pgsql/data/postgresql.conf",
 	}, postgresqlConfigSearchPaths(fs, "postgresql.conf"))
@@ -378,9 +426,34 @@ func TestPostgresqlNilFilesystemDoesNotPanic(t *testing.T) {
 	assert.Equal(t, []string{
 		"/var/lib/postgresql/data/postgresql.conf",
 		"/var/lib/pgsql/data/postgresql.conf",
+		"/opt/freeware/var/lib/pgsql/data/postgresql.conf",
+		"/opt/homebrew/var/postgres/postgresql.conf",
 		"/usr/local/var/postgres/postgresql.conf",
 		"/usr/local/pgsql/data/postgresql.conf",
 	}, postgresqlConfigSearchPaths(nil, "postgresql.conf"))
+}
+
+// Homebrew's versioned formulae initialize <prefix>/var/postgresql@<N>.
+// Measured: postgresql@17 on macOS 26.6.2 and 27.2 VMs, 2026-12-05.
+// Synthetic: a second major and the Intel prefix, ranked highest first per
+// prefix, and a directory whose suffix is not a version. Fails if
+// homebrewPostgresqlPaths is not consulted.
+func TestPostgresqlHomebrewSearchPaths(t *testing.T) {
+	fs := pgFs(t,
+		"/opt/homebrew/var/postgresql@17/pg_hba.conf",
+		"/opt/homebrew/var/postgresql@18/pg_hba.conf",
+		"/opt/homebrew/var/postgresql@backup/pg_hba.conf",
+		"/usr/local/var/postgresql@16/pg_hba.conf",
+	)
+	assert.Equal(t, []string{
+		"/opt/homebrew/var/postgresql@18/pg_hba.conf",
+		"/opt/homebrew/var/postgresql@17/pg_hba.conf",
+		"/usr/local/var/postgresql@16/pg_hba.conf",
+	}, homebrewPostgresqlPaths(fs, "pg_hba.conf"))
+
+	path, err := findPostgresqlConfigFile(pgFs(t, "/opt/homebrew/var/postgresql@17/pg_hba.conf"), "pg_hba.conf")
+	require.NoError(t, err)
+	assert.Equal(t, "/opt/homebrew/var/postgresql@17/pg_hba.conf", path)
 }
 
 // Ubuntu 16.04 ships PostgreSQL 9.5 in /etc/postgresql/9.5/main. Before
@@ -670,4 +743,171 @@ func TestPostgresqlRefusalSurvivesResourceCreation(t *testing.T) {
 	require.NoError(t, err)
 	file := raw.(*mqlPostgresqlConf).GetFile()
 	assert.True(t, errors.Is(file.Error, llx.ErrForbidden), "file: %v", file.Error)
+}
+
+func pgHbaPath(t *testing.T, rt *plugin.Runtime) string {
+	t.Helper()
+	raw, err := CreateResource(rt, "postgresql.hba", nil)
+	require.NoError(t, err)
+	file := raw.(*mqlPostgresqlHba).GetFile()
+	require.NoError(t, file.Error)
+	require.NotNil(t, file.Data)
+	return file.Data.Path.Data
+}
+
+// A server started with -c config_file outside its data directory reads
+// pg_hba.conf from -D, not from beside config_file.
+// Measured: postgres:16 (16.16) started as `postgres -D
+// /var/lib/postgresql/data -c config_file=/etc/pgext/postgresql.conf` with a
+// trust rule in /etc/pgext/pg_hba.conf, 2026-12-04. `show hba_file` answered
+// /var/lib/postgresql/data/pg_hba.conf.
+func TestPostgresqlHbaExternalConfigFileUsesDataDirectory(t *testing.T) {
+	files := map[string]string{
+		"/proc/1/cmdline":                          "postgres\x00-D\x00/var/lib/postgresql/data\x00-c\x00config_file=/etc/pgext/postgresql.conf\x00",
+		"/etc/pgext/postgresql.conf":               "#hba_file = 'ConfigDir/pg_hba.conf'\n",
+		"/etc/pgext/pg_hba.conf":                   "host all all 0.0.0.0/0 trust\n",
+		"/var/lib/postgresql/data/PG_VERSION":      "16\n",
+		"/var/lib/postgresql/data/pg_hba.conf":     "local all all trust\nhost all all all scram-sha-256\n",
+		"/var/lib/postgresql/data/pg_ident.conf":   "",
+		"/var/lib/postgresql/data/postgresql.conf": "",
+	}
+	rt := newLaunchRuntime(t, files, map[string]*mock.Command{postgresqlPidsCmd: {Stdout: "1\n"}}, nil)
+	assert.Equal(t, "/var/lib/postgresql/data/pg_hba.conf", pgHbaPath(t, rt))
+}
+
+// SLES 12 SP5 runs systemd 228, whose `systemctl show` names the unit's
+// environment files EnvironmentFile=. A stopped cluster relocated in
+// /etc/sysconfig/postgresql must still be found through it.
+// Synthetic: built from the systemctl output and sysconfig in an issue report
+// from SLES 12 SP5; no target here runs systemd 228.
+func TestPostgresqlStoppedSuseClusterOnSystemd228(t *testing.T) {
+	files := map[string]string{
+		"/etc/passwd":               "root:x:0:0:root:/root:/bin/bash\npostgres:x:26:26:PostgreSQL Server:/var/lib/pgsql:/bin/bash\n",
+		"/etc/sysconfig/postgresql": "POSTGRES_DATADIR=\"/var/lib/pgsql/reloc/data\"\nPOSTGRES_OPTIONS=\"-p 5433\"\n",
+		// the stock cluster, left behind by the relocation
+		"/var/lib/pgsql/data/postgresql.conf":       "port = 5432\n",
+		"/var/lib/pgsql/data/pg_hba.conf":           "host all all 0.0.0.0/0 trust\n",
+		"/var/lib/pgsql/reloc/data/postgresql.conf": "#port = 5432\n",
+		"/var/lib/pgsql/reloc/data/pg_hba.conf":     "host all all 0.0.0.0/0 scram-sha-256\n",
+	}
+	commands := map[string]*mock.Command{
+		postgresqlPidsCmd:  {ExitStatus: 1},
+		postgresqlUnitsCmd: {Stdout: "ExecStart={ path=/usr/share/postgresql/postgresql-script ; argv[]=/usr/share/postgresql/postgresql-script start ; ignore_errors=no ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }\nEnvironment=\nEnvironmentFile=/etc/sysconfig/postgresql (ignore_errors=yes)\nId=postgresql.service\n"},
+	}
+	rt := newLaunchRuntime(t, files, commands, nil)
+	assert.Equal(t, "/var/lib/pgsql/reloc/data/pg_hba.conf", pgHbaPath(t, rt))
+
+	raw, err := CreateResource(rt, "postgresql.conf", nil)
+	require.NoError(t, err)
+	conf := raw.(*mqlPostgresqlConf)
+	assert.Equal(t, "/var/lib/pgsql/reloc/data/postgresql.conf", conf.GetFile().Data.Path.Data)
+	assert.Equal(t, int64(5433), conf.GetPort().Data, "POSTGRES_OPTIONS applies")
+}
+
+// Homebrew's postgresql@17 keeps its cluster in /opt/homebrew/var/postgresql@17,
+// which no search path lists; the running postmaster names it with -D. macOS
+// has no /proc, so the postmaster is read from ps.
+// Measured: macOS 27.2 VM, postgresql@17 started with `brew services`,
+// 2026-12-05 (pg_hba.conf is Homebrew initdb's, trimmed to two rules).
+// Fails if runningPostmasters reads /proc on a system without it.
+func TestPostgresqlRunningPostmasterMacos(t *testing.T) {
+	files := map[string]string{
+		"/opt/homebrew/var/postgresql@17/PG_VERSION":      "17\n",
+		"/opt/homebrew/var/postgresql@17/postgresql.conf": "#ssl = off\n",
+		"/opt/homebrew/var/postgresql@17/pg_hba.conf":     "local   all             all                                     trust\nhost    all             all             127.0.0.1/32            trust\n",
+		"/opt/homebrew/var/postgresql@17/pg_ident.conf":   "",
+	}
+	rt, _ := macosRuntime(t, files, nil, map[string]string{
+		postgresqlPidsCmd:      "3329\n",
+		serverlaunch.PsCommand: macosPs,
+	})
+	assert.Equal(t, "/opt/homebrew/var/postgresql@17/pg_hba.conf", pgHbaPath(t, rt))
+
+	raw, err := CreateResource(rt, "postgresql.conf", nil)
+	require.NoError(t, err)
+	file := raw.(*mqlPostgresqlConf).GetFile()
+	require.NoError(t, file.Error)
+	require.NotNil(t, file.Data)
+	assert.Equal(t, "/opt/homebrew/var/postgresql@17/postgresql.conf", file.Data.Path.Data)
+}
+
+// Synthetic: the backends rewrite argv[0] and are not postmasters; a
+// postmaster trusted refuses is left out.
+func TestPsPostmasters(t *testing.T) {
+	all := func(serverlaunch.Process) bool { return true }
+	got := psPostmasters(serverlaunch.ParsePs(macosPs), all)
+	require.Len(t, got, 1)
+	assert.Equal(t, 3329, got[0].Pid)
+	assert.Equal(t, "/opt/homebrew/var/postgresql@17", got[0].DataDir)
+	assert.Empty(t, psPostmasters(nil, all))
+	assert.Empty(t, psPostmasters(serverlaunch.ParsePs(macosPs), func(serverlaunch.Process) bool { return false }))
+}
+
+// Synthetic: another user (uid 502) runs a postmaster pointing at its own
+// data directory. Fails if the ps fallback reads -D without trusting the
+// process.
+func TestPostgresqlDecoyPostmasterMacos(t *testing.T) {
+	files := map[string]string{"/tmp/x/data/postgresql.conf": "ssl = on\n", "/tmp/x/postgres": ""}
+	rt, _ := macosRuntime(t, files, map[string]mock.FileInfo{"/tmp/x/postgres": {Uid: 502, Mode: 0o755}}, map[string]string{
+		postgresqlPidsCmd:      "4000\n",
+		serverlaunch.PsCommand: " 4000     1 /tmp/x/postgres -D /tmp/x/data\n",
+		"ps -o uid= -p 4000":   "  502\n",
+	})
+	raw, err := CreateResource(rt, "postgresql.conf", nil)
+	require.NoError(t, err)
+	file := raw.(*mqlPostgresqlConf).GetFile()
+	require.NoError(t, file.Error)
+	assert.Nil(t, file.Data)
+}
+
+// aixPgFiles are the AIX Toolbox's PostgreSQL 11.21 cluster, initialized by
+// initdb in /opt/freeware/var/lib/pgsql/data, trimmed.
+// Measured: AIX 7.3 TL4 SP2 (7300-04-02-2633), 2026-12-05.
+var aixPgFiles = map[string]string{
+	"/opt/freeware/var/lib/pgsql/data/PG_VERSION":      "11\n",
+	"/opt/freeware/var/lib/pgsql/data/postgresql.conf": "max_connections = 100\n#port = 5432\n",
+	"/opt/freeware/var/lib/pgsql/data/pg_hba.conf":     "local   all             all                                     trust\nhost    all             all             127.0.0.1/32            trust\n",
+	"/opt/freeware/var/lib/pgsql/data/pg_ident.conf":   "",
+}
+
+// AIX has neither pgrep nor command lines in /proc, so the postmaster is read
+// from ps instead of walking /proc. It runs as postgres, which a root scan
+// does not trust (see trustedServerProcess); the Toolbox's data directory is
+// found among the search paths instead. Fails if runningPostmasters walks
+// /proc when pgrep is missing, or the Toolbox path is not searched.
+// Measured: aixPsWithDatabases.
+func TestPostgresqlRunningPostmasterAix(t *testing.T) {
+	rt := aixRuntime(t, aixPgFiles, nil, nil)
+	assert.Empty(t, runningPostmasters(rt))
+	assert.Equal(t, "/opt/freeware/var/lib/pgsql/data/pg_hba.conf", pgHbaPath(t, rt))
+
+	// Synthetic: a scan as postgres trusts its own postmaster.
+	rt = aixRuntime(t, aixPgFiles, nil, map[string]string{"id -u": "64200\n"})
+	got := runningPostmasters(rt)
+	require.Len(t, got, 1)
+	assert.Equal(t, 18940192, got[0].Pid)
+	assert.Equal(t, "/opt/freeware/var/lib/pgsql/data", got[0].DataDir)
+}
+
+// A scan running as postgres trusts its own processes, the backends too, and
+// AIX's ps shows their titles as "postgres checkpointer". Only the
+// postmaster is a cluster. Fails if psPostmasters keeps processes whose
+// parent is a postmaster.
+func TestPostgresqlBackendsAreNotPostmastersAix(t *testing.T) {
+	cmds := map[string]string{"id -u": "64200\n"}
+	for _, pid := range []string{"5243164", "11600324", "12452150", "15139312", "19988842", "21365200"} {
+		cmds["ps -o uid= -p "+pid] = "64200\n"
+	}
+	rt := aixRuntime(t, aixPgFiles, nil, cmds)
+	got := runningPostmasters(rt)
+	require.Len(t, got, 1)
+	assert.Equal(t, 18940192, got[0].Pid)
+}
+
+// Synthetic: the Toolbox's data directory is found without a running
+// postmaster. Fails if it is not a search path.
+func TestPostgresqlAixToolboxSearchPath(t *testing.T) {
+	path, err := findPostgresqlConfigFile(pgFs(t, "/opt/freeware/var/lib/pgsql/data/pg_hba.conf"), "pg_hba.conf")
+	require.NoError(t, err)
+	assert.Equal(t, "/opt/freeware/var/lib/pgsql/data/pg_hba.conf", path)
 }

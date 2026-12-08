@@ -10,6 +10,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/assert"
@@ -45,6 +46,8 @@ func (f *fakePgRows) Scan(dest ...any) error {
 			*d = v.(string)
 		case *bool:
 			*d = v.(bool)
+		case *time.Time:
+			*d = v.(time.Time)
 		default:
 			return fmt.Errorf("scan: unsupported destination %T", dest[i])
 		}

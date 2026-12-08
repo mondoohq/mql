@@ -26,10 +26,18 @@ claude @defaults("host") @root {
   environments() []claude.environment
   // Agent sessions
   sessions() []claude.session
+  // Deployments that run managed agents on a schedule or on demand
+  //
+  // Archived deployments included.
+  deployments() []claude.deployment
   // Uploaded files
   files() []claude.file
   // Registered skills
   skills() []claude.skill
+  // MCP tunnels that route MCP server traffic into private networks
+  //
+  // Archived tunnels included.
+  tunnels() []claude.tunnel
   // Secret vaults
   vaults() []claude.vault
   // Memory stores
@@ -86,6 +94,34 @@ claude.model @defaults("id displayName") {
   structuredOutputsSupported bool
   // Whether extended thinking is supported
   thinkingSupported bool
+  // Whether context management is supported
+  contextManagementSupported bool
+  // Context management strategies the model supports
+  //
+  // Strategy names such as clear_tool_uses_20250919,
+  // clear_thinking_20251015, or compact_20260112. Anthropic may add
+  // strategies. Empty when the model supports none.
+  contextManagementStrategies []string
+  // Whether the effort parameter is supported
+  effortSupported bool
+  // Effort levels the model accepts
+  //
+  // A subset of low, medium, high, xhigh, and max. Anthropic may add
+  // levels. Empty when the model does not support the effort parameter.
+  effortLevels []string
+  // Whether the model supports at least one server tool
+  //
+  // A supported tool can still be turned off for the organization by an
+  // admin, so this states what the model can do, not what requests may
+  // use.
+  serverToolsSupported bool
+  // Whether the model supports the web search server tool
+  webSearchToolSupported bool
+  // Whether the model supports the code execution server tool
+  //
+  // Distinct from `codeExecutionSupported`, which reports whether code
+  // the tool runs can call the request's other tools.
+  codeExecutionToolSupported bool
   // Lifecycle stage of the model
   //
   // One of active, deprecated, or retired. A deprecated model stays
@@ -143,6 +179,17 @@ claude.agent @defaults("id name") {
   modelSpeed string
   // User-provided metadata key-value pairs
   metadata map[string]string
+  // Kind of principal the agent's sessions run as
+  //
+  // One of aws_role, when sessions assume the IAM role in
+  // `executionRoleArn`, or service_account, when runs carry no
+  // customer-named principal. Anthropic may add values.
+  executionIdentityType string
+  // IAM role the agent's sessions assume
+  //
+  // A standing grant of cloud access to whatever the agent is told to do.
+  // Null unless `executionIdentityType` is aws_role.
+  executionRoleArn string
   // MCP servers the agent can reach
   //
   // Maps each configured server name to its URL. Every entry is a network
@@ -177,6 +224,46 @@ claude.agent @defaults("id name") {
   archivedAt time
   // Object type
   type string
+  // Every version of the agent definition, newest first
+  //
+  // Sessions keep the version they were created with, so older versions
+  // can still be in use.
+  versions() []claude.agentVersion
+}
+
+// Version of a Claude managed agent definition
+//
+// The model, system prompt, MCP servers, and execution identity an agent
+// had at one `version`. Sessions pin a version.
+claude.agentVersion @defaults("version model createdAt") {
+  // Agent version number
+  version int
+  // Agent name at this version
+  name string
+  // Agent description at this version
+  description string
+  // Model identifier
+  model string
+  // System prompt
+  system string
+  // MCP servers the agent connects to, by name and URL
+  mcpServers map[string]string
+  // Kind of principal sessions run as
+  //
+  // One of aws_role or service_account. Null when unset.
+  executionIdentityType string
+  // IAM role sessions assume
+  //
+  // Null unless `executionIdentityType` is aws_role.
+  executionRoleArn string
+  // Timestamp the version was created
+  createdAt time
+  // Timestamp of the last update
+  updatedAt time
+  // Archive timestamp
+  //
+  // Null unless the agent was archived at this version.
+  archivedAt time
 }
 
 // Skill attached to a Claude agent
@@ -347,6 +434,80 @@ claude.session @defaults("id title status") {
   // for the session, so reading it alongside the session shows where
   // the agent work actually executes.
   environment() claude.environment
+  // Agent the session runs
+  //
+  // Null when the agent no longer appears in the agent list.
+  agent() claude.agent
+  // Deployment the session was created from
+  //
+  // Null for a session not created from a deployment.
+  deployment() claude.deployment
+  // Version of the agent definition the session runs
+  //
+  // A session keeps the definition it was created with, so this can trail
+  // the agent's current `version`.
+  agentVersion int
+  // Kind of principal the session runs as
+  //
+  // One of aws_role or service_account, taken from the agent when the
+  // session was created. Anthropic may add values.
+  executionIdentityType string
+  // IAM role the session assumes
+  //
+  // Null unless `executionIdentityType` is aws_role.
+  executionRoleArn string
+  // Vaults whose credentials the session can use
+  vaults() []claude.vault
+  // Repositories, files, and memory stores mounted into the session
+  resources []claude.session.resource
+  // User-provided metadata key-value pairs
+  metadata map[string]string
+  // Spend ceiling of the session
+  //
+  // List cost in the minor unit of `budgetCurrency` (cents for USD), priced
+  // at public list rates regardless of any negotiated discount. Null when
+  // no budget is set.
+  budgetAmount int
+  // Currency of `budgetAmount`
+  //
+  // ISO 4217 code. Null when no budget is set.
+  budgetCurrency string
+  // List cost the session has accrued
+  //
+  // In the minor unit of `listCostCurrency`. Null until cost tracking is
+  // available for the session.
+  listCost int
+  // Currency of `listCost`
+  //
+  // ISO 4217 code. Null until cost tracking is available for the session.
+  listCostCurrency string
+  // Input tokens consumed across all turns
+  inputTokens int
+  // Output tokens generated across all turns
+  outputTokens int
+  // Tokens read from the prompt cache
+  cacheReadInputTokens int
+  // Tokens used to create prompt cache entries
+  //
+  // Sum of the 5-minute and 1-hour cache entries.
+  cacheCreationInputTokens int
+  // Web search requests executed by the server
+  //
+  // Null until server tool tracking is available for the session.
+  webSearchRequests int
+  // Web fetch requests executed by the server
+  //
+  // Null until server tool tracking is available for the session.
+  webFetchRequests int
+  // Seconds during which at least one session thread was running
+  //
+  // Concurrent threads count once. This is the duration the session's
+  // runtime cost is priced on.
+  activeSeconds float
+  // Seconds elapsed since the session was created
+  //
+  // Frozen at the final update for a terminated session.
+  durationSeconds float
   // Session creation timestamp
   createdAt time
   // Last update timestamp
@@ -355,6 +516,158 @@ claude.session @defaults("id title status") {
   archivedAt time
   // Object type
   type string
+}
+
+// Resource mounted into a Claude session
+//
+// GitHub repository, uploaded file, or memory store mounted at `mountPath`
+// in the session's container. For a memory store, `access` states whether
+// the agent can write to it.
+private claude.session.resource @defaults("type mountPath") {
+  // Resource identifier
+  id string
+  // Kind of resource
+  //
+  // One of github_repository, file, or memory_store. Anthropic may add
+  // values.
+  type string
+  // Path the resource is mounted at
+  mountPath string
+  // URL of the GitHub repository
+  //
+  // Null unless `type` is github_repository.
+  repositoryUrl string
+  // How the repository is checked out
+  //
+  // One of branch or commit. Null unless `type` is github_repository.
+  checkoutType string
+  // Branch name or commit SHA that is checked out
+  //
+  // Null unless `type` is github_repository.
+  checkoutRef string
+  // Uploaded file mounted into the session
+  //
+  // Null unless `type` is file, or when the file is no longer listed.
+  file() claude.file
+  // Memory store mounted into the session
+  //
+  // Null unless `type` is memory_store, or when the store is no longer
+  // listed.
+  memoryStore() claude.memoryStore
+  // Access the session has to the memory store
+  //
+  // One of read_write or read_only. Null unless `type` is memory_store.
+  access string
+  // Timestamp the resource was mounted
+  createdAt time
+  // Last update timestamp
+  updatedAt time
+}
+
+// Claude managed agent deployment
+//
+// Saved configuration that creates managed agent sessions on a cron
+// schedule or on demand: the pinned `agent` and `agentVersion`, the
+// `environment` sessions run in, the `vaults` supplying stored credentials,
+// the schedule (`cronExpression`, `timezone`, `upcomingRunsAt`), whether it
+// is paused and why, the spend ceiling stamped onto each session, and the
+// `runs` it produced.
+claude.deployment @defaults("id name status") {
+  // Deployment identifier
+  id string
+  // Deployment name
+  name string
+  // Description of what the deployment does
+  description string
+  // Agent the deployment runs
+  //
+  // Null when the agent no longer appears in the agent list.
+  agent() claude.agent
+  // Version of the agent definition the deployment is pinned to
+  agentVersion int
+  // Environment sessions run in
+  //
+  // Null when the environment no longer appears in the environment list.
+  environment() claude.environment
+  // Vaults supplying stored credentials to the sessions
+  vaults() []claude.vault
+  // Cron expression of the schedule
+  //
+  // Five-field POSIX cron expression, for example "0 9 * * 1-5". Null for a
+  // deployment that only runs on demand.
+  cronExpression string
+  // IANA time zone the schedule runs in
+  //
+  // Null for a deployment that only runs on demand.
+  timezone string
+  // Timestamp the most recent scheduled run started
+  //
+  // Null until a scheduled run has started. Runs started on demand do not
+  // change it.
+  lastRunAt time
+  // Timestamps of up to five upcoming scheduled runs
+  //
+  // Empty for a deployment that only runs on demand or is archived.
+  upcomingRunsAt []time
+  // Deployment status
+  //
+  // One of active or paused. An archived deployment reports active with
+  // `archivedAt` set.
+  status string
+  // Why the deployment is paused
+  //
+  // One of manual or error. Null unless `status` is paused.
+  pausedReason string
+  // Error that paused the deployment
+  //
+  // For example agent_archived_error, vault_not_found_error, or
+  // mcp_egress_blocked_error. Null unless `pausedReason` is error.
+  pausedErrorType string
+  // Spend ceiling of each session, in the currency's minor units
+  //
+  // List cost a session created from the deployment may accrue, for
+  // example 2500 for $25.00 in USD. Null when no budget is set.
+  budgetAmount int
+  // Currency of `budgetAmount`
+  //
+  // Null when no budget is set.
+  budgetCurrency string
+  // User-provided metadata key-value pairs
+  metadata map[string]string
+  // Deployment creation timestamp
+  createdAt time
+  // Last update timestamp
+  updatedAt time
+  // Archive timestamp
+  //
+  // Null unless the deployment is archived.
+  archivedAt time
+  // Runs the deployment produced, scheduled and on demand
+  runs() []claude.deployment.run
+}
+
+// Run of a Claude managed agent deployment
+claude.deployment.run @defaults("id triggerType createdAt") {
+  // Run identifier
+  id string
+  // Session the run created
+  //
+  // Null when the run failed to create a session, or when the session no
+  // longer appears in the session list.
+  session() claude.session
+  // What started the run
+  //
+  // One of schedule or manual.
+  triggerType string
+  // Error that kept the run from creating a session
+  //
+  // For example agent_archived_error, session_rate_limited_error, or
+  // session_creation_rejected_error. Null when the run created a session.
+  errorType string
+  // Version of the agent definition the run used
+  agentVersion int
+  // Timestamp the run was recorded
+  createdAt time
 }
 
 // Claude uploaded file
@@ -377,6 +690,20 @@ claude.file @defaults("id filename") {
   downloadable bool
   // Upload timestamp
   createdAt time
+  // Timestamp the file expires and is deleted
+  //
+  // Null when the file does not expire.
+  expiresAt time
+  // Kind of resource the file is scoped to
+  //
+  // session when the file belongs to one session and is visible only
+  // there. Null when the file is not scoped. Anthropic may add values.
+  scopeType string
+  // Session the file is scoped to
+  //
+  // Null when `scopeType` is not session, or when the session is no longer
+  // listed.
+  session() claude.session
   // Object type
   type string
 }
@@ -407,6 +734,69 @@ claude.skill @defaults("id displayTitle") {
   updatedAt time
   // Object type
   type string
+  // Versions of the skill
+  versions() []claude.skill.version
+}
+
+// Version of a Claude registered skill
+claude.skill.version @defaults("id name createdAt") {
+  // Version identifier
+  id string
+  // Skill slug
+  //
+  // Set from the SKILL.md frontmatter name of the first upload and the same
+  // for every version.
+  name string
+  // Description from the version's SKILL.md
+  description string
+  // Creation timestamp
+  createdAt time
+}
+
+// Claude MCP tunnel
+//
+// Tunnel that routes MCP server traffic to a private network. MCP server
+// URLs whose host is a subdomain of `domain` go through the tunnel. The
+// `certificates` field lists the client certificates the tunnel trusts.
+claude.tunnel @defaults("id displayName domain") {
+  // Tunnel identifier
+  id string
+  // Display name
+  //
+  // Null when none was set.
+  displayName string
+  // Anthropic-assigned hostname of the tunnel
+  //
+  // Globally unique and never reused, even after the tunnel is archived.
+  domain string
+  // Creation timestamp
+  createdAt time
+  // Archive timestamp
+  //
+  // Null unless the tunnel is archived.
+  archivedAt time
+  // Certificates registered on the tunnel
+  //
+  // Archived certificates included.
+  certificates() []claude.tunnel.certificate
+}
+
+// Certificate registered on a Claude MCP tunnel
+claude.tunnel.certificate @defaults("id fingerprint expiresAt") {
+  // Certificate identifier
+  id string
+  // Lowercase hex SHA-256 fingerprint of the certificate's DER encoding
+  fingerprint string
+  // Expiry timestamp
+  //
+  // Null when the certificate does not expire.
+  expiresAt time
+  // Registration timestamp
+  createdAt time
+  // Archive timestamp
+  //
+  // Null while the certificate is in the trusted set.
+  archivedAt time
 }
 
 // Claude secret vault
@@ -419,6 +809,8 @@ claude.vault @defaults("id displayName") {
   id string
   // Vault display name
   displayName string
+  // User-provided metadata key-value pairs
+  metadata map[string]string
   // Vault creation timestamp
   createdAt time
   // Last update timestamp
@@ -443,6 +835,58 @@ claude.vault.credential @defaults("id displayName") {
   displayName string
   // Vault that holds this credential
   vault() claude.vault
+  // How the credential authenticates
+  //
+  // One of mcp_oauth (an OAuth token for an MCP server), static_bearer (a
+  // fixed bearer token for an MCP server), or environment_variable (a
+  // secret substituted into the agent's outbound requests). Anthropic may
+  // add values.
+  authType string
+  // MCP server the credential authenticates to
+  //
+  // Null when `authType` is environment_variable.
+  mcpServerUrl string
+  // Timestamp the OAuth access token expires
+  //
+  // Null unless `authType` is mcp_oauth, or when the token has no expiry.
+  expiresAt time
+  // Token endpoint used to refresh the OAuth access token
+  //
+  // Null unless `authType` is mcp_oauth and the credential can be
+  // refreshed.
+  oauthTokenEndpoint string
+  // OAuth client the access token is refreshed with
+  //
+  // Null unless `authType` is mcp_oauth and the credential can be
+  // refreshed.
+  oauthClientId string
+  // OAuth scope requested on refresh
+  //
+  // Null when no scope is set or the credential cannot be refreshed.
+  oauthScope string
+  // Name of the secret's placeholder in outbound requests
+  //
+  // Null unless `authType` is environment_variable.
+  secretName string
+  // Whether the secret is substituted into request header values
+  //
+  // Null unless `authType` is environment_variable.
+  injectInHeaders bool
+  // Whether the secret is substituted into request bodies
+  //
+  // Null unless `authType` is environment_variable.
+  injectInBody bool
+  // Which hosts the secret may be sent to
+  //
+  // One of unrestricted or limited. With limited, only `allowedHosts`
+  // receive it. Null unless `authType` is environment_variable.
+  networkingType string
+  // Hosts the secret may be sent to
+  //
+  // Empty unless `networkingType` is limited.
+  allowedHosts []string
+  // User-provided metadata key-value pairs
+  metadata map[string]string
   // Creation timestamp
   createdAt time
   // Last update timestamp
@@ -467,6 +911,8 @@ claude.memoryStore @defaults("id name") {
   name string
   // Memory store description
   description string
+  // User-provided metadata key-value pairs
+  metadata map[string]string
   // Creation timestamp
   createdAt time
   // Last update timestamp
@@ -502,6 +948,28 @@ claude.messageBatch @defaults("id processingStatus") {
   archivedAt time
   // Cancellation initiation timestamp, if applicable
   cancelInitiatedAt time
+  // Requests in the batch that are still processing
+  processingRequests int
+  // Requests in the batch that completed successfully
+  //
+  // Zero until processing of the whole batch has ended.
+  succeededRequests int
+  // Requests in the batch that returned an error
+  //
+  // Zero until processing of the whole batch has ended.
+  erroredRequests int
+  // Requests in the batch that expired before they were processed
+  //
+  // Zero until processing of the whole batch has ended.
+  expiredRequests int
+  // Requests in the batch that were canceled
+  //
+  // Zero until processing of the whole batch has ended.
+  canceledRequests int
+  // URL the batch's results can be downloaded from
+  //
+  // Null until processing of the whole batch has ended.
+  resultsUrl string
   // Object type
   type string
 }
@@ -540,6 +1008,48 @@ claude.userProfile @defaults("id name accessType enforcementStatus") {
   //
   // Null when the platform has not reported an onboarding time.
   externalUserOnboardedAt time
+  // Status of the entity's account on the platform
+  //
+  // One of active, suspended, or blocked, as the platform states it.
+  // Anthropic does not verify it. Null until the platform supplies one.
+  externalAccountStatus string
+  // Country the platform associates with the entity
+  //
+  // ISO 3166-1 alpha-2 code, as the platform states it. Null until the
+  // platform supplies one.
+  externalCountry string
+  // Kind of entity the profile represents
+  //
+  // One of individual, business, non_profit, or government, as the
+  // platform states it. Null until the platform supplies one.
+  externalEntityType string
+  // User-provided metadata key-value pairs
+  metadata map[string]string
+  // Standing of the profile in the Cyber Verification Program
+  //
+  // One of active, pending, or rejected. Null when the profile has no
+  // status in the program.
+  cyberProgramStatus() string
+  // Cyber Verification Program tiers and whether each applies
+  //
+  // Maps each tier, `a` (Specialized Access), `b` (Red Team Access), and
+  // `c` (Defense Access), to active or inactive. Anthropic may add tiers.
+  // Null when the profile has no status in the program, or the API reports
+  // no tiers for it.
+  cyberProgramTiers() map[string]string
+  // Standing of the profile in Enterprise Frontier Safeguards
+  //
+  // One of active, pending, or rejected. `active` does not mean that any
+  // one feature is approved; read `efsProgramFeatures`. Null when the
+  // profile has no status in the program.
+  efsProgramStatus() string
+  // Enterprise Frontier Safeguards features and whether each is approved
+  //
+  // Maps each feature, such as data_retention_exemption, cmek, or storage,
+  // to active or inactive. `active` means Anthropic approved the feature,
+  // not that it is set up. Null when the profile has no status in the
+  // program.
+  efsProgramFeatures() map[string]string
   // Profile creation timestamp
   createdAt time
   // Last update timestamp
@@ -566,6 +1076,12 @@ claude.userProfile @defaults("id name accessType enforcementStatus") {
   //
   // Only a workspace attached to this profile can use these keys.
   externalKeys() []claude.organization.externalKey
+  // Google-managed data controls of this profile
+  //
+  // The encryption key and storage bucket set for each region when
+  // requests naming this profile run on Claude on Google Cloud's Agent
+  // Platform. Every profile has one set.
+  googleDataControls() claude.googleDataControls
 }
 
 // Enforcement action on a Claude user profile
@@ -601,6 +1117,188 @@ private claude.userProfile.enforcementAction @defaults("id type reason") {
   expiresAt time
 }
 
+// Google-managed data controls for Claude on Google Cloud
+//
+// Customer-managed encryption key (CMEK) and customer-owned storage controls
+// for Claude on Google Cloud's Agent Platform, each set per region. Regions
+// are `us`, `eu`, `sg`, and `global`, and Anthropic may add regions. A user
+// profile has one set, read through `claude.userProfile.googleDataControls`.
+// The organization also has one set for each Google Cloud project it has
+// proved it owns, selected by its project number, for example
+// `claude.googleDataControls(projectNumber: "123456789012")`. A project's set
+// covers its requests that name no user profile, or a profile with no key
+// or bucket of its own for the project. Reading a project's set requires an
+// admin API key.
+claude.googleDataControls @defaults("projectNumber cmekEnabled storageEnabled") {
+  init(projectNumber string)
+  // Google Cloud project number these controls belong to
+  //
+  // In decimal. Null for the controls of a user profile.
+  projectNumber string
+  // User profile these controls belong to
+  //
+  // Null for the controls of a Google Cloud project.
+  userProfile() claude.userProfile
+  // Label value every bucket set up for the user profile must carry
+  //
+  // Null for the controls of a Google Cloud project.
+  bucketLabelValue string
+  // Timestamp a control or a region's status last changed
+  updatedAt time
+  // Whether the customer-managed encryption key control is turned on
+  cmekEnabled bool
+  // Encryption key set for each region, with the region's status
+  //
+  // Empty when cmekEnabled is false.
+  cmekRegions []claude.googleDataControls.cmekRegion
+  // Encryption keys that regions have retired
+  //
+  // Each key must stay usable until its expiresAt.
+  retiredKeys []claude.googleDataControls.retiredKey
+  // Whether the customer-owned storage control is turned on
+  storageEnabled bool
+  // Storage bucket set for each region, with the region's status
+  //
+  // Empty when storageEnabled is false.
+  storageRegions []claude.googleDataControls.storageRegion
+  // Storage buckets that regions have retired
+  //
+  // Each bucket, and Anthropic's access to it, must stay as it was until
+  // its expiresAt.
+  retiredBuckets []claude.googleDataControls.retiredBucket
+}
+
+// Encryption key control of one region
+private claude.googleDataControls.cmekRegion @defaults("region status") {
+  // Region code
+  //
+  // One of us, eu, sg, or global, and Anthropic may add regions.
+  region string
+  // Status of the region's key
+  //
+  // One of not_configured, pending, active, failed, or suspended, and
+  // Anthropic may add values. `active` means the configured key passed
+  // validation and the region applies it, `pending` that the region is
+  // validating it, `failed` that the region cannot use it, and `suspended`
+  // that Anthropic withdrew or paused its approval of customer-managed keys.
+  status string
+  // Encryption key configured for the region
+  //
+  // Null when no key is configured.
+  externalKey() claude.organization.externalKey
+  // Encryption key the region applies now
+  //
+  // While a replacement key is pending or failed, this is the previous key.
+  // Null when the region applies no key.
+  effectiveExternalKey() claude.organization.externalKey
+  // Why the region cannot use the configured key, or why Google Cloud KMS refused its latest use
+  //
+  // Null when there is nothing to report, which does not mean that the key
+  // works.
+  error string
+  // Timestamp the region last got a successful answer from Google Cloud KMS for the key
+  //
+  // Set only while the status is active, and null when there is none to
+  // report.
+  lastCheckedAt time
+  // Timestamp the status last became active
+  //
+  // Null unless the status is active.
+  validatedAt time
+}
+
+// Encryption key that a region has retired
+private claude.googleDataControls.retiredKey @defaults("region expiresAt") {
+  // Code of the region that retired the key
+  region string
+  // Retired encryption key
+  externalKey() claude.organization.externalKey
+  // Timestamp this entry is removed
+  expiresAt time
+}
+
+// Storage control of one region
+private claude.googleDataControls.storageRegion @defaults("region status bucketName") {
+  // Region code
+  //
+  // One of us, eu, sg, or global, and Anthropic may add regions.
+  region string
+  // Status of the region's bucket
+  //
+  // One of not_configured, pending, active, failed, or suspended, and
+  // Anthropic may add values. `active` means the configured bucket passed
+  // verification and the region applies it, `pending` that the region is
+  // verifying it, `failed` that the region stopped retrying verification,
+  // and `suspended` that Anthropic withdrew or paused its approval of
+  // customer-owned storage.
+  status string
+  // Cloud Storage name of the bucket configured for the region
+  //
+  // Null when no bucket is configured.
+  bucketName string
+  // Number of the Google Cloud project that holds the configured bucket
+  bucketProjectNumber string
+  // ID of the Google Cloud project that holds the configured bucket
+  //
+  // Null until the region has confirmed the bucket.
+  bucketProjectId string
+  // Location of the configured bucket, as Cloud Storage reports it
+  //
+  // Null until the region has confirmed the bucket.
+  bucketLocation string
+  // Resource name of the Cloud KMS key the configured bucket encrypts objects under by default
+  //
+  // Null until the region has confirmed the bucket, and when the bucket has
+  // no default key.
+  bucketKmsKeyName string
+  // Cloud Storage name of the bucket the region applies now
+  //
+  // While a replacement bucket is pending or failed, this is the previous
+  // bucket. Null when the region applies no bucket.
+  effectiveBucketName string
+  // Number of the Google Cloud project that holds the bucket the region applies now
+  effectiveBucketProjectNumber string
+  // Checks that the latest verification of the bucket failed
+  //
+  // Empty when it passed or when no verification has run.
+  failedChecks []claude.googleDataControls.failedCheck
+  // Timestamp the status last became active
+  //
+  // Null unless the status is active.
+  validatedAt time
+}
+
+// Failed storage bucket verification check
+private claude.googleDataControls.failedCheck @defaults("check role") {
+  // Check that failed
+  //
+  // One of label_mismatch, location_mismatch, encryption, versioning,
+  // bucket_settings, lifecycle_rules, deletion_policy, grant_mismatch,
+  // kms_key_refused, probe_failed, or project_not_verified, and Anthropic
+  // may add values.
+  check string
+  // What failed and, where it can be fixed, what to change
+  message string
+  // Kind of access of the Anthropic account the check is about
+  //
+  // One of ingest, read, maintenance, media_erasure, or verify, and
+  // Anthropic may add values. Null on a check that is not about one of
+  // these accounts.
+  role string
+}
+
+// Storage bucket that a region has retired
+private claude.googleDataControls.retiredBucket @defaults("region bucketName expiresAt") {
+  // Code of the region that retired the bucket
+  region string
+  // Cloud Storage name of the retired bucket
+  bucketName string
+  // Number of the Google Cloud project that holds the retired bucket
+  projectNumber string
+  // Timestamp this entry is removed
+  expiresAt time
+}
+
 // Claude organization
 //
 // Organizational resources managed through the Claude Admin API:
@@ -627,11 +1325,14 @@ claude.organization @defaults("id name") {
   rateLimits() []claude.organization.rateLimit
   // Token usage report entries
   //
-  // One entry per day, workspace, model, service tier, API key, member, and
-  // service account with Messages API usage. Covers the seven UTC days
-  // before today and today so far.
+  // One entry per day, workspace, model, service tier, API key, member,
+  // service account, context window, inference geo, and speed with Messages
+  // API usage. Covers the seven UTC days before today and today so far.
   usageReport() []claude.organization.usageEntry
   // Cost report entries
+  //
+  // One entry per day, workspace, and line item. Covers the seven UTC days
+  // before today and today so far.
   costReport() []claude.organization.costEntry
   // Compliance activity log entries
   activities() []claude.organization.activity
@@ -661,12 +1362,382 @@ claude.organization @defaults("id name") {
   rbacRoles() []claude.organization.rbacRole
   // Each member's effective spend limit and spend so far, per period
   effectiveSpendLimits() []claude.organization.effectiveSpendLimit
+  // Spend limits configured in the organization, one per scope and period
+  spendLimits() []claude.organization.spendLimit
+  // Requests from members to raise their spend limit
+  spendLimitIncreaseRequests() []claude.organization.spendLimitIncreaseRequest
+  // Customer-owned storage the organization has configured
+  externalStorages() []claude.organization.externalStorage
   // Plugins created in the organization's and its members' plugin marketplaces
   plugins() []claude.organization.plugin
   // Plugin marketplaces the organization's plugins come from
   pluginMarketplaces() []claude.organization.pluginMarketplace
   // Webhook endpoints that belong to the organization
   webhooks() []claude.organization.webhook
+  // OpenTelemetry destinations the organization exports telemetry to
+  telemetryDestinations() []claude.organization.telemetryDestination
+  // Token usage across every Claude product
+  //
+  // One entry per product, model, workspace, and managed agent with usage
+  // since midnight UTC seven days ago. Covers the Claude apps, Claude Code,
+  // Claude in Slack, and the Claude API alike. Not available to
+  // organizations with HIPAA readiness enabled.
+  analyticsUsage() []claude.organization.analyticsUsageEntry
+  // Cost across every Claude product
+  //
+  // One entry per product, model, workspace, and managed agent with cost
+  // since midnight UTC seven days ago. Not available to organizations with
+  // HIPAA readiness enabled.
+  analyticsCost() []claude.organization.analyticsCostEntry
+  // Compliance review cases Anthropic sent about flagged messages
+  //
+  // Open and closed cases. Requires an admin API key with the
+  // read:compliance_review_cases scope.
+  complianceReviewCases() []claude.organization.complianceReviewCase
+  // Notices Anthropic sent about compliance review cases or the organization
+  complianceReviewNotices() []claude.organization.complianceReviewNotice
+  // Slack workspaces set up for Claude in Slack (Claude Tag)
+  slackWorkspaces() []claude.organization.slackWorkspace
+  // Claude Code managed settings the organization serves to its members
+  //
+  // Available to Claude Enterprise organizations. Requires an admin API key
+  // with the read:claude_code_managed_settings scope.
+  claudeCodeManagedSettings() claude.claudeCodeManagedSettings
+}
+
+// Claude organization OpenTelemetry destination
+//
+// OTLP/HTTP endpoint the organization exports traces to: the `endpointUrl`,
+// the names of the request headers sent with each delivery, whether it is
+// enabled (`state`) and why it was disabled, whether traces carry prompt and
+// response content (`tracesContentMode`), the `workspaces` it covers, and
+// the most recent delivery results.
+claude.organization.telemetryDestination @defaults("id displayName state") {
+  // Destination identifier
+  id string
+  // Display name
+  //
+  // Null when none was set.
+  displayName string
+  // Base URL of the OTLP/HTTP endpoint
+  //
+  // Userinfo, query, and fragment are removed.
+  endpointUrl string
+  // Names of the request headers sent with each delivery
+  //
+  // Header values are never returned.
+  headerNames []string
+  // Whether the destination receives deliveries
+  //
+  // One of enabled or disabled.
+  state string
+  // Why the destination was disabled
+  //
+  // One of caller, sustained_failure, invalid_address, or redirect. Null
+  // unless `state` is disabled.
+  disabledReason string
+  // Whether the destination receives traces
+  tracesEnabled bool
+  // What the exported spans contain
+  //
+  // One of metadata_only or content. With content, spans carry model
+  // prompts and responses and tool inputs and outputs.
+  tracesContentMode string
+  // Full URL traces are posted to
+  //
+  // Userinfo, query, and fragment are removed. Null when traces go to
+  // `endpointUrl` with /v1/traces appended.
+  tracesEndpointUrl string
+  // Most bytes of content one exported span can contain
+  //
+  // Null when only the API's maximum applies.
+  maxContentBytes int
+  // Which workspaces the destination covers
+  //
+  // One of all, include (only the listed workspaces), or exclude (every
+  // workspace but the listed ones).
+  workspaceScope string
+  // Workspaces the destination covers
+  //
+  // Every workspace of the organization for scope all, the listed ones for
+  // include, and every workspace but the listed ones for exclude.
+  workspaces() []claude.organization.workspace
+  // Message describing the most recent failed delivery
+  //
+  // For example timeout, TLS failure, or HTTP error (status 503). Null if
+  // no delivery has failed. A later successful delivery does not clear it.
+  lastError string
+  // Timestamp of the most recent failed delivery
+  lastErrorAt time
+  // Timestamp of the most recent successful delivery
+  lastSuccessAt time
+  // Creation timestamp
+  createdAt time
+  // Timestamp of the last change to the configuration or state
+  updatedAt time
+}
+
+// Claude organization token usage by product
+//
+// Token usage over one window for one combination of product, model,
+// workspace, and managed agent, from the usage and cost analytics report.
+// Read through `claude.organization.analyticsUsage`, or for one RBAC group
+// through `claude.organization.rbacGroup.analyticsUsage`.
+claude.organization.analyticsUsageEntry @defaults("product model totalTokens") {
+  // Window start timestamp
+  startingAt time
+  // Window end timestamp
+  endingAt time
+  // Product surface that produced the usage
+  //
+  // For example chat, claude_code, cowork, claude_tag, messages_api, or
+  // managed_agents_api. Null when the usage cannot be attributed to a
+  // product.
+  product string
+  // Model identifier
+  //
+  // Null when the usage is not attributed to a model, such as code
+  // execution.
+  model string
+  // Workspace the usage occurred in
+  //
+  // Null for the default workspace of a Claude Enterprise organization.
+  workspace() claude.organization.workspace
+  // Managed agent whose session incurred the usage
+  //
+  // Null for usage outside a managed agent session.
+  agent() claude.agent
+  // RBAC group the usage is attributed to
+  //
+  // Set on entries read through an RBAC group. A member in several groups
+  // counts toward each of them.
+  rbacGroup() claude.organization.rbacGroup
+  // Uncached input tokens consumed
+  uncachedInputTokens int
+  // Input tokens read from cache
+  cacheReadInputTokens int
+  // Input tokens written to a 5-minute prompt cache entry
+  cacheCreation5mInputTokens int
+  // Input tokens written to a 1-hour prompt cache entry
+  cacheCreation1hInputTokens int
+  // Output tokens produced
+  outputTokens int
+  // Total tokens across all token types
+  totalTokens int
+  // Requests made
+  //
+  // Code execution counts execution spans rather than HTTP requests.
+  requests int
+  // Web search requests made by the server-side web search tool
+  webSearchRequests int
+}
+
+// Claude organization cost by product
+//
+// Cost over one window for one combination of product, model, workspace,
+// and managed agent, from the usage and cost analytics report. Read through
+// `claude.organization.analyticsCost`, or for one RBAC group through
+// `claude.organization.rbacGroup.analyticsCost`.
+claude.organization.analyticsCostEntry @defaults("product model amount currency") {
+  // Window start timestamp
+  startingAt time
+  // Window end timestamp
+  endingAt time
+  // Product surface that produced the cost
+  //
+  // Null when the cost cannot be attributed to a product.
+  product string
+  // Model identifier
+  //
+  // Null when the cost is not attributed to a model.
+  model string
+  // Workspace the cost occurred in
+  //
+  // Null for the default workspace of a Claude Enterprise organization.
+  workspace() claude.organization.workspace
+  // Managed agent whose session incurred the cost
+  //
+  // Null for cost outside a managed agent session.
+  agent() claude.agent
+  // RBAC group the cost is attributed to
+  //
+  // Set on entries read through an RBAC group.
+  rbacGroup() claude.organization.rbacGroup
+  // Cost after discounts and before credits
+  //
+  // Decimal string in fractional minor units of `currency`, for example
+  // cents for USD: "150.5" is $1.505.
+  amount string
+  // Cost at list price, before discounts
+  //
+  // Decimal string in fractional minor units of `currency`.
+  listAmount string
+  // Currency code
+  currency string
+  // Requests made
+  requests int
+}
+
+// Claude compliance review case
+//
+// Case Anthropic opened about messages it flagged under its usage policy:
+// the `policyCategories` they were flagged for, the `enforcementAction`
+// Anthropic took, whether it is still waiting for a response (`status`),
+// and the `workspace` and `userProfiles` the messages came from. The
+// flagged messages themselves are not read.
+claude.organization.complianceReviewCase @defaults("id status policyCategories") {
+  // Case identifier
+  id string
+  // Whether Anthropic is still waiting for a response
+  //
+  // One of open or closed.
+  status string
+  // Why the case closed
+  //
+  // One of responded, window_ended, or ended_by_anthropic. Null while the
+  // case is open.
+  closeReason string
+  // Why the messages were flagged
+  //
+  // For example cyber, fraud, compromised_key, benign, or undetermined.
+  // New values can appear.
+  policyCategories []string
+  // Action Anthropic took before it sent the case
+  //
+  // Null when it took none.
+  enforcementAction string
+  // Workspace that sent the flagged messages
+  //
+  // Null when the messages have no workspace, and can be null for the
+  // default workspace.
+  workspace() claude.organization.workspace
+  // User profiles the flagged messages belong to
+  userProfiles() []claude.userProfile
+  // Number of flagged messages in the case
+  flaggedMessageCount int
+  // Timestamp Anthropic sent the case
+  //
+  // The time to respond starts here.
+  createdAt time
+  // Timestamp the case last changed
+  updatedAt time
+  // Notices Anthropic sent about this case
+  notices() []claude.organization.complianceReviewNotice
+}
+
+// Claude compliance review notice
+//
+// Message Anthropic sent about compliance review cases or the whole
+// organization: its `kind`, the `message` text, and the `respondBy`
+// deadline it asks for.
+claude.organization.complianceReviewNotice @defaults("id kind respondBy") {
+  // Notice identifier
+  id string
+  // Kind of notice
+  //
+  // One of response_requested, warning, or question. New values can
+  // appear.
+  kind string
+  // Text of the notice
+  message string
+  // Timestamp Anthropic asks for an answer by
+  //
+  // Null when there is no deadline.
+  respondBy time
+  // Timestamp Anthropic sent the notice
+  createdAt time
+  // Cases the notice is about
+  //
+  // Empty when the notice is about the whole organization.
+  cases() []claude.organization.complianceReviewCase
+}
+
+// Slack workspace set up for Claude in Slack
+//
+// Slack workspace where Claude in Slack (Claude Tag) is set up, with the
+// settings in effect there after the organization's Slack defaults: whether
+// Claude is `enabled`, the `model`, the `guestPolicy`, the `environment`
+// sessions run in, and the admin-written `instructions`. The `channels`
+// field lists the set-up channels.
+claude.organization.slackWorkspace @defaults("slackWorkspaceId enabled") {
+  // Workspace identifier
+  id string
+  // Slack's identifier for the workspace
+  //
+  // Starts with T, for example T0123ABCD.
+  slackWorkspaceId string
+  // Whether Claude answers in the workspace
+  //
+  // The value in effect, from the nearest settings level that sets it.
+  enabled bool
+  // Model Claude uses
+  //
+  // A model identifier or the name of a model line. Null when no settings
+  // level sets one and the product default applies.
+  model string
+  // What Claude does while a Slack guest is present
+  //
+  // One of allow, restrict, or channel_only.
+  guestPolicy string
+  // Environment Claude's sessions run in
+  //
+  // Null when no settings level sets one, or when sessions run on a
+  // self-hosted runner pool rather than an environment.
+  environment() claude.environment
+  // Instructions for Claude
+  //
+  // Admin-written text in effect, joined from every settings level that
+  // sets some, broadest first. Null when none is set.
+  instructions string
+  // Timestamp the workspace was set up
+  createdAt time
+  // Timestamp the workspace's record last changed
+  updatedAt time
+  // Channels set up for Claude in this workspace
+  channels() []claude.organization.slackWorkspace.channel
+}
+
+// Slack channel set up for Claude in Slack
+claude.organization.slackWorkspace.channel @defaults("slackChannelId enabled replyMode") {
+  // Channel identifier
+  id string
+  // Slack's identifier for the channel
+  //
+  // Starts with C or G, for example C0123ABCD.
+  slackChannelId string
+  // Whether Claude answers in the channel
+  //
+  // The value in effect, from the nearest settings level that sets it.
+  enabled bool
+  // Model Claude uses
+  //
+  // A model identifier or the name of a model line. Null when no settings
+  // level sets one and the product default applies.
+  model string
+  // What Claude does while a Slack guest is present
+  //
+  // One of allow, restrict, or channel_only.
+  guestPolicy string
+  // Environment Claude's sessions run in
+  //
+  // Null when no settings level sets one, or when sessions run on a
+  // self-hosted runner pool rather than an environment.
+  environment() claude.environment
+  // Instructions for Claude
+  //
+  // Admin-written text in effect, joined from every settings level that
+  // sets some, broadest first. Null when none is set.
+  instructions string
+  // How Claude takes part in the channel
+  //
+  // One of automatic, mention_only, always_awake, or thread. Null when the
+  // channel stores none, in which case Claude follows the mode chosen in
+  // Slack, or automatic.
+  replyMode string
+  // Timestamp the channel was set up
+  createdAt time
+  // Timestamp the channel's record last changed
+  updatedAt time
 }
 
 // Claude organization webhook endpoint
@@ -782,8 +1853,40 @@ claude.organization.workspace @defaults("id name") {
   userProfile() claude.userProfile
   // Members with access to this workspace
   members() []claude.organization.workspace.member
+  // Service accounts with access to this workspace
+  serviceAccounts() []claude.organization.workspace.serviceAccountMember
   // Workspace-level rate limit overrides
   rateLimits() []claude.organization.rateLimit
+}
+
+// Claude service account's access to a workspace
+//
+// Role a service account holds in one workspace. Every service account has
+// an implicit `workspace_user` membership in the default workspace when it
+// has no explicit one, reported with `implicit` set to true. The
+// `workspaceRole` field is one of workspace_user, workspace_developer,
+// workspace_restricted_developer, or workspace_admin.
+claude.organization.workspace.serviceAccountMember @defaults("workspaceRole implicit") {
+  // Service account holding this workspace access
+  serviceAccount() claude.organization.serviceAccount
+  // Workspace this access grant applies to
+  workspace() claude.organization.workspace
+  // Workspace-level role
+  //
+  // One of workspace_user, workspace_developer,
+  // workspace_restricted_developer, or workspace_admin. Anthropic may add
+  // values.
+  workspaceRole string
+  // Whether this is the implicit default-workspace membership
+  //
+  // An implicit membership has the workspace_user role and cannot be
+  // removed.
+  implicit bool
+  // Tagged identifier of the actor that created the membership
+  //
+  // Prefixed user_ for an organization member or svac_ for a service
+  // account.
+  createdByActorId string
 }
 
 // Claude organization workspace member
@@ -860,6 +1963,15 @@ claude.organization.invite @defaults("id email role status") {
   invitedAt time
   // Timestamp when the invite expires
   expiresAt time
+  // Timestamp when the invite was accepted
+  //
+  // Null while the invite has not been accepted.
+  acceptedAt time
+  // RBAC groups the invitee joins on accepting
+  //
+  // Claude Enterprise organizations only. Empty when the invite names no
+  // group.
+  rbacGroups() []claude.organization.rbacGroup
 }
 
 // Claude organization API key
@@ -937,9 +2049,9 @@ claude.organization.rateLimit @defaults("groupType") {
 //
 // Daily usage row from the Admin API usage report. Each row covers one UTC
 // day of Messages API token consumption for one combination of workspace,
-// model, service tier, API key, member, and service account. The report
-// covers the seven UTC days before today and today so far; days without
-// usage have no rows.
+// model, service tier, API key, member, service account, context window,
+// inference geo, and speed. The report covers the seven UTC days before
+// today and today so far; days without usage have no rows.
 claude.organization.usageEntry @defaults("startingAt") {
   // Bucket start timestamp
   startingAt time
@@ -970,15 +2082,40 @@ claude.organization.usageEntry @defaults("startingAt") {
   user() claude.organization.member
   // Service account that made the requests
   //
-  // Set for requests a service account made through workload identity
-  // federation. Null otherwise.
+  // Set for requests a service account made, for example through workload
+  // identity federation. Null otherwise, and null when the account is an
+  // Anthropic-managed one, such as the account that runs Claude Managed
+  // Agents sessions, which the organization's service account list does not
+  // include.
   serviceAccount() claude.organization.serviceAccount
   // Uncached input tokens consumed
   uncachedInputTokens int
   // Input tokens read from cache
   cacheReadInputTokens int
+  // Input tokens written to a 5-minute prompt cache entry
+  cacheCreation5mInputTokens int
+  // Input tokens written to a 1-hour prompt cache entry
+  cacheCreation1hInputTokens int
   // Output tokens produced
   outputTokens int
+  // Web search requests made by the server-side web search tool
+  webSearchRequests int
+  // Context window class of the requests
+  //
+  // One of 0-200k or 200k-1M. A request is classified by comparing its
+  // prompt size with its model's own long-context boundary, so the values
+  // are class labels, not literal ranges.
+  contextWindow string
+  // Inference geography the requests ran in
+  //
+  // The requests' inference_geo parameter if set, otherwise the
+  // workspace's default inference geo. One of global or us, or
+  // not_available for models that do not support choosing one.
+  inferenceGeo string
+  // Output speed mode of the requests
+  //
+  // One of standard or fast.
+  speed string
 }
 
 // Claude organization cost report bucket
@@ -1016,6 +2153,25 @@ claude.organization.costEntry @defaults("startingAt costType") {
   //
   // Null for buckets that are not scoped to a single workspace.
   workspace() claude.organization.workspace
+  // Token type the cost is for
+  //
+  // One of uncached_input_tokens, cache_read_input_tokens,
+  // cache_creation.ephemeral_5m_input_tokens,
+  // cache_creation.ephemeral_1h_input_tokens, or output_tokens. Empty for
+  // costs that are not token costs.
+  tokenType string
+  // API service tier of the token cost
+  //
+  // One of standard or batch. Empty for costs that are not token costs.
+  serviceTier string
+  // Context window class of the token cost
+  //
+  // One of 0-200k or 200k-1M. Empty for costs that are not token costs.
+  contextWindow string
+  // Output speed mode of the token cost
+  //
+  // One of standard or fast. Empty for costs that are not token costs.
+  speed string
 }
 
 // Claude organization service account
@@ -1063,7 +2219,9 @@ claude.organization.serviceAccount @defaults("id name organizationRole") {
   //
   // Prefixed user_ or svac_. Null while the account is active.
   archivedByActorId string
-  // Usage report entries for requests this service account made through workload identity federation
+  // Workspaces this service account can reach, with its role in each
+  workspaceMemberships() []claude.organization.workspace.serviceAccountMember
+  // Usage report entries for requests this service account made
   //
   // Covers the same window as the organization's usageReport. Requests made
   // with an API key bound to the account are attributed to that key.
@@ -1125,6 +2283,15 @@ claude.organization.federationIssuer @defaults("id name issuerUrl") {
   //
   // Prefixed user_ or svac_.
   createdByActorId string
+  // Tagged identifier of the actor that last updated the issuer
+  //
+  // Prefixed user_ or svac_. Null when the issuer has not been updated
+  // since it was registered.
+  updatedByActorId string
+  // Tagged identifier of the actor that archived the issuer
+  //
+  // Prefixed user_ or svac_. Null while the issuer is trusted.
+  archivedByActorId string
   // Rules that accept tokens from this issuer
   rules() []claude.organization.federationRule
 }
@@ -1197,6 +2364,15 @@ claude.organization.federationRule @defaults("id name") {
   //
   // Prefixed user_ or svac_.
   createdByActorId string
+  // Tagged identifier of the actor that last updated the rule
+  //
+  // Prefixed user_ or svac_. Null when the rule has not been updated since
+  // it was created.
+  updatedByActorId string
+  // Tagged identifier of the actor that archived the rule
+  //
+  // Prefixed user_ or svac_. Null while the rule is in force.
+  archivedByActorId string
 }
 
 // Claude organization compliance activity
@@ -1380,6 +2556,15 @@ claude.organization.rbacGroup @defaults("id name sourceType") {
   roles() []claude.organization.rbacRole
   // Members of the group
   members() []claude.organization.rbacGroup.member
+  // Token usage of the group's members across every Claude product
+  //
+  // Same window and breakdown as the organization's analyticsUsage, for
+  // usage by members who belonged to the group on the day it occurred.
+  analyticsUsage() []claude.organization.analyticsUsageEntry
+  // Cost of the group's members across every Claude product
+  //
+  // Same window and breakdown as the organization's analyticsCost.
+  analyticsCost() []claude.organization.analyticsCostEntry
   // Timestamp when the group was created
   createdAt time
   // Timestamp when the group was last updated
@@ -1524,8 +2709,190 @@ claude.organization.effectiveSpendLimit @defaults("actorEmail period amount peri
   sourceWorkspace() claude.organization.workspace
   // Identifier of the configured spend limit the entry resolves to
   //
+  // Deprecated in favor of spendLimit, which resolves to the configured
+  // limit itself.
+  spendLimitId @maturity("deprecated") @replaced_by("claude.organization.effectiveSpendLimit.spendLimit") string
+  // Configured spend limit the entry resolves to
+  //
+  // Null when the entry resolves to no configured limit, or the limit is
+  // no longer listed.
+  spendLimit() claude.organization.spendLimit
+}
+
+// Claude organization spend limit
+//
+// Spend cap configured at one scope of the organization: the whole
+// organization, one of its services, a seat tier, a usage tier, an RBAC
+// group, a workspace, or a single member. Each limit caps list spend within
+// a daily, weekly, or monthly `period`. Read `effectiveSpendLimits` for the
+// limit that actually applies to each member once scopes are resolved.
+claude.organization.spendLimit @defaults("scopeType period amount currency") {
+  // Spend limit identifier
+  //
   // Prefixed spl_.
-  spendLimitId string
+  id string
+  // Limit amount, in the minor unit of currency
+  //
+  // Cents for USD. Null when the scope has no numeric cap configured.
+  amount int
+  // ISO 4217 code of the organization's billing currency
+  currency string
+  // Whether the limit is in force
+  //
+  // False only for the organization limit while extra usage is switched
+  // off; the amount is kept and applies again when it is switched back on.
+  // Always true for other limits.
+  enabled bool
+  // Period the limit resets over
+  //
+  // One of daily, weekly, or monthly.
+  period string
+  // Kind of scope the limit applies to
+  //
+  // One of organization, organization_service, rbac_group, seat_tier,
+  // usage_tier, user, or workspace. Anthropic may add values.
+  scopeType string
+  // Member the limit applies to
+  //
+  // Null unless scopeType is user, or when the member is no longer listed.
+  user() claude.organization.member
+  // RBAC group the limit applies to
+  //
+  // Null unless scopeType is rbac_group.
+  rbacGroup() claude.organization.rbacGroup
+  // Workspace the limit applies to
+  //
+  // Null unless scopeType is workspace.
+  workspace() claude.organization.workspace
+  // Seat tier the limit applies to
+  //
+  // Null unless scopeType is seat_tier.
+  seatTier string
+  // Service the limit applies to
+  //
+  // Null unless scopeType is organization_service.
+  service string
+  // Timestamp when the limit was created
+  createdAt time
+  // Timestamp when the limit was last modified
+  updatedAt time
+}
+
+// Claude organization spend limit increase request
+//
+// Request a member made to raise their spend limit, with whether an admin
+// approved or denied it, who resolved it and when, and the member's limit
+// and spend for the period when the request was made.
+claude.organization.spendLimitIncreaseRequest @defaults("status period") {
+  // Request identifier
+  id string
+  // Request status
+  //
+  // One of pending, approved, or denied.
+  status string
+  // Period the requested limit resets over
+  //
+  // One of daily, weekly, or monthly.
+  period string
+  // Kind of actor that submitted the request
+  //
+  // One of user_actor or scoped_api_key_actor.
+  requesterType string
+  // Member who submitted the request
+  //
+  // Null when the request was not submitted by a member, or the member is
+  // no longer listed.
+  requester() claude.organization.member
+  // Kind of actor that resolved the request
+  //
+  // One of user_actor or scoped_api_key_actor. Null while the request is
+  // pending.
+  resolverType string
+  // Member who approved or denied the request
+  //
+  // Null while the request is pending, when it was not resolved by a
+  // member, or when the member is no longer listed.
+  resolvedBy() claude.organization.member
+  // Timestamp when the request was resolved
+  //
+  // Null while the request is pending.
+  resolvedAt time
+  // Effective limit of the requester for the period, in the minor unit of currency
+  //
+  // Null when no limit applied.
+  limitAmount int
+  // Spend of the requester so far in the period, in the minor unit of currency
+  periodToDateSpend float
+  // ISO 4217 code of the organization's billing currency
+  currency string
+  // Timestamp when the request was submitted
+  createdAt time
+}
+
+// Claude organization customer-owned storage
+//
+// Storage bucket in the organization's own cloud account that Anthropic
+// writes data to instead of its own storage, on Amazon S3 (`provider` aws)
+// or Google Cloud Storage (`provider` gcp). The `status` field is one of
+// pending_configuration, available, active, or draining, and `healthy`
+// reports the result of Anthropic's latest access check. A storage bound to
+// a user profile serves only that profile's requests.
+claude.organization.externalStorage @defaults("id displayName provider status") {
+  // Storage identifier
+  //
+  // Prefixed estrg_, or the bucket ARN for S3 storage configured through
+  // Claude Platform on AWS.
+  id string
+  // Display name
+  //
+  // Null when none was set.
+  displayName string
+  // Cloud provider of the bucket
+  //
+  // One of aws or gcp. Anthropic may add values.
+  provider string
+  // Name of the bucket
+  bucketName string
+  // Region of the bucket
+  region string
+  // AWS account that owns the bucket
+  //
+  // Null unless provider is aws.
+  awsAccountId string
+  // Google Cloud project that owns the bucket
+  //
+  // Null unless provider is gcp.
+  gcpProjectNumber string
+  // Lifecycle state of the storage
+  //
+  // One of pending_configuration, available, active, or draining.
+  // Anthropic may add values.
+  status string
+  // Whether Anthropic's latest access check of the bucket passed
+  //
+  // Null when the status reports no check.
+  healthy bool
+  // Timestamp of Anthropic's latest access check
+  //
+  // Null when the status reports no check.
+  lastCheckedAt time
+  // Whether removal of the storage has started
+  //
+  // Null unless status is draining.
+  removalStarted bool
+  // Version of Anthropic's setup template the storage's IAM role names match
+  //
+  // Null when no version was recorded, as for storage not yet activated or
+  // not on S3.
+  setupTemplateVersion string
+  // User profile the storage is bound to
+  //
+  // Null when the storage is not bound to a profile.
+  userProfile() claude.userProfile
+  // Timestamp when the storage was configured
+  createdAt time
+  // Timestamp when the storage was last updated
+  updatedAt time
 }
 
 // Claude Enterprise plugin
@@ -1616,6 +2983,14 @@ claude.organization.plugin @defaults("name displayName reach installationPrefere
   createdAt time
   // Timestamp of the plugin's latest version or served version change
   updatedAt time
+  // Who the plugin is shared with
+  shares() []claude.organization.plugin.share
+  // Installation settings held for the plugin
+  //
+  // The organization-wide setting and each RBAC group's own setting.
+  installationSettings() []claude.organization.plugin.installationSetting
+  // Uploaded versions of the plugin
+  versions() []claude.organization.plugin.version
 }
 
 // Component of a Claude Enterprise plugin
@@ -1631,6 +3006,122 @@ claude.organization.plugin.component @defaults("type name") {
   type string
   // Component description
   description string
+}
+
+// Share of a Claude organization plugin
+//
+// Grant making a plugin available to the whole organization, one RBAC
+// group, or one member. The `targetType` field is one of organization,
+// rbac_group, or organization_member.
+claude.organization.plugin.share @defaults("targetType grantedAt") {
+  // Who the plugin is shared with
+  //
+  // One of organization (every member), rbac_group, or
+  // organization_member. Anthropic may add values.
+  targetType string
+  // RBAC group the plugin is shared with
+  //
+  // Null unless targetType is rbac_group.
+  rbacGroup() claude.organization.rbacGroup
+  // Member the plugin is shared with
+  //
+  // Null unless targetType is organization_member, or when the member is
+  // no longer listed.
+  member() claude.organization.member
+  // Timestamp the share was granted
+  //
+  // A share whose role is later changed is granted again and carries the
+  // time of that change.
+  grantedAt time
+}
+
+// Installation setting of a Claude organization plugin
+//
+// Whether a plugin is required, installed automatically, available, or not
+// available, for the whole organization or for one RBAC group. The
+// `installationPreference` field is one of required, auto_install,
+// available, or not_available.
+claude.organization.plugin.installationSetting @defaults("targetType installationPreference") {
+  // Whose setting this is
+  //
+  // One of organization or rbac_group. Anthropic may add values.
+  targetType string
+  // RBAC group the setting applies to
+  //
+  // Null unless targetType is rbac_group.
+  rbacGroup() claude.organization.rbacGroup
+  // Setting the target holds for the plugin
+  //
+  // One of required, auto_install, available, or not_available. Anthropic
+  // may add values.
+  installationPreference string
+  // Timestamp the target was first given a setting for the plugin
+  createdAt time
+  // Timestamp the setting last changed
+  updatedAt time
+}
+
+// Version of a Claude organization plugin
+//
+// One uploaded version of a plugin, with the reach its components have, the
+// verdict of its content scan, who uploaded it, and its release notes. A
+// version other than the one served can still be pinned or rolled back to,
+// so a failed scan on any version is worth reading.
+claude.organization.plugin.version @defaults("id manifestVersion reach contentScanAssessment") {
+  // Version identifier
+  id string
+  // Display name the version's manifest declares
+  //
+  // Null when the manifest declares none.
+  displayName string
+  // Description the version's manifest declares
+  //
+  // Null when the manifest declares none.
+  description string
+  // Version string the manifest declares
+  //
+  // Normalized for display, for example 1.4.0 for v1.4.0. Null when the
+  // manifest's version is not a version number.
+  manifestVersion string
+  // How far the version's components reach
+  //
+  // One of contained, privileged, or remote, as defined on the plugin's
+  // reach. Null when not determined.
+  reach string
+  // Release notes supplied with the upload
+  //
+  // Null when none were supplied.
+  releaseNotes string
+  // State of the version's content scan
+  //
+  // One of processing, completed, or errored. Null when the version has
+  // not been scanned.
+  contentScanStatus string
+  // Verdict of the version's content scan
+  //
+  // One of pass, warn, fail, or unknown. Set only when contentScanStatus is
+  // completed.
+  contentScanAssessment string
+  // Main mechanism behind a warn or fail verdict
+  //
+  // For example credential-exposure or guardrail-tampering. Null on a pass
+  // and when no mechanism is reported.
+  contentScanReason string
+  // Kind of actor that uploaded the version
+  //
+  // One of user_actor or api_actor. Null when no uploader is recorded.
+  createdByType string
+  // Member who uploaded the version
+  //
+  // Null when the version was not uploaded by a member, or the member is
+  // no longer listed.
+  createdBy() claude.organization.member
+  // Components the version contains
+  //
+  // Null when the version's components have not been enumerated.
+  components() []claude.organization.plugin.component
+  // Timestamp the version was uploaded
+  createdAt time
 }
 
 // Claude Enterprise plugin marketplace
@@ -1649,9 +3140,10 @@ claude.organization.pluginMarketplace @defaults("name source ownerType syncStatu
   name string
   // Where the marketplace's plugins come from
   //
-  // One of manual, for plugins that are uploaded, or github, gitlab, or
+  // One of manual, for plugins that are uploaded, github, gitlab, or
   // public_git, for plugins synchronized from the connected Git
-  // repository.
+  // repository, or directory, for Anthropic's own catalog. Anthropic may
+  // add values.
   source string
   // Kind of owner
   //
@@ -1686,4 +3178,68 @@ claude.organization.pluginMarketplace @defaults("name source ownerType syncStatu
   plugins() []claude.organization.plugin
   // Timestamp when the marketplace was created
   createdAt time
+}
+
+// Claude Code managed settings of a Claude Enterprise organization
+//
+// How the organization serves Claude Code managed settings to its members.
+// In organization `mode` every member receives the organization settings set
+// in claude.ai. In rbac_groups `mode` each member receives the settings of
+// the first RBAC group in `rbacGroupOrder` they belong to, and a member in
+// none of them receives `defaultSettings`. The `groups` field lists each
+// group's settings. Values of `env` and `headers` entries, credential
+// helper commands such as `apiKeyHelper` and `headersHelper`, credentials
+// and header values in MCP server arguments, and URL userinfo, query values
+// and tokens read as "<redacted>"; keys, hook commands and status line
+// commands are kept.
+claude.claudeCodeManagedSettings @defaults("mode") {
+  // How the organization serves managed settings
+  //
+  // One of organization or rbac_groups.
+  mode string
+  // Timestamp when the mode last changed
+  //
+  // Null if it never has.
+  modeUpdatedAt time
+  // RBAC groups with settings, highest precedence first
+  //
+  // Groups since deleted from the organization keep their place in the
+  // order but match no member, and are left out of this list. The `groups`
+  // field includes them.
+  rbacGroupOrder() []claude.organization.rbacGroup
+  // Settings members in no listed RBAC group receive in rbac_groups mode
+  //
+  // Null when no default settings are set, or when the stored document can
+  // no longer be read; `defaultUpdatedAt` is null only in the first case.
+  defaultSettings() dict
+  // Timestamp when the default settings last changed
+  //
+  // Null when no default settings are set.
+  defaultUpdatedAt() time
+  // RBAC groups that have managed settings, highest precedence first
+  groups() []claude.claudeCodeManagedSettings.group
+}
+
+// Claude Code managed settings of one RBAC group
+claude.claudeCodeManagedSettings.group @defaults("status") {
+  // RBAC group the settings apply to
+  //
+  // Null when the group was deleted from the organization.
+  rbacGroup() claude.organization.rbacGroup
+  // Whether the group is still one of the organization's RBAC groups
+  //
+  // One of active, deleted, or unknown when that cannot be checked right
+  // now. A deleted group's settings stay in the order but match no member.
+  status string
+  // Settings document the group's members receive
+  //
+  // Null when the stored document is damaged and can no longer be read.
+  settings() dict
+  // Timestamp when the settings document this group uses was first stored
+  //
+  // Can be earlier than when the group got its settings, and changes when
+  // the group gets a different document.
+  createdAt time
+  // Timestamp when the group's settings or its position in the order last changed
+  updatedAt time
 }

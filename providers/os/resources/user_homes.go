@@ -4,11 +4,14 @@
 package resources
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"regexp"
 	"strings"
 
+	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 
 	"go.mondoo.com/mql/llx"
@@ -74,6 +77,12 @@ func targetUserHomes(runtime *plugin.Runtime) ([]targetUser, error) {
 
 	userList := usersResource.(*mqlUsers).GetList()
 	if userList.Error != nil {
+		// Minimal targets (container or node images) may ship no users file.
+		// They have no per-user homes to inspect, which is not a failure.
+		if errors.Is(userList.Error, fs.ErrNotExist) {
+			log.Debug().Err(userList.Error).Msg("no users file on target, no user homes to enumerate")
+			return nil, nil
+		}
 		return nil, fmt.Errorf("cannot list users on target: %w", userList.Error)
 	}
 

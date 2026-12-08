@@ -4,10 +4,42 @@
 package resources
 
 import (
+	"encoding/json"
 	"testing"
 
+	"github.com/gophercloud/gophercloud/v2"
+	"github.com/gophercloud/gophercloud/v2/openstack/networking/v2/ports"
+	"github.com/gophercloud/gophercloud/v2/pagination"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
+
+func TestPortExtDecodesPortSecurity(t *testing.T) {
+	// Synthetic: a port list as Neutron returns it, with the port-security
+	// extension reporting the setting on two ports and omitting it on the
+	// third, as a cloud without the extension does.
+	raw := `{"ports": [
+		{"id": "p-on", "port_security_enabled": true},
+		{"id": "p-off", "port_security_enabled": false},
+		{"id": "p-unreported"}
+	]}`
+	var body map[string]any
+	require.NoError(t, json.Unmarshal([]byte(raw), &body))
+	page := ports.PortPage{LinkedPageBase: pagination.LinkedPageBase{
+		PageResult: pagination.PageResult{Result: gophercloud.Result{Body: body}},
+	}}
+
+	var items []portExt
+	require.NoError(t, ports.ExtractPortsInto(page, &items))
+	require.Len(t, items, 3)
+
+	assert.Equal(t, "p-on", items[0].ID, "the base port still decodes")
+	require.NotNil(t, items[0].PortSecurityEnabled)
+	assert.True(t, *items[0].PortSecurityEnabled)
+	require.NotNil(t, items[1].PortSecurityEnabled)
+	assert.False(t, *items[1].PortSecurityEnabled)
+	assert.Nil(t, items[2].PortSecurityEnabled, "an omitted setting stays unset, not false")
+}
 
 func TestDeviceOwnerIsRouter(t *testing.T) {
 	tests := []struct {

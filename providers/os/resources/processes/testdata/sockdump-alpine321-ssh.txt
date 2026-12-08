@@ -1,0 +1,25 @@
+P1
+total 0
+lrwx------    1 root     root            64 Dec  5 16:41 0 -> /dev/tty0
+lrwx------    1 root     root            64 Dec  5 16:41 1 -> /dev/tty0
+lrwx------    1 root     root            64 Dec  5 16:41 2 -> /dev/tty0
+P2237
+total 0
+lrwx------    1 root     root            64 Dec  5 16:41 0 -> /dev/null
+lrwx------    1 root     root            64 Dec  5 16:41 1 -> /dev/null
+lrwx------    1 root     root            64 Dec  5 16:41 2 -> /dev/null
+lrwx------    1 root     root            64 Dec  5 16:41 3 -> /dev/null
+lrwx------    1 root     root            64 Dec  5 16:41 4 -> /dev/null
+lrwx------    1 root     root            64 Dec  5 16:41 5 -> /dev/null
+lrwx------    1 root     root            64 Dec  5 16:41 6 -> /dev/null
+lrwx------    1 root     root            64 Dec  5 16:41 7 -> socket:[14012]
+lrwx------    1 root     root            64 Dec  5 16:41 8 -> socket:[14014]
+P2933
+total 0
+lrwx------    1 root     root            64 Dec  5 16:41 0 -> /dev/null
+lrwx------    1 root     root            64 Dec  5 16:41 1 -> /dev/null
+lrwx------    1 root     root            64 Dec  5 16:41 2 -> /dev/null
+lrwx------    1 root     root            64 Dec  5 16:41 3 -> socket:[16430]
+lrwx------    1 root     root            64 Dec  5 16:41 5 -> socket:[16431]
+lrwx------    1 root     root            64 Dec  5 16:41 6 -> socket:[16432]
+lrwx------    1 root     root            64 Dec  5 16:41 7 -> socket:[16433]

@@ -8,6 +8,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers-sdk/v1/vault"
 	"go.mondoo.com/mql/providers/claude/connection"
 )
 
@@ -73,4 +76,27 @@ func TestClaudeAssetIdentity(t *testing.T) {
 			require.Equal(t, []string{tt.wantID}, ids)
 		})
 	}
+}
+
+func TestParseCLIKeepsAuthTokensOutOfOptions(t *testing.T) {
+	s := &Service{}
+	res, err := s.ParseCLI(&plugin.ParseCLIReq{
+		Connector: "claude",
+		Flags: map[string]*llx.Primitive{
+			"admin-auth-token": llx.StringPrimitive("oauth-admin-placeholder"),
+			"auth-token":       llx.StringPrimitive("oauth-dev-placeholder"),
+		},
+	})
+	require.NoError(t, err)
+	conf := res.Asset.Connections[0]
+	assert.NotContains(t, conf.Options, connection.AdminAuthTokenOption)
+	assert.NotContains(t, conf.Options, connection.AuthTokenOption)
+
+	byUser := map[string]string{}
+	for _, c := range conf.Credentials {
+		assert.Equal(t, vault.CredentialType_password, c.Type)
+		byUser[c.User] = string(c.Secret)
+	}
+	assert.Equal(t, "oauth-admin-placeholder", byUser[connection.AdminAuthTokenOption])
+	assert.Equal(t, "oauth-dev-placeholder", byUser[connection.AuthTokenOption])
 }

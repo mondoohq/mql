@@ -4,11 +4,17 @@
 package resources
 
 import (
+	"errors"
 	"io/fs"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/os/connection/mock"
+	"go.mondoo.com/mql/utils/syncx"
 )
 
 func TestParseTaskList(t *testing.T) {
@@ -371,4 +377,80 @@ func TestCtrCLIsIncludeUsrLocalBin(t *testing.T) {
 	}
 	assert.Contains(t, bins, "/usr/local/bin/ctr")
 	assert.Equal(t, "ctr", bins[0], "the PATH lookup stays first")
+}
+
+// newContainerdLookupRuntime answers the ctr commands with what containerd
+// 2.3.4 printed, see the fixture's header.
+func newContainerdLookupRuntime(t *testing.T) *plugin.Runtime {
+	t.Helper()
+	conn, err := mock.New(0, &inventory.Asset{}, mock.WithPath("./testdata/containerd-container/lookup-kicbase-2.3.4.toml"))
+	require.NoError(t, err)
+	return &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}
+}
+
+// Measured: containerd 2.3.4 in gcr.io/k8s-minikube/kicbase:v0.0.51,
+// 2026-12-04. "d" is the start of two moby ids and of db; "web" is used in
+// two namespaces.
+func TestInitContainerdContainer(t *testing.T) {
+	cases := []struct {
+		name      string
+		id        string
+		namespace string
+		wantNS    string
+		wantID    string
+		wantPid   int64
+		err       string
+		notFound  bool
+	}{
+		{name: "exact", id: "web-2", wantNS: "default", wantID: "web-2", wantPid: 905},
+		{name: "prefix", id: "web-", wantNS: "default", wantID: "web-2", wantPid: 905},
+		{name: "never started", id: "db", wantNS: "default", wantID: "db", wantPid: 0},
+		{name: "short docker id", id: "d86274fd122d", wantNS: "moby", wantID: "d86274fd122d4381306670956abbc32be4435ee0583aa0b622e191862e9c096a", wantPid: 750},
+		{name: "ambiguous prefix", id: "d", err: `containerd.container id "d" is ambiguous, 3 ids start with it`},
+		{name: "ambiguous prefix within namespace", id: "we", err: `containerd.container id "we" is ambiguous, 2 ids start with it`},
+		{name: "id in two namespaces", id: "web", err: `containerd.container id "web" is ambiguous, it is used in namespaces default, k8s.io; select one with namespace`},
+		{name: "id in a namespace", id: "web", namespace: "k8s.io", wantNS: "k8s.io", wantID: "web", wantPid: 972},
+		{name: "prefix in a namespace", id: "we", namespace: "k8s.io", wantNS: "k8s.io", wantID: "web", wantPid: 972},
+		{name: "not in the namespace", id: "web-2", namespace: "k8s.io", err: `containerd.container in namespace k8s.io with id "web-2" not found`, notFound: true},
+		{name: "no match", id: "nope", err: `containerd.container with id "nope" not found`, notFound: true},
+	}
+	for _, kase := range cases {
+		t.Run(kase.name, func(t *testing.T) {
+			args := map[string]*llx.RawData{"id": llx.StringData(kase.id)}
+			if kase.namespace != "" {
+				args["namespace"] = llx.StringData(kase.namespace)
+			}
+			res, err := NewResource(newContainerdLookupRuntime(t), "containerd.container", args)
+			if kase.err != "" {
+				require.EqualError(t, err, kase.err)
+				assert.Equal(t, kase.notFound, errors.Is(err, llx.ErrNotFound), "not found kind")
+				return
+			}
+			require.NoError(t, err)
+			c := res.(*mqlContainerdContainer)
+			assert.Equal(t, kase.wantID, c.Id.Data)
+			assert.Equal(t, kase.wantNS, c.Namespace.Data)
+			assert.Equal(t, kase.wantPid, c.Pid.Data)
+		})
+	}
+}
+
+// A lookup returns the container containerd.containers listed, so both share
+// one cache entry.
+func TestInitContainerdContainerSharesTheListedResource(t *testing.T) {
+	// Measured: containerd 2.3.4 in gcr.io/k8s-minikube/kicbase:v0.0.51, 2026-12-04.
+	runtime := newContainerdLookupRuntime(t)
+
+	short, err := NewResource(runtime, "containerd.container", map[string]*llx.RawData{"id": llx.StringData("d86274fd")})
+	require.NoError(t, err)
+	full, err := NewResource(runtime, "containerd.container", map[string]*llx.RawData{"id": llx.StringData("d86274fd122d4381306670956abbc32be4435ee0583aa0b622e191862e9c096a")})
+	require.NoError(t, err)
+	assert.Same(t, short, full)
+
+	containerd, err := CreateResource(runtime, "containerd", map[string]*llx.RawData{})
+	require.NoError(t, err)
+	list := containerd.(*mqlContainerd).GetContainers()
+	require.NoError(t, list.Error)
+	assert.Len(t, list.Data, 10)
+	assert.Contains(t, list.Data, short)
 }

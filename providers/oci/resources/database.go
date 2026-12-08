@@ -299,6 +299,12 @@ func (o *mqlOciDatabase) autonomousDatabases() ([]any, error) {
 				ltb := longTermBackupArgs(a.LongTermBackupSchedule, a.NextLongTermBackupTimeStamp)
 				smw := scheduledMaintenanceWindowArgs(a.ScheduledMaintenanceWindow, a.TimeScheduledMaintenanceWindowUpdate)
 
+				encryptionKey := adbEncryptionKeyFromDetails(a.EncryptionKey, nil)
+				var encryptionKeyProvider *string
+				if encryptionKey != nil {
+					encryptionKeyProvider = &encryptionKey.provider
+				}
+
 				mqlInstance, err := createOciResourceInCompartment(o.MqlRuntime, "oci.database.autonomousDatabase", stringValue(a.CompartmentId), map[string]*llx.RawData{
 					"id":                                   llx.StringDataPtr(a.Id),
 					"name":                                 llx.StringDataPtr(a.DisplayName),
@@ -336,6 +342,7 @@ func (o *mqlOciDatabase) autonomousDatabases() ([]any, error) {
 					"openMode":                             llx.StringData(string(a.OpenMode)),
 					"permissionLevel":                      llx.StringData(string(a.PermissionLevel)),
 					"licenseModel":                         llx.StringData(string(a.LicenseModel)),
+					"encryptionKeyProvider":                llx.StringDataPtr(encryptionKeyProvider),
 					"privateEndpointIp":                    llx.StringDataPtr(a.PrivateEndpointIp),
 					"privateEndpointLabel":                 llx.StringDataPtr(a.PrivateEndpointLabel),
 					"connectionUrls":                       llx.DictData(connectionUrls),
@@ -358,6 +365,8 @@ func (o *mqlOciDatabase) autonomousDatabases() ([]any, error) {
 				mqlAdb.cacheConnectionUrls = a.ConnectionUrls
 				mqlAdb.cachePublicConnectionUrls = a.PublicConnectionUrls
 				mqlAdb.cachePublicEndpoint = stringValue(a.PublicEndpoint)
+				mqlAdb.cacheEncryptionKey = encryptionKey
+				mqlAdb.cacheEncryptionKeyHistory = adbEncryptionKeyHistory(a.EncryptionKeyHistoryEntry)
 				res = append(res, mqlAdb)
 			}
 
@@ -375,6 +384,8 @@ type mqlOciDatabaseAutonomousDatabaseInternal struct {
 	cacheConnectionUrls       *database.AutonomousDatabaseConnectionUrls
 	cachePublicConnectionUrls *database.AutonomousDatabaseConnectionUrls
 	cachePublicEndpoint       string
+	cacheEncryptionKey        *adbEncryptionKey
+	cacheEncryptionKeyHistory []*adbEncryptionKey
 }
 
 // newOciAutonomousDatabaseConsoleUrls builds one console-URL resource. The

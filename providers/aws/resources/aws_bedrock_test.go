@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/bedrock"
 	bedrocktypes "github.com/aws/aws-sdk-go-v2/service/bedrock/types"
 	bedrockagenttypes "github.com/aws/aws-sdk-go-v2/service/bedrockagent/types"
 	"github.com/stretchr/testify/assert"
@@ -212,4 +213,43 @@ func TestBedrockKnowledgeBaseMetadataConfigurations(t *testing.T) {
 
 	// A knowledge base without custom metadata fields reports an empty list.
 	assert.Equal(t, []any{}, bedrockKnowledgeBaseMetadataConfigurations(nil))
+}
+
+func TestModelImportJobVpcIds(t *testing.T) {
+	// Synthetic: a job created with a vpcConfig; no import job was run because
+	// it needs real model weights in S3.
+	subnets, sgs := modelImportJobVpcIds(&bedrock.GetModelImportJobOutput{
+		VpcConfig: &bedrocktypes.VpcConfig{
+			SubnetIds:        []string{"subnet-0a1b2c3d4e5f60718", "subnet-0f1e2d3c4b5a69788"},
+			SecurityGroupIds: []string{"sg-0123456789abcdef0"},
+		},
+	})
+	assert.Equal(t, []string{"subnet-0a1b2c3d4e5f60718", "subnet-0f1e2d3c4b5a69788"}, subnets)
+	assert.Equal(t, []string{"sg-0123456789abcdef0"}, sgs)
+
+	// Synthetic: a job without a vpcConfig runs outside a VPC.
+	subnets, sgs = modelImportJobVpcIds(&bedrock.GetModelImportJobOutput{})
+	assert.Nil(t, subnets)
+	assert.Nil(t, sgs)
+
+	// Synthetic: no detail response.
+	subnets, sgs = modelImportJobVpcIds(nil)
+	assert.Nil(t, subnets)
+	assert.Nil(t, sgs)
+}
+
+func TestBedrockTrustedIdentitySourceArns(t *testing.T) {
+	// Synthetic: one identity provider and one identity store trusted; no target showed this.
+	providers, stores := bedrockTrustedIdentitySourceArns([]bedrockagenttypes.TrustedIdentitySource{
+		&bedrockagenttypes.TrustedIdentitySourceMemberIdentityProviderArn{Value: "arn:aws:iam::111122223333:saml-provider/corp"},
+		&bedrockagenttypes.TrustedIdentitySourceMemberIdentityStoreArn{Value: "arn:aws:identitystore::111122223333:identitystore/d-1234567890"},
+		&bedrockagenttypes.TrustedIdentitySourceMemberIdentityProviderArn{Value: ""},
+	})
+	assert.Equal(t, []any{"arn:aws:iam::111122223333:saml-provider/corp"}, providers)
+	assert.Equal(t, []any{"arn:aws:identitystore::111122223333:identitystore/d-1234567890"}, stores)
+
+	// Synthetic: no trusted identity sources gives empty lists, not null.
+	providers, stores = bedrockTrustedIdentitySourceArns(nil)
+	assert.Equal(t, []any{}, providers)
+	assert.Equal(t, []any{}, stores)
 }

@@ -750,7 +750,7 @@ func (a *mqlAwsGlueDatabase) tables() ([]any, error) {
 		tables, err = listGlueTables(ctx, svc, dbName, catalogId, "")
 	}
 	if err != nil {
-		return nil, err
+		return nil, glueTablesError(err)
 	}
 
 	res := make([]any, 0, len(tables))
@@ -759,9 +759,20 @@ func (a *mqlAwsGlueDatabase) tables() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		mqlTable.cacheDatabase = a
 		res = append(res, mqlTable)
 	}
 	return res, nil
+}
+
+// glueTablesError classifies a failed GetTables listing. A refusal is
+// Forbidden naming glue:GetTables once StructuredErrors is on; v13 returned the
+// raw SDK error, which the feature off keeps (ADR 046 §9).
+func glueTablesError(err error) error {
+	if plugin.StructuredErrors() && Is400AccessDeniedError(err) {
+		return llx.Forbidden(err, llx.WithPermissions("glue:GetTables"))
+	}
+	return err
 }
 
 func listGlueTables(ctx context.Context, svc glue.GetTablesAPIClient, dbName, catalogId string, shareType glue_types.TableResourceShareType) ([]glue_types.Table, error) {
@@ -846,7 +857,13 @@ func newMqlAwsGlueDatabaseTable(runtime *plugin.Runtime, region string, table gl
 	if err != nil {
 		return nil, err
 	}
-	return resource.(*mqlAwsGlueDatabaseTable), nil
+	mqlTable := resource.(*mqlAwsGlueDatabaseTable)
+	mqlTable.cachePartitionKeys = table.PartitionKeys
+	if sd := table.StorageDescriptor; sd != nil {
+		mqlTable.cacheColumns = sd.Columns
+		mqlTable.cacheLocation = convert.ToValue(sd.Location)
+	}
+	return mqlTable, nil
 }
 
 func (a *mqlAwsGlue) catalogEncryptionSettings() ([]any, error) {
@@ -1162,8 +1179,11 @@ func (a *mqlAwsGlue) getConnections(conn *connection.AwsConnection) []*jobpool.J
 						return nil, err
 					}
 
+					broker, brokerProviderArn := glueCredentialBrokerArgs(c.AuthenticationConfiguration)
 					mqlConn, err := CreateResource(a.MqlRuntime, "aws.glue.connection",
 						map[string]*llx.RawData{
+							"credentialBrokerGrantType":      broker["credentialBrokerGrantType"],
+							"credentialBrokerScopes":         broker["credentialBrokerScopes"],
 							"__id":                           llx.StringData(connArn),
 							"name":                           llx.StringDataPtr(c.Name),
 							"region":                         llx.StringData(region),
@@ -1178,6 +1198,7 @@ func (a *mqlAwsGlue) getConnections(conn *connection.AwsConnection) []*jobpool.J
 					if err != nil {
 						return nil, err
 					}
+					mqlConn.(*mqlAwsGlueConnection).cacheCredentialBrokerProviderArn = brokerProviderArn
 					res = append(res, mqlConn)
 				}
 			}
@@ -1730,6 +1751,49 @@ type mqlAwsGlueDatabaseInternal struct {
 
 type mqlAwsGlueConnectionInternal struct {
 	lazyTags
+	cacheCredentialBrokerProviderArn string
+}
+
+// glueCredentialBrokerArgs maps the credential broker of a connection's
+// authentication configuration. Every field is null when the connection has
+// no credential broker.
+func glueCredentialBrokerArgs(auth *glue_types.AuthenticationConfiguration) (map[string]*llx.RawData, string) {
+	if auth == nil || auth.CredentialBrokerProperties == nil {
+		return map[string]*llx.RawData{
+			"credentialBrokerGrantType": llx.NilData,
+			"credentialBrokerScopes":    llx.NilData,
+		}, ""
+	}
+	cb := auth.CredentialBrokerProperties
+	return map[string]*llx.RawData{
+		"credentialBrokerGrantType": llx.StringDataPtr(nonEmptyEnum(cb.OAuth2GrantType)),
+		"credentialBrokerScopes":    llx.ArrayData(convert.SliceAnyToInterface(cb.Scopes), types.String),
+	}, convert.ToValue(cb.CredentialProviderArn)
+}
+
+// credentialBrokerProvider resolves the OAuth2 credential provider out of the
+// account's already-fetched AgentCore provider list. The provider resource has
+// no init, so it can't be built from its ARN alone.
+func (a *mqlAwsGlueConnection) credentialBrokerProvider() (*mqlAwsBedrockAgentCoreOauth2CredentialProvider, error) {
+	if a.cacheCredentialBrokerProviderArn == "" {
+		a.CredentialBrokerProvider.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	agentCore, err := agentCoreRoot(a.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	providers := agentCore.GetOauth2CredentialProviders()
+	if providers.Error != nil {
+		return nil, providers.Error
+	}
+	for _, raw := range providers.Data {
+		if p, ok := raw.(*mqlAwsBedrockAgentCoreOauth2CredentialProvider); ok && p.Arn.Data == a.cacheCredentialBrokerProviderArn {
+			return p, nil
+		}
+	}
+	a.CredentialBrokerProvider.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
 }
 
 func (a *mqlAwsGlueDatabase) tags() (map[string]any, error) {

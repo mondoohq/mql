@@ -46,9 +46,10 @@ func (k *mqlK8s) ingressClasses() ([]any, error) {
 			"resourceVersion": llx.StringData(obj.GetResourceVersion()),
 			"name":            llx.StringData(obj.GetName()),
 			"kind":            llx.StringData(objT.GetKind()),
-			"created":         llx.TimeData(ts.Time),
+			"created":         creationTimestampData(ts),
 			"controller":      llx.StringData(ic.Spec.Controller),
 			"parameters":      parametersData,
+			"isDefault":       llx.BoolData(ingressClassIsDefault(ic)),
 		})
 		if err != nil {
 			return nil, err
@@ -56,6 +57,12 @@ func (k *mqlK8s) ingressClasses() ([]any, error) {
 		r.(*mqlK8sIngressclass).obj = ic
 		return r, nil
 	})
+}
+
+// ingressClassIsDefault reports whether the IngressClass is marked as the
+// cluster's default. The API server honors only the exact value "true".
+func ingressClassIsDefault(ic *networkingv1.IngressClass) bool {
+	return ic.GetAnnotations()[networkingv1.AnnotationIsDefaultIngressClass] == "true"
 }
 
 func (k *mqlK8sIngressclass) id() (string, error) {

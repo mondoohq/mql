@@ -12,10 +12,19 @@ extend-exclude = [
   "*.permissions.json",
   # Test fixtures and recordings often contain captured real-world data.
   "**/testdata/**",
+  # The license identifiers that CycloneDX and SPDX publish.
+  "sbom/cyclonedx_license_ids.txt",
+  "sbom/spdx_exception_ids.txt",
+  "sbom/spdx_license_ids.txt",
   # Lockfiles and binary-ish assets.
   "go.sum",
   "*.svg",
 ]
+
+[default]
+# OpenSSH SHA-256 key fingerprints, as `ssh-keygen -l` prints them: base64,
+# so any two letters in them can look like a misspelled word.
+extend-ignore-re = ["SHA256:[A-Za-z0-9+/]{43}"]
 
 # Words typos must not flag. Each maps to itself (i.e. "this spelling is fine").
 # Three groups: real technical terms/abbreviations, a company name, and
@@ -29,9 +38,16 @@ extend-exclude = [
 gost = "gost"
 # AIDE attributes: ANF (allow new file) and ARF (allow removed file).
 anf = "anf"
+# Solaris ipadm interface property lso (large send offload).
+lso = "lso"
+# CREATEUR PROPRIETAIRE: the French name Windows gives CREATOR OWNER (S-1-3-0).
+createur = "createur"
 # nftables input/output interface match keywords (`iif lo`, `oif eth0`).
 iif = "iif"
 oif = "oif"
+# imput is the publisher of the Helium browser: its install directory and the
+# Publisher of its web apps on Windows is "imput\Helium".
+imput = "imput"
 # w32tm prints "syncd" in its stratum descriptions ("syncd by (S)NTP").
 syncd = "syncd"
 # Windows time zone ID "FLE Standard Time" (Finland, Lithuania, Estonia).

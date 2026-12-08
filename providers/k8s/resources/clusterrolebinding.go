@@ -46,7 +46,7 @@ func (k *mqlK8s) clusterrolebindings() ([]any, error) {
 			"resourceVersion": llx.StringData(obj.GetResourceVersion()),
 			"name":            llx.StringData(obj.GetName()),
 			"kind":            llx.StringData(objT.GetKind()),
-			"created":         llx.TimeData(ts.Time),
+			"created":         creationTimestampData(ts),
 			"subjects":        llx.ArrayData(subjects, types.Dict),
 			"roleRef":         llx.DictData(roleRef),
 		})
@@ -121,7 +121,7 @@ func (k *mqlK8sRbacClusterrolebinding) referencedRules() ([]rbacv1.PolicyRule, e
 	if cr.Data == nil {
 		return nil, nil
 	}
-	return cr.Data.obj.Rules, nil
+	return cr.Data.grantedRules()
 }
 
 func (k *mqlK8sRbacClusterrolebinding) grantsClusterAdmin() (bool, error) {

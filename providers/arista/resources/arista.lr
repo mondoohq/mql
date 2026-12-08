@@ -289,9 +289,10 @@ arista.eos.snmpSetting {
   //
   // Empty when unset.
   contact() string
-  // Configured chassis identifier reported over SNMP
+  // Chassis identifier reported over SNMP
   //
-  // Empty when unset, in which case the device reports its serial number.
+  // The `snmp-server chassis-id` string when one is configured, otherwise the
+  // switch's serial number, as `show snmp v2-mib chassis` reports it.
   chassisId() string
 }
 
@@ -314,7 +315,7 @@ private arista.eos.snmpHost @defaults("host vrf version securityLevel") {
   host string
   // Routing instance used to reach the destination
   //
-  // Empty means the default instance.
+  // `default` when the line names no instance.
   vrf string
   // Protocol version used toward this destination
   //
@@ -574,17 +575,28 @@ arista.eos.ntp {
 private arista.eos.ntp.server @defaults("address vrf prefer") {
   // Server hostname or IP address as configured
   address string
-  // Routing instance used to reach the server (empty = default VRF)
+  // Routing instance used to reach the server
+  //
+  // `default` when the line names no instance.
   vrf string
   // Whether this server is marked as the preferred synchronization source
   prefer bool
   // Whether a burst of packets is sent on startup for faster initial sync
   iburst bool
-  // NTP protocol version (0 = unset)
+  // NTP protocol version
+  //
+  // The `version` set on the server line, or 4 (the EOS default) when the
+  // line does not set it.
   version int
-  // Minimum poll interval as a power of two seconds (0 = unset)
+  // Minimum poll interval as a power of two seconds
+  //
+  // The `minpoll` set on the server line, or 6 (64 seconds, the EOS default)
+  // when the line does not set it.
   minPoll int
-  // Maximum poll interval as a power of two seconds (0 = unset)
+  // Maximum poll interval as a power of two seconds
+  //
+  // The `maxpoll` set on the server line, or 10 (1,024 seconds, the EOS
+  // default) when the line does not set it.
   maxPoll int
   // Source interface for packets sent to this server
   //
@@ -1425,7 +1437,9 @@ private arista.eos.aaa {
 private arista.eos.aaa.tacacsServer @defaults("host vrf keyEncryptionType") {
   // Server hostname or IP address as configured
   host string
-  // Routing instance used to reach the server (empty = default VRF)
+  // Routing instance used to reach the server
+  //
+  // `default` when the line names no instance.
   vrf string
   // TACACS+ port (49 when the configuration omits it)
   port int
@@ -1453,7 +1467,9 @@ private arista.eos.aaa.tacacsServer @defaults("host vrf keyEncryptionType") {
 private arista.eos.aaa.radiusServer @defaults("host vrf keyEncryptionType") {
   // Server hostname or IP address as configured
   host string
-  // Routing instance used to reach the server (empty = default VRF)
+  // Routing instance used to reach the server
+  //
+  // `default` when the line names no instance.
   vrf string
   // Authentication port (1812 when the configuration omits it)
   authPort int
@@ -1520,28 +1536,45 @@ private arista.eos.sshSettings {
   // For example "keyboard-interactive public-key", from
   // `authentication protocol` (or `authentication mode` on older releases).
   authenticationMode string
-  // Allowed cipher algorithms
-  ciphers []string
-  // Allowed key-exchange algorithms
-  keyExchange []string
-  // Allowed MAC algorithms
-  macs []string
-  // Host key algorithms the server is configured to offer, one per entry
+  // Cipher algorithms the server offers
   //
-  // For example ["ecdsa-nistp521", "ed25519", "rsa"] from
-  // `hostkey server ecdsa-nistp521 ed25519 rsa`.
-  hostkeyAlgorithms []string
+  // Read from the Ciphers line of the device's generated sshd_config, which
+  // leaves out what `fips restrictions` forbids. Where that file cannot be
+  // read or sets no Ciphers line, the `cipher` list of the block.
+  ciphers() []string
+  // Key-exchange algorithms the server offers
+  //
+  // Read from the KexAlgorithms line of the device's generated sshd_config,
+  // which leaves out what `fips restrictions` forbids (such as
+  // curve25519-sha256). Where that file cannot be read or sets no
+  // KexAlgorithms line, the `key-exchange` list of the block.
+  keyExchange() []string
+  // MAC algorithms the server offers
+  //
+  // Read from the MACs line of the device's generated sshd_config, which
+  // leaves out what `fips restrictions` forbids. Where that file cannot be
+  // read or sets no MACs line, the `mac` list of the block.
+  macs() []string
+  // Host key algorithms the server offers, one per entry
+  //
+  // Entries of `hostkey server`, for example ["ecdsa-nistp521", "ed25519",
+  // "rsa"] from `hostkey server ecdsa-nistp521 ed25519 rsa`, kept only where
+  // the device's generated sshd_config loads a host key of that type (and
+  // offers it in HostKeyAlgorithms, when set). With `fips restrictions` that
+  // drops ed25519. Where that file cannot be read, the configured list.
+  // Empty when the block sets no `hostkey server` list.
+  hostkeyAlgorithms() []string
   // Whether `fips restrictions` is enabled on the SSH service
   fipsRestrictions bool
-  // Routing instances the block enables SSH in
+  // Routing instances SSH answers in
   //
-  // One entry per nested `vrf` sub-block that is not shut down. Which
-  // instances a management service answers in is how EOS expresses
-  // management-plane separation, so an entry for the instance carrying
-  // production traffic means SSH is reachable from the data plane.
-  //
-  // Empty when the block names no routing instance, in which case SSH is
-  // reachable in the default instance only.
+  // Includes `default` while the service is not shut down and no
+  // `vrf default` sub-block shuts it down, plus one entry per other nested
+  // `vrf` sub-block that is not shut down. A sub-block left at its default
+  // follows the service. Which instances a management
+  // service answers in is how EOS expresses management-plane separation, so
+  // an entry for the instance carrying production traffic means SSH is
+  // reachable from the data plane.
   vrfs []string
   // Seconds a connection has to finish authenticating before it is dropped
   //
@@ -1795,15 +1828,20 @@ private arista.eos.eapi @defaults("enabled httpsServerRunning httpServerRunning"
   unixSocketServerConfigured bool
   // Whether the Unix-domain-socket eAPI server is currently running
   unixSocketServerRunning bool
-  // Routing instances the configuration enables eAPI in
+  // Routing instances eAPI answers in
   //
-  // One entry per nested `vrf` sub-block of `management api http-commands`
-  // that is not shut down. The transport fields above report which
+  // As the device reports them in `show management api http-commands`,
+  // `default` included when eAPI runs in the default instance. On a release
+  // that does not report them, read from `management api http-commands`:
+  // `default` for a `vrf default` sub-block that is not shut down, or
+  // without one when the block is not shut down and enables eAPI in no other
+  // instance, plus one entry per other nested `vrf` sub-block that is not
+  // shut down. The transport fields above report which
   // listeners are running but not where they can be reached from, and eAPI
   // answering in the instance that carries production traffic is reachable
   // from the data plane.
   //
-  // Empty when the configuration names no routing instance.
+  // Empty when eAPI runs in no routing instance.
   vrfs() []string
   // Minutes an authenticated eAPI session stays usable
   //
@@ -2059,7 +2097,9 @@ private arista.eos.sflow.destination @defaults("address port vrf") {
   address string
   // Collector port (6343 when the configuration omits it)
   port int
-  // Routing instance used to reach the collector (empty = default VRF)
+  // Routing instance used to reach the collector
+  //
+  // `default` when the line names no instance.
   vrf string
 }
 
@@ -2186,10 +2226,8 @@ arista.eos.startupConfig {
 // collector keeps its log messages on-box, where a reboot loses them and no
 // central system can correlate them.
 //
-// Severity fields carry the token as configured, such as `informational`,
-// `errors`, `disabled`, or a numeric level. An empty severity means the
-// running-config did not set that destination and the release default
-// applies, which is reported as unset rather than filled in with a guess.
+// Severity fields carry a token such as `informational`, `errors`,
+// `disabled`, or a numeric level.
 private arista.eos.logging {
   // Whether system logging is enabled
   //
@@ -2200,8 +2238,11 @@ private arista.eos.logging {
   trapSeverity string
   // Severity threshold for the console (`logging console`)
   consoleSeverity string
-  // Severity threshold for terminal monitors (`logging monitor`)
-  monitorSeverity string
+  // Severity threshold for terminal monitors
+  //
+  // The level the device applies, from `logging monitor` when configured and
+  // otherwise as `show logging` reports it, for example `informational`.
+  monitorSeverity() string
   // Severity threshold for the on-box buffer (`logging buffered`)
   bufferedSeverity string
   // On-box log buffer size in bytes (0 = unset)
@@ -2221,8 +2262,8 @@ private arista.eos.logging {
   timestampFormat string
   // Hostname format applied to messages
   //
-  // Token from `logging format hostname`, for example `fqdn` or `ipv4`.
-  // Empty when unset.
+  // One of `hostname` (the bare hostname, used when no
+  // `logging format hostname` is configured), `fqdn`, or `ipv4`.
   hostnameFormat string
   // Whether messages are emitted in RFC 5424 syslog format
   rfc5424Format bool
@@ -2246,6 +2287,8 @@ private arista.eos.logging.host @defaults("host port protocol vrf") {
   port int
   // Transport protocol, `udp` or `tcp` (`udp` when the configuration omits it)
   protocol string
-  // Routing instance used to reach the collector (empty = default VRF)
+  // Routing instance used to reach the collector
+  //
+  // `default` when the line names no instance.
   vrf string
 }

@@ -126,21 +126,26 @@ func routeArgs(tableID string, route *iaas.Route) map[string]*llx.RawData {
 	nexthopType, nexthopValue := routeNexthop(route.GetNexthop())
 	createdAt, okCreated := route.GetCreatedAtOk()
 	updatedAt, okUpdated := route.GetUpdatedAtOk()
-	destination := routeDestination(route.GetDestination())
+	destType, destination, prefixListID := routeDestination(route.GetDestination())
 	key := route.GetId()
 	if key == "" {
 		key = destination
+		if key == "" {
+			key = prefixListID
+		}
 	}
 	return map[string]*llx.RawData{
-		"__id":            llx.StringData(qualifiedId("stackit.routingTable.route", tableID, key)),
-		"id":              llx.StringData(route.GetId()),
-		"destination":     llx.StringData(destination),
-		"nexthopType":     llx.StringData(nexthopType),
-		"nexthopValue":    llx.StringData(nexthopValue),
-		"nexthopInternet": llx.BoolData(nexthopType == "internet"),
-		"createdAt":       llx.TimeDataPtr(timeOrNil(createdAt, okCreated)),
-		"updatedAt":       llx.TimeDataPtr(timeOrNil(updatedAt, okUpdated)),
-		"labels":          labelData(route.GetLabels()),
+		"__id":                    llx.StringData(qualifiedId("stackit.routingTable.route", tableID, key)),
+		"id":                      llx.StringData(route.GetId()),
+		"destination":             llx.StringData(destination),
+		"destinationType":         llx.StringData(destType),
+		"destinationPrefixListId": llx.StringData(prefixListID),
+		"nexthopType":             llx.StringData(nexthopType),
+		"nexthopValue":            llx.StringData(nexthopValue),
+		"nexthopInternet":         llx.BoolData(nexthopType == "internet"),
+		"createdAt":               llx.TimeDataPtr(timeOrNil(createdAt, okCreated)),
+		"updatedAt":               llx.TimeDataPtr(timeOrNil(updatedAt, okUpdated)),
+		"labels":                  labelData(route.GetLabels()),
 	}
 }
 
@@ -160,15 +165,20 @@ func routeNexthop(n iaas.RouteNexthop) (string, string) {
 	return "", ""
 }
 
-// routeDestination renders a route's destination CIDR, IPv4 or IPv6.
-func routeDestination(d iaas.RouteDestination) string {
+// routeDestination splits a route's destination into its type, its CIDR
+// (IPv4 or IPv6), and the UUID of its prefix list. The CIDR is empty for a
+// prefix-list destination and the prefix-list UUID is empty for a CIDR, so
+// the destination field keeps holding only CIDRs.
+func routeDestination(d iaas.RouteDestination) (destType, cidr, prefixListID string) {
 	switch {
 	case d.DestinationCIDRv4 != nil:
-		return d.DestinationCIDRv4.GetValue()
+		return "cidrv4", d.DestinationCIDRv4.GetValue(), ""
 	case d.DestinationCIDRv6 != nil:
-		return d.DestinationCIDRv6.GetValue()
+		return "cidrv6", d.DestinationCIDRv6.GetValue(), ""
+	case d.DestinationPrefixList != nil:
+		return "prefixlist", "", d.DestinationPrefixList.GetValue()
 	}
-	return ""
+	return "", "", ""
 }
 
 // ------------------------- project quotas and public ranges -------------------------

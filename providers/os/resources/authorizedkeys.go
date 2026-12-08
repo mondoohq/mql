@@ -7,6 +7,7 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"sync"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -55,6 +56,24 @@ func initAuthorizedkeys(runtime *plugin.Runtime, args map[string]*llx.RawData) (
 	return args, nil, nil
 }
 
+type mqlAuthorizedkeysInternal struct {
+	lock     sync.Mutex
+	parsed   bool
+	result   authorizedkeys.Result
+	parseErr error
+}
+
+// parse reads the file's content once for list and unreadableLines.
+func (x *mqlAuthorizedkeys) parse(content string) (authorizedkeys.Result, error) {
+	x.lock.Lock()
+	defer x.lock.Unlock()
+	if !x.parsed {
+		x.result, x.parseErr = authorizedkeys.Parse(strings.NewReader(content))
+		x.parsed = true
+	}
+	return x.result, x.parseErr
+}
+
 func (x *mqlAuthorizedkeys) id() (string, error) {
 	file := x.File.Data
 	if file == nil {
@@ -85,17 +104,17 @@ func (x *mqlAuthorizedkeys) list(file *mqlFile, content string) ([]any, error) {
 		return res, file.Exists.Error
 	}
 
-	entries, err := authorizedkeys.Parse(strings.NewReader(content))
+	parsed, err := x.parse(content)
 	if err != nil {
 		return nil, err
 	}
 
-	for i := range entries {
-		entry := entries[i]
+	for i := range parsed.Entries {
+		entry := parsed.Entries[i]
 
 		ae, err := CreateResource(x.MqlRuntime, "authorizedkeys.entry", map[string]*llx.RawData{
 			"line":    llx.IntData(entry.Line),
-			"type":    llx.StringData(entry.Key.Type()),
+			"type":    llx.StringData(entry.Type),
 			"key":     llx.StringData(entry.Base64Key()),
 			"label":   llx.StringData(entry.Label),
 			"options": llx.ArrayData(llx.TArr2Raw[string](entry.Options), types.String),
@@ -110,4 +129,16 @@ func (x *mqlAuthorizedkeys) list(file *mqlFile, content string) ([]any, error) {
 	}
 
 	return res, nil
+}
+
+func (x *mqlAuthorizedkeys) unreadableLines(file *mqlFile, content string) (int64, error) {
+	if !file.GetExists().Data {
+		return 0, file.Exists.Error
+	}
+
+	parsed, err := x.parse(content)
+	if err != nil {
+		return 0, err
+	}
+	return int64(parsed.Unreadable), nil
 }

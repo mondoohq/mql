@@ -5,9 +5,9 @@ package sshd
 
 import (
 	"errors"
-	"fmt"
+	"math"
+	"strconv"
 	"strings"
-	"time"
 )
 
 type SshdLine struct {
@@ -50,13 +50,72 @@ func ParseLine(s []rune) (SshdLine, error) {
 	}
 
 	if _, ok := keysWithTimeValue[strings.ToLower(l.key)]; ok {
-		duration, err := time.ParseDuration(l.args)
-		if err == nil {
-			l.args = fmt.Sprintf("%.0f", duration.Seconds())
+		if secs, ok := convtime(l.args); ok {
+			l.args = strconv.Itoa(secs)
 		}
 	}
 
 	return l, nil
+}
+
+// convtime converts an sshd time value to seconds the way OpenSSH's
+// convtime() in misc.c does. The value is a sequence of numbers, each
+// followed by a unit (s, m, h, d or w, case-insensitive); a number without a
+// unit, allowed only at the end, is seconds. "90", "1m30s", "1m30", "5M" and
+// "1w2d" are all valid. ok is false for a value sshd rejects.
+//
+// OpenSSH 10 also accepts fractional seconds ("1.5s") and drops the fraction,
+// and rejects a second seconds term ("1s30"), which OpenSSH 9 adds up. Both
+// are accepted here, so every value some sshd version accepts is converted.
+func convtime(s string) (int, bool) {
+	if s == "" {
+		return 0, false
+	}
+	total := 0.0
+	for s != "" {
+		i := strings.IndexFunc(s, func(r rune) bool { return (r < '0' || r > '9') && r != '.' })
+		if i < 0 {
+			i = len(s)
+		}
+		num := s[:i]
+		s = s[i:]
+
+		multiplier := 1.0
+		if s != "" {
+			switch s[0] {
+			case 's', 'S':
+			case 'm', 'M':
+				multiplier = 60
+			case 'h', 'H':
+				multiplier = 60 * 60
+			case 'd', 'D':
+				multiplier = 24 * 60 * 60
+			case 'w', 'W':
+				multiplier = 7 * 24 * 60 * 60
+			default:
+				return 0, false
+			}
+			s = s[1:]
+		}
+
+		intPart, frac, hasFrac := strings.Cut(num, ".")
+		if strings.Contains(frac, ".") || intPart+frac == "" {
+			return 0, false
+		}
+		// Only seconds can be fractional, and the dot needs digits after it.
+		if hasFrac && (multiplier > 1 || frac == "") {
+			return 0, false
+		}
+		val, err := strconv.ParseFloat(num, 64)
+		if err != nil {
+			return 0, false
+		}
+		total += val * multiplier
+		if total > math.MaxInt32 {
+			return 0, false
+		}
+	}
+	return int(total), true
 }
 
 func parseKeyword(s []rune) (string, []rune) {

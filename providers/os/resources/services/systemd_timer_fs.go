@@ -67,12 +67,7 @@ func (m *SystemdFSTimerManager) Get(name string) (*SystemdTimer, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, t := range timers {
-		if t.Name == name {
-			return t, nil
-		}
-	}
-	return nil, fmt.Errorf("%w: %s", ErrServiceNotFound, name)
+	return FindSystemdTimer(timers, name)
 }
 
 func (m *SystemdFSTimerManager) ShowTimerProperties(name string) (map[string]string, error) {

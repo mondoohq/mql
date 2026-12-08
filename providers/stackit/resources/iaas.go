@@ -89,6 +89,23 @@ func serverAgentProvisioned(s *iaas.Server) *bool {
 	return provisioned
 }
 
+// serverVmMonitoring reports whether VM monitoring through the server agent
+// is enabled, or nil when the API reports no setting for it.
+func serverVmMonitoring(s *iaas.Server) *bool {
+	if s == nil {
+		return nil
+	}
+	agent, ok := s.GetAgentOk()
+	if !ok || agent == nil {
+		return nil
+	}
+	monitoring, ok := agent.GetVmMonitoringOk()
+	if !ok {
+		return nil
+	}
+	return monitoring
+}
+
 // serverBootVolumeDeleteOnTermination reports whether the boot volume is
 // deleted along with the server, or nil when the server has no boot volume or
 // the API reports no setting for it.
@@ -158,6 +175,7 @@ func buildServer(runtime *plugin.Runtime, s *iaas.Server) (plugin.Resource, erro
 		"volumeIds":        strSliceData(s.GetVolumes()),
 		"securityGroupIds": strSliceData(s.GetSecurityGroups()),
 		"agentProvisioned": llx.BoolDataPtr(serverAgentProvisioned(s)),
+		"vmMonitoring":     llx.BoolDataPtr(serverVmMonitoring(s)),
 		"bootVolumeDeleteOnTermination": llx.BoolDataPtr(
 			serverBootVolumeDeleteOnTermination(s)),
 		"userData": llx.StringData(string(s.GetUserData())),
@@ -581,6 +599,7 @@ func buildSnapshot(runtime *plugin.Runtime, s *iaas.Snapshot) (plugin.Resource, 
 		"size":             llx.IntData(int64(s.GetSize())),
 		"availabilityZone": llx.StringData(s.GetAvailabilityZone()),
 		"volumeId":         llx.StringData(s.GetVolumeId()),
+		"encrypted":        llx.BoolDataPtr(s.Encrypted),
 		"createdAt":        llx.TimeDataPtr(timeOrNil(createdAt, ok1)),
 		"updatedAt":        llx.TimeDataPtr(timeOrNil(updatedAt, ok2)),
 		"labels":           labelData(s.GetLabels()),

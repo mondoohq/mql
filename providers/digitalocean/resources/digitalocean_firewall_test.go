@@ -38,10 +38,28 @@ func TestOpenToInternet(t *testing.T) {
 		{"deny ipv4 any", "deny", []string{"0.0.0.0/0"}, false},
 		{"deny ipv6 any", "deny", []string{"::/0"}, false},
 		{"uppercase deny", "DENY", []string{"0.0.0.0/0"}, false},
+		{"unknown action is not allow", "block", []string{"0.0.0.0/0", "::/0"}, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			assert.Equal(t, c.want, openToInternet(c.action, c.addresses))
+		})
+	}
+}
+
+func TestFirewallRuleAction(t *testing.T) {
+	cases := []struct {
+		action godo.FirewallRuleAction
+		want   string
+	}{
+		{"", "allow"},
+		{"allow", "allow"},
+		{"deny", "deny"},
+		{"block", "block"},
+	}
+	for _, c := range cases {
+		t.Run(string(c.action), func(t *testing.T) {
+			assert.Equal(t, c.want, firewallRuleAction(c.action))
 		})
 	}
 }

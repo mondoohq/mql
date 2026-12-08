@@ -515,9 +515,20 @@ private openstack.compute.server.exposure @defaults("internetReachable publiclyA
   internetReachable bool
   // Whether the server has a public edge: a floating IP, or a port on an external network
   publiclyAccessible bool
-  // Whether a security group attached to the server permits ingress from a public source
+  // Whether the server's security groups admit ingress from a public source
+  //
+  // True when a port's security groups open some port to the internet, or
+  // when a public port (one with a floating IP or on an external network) has
+  // port security disabled, so no security group filters it. The ingress rules
+  // of a port's groups are judged together per protocol and port: a port is
+  // open when the sources of the rules covering it, taken together, admit the
+  // internet (0.0.0.0/0, ::/0, or ranges as wide, such as 0.0.0.0/1 in one
+  // rule plus 128.0.0.0/1 in another).
   securityGroupAllowsIngress bool
   // Security-group ingress rules that open the server to the internet, including their port ranges
+  //
+  // Every rule whose sources are part of an open port's union, as judged for
+  // `securityGroupAllowsIngress`.
   openIngressRules []openstack.securityGroup.rule
   // Floating (public) IPs mapped to the server
   floatingIps []openstack.floatingIp
@@ -793,6 +804,10 @@ private openstack.port @defaults("id name status macAddress") {
   // Additional IP/MAC pairs the port may send and receive traffic for beyond its fixed IPs. Anti-spoofing does not apply to these, so a wide entry (for example a large CIDR) can bypass it.
   allowedAddressPairs []dict
   // Whether port security is enabled
+  //
+  // False means Neutron applies neither security groups nor anti-spoofing to
+  // the port. Null when the cloud does not report the setting (no
+  // port-security extension).
   portSecurityEnabled bool
   // Whether the port is a trusted SR-IOV virtual function
   //
@@ -951,7 +966,12 @@ private openstack.securityGroup @defaults("id name") {
   project() openstack.project
   // Embedded rules
   rules []openstack.securityGroup.rule
-  // Whether any ingress rule permits traffic from a public source (a public CIDR or an unscoped any-source rule)
+  // Whether the ingress rules open some port to the internet
+  //
+  // The rules are judged together per protocol and port: a port is open when
+  // the sources of the rules covering it, taken together, admit the internet
+  // (0.0.0.0/0, ::/0, or ranges as wide, such as 0.0.0.0/1 in one rule plus
+  // 128.0.0.0/1 in another). An unscoped rule matches any source.
   allowsPublicIngress() bool
 }
 
@@ -994,7 +1014,7 @@ private openstack.securityGroup.rule @defaults("id direction protocol portRangeM
   remoteAddressGroup() openstack.network.addressGroup
   // Whether the rule's source reaches the public internet
   //
-  // True when remoteIpPrefix is a public CIDR (a broad block such as 0.0.0.0/0 or ::/0, excluding private and reserved ranges), when the rule matches a remote address group that holds such a range, or when the rule is unscoped (no remote IP prefix, no remote group, and no remote address group), which Neutron treats as any source. A rule scoped to a remote security group is not public. Direction-agnostic, so it also classifies egress destinations.
+  // True when remoteIpPrefix admits the internet (0.0.0.0/0, ::/0, or a range as wide, such as 0.0.0.0/1; a single public /8 is not as wide), when the rule matches a remote address group whose members together admit the internet, or when the rule is unscoped (no remote IP prefix, no remote group, and no remote address group), which Neutron treats as any source. A rule scoped to a remote security group is not public. Direction-agnostic, so it also classifies egress destinations.
   includesPublicSource() bool
   // Project that owns this security group rule
   project() openstack.project
@@ -1366,13 +1386,14 @@ private openstack.octavia.loadBalancer @defaults("id name provisioningStatus ope
 // when it is, the listeners that accept traffic from any source. A load balancer
 // is publicly accessible when its VIP sits on an external network or has a
 // floating IP; internetReachable additionally requires at least one listener
-// open to the world (an empty or public allowedCidrs list).
+// open to the world (an empty allowedCidrs list, or one that admits the
+// internet).
 private openstack.octavia.loadBalancer.exposure @defaults("internetReachable publiclyAccessible") {
   // Whether the load balancer is reachable from the internet (publicly accessible and at least one listener is open to the world)
   internetReachable bool
   // Whether the VIP has a public edge: it sits on an external network, or a floating IP is mapped to it
   publiclyAccessible bool
-  // Listeners that accept connections from any source (allowedCidrs is empty or contains a public CIDR)
+  // Listeners that accept connections from the internet (allowedCidrs is empty or admits the internet)
   listenersOpenToWorld []openstack.octavia.listener
   // Floating (public) IPs mapped to the VIP port
   floatingIps []openstack.floatingIp
@@ -1480,7 +1501,11 @@ private openstack.octavia.listener @defaults("id name protocol protocolPort prov
   clientCRLSecret() openstack.keymanager.secret
   // L7 policies attached to this listener
   l7Policies() []openstack.octavia.l7Policy
-  // Whether the listener accepts connections from any source (allowedCidrs is empty or contains a public CIDR)
+  // Whether the listener accepts connections from the internet
+  //
+  // True when allowedCidrs is empty, or when its entries, taken together,
+  // admit the internet: 0.0.0.0/0, ::/0, or ranges as wide, such as 0.0.0.0/1
+  // plus 128.0.0.0/1. A single public /8 is not as wide.
   openToWorld() bool
 }
 
@@ -3484,7 +3509,7 @@ private openstack.network.rbacPolicy @defaults("id action objectType targetProje
 // instead of a single remote IP prefix. The `addresses` field holds the
 // members, each either a CIDR (`203.0.113.0/24`) or an inclusive IP range
 // (`203.0.113.10-203.0.113.20`), and `containsPublicAddress` reports
-// whether any member opens a broad slice of the public internet. Because
+// whether the members, taken together, admit the internet. Because
 // one address group can be reused by many rules, widening it silently
 // widens every rule that references it, which makes the group itself the
 // unit worth auditing. Select a group by id with
@@ -3502,11 +3527,11 @@ private openstack.network.addressGroup @defaults("id name addresses") {
   // Each entry is either a CIDR ("203.0.113.0/24", "2001:db8::/64") or an
   // inclusive IP range ("203.0.113.10-203.0.113.20").
   addresses []string
-  // Whether any member address reaches the public internet
+  // Whether the member addresses reach the public internet
   //
-  // True when a member is a broad public block such as 0.0.0.0/0 or ::/0, or an
-  // IP range spanning an equivalent number of addresses, excluding private and
-  // reserved ranges. A single public host or a narrow allow-listed range is not
+  // True when the members, taken together, admit the internet: 0.0.0.0/0,
+  // ::/0, or CIDRs and ranges as wide, such as 0.0.0.0/1 plus 128.0.0.0/1. A
+  // single public /8, a public host or a narrow allow-listed range is not
   // treated as public.
   containsPublicAddress() bool
   // Project that owns the address group

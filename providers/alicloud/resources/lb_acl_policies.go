@@ -17,6 +17,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/alicloud/connection"
 	"go.mondoo.com/mql/types"
+	"go.mondoo.com/mql/utils/netx"
 )
 
 // lbPageSize is the page size used for the load balancer ACL and security
@@ -64,20 +65,18 @@ func splitCommaList(raw *string) []string {
 }
 
 // aclCoversAllAddresses reports whether an access control list admits every
-// address. Only the two default routes count: a /0 in either address family
-// covers the whole internet, while any narrower prefix restricts something.
+// address of either family. The entries are judged by their union, so
+// 0.0.0.0/1 plus 128.0.0.0/1 covers all of IPv4 just as 0.0.0.0/0 does, while
+// any gap, even one wider than a single /1, restricts something.
 func aclCoversAllAddresses(entries []any) bool {
+	cidrs := make([]string, 0, len(entries))
 	for _, entry := range entries {
-		cidr, ok := entry.(string)
-		if !ok {
-			continue
-		}
-		switch strings.TrimSpace(cidr) {
-		case "0.0.0.0/0", "::/0":
-			return true
+		if cidr, ok := entry.(string); ok {
+			cidrs = append(cidrs, cidr)
 		}
 	}
-	return false
+	set, _ := netx.ParseAddressSet(cidrs, netx.ParseOptions{})
+	return set.ContainsAllAddresses()
 }
 
 // ---------------------------------------------------------------------------

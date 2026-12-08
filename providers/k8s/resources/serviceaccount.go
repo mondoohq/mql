@@ -5,6 +5,8 @@ package resources
 
 import (
 	"errors"
+	"regexp"
+	"strings"
 	"sync"
 
 	"go.mondoo.com/mql/llx"
@@ -71,7 +73,7 @@ func (k *mqlK8s) serviceaccounts() ([]any, error) {
 			"name":                         llx.StringData(obj.GetName()),
 			"namespace":                    llx.StringData(obj.GetNamespace()),
 			"kind":                         llx.StringData(objT.GetKind()),
-			"created":                      llx.TimeData(ts.Time),
+			"created":                      creationTimestampData(ts),
 			"secrets":                      llx.DictData(secrets),
 			"imagePullSecrets":             llx.DictData(imagePullSecrets),
 			"automountServiceAccountToken": llx.BoolData(automountServiceAccountToken),
@@ -108,26 +110,6 @@ func (k *mqlK8sServiceaccount) labels() (map[string]any, error) {
 	return convert.MapToInterfaceMap(k.obj.GetLabels()), nil
 }
 
-// subjectsIncludeServiceAccount reports whether subjects lists the given
-// ServiceAccount. A subject's namespace falls back to fallbackNamespace when
-// omitted (kube-apiserver behavior for RoleBindings; pass "" for the
-// cluster-scoped ClusterRoleBinding, which requires an explicit namespace).
-func subjectsIncludeServiceAccount(subjects []rbacv1.Subject, saName, saNamespace, fallbackNamespace string) bool {
-	for _, s := range subjects {
-		if s.Kind != "ServiceAccount" || s.Name != saName {
-			continue
-		}
-		ns := s.Namespace
-		if ns == "" {
-			ns = fallbackNamespace
-		}
-		if ns == saNamespace {
-			return true
-		}
-	}
-	return false
-}
-
 func (k *mqlK8sServiceaccount) k8sResource() (*mqlK8s, error) {
 	o, err := CreateResource(k.MqlRuntime, "k8s", map[string]*llx.RawData{})
 	if err != nil {
@@ -136,8 +118,9 @@ func (k *mqlK8sServiceaccount) k8sResource() (*mqlK8s, error) {
 	return o.(*mqlK8s), nil
 }
 
-// roleBindings returns the RoleBindings (in this ServiceAccount's namespace)
-// that list it as a subject.
+// roleBindings returns the RoleBindings that grant this ServiceAccount a role,
+// by naming it or through a group it belongs to (system:serviceaccounts,
+// system:serviceaccounts:<namespace>, system:authenticated).
 func (k *mqlK8sServiceaccount) roleBindings() ([]any, error) {
 	o, err := k.k8sResource()
 	if err != nil {
@@ -153,15 +136,15 @@ func (k *mqlK8sServiceaccount) roleBindings() ([]any, error) {
 		if !ok {
 			continue
 		}
-		if subjectsIncludeServiceAccount(rb.obj.Subjects, k.Name.Data, k.Namespace.Data, rb.obj.Namespace) {
+		if anySubjectGrantsTo(rb.obj.Subjects, "ServiceAccount", k.Namespace.Data, k.Name.Data, rb.obj.Namespace) {
 			out = append(out, rb)
 		}
 	}
 	return out, nil
 }
 
-// clusterRoleBindings returns the ClusterRoleBindings that list this
-// ServiceAccount as a subject.
+// clusterRoleBindings returns the ClusterRoleBindings that grant this
+// ServiceAccount a cluster role, by naming it or through a group it belongs to.
 func (k *mqlK8sServiceaccount) clusterRoleBindings() ([]any, error) {
 	o, err := k.k8sResource()
 	if err != nil {
@@ -177,7 +160,7 @@ func (k *mqlK8sServiceaccount) clusterRoleBindings() ([]any, error) {
 		if !ok {
 			continue
 		}
-		if subjectsIncludeServiceAccount(crb.obj.Subjects, k.Name.Data, k.Namespace.Data, "") {
+		if anySubjectGrantsTo(crb.obj.Subjects, "ServiceAccount", k.Namespace.Data, k.Name.Data, "") {
 			out = append(out, crb)
 		}
 	}
@@ -278,9 +261,9 @@ func (k *mqlK8sServiceaccount) managedFields() ([]any, error) {
 }
 
 // secretRefs resolves the ObjectReferences in the account's secrets list to
-// the Secret objects themselves. This is the join a "no static ServiceAccount
-// tokens" audit needs: a service account that still lists a Secret here holds
-// a long-lived token that nothing rotates.
+// the Secret objects themselves. The list can name Opaque Secrets as well as
+// tokens, and since Kubernetes 1.24 token Secrets are not added to it;
+// tokenSecrets finds every token Secret that authenticates as the account.
 func (k *mqlK8sServiceaccount) secretRefs() ([]any, error) {
 	names := make([]string, 0, len(k.obj.Secrets))
 	for _, ref := range k.obj.Secrets {
@@ -301,4 +284,94 @@ func (k *mqlK8sServiceaccount) imagePullSecretRefs() ([]any, error) {
 	return resolveNamespaced[*mqlK8sSecret](
 		k.MqlRuntime, k.obj.GetNamespace(), names,
 		func(x *mqlK8s) *plugin.TValue[[]any] { return x.GetSecrets() })
+}
+
+// pods returns the pods in the account's namespace that run as it, read from
+// an index over the already-fetched pod list.
+func (k *mqlK8sServiceaccount) pods() ([]any, error) {
+	root, err := k8sRoot(k.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	idx, err := cachedIndex(root, "pods by service account", func() (map[string][]any, error) {
+		pods := root.GetPods()
+		if pods.Error != nil {
+			return nil, pods.Error
+		}
+		return groupBy(pods.Data, podServiceAccountKeys), nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return indexLookup(idx, k.Namespace.Data+"/"+k.Name.Data), nil
+}
+
+// podServiceAccountKeys returns the namespace/name of the account a pod runs
+// as. A pod that names none runs as the namespace's default account.
+func podServiceAccountKeys(p *mqlK8sPod) []string {
+	pod, err := p.getPod()
+	if err != nil {
+		return nil
+	}
+	return []string{pod.Namespace + "/" + podServiceAccountName(&pod.Spec)}
+}
+
+// Annotations that bind a service account to a cloud identity.
+const (
+	// https://github.com/aws/amazon-eks-pod-identity-webhook
+	annotationEKSRoleArn = "eks.amazonaws.com/role-arn"
+	// https://cloud.google.com/kubernetes-engine/docs/how-to/workload-identity
+	annotationGKEServiceAccount = "iam.gke.io/gcp-service-account"
+	// https://github.com/Azure/azure-workload-identity
+	annotationAzureClientID       = "azure.workload.identity/client-id"
+	annotationAzureTenantID       = "azure.workload.identity/tenant-id"
+	labelAzureWorkloadIdentityUse = "azure.workload.identity/use"
+)
+
+var (
+	iamRoleArnPattern = regexp.MustCompile(`^arn:aws[a-z-]*:iam::[0-9]{12}:role/.+$`)
+	guidPattern       = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+)
+
+// isEmailAddress accepts a single local@domain address with no whitespace,
+// which is the shape of every Google service account email.
+func isEmailAddress(s string) bool {
+	local, domain, ok := strings.Cut(s, "@")
+	return ok && local != "" && domain != "" &&
+		!strings.Contains(domain, "@") && !strings.ContainsAny(s, " \t\r\n")
+}
+
+// cloudIdentityAnnotation returns the trimmed annotation value when it passes
+// valid, and false when it is absent, empty, or malformed.
+func cloudIdentityAnnotation(annotations map[string]string, key string, valid func(string) bool) (string, bool) {
+	v := strings.TrimSpace(annotations[key])
+	if v == "" || !valid(v) {
+		return "", false
+	}
+	return v, true
+}
+
+func (k *mqlK8sServiceaccount) cloudIdentity(field *plugin.TValue[string], key string, valid func(string) bool) (string, error) {
+	v, ok := cloudIdentityAnnotation(k.obj.GetAnnotations(), key, valid)
+	if !ok {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return v, nil
+}
+
+func (k *mqlK8sServiceaccount) awsIamRoleArn() (string, error) {
+	return k.cloudIdentity(&k.AwsIamRoleArn, annotationEKSRoleArn, iamRoleArnPattern.MatchString)
+}
+
+func (k *mqlK8sServiceaccount) gcpServiceAccountEmail() (string, error) {
+	return k.cloudIdentity(&k.GcpServiceAccountEmail, annotationGKEServiceAccount, isEmailAddress)
+}
+
+func (k *mqlK8sServiceaccount) azureClientId() (string, error) {
+	return k.cloudIdentity(&k.AzureClientId, annotationAzureClientID, guidPattern.MatchString)
+}
+
+func (k *mqlK8sServiceaccount) azureTenantId() (string, error) {
+	return k.cloudIdentity(&k.AzureTenantId, annotationAzureTenantID, guidPattern.MatchString)
 }

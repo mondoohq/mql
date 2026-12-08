@@ -1,0 +1,1 @@
+{"request_id":"0f4bd649-dc55-da2d-8ab4-fc815819f229","lease_id":"","renewable":false,"lease_duration":0,"data":{"name":"json","policy":"{\"path\":{\"sys/policies/acl/*\":{\"capabilities\":[\"read\",\"list\"]},\"transit/encrypt/+\":{\"capabilities\":[\"update\"],\"min_wrapping_ttl\":\"1d\"}}}"},"wrap_info":null,"warnings":null,"auth":null,"mount_type":"system"}

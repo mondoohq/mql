@@ -37,6 +37,8 @@ var haproxyVersionBinaries = []string{
 	"/usr/local/bin/haproxy",
 	"/usr/bin/haproxy",
 	"/opt/haproxy/sbin/haproxy",
+	// Homebrew on Apple Silicon; on Intel it links /usr/local/bin/haproxy.
+	"/opt/homebrew/bin/haproxy",
 }
 
 func (n *mqlHaproxy) version() (string, error) {
@@ -149,6 +151,10 @@ var haproxyConfPaths = map[string]string{
 const defaultHaproxyConf = "/etc/haproxy/haproxy.cfg"
 
 func haproxyConfPath(conn shared.Connection) string {
+	// Homebrew's haproxy service runs `haproxy -f <prefix>/etc/haproxy.cfg`.
+	if p, ok := homebrewConf(conn, "haproxy.cfg"); ok {
+		return p
+	}
 	asset := conn.Asset()
 	if asset != nil && asset.Platform != nil {
 		if p, ok := haproxyConfPaths[asset.Platform.Name]; ok {

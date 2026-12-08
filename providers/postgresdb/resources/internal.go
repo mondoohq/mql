@@ -3,6 +3,8 @@
 
 package resources
 
+import "sync"
+
 // These mql<Resource>Internal structs are embedded into the generated resource
 // structs. They carry the parent context (owning role, containing database)
 // that typed references and per-database queries need.
@@ -48,4 +50,11 @@ type mqlPostgresdbPublicationInternal struct {
 
 type mqlPostgresdbSubscriptionInternal struct {
 	cacheOwner string
+}
+
+type mqlPostgresdbInstanceInternal struct {
+	controlLock    sync.Mutex
+	controlFetched bool
+	controlState   *pgControlState
+	controlErr     error
 }

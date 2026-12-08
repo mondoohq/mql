@@ -232,17 +232,27 @@ func (r *mqlClaudeCode) mcpServers() ([]any, error) {
 
 	// The full server definitions (command/args/url/env) live in
 	// .claude.json, captured in the backup state we already load, and in each
-	// project's .mcp.json. A missing or unreadable backup is not fatal: we
-	// still surface whatever the needs-auth cache knows about, just without
-	// the connection details.
+	// project's .mcp.json. A missing state file is expected on hosts without
+	// Claude Code history: the needs-auth cache is all there is. A state file
+	// that exists but cannot be read is an error, since the servers it defines
+	// would be missing from the list.
 	var servers []claudeScopedMcpServer
-	if state, err := r.loadBackupState(); err != nil {
-		// A missing backup is expected on hosts without Claude Code history;
-		// log at debug so a real failure (corrupt JSON, permission denied)
-		// is still discoverable without warning-spamming every scan.
-		log.Debug().Err(err).Msg("could not load claude backup state for MCP server details")
-	} else if state != nil {
-		servers = claudeMcpServers(r.afs(), state)
+	state, err := r.loadBackupState()
+	switch {
+	case err == nil:
+		if state != nil {
+			servers = claudeMcpServers(r.afs(), state)
+		}
+	case errors.Is(err, os.ErrNotExist):
+		log.Debug().Err(err).Msg("no claude backup state for MCP server details")
+	case errors.Is(err, os.ErrPermission):
+		if !plugin.StructuredErrors() {
+			log.Debug().Err(err).Msg("could not load claude backup state for MCP server details")
+			break
+		}
+		return nil, llx.Forbidden(err)
+	default:
+		return nil, err
 	}
 	authNames := make([]string, 0, len(authCache))
 	for name := range authCache {
@@ -343,7 +353,7 @@ func (r *mqlClaudeCode) models() ([]any, error) {
 		return nil, err
 	}
 
-	// Sum each model's usage across every recorded project.
+	// Sum each model's usage across the most recent session of every project.
 	totals := map[string]claudeModelUsage{}
 	for _, project := range state.Projects {
 		for name, usage := range project.LastModelUsage {
@@ -399,8 +409,8 @@ type claudeProjectEntry struct {
 	McpServers map[string]claudeMcpServerEntry `json:"mcpServers"`
 }
 
-// claudeModelUsage is the cumulative usage of a single model, as recorded
-// per project in .claude.json under lastModelUsage.
+// claudeModelUsage is the usage of a single model in a project's most recent
+// session, as recorded per project in .claude.json under lastModelUsage.
 type claudeModelUsage struct {
 	InputTokens              int64   `json:"inputTokens"`
 	OutputTokens             int64   `json:"outputTokens"`

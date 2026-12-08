@@ -16,11 +16,10 @@ func (r *mqlWeaviateInstance) roles() ([]any, error) {
 	conn := weaviateConnection(r.MqlRuntime)
 	roles, err := conn.Roles()
 	if err != nil {
-		// RBAC disabled or the credential cannot read roles: no visible roles.
-		if isForbidden(err) {
+		if !plugin.StructuredErrors() && isForbidden(err) {
 			return []any{}, nil
 		}
-		return nil, err
+		return nil, classifyError(err, "read_roles")
 	}
 
 	serverID := conn.ServerID()
@@ -269,10 +268,10 @@ func (r *mqlWeaviateRole) assignedUsers() ([]any, error) {
 	}
 	assignments, err := client.Roles().UserAssignmentGetter().WithRole(r.Name.Data).Do(weaviateContext())
 	if err != nil {
-		if isForbidden(err) {
+		if !plugin.StructuredErrors() && isForbidden(err) {
 			return []any{}, nil
 		}
-		return nil, err
+		return nil, classifyError(err, "read_roles")
 	}
 	// A user can be assigned under more than one user type (db, oidc), which
 	// returns it once per type; report each distinct user id once.
@@ -300,10 +299,10 @@ func (r *mqlWeaviateRole) assignedGroups() ([]any, error) {
 	}
 	assignments, err := client.Roles().GroupAssignmentGetter().WithRole(r.Name.Data).Do(weaviateContext())
 	if err != nil {
-		if isForbidden(err) || isNotFound(err) {
+		if isNotFound(err) || (!plugin.StructuredErrors() && isForbidden(err)) {
 			return []any{}, nil
 		}
-		return nil, err
+		return nil, classifyError(err, "read_roles")
 	}
 
 	serverID := conn.ServerID()
@@ -334,12 +333,11 @@ func (r *mqlWeaviateInstance) groups() ([]any, error) {
 	}
 	names, err := client.Groups().OIDC().GetKnownGroups().Do(weaviateContext())
 	if err != nil {
-		// No OpenID Connect configuration, or the credential cannot read group
-		// assignments: no group holds a role here as far as this query can see.
-		if isForbidden(err) || isNotFound(err) {
+		// No OpenID Connect configuration: no group holds a role here.
+		if isNotFound(err) || (!plugin.StructuredErrors() && isForbidden(err)) {
 			return []any{}, nil
 		}
-		return nil, err
+		return nil, classifyError(err, "read_groups")
 	}
 
 	serverID := conn.ServerID()
@@ -366,10 +364,10 @@ func (r *mqlWeaviateGroup) roles() ([]any, error) {
 	// server's own response for the same reason as the instance's role list.
 	roles, err := conn.GroupRoles(weaviateContext(), r.GroupType.Data, r.GroupId.Data)
 	if err != nil {
-		if isForbidden(err) || isNotFound(err) {
+		if isNotFound(err) || (!plugin.StructuredErrors() && isForbidden(err)) {
 			return []any{}, nil
 		}
-		return nil, err
+		return nil, classifyError(err, "read_groups", "read_roles")
 	}
 
 	serverID := conn.ServerID()
@@ -398,11 +396,10 @@ func (r *mqlWeaviateInstance) users() ([]any, error) {
 	// used.
 	infos, err := client.Users().DB().Lister().WithLastUsedTime().Do(weaviateContext())
 	if err != nil {
-		// User management disabled or the credential cannot read users.
-		if isForbidden(err) {
+		if !plugin.StructuredErrors() && isForbidden(err) {
 			return []any{}, nil
 		}
-		return nil, err
+		return nil, classifyError(err, "read_users")
 	}
 
 	serverID := conn.ServerID()

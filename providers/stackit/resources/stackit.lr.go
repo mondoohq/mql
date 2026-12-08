@@ -1241,6 +1241,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"stackit.server.agentProvisioned": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitServer).GetAgentProvisioned()).ToDataRes(types.Bool)
 	},
+	"stackit.server.vmMonitoring": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitServer).GetVmMonitoring()).ToDataRes(types.Bool)
+	},
 	"stackit.server.backups": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitServer).GetBackups()).ToDataRes(types.Array(types.Resource("stackit.server.backup")))
 	},
@@ -1384,6 +1387,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"stackit.snapshot.volume": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitSnapshot).GetVolume()).ToDataRes(types.Resource("stackit.volume"))
+	},
+	"stackit.snapshot.encrypted": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSnapshot).GetEncrypted()).ToDataRes(types.Bool)
 	},
 	"stackit.snapshot.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitSnapshot).GetCreatedAt()).ToDataRes(types.Time)
@@ -1589,6 +1595,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"stackit.routingTable.route.destination": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitRoutingTableRoute).GetDestination()).ToDataRes(types.String)
 	},
+	"stackit.routingTable.route.destinationType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitRoutingTableRoute).GetDestinationType()).ToDataRes(types.String)
+	},
+	"stackit.routingTable.route.destinationPrefixListId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitRoutingTableRoute).GetDestinationPrefixListId()).ToDataRes(types.String)
+	},
 	"stackit.routingTable.route.nexthopType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitRoutingTableRoute).GetNexthopType()).ToDataRes(types.String)
 	},
@@ -1735,6 +1747,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"stackit.securityGroup.rule.remoteSecurityGroup": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitSecurityGroupRule).GetRemoteSecurityGroup()).ToDataRes(types.Resource("stackit.securityGroup"))
+	},
+	"stackit.securityGroup.rule.openToInternet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSecurityGroupRule).GetOpenToInternet()).ToDataRes(types.Bool)
 	},
 	"stackit.securityGroup.rule.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitSecurityGroupRule).GetCreatedAt()).ToDataRes(types.Time)
@@ -2164,6 +2179,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"stackit.ske.cluster.controlPlaneAccessScope": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitSkeCluster).GetControlPlaneAccessScope()).ToDataRes(types.String)
+	},
+	"stackit.ske.cluster.internetReachable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSkeCluster).GetInternetReachable()).ToDataRes(types.Bool)
 	},
 	"stackit.ske.cluster.kubernetesExpirationDate": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitSkeCluster).GetKubernetesExpirationDate()).ToDataRes(types.Time)
@@ -5069,6 +5087,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"stackit.cdn.distribution.monthlyLimitBytes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitCdnDistribution).GetMonthlyLimitBytes()).ToDataRes(types.Int)
 	},
+	"stackit.cdn.distribution.defaultRootObject": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnDistribution).GetDefaultRootObject()).ToDataRes(types.String)
+	},
+	"stackit.cdn.distribution.custom404ErrorResponse": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitCdnDistribution).GetCustom404ErrorResponse()).ToDataRes(types.String)
+	},
 	"stackit.cdn.distribution.domains": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitCdnDistribution).GetDomains()).ToDataRes(types.Array(types.Resource("stackit.cdn.distribution.domain")))
 	},
@@ -5968,6 +5992,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlStackitServer).AgentProvisioned, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"stackit.server.vmMonitoring": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitServer).VmMonitoring, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"stackit.server.backups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitServer).Backups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -6170,6 +6198,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"stackit.snapshot.volume": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitSnapshot).Volume, ok = plugin.RawToTValue[*mqlStackitVolume](v.Value, v.Error)
+		return
+	},
+	"stackit.snapshot.encrypted": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSnapshot).Encrypted, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"stackit.snapshot.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -6468,6 +6500,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlStackitRoutingTableRoute).Destination, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"stackit.routingTable.route.destinationType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitRoutingTableRoute).DestinationType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.routingTable.route.destinationPrefixListId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitRoutingTableRoute).DestinationPrefixListId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"stackit.routingTable.route.nexthopType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitRoutingTableRoute).NexthopType, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -6678,6 +6718,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"stackit.securityGroup.rule.remoteSecurityGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitSecurityGroupRule).RemoteSecurityGroup, ok = plugin.RawToTValue[*mqlStackitSecurityGroup](v.Value, v.Error)
+		return
+	},
+	"stackit.securityGroup.rule.openToInternet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSecurityGroupRule).OpenToInternet, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"stackit.securityGroup.rule.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -7306,6 +7350,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"stackit.ske.cluster.controlPlaneAccessScope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitSkeCluster).ControlPlaneAccessScope, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.ske.cluster.internetReachable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSkeCluster).InternetReachable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"stackit.ske.cluster.kubernetesExpirationDate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -11600,6 +11648,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlStackitCdnDistribution).MonthlyLimitBytes, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
+	"stackit.cdn.distribution.defaultRootObject": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnDistribution).DefaultRootObject, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.cdn.distribution.custom404ErrorResponse": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitCdnDistribution).Custom404ErrorResponse, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"stackit.cdn.distribution.domains": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitCdnDistribution).Domains, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -13620,6 +13676,7 @@ type mqlStackitServer struct {
 	ServiceAccounts               plugin.TValue[[]any]
 	NetworkInterfaces             plugin.TValue[[]any]
 	AgentProvisioned              plugin.TValue[bool]
+	VmMonitoring                  plugin.TValue[bool]
 	Backups                       plugin.TValue[[]any]
 	BackupSchedules               plugin.TValue[[]any]
 	Updates                       plugin.TValue[[]any]
@@ -13878,6 +13935,10 @@ func (c *mqlStackitServer) GetNetworkInterfaces() *plugin.TValue[[]any] {
 
 func (c *mqlStackitServer) GetAgentProvisioned() *plugin.TValue[bool] {
 	return &c.AgentProvisioned
+}
+
+func (c *mqlStackitServer) GetVmMonitoring() *plugin.TValue[bool] {
+	return &c.VmMonitoring
 }
 
 func (c *mqlStackitServer) GetBackups() *plugin.TValue[[]any] {
@@ -14343,6 +14404,7 @@ type mqlStackitSnapshot struct {
 	AvailabilityZone plugin.TValue[string]
 	VolumeId         plugin.TValue[string]
 	Volume           plugin.TValue[*mqlStackitVolume]
+	Encrypted        plugin.TValue[bool]
 	CreatedAt        plugin.TValue[*time.Time]
 	UpdatedAt        plugin.TValue[*time.Time]
 	Labels           plugin.TValue[map[string]any]
@@ -14423,6 +14485,10 @@ func (c *mqlStackitSnapshot) GetVolume() *plugin.TValue[*mqlStackitVolume] {
 
 		return c.volume()
 	})
+}
+
+func (c *mqlStackitSnapshot) GetEncrypted() *plugin.TValue[bool] {
+	return &c.Encrypted
 }
 
 func (c *mqlStackitSnapshot) GetCreatedAt() *plugin.TValue[*time.Time] {
@@ -15053,14 +15119,16 @@ type mqlStackitRoutingTableRoute struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlStackitRoutingTableRouteInternal it will be used here
-	Id              plugin.TValue[string]
-	Destination     plugin.TValue[string]
-	NexthopType     plugin.TValue[string]
-	NexthopValue    plugin.TValue[string]
-	NexthopInternet plugin.TValue[bool]
-	CreatedAt       plugin.TValue[*time.Time]
-	UpdatedAt       plugin.TValue[*time.Time]
-	Labels          plugin.TValue[map[string]any]
+	Id                      plugin.TValue[string]
+	Destination             plugin.TValue[string]
+	DestinationType         plugin.TValue[string]
+	DestinationPrefixListId plugin.TValue[string]
+	NexthopType             plugin.TValue[string]
+	NexthopValue            plugin.TValue[string]
+	NexthopInternet         plugin.TValue[bool]
+	CreatedAt               plugin.TValue[*time.Time]
+	UpdatedAt               plugin.TValue[*time.Time]
+	Labels                  plugin.TValue[map[string]any]
 }
 
 // createStackitRoutingTableRoute creates a new instance of this resource
@@ -15101,6 +15169,14 @@ func (c *mqlStackitRoutingTableRoute) GetId() *plugin.TValue[string] {
 
 func (c *mqlStackitRoutingTableRoute) GetDestination() *plugin.TValue[string] {
 	return &c.Destination
+}
+
+func (c *mqlStackitRoutingTableRoute) GetDestinationType() *plugin.TValue[string] {
+	return &c.DestinationType
+}
+
+func (c *mqlStackitRoutingTableRoute) GetDestinationPrefixListId() *plugin.TValue[string] {
+	return &c.DestinationPrefixListId
 }
 
 func (c *mqlStackitRoutingTableRoute) GetNexthopType() *plugin.TValue[string] {
@@ -15499,6 +15575,7 @@ type mqlStackitSecurityGroupRule struct {
 	IpRange               plugin.TValue[string]
 	RemoteSecurityGroupId plugin.TValue[string]
 	RemoteSecurityGroup   plugin.TValue[*mqlStackitSecurityGroup]
+	OpenToInternet        plugin.TValue[bool]
 	CreatedAt             plugin.TValue[*time.Time]
 	UpdatedAt             plugin.TValue[*time.Time]
 }
@@ -15601,6 +15678,12 @@ func (c *mqlStackitSecurityGroupRule) GetRemoteSecurityGroup() *plugin.TValue[*m
 		}
 
 		return c.remoteSecurityGroup()
+	})
+}
+
+func (c *mqlStackitSecurityGroupRule) GetOpenToInternet() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.OpenToInternet, func() (bool, error) {
+		return c.openToInternet()
 	})
 }
 
@@ -16950,6 +17033,7 @@ type mqlStackitSkeCluster struct {
 	ApplicationLoadBalancerEnabled   plugin.TValue[bool]
 	Labels                           plugin.TValue[map[string]any]
 	ControlPlaneAccessScope          plugin.TValue[string]
+	InternetReachable                plugin.TValue[bool]
 	KubernetesExpirationDate         plugin.TValue[*time.Time]
 	NetworkRef                       plugin.TValue[*mqlStackitNetwork]
 	Hibernated                       plugin.TValue[bool]
@@ -17141,6 +17225,12 @@ func (c *mqlStackitSkeCluster) GetLabels() *plugin.TValue[map[string]any] {
 
 func (c *mqlStackitSkeCluster) GetControlPlaneAccessScope() *plugin.TValue[string] {
 	return &c.ControlPlaneAccessScope
+}
+
+func (c *mqlStackitSkeCluster) GetInternetReachable() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.InternetReachable, func() (bool, error) {
+		return c.internetReachable()
+	})
 }
 
 func (c *mqlStackitSkeCluster) GetKubernetesExpirationDate() *plugin.TValue[*time.Time] {
@@ -28112,6 +28202,8 @@ type mqlStackitCdnDistribution struct {
 	LogSinkPushUrl               plugin.TValue[string]
 	ForwardHostHeader            plugin.TValue[bool]
 	MonthlyLimitBytes            plugin.TValue[int64]
+	DefaultRootObject            plugin.TValue[string]
+	Custom404ErrorResponse       plugin.TValue[string]
 	Domains                      plugin.TValue[[]any]
 }
 
@@ -28262,6 +28354,14 @@ func (c *mqlStackitCdnDistribution) GetForwardHostHeader() *plugin.TValue[bool] 
 
 func (c *mqlStackitCdnDistribution) GetMonthlyLimitBytes() *plugin.TValue[int64] {
 	return &c.MonthlyLimitBytes
+}
+
+func (c *mqlStackitCdnDistribution) GetDefaultRootObject() *plugin.TValue[string] {
+	return &c.DefaultRootObject
+}
+
+func (c *mqlStackitCdnDistribution) GetCustom404ErrorResponse() *plugin.TValue[string] {
+	return &c.Custom404ErrorResponse
 }
 
 func (c *mqlStackitCdnDistribution) GetDomains() *plugin.TValue[[]any] {

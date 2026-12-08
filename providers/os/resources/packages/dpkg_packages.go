@@ -103,6 +103,7 @@ func ParseDpkgPackages(pf *inventory.Platform, input io.Reader) ([]Package, erro
 		}
 		// do sanitization checks to ensure we have minimal information
 		if pkg.Name != "" && pkg.Version != "" {
+			pkg.pythonCandidate = pkg.pythonCandidate || dpkgNameIsPythonRelated(pkg.Name)
 			// A hold lives in the status triple that was just parsed, so it
 			// costs no extra read and is answered the same way on an image.
 			pkg.Pinned = isHeldStatus(pkg.Status)
@@ -130,7 +131,12 @@ func ParseDpkgPackages(pf *inventory.Platform, input io.Reader) ([]Package, erro
 	// follow it are lost. Raise the cap so a long Depends line cannot shorten
 	// the package list.
 	scanner.Buffer(nil, dpkgMaxLine)
-	pkg := Package{Format: DpkgPkgFormat}
+	// Every package starts the same way, the first one included: dpkg keeps
+	// each package's file list in /var/lib/dpkg/info, read on demand.
+	newPkg := func() Package {
+		return Package{Format: DpkgPkgFormat, FilesAvailable: PkgFilesAsync}
+	}
+	pkg := newPkg()
 	state := STATE_RESET
 	for scanner.Scan() {
 		// Bytes avoids one string allocation per line. Every field we keep is
@@ -140,10 +146,7 @@ func ParseDpkgPackages(pf *inventory.Platform, input io.Reader) ([]Package, erro
 		// reset package definition once we reach a newline
 		if len(line) == 0 {
 			add(pkg)
-			pkg = Package{
-				Format:         DpkgPkgFormat,
-				FilesAvailable: PkgFilesAsync,
-			}
+			pkg = newPkg()
 		}
 
 		key, value, ok := dpkgControlField(line)
@@ -159,6 +162,14 @@ func ParseDpkgPackages(pf *inventory.Platform, input io.Reader) ([]Package, erro
 			pkg.Arch = string(bytes.TrimSpace(value))
 		case string(key) == "Status":
 			pkg.Status = string(bytes.TrimSpace(value))
+		case string(key) == "Maintainer":
+			pkg.maintainer = string(bytes.TrimSpace(value))
+		case string(key) == "Original-Maintainer":
+			pkg.originalMaintainer = string(bytes.TrimSpace(value))
+		case string(key) == "Depends" || string(key) == "Pre-Depends":
+			if !pkg.pythonCandidate && dpkgDependsOnPython(string(value)) {
+				pkg.pythonCandidate = true
+			}
 		case string(key) == "Source":
 			pkg.Origin = string(bytes.TrimSpace(value))
 		// description supports multi-line statements, start desc
@@ -167,7 +178,7 @@ func ParseDpkgPackages(pf *inventory.Platform, input io.Reader) ([]Package, erro
 			state = STATE_DESC
 		// next desc line, append to previous one
 		case state == STATE_DESC:
-			pkg.Description += "\n" + string(bytes.TrimSpace(line))
+			pkg.Description += "\n" + dpkgDescriptionLine(line)
 		}
 	}
 
@@ -186,6 +197,22 @@ func ParseDpkgPackages(pf *inventory.Platform, input io.Reader) ([]Package, erro
 	}
 
 	return pkgs, nil
+}
+
+// dpkgDescriptionLine renders one continuation line of the extended
+// description as Debian policy 5.6.13 defines it: the single leading space
+// that marks a continuation is not part of the text, further indentation is
+// (lists and verbatim blocks use it), and a line holding only " ." is an
+// empty line separating paragraphs.
+func dpkgDescriptionLine(line []byte) string {
+	if len(line) > 0 && (line[0] == ' ' || line[0] == '\t') {
+		line = line[1:]
+	}
+	line = bytes.TrimRight(line, " \t\r")
+	if len(line) == 1 && line[0] == '.' {
+		return ""
+	}
+	return string(line)
 }
 
 // ParseDpkgCopyrightLicense reads the per-package DEP-5 copyright file at
@@ -362,6 +389,8 @@ type DebPkgManager struct {
 	infoListsOnce sync.Once
 	infoLists     dpkgInfoLists
 	infoListsOK   bool
+
+	refreshOnce sync.Once
 }
 
 // fileLists returns the listing of /var/lib/dpkg/info, reading it once.
@@ -519,23 +548,31 @@ func (dpm *DebPkgManager) timeZone(fs afero.Fs) *time.Location {
 	return time.UTC
 }
 
+// refreshIndexes runs `apt-get update` once per scan, before whichever comes
+// first of the update check and source resolution. Both read the indexes in
+// /var/lib/apt/lists, so a refresh between them gave osProvided and source a
+// different answer depending on whether available was read before them.
+//
+// Its exit status is not checked. As non-root it always fails on the lock,
+// while the indexes the system's own apt timers refresh are still current, and
+// a single unreachable repository fails it as root. What matters is whether
+// apt has any indexes to read, which checkAptIndexes answers when nothing is
+// pending.
+func (dpm *DebPkgManager) refreshIndexes() {
+	dpm.refreshOnce.Do(func() {
+		if !dpm.conn.Capabilities().Has(shared.Capability_RunCommand) {
+			return
+		}
+		_, _ = dpm.conn.RunCommand(aptUpdateCmd)
+	})
+}
+
 func (dpm *DebPkgManager) Available() (map[string]PackageUpdate, error) {
 	if !dpm.conn.Capabilities().Has(shared.Capability_RunCommand) {
 		return nil, errors.New("cannot check for deb package updates without running commands")
 	}
 
-	// TODO: run this as a complete shell script in motor
-	// DEBIAN_FRONTEND=noninteractive apt-get update >/dev/null 2>&1
-	// readlock() { cat /proc/locks | awk '{print $5}' | grep -v ^0 | xargs -I {1} find /proc/{1}/fd -maxdepth 1 -exec readlink {} \; | grep '^/var/lib/dpkg/lock$'; }
-	// while test -n "$(readlock)"; do sleep 1; done
-	// DEBIAN_FRONTEND=noninteractive apt-get upgrade --dry-run
-	//
-	// The refresh's exit status is not checked. As non-root it always fails
-	// on the lock, while the indexes the system's own apt timers refresh are
-	// still current, and a single unreachable repository fails it as root.
-	// What matters is whether apt has any indexes to read, which
-	// checkAptIndexes answers when nothing is pending.
-	_, _ = dpm.conn.RunCommand("DEBIAN_FRONTEND=noninteractive apt-get update >/dev/null 2>&1")
+	dpm.refreshIndexes()
 
 	// A simulated upgrade only names what `apt-get upgrade` would install:
 	// it leaves out held packages, packages kept back because they need a
@@ -569,6 +606,8 @@ func (dpm *DebPkgManager) Available() (map[string]PackageUpdate, error) {
 }
 
 const (
+	// aptUpdateCmd refreshes the package indexes.
+	aptUpdateCmd = "DEBIAN_FRONTEND=noninteractive apt-get update >/dev/null 2>&1"
 	// aptListUpgradableCmd lists every installed package that has a newer
 	// candidate. LC_ALL=C keeps the "[upgradable from: ...]" marker
 	// untranslated.
@@ -744,4 +783,105 @@ func (dpm *DebPkgManager) Files(name string, version string, arch string) ([]Fil
 	}
 
 	return fileRecords, nil
+}
+
+// PythonMetadataOwners implements PythonOwnerResolver. With a connection that
+// runs commands it greps the file lists once (COMPLETE), or asks dpkg when
+// that fails. Without one, or on a host with no dpkg binary, it reads the file
+// lists of the packages that can ship Python metadata (PARTIAL, see
+// pythonOwnersFromLists).
+func (dpm *DebPkgManager) PythonMetadataOwners(pkgs []Package) (*PythonOwnership, error) {
+	if dpm.conn.Capabilities().Has(shared.Capability_RunCommand) {
+		if idx, ok := dpm.pythonOwnersFromListGrep(pkgs); ok {
+			return idx, nil
+		}
+		cmd, err := dpm.conn.RunCommand(dpkgPythonOwnersCmd)
+		if err == nil && cmd != nil {
+			out := readCommandOutput(cmd.Stdout)
+			// dpkg exits 1 when one pattern matches nothing, with the other
+			// patterns' lines on stdout. Empty output and exit 1 is the answer
+			// "nothing owned". Any other exit with no output is a failure
+			// (dpkg missing is 127) that falls through to the static read.
+			if strings.TrimSpace(out) != "" || cmd.ExitStatus == 0 || cmd.ExitStatus == 1 {
+				idx := ParseDpkgPythonOwners(out)
+				// stderr other than "no path found" means dpkg could not see
+				// every package (an image that stripped the file lists), so
+				// the owners it found are right but a missing one is unknown
+				if !dpkgStderrIsBenign(readCommandOutput(cmd.Stderr)) {
+					idx.Downgrade(OwnershipPartial)
+				}
+				return idx, nil
+			}
+		}
+		log.Debug().Err(err).Msg("mql[packages]> dpkg -S for python metadata failed, reading file lists")
+	}
+	return dpm.pythonOwnersFromLists(pkgs), nil
+}
+
+// pythonOwnersFromListGrep builds the index from one grep over every file
+// list. It reports false, for the caller to ask dpkg instead, when grep fails
+// or when the lists cannot be listed to check them against the packages.
+//
+// dpkg -S warned about an installed package whose list was missing (an image
+// that stripped /var/lib/dpkg/info/*.list), and that warning marked the index
+// PARTIAL. grep never sees a list that is not there, so the packages are
+// checked against the lists instead.
+func (dpm *DebPkgManager) pythonOwnersFromListGrep(pkgs []Package) (*PythonOwnership, bool) {
+	lists, ok := dpm.fileLists()
+	if !ok {
+		return nil, false
+	}
+	cmd, err := dpm.conn.RunCommand(dpkgPythonListsCmd)
+	if err != nil || cmd == nil || (cmd.ExitStatus != 0 && cmd.ExitStatus != 1) {
+		log.Debug().Err(err).Msg("mql[packages]> grep over dpkg file lists failed, asking dpkg")
+		return nil, false
+	}
+	idx := ParseDpkgPythonListMatches(readCommandOutput(cmd.Stdout))
+	if installedPackageMissesList(pkgs, lists) {
+		idx.Downgrade(OwnershipPartial)
+	}
+	return idx, true
+}
+
+// installedPackageMissesList reports whether a package whose dpkg state means
+// it has a file list has none, under its name or its multi-arch name.
+func installedPackageMissesList(pkgs []Package, lists dpkgInfoLists) bool {
+	for _, p := range pkgs {
+		if !dpkgStateHasCurrentFileList(p.Status) {
+			continue
+		}
+		if !lists.has(p.Name) && (p.Arch == "" || !lists.has(p.Name+":"+p.Arch)) {
+			return true
+		}
+	}
+	return false
+}
+
+// pythonOwnersFromLists reads /var/lib/dpkg/info/<pkg>.list (or
+// <pkg>:<arch>.list) for the Python candidates only, keeping the metadata
+// lines. Reading every list would cost a file per installed package. Images
+// without file lists (distroless status.d) yield an empty PARTIAL index, which
+// reads as undetermined.
+func (dpm *DebPkgManager) pythonOwnersFromLists(pkgs []Package) *PythonOwnership {
+	idx := NewPythonOwnership(OwnershipPartial)
+	fs := dpm.conn.FileSystem()
+	for _, pkg := range pkgs {
+		if !pkg.pythonCandidate {
+			continue
+		}
+		names := []string{pkg.Name}
+		if pkg.Arch != "" {
+			names = append(names, pkg.Name+":"+pkg.Arch)
+		}
+		for _, n := range names {
+			data, err := afero.ReadFile(fs, dpkgInfoDir+"/"+n+".list")
+			if err != nil {
+				continue
+			}
+			for _, p := range parseDpkgListPythonPaths(string(data)) {
+				idx.Add(p, pkg.Name)
+			}
+		}
+	}
+	return idx
 }

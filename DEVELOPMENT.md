@@ -251,6 +251,7 @@ use (
    ./mql/providers/dropbox
    ./mql/providers/elasticsearch
    ./mql/providers/exoscale
+   ./mql/providers/fastly
    ./mql/providers/gcp
    ./mql/providers/github
    ./mql/providers/gitlab
@@ -296,15 +297,18 @@ use (
    ./mql/providers/slack
    ./mql/providers/snowflake
    ./mql/providers/stackit
+   ./mql/providers/supabase
    ./mql/providers/tailscale
    ./mql/providers/talos
    ./mql/providers/terraform
+   ./mql/providers/vault
    ./mql/providers/vcd
    ./mql/providers/vercel
    ./mql/providers/vllm
    ./mql/providers/vsphere
    ./mql/providers/weaviate
    ./cnspec
+   ./mql/providers/yugabyte
    ./mql/providers/zoom
 )
 ```

@@ -4,8 +4,10 @@
 package resources
 
 import (
+	"fmt"
 	"testing"
 
+	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -125,4 +127,101 @@ func TestParseRebuildPercent(t *testing.T) {
 	assert.Equal(t, float64(99.9), parseRebuildPercent("99.9% complete"))
 	assert.Equal(t, float64(-1), parseRebuildPercent(""))
 	assert.Equal(t, float64(-1), parseRebuildPercent("unknown"))
+}
+
+// Measured: mdadm --detail /dev/md0 on SLES 16.1, 2026-12-05: a RAID1 with
+// a spare, idle, then with sync_speed_max lowered and "check" and "repair"
+// written to /sys/block/md0/md/sync_action. mdadm names the progress line
+// after the operation; mql read -1 for all but "Rebuild Status". The
+// percentages are synthetic: the host printed 0% a few seconds in.
+const mdadmDetailSles161 = `/dev/md0:
+           Version : 1.2
+     Creation Time : Sat Dec  5 16:47:54 2026
+        Raid Level : raid1
+        Array Size : 2093056 (2044.00 MiB 2143.29 MB)
+     Used Dev Size : 2093056 (2044.00 MiB 2143.29 MB)
+      Raid Devices : 2
+     Total Devices : 3
+       Persistence : Superblock is persistent
+
+       Update Time : Sat Dec  5 17:28:00 2026
+             State : %s 
+    Active Devices : 2
+   Working Devices : 3
+    Failed Devices : 0
+     Spare Devices : 1
+
+Consistency Policy : resync
+
+%s
+              Name : ip-172-17-2-165:0  (local to host ip-172-17-2-165)
+              UUID : bafa114f:19a9926e:30f8f348:614da4ec
+            Events : 40
+
+    Number   Major   Minor   RaidDevice State
+       0     259        5        0      active sync   /dev/nvme1n1p2
+       2       7        1        1      active sync   /dev/loop1
+
+       3     259       10        -      spare   /dev/nvme2n1p2
+`
+
+func TestParseMdadmDetailSyncStatus(t *testing.T) {
+	idle := parseMdadmDetail(fmt.Sprintf(mdadmDetailSles161, "clean", ""))
+	assert.Equal(t, float64(-1), idle.resyncProgress)
+	assert.Equal(t, "clean", idle.state)
+
+	for state, line := range map[string]string{
+		"clean, checking":  "      Check Status : 29% complete\n",
+		"clean, resyncing": "     Resync Status : 29% complete\n",
+		// Synthetic: no target was reshaped or rebuilt.
+		"clean, reshaping":            "    Reshape Status : 29% complete\n",
+		"clean, degraded, recovering": "    Rebuild Status : 29% complete\n",
+	} {
+		arr := parseMdadmDetail(fmt.Sprintf(mdadmDetailSles161, state, line))
+		assert.Equal(t, state, arr.state)
+		assert.Equal(t, float64(29), arr.resyncProgress, state)
+	}
+}
+
+// The spare's RaidDevice column is "-" on SLES 16.1 (measured above); it was
+// left out of devices.
+func TestParseMdadmDetailSpareDash(t *testing.T) {
+	arr := parseMdadmDetail(fmt.Sprintf(mdadmDetailSles161, "clean", ""))
+	require.Len(t, arr.devices, 3)
+	assert.Equal(t, parsedMdadmDevice{name: "/dev/nvme1n1p2", role: 0, state: "active sync"}, arr.devices[0])
+	assert.Equal(t, parsedMdadmDevice{name: "/dev/loop1", role: 1, state: "active sync"}, arr.devices[1])
+	assert.Equal(t, parsedMdadmDevice{name: "/dev/nvme2n1p2", role: -1, state: "spare"}, arr.devices[2])
+}
+
+// Measured: /proc/mdstat on SLES 16.1, 2026-12-05, with md0 (raid1) and
+// md127 (raid0) assembled.
+const mdstatSles161 = `Personalities : [raid1] [raid0] 
+md127 : active raid0 loop3[1] loop2[0]
+      520192 blocks super 1.2 512k chunks
+      
+md0 : active raid1 nvme2n1p2[3](S) loop1[2] nvme1n1p2[0]
+      2093056 blocks super 1.2 [2/2] [UU]
+      
+unused devices: <none>
+`
+
+func TestParseMdstatArrays(t *testing.T) {
+	assert.Equal(t, []string{"md127", "md0"}, parseMdstatArrays(mdstatSles161))
+	// Synthetic: the kernel module loaded with no array; no target showed it.
+	assert.Empty(t, parseMdstatArrays("Personalities : \nunused devices: <none>\n"))
+}
+
+// With /usr/sbin/mdadm renamed on SLES 16.1, mdadm.arrays was [] although
+// the kernel had two arrays assembled.
+func TestMdadmMissing(t *testing.T) {
+	fs := afero.NewMemMapFs()
+	require.NoError(t, afero.WriteFile(fs, "/proc/mdstat", []byte(mdstatSles161), 0o444))
+	err := mdadmMissing(fs)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "mdadm is not installed")
+	assert.Contains(t, err.Error(), "md127, md0")
+
+	// Synthetic: no md driver loaded, or a container, is no arrays.
+	assert.NoError(t, mdadmMissing(afero.NewMemMapFs()))
+	assert.NoError(t, mdadmMissing(nil))
 }

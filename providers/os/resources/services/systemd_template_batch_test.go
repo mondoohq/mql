@@ -62,7 +62,7 @@ home-relabel.service generated -
 	conn, err := mock.New(0, &inventory.Asset{
 		Platform: &inventory.Platform{Name: "opensuse-leap", Version: "16.0", Family: []string{"suse", "linux", "unix", "os"}},
 	}, mock.WithData(&mock.TomlData{Commands: map[string]*mock.Command{
-		"systemctl list-unit-files --type service --all --no-legend": {Stdout: listing},
+		"systemctl list-unit-files --type service --all --no-legend '*.service'": {Stdout: listing},
 		concreteShow: {Stdout: `Id=sshd.service
 Description=OpenSSH server daemon
 LoadState=loaded
@@ -123,8 +123,8 @@ func TestSystemdUnitManager_TemplateWithoutUnitFileIsSkipped(t *testing.T) {
 	conn, err := mock.New(0, &inventory.Asset{
 		Platform: &inventory.Platform{Name: "debian", Version: "13", Family: []string{"debian", "linux", "unix", "os"}},
 	}, mock.WithData(&mock.TomlData{Commands: map[string]*mock.Command{
-		"systemctl list-unit-files --type service --all --no-legend": {Stdout: "sshd.service enabled enabled\nsshd-unix-local@.service alias -\n"},
-		buildSystemdUnitShowCommand([]string{"sshd.service"}):        {Stdout: "Id=sshd.service\nLoadState=loaded\n"},
+		"systemctl list-unit-files --type service --all --no-legend '*.service'": {Stdout: "sshd.service enabled enabled\nsshd-unix-local@.service alias -\n"},
+		buildSystemdUnitShowCommand([]string{"sshd.service"}):                    {Stdout: "Id=sshd.service\nLoadState=loaded\n"},
 	}}))
 	require.NoError(t, err)
 

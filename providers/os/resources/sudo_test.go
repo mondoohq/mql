@@ -5,6 +5,7 @@ package resources
 
 import (
 	"bytes"
+	"os"
 	"strings"
 	"testing"
 
@@ -251,12 +252,12 @@ func (c *germanLocaleConn) RunCommand(command string) (*shared.Command, error) {
 			out = sudoVOutputC
 		}
 		res.Stdout = bytes.NewBufferString(out)
-	case strings.HasSuffix(command, "/usr/sbin/visudo -c"):
+	case strings.HasSuffix(command, "/usr/sbin/visudo -c 2>&1"):
 		out := visudoNonRootDE
 		if cLocale {
 			out = visudoNonRootC
 		}
-		res.Stderr = bytes.NewBufferString(out)
+		res.Stdout = bytes.NewBufferString(out)
 		res.ExitStatus = 1
 	default:
 		res.ExitStatus = 127
@@ -344,4 +345,113 @@ func TestSudoPythonSupportOnAConnectionWithoutCommands(t *testing.T) {
 	_, err = s.pythonSupport()
 	require.NoError(t, err)
 	assert.True(t, s.PythonSupport.IsNull())
+}
+
+// sudoVConn answers `sudo -V` with a fixed output.
+type sudoVConn struct {
+	sudoTestConn
+	out string
+}
+
+func (c *sudoVConn) RunCommand(command string) (*shared.Command, error) {
+	res := &shared.Command{Command: command, Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}}
+	if strings.HasSuffix(command, "/usr/bin/sudo -V") {
+		res.Stdout = bytes.NewBufferString(c.out)
+		return res, nil
+	}
+	res.ExitStatus = 127
+	return res, nil
+}
+
+func TestSudoPythonSupport(t *testing.T) {
+	// Measured: sudo 1.9.15p5 on SLES 15 SP6, 2026-12-04, as root and as an
+	// unprivileged user (see sudo/testdata).
+	root, err := os.ReadFile("sudo/testdata/sles15sp6_root.txt")
+	require.NoError(t, err)
+	nonRoot, err := os.ReadFile("sudo/testdata/sles15sp6_nonroot.txt")
+	require.NoError(t, err)
+
+	cases := []struct {
+		name     string
+		out      string
+		wantNull bool
+		want     bool
+	}{
+		{name: "root sees --enable-python", out: string(root), want: true},
+		{name: "non-root output does not say", out: string(nonRoot), wantNull: true},
+		// Synthetic: a root run of a build without --enable-python.
+		{name: "root on a build without python", out: "Sudo version 1.9.15p5\nConfigure options: --prefix=/usr --with-pam\nSudoers policy plugin version 1.9.15p5\n", want: false},
+		// sudo-rs has no plugins at all, so it never supports Python ones.
+		{name: "sudo-rs", out: "sudo-rs 0.2.13-0ubuntu1.2\n", want: false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			fs := afero.NewMemMapFs()
+			require.NoError(t, afero.WriteFile(fs, "/usr/bin/sudo", []byte("binary"), 0o755))
+			runtime := &plugin.Runtime{
+				Connection: &sudoVConn{sudoTestConn: sudoTestConn{fs: fs}, out: c.out},
+				Resources:  &syncx.Map[plugin.Resource]{},
+			}
+			res, err := NewResource(runtime, "sudo", map[string]*llx.RawData{})
+			require.NoError(t, err)
+			got := res.(*mqlSudo).GetPythonSupport()
+			require.NoError(t, got.Error)
+			assert.Equal(t, c.wantNull, got.IsNull())
+			if !c.wantNull {
+				assert.Equal(t, c.want, got.Data)
+			}
+		})
+	}
+}
+
+// stderrDroppingConn answers like a non-root SSH session on AIX 7.1
+// (OpenSSH 8.1p1), whose sshd drops the stderr of a command that exits at
+// once. Measured 2026-12-05: `visudo -c` as a non-root user printed nothing
+// and exited 1; `visudo -c 2>&1` printed the permission error on stdout.
+type stderrDroppingConn struct {
+	sudoTestConn
+}
+
+func (c *stderrDroppingConn) RunCommand(command string) (*shared.Command, error) {
+	res := &shared.Command{Command: command, Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}, ExitStatus: 127}
+	switch {
+	case strings.HasSuffix(command, "/usr/sbin/visudo -c 2>&1"):
+		res.Stdout = bytes.NewBufferString(visudoNonRootC)
+		res.ExitStatus = 1
+	case strings.HasSuffix(command, "/usr/sbin/visudo -c"):
+		res.ExitStatus = 1
+	}
+	return res, nil
+}
+
+// emptyFailureConn answers visudo -c with exit 1 and no output on either
+// stream. Synthetic: no target showed it once stderr goes to stdout.
+type emptyFailureConn struct {
+	sudoTestConn
+}
+
+func (c *emptyFailureConn) RunCommand(command string) (*shared.Command, error) {
+	res := &shared.Command{Command: command, Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}, ExitStatus: 127}
+	if strings.Contains(command, "/usr/sbin/visudo -c") {
+		res.ExitStatus = 1
+	}
+	return res, nil
+}
+
+func TestSudoValidateNonRootWithoutStderr(t *testing.T) {
+	for name, newConn := range map[string]func(fs afero.Fs) shared.Connection{
+		"stderr dropped": func(fs afero.Fs) shared.Connection { return &stderrDroppingConn{sudoTestConn{fs: fs}} },
+		"no output":      func(fs afero.Fs) shared.Connection { return &emptyFailureConn{sudoTestConn{fs: fs}} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			fs := afero.NewMemMapFs()
+			require.NoError(t, afero.WriteFile(fs, "/usr/sbin/visudo", []byte("binary"), 0o755))
+			runtime := &plugin.Runtime{Connection: newConn(fs), Resources: &syncx.Map[plugin.Resource]{}}
+			res, err := NewResource(runtime, "sudo", map[string]*llx.RawData{})
+			require.NoError(t, err)
+			validate := res.(*mqlSudo).GetValidate()
+			require.NoError(t, validate.Error)
+			assert.True(t, validate.IsNull(), "could not check is not invalid")
+		})
+	}
 }

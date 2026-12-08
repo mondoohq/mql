@@ -5,6 +5,7 @@ package resources
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 
 	"go.mondoo.com/mql/llx"
@@ -29,4 +30,51 @@ func certificateReadError(err error) error {
 		return llx.Forbidden(err)
 	}
 	return err
+}
+
+// readCertificateFile reads a certificate file through the runtime's file
+// resource. A file that does not exist reads as empty; any other failure is
+// what certificateReadError makes of it.
+func readCertificateFile(runtime *plugin.Runtime, path string) (string, error) {
+	f, err := CreateResource(runtime, "file", map[string]*llx.RawData{
+		"path": llx.StringData(path),
+	})
+	if err != nil {
+		return "", nil
+	}
+	content := f.(*mqlFile).GetContent()
+	if content.Error != nil {
+		return "", certificateReadError(content.Error)
+	}
+	return content.Data, nil
+}
+
+// certificatesFromPEM parses the certificates of a PEM bundle into
+// []network.certificate, in the order the bundle holds them. Only the
+// certificates are parsed; a private key in the bundle is skipped. Empty
+// content holds no certificate. A bundle that cannot be parsed, or a runtime
+// without the network.certificate resources, is an error: an empty list
+// would pass every check on a certificate nobody read.
+func certificatesFromPEM(runtime *plugin.Runtime, content string) ([]any, error) {
+	if content == "" {
+		return []any{}, nil
+	}
+	c, err := runtime.CreateSharedResource("certificates", map[string]*llx.RawData{
+		"pem": llx.StringData(content),
+	})
+	if err != nil {
+		return nil, err
+	}
+	list, err := runtime.GetSharedData("certificates", c.MqlID(), "list")
+	if err != nil {
+		return nil, err
+	}
+	if list == nil || list.Value == nil {
+		return []any{}, nil
+	}
+	v, ok := list.Value.([]any)
+	if !ok {
+		return nil, fmt.Errorf("certificates.list returned %T, expected a list", list.Value)
+	}
+	return v, nil
 }

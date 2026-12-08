@@ -35,7 +35,7 @@ func (k *mqlK8s) persistentVolumes() ([]any, error) {
 			"resourceVersion": llx.StringData(obj.GetResourceVersion()),
 			"name":            llx.StringData(obj.GetName()),
 			"kind":            llx.StringData(objT.GetKind()),
-			"created":         llx.TimeData(ts.Time),
+			"created":         creationTimestampData(ts),
 		})
 		if err != nil {
 			return nil, err
@@ -163,7 +163,29 @@ func (k *mqlK8sPersistentvolume) claim() (*mqlK8sPersistentvolumeclaim, error) {
 		}
 		return nil, err
 	}
-	return r.(*mqlK8sPersistentvolumeclaim), nil
+	pvc := r.(*mqlK8sPersistentvolumeclaim)
+	// A Released volume keeps the claimRef of the claim it served. When a
+	// claim of the same name is created again, it is a different object and
+	// binds another volume.
+	if pvc.obj != nil && !claimRefMatches(k.obj.Spec.ClaimRef, pvc.obj) {
+		k.Claim.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return pvc, nil
+}
+
+// claimRefMatches reports whether a volume's claimRef points at the claim, the
+// way the Kubernetes volume binder decides it: same namespace and name, and the
+// same UID when both sides carry one. A claimRef without a UID pre-binds the
+// volume to whichever claim has that name; manifests usually carry no UIDs.
+func claimRefMatches(ref *corev1.ObjectReference, pvc *corev1.PersistentVolumeClaim) bool {
+	if ref == nil || pvc == nil {
+		return false
+	}
+	if ref.Name != pvc.Name || ref.Namespace != pvc.Namespace {
+		return false
+	}
+	return ref.UID == "" || pvc.UID == "" || ref.UID == pvc.UID
 }
 
 func (k *mqlK8sPersistentvolume) nodeAffinity() (map[string]any, error) {
@@ -188,4 +210,193 @@ func (k *mqlK8sPersistentvolume) ownerReferences() ([]any, error) {
 
 func (k *mqlK8sPersistentvolume) managedFields() ([]any, error) {
 	return k8sManagedFields(k.MqlRuntime, k.obj)
+}
+
+// persistentVolumeSourceType names the populated member of a
+// PersistentVolumeSource, by its JSON field name. A volume carries exactly one
+// source; an empty string means it declares none.
+func persistentVolumeSourceType(ps corev1.PersistentVolumeSource) string {
+	switch {
+	case ps.CSI != nil:
+		return "csi"
+	case ps.HostPath != nil:
+		return "hostPath"
+	case ps.Local != nil:
+		return "local"
+	case ps.NFS != nil:
+		return "nfs"
+	case ps.ISCSI != nil:
+		return "iscsi"
+	case ps.FC != nil:
+		return "fc"
+	case ps.RBD != nil:
+		return "rbd"
+	case ps.CephFS != nil:
+		return "cephfs"
+	case ps.Cinder != nil:
+		return "cinder"
+	case ps.Glusterfs != nil:
+		return "glusterfs"
+	case ps.AWSElasticBlockStore != nil:
+		return "awsElasticBlockStore"
+	case ps.GCEPersistentDisk != nil:
+		return "gcePersistentDisk"
+	case ps.AzureDisk != nil:
+		return "azureDisk"
+	case ps.AzureFile != nil:
+		return "azureFile"
+	case ps.VsphereVolume != nil:
+		return "vsphereVolume"
+	case ps.FlexVolume != nil:
+		return "flexVolume"
+	case ps.Flocker != nil:
+		return "flocker"
+	case ps.Quobyte != nil:
+		return "quobyte"
+	case ps.PhotonPersistentDisk != nil:
+		return "photonPersistentDisk"
+	case ps.PortworxVolume != nil:
+		return "portworxVolume"
+	case ps.ScaleIO != nil:
+		return "scaleIO"
+	case ps.StorageOS != nil:
+		return "storageos"
+	}
+	return ""
+}
+
+func (k *mqlK8sPersistentvolume) sourceType() (string, error) {
+	return persistentVolumeSourceType(k.obj.Spec.PersistentVolumeSource), nil
+}
+
+func (k *mqlK8sPersistentvolume) hostPath() (string, error) {
+	hp := k.obj.Spec.HostPath
+	if hp == nil {
+		k.HostPath.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return hp.Path, nil
+}
+
+func (k *mqlK8sPersistentvolume) hostPathType() (string, error) {
+	hp := k.obj.Spec.HostPath
+	if hp == nil {
+		k.HostPathType.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	if hp.Type == nil {
+		return "", nil
+	}
+	return string(*hp.Type), nil
+}
+
+func (k *mqlK8sPersistentvolume) localPath() (string, error) {
+	l := k.obj.Spec.Local
+	if l == nil {
+		k.LocalPath.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return l.Path, nil
+}
+
+func (k *mqlK8sPersistentvolume) nfsServer() (string, error) {
+	n := k.obj.Spec.NFS
+	if n == nil {
+		k.NfsServer.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return n.Server, nil
+}
+
+func (k *mqlK8sPersistentvolume) nfsPath() (string, error) {
+	n := k.obj.Spec.NFS
+	if n == nil {
+		k.NfsPath.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return n.Path, nil
+}
+
+func (k *mqlK8sPersistentvolume) csiDriver() (string, error) {
+	c := k.obj.Spec.CSI
+	if c == nil {
+		k.CsiDriver.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return c.Driver, nil
+}
+
+func (k *mqlK8sPersistentvolume) csiVolumeHandle() (string, error) {
+	c := k.obj.Spec.CSI
+	if c == nil {
+		k.CsiVolumeHandle.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return c.VolumeHandle, nil
+}
+
+// driver resolves csiDriver to the registered CSIDriver object through a name
+// index over the already-fetched driver list.
+func (k *mqlK8sPersistentvolume) driver() (*mqlK8sCsiDriver, error) {
+	c := k.obj.Spec.CSI
+	if c == nil || c.Driver == "" {
+		k.Driver.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	root, err := k8sRoot(k.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	idx, err := cachedIndex(root, "csidrivers by name", func() (map[string][]any, error) {
+		drivers := root.GetCsiDrivers()
+		if drivers.Error != nil {
+			return nil, drivers.Error
+		}
+		return groupBy(drivers.Data, func(d *mqlK8sCsiDriver) []string {
+			return []string{d.Name.Data}
+		}), nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	matches := idx[c.Driver]
+	if len(matches) == 0 {
+		k.Driver.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return matches[0].(*mqlK8sCsiDriver), nil
+}
+
+// persistentVolumeCSIDriver and persistentVolumeStorageClass return the key a
+// volume is listed under in the per-driver and per-StorageClass indexes.
+func persistentVolumeCSIDriver(pv *corev1.PersistentVolume) []string {
+	if pv == nil || pv.Spec.CSI == nil || pv.Spec.CSI.Driver == "" {
+		return nil
+	}
+	return []string{pv.Spec.CSI.Driver}
+}
+
+func persistentVolumeStorageClass(pv *corev1.PersistentVolume) []string {
+	if pv == nil || pv.Spec.StorageClassName == "" {
+		return nil
+	}
+	return []string{pv.Spec.StorageClassName}
+}
+
+// persistentVolumesBy returns the already-fetched PersistentVolumes grouped
+// under the keys keysOf returns, built once per scan and stored under name.
+func persistentVolumesBy(runtime *plugin.Runtime, name string, keysOf func(*corev1.PersistentVolume) []string) (map[string][]any, error) {
+	root, err := k8sRoot(runtime)
+	if err != nil {
+		return nil, err
+	}
+	return cachedIndex(root, name, func() (map[string][]any, error) {
+		pvs := root.GetPersistentVolumes()
+		if pvs.Error != nil {
+			return nil, pvs.Error
+		}
+		return groupBy(pvs.Data, func(pv *mqlK8sPersistentvolume) []string {
+			return keysOf(pv.obj)
+		}), nil
+	})
 }

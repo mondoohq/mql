@@ -370,7 +370,7 @@ type mqlAwsImagebuilderComponentInternal struct {
 }
 
 func (a *mqlAwsImagebuilderComponent) kmsKey() (*mqlAwsKmsKey, error) {
-	return imagebuilderKmsKey(a.MqlRuntime, a.Region.Data, a.kmsKeyRef, &a.KmsKey.State)
+	return kmsKeyFromRef(a.MqlRuntime, a.Region.Data, a.kmsKeyRef, &a.KmsKey.State)
 }
 
 func (a *mqlAwsImagebuilderComponent) id() (string, error) {
@@ -723,21 +723,5 @@ type mqlAwsImagebuilderDistributionConfigurationDistributionInternal struct {
 }
 
 func (a *mqlAwsImagebuilderDistributionConfigurationDistribution) amiKmsKey() (*mqlAwsKmsKey, error) {
-	return imagebuilderKmsKey(a.MqlRuntime, a.Region.Data, a.amiKmsKeyRef, &a.AmiKmsKey.State)
-}
-
-// imagebuilderKmsKey resolves a KMS key reference Image Builder reports, which
-// may be a key ARN, an alias ARN, a bare key ID, or a bare alias, to the key in
-// the given Region of the scanned account. An empty reference is null.
-func imagebuilderKmsKey(runtime *plugin.Runtime, region, keyRef string, state *plugin.State) (*mqlAwsKmsKey, error) {
-	if keyRef == "" {
-		*state = plugin.StateIsSet | plugin.StateIsNull
-		return nil, nil
-	}
-	conn := runtime.Connection.(*connection.AwsConnection)
-	res, err := NewResource(runtime, ResourceAwsKmsKey, kmsKeyRefArgs(region, conn.AccountId(), keyRef))
-	if err != nil {
-		return nil, err
-	}
-	return res.(*mqlAwsKmsKey), nil
+	return kmsKeyFromRef(a.MqlRuntime, a.Region.Data, a.amiKmsKeyRef, &a.AmiKmsKey.State)
 }

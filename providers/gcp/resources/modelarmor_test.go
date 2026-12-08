@@ -132,9 +132,28 @@ func TestModelArmorTemplateConfigOf(t *testing.T) {
 func TestModelArmorLocations(t *testing.T) {
 	// Synthetic: the global location serves floor settings only.
 	assert.Equal(t, []string{"us", "europe-west4"}, modelArmorTemplateLocations([]string{"global", "us", "europe-west4", "us", ""}))
-	assert.Equal(t, "modelarmor.us.rep.googleapis.com:443", modelArmorEndpoint("us"))
 	assert.Equal(t, "us-central1", modelArmorLocationFromName("projects/p/locations/us-central1/templates/t"))
 	assert.Empty(t, modelArmorLocationFromName("t"))
+}
+
+func TestModelArmorEndpoint(t *testing.T) {
+	// Synthetic: a multi-region and a region.
+	ep, err := modelArmorEndpoint("us")
+	require.NoError(t, err)
+	assert.Equal(t, "modelarmor.us.rep.googleapis.com:443", ep)
+	ep, err = modelArmorEndpoint("europe-west4")
+	require.NoError(t, err)
+	assert.Equal(t, "modelarmor.europe-west4.rep.googleapis.com:443", ep)
+
+	// Synthetic: a location parsed from a crafted template name must never
+	// reach the host name.
+	for _, l := range []string{"", "evil.com/x", "US", "us.attacker", "us:8443"} {
+		ep, err := modelArmorEndpoint(l)
+		assert.Error(t, err, l)
+		assert.Empty(t, ep, l)
+	}
+	_, err = modelArmorEndpoint(modelArmorLocationFromName("projects/p/locations/evil.com/x/templates/t"))
+	assert.Error(t, err)
 }
 
 func TestListAcrossModelArmorLocations(t *testing.T) {

@@ -1697,3 +1697,89 @@ func getDlpContentPolicyByName(runtime *plugin.Runtime, name string) (*mqlGcpPro
 	}
 	return res.(*mqlGcpProjectDlpServiceContentPolicy), nil
 }
+
+// getDlpInspectTemplateByName reads the Sensitive Data Protection inspect
+// template with the given resource name. A template that no longer
+// exists reads as nil.
+func getDlpInspectTemplateByName(runtime *plugin.Runtime, name string) (*mqlGcpProjectDlpServiceInspectTemplate, error) {
+	conn := runtime.Connection.(*connection.GcpConnection)
+	creds, err := conn.Credentials(dlp.DefaultAuthScopes()...)
+	if err != nil {
+		return nil, err
+	}
+	ctx := context.Background()
+	client, err := dlp.NewClient(ctx, option.WithCredentials(creds), connection.GRPCClientTraceOption())
+	if err != nil {
+		return nil, err
+	}
+	defer client.Close()
+	tmpl, err := client.GetInspectTemplate(ctx, &dlppb.GetInspectTemplateRequest{Name: name})
+	if err != nil {
+		if s, ok := grpcStatusOf(err); ok && s.Code() == codes.NotFound {
+			return nil, nil
+		}
+		if rerr := classifyRefusal(err, "dlp.inspectTemplates.get"); rerr != nil {
+			return nil, rerr
+		}
+		return nil, err
+	}
+	inspectConfig, err := protoToDict(tmpl.InspectConfig)
+	if err != nil {
+		return nil, err
+	}
+	r, err := CreateResource(runtime, "gcp.project.dlpService.inspectTemplate", map[string]*llx.RawData{
+		"name":          llx.StringData(tmpl.Name),
+		"displayName":   llx.StringData(tmpl.DisplayName),
+		"description":   llx.StringData(tmpl.Description),
+		"inspectConfig": llx.DictData(inspectConfig),
+		"created":       llx.TimeDataPtr(timestampAsTimePtr(tmpl.CreateTime)),
+		"updated":       llx.TimeDataPtr(timestampAsTimePtr(tmpl.UpdateTime)),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return r.(*mqlGcpProjectDlpServiceInspectTemplate), nil
+}
+
+// getDlpDeidentifyTemplateByName reads the Sensitive Data Protection
+// de-identify template with the given resource name. A template that no longer
+// exists reads as nil.
+func getDlpDeidentifyTemplateByName(runtime *plugin.Runtime, name string) (*mqlGcpProjectDlpServiceDeidentifyTemplate, error) {
+	conn := runtime.Connection.(*connection.GcpConnection)
+	creds, err := conn.Credentials(dlp.DefaultAuthScopes()...)
+	if err != nil {
+		return nil, err
+	}
+	ctx := context.Background()
+	client, err := dlp.NewClient(ctx, option.WithCredentials(creds), connection.GRPCClientTraceOption())
+	if err != nil {
+		return nil, err
+	}
+	defer client.Close()
+	tmpl, err := client.GetDeidentifyTemplate(ctx, &dlppb.GetDeidentifyTemplateRequest{Name: name})
+	if err != nil {
+		if s, ok := grpcStatusOf(err); ok && s.Code() == codes.NotFound {
+			return nil, nil
+		}
+		if rerr := classifyRefusal(err, "dlp.deidentifyTemplates.get"); rerr != nil {
+			return nil, rerr
+		}
+		return nil, err
+	}
+	deidentifyConfig, err := protoToDict(tmpl.DeidentifyConfig)
+	if err != nil {
+		return nil, err
+	}
+	r, err := CreateResource(runtime, "gcp.project.dlpService.deidentifyTemplate", map[string]*llx.RawData{
+		"name":             llx.StringData(tmpl.Name),
+		"displayName":      llx.StringData(tmpl.DisplayName),
+		"description":      llx.StringData(tmpl.Description),
+		"deidentifyConfig": llx.DictData(deidentifyConfig),
+		"created":          llx.TimeDataPtr(timestampAsTimePtr(tmpl.CreateTime)),
+		"updated":          llx.TimeDataPtr(timestampAsTimePtr(tmpl.UpdateTime)),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return r.(*mqlGcpProjectDlpServiceDeidentifyTemplate), nil
+}

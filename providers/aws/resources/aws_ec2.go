@@ -31,6 +31,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/util/jobpool"
 	"go.mondoo.com/mql/providers/aws/connection"
 	"go.mondoo.com/mql/types"
+	"go.mondoo.com/mql/utils/netx"
 )
 
 // imdsSupport returns a human-readable IMDS support value. The AWS API only
@@ -384,16 +385,14 @@ func (a *mqlAwsEc2NetworkaclEntry) id() (string, error) {
 	return a.Id.Data, nil
 }
 
-// cidrEntryIsPublic reports whether a network ACL entry opens traffic to the
-// entire internet, matching every IPv4 address (0.0.0.0/0) or every IPv6
-// address (::/0).
-func cidrEntryIsPublic(cidrBlock, ipv6CidrBlock string) bool {
-	return cidrIsPublic(cidrBlock) || cidrIsPublic(ipv6CidrBlock)
+// openToInternet reports whether the entry's source admits the internet.
+func (a *mqlAwsEc2NetworkaclEntry) openToInternet() (bool, error) {
+	return cidrEntryIsPublic(a.CidrBlock.Data, a.Ipv6CidrBlock.Data), nil
 }
 
-// isPublic reports whether the entry opens traffic to the entire internet.
+// isPublic is the deprecated name of openToInternet.
 func (a *mqlAwsEc2NetworkaclEntry) isPublic() (bool, error) {
-	return cidrEntryIsPublic(a.CidrBlock.Data, a.Ipv6CidrBlock.Data), nil
+	return a.openToInternet()
 }
 
 // networkAclRegionAndId returns the region and the ID of a network ACL's ARN.
@@ -1490,6 +1489,9 @@ func (a *mqlAwsEc2) gatherInstanceInfo(instances []ec2types.Instance, regionVal 
 	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
 	res := []any{}
 	for _, instance := range instances {
+		// Register the type so the first instanceTypeDetails lookup in this
+		// region describes every type in use with one batched call.
+		a.instanceTypes.note(regionVal, string(instance.InstanceType))
 		mqlDevices := []any{}
 		for _, device := range instance.BlockDeviceMappings {
 			if device.Ebs == nil {
@@ -1688,48 +1690,20 @@ func (i *mqlAwsEc2Instance) networkInterfaces() ([]any, error) {
 	return res, nil
 }
 
-// instanceTypeHypervisorCache memoizes the mapping from EC2 instance type to its
-// hypervisor (nitro or xen). DescribeInstanceTypes is the only API that reports
-// it, and the value is an immutable, region-independent property of the instance
-// type, so we cache it process-wide to avoid an API call per instance (many
-// instances share a type).
-var instanceTypeHypervisorCache sync.Map // map[string]string
-
 func (i *mqlAwsEc2Instance) instanceTypeHypervisor() (string, error) {
-	instanceType := i.InstanceType.Data
-	if instanceType == "" {
-		return "", nil
-	}
-	if v, ok := instanceTypeHypervisorCache.Load(instanceType); ok {
-		return v.(string), nil
-	}
-
-	conn := i.MqlRuntime.Connection.(*connection.AwsConnection)
-	svc := conn.Ec2(i.Region.Data)
-	resp, err := svc.DescribeInstanceTypes(context.Background(), &ec2.DescribeInstanceTypesInput{
-		InstanceTypes: []ec2types.InstanceType{ec2types.InstanceType(instanceType)},
-	})
+	info, err := lookupInstanceTypeInfo(i.MqlRuntime, i.Region.Data, i.InstanceType.Data)
 	if err != nil {
-		if Is400AccessDeniedError(err) {
-			// Don't mask the missing permission behind an empty "not Nitro"
-			// answer; surface it so it can be granted.
-			log.Warn().Str("instanceType", instanceType).Str("instance", i.InstanceId.Data).
+		if !plugin.StructuredErrors() && Is400AccessDeniedError(err) {
+			log.Warn().Str("instanceType", i.InstanceType.Data).Str("instance", i.InstanceId.Data).
 				Msg("no permission for ec2:DescribeInstanceTypes; cannot determine instance-type hypervisor")
 			return "", nil
 		}
-		return "", err
+		return "", classifyInstanceTypeError(err)
 	}
-
-	// A running instance's type always exists in its own region, so an empty
-	// result is unexpected. Don't cache it, or we'd poison the process-wide
-	// cache for regions where the type does exist.
-	if len(resp.InstanceTypes) == 0 {
+	if info == nil {
 		return "", nil
 	}
-
-	hypervisor := string(resp.InstanceTypes[0].Hypervisor)
-	instanceTypeHypervisorCache.Store(instanceType, hypervisor)
-	return hypervisor, nil
+	return string(info.Hypervisor), nil
 }
 
 type mqlAwsEc2NetworkinterfaceInternal struct {
@@ -2524,29 +2498,35 @@ func (a *mqlAwsEc2SecuritygroupIppermission) id() (string, error) {
 	return a.Id.Data, nil
 }
 
-// includesPublicSource reports whether the rule allows traffic from the entire
-// internet — an IPv4 range of 0.0.0.0/0 or an IPv6 range of ::/0.
-func (a *mqlAwsEc2SecuritygroupIppermission) includesPublicSource() (bool, error) {
-	ipv4 := a.GetIpRanges()
-	if ipv4.Error != nil {
-		return false, ipv4.Error
+// openToInternet reports whether the rule's ranges admit the internet: its
+// IPv4 ranges, its IPv6 ranges and the entries of the managed prefix lists it
+// references, taken together, as netx judges them.
+func (a *mqlAwsEc2SecuritygroupIppermission) openToInternet() (bool, error) {
+	ranges, err := securityGroupRuleRanges(a)
+	if err != nil {
+		return false, err
 	}
-	if anyCidrPublic(ipv4.Data) {
-		return true, nil
-	}
-	ipv6 := a.GetIpv6Ranges()
-	if ipv6.Error != nil {
-		return false, ipv6.Error
-	}
-	if anyCidrPublic(ipv6.Data) {
-		return true, nil
-	}
+	return netx.CoversInternet(ranges...), nil
+}
 
-	// A referenced managed prefix list can itself contain public ranges, so a
-	// rule that names only a prefix list can still be internet-facing.
-	prefixLists := a.GetPrefixLists()
+// includesPublicSource is the deprecated name of openToInternet.
+func (a *mqlAwsEc2SecuritygroupIppermission) includesPublicSource() (bool, error) {
+	return a.openToInternet()
+}
+
+// securityGroupRuleRanges returns every address range one security group rule
+// names: its IPv4 and IPv6 ranges and the entries of the managed prefix lists it
+// references. A referenced prefix list can itself contain public ranges, so a
+// rule that names only a prefix list can still be internet-facing. Security
+// group references are not address ranges and are skipped.
+func securityGroupRuleRanges(perm *mqlAwsEc2SecuritygroupIppermission) ([]string, error) {
+	cidrs, err := securityGroupRuleSources(perm)
+	if err != nil {
+		return nil, err
+	}
+	prefixLists := perm.GetPrefixLists()
 	if prefixLists.Error != nil {
-		return false, prefixLists.Error
+		return nil, prefixLists.Error
 	}
 	for _, pl := range prefixLists.Data {
 		mpl, ok := pl.(*mqlAwsEc2ManagedPrefixList)
@@ -2555,16 +2535,15 @@ func (a *mqlAwsEc2SecuritygroupIppermission) includesPublicSource() (bool, error
 		}
 		entries := mpl.GetEntries()
 		if entries.Error != nil {
-			return false, entries.Error
+			return nil, entries.Error
 		}
 		for _, e := range entries.Data {
-			entry, ok := e.(*mqlAwsEc2ManagedPrefixListEntry)
-			if ok && cidrIsPublic(entry.Cidr.Data) {
-				return true, nil
+			if entry, ok := e.(*mqlAwsEc2ManagedPrefixListEntry); ok && entry.Cidr.Data != "" {
+				cidrs = append(cidrs, entry.Cidr.Data)
 			}
 		}
 	}
-	return false, nil
+	return cidrs, nil
 }
 
 // tcpUdpPorts returns the TCP and UDP ports the rule admits, with ok false for
@@ -2933,23 +2912,26 @@ func buildVolumeResource(runtime *plugin.Runtime, region, accountID string, vol 
 	}
 	mqlVol, err := CreateResource(runtime, ResourceAwsEc2Volume,
 		map[string]*llx.RawData{
-			"arn":                llx.StringData(fmt.Sprintf(volumeArnPattern, region, accountID, convert.ToValue(vol.VolumeId))),
-			"attachments":        llx.ArrayData(jsonAttachments, types.Any),
-			"availabilityZone":   llx.StringDataPtr(vol.AvailabilityZone),
-			"createTime":         llx.TimeDataPtr(vol.CreateTime),
-			"encrypted":          llx.BoolDataPtr(vol.Encrypted),
-			"id":                 llx.StringDataPtr(vol.VolumeId),
-			"iops":               llx.IntDataDefault(vol.Iops, 0),
-			"multiAttachEnabled": llx.BoolDataPtr(vol.MultiAttachEnabled),
-			"region":             llx.StringData(region),
-			"size":               llx.IntDataDefault(vol.Size, 0),
-			"state":              llx.StringData(string(vol.State)),
-			"tags":               llx.MapData(toInterfaceMap(ec2TagsToMap(vol.Tags)), types.String),
-			"throughput":         llx.IntDataDefault(vol.Throughput, 0),
-			"volumeType":         llx.StringData(string(vol.VolumeType)),
-			"sseType":            llx.StringData(deriveVolumeSseType(vol)),
-			"fastRestored":       llx.BoolDataPtr(vol.FastRestored),
-			"snapshotId":         llx.StringDataPtr(vol.SnapshotId),
+			"arn":                             llx.StringData(fmt.Sprintf(volumeArnPattern, region, accountID, convert.ToValue(vol.VolumeId))),
+			"attachments":                     llx.ArrayData(jsonAttachments, types.Any),
+			"availabilityZone":                llx.StringDataPtr(vol.AvailabilityZone),
+			"createTime":                      llx.TimeDataPtr(vol.CreateTime),
+			"encrypted":                       llx.BoolDataPtr(vol.Encrypted),
+			"id":                              llx.StringDataPtr(vol.VolumeId),
+			"iops":                            llx.IntDataDefault(vol.Iops, 0),
+			"multiAttachEnabled":              llx.BoolDataPtr(vol.MultiAttachEnabled),
+			"region":                          llx.StringData(region),
+			"size":                            llx.IntDataDefault(vol.Size, 0),
+			"state":                           llx.StringData(string(vol.State)),
+			"tags":                            llx.MapData(toInterfaceMap(ec2TagsToMap(vol.Tags)), types.String),
+			"throughput":                      llx.IntDataDefault(vol.Throughput, 0),
+			"volumeType":                      llx.StringData(string(vol.VolumeType)),
+			"sseType":                         llx.StringData(deriveVolumeSseType(vol)),
+			"fastRestored":                    llx.BoolDataPtr(vol.FastRestored),
+			"snapshotId":                      llx.StringDataPtr(vol.SnapshotId),
+			"trimOnAttach":                    volumeTrimOnAttach(vol.TrimOnAttach),
+			"multiAzConfigurationType":        llx.StringDataPtr(volumeMultiAzConfigurationType(vol.MultiAvailabilityZoneConfiguration)),
+			"multiAzStandbyAvailabilityZones": volumeMultiAzStandbyZones(vol.MultiAvailabilityZoneConfiguration),
 		})
 	if err != nil {
 		return nil, err
@@ -2959,6 +2941,43 @@ func buildVolumeResource(runtime *plugin.Runtime, region, accountID string, vol 
 	v.cacheSourceVolumeId = vol.SourceVolumeId
 	v.cacheInstanceIds = volumeAttachedInstanceIds(vol.Attachments)
 	return v, nil
+}
+
+// volumeTrimOnAttach maps the two-state TrimOnAttach enum to a bool, null when
+// EBS doesn't report it.
+func volumeTrimOnAttach(v ec2types.TrimOnAttach) *llx.RawData {
+	switch v {
+	case ec2types.TrimOnAttachEnabled:
+		return llx.BoolData(true)
+	case ec2types.TrimOnAttachDisabled:
+		return llx.BoolData(false)
+	default:
+		return llx.NilData
+	}
+}
+
+// volumeMultiAzConfigurationType returns the Multi-AZ configuration type, nil
+// for a volume that is not a Multi-AZ volume.
+func volumeMultiAzConfigurationType(cfg *ec2types.MultiAvailabilityZoneVolumeConfiguration) *string {
+	if cfg == nil {
+		return nil
+	}
+	return nonEmptyEnum(cfg.ConfigurationType)
+}
+
+// volumeMultiAzStandbyZones returns the standby Availability Zone names of a
+// Multi-AZ volume, null for a volume that is not a Multi-AZ volume.
+func volumeMultiAzStandbyZones(cfg *ec2types.MultiAvailabilityZoneVolumeConfiguration) *llx.RawData {
+	if cfg == nil {
+		return llx.NilData
+	}
+	zones := make([]any, 0, len(cfg.StandbyAvailabilityZones))
+	for _, z := range cfg.StandbyAvailabilityZones {
+		if z.AvailabilityZone != nil && *z.AvailabilityZone != "" {
+			zones = append(zones, *z.AvailabilityZone)
+		}
+	}
+	return llx.ArrayData(zones, types.String)
 }
 
 type mqlAwsEc2VolumeInternal struct {
@@ -4893,7 +4912,8 @@ func (a *mqlAwsEc2Securitygroup) instances() ([]any, error) {
 }
 
 // securityGroupsAllowPublicIngress reports whether any of the given security
-// groups permits inbound traffic from 0.0.0.0/0 or ::/0. It shares the traversal
+// groups has an ingress rule whose ranges admit the internet
+// (openToInternet). It shares the traversal
 // with openIngressRulesFromSecurityGroups so the two cannot diverge.
 func securityGroupsAllowPublicIngress(sgs *plugin.TValue[[]any]) (bool, error) {
 	rules, err := openIngressRulesFromSecurityGroups(sgs)
@@ -5076,7 +5096,9 @@ type ingressPairing struct {
 
 // ec2InternetReachable decides whether internet traffic reaches an instance.
 //
-// Every security group rule with a public source is paired with the network ACL
+// Every internet source of a security group rule, as pairedSources selects
+// them from the interface's rules judged together per port, is paired with the
+// network ACL
 // of the interface's subnet on that rule's protocol, ports and source, so a
 // security group opening one port and a network ACL allowing another does not
 // combine into reachable. A pairing is reachable when the interface has an
@@ -5093,9 +5115,6 @@ func ec2InternetReachable(candidates []ingressCandidate) (tribool, []ingressPair
 
 	for ci, c := range candidates {
 		for ri, r := range c.rules {
-			if !cidrIsPublic(r.source) {
-				continue
-			}
 			network, ok := parseCidr(r.source)
 			if !ok {
 				continue
@@ -5132,48 +5151,6 @@ func ec2InternetReachable(candidates []ingressCandidate) (tribool, []ingressPair
 type ingressRuleRef struct {
 	sg   *mqlAwsEc2Securitygroup
 	perm *mqlAwsEc2SecuritygroupIppermission
-}
-
-// securityGroupRulePublicSources returns the source ranges of one security
-// group ingress rule that the rule's includesPublicSource accepts as public:
-// its IPv4 and IPv6 ranges, and the entries of the managed prefix lists it
-// references. Each prefix list entry is paired with the network ACL as its own
-// range. Security group references are not internet sources and are skipped.
-func securityGroupRulePublicSources(perm *mqlAwsEc2SecuritygroupIppermission) ([]string, error) {
-	cidrs, err := securityGroupRuleSources(perm)
-	if err != nil {
-		return nil, err
-	}
-	prefixLists := perm.GetPrefixLists()
-	if prefixLists.Error != nil {
-		return nil, prefixLists.Error
-	}
-	for _, pl := range prefixLists.Data {
-		mpl, ok := pl.(*mqlAwsEc2ManagedPrefixList)
-		if !ok {
-			continue
-		}
-		entries := mpl.GetEntries()
-		if entries.Error != nil {
-			return nil, entries.Error
-		}
-		for _, e := range entries.Data {
-			if entry, ok := e.(*mqlAwsEc2ManagedPrefixListEntry); ok && entry.Cidr.Data != "" {
-				cidrs = append(cidrs, entry.Cidr.Data)
-			}
-		}
-	}
-
-	res := make([]string, 0, len(cidrs))
-	seen := map[string]bool{}
-	for _, cidr := range cidrs {
-		if !cidrIsPublic(cidr) || seen[cidr] {
-			continue
-		}
-		seen[cidr] = true
-		res = append(res, cidr)
-	}
-	return res, nil
 }
 
 // subnetNaclIngressRules returns a subnet's network ACL inbound entries ordered
@@ -5266,6 +5243,8 @@ func instanceIngress(i *mqlAwsEc2Instance, arn string) (tribool, []any, error) {
 			naclRead:    state.naclRead,
 			naclRules:   state.rules,
 		}
+		var ifaceRefs []ingressRuleRef
+		var ifacePerms []*mqlAwsEc2SecuritygroupIppermission
 		for _, groupId := range iface.securityGroupIds {
 			res, err := NewResource(i.MqlRuntime, ResourceAwsEc2Securitygroup,
 				map[string]*llx.RawData{"arn": llx.StringData(fmt.Sprintf(securityGroupArnPattern, i.Region.Data, conn.AccountId(), groupId))})
@@ -5277,28 +5256,32 @@ func instanceIngress(i *mqlAwsEc2Instance, arn string) (tribool, []any, error) {
 			if perms.Error != nil {
 				return triFalse, nil, perms.Error
 			}
-			for _, p := range perms.Data {
-				perm, ok := p.(*mqlAwsEc2SecuritygroupIppermission)
-				if !ok {
-					continue
-				}
-				sources, err := securityGroupRulePublicSources(perm)
-				if err != nil {
-					return triFalse, nil, err
-				}
-				if len(sources) == 0 {
-					continue
-				}
-				refs = append(refs, ingressRuleRef{sg: sg, perm: perm})
-				for _, source := range sources {
-					c.rules = append(c.rules, ingressRule{
-						protocol: perm.IpProtocol.Data,
-						fromPort: perm.FromPort.Data,
-						toPort:   perm.ToPort.Data,
-						source:   source,
-						ref:      len(refs) - 1,
-					})
-				}
+			for _, perm := range ippermissions(perms.Data) {
+				ifaceRefs = append(ifaceRefs, ingressRuleRef{sg: sg, perm: perm})
+				ifacePerms = append(ifacePerms, perm)
+			}
+		}
+		// The interface's groups apply together, so their rules are judged
+		// together per protocol and port before each source is paired with the
+		// network ACL.
+		portRules, err := permissionPortRules(ifacePerms)
+		if err != nil {
+			return triFalse, nil, err
+		}
+		for ri, sources := range pairedSources(portRules) {
+			if len(sources) == 0 {
+				continue
+			}
+			perm := ifacePerms[ri]
+			refs = append(refs, ifaceRefs[ri])
+			for _, source := range sources {
+				c.rules = append(c.rules, ingressRule{
+					protocol: perm.IpProtocol.Data,
+					fromPort: perm.FromPort.Data,
+					toPort:   perm.ToPort.Data,
+					source:   source,
+					ref:      len(refs) - 1,
+				})
 			}
 		}
 		candidates = append(candidates, c)
@@ -5333,35 +5316,7 @@ func instanceIngress(i *mqlAwsEc2Instance, arn string) (tribool, []any, error) {
 // instance's attached security groups that permit inbound traffic from the
 // internet.
 func instanceOpenIngressRules(i *mqlAwsEc2Instance) ([]any, error) {
-	rules := []any{}
-	sgs := i.GetSecurityGroups()
-	if sgs.Error != nil {
-		return nil, sgs.Error
-	}
-	for _, s := range sgs.Data {
-		sg, ok := s.(*mqlAwsEc2Securitygroup)
-		if !ok {
-			continue
-		}
-		perms := sg.GetIpPermissions()
-		if perms.Error != nil {
-			return nil, perms.Error
-		}
-		for _, p := range perms.Data {
-			perm, ok := p.(*mqlAwsEc2SecuritygroupIppermission)
-			if !ok {
-				continue
-			}
-			public := perm.GetIncludesPublicSource()
-			if public.Error != nil {
-				return nil, public.Error
-			}
-			if public.Data {
-				rules = append(rules, perm)
-			}
-		}
-	}
-	return rules, nil
+	return openIngressRulesFromSecurityGroups(i.GetSecurityGroups())
 }
 
 // instanceInternetFacingLoadBalancers returns the load balancers that route to
@@ -5450,7 +5405,7 @@ func (i *mqlAwsEc2Instance) exposure() (*mqlAwsEc2InstanceExposure, error) {
 type naclIngressRule struct {
 	ruleNumber int
 	allow      bool
-	public     bool   // source is 0.0.0.0/0 or ::/0
+	public     bool   // source admits the internet (cidrEntryIsPublic)
 	protocol   string // "-1" means all protocols
 	// cidr is the rule's source range. An empty value means the source was not
 	// recorded and the rule is treated as matching any source.

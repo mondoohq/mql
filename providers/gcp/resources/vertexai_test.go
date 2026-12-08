@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"encoding/json"
 	"errors"
 	"testing"
 
@@ -13,6 +14,7 @@ import (
 	"go.mondoo.com/mql"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	aiplatformrest "google.golang.org/api/aiplatform/v1"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -206,6 +208,91 @@ func TestReasoningEngineDeploymentOf(t *testing.T) {
 		assert.Empty(t, d.envVarNames)
 		assert.Nil(t, d.minInstances)
 	})
+}
+
+func TestReasoningEngineIdentityOf(t *testing.T) {
+	cases := []struct {
+		name string
+		body string
+		want reasoningEngineIdentity
+	}{
+		// Synthetic: field names and values from the ReasoningEngineSpec of
+		// the Vertex AI v1 REST discovery document (revision 20261114); no
+		// reasoning engine was available to read.
+		{
+			name: "agent identity",
+			body: `{"name":"projects/p/locations/us-central1/reasoningEngines/456","spec":{"identityType":"AGENT_IDENTITY","effectiveIdentity":"agents.global.org-1.system.id.goog/resources/aiplatform/projects/123/locations/us-central1/reasoningEngines/456"}}`,
+			want: reasoningEngineIdentity{
+				identityType:      "AGENT_IDENTITY",
+				effectiveIdentity: "agents.global.org-1.system.id.goog/resources/aiplatform/projects/123/locations/us-central1/reasoningEngines/456",
+			},
+		},
+		// Synthetic: a dedicated service account; effectiveIdentity is that
+		// account, not serviceAccount read back.
+		{
+			name: "service account",
+			body: `{"spec":{"identityType":"SERVICE_ACCOUNT","serviceAccount":"agent@p.iam.gserviceaccount.com","effectiveIdentity":"agent@p.iam.gserviceaccount.com"}}`,
+			want: reasoningEngineIdentity{identityType: "SERVICE_ACCOUNT", effectiveIdentity: "agent@p.iam.gserviceaccount.com"},
+		},
+		// Synthetic: no identity type set, running as the service agent.
+		{
+			name: "service agent default",
+			body: `{"spec":{"effectiveIdentity":"service-123@gcp-sa-aiplatform-re.googleapis.com"}}`,
+			want: reasoningEngineIdentity{effectiveIdentity: "service-123@gcp-sa-aiplatform-re.googleapis.com"},
+		},
+		// Synthetic: an engine without a spec.
+		{name: "no spec", body: `{"name":"projects/p/locations/us-central1/reasoningEngines/1"}`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var engine aiplatformrest.GoogleCloudAiplatformV1ReasoningEngine
+			require.NoError(t, json.Unmarshal([]byte(tc.body), &engine))
+			assert.Equal(t, tc.want, reasoningEngineIdentityOf(&engine))
+		})
+	}
+	assert.Equal(t, reasoningEngineIdentity{}, reasoningEngineIdentityOf(nil))
+}
+
+func TestVertexaiRESTEndpoint(t *testing.T) {
+	// Synthetic: region names in the GCP shape.
+	for region, want := range map[string]string{
+		"europe-west4":            "https://europe-west4-aiplatform.googleapis.com/",
+		"us-central1":             "https://us-central1-aiplatform.googleapis.com/",
+		"northamerica-northeast2": "https://northamerica-northeast2-aiplatform.googleapis.com/",
+	} {
+		got, err := vertexaiRESTEndpoint(region)
+		require.NoError(t, err, region)
+		assert.Equal(t, want, got)
+	}
+	// Synthetic: values that are not a region must never reach the host name.
+	for _, region := range []string{"", "evil.com/x", "us-central1.attacker", "us-central1/", "US-CENTRAL1", "global", "us-central1@x"} {
+		got, err := vertexaiRESTEndpoint(region)
+		assert.Error(t, err, region)
+		assert.Empty(t, got, region)
+	}
+}
+
+func TestVertexaiEndpoint(t *testing.T) {
+	// Synthetic: region names in the GCP shape.
+	for region, want := range map[string]string{
+		"us-central1":             "us-central1-aiplatform.googleapis.com:443",
+		"europe-west4":            "europe-west4-aiplatform.googleapis.com:443",
+		"northamerica-northeast2": "northamerica-northeast2-aiplatform.googleapis.com:443",
+	} {
+		got, err := vertexaiEndpoint(region)
+		require.NoError(t, err, region)
+		assert.Equal(t, want, got)
+	}
+	// Synthetic: a region parsed from a crafted resource name must never reach
+	// the host name the scanner's credentials are sent to.
+	for _, region := range []string{"", "evil.com/x", "US-CENTRAL1", "us-central1.attacker", "us-central1:8443", "us-central1@x", "global"} {
+		got, err := vertexaiEndpoint(region)
+		assert.Error(t, err, region)
+		assert.Empty(t, got, region)
+	}
+	// Synthetic: the region of a crafted name is refused end to end.
+	_, err := vertexaiEndpoint(vertexaiRegionFromName("projects/p/locations/evil.com/x/endpoints/1"))
+	assert.Error(t, err)
 }
 
 func TestParseReasoningEngineSecret(t *testing.T) {

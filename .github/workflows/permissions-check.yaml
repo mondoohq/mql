@@ -90,7 +90,7 @@ jobs:
         run: cat ".github/env" >> "$GITHUB_ENV"
 
       - name: Install Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "${{ env.golang-version }}"
           check-latest: true
@@ -98,7 +98,7 @@ jobs:
 
       - name: Authenticate to AWS
         if: ${{ needs.scope.outputs.aws == 'true' }}
-        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
         with:
           role-to-assume: ${{ secrets.PERMISSIONS_AWS_ROLE_ARN }}
           aws-region: us-east-1
@@ -125,7 +125,7 @@ jobs:
         run: cat ".github/env" >> "$GITHUB_ENV"
 
       - name: Install Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "${{ env.golang-version }}"
           check-latest: true
@@ -168,7 +168,7 @@ jobs:
         run: cat ".github/env" >> "$GITHUB_ENV"
 
       - name: Install Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "${{ env.golang-version }}"
           check-latest: true

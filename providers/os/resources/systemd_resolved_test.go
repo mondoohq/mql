@@ -13,6 +13,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/mock"
+	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/utils/syncx"
 )
 
@@ -437,7 +438,8 @@ func TestSystemdResolved_NotRunningIsNotQueried(t *testing.T) {
 		// what a started resolved would answer
 		"resolvectl status --no-pager": {Stdout: debian12ResolvectlStatus},
 	}, map[string]*mock.MockFileData{
-		"/etc/systemd/resolved.conf": resolvedFile("[Resolve]\nDNS=198.51.100.53\n"),
+		"/etc/systemd/resolved.conf":    resolvedFile("[Resolve]\nDNS=198.51.100.53\n"),
+		"/lib/systemd/systemd-resolved": resolvedFile("\x7fELF"),
 	})
 
 	raw, err := CreateResource(runtime, "systemd.resolved", nil)
@@ -528,6 +530,7 @@ func TestSystemdResolved_SettingsTheReleaseLacksAreNull(t *testing.T) {
 				"/etc/systemd/resolved.conf":               resolvedFile("[Resolve]\n#DNS=\n"),
 				"/etc/systemd/resolved.conf.d":             {StatData: mock.FileInfo{Mode: os.ModeDir | 0o755, IsDir: true}},
 				"/etc/systemd/resolved.conf.d/50-g04.conf": resolvedFile(g04ResolvedDropin),
+				"/lib/systemd/systemd-resolved":            resolvedFile("\x7fELF"),
 			}
 			if tc.library != "" {
 				files[tc.library] = resolvedFile("")
@@ -555,6 +558,61 @@ func TestSystemdResolved_SettingsTheReleaseLacksAreNull(t *testing.T) {
 			assert.Equal(t, "no", r.GetLlmnr().Data)
 		})
 	}
+}
+
+// Measured: CentOS Stream 10 (systemd 257, package systemd-resolved not
+// installed), 2026-12-05. `systemctl is-active` prints "inactive" and exits
+// 4, no daemon binary or unit file exists, and a drop-in is left in
+// /etc/systemd/resolved.conf.d. DNS goes through NetworkManager, so none of
+// the drop-in's settings apply.
+func TestSystemdResolved_NotInstalledIsNull(t *testing.T) {
+	runtime := resolvedMockRuntime(t, map[string]*mock.Command{
+		"systemctl is-active -- systemd-resolved": {Stdout: "inactive\n", ExitStatus: 4},
+	}, map[string]*mock.MockFileData{
+		"/etc/systemd/resolved.conf.d":             {StatData: mock.FileInfo{Mode: os.ModeDir | 0o755, IsDir: true}},
+		"/etc/systemd/resolved.conf.d/50-g04.conf": resolvedFile(g04ResolvedDropin),
+		"/etc/systemd/resolved.conf.d/60-x.conf":   resolvedFile("[Resolve]\nDNSOverTLS=yes\n"),
+	})
+
+	raw, err := CreateResource(runtime, "systemd.resolved", nil)
+	require.NoError(t, err)
+	r := raw.(*mqlSystemdResolved)
+
+	assert.False(t, r.GetActive().Data)
+	for name, field := range map[string]interface {
+		IsNull() bool
+	}{
+		"dns":              r.GetDns(),
+		"currentDnsServer": r.GetCurrentDnsServer(),
+		"fallbackDns":      r.GetFallbackDns(),
+		"domains":          r.GetDomains(),
+		"dnssec":           r.GetDnssec(),
+		"dnsOverTls":       r.GetDnsOverTls(),
+		"llmnr":            r.GetLlmnr(),
+		"multicastDns":     r.GetMulticastDns(),
+		"resolvConfMode":   r.GetResolvConfMode(),
+		"cache":            r.GetCache(),
+	} {
+		assert.True(t, field.IsNull(), "%s is null when systemd-resolved is not installed", name)
+	}
+}
+
+// Synthetic: the unit file alone (merged /usr layout) marks resolved as
+// installed; no target showed a unit without its binary.
+func TestResolvedInstalled(t *testing.T) {
+	conn := func(files map[string]*mock.MockFileData) shared.Connection {
+		return resolvedMockRuntime(t, nil, files).Connection.(shared.Connection)
+	}
+	assert.False(t, resolvedInstalled(conn(map[string]*mock.MockFileData{
+		"/etc/systemd/resolved.conf": resolvedFile("[Resolve]\n"),
+	})))
+	assert.True(t, resolvedInstalled(conn(map[string]*mock.MockFileData{
+		"/usr/lib/systemd/system/systemd-resolved.service": resolvedFile("[Unit]\n"),
+	})))
+	// Measured: Ubuntu 26.10 has the daemon at /usr/lib/systemd/systemd-resolved
+	assert.True(t, resolvedInstalled(conn(map[string]*mock.MockFileData{
+		"/usr/lib/systemd/systemd-resolved": resolvedFile("\x7fELF"),
+	})))
 }
 
 func TestParseSystemctlRelease(t *testing.T) {

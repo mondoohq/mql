@@ -1,0 +1,794 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+import core
+import network
+
+option provider = "go.mondoo.com/mql/providers/vault"
+option go_package = "go.mondoo.com/mql/providers/vault/resources"
+option root = "vault"
+
+// HashiCorp Vault cluster
+//
+// A Vault cluster, read through its HTTP API with a token. The seal and
+// cluster state come from the health endpoints, `secretsEngines`,
+// `authMethods`, `auditDevices` and `policies` list what is configured, and
+// `pkiEngines` gives the certificate authorities, issuing roles and stored
+// certificates of every PKI secrets engine. No field returns a secret value.
+vault @root {
+  // Address of the server the connection was made to
+  address string
+  // Namespace of the connection
+  //
+  // Empty for the root namespace and for servers without namespaces.
+  namespace string
+  // Version of the server
+  version string
+  // Whether the server runs Vault Enterprise
+  enterprise bool
+  // Name of the cluster
+  clusterName string
+  // Unique ID of the cluster
+  clusterId string
+  // Whether the server has been initialized
+  initialized bool
+  // Whether the server is sealed
+  //
+  // A sealed server cannot decrypt its storage and answers no request for
+  // data until it is unsealed.
+  sealed bool
+  // Whether the node is a standby
+  //
+  // A standby holds no active lock and forwards or redirects requests to
+  // the active node.
+  standby bool
+  // Performance replication mode of the cluster
+  //
+  // One of disabled, primary or secondary. Servers without replication
+  // report disabled or unknown.
+  replicationPerformanceMode string
+  // Disaster recovery replication mode of the cluster
+  //
+  // One of disabled, primary or secondary. Servers without replication
+  // report disabled or unknown.
+  replicationDrMode string
+  // Type of the seal that protects the root key
+  //
+  // For example shamir for key shares held by operators, or awskms,
+  // azurekeyvault, gcpckms, pkcs11 or transit for an auto-unseal.
+  sealType() string
+  // Number of key shares needed to unseal or to recover
+  sealThreshold() int
+  // Number of key shares the root key or the recovery key is split into
+  sealShares() int
+  // Whether the seal uses recovery keys
+  //
+  // True for an auto-unseal, where the key shares authorize recovery
+  // operations and do not unseal the server.
+  recoverySeal() bool
+  // Type of the storage backend, for example raft, consul or file
+  storageType() string
+  // Time the server binary was built
+  buildDate() time
+  // Secrets engines mounted on the server
+  secretsEngines() []vault.secretsEngine
+  // Auth methods enabled on the server
+  authMethods() []vault.authMethod
+  // Audit devices enabled on the server
+  //
+  // Vault lists audit devices only for a token with the sudo capability on
+  // sys/audit. An empty list means that no audit device is enabled, so no
+  // request to the server is logged.
+  auditDevices() []vault.auditDevice
+  // ACL policies defined on the server
+  policies() []vault.policy
+  // PKI secrets engines mounted on the server
+  pkiEngines() []vault.pki
+  // Transit secrets engines mounted on the server
+  transitEngines() []vault.transit
+  // KV secrets engines mounted on the server, of both versions
+  kvEngines() []vault.kv
+  // Listeners the server accepts requests on
+  //
+  // From the configuration the server runs with. Vault and OpenBao report
+  // only the listeners of the node that answers.
+  listeners() []vault.listener
+  // Whether the raw storage endpoint sys/raw is enabled
+  //
+  // The endpoint reads and writes the encrypted storage directly, past every
+  // policy.
+  rawStorageEndpoint() bool
+  // Whether the web UI is enabled
+  uiEnabled() bool
+  // Whether the introspection endpoint sys/internal/inspect is enabled
+  introspectionEndpoint() bool
+  // Whether memory locking is disabled
+  //
+  // When it is enabled, secrets in memory are never written to swap. Null on
+  // OpenBao, which has no such setting.
+  mlockDisabled() bool
+  // Log level of the server
+  //
+  // Empty when the configuration sets none, which means info.
+  logLevel() string
+  // Default lease TTL of the server in seconds
+  //
+  // Zero when the configuration sets none, which means 32 days.
+  defaultLeaseTtlSeconds() int
+  // Maximum lease TTL of the server in seconds
+  //
+  // Zero when the configuration sets none, which means 32 days.
+  maxLeaseTtlSeconds() int
+  // Term of the encryption key of the storage
+  //
+  // Starts at 1 and goes up by one with every rotation of the key.
+  encryptionKeyTerm() int
+  // Time the current encryption key was installed
+  //
+  // The time of its last rotation, or of the initialization of the server.
+  encryptionKeyInstalledAt() time
+  // Number of encryptions made with the current encryption key
+  encryptionKeyEncryptions() int
+  // Whether the encryption key is rotated automatically
+  encryptionKeyAutoRotate() bool
+  // Interval of the automatic rotation of the encryption key in seconds
+  //
+  // Zero when the key is rotated only after a number of encryptions.
+  encryptionKeyRotationIntervalSeconds() int
+  // Number of encryptions after which the encryption key is rotated
+  encryptionKeyRotationMaxOperations() int
+}
+
+// Vault secrets engine
+//
+// A secrets engine mounted at a path. `type` names the engine, for example
+// pki, kv, transit or database, and the lease TTLs are the defaults for
+// what the engine issues.
+vault.secretsEngine @defaults("path type") {
+  // Path the engine is mounted at, with a trailing slash
+  path string
+  // Type of the engine
+  type string
+  // Description of the mount
+  description string
+  // Accessor of the mount
+  accessor string
+  // Unique ID of the mount
+  uuid string
+  // Whether the mount is local to the cluster and not replicated
+  local bool
+  // Whether seal wrapping is enabled for the mount
+  sealWrap bool
+  // Whether the mount may use the entropy source of the seal
+  externalEntropyAccess bool
+  // Default lease TTL of the mount in seconds
+  //
+  // Zero means the mount uses the default of the server.
+  defaultLeaseTtlSeconds int
+  // Maximum lease TTL of the mount in seconds
+  //
+  // Zero means the mount uses the maximum of the server.
+  maxLeaseTtlSeconds int
+  // Whether caching is disabled for the mount
+  forceNoCache bool
+  // Options of the mount, for example the version of a kv engine
+  options map[string]string
+  // Version of the plugin the mount is pinned to
+  //
+  // Empty when the mount follows the version built into the server.
+  pluginVersion string
+  // Version of the plugin that serves the mount
+  runningPluginVersion string
+  // Deprecation status of the engine
+  //
+  // One of supported, deprecated, pending-removal or removed. Empty when
+  // the server does not report a status for the engine.
+  deprecationStatus string
+}
+
+// Vault auth method
+//
+// An auth method enabled at a path under auth/. `type` names the method,
+// for example token, approle, kubernetes, jwt, ldap or userpass.
+vault.authMethod @defaults("path type") {
+  // Path the method is enabled at, with a trailing slash
+  path string
+  // Type of the method
+  type string
+  // Description of the mount
+  description string
+  // Accessor of the mount
+  accessor string
+  // Unique ID of the mount
+  uuid string
+  // Whether the mount is local to the cluster and not replicated
+  local bool
+  // Whether seal wrapping is enabled for the mount
+  sealWrap bool
+  // Default lease TTL of the tokens the method issues, in seconds
+  //
+  // Zero means the method uses the default of the server.
+  defaultLeaseTtlSeconds int
+  // Maximum lease TTL of the tokens the method issues, in seconds
+  //
+  // Zero means the method uses the maximum of the server.
+  maxLeaseTtlSeconds int
+  // Type of the tokens the method issues
+  //
+  // One of default-service, default-batch, service or batch.
+  tokenType string
+  // Options of the mount
+  options map[string]string
+  // Version of the plugin that serves the mount
+  runningPluginVersion string
+  // Roles of the method
+  //
+  // Read for approle, kubernetes, jwt, oidc and token methods. Empty for
+  // every other type.
+  roles() []vault.authMethod.role
+  // Kubernetes API server that a kubernetes method checks tokens with
+  //
+  // Null for methods of other types.
+  kubernetesHost() string
+  // Issuer that a kubernetes method expects in service account tokens
+  //
+  // Null for methods of other types.
+  kubernetesIssuer() string
+  // Whether a kubernetes method skips the check of the token issuer
+  //
+  // Null for methods of other types.
+  kubernetesIssuerValidationDisabled() bool
+  // Issuer that a jwt or oidc method requires in tokens
+  //
+  // Empty when any issuer is accepted. Null for methods of other types.
+  jwtBoundIssuer() string
+  // JWKS URL that a jwt or oidc method reads its signing keys from
+  //
+  // Null for methods of other types.
+  jwtJwksUrl() string
+  // OIDC discovery URL of a jwt or oidc method
+  //
+  // Null for methods of other types.
+  jwtOidcDiscoveryUrl() string
+  // Number of public keys configured on a jwt method to check tokens with
+  //
+  // Null for methods of other types.
+  jwtValidationPublicKeys() int
+  // Signing algorithms that a jwt or oidc method accepts
+  //
+  // Empty when the method accepts RS256 only. Null for methods of other
+  // types.
+  jwtSupportedAlgorithms() []string
+  // Role a jwt or oidc method uses when a login names none
+  //
+  // Null for methods of other types.
+  jwtDefaultRole() string
+}
+
+// Vault auth method role
+//
+// A role of an approle, kubernetes, jwt or oidc auth method: what a login
+// must present, and the tokens the login receives. A role of the token
+// method sets what the tokens created with it may carry. The token fields
+// apply to every type. The fields of one method type are null in the roles
+// of the others.
+vault.authMethod.role @defaults("name") {
+  // Name of the role
+  name string
+  // Auth method of the role
+  authMethod() vault.authMethod
+  // TTL of the tokens the role issues in seconds
+  //
+  // Zero means the default of the method.
+  tokenTtlSeconds int
+  // Maximum TTL of the tokens the role issues in seconds
+  //
+  // Zero means the maximum of the method.
+  tokenMaxTtlSeconds int
+  // Hard limit on the TTL of the tokens the role issues in seconds
+  //
+  // Unlike the maximum TTL it also applies to periodic tokens. Zero means
+  // no limit.
+  tokenExplicitMaxTtlSeconds int
+  // Period of the tokens the role issues in seconds
+  //
+  // A periodic token never expires as long as it is renewed within the
+  // period. Zero means the tokens are not periodic.
+  tokenPeriodSeconds int
+  // Number of uses of a token the role issues
+  //
+  // Zero means unlimited.
+  tokenNumUses int
+  // Type of the tokens the role issues
+  //
+  // One of default, service or batch.
+  tokenType string
+  // Names of the policies attached to the tokens the role issues
+  tokenPolicies []string
+  // Policies attached to the tokens the role issues
+  //
+  // A name in tokenPolicies that no ACL policy carries is left out.
+  policies() []vault.policy
+  // Whether the default policy is left off the tokens the role issues
+  tokenNoDefaultPolicy bool
+  // Networks the tokens the role issues may be used from
+  //
+  // Empty means any network.
+  tokenBoundCidrs []string
+  // Whether an approle login must present a secret ID
+  //
+  // Null for roles of other method types.
+  bindSecretId bool
+  // TTL of the secret IDs of an approle role in seconds
+  //
+  // Zero means they never expire. Null for roles of other method types.
+  secretIdTtlSeconds int
+  // Number of logins a secret ID of an approle role allows
+  //
+  // Zero means unlimited. Null for roles of other method types.
+  secretIdNumUses int
+  // Networks an approle login may present a secret ID from
+  //
+  // Empty means any network. Null for roles of other method types.
+  secretIdBoundCidrs []string
+  // Service accounts a kubernetes role accepts
+  //
+  // `*` accepts every service account. Null for roles of other method types.
+  boundServiceAccountNames []string
+  // Namespaces of the service accounts a kubernetes role accepts
+  //
+  // `*` accepts every namespace. Null for roles of other method types.
+  boundServiceAccountNamespaces []string
+  // Type of a jwt or oidc role, jwt or oidc
+  //
+  // Null for roles of other method types.
+  roleType string
+  // Audiences a jwt or oidc role requires in a token
+  //
+  // Null for roles of other method types.
+  boundAudiences []string
+  // Subject a jwt or oidc role requires in a token
+  //
+  // Empty when any subject is accepted. Null for roles of other method types.
+  boundSubject string
+  // Claims and their values that a jwt or oidc role requires in a token
+  //
+  // A value is a string or a list of accepted strings. Null for roles of
+  // other method types.
+  boundClaims dict
+  // Claim of a jwt or oidc role that names the user of a login
+  //
+  // Null for roles of other method types.
+  userClaim string
+  // Redirect URIs an oidc role allows
+  //
+  // Null for roles of other method types.
+  allowedRedirectUris []string
+  // Policies a token role may attach to the tokens it creates
+  //
+  // Empty, together with an empty allowedPoliciesGlob, means any subset of
+  // the policies of the token that creates the token. Null for roles of
+  // other method types.
+  allowedPolicies []string
+  // Glob patterns of the policies a token role may attach
+  //
+  // Null for roles of other method types.
+  allowedPoliciesGlob []string
+  // Policies a token role never attaches
+  //
+  // Null for roles of other method types.
+  disallowedPolicies []string
+  // Glob patterns of the policies a token role never attaches
+  //
+  // Null for roles of other method types.
+  disallowedPoliciesGlob []string
+  // Entity aliases a token role may tie the tokens it creates to
+  //
+  // `*` allows any alias. Empty means none. Null for roles of other method
+  // types.
+  allowedEntityAliases []string
+  // Whether a token role creates tokens without a parent
+  //
+  // An orphan token is not revoked when the token that created it is
+  // revoked. Null for roles of other method types.
+  orphan bool
+  // Whether the tokens of a token role can be renewed
+  //
+  // Null for roles of other method types.
+  renewable bool
+}
+
+// Vault audit device
+//
+// A device that records every request to the server and its response.
+// `type` is file, syslog or socket.
+vault.auditDevice @defaults("path type") {
+  // Path the device is enabled at, with a trailing slash
+  path string
+  // Type of the device
+  type string
+  // Description of the device
+  description string
+  // Whether the device is local to the cluster and not replicated
+  local bool
+  // Options of the device, for example the file path of a file device
+  options map[string]string
+}
+
+// Vault ACL policy
+//
+// A named policy that grants capabilities on paths. `rules` is the policy
+// text, `paths` its path blocks with the capabilities each grants. The
+// policies root and default exist on every server.
+vault.policy @defaults("name") {
+  // Name of the policy
+  name string
+  // Text of the policy in HCL or JSON
+  rules() string
+  // Path blocks of the policy, in the order they are written
+  paths() []vault.policy.path
+}
+
+// Path block of a Vault ACL policy
+private vault.policy.path @defaults("path capabilities") {
+  // Path the block applies to
+  //
+  // A `*` at the end matches any suffix, and `+` matches one path segment.
+  path string
+  // Capabilities the block grants, or deny
+  //
+  // One or more of create, read, update, patch, delete, list, sudo, deny and
+  // subscribe. A block written in the legacy form `policy = "write"` reports
+  // the capabilities Vault gives that form.
+  capabilities []string
+  // Parameters a request must carry
+  requiredParameters []string
+  // Parameters a request may carry, each with its allowed values
+  //
+  // An empty list allows any value; the key `*` allows any parameter.
+  allowedParameters dict
+  // Parameters a request must not carry, each with its denied values
+  deniedParameters dict
+  // Shortest response-wrapping TTL a request must ask for, in seconds
+  minWrappingTtlSeconds int
+  // Longest response-wrapping TTL a request may ask for, in seconds
+  maxWrappingTtlSeconds int
+}
+
+// Vault PKI secrets engine
+//
+// A PKI secrets engine: the certificate authorities it holds as `issuers`,
+// the `roles` that decide what may be issued, and the `certificates` it has
+// stored. The CRL, OCSP and tidy fields report how revocation is published
+// and whether expired certificates are removed from storage.
+vault.pki @defaults("path") {
+  // Path the engine is mounted at, with a trailing slash
+  path string
+  // Secrets engine mount of this PKI engine
+  secretsEngine() vault.secretsEngine
+  // Certificate authorities of the engine
+  issuers() []vault.pki.issuer
+  // Issuer used when a request names none
+  defaultIssuer() vault.pki.issuer
+  // Whether the default issuer changes to the most recently imported one
+  defaultFollowsLatestIssuer() bool
+  // Roles that certificates are issued under
+  roles() []vault.pki.role
+  // Certificates stored by the engine
+  //
+  // Every certificate the engine issued through a role that stores them,
+  // including the CA certificates, replaced certificates and revoked ones,
+  // until a tidy operation removes them.
+  certificates() []vault.pki.certificate
+  // Whether building the CRL is disabled
+  crlDisabled() bool
+  // Validity of a CRL in seconds
+  crlExpirySeconds() int
+  // Whether the CRL is rebuilt before it expires
+  crlAutoRebuild() bool
+  // Whether delta CRLs are built
+  crlDeltaEnabled() bool
+  // Whether the OCSP responder is disabled
+  ocspDisabled() bool
+  // Validity of an OCSP response in seconds
+  ocspExpirySeconds() int
+  // URLs of the issuing certificate written into issued certificates
+  issuingCertificateUrls() []string
+  // CRL distribution points written into issued certificates
+  crlDistributionPoints() []string
+  // OCSP servers written into issued certificates
+  ocspServers() []string
+  // Whether automatic tidy is enabled
+  autoTidyEnabled() bool
+  // Interval between automatic tidy runs in seconds
+  autoTidyIntervalSeconds() int
+  // Whether tidy removes expired certificates from storage
+  tidyCertStore() bool
+  // Whether tidy removes expired certificates from the revocation list
+  tidyRevokedCerts() bool
+}
+
+// Vault PKI issuer
+//
+// A certificate authority of a PKI secrets engine: its certificate, the
+// key it signs with, what it may be used for and whether it is revoked.
+vault.pki.issuer @defaults("name id") {
+  // Unique ID of the issuer
+  id string
+  // Name of the issuer
+  //
+  // Empty when the issuer was imported without a name.
+  name string
+  // PKI secrets engine the issuer belongs to
+  pki() vault.pki
+  // ID of the key the issuer signs with
+  //
+  // Empty when the engine holds the certificate without its private key,
+  // as for an imported root that only completes a chain.
+  keyId string
+  // Whether this is the default issuer of the engine
+  isDefault() bool
+  // Operations the issuer may be used for
+  //
+  // Any of read-only, issuing-certificates, crl-signing and ocsp-signing.
+  usage []string
+  // Behavior when a requested certificate would outlive the issuer
+  //
+  // One of err (refuse), truncate (shorten to the issuer's end) or permit.
+  leafNotAfterBehavior string
+  // Signature algorithm of the CRLs and OCSP responses of the issuer
+  revocationSignatureAlgorithm string
+  // Whether the issuer is revoked
+  revoked bool
+  // Time the issuer was revoked
+  revokedAt time
+  // Certificate of the issuer
+  certificate() network.certificate
+  // Chain from the issuer to its root
+  caChain() []network.certificate
+  // URLs of the issuing certificate this issuer writes into certificates
+  //
+  // Empty when the issuer uses the URLs of the engine.
+  issuingCertificateUrls []string
+  // CRL distribution points this issuer writes into certificates
+  //
+  // Empty when the issuer uses the distribution points of the engine.
+  crlDistributionPoints []string
+  // OCSP servers this issuer writes into certificates
+  //
+  // Empty when the issuer uses the OCSP servers of the engine.
+  ocspServers []string
+}
+
+// Vault PKI role
+//
+// A role of a PKI secrets engine. It fixes the key type and size, the
+// lifetime, the names and the usages of the certificates issued under it.
+vault.pki.role @defaults("name keyType keyBits") {
+  // Name of the role
+  name string
+  // PKI secrets engine the role belongs to
+  pki() vault.pki
+  // Issuer that signs the certificates of the role
+  issuer() vault.pki.issuer
+  // Key type of the certificates
+  //
+  // One of rsa, ec, ed25519 or any. With any the role accepts every key
+  // type and size a request brings.
+  keyType string
+  // Key size in bits
+  //
+  // Zero means the default of the key type.
+  keyBits int
+  // Size of the signature hash in bits
+  //
+  // Zero means the default for the key of the issuer.
+  signatureBits int
+  // Whether RSA signatures use PSS
+  usePss bool
+  // Default lifetime of a certificate in seconds
+  //
+  // Zero means the default of the mount.
+  ttlSeconds int
+  // Maximum lifetime of a certificate in seconds
+  //
+  // Zero means the maximum of the mount.
+  maxTtlSeconds int
+  // Seconds the start of validity is set back to tolerate clock skew
+  notBeforeSeconds int
+  // Domains the role may issue certificates for
+  allowedDomains []string
+  // Whether the role issues certificates for any name
+  allowAnyName bool
+  // Whether the role issues certificates for the allowed domains themselves
+  allowBareDomains bool
+  // Whether the role issues certificates for subdomains of the allowed domains
+  allowSubdomains bool
+  // Whether the allowed domains may contain glob patterns
+  allowGlobDomains bool
+  // Whether the role issues wildcard certificates
+  allowWildcardCertificates bool
+  // Whether the role issues certificates for localhost
+  allowLocalhost bool
+  // Whether the role issues certificates with IP address SANs
+  allowIpSans bool
+  // Whether names must be valid host names
+  enforceHostnames bool
+  // Whether certificates are flagged for server authentication
+  serverFlag bool
+  // Whether certificates are flagged for client authentication
+  clientFlag bool
+  // Whether certificates are flagged for code signing
+  codeSigningFlag bool
+  // Whether certificates are flagged for email protection
+  emailProtectionFlag bool
+  // Key usages of the certificates
+  keyUsage []string
+  // Extended key usages of the certificates
+  extKeyUsage []string
+  // Whether issued certificates are left out of storage
+  //
+  // A certificate that is not stored cannot be listed and cannot be
+  // revoked by serial number.
+  noStore bool
+  // Whether a request must carry a common name
+  requireCn bool
+}
+
+// Vault PKI certificate
+//
+// A certificate stored by a PKI secrets engine, with its revocation state.
+// The `certificate` field gives subject, issuer, validity, key and
+// signature algorithm.
+vault.pki.certificate @defaults("serialNumber") {
+  // Serial number as colon-separated hex
+  serialNumber string
+  // PKI secrets engine that stores the certificate
+  pki() vault.pki
+  // Parsed certificate
+  certificate() network.certificate
+  // Whether the certificate is revoked
+  revoked() bool
+  // Time the certificate was revoked
+  revokedAt() time
+  // Issuer of the engine that signed the certificate
+  //
+  // Null when no issuer of the engine matches, as for a certificate signed
+  // by an issuer that has since been removed.
+  issuer() vault.pki.issuer
+}
+
+// Vault listener
+//
+// A listener block of the server configuration: the address the server
+// accepts requests on and its TLS settings. `tlsDisabled` true means the
+// listener serves plain HTTP, so tokens and secrets cross the network
+// unencrypted.
+vault.listener @defaults("type address") {
+  // Type of the listener, tcp or unix
+  type string
+  // Address the listener binds to, or the socket path of a unix listener
+  address string
+  // Whether the listener serves plain HTTP
+  //
+  // Always true for a unix listener.
+  tlsDisabled bool
+  // Lowest TLS version the listener accepts, for example tls12
+  //
+  // tls12 when the configuration sets none, which is the default of Vault
+  // and OpenBao. Empty when the listener serves no TLS.
+  tlsMinVersion string
+  // Highest TLS version the listener accepts
+  //
+  // Empty when the configuration sets none.
+  tlsMaxVersion string
+  // TLS cipher suites the listener allows
+  //
+  // Empty when the configuration sets none, which means the defaults of Go.
+  tlsCipherSuites []string
+  // Path of the certificate file of the listener
+  tlsCertFile string
+  // Whether a client must present a certificate the listener verifies
+  tlsRequireAndVerifyClientCert bool
+  // Whether the listener ignores client certificates
+  tlsDisableClientCerts bool
+  // Addresses the listener trusts the X-Forwarded-For header from
+  xForwardedForAuthorizedAddrs []string
+  // Settings of the listener as written in the configuration, as text
+  //
+  // Nested blocks such as telemetry are left out.
+  options map[string]string
+}
+
+// Vault transit secrets engine
+//
+// A transit secrets engine: encryption as a service. `keys` lists its named
+// keys with their settings, never their key material.
+vault.transit @defaults("path") {
+  // Path the engine is mounted at, with a trailing slash
+  path string
+  // Secrets engine mount of this transit engine
+  secretsEngine() vault.secretsEngine
+  // Keys of the engine
+  keys() []vault.transit.key
+}
+
+// Vault transit key
+//
+// A named key of a transit engine: its type, how it may leave the engine,
+// and how it is rotated. No field carries key material.
+vault.transit.key @defaults("name type") {
+  // Name of the key
+  name string
+  // Type of the key, for example aes256-gcm96, rsa-4096 or ecdsa-p256
+  type string
+  // Whether the key may be exported
+  exportable bool
+  // Whether a backup of the key may be taken in plaintext
+  allowPlaintextBackup bool
+  // Whether the key may be deleted
+  deletionAllowed bool
+  // Whether a context derives a separate key for each encryption
+  derived bool
+  // Whether the same plaintext and context always encrypt to the same ciphertext
+  convergentEncryption bool
+  // Whether the key was imported and not generated by the engine
+  importedKey bool
+  // Interval of the automatic rotation of the key in seconds
+  //
+  // Zero means the key is never rotated automatically.
+  autoRotatePeriodSeconds int
+  // Latest version of the key
+  //
+  // Goes up by one with every rotation.
+  latestVersion int
+  // Time the latest version of the key was created
+  //
+  // The time of the last rotation, or of the creation of the key.
+  latestVersionCreatedAt time
+  // Lowest version of the key that may decrypt
+  minDecryptionVersion int
+  // Lowest version of the key that may encrypt
+  //
+  // Zero means the latest version.
+  minEncryptionVersion int
+  // Lowest version of the key the engine still stores
+  //
+  // Zero when no version was trimmed.
+  minAvailableVersion int
+  // Whether the key can encrypt
+  supportsEncryption bool
+  // Whether the key can decrypt
+  supportsDecryption bool
+  // Whether the key can sign
+  supportsSigning bool
+  // Whether the key supports key derivation
+  supportsDerivation bool
+}
+
+// Vault KV secrets engine
+//
+// A KV secrets engine of version 1 or 2. For version 2 the fields report how
+// many versions of a secret are kept and whether writes must name the
+// version they replace. No field reads a secret.
+vault.kv @defaults("path version") {
+  // Path the engine is mounted at, with a trailing slash
+  path string
+  // Version of the engine, 1 or 2
+  version int
+  // Secrets engine mount of this KV engine
+  secretsEngine() vault.secretsEngine
+  // Number of versions of a secret that are kept
+  //
+  // Zero means the default of 10. Null for version 1, which keeps no
+  // versions.
+  maxVersions() int
+  // Whether every write must name the version it replaces
+  //
+  // Null for version 1.
+  casRequired() bool
+  // Time after which a version of a secret is deleted, in seconds
+  //
+  // Zero means versions are kept until they are replaced. Null for version 1.
+  deleteVersionAfterSeconds() int
+}

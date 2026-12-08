@@ -6,7 +6,10 @@ package resources
 import (
 	"testing"
 
+	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 )
 
 func TestKubeletHostOf(t *testing.T) {
@@ -82,4 +85,34 @@ func TestKubeletDropInFiles(t *testing.T) {
 func TestParseKubeletVersionK3s(t *testing.T) {
 	assert.Equal(t, "v1.36.5+k3s1", parseKubeletVersion("k3s version v1.36.5+k3s1 (3dd98cc5)\ngo version go1.26.8\n"))
 	assert.Equal(t, "v1.34.0", parseKubeletVersion("Kubernetes v1.34.0\n"))
+}
+
+// Synthetic: a missing file reads as "", a refused one is forbidden with
+// structured errors and "" without, as in v13.
+func TestReadTargetFile(t *testing.T) {
+	mem := afero.NewMemMapFs()
+	writeMemFSFile(t, mem, "/etc/crio/crio.conf", []byte("[crio]\n"))
+	writeMemFSFile(t, mem, "/etc/crio/crio.conf.d/10-crio.conf", []byte("[crio.runtime]\n"))
+	fs := &openDeniedFs{Fs: mem, path: "/etc/crio/crio.conf.d/10-crio.conf"}
+
+	for _, structured := range []bool{true, false} {
+		withStructuredErrors(t, structured)
+		rt := memFSRuntime(t, fs)
+
+		content, err := readTargetFile(rt, "/etc/crio/crio.conf")
+		require.NoError(t, err)
+		assert.Equal(t, "[crio]\n", content)
+
+		content, err = readTargetFile(rt, "/etc/crio/missing.conf")
+		require.NoError(t, err)
+		assert.Empty(t, content)
+
+		content, err = readTargetFile(rt, "/etc/crio/crio.conf.d/10-crio.conf")
+		if structured {
+			assert.ErrorIs(t, err, llx.ErrForbidden)
+		} else {
+			require.NoError(t, err)
+		}
+		assert.Empty(t, content)
+	}
 }

@@ -4,6 +4,9 @@
 package resources
 
 import (
+	"fmt"
+	"strings"
+
 	"github.com/google/go-containerregistry/pkg/name"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -88,4 +91,49 @@ func newLumiContainerRepository(runtime *plugin.Runtime, repo name.Repository) (
 
 func (k *mqlContainerRepository) id() (string, error) {
 	return k.FullName.Data, nil
+}
+
+// resolveContainerID picks the item that id names, the way the docker and
+// podman engines look up a container, image or pod by id: an exact id wins,
+// otherwise the one item whose id starts with id. More than one id with that
+// prefix makes id ambiguous. Ids are compared without a "sha256:" prefix, so
+// "sha256:1c3ba173e3fb" and "1c3ba173e3fb" name the same image. Items that
+// share an id (an image listed once per tag) count once.
+func resolveContainerID[T any](resource string, id string, items []T, idOf func(T) string) (T, error) {
+	var zero T
+	want := trimDigestAlgorithm(id)
+	if want == "" {
+		return zero, fmt.Errorf("cannot look for a %s with an empty id", resource)
+	}
+
+	var match T
+	matched := map[string]struct{}{}
+	for _, item := range items {
+		itemID := trimDigestAlgorithm(idOf(item))
+		if itemID == want {
+			return item, nil
+		}
+		if !strings.HasPrefix(itemID, want) {
+			continue
+		}
+		if len(matched) == 0 {
+			match = item
+		}
+		matched[itemID] = struct{}{}
+	}
+
+	switch len(matched) {
+	case 0:
+		return zero, llx.NotFound(fmt.Errorf("%s with id %q not found", resource, id))
+	case 1:
+		return match, nil
+	default:
+		return zero, fmt.Errorf("%s id %q is ambiguous, %d ids start with it", resource, id, len(matched))
+	}
+}
+
+// trimDigestAlgorithm removes the "sha256:" prefix that docker and containerd
+// image ids carry.
+func trimDigestAlgorithm(id string) string {
+	return strings.TrimPrefix(id, "sha256:")
 }

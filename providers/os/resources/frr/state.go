@@ -192,6 +192,14 @@ func ParseBGPSummary(vrf string, data []byte) ([]BGPPeer, error) {
 			if state == "" {
 				state = p.PeerState
 			}
+			// FRR adds the per-peer localAs to the summary only in 8.x. An
+			// older summary leaves it out, so the instance AS stands in
+			// until the neighbor detail supplies the per-peer value, which
+			// differs for a peer with `neighbor <x> local-as`.
+			localAS := p.LocalAS
+			if localAS == 0 {
+				localAS = af.AS
+			}
 			out = append(out, BGPPeer{
 				VRF:                    vrfName,
 				AFI:                    afi,
@@ -199,7 +207,7 @@ func ParseBGPSummary(vrf string, data []byte) ([]BGPPeer, error) {
 				Name:                   name,
 				SummaryKey:             key,
 				RemoteAS:               p.RemoteAS,
-				LocalAS:                p.LocalAS,
+				LocalAS:                localAS,
 				Hostname:               p.Hostname,
 				State:                  state,
 				Established:            strings.EqualFold(state, "Established"),
@@ -235,6 +243,9 @@ var (
 // neighborDetail is the part of `show bgp neighbors json` that the resources
 // use. Everything else stays in the raw per address family object.
 type neighborDetail struct {
+	// LocalAS is the AS this router presents to the peer, including a
+	// `local-as` override. Every supported FRR version reports it here.
+	LocalAS           *int64                    `json:"localAs"`
 	AddressFamilyInfo map[string]map[string]any `json:"addressFamilyInfo"`
 }
 
@@ -252,6 +263,9 @@ func EnrichBGPPeers(peers []BGPPeer, data []byte) error {
 		detail, ok := raw[p.Name]
 		if !ok {
 			continue
+		}
+		if detail.LocalAS != nil && *detail.LocalAS != 0 {
+			p.LocalAS = *detail.LocalAS
 		}
 		af, ok := lookupAddressFamily(detail.AddressFamilyInfo, p)
 		if !ok {
@@ -736,20 +750,23 @@ type RoutingRule struct {
 }
 
 type ipRuleJSON struct {
-	Priority             int64  `json:"priority"`
-	Src                  string `json:"src"`
-	SrcLen               *int64 `json:"srclen"`
-	Dst                  string `json:"dst"`
-	DstLen               *int64 `json:"dstlen"`
-	Table                string `json:"table"`
-	IIf                  string `json:"iif"`
-	OIf                  string `json:"oif"`
-	L3mdev               any    `json:"l3mdev"`
-	Action               string `json:"action"`
-	Protocol             string `json:"protocol"`
-	FwMark               string `json:"fwmark"`
-	Not                  any    `json:"not"`
-	SuppressPrefixLength *int64 `json:"suppress_prefixlength"`
+	Priority int64  `json:"priority"`
+	Src      string `json:"src"`
+	SrcLen   *int64 `json:"srclen"`
+	Dst      string `json:"dst"`
+	DstLen   *int64 `json:"dstlen"`
+	Table    string `json:"table"`
+	IIf      string `json:"iif"`
+	OIf      string `json:"oif"`
+	// iproute2 writes the flags as a key with a null value ("not": null),
+	// older builds as true. The key being present sets the flag.
+	L3mdev               json.RawMessage `json:"l3mdev"`
+	Action               string          `json:"action"`
+	Protocol             string          `json:"protocol"`
+	FwMark               string          `json:"fwmark"`
+	FwMask               string          `json:"fwmask"`
+	Not                  json.RawMessage `json:"not"`
+	SuppressPrefixLength *int64          `json:"suppress_prefixlen"`
 }
 
 // ParseIPRules reads `ip -j rule show`. Table names are resolved with the
@@ -770,11 +787,15 @@ func ParseIPRules(data []byte, tableNames map[int64]string) ([]RoutingRule, erro
 			Table:    r.Table,
 			InputIf:  r.IIf,
 			OutputIf: r.OIf,
-			L3mdev:   truthy(r.L3mdev),
+			L3mdev:   flagSet(r.L3mdev),
 			Action:   r.Action,
 			Protocol: r.Protocol,
 			FwMark:   r.FwMark,
-			Invert:   truthy(r.Not),
+			Invert:   flagSet(r.Not),
+		}
+		if r.FwMark != "" && r.FwMask != "" {
+			// iproute2 leaves out the mask when it is 0xffffffff.
+			rule.FwMark = r.FwMark + "/" + r.FwMask
 		}
 		if r.SuppressPrefixLength != nil {
 			rule.SuppressPrefixLength = *r.SuppressPrefixLength
@@ -808,18 +829,17 @@ func withPrefixLen(addr string, length *int64) string {
 	return addr + "/" + strconv.FormatInt(*length, 10)
 }
 
-// truthy reads the flag keys of `ip -j`, which are `true` on new versions and
-// an empty string or a missing key on older ones.
-func truthy(v any) bool {
-	switch t := v.(type) {
-	case bool:
-		return t
-	case string:
-		return t != "" && !strings.EqualFold(t, "false")
-	case float64:
-		return t != 0
+// flagSet reads a flag key of `ip -j`. iproute2 writes a set flag as the key
+// with a null value, some builds as true, and leaves the key out otherwise.
+func flagSet(v json.RawMessage) bool {
+	if len(v) == 0 {
+		return false
 	}
-	return false
+	switch strings.TrimSpace(string(v)) {
+	case "false", `""`, "0":
+		return false
+	}
+	return true
 }
 
 // reRtTable matches an id and name line of /etc/iproute2/rt_tables.

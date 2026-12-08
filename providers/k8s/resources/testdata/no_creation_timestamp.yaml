@@ -1,0 +1,110 @@
+# Synthetic: one object of each kind whose created field is read from
+# metadata.creationTimestamp, none of them carrying one, as in a manifest.
+# The Node condition also has no lastHeartbeatTime or lastTransitionTime.
+apiVersion: v1
+kind: ReplicationController
+metadata:
+  name: legacy
+  namespace: default
+spec:
+  replicas: 1
+  selector:
+    app: legacy
+  template:
+    metadata:
+      labels:
+        app: legacy
+    spec:
+      containers:
+        - name: app
+          image: registry.example.com/legacy:1.0
+---
+apiVersion: v1
+kind: Event
+metadata:
+  name: legacy.1
+  namespace: default
+involvedObject:
+  kind: ReplicationController
+  name: legacy
+  namespace: default
+reason: SuccessfulCreate
+message: Created pod
+type: Normal
+---
+apiVersion: v1
+kind: Node
+metadata:
+  name: node-1
+status:
+  conditions:
+    - type: Ready
+      status: "True"
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: widgets.example.com
+spec:
+  group: example.com
+  names:
+    kind: Widget
+    plural: widgets
+  scope: Namespaced
+  versions:
+    - name: v1
+      served: true
+      storage: true
+      schema:
+        openAPIV3Schema:
+          type: object
+---
+apiVersion: storage.k8s.io/v1
+kind: CSIDriver
+metadata:
+  name: csi.example.com
+spec: {}
+---
+apiVersion: certificates.k8s.io/v1
+kind: ClusterTrustBundle
+metadata:
+  name: plain-roots
+spec:
+  trustBundle: ""
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: BackendTLSPolicy
+metadata:
+  name: backend-tls
+  namespace: default
+spec:
+  targetRefs:
+    - group: ""
+      kind: Service
+      name: backend
+  validation:
+    hostname: backend.example.com
+    wellKnownCACertificates: System
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: ListenerSet
+metadata:
+  name: extra
+  namespace: default
+spec:
+  parentRef:
+    name: gw
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingAdmissionPolicy
+metadata:
+  name: add-label
+spec:
+  failurePolicy: Fail
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingAdmissionPolicyBinding
+metadata:
+  name: add-label
+spec:
+  policyName: add-label

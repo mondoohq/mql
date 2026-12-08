@@ -42,7 +42,19 @@ func (a *mqlAristaEos) consoleSettings() (*mqlAristaEosConsoleSettings, error) {
 // arista.eos.eapi containment
 // =====================================================================
 
+// mqlAristaEosEapiInternal keeps the routing instances `show management api
+// http-commands` reported, nil when the device left them out.
+type mqlAristaEosEapiInternal struct {
+	cacheVrfs []string
+}
+
+// vrfs prefers the device's own list of the instances eAPI answers in, which
+// states the effective answer, and falls back to reading the running-config
+// on a release whose response carries no such list.
 func (a *mqlAristaEosEapi) vrfs() ([]any, error) {
+	if a.cacheVrfs != nil {
+		return stringSliceToAny(a.cacheVrfs), nil
+	}
 	rc, err := fetchRunningConfig(a.MqlRuntime)
 	if err != nil {
 		return nil, err
@@ -560,10 +572,13 @@ func (a *mqlAristaEosSnmpSetting) contact() (string, error) {
 	return cfg.Contact, nil
 }
 
+// chassisId is the identifier the device reports over SNMP, which is the
+// serial number when `snmp-server chassis-id` is left unset. The configured
+// value is passed along for devices that cannot report it themselves.
 func (a *mqlAristaEosSnmpSetting) chassisId() (string, error) {
 	cfg, err := snmpConfig(a.MqlRuntime)
 	if err != nil {
 		return "", err
 	}
-	return cfg.ChassisID, nil
+	return aristaClient(a.MqlRuntime).SnmpChassisID(cfg.ChassisID)
 }

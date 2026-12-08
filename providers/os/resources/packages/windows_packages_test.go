@@ -4,6 +4,7 @@
 package packages
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -2211,4 +2212,209 @@ func TestCompareMsSqlVersions(t *testing.T) {
 	assert.Equal(t, 1, compareMsSqlVersions("16.0.4305.5", "9.0.5000.0"))
 	assert.Equal(t, -1, compareMsSqlVersions("15.0.4430.1", "15.0.4500.2"))
 	assert.Equal(t, 0, compareMsSqlVersions("17.0.1145.4", "17.0.1145.4"))
+}
+
+// appxStubConnection answers every RunCommand with a fixed result.
+type appxStubConnection struct {
+	shared.Connection
+	cmd *shared.Command
+	err error
+}
+
+func (c *appxStubConnection) RunCommand(command string) (*shared.Command, error) {
+	return c.cmd, c.err
+}
+
+func appxCommand(stdout, stderr string, exit int) *shared.Command {
+	return &shared.Command{
+		Stdout:     bytes.NewBufferString(stdout),
+		Stderr:     bytes.NewBufferString(stderr),
+		ExitStatus: exit,
+	}
+}
+
+const appxValidJSON = `[{"Name":"Microsoft.Windows.Cortana","PackageFullName":"Microsoft.Windows.Cortana_1.11.5.17763_neutral_neutral_cw5n1h2txyewy","Architecture":11,"Version":"1.11.5.17763","Publisher":"CN=Microsoft Windows","InstallLocation":"C:\\Windows\\SystemApps\\Cortana"}]`
+
+func TestGetPwshAppxPackages_RunCommandErrorIsWrapped(t *testing.T) {
+	cause := errors.New("ssh session closed")
+	w := &WinPkgManager{conn: &appxStubConnection{err: cause}, platform: injectionTestPlatform()}
+
+	_, err := w.getPwshAppxPackages()
+	require.Error(t, err)
+	assert.ErrorIs(t, err, cause)
+	assert.Contains(t, err.Error(), "ssh session closed")
+}
+
+func TestGetPwshAppxPackages_FailureNamesExitStatusAndStderr(t *testing.T) {
+	// Synthetic: shaped like a PowerShell error record, not copied from a host.
+	stderr := "Get-AppxPackage : Access is denied.\r\nAt line:1 char:1"
+	conn := &appxStubConnection{cmd: appxCommand("Get-AppxPackage failed", stderr, 1)}
+	w := &WinPkgManager{conn: conn, platform: injectionTestPlatform()}
+
+	_, err := w.getPwshAppxPackages()
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "exit status 1")
+	assert.Contains(t, err.Error(), "Get-AppxPackage : Access is denied. At line:1 char:1")
+	assert.NotContains(t, err.Error(), "\n")
+}
+
+func TestGetPwshAppxPackages_StderrIsBounded(t *testing.T) {
+	conn := &appxStubConnection{cmd: appxCommand("not json", strings.Repeat("x", 5000), 1)}
+	w := &WinPkgManager{conn: conn, platform: injectionTestPlatform()}
+
+	_, err := w.getPwshAppxPackages()
+	require.Error(t, err)
+	assert.Less(t, len(err.Error()), 1024)
+}
+
+func TestGetPwshAppxPackages_NonZeroExitWithValidJSONSucceeds(t *testing.T) {
+	conn := &appxStubConnection{cmd: appxCommand(appxValidJSON, "some warning", 1)}
+	w := &WinPkgManager{conn: conn, platform: injectionTestPlatform()}
+
+	pkgs, err := w.getPwshAppxPackages()
+	require.NoError(t, err)
+	require.Len(t, pkgs, 1)
+	assert.Equal(t, "Microsoft.Windows.Cortana", pkgs[0].Name)
+}
+
+func TestGetPwshAppxPackages_EmptyOutputStillSucceeds(t *testing.T) {
+	// unchanged behavior: no output parses as an empty list
+	conn := &appxStubConnection{cmd: appxCommand("", "", 0)}
+	w := &WinPkgManager{conn: conn, platform: injectionTestPlatform()}
+
+	pkgs, err := w.getPwshAppxPackages()
+	require.NoError(t, err)
+	assert.Empty(t, pkgs)
+}
+
+// fallbackTestConnection answers Get-HotFix with an error (or output) and the
+// SID-free fallback query with its own error (or output), and counts both.
+type fallbackTestConnection struct {
+	*injectionTestConnection
+
+	getHotFixErr    error
+	fallbackStdout  string
+	fallbackErr     error
+	fallbackCmdRuns int
+}
+
+func (c *fallbackTestConnection) RunCommand(command string) (*shared.Command, error) {
+	switch command {
+	case powershell.Wrap(WINDOWS_QUERY_HOTFIXES):
+		if c.getHotFixErr != nil {
+			c.mu.Lock()
+			c.calls++
+			c.mu.Unlock()
+			return nil, c.getHotFixErr
+		}
+	case powershell.Wrap(windowsQueryHotfixesNoSID):
+		c.mu.Lock()
+		c.fallbackCmdRuns++
+		c.mu.Unlock()
+		if c.fallbackErr != nil {
+			return nil, c.fallbackErr
+		}
+		return &shared.Command{
+			Command: command,
+			Stdout:  bytes.NewBufferString(c.fallbackStdout),
+			Stderr:  bytes.NewBufferString(""),
+		}, nil
+	}
+	return c.injectionTestConnection.RunCommand(command)
+}
+
+// The fallback script emits the same shape as Get-HotFix (InstalledOn goes
+// through the same ScriptProperty); only InstalledBy is the raw SID.
+const fallbackTestHotfixJSON = `[{"Status":"Installed","Description":"Update","HotFixId":"KB5034441","Caption":"http://support.microsoft.com/?kbid=5034441","InstalledOn":{"value":"/Date(1705334400000)/","DateTime":"Wednesday, January 17, 2024 12:00:00 AM"},"InstalledBy":"S-1-5-18"}]`
+
+func newFallbackConn(id uint32) *fallbackTestConnection {
+	return &fallbackTestConnection{injectionTestConnection: newInjectionTestConnection(id, injectionTestHotfixJSON)}
+}
+
+func hotfixPkg(pkgs []Package, name string) *Package {
+	for i := range pkgs {
+		if pkgs[i].Format == "windows/hotfix" && pkgs[i].Name == name {
+			return &pkgs[i]
+		}
+	}
+	return nil
+}
+
+func TestWinPkgManagerList_GetHotfixSucceedsNoFallback(t *testing.T) {
+	conn := newFallbackConn(10)
+	conn.fallbackStdout = fallbackTestHotfixJSON
+	mgr := &WinPkgManager{conn: conn, platform: injectionTestPlatform()}
+
+	pkgs, err := mgr.List()
+	require.NoError(t, err)
+	assert.NotNil(t, hotfixPkg(pkgs, "KB5034441"))
+	assert.Equal(t, 0, conn.fallbackCmdRuns, "fallback must not run when Get-HotFix succeeds")
+}
+
+func TestWinPkgManagerList_GetHotfixTimeoutUsesFallback(t *testing.T) {
+	conn := newFallbackConn(11)
+	conn.getHotFixErr = context.DeadlineExceeded
+	conn.fallbackStdout = fallbackTestHotfixJSON
+	mgr := &WinPkgManager{conn: conn, platform: injectionTestPlatform()}
+
+	pkgs, err := mgr.List()
+	require.NoError(t, err)
+	p := hotfixPkg(pkgs, "KB5034441")
+	require.NotNil(t, p)
+	assert.Equal(t, 1, conn.fallbackCmdRuns)
+
+	// the fallback entry yields the same Package as the equivalent Get-HotFix entry
+	viaGetHotFix, err := ParseWindowsHotfixes(bytes.NewBufferString(injectionTestHotfixJSON))
+	require.NoError(t, err)
+	want := HotFixesToPackages(viaGetHotFix)[0]
+	assert.Equal(t, want.Name, p.Name)
+	assert.Equal(t, want.Description, p.Description)
+	assert.True(t, want.InstallDate.Equal(p.InstallDate), "install date must match Get-HotFix's: %v vs %v", want.InstallDate, p.InstallDate)
+	assert.False(t, p.InstallDate.IsZero())
+}
+
+func TestWinPkgManagerList_GetHotfixAndFallbackFailIsError(t *testing.T) {
+	conn := newFallbackConn(12)
+	conn.getHotFixErr = context.DeadlineExceeded
+	conn.fallbackErr = errors.New("WMI provider failure")
+	mgr := &WinPkgManager{conn: conn, platform: injectionTestPlatform()}
+
+	_, err := mgr.List()
+	require.Error(t, err)
+	assert.ErrorIs(t, err, context.DeadlineExceeded)
+	assert.Contains(t, err.Error(), "could not fetch hotfixes")
+	assert.Contains(t, err.Error(), "WMI provider failure", "the fallback's own failure must be visible too")
+	assert.Equal(t, 1, conn.fallbackCmdRuns)
+}
+
+// appxFailingConnection fails the appx query and answers everything else like
+// injectionTestConnection.
+type appxFailingConnection struct {
+	*injectionTestConnection
+	appxRuns int
+}
+
+func (c *appxFailingConnection) RunCommand(command string) (*shared.Command, error) {
+	if command == powershell.Wrap(WINDOWS_QUERY_APPX_PACKAGES) {
+		c.mu.Lock()
+		c.appxRuns++
+		c.mu.Unlock()
+		return nil, errors.New("appx query failed")
+	}
+	return c.injectionTestConnection.RunCommand(command)
+}
+
+func TestWinPkgManagerList_AppxFailureKeepsOtherPackages(t *testing.T) {
+	conn := &appxFailingConnection{injectionTestConnection: newInjectionTestConnection(13, injectionTestHotfixJSON)}
+	platform := injectionTestPlatform()
+	platform.Version = "26200" // appx is queried on build > 10240 only
+	mgr := &WinPkgManager{conn: conn, platform: platform}
+
+	pkgs, err := mgr.List()
+	require.NoError(t, err)
+	assert.Equal(t, 1, conn.appxRuns, "the appx query must have run and failed")
+	assert.NotNil(t, hotfixPkg(pkgs, "KB5034441"), "hotfixes must survive a failed appx query")
+	for _, p := range pkgs {
+		assert.NotEqual(t, "windows/appx", p.Format)
+	}
 }

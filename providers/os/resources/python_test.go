@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers/os/fsutil"
 	"go.mondoo.com/mql/providers/os/resources/languages/python"
+	"go.mondoo.com/mql/providers/os/resources/packages"
 )
 
 // The default paths overlap by design -- a specific pattern such as
@@ -48,6 +49,30 @@ func TestCollectPythonPackagesInPaths_DeduplicatesOverlappingGlobMatches(t *test
 	require.Len(t, results, 1, "a directory matched by several patterns must be collected once")
 	assert.Equal(t, "requests", results[0].Name)
 	assert.Equal(t, "2.32.3", results[0].Version)
+}
+
+// Measured: Oracle Solaris 11.4.86, 2026-12-05. IPS installs the python
+// packages it ships into vendor-packages; site-packages holds only README.txt
+// and vendor-packages.pth.
+func TestCollectPythonPackagesInPaths_SolarisVendorPackages(t *testing.T) {
+	fs := afero.NewMemMapFs()
+	const lib = "/usr/lib/python3.11"
+	require.NoError(t, fs.MkdirAll(lib+"/site-packages", 0o755))
+	require.NoError(t, afero.WriteFile(fs, lib+"/site-packages/vendor-packages.pth",
+		[]byte("import site; site.addsitedir('/usr/lib/python3.11/vendor-packages')\n"), 0o644))
+	for _, d := range []string{"attrs-24.2.0.dist-info", "Automat-24.8.1.dist-info", "cffi-1.17.1.dist-info"} {
+		require.NoError(t, fs.MkdirAll(lib+"/vendor-packages/"+d, 0o755))
+	}
+
+	results, err := collectPythonPackagesInPaths(nil, fs, defaultPythonPaths)
+	require.NoError(t, err)
+
+	got := map[string]string{}
+	for _, r := range results {
+		got[r.Name] = r.Version
+		assert.Equal(t, lib+"/vendor-packages", pythonPackageSiteDir(r.File))
+	}
+	assert.Equal(t, map[string]string{"attrs": "24.2.0", "Automat": "24.8.1", "cffi": "1.17.1"}, got)
 }
 
 // An install whose metadata cannot be read still has its identity in the
@@ -524,4 +549,70 @@ func TestCollectPythonPackages_UnreadableEntryDoesNotAbortDirectory(t *testing.T
 	_, err = collectPythonPackages(nil, fs, siteDir)
 	assert.NoError(t, err,
 		"one unreadable entry must be skipped, not fail the entire site-packages directory")
+}
+
+// osOwned is false only when the whole package database was read and no
+// package owns the metadata. Everything the index cannot tell is null.
+func TestPythonOwnedFromState(t *testing.T) {
+	for state, want := range map[packages.OwnerState][2]bool{
+		packages.OwnerFound:        {true, true},
+		packages.OwnerNone:         {false, true},
+		packages.OwnerUndetermined: {false, false},
+	} {
+		v, known := pythonOwnedFromState(state)
+		assert.Equal(t, want, [2]bool{v, known}, "state %d", state)
+	}
+}
+
+// Measured: AIX 7.1 TL5 SP9 (7100-05-09) with the Toolbox python 2.7.10,
+// 2026-12-05. /usr/lib/python2.7 -> ../../opt/freeware/lib/python2.7 and
+// /usr/lib64/python2.7 -> ../../opt/freeware/lib64/python2.7. Both
+// "/usr/lib/python*" and "/opt/*/lib/python*" match the first directory, so
+// python.packages listed its 19 packages twice (40 for 21). lib64 holds its
+// own Cheetah egg-info, a separate directory, which stays.
+//
+// The memory filesystem has no links, so the linked directories' content is
+// written under both names.
+func TestCollectPythonPackagesInPaths_SymlinkedLibDir(t *testing.T) {
+	mem := afero.NewMemMapFs()
+	for _, dir := range []string{"/usr/lib/python2.7", "/opt/freeware/lib/python2.7"} {
+		for _, egg := range []string{"Cheetah-2.4.4-py2.7.egg-info", "six-1.10.0-py2.7.egg-info"} {
+			require.NoError(t, mem.MkdirAll(dir+"/site-packages/"+egg, 0o755))
+		}
+	}
+	for _, dir := range []string{"/usr/lib64/python2.7", "/opt/freeware/lib64/python2.7"} {
+		require.NoError(t, mem.MkdirAll(dir+"/site-packages/Cheetah-2.4.4-py2.7.egg-info", 0o755))
+	}
+	fs := &linkFs{Fs: mem, links: map[string]string{
+		"/usr/lib/python2.7":   "../../opt/freeware/lib/python2.7",
+		"/usr/lib64/python2.7": "../../opt/freeware/lib64/python2.7",
+	}}
+
+	results, err := collectPythonPackagesInPaths(nil, fs, defaultPythonPaths)
+	require.NoError(t, err)
+
+	var got []string
+	for _, r := range results {
+		got = append(got, r.Name+" "+pythonPackageSiteDir(r.File))
+	}
+	assert.ElementsMatch(t, []string{
+		"Cheetah /opt/freeware/lib/python2.7/site-packages",
+		"six /opt/freeware/lib/python2.7/site-packages",
+		"Cheetah /usr/lib64/python2.7/site-packages",
+	}, got, "the real path wins; the lib64 directory is reached only through its link")
+}
+
+func TestDedupePythonDirs(t *testing.T) {
+	// Synthetic: names in glob order with their resolved paths.
+	dirs := []string{"/usr/lib/python3/site-packages", "/usr/lib64/python3/site-packages", "/opt/x/lib/python3/site-packages", "/usr/local/lib/python3/site-packages"}
+	real := map[string]string{
+		"/usr/lib/python3/site-packages":   "/opt/x/lib/python3/site-packages",
+		"/usr/lib64/python3/site-packages": "/opt/y/lib/python3/site-packages",
+	}
+	assert.Equal(t, []string{
+		"/opt/x/lib/python3/site-packages",     // its real path is among the names
+		"/usr/lib64/python3/site-packages",     // the real path is not, the first name stays
+		"/usr/local/lib/python3/site-packages", // not resolved, kept as is
+	}, dedupePythonDirs(dirs, real))
+	assert.Empty(t, dedupePythonDirs(nil, nil))
 }

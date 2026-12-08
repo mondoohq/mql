@@ -17,36 +17,78 @@ func TestParseSecureBoot(t *testing.T) {
 		input := `{ "Efi": true, "Enabled": true, "SetupMode": false }`
 		status, err := ParseSecureBoot(strings.NewReader(input))
 		require.NoError(t, err)
-		assert.True(t, status.Efi)
-		assert.True(t, status.Enabled)
-		assert.False(t, status.SetupMode)
+		assert.Equal(t, new(true), status.Efi)
+		assert.Equal(t, new(true), status.Enabled)
+		assert.Equal(t, new(false), status.SetupMode)
+		assert.False(t, status.Refused)
 	})
 
-	t.Run("UEFI host with Secure Boot disabled", func(t *testing.T) {
-		input := `{ "Efi": true, "Enabled": false, "SetupMode": true }`
+	// Synthetic: Get-SecureBootUEFI failed for a reason other than a refusal;
+	// no target showed this.
+	t.Run("setup mode not read", func(t *testing.T) {
+		input := `{ "Efi": true, "Enabled": true, "SetupMode": null, "Refused": false, "Error": null }`
 		status, err := ParseSecureBoot(strings.NewReader(input))
 		require.NoError(t, err)
-		assert.True(t, status.Efi)
-		assert.False(t, status.Enabled)
-		assert.True(t, status.SetupMode)
+		assert.Nil(t, status.SetupMode)
 	})
 
-	t.Run("legacy BIOS host", func(t *testing.T) {
-		input := `{ "Efi": false, "Enabled": false, "SetupMode": false }`
+	// Synthetic: Confirm-SecureBootUEFI threw an exception that is neither a
+	// refusal nor the legacy BIOS case; no target showed this.
+	t.Run("other exception", func(t *testing.T) {
+		input := `{ "Efi": null, "Enabled": null, "SetupMode": null, "Refused": false, "Error": "System.InvalidOperationException: boom" }`
 		status, err := ParseSecureBoot(strings.NewReader(input))
 		require.NoError(t, err)
-		assert.False(t, status.Efi)
-		assert.False(t, status.Enabled)
-		assert.False(t, status.SetupMode)
+		assert.Equal(t, "System.InvalidOperationException: boom", status.Error)
+		assert.Nil(t, status.Efi)
 	})
 
-	t.Run("empty output is treated as a non-UEFI host", func(t *testing.T) {
-		status, err := ParseSecureBoot(strings.NewReader("  \n"))
-		require.NoError(t, err)
-		assert.False(t, status.Efi)
-		assert.False(t, status.Enabled)
-		assert.False(t, status.SetupMode)
+	// Synthetic: the script always prints JSON, so no output means nothing was
+	// read. It must not read as a legacy BIOS host.
+	t.Run("empty output is an error", func(t *testing.T) {
+		_, err := ParseSecureBoot(strings.NewReader("  \n"))
+		require.Error(t, err)
 	})
+}
+
+// Measured: Windows 10 Pro 22H2 (19045) in de-DE, Azure Trusted Launch with
+// Secure Boot on, PSConfirmSecureBoot run as a standard (non-admin) user,
+// 2026-12-06. Windows 10 en-US and Windows Server 2025 fr-FR printed the same
+// bytes. Confirm-SecureBootUEFI throws UnauthorizedAccessException ("Es
+// konnten keine ordnungsgemäßen Berechtigungen festgelegt werden. Zugriff
+// verweigert." on the German host). The firmware type is still readable, so
+// efi is true; enabled and setupMode were not read and must stay nil, not
+// false.
+func TestParseSecureBootRefusedOnUefi(t *testing.T) {
+	f, err := os.Open("./testdata/secureboot_refused_uefi.json")
+	require.NoError(t, err)
+	defer f.Close()
+
+	status, err := ParseSecureBoot(f)
+	require.NoError(t, err)
+
+	assert.True(t, status.Refused)
+	assert.Equal(t, new(true), status.Efi)
+	assert.Nil(t, status.Enabled)
+	assert.Nil(t, status.SetupMode)
+}
+
+// Measured: Windows Server 2019 (17763) on legacy BIOS, PSConfirmSecureBoot
+// run as a standard user, 2026-12-06. Confirm-SecureBootUEFI refuses before it
+// checks the platform, so a standard user sees UnauthorizedAccessException on
+// BIOS too. firmware_type reads "Legacy", and a BIOS host cannot boot with
+// Secure Boot, so all three values are known.
+func TestParseSecureBootRefusedOnLegacyBios(t *testing.T) {
+	f, err := os.Open("./testdata/secureboot_refused_legacy_bios.json")
+	require.NoError(t, err)
+	defer f.Close()
+
+	status, err := ParseSecureBoot(f)
+	require.NoError(t, err)
+
+	assert.True(t, status.Refused)
+	assert.Equal(t, new(false), status.Efi)
+	assert.Equal(t, new(false), status.Enabled)
+	assert.Equal(t, new(false), status.SetupMode)
 }
 
 // A real reading from a legacy-BIOS host, captured through the shipped
@@ -62,9 +104,10 @@ func TestParseSecureBootLegacyBios(t *testing.T) {
 	status, err := ParseSecureBoot(f)
 	require.NoError(t, err)
 
-	assert.False(t, status.Efi)
-	assert.False(t, status.Enabled)
-	assert.False(t, status.SetupMode)
+	assert.Equal(t, new(false), status.Efi)
+	assert.Equal(t, new(false), status.Enabled)
+	assert.Equal(t, new(false), status.SetupMode)
+	assert.False(t, status.Refused)
 }
 
 // A real reading from a UEFI host: Windows Server 2025 (10.0.26100), where
@@ -81,7 +124,7 @@ func TestParseSecureBootUefiInSetupMode(t *testing.T) {
 	status, err := ParseSecureBoot(f)
 	require.NoError(t, err)
 
-	assert.True(t, status.Efi)
-	assert.False(t, status.Enabled)
-	assert.True(t, status.SetupMode)
+	assert.Equal(t, new(true), status.Efi)
+	assert.Equal(t, new(false), status.Enabled)
+	assert.Equal(t, new(true), status.SetupMode)
 }

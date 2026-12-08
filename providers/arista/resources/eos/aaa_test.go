@@ -21,6 +21,8 @@ tacacs-server host 10.0.0.3 key 0 plaintextsecret
 	require.Len(t, servers, 3)
 
 	assert.Equal(t, "10.0.0.1", servers[0].Host)
+	// A line naming no routing instance uses the default one.
+	assert.Equal(t, "default", servers[0].VRF)
 	assert.Equal(t, 49, servers[0].Port)
 	assert.True(t, servers[0].KeyConfigured)
 	assert.Equal(t, "7", servers[0].KeyEncryptionType)
@@ -80,6 +82,8 @@ radius-server host 10.0.0.6 vrf MGMT auth-port 1645 acct-port 1646 timeout 8 ret
 	require.Len(t, servers, 2)
 
 	assert.Equal(t, "10.0.0.5", servers[0].Host)
+	// A line naming no routing instance uses the default one.
+	assert.Equal(t, "default", servers[0].VRF)
 	assert.Equal(t, 1812, servers[0].AuthPort)
 	assert.Equal(t, 1813, servers[0].AcctPort)
 	assert.True(t, servers[0].KeyConfigured)

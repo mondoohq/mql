@@ -747,7 +747,11 @@ cloudflare.zone.authenticatedOriginPulls.hostnameCertificates 13.6.8
 cloudflare.zone.authenticatedOriginPulls.hostnames 13.6.8
 cloudflare.zone.botManagement 13.1.0
 cloudflare.zone.botManagement.aiBotsProtection 13.1.0
+cloudflare.zone.botManagement.aiSearch 14.6.2
+cloudflare.zone.botManagement.aiTraining 14.6.2
+cloudflare.zone.botManagement.aiUser 14.6.2
 cloudflare.zone.botManagement.autoUpdateModel 13.1.0
+cloudflare.zone.botManagement.crawlerProtection 14.6.2
 cloudflare.zone.botManagement.enableJs 13.1.0
 cloudflare.zone.botManagement.fightMode 13.1.0
 cloudflare.zone.botManagement.optimizeWordpress 13.1.0

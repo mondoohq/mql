@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/systemd"
 )
 
@@ -221,4 +222,13 @@ func TestDropInDirsOnDisk(t *testing.T) {
 
 	// no systemd on disk reads like a current release
 	assert.Equal(t, systemd.AllDropInDirs, dropInDirsOnDisk(writeHaproxyFS(t, nil), false))
+}
+
+// Homebrew's haproxy service runs `haproxy -f <prefix>/etc/haproxy.cfg`.
+// Synthetic: the formula ships no configuration; the file is the one its
+// service names. Fails if haproxyConfPath does not look in the Homebrew
+// prefix on a Mac.
+func TestHaproxyConfPathHomebrew(t *testing.T) {
+	rt, _ := mockRuntime(t, macosPlatform, map[string]string{"/usr/local/etc/haproxy.cfg": "global\n"}, nil)
+	assert.Equal(t, "/usr/local/etc/haproxy.cfg", haproxyConfPath(rt.Connection.(shared.Connection)))
 }

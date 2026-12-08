@@ -7,115 +7,109 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/auth0/go-auth0/management"
+	"github.com/auth0/go-auth0/v3/management"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
-	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/providers/auth0/connection"
 )
 
-// mqlAuth0ConnectionInternal caches the raw enabled-client IDs so the
-// enabledClients accessor can resolve them into typed auth0.client references
-// without an extra API call.
-type mqlAuth0ConnectionInternal struct {
-	cacheEnabledClientIds []string
-}
-
 // connections lists every identity connection available in the tenant.
 func (a *mqlAuth0) connections() ([]any, error) {
-	conn := a.conn()
-	client := conn.Client()
+	ctx := context.Background()
+	page, err := a.conn().Client().Connections.List(ctx, &management.ListConnectionsQueryParameters{})
+	list, err := collectPages(ctx, page, err)
+	if err != nil {
+		return nil, classifyAuth0Error(err, "read:connections")
+	}
 
-	var all []any
-	page := 0
-	for {
-		list, err := client.Connection.List(context.Background(),
-			management.Page(page),
-			management.PerPage(50),
-			management.IncludeTotals(true),
-		)
+	all := make([]any, 0, len(list))
+	for _, c := range list {
+		if c == nil {
+			continue
+		}
+		r, err := newMqlAuth0Connection(a.MqlRuntime, c.ID, c.Name, c.Strategy, c.IsDomainConnection, c.Options)
 		if err != nil {
 			return nil, err
 		}
-		for _, c := range list.Connections {
-			r, err := newMqlAuth0Connection(a.MqlRuntime, c)
-			if err != nil {
-				return nil, err
-			}
-			all = append(all, r)
-		}
-		if !list.HasNext() {
-			break
-		}
-		page++
+		all = append(all, r)
 	}
 	return all, nil
 }
 
+// databaseOptions holds the settings promoted to typed fields from a database
+// (auth0 strategy) connection's options. A nil pointer means the API did not
+// return the value.
+type databaseOptions struct {
+	passwordPolicy                                                    *string
+	disableSignup, requiresUsername, bruteForceProtection             *bool
+	passwordDictionaryEnabled, passwordHistoryEnabled, noPersonalInfo *bool
+	mfaActive, mfaReturnEnrollSettings                                *bool
+	passwordHistorySize                                               *int64
+	otp                                                               otpChannelSettings
+}
+
+// connectionDatabaseOptions reads the typed database-connection settings from
+// a connection's options. They exist only for the auth0 (database) strategy;
+// other strategies carry a different options shape, so their fields stay null.
+func connectionDatabaseOptions(strategy *string, opts map[string]any) databaseOptions {
+	var res databaseOptions
+	if strategy == nil || *strategy != "auth0" || opts == nil {
+		return res
+	}
+	res.passwordPolicy = mapString(opts, "passwordPolicy")
+	res.disableSignup = mapBool(opts, "disable_signup")
+	res.requiresUsername = mapBool(opts, "requires_username")
+	res.bruteForceProtection = mapBool(opts, "brute_force_protection")
+	res.passwordDictionaryEnabled = mapBool(mapDict(opts, "password_dictionary"), "enable")
+	history := mapDict(opts, "password_history")
+	res.passwordHistoryEnabled = mapBool(history, "enable")
+	res.passwordHistorySize = mapInt(history, "size")
+	res.noPersonalInfo = mapBool(mapDict(opts, "password_no_personal_info"), "enable")
+	mfa := mapDict(opts, "mfa")
+	res.mfaActive = mapBool(mfa, "active")
+	res.mfaReturnEnrollSettings = mapBool(mfa, "return_enroll_settings")
+	res.otp = otpSettings(mapDict(opts, "otp_settings"))
+	return res
+}
+
 // newMqlAuth0Connection maps a single SDK connection to its MQL resource,
 // promoting the database-strategy password and MFA options to typed fields.
-func newMqlAuth0Connection(runtime *plugin.Runtime, c *management.Connection) (plugin.Resource, error) {
-	var optionsDict any
-	if c.Options != nil {
-		d, err := convert.JsonToDict(c.Options)
-		if err != nil {
-			return nil, err
-		}
-		optionsDict = d
+func newMqlAuth0Connection(runtime *plugin.Runtime, id, name, strategy *string, isDomain *bool, options *management.ConnectionOptions) (plugin.Resource, error) {
+	var opts map[string]any
+	if options != nil {
+		opts = *options
 	}
+	db := connectionDatabaseOptions(strategy, opts)
 
-	// Typed database-connection options are only present for the auth0
-	// (database) strategy; other strategies carry a different options shape,
-	// leaving these fields null.
-	var passwordPolicy *string
-	var disableSignup, requiresUsername, bruteForceProtection *bool
-	var passwordDictionaryEnabled, passwordHistoryEnabled, passwordNoPersonalInfo *bool
-	var mfaActive, mfaReturnEnrollSettings *bool
-	var passwordHistorySize *int64
-	var otp otpChannelSettings
-	if opts, ok := c.Options.(*management.ConnectionOptions); ok && opts != nil {
-		passwordPolicy = opts.PasswordPolicy
-		disableSignup = opts.DisableSignup
-		requiresUsername = opts.RequiresUsername
-		bruteForceProtection = opts.BruteForceProtection
-		passwordDictionaryEnabled = mapBool(opts.PasswordDictionary, "enable")
-		passwordHistoryEnabled = mapBool(opts.PasswordHistory, "enable")
-		passwordHistorySize = mapInt(opts.PasswordHistory, "size")
-		passwordNoPersonalInfo = mapBool(opts.PasswordNoPersonalInfo, "enable")
-		mfaActive = mapBool(opts.MFA, "active")
-		mfaReturnEnrollSettings = mapBool(opts.MFA, "return_enroll_settings")
-		otp = otpSettings(opts.OTPSettings)
+	var optionsDict any
+	if opts != nil {
+		optionsDict = opts
 	}
 
 	r, err := CreateResource(runtime, "auth0.connection", map[string]*llx.RawData{
-		"id":                        llx.StringDataPtr(c.ID),
-		"name":                      llx.StringDataPtr(c.Name),
-		"strategy":                  llx.StringDataPtr(c.Strategy),
-		"isDomainConnection":        llx.BoolDataPtr(c.IsDomainConnection),
-		"disableSignup":             llx.BoolDataPtr(disableSignup),
-		"requiresUsername":          llx.BoolDataPtr(requiresUsername),
-		"passwordPolicy":            llx.StringDataPtr(passwordPolicy),
-		"passwordDictionaryEnabled": llx.BoolDataPtr(passwordDictionaryEnabled),
-		"passwordHistoryEnabled":    llx.BoolDataPtr(passwordHistoryEnabled),
-		"passwordHistorySize":       llx.IntDataPtr(passwordHistorySize),
-		"passwordNoPersonalInfo":    llx.BoolDataPtr(passwordNoPersonalInfo),
-		"mfaActive":                 llx.BoolDataPtr(mfaActive),
-		"mfaReturnEnrollSettings":   llx.BoolDataPtr(mfaReturnEnrollSettings),
-		"bruteForceProtection":      llx.BoolDataPtr(bruteForceProtection),
+		"id":                        llx.StringDataPtr(id),
+		"name":                      llx.StringDataPtr(name),
+		"strategy":                  llx.StringDataPtr(strategy),
+		"isDomainConnection":        llx.BoolDataPtr(isDomain),
+		"disableSignup":             llx.BoolDataPtr(db.disableSignup),
+		"requiresUsername":          llx.BoolDataPtr(db.requiresUsername),
+		"passwordPolicy":            llx.StringDataPtr(db.passwordPolicy),
+		"passwordDictionaryEnabled": llx.BoolDataPtr(db.passwordDictionaryEnabled),
+		"passwordHistoryEnabled":    llx.BoolDataPtr(db.passwordHistoryEnabled),
+		"passwordHistorySize":       llx.IntDataPtr(db.passwordHistorySize),
+		"passwordNoPersonalInfo":    llx.BoolDataPtr(db.noPersonalInfo),
+		"mfaActive":                 llx.BoolDataPtr(db.mfaActive),
+		"mfaReturnEnrollSettings":   llx.BoolDataPtr(db.mfaReturnEnrollSettings),
+		"bruteForceProtection":      llx.BoolDataPtr(db.bruteForceProtection),
 		"options":                   llx.DictData(optionsDict),
-		"otpEmailLength":            llx.IntDataPtr(otp.emailLength),
-		"otpEmailExpiry":            llx.IntDataPtr(otp.emailExpiry),
-		"otpPhoneLength":            llx.IntDataPtr(otp.phoneLength),
-		"otpPhoneExpiry":            llx.IntDataPtr(otp.phoneExpiry),
+		"otpEmailLength":            llx.IntDataPtr(db.otp.emailLength),
+		"otpEmailExpiry":            llx.IntDataPtr(db.otp.emailExpiry),
+		"otpPhoneLength":            llx.IntDataPtr(db.otp.phoneLength),
+		"otpPhoneExpiry":            llx.IntDataPtr(db.otp.phoneExpiry),
 	})
 	if err != nil {
 		return nil, err
-	}
-
-	mqlConn := r.(*mqlAuth0Connection)
-	if c.EnabledClients != nil {
-		mqlConn.cacheEnabledClientIds = *c.EnabledClients
 	}
 	return r, nil
 }
@@ -136,12 +130,12 @@ func initAuth0Connection(runtime *plugin.Runtime, args map[string]*llx.RawData) 
 	}
 
 	conn := runtime.Connection.(*connection.Auth0Connection)
-	c, err := conn.Client().Connection.Read(context.Background(), id)
+	c, err := conn.Client().Connections.Get(context.Background(), id, &management.GetConnectionRequestParameters{})
 	if err != nil {
-		return nil, nil, fmt.Errorf("auth0.connection with id %q not found: %w", id, err)
+		return nil, nil, fmt.Errorf("auth0.connection with id %q not found: %w", id, classifyAuth0Error(err, "read:connections"))
 	}
 
-	res, err := newMqlAuth0Connection(runtime, c)
+	res, err := newMqlAuth0Connection(runtime, c.ID, c.Name, c.Strategy, c.IsDomainConnection, c.Options)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -151,17 +145,25 @@ func initAuth0Connection(runtime *plugin.Runtime, args map[string]*llx.RawData) 
 // enabledClients resolves the applications enabled on this connection into
 // typed auth0.client references.
 func (c *mqlAuth0Connection) enabledClients() ([]any, error) {
-	if len(c.cacheEnabledClientIds) == 0 {
-		return []any{}, nil
+	conn := c.MqlRuntime.Connection.(*connection.Auth0Connection)
+	ctx := context.Background()
+
+	page, err := conn.Client().Connections.Clients.Get(ctx, c.Id.Data, &management.GetConnectionEnabledClientsRequestParameters{})
+	list, err := collectPages(ctx, page, err)
+	if err != nil {
+		return nil, classifyAuth0Error(err, "read:connections")
 	}
 
-	var result []any
-	for _, clientID := range c.cacheEnabledClientIds {
+	result := []any{}
+	for _, ec := range list {
+		if ec == nil || ec.ClientID == "" {
+			continue
+		}
 		r, err := NewResource(c.MqlRuntime, "auth0.client",
-			map[string]*llx.RawData{"id": llx.StringData(clientID)})
+			map[string]*llx.RawData{"id": llx.StringData(ec.ClientID)})
 		if err != nil {
 			// A stale or deleted client ID should not fail the whole connection.
-			log.Debug().Err(err).Str("client", clientID).Msg("auth0> unable to resolve enabled client")
+			log.Debug().Err(err).Str("client", ec.ClientID).Msg("auth0> unable to resolve enabled client")
 			continue
 		}
 		result = append(result, r)
@@ -176,22 +178,24 @@ func (r *mqlAuth0Connection) id() (string, error) {
 // otpChannelSettings holds the per-channel one-time password settings of a
 // database connection. A nil pointer means the API did not return the value.
 type otpChannelSettings struct {
-	emailLength, emailExpiry *int
-	phoneLength, phoneExpiry *int
+	emailLength, emailExpiry *int64
+	phoneLength, phoneExpiry *int64
 }
 
-func otpSettings(o *management.ConnectionOptionsOTPSettings) otpChannelSettings {
+// otpSettings reads the per-channel one-time password settings from the
+// otp_settings object of a database connection's options.
+func otpSettings(o map[string]any) otpChannelSettings {
 	var res otpChannelSettings
 	if o == nil {
 		return res
 	}
-	if o.Email != nil {
-		res.emailLength = o.Email.OTPLength
-		res.emailExpiry = o.Email.OTPExpiry
+	if email := mapDict(o, "email"); email != nil {
+		res.emailLength = mapInt(email, "otp_length")
+		res.emailExpiry = mapInt(email, "otp_expiry")
 	}
-	if o.Phone != nil {
-		res.phoneLength = o.Phone.OTPLength
-		res.phoneExpiry = o.Phone.OTPExpiry
+	if phone := mapDict(o, "phone"); phone != nil {
+		res.phoneLength = mapInt(phone, "otp_length")
+		res.phoneExpiry = mapInt(phone, "otp_expiry")
 	}
 	return res
 }

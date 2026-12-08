@@ -96,7 +96,23 @@ func TestParseSystemctlShow(t *testing.T) {
 	require.Len(t, units, 1)
 	assert.Equal(t, "/srv/pg data", units[0].Environment["PGDATA"])
 	assert.Equal(t, "5433", units[0].Environment["PGPORT"])
+
+	// systemd before 229 prints the environment files as EnvironmentFile=,
+	// the name of the unit setting. From the SLES 12 SP5 (systemd 228)
+	// output in an issue report; no target here runs it.
+	units = ParseSystemctlShow(systemctlShowSystemd228)
+	require.Len(t, units, 1)
+	assert.Equal(t, []string{"/etc/sysconfig/postgresql"}, units[0].EnvironmentFiles)
+	assert.True(t, units[0].IsSuseStartScript())
 }
+
+// systemctlShowSystemd228 is systemctlShowSuse as systemd 228 (SLES 12 SP5)
+// prints it.
+const systemctlShowSystemd228 = `ExecStart={ path=/usr/share/postgresql/postgresql-script ; argv[]=/usr/share/postgresql/postgresql-script start ; ignore_errors=no ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }
+Environment=
+EnvironmentFile=/etc/sysconfig/postgresql (ignore_errors=yes)
+Id=postgresql.service
+`
 
 func TestUnitInstance(t *testing.T) {
 	// RHEL 7: the unit forces the port on the command line.
@@ -172,11 +188,11 @@ func TestInstanceFor(t *testing.T) {
 func TestAuxFilePath(t *testing.T) {
 	const rhelConf = "/var/lib/pgsql/data/postgresql.conf"
 	assert.Equal(t, "/var/lib/pgsql/data/pg_hba.conf",
-		AuxFilePath(rhelConf, map[string]string{}, "hba_file", "pg_hba.conf"))
+		AuxFilePath(rhelConf, map[string]string{}, "", "hba_file", "pg_hba.conf"))
 	assert.Equal(t, "/etc/pgsql/sweep_hba.conf",
-		AuxFilePath(rhelConf, map[string]string{"hba_file": "/etc/pgsql/sweep_hba.conf"}, "hba_file", "pg_hba.conf"))
+		AuxFilePath(rhelConf, map[string]string{"hba_file": "/etc/pgsql/sweep_hba.conf"}, "", "hba_file", "pg_hba.conf"))
 	assert.Equal(t, "/var/lib/pgsql/data/auth/ident.conf",
-		AuxFilePath(rhelConf, map[string]string{"ident_file": "auth/ident.conf"}, "ident_file", "pg_ident.conf"))
+		AuxFilePath(rhelConf, map[string]string{"ident_file": "auth/ident.conf"}, "", "ident_file", "pg_ident.conf"))
 
 	// Debian keeps postgresql.conf under /etc and the data elsewhere.
 	const debConf = "/etc/postgresql/16/main/postgresql.conf"
@@ -184,10 +200,82 @@ func TestAuxFilePath(t *testing.T) {
 		AuxFilePath(debConf, map[string]string{
 			"data_directory": "/var/lib/postgresql/16/main",
 			"hba_file":       "/etc/postgresql/16/main/pg_hba.conf",
-		}, "hba_file", "pg_hba.conf"))
+		}, "", "hba_file", "pg_hba.conf"))
 	assert.Equal(t, "/var/lib/postgresql/16/main/pg_ident.conf",
-		AuxFilePath(debConf, map[string]string{"data_directory": "/var/lib/postgresql/16/main"}, "ident_file", "pg_ident.conf"),
+		AuxFilePath(debConf, map[string]string{"data_directory": "/var/lib/postgresql/16/main"}, "", "ident_file", "pg_ident.conf"),
 		"without ident_file the server reads the data directory's pg_ident.conf")
+
+	// Measured: postgres:16 (16.16) started as `postgres -D
+	// /var/lib/postgresql/data -c config_file=/etc/pgext/postgresql.conf`,
+	// 2026-12-04. `show hba_file` answered the data directory's file, not the
+	// one next to config_file.
+	const extConf = "/etc/pgext/postgresql.conf"
+	assert.Equal(t, "/var/lib/postgresql/data/pg_hba.conf",
+		AuxFilePath(extConf, map[string]string{}, "/var/lib/postgresql/data", "hba_file", "pg_hba.conf"))
+	assert.Equal(t, "/var/lib/postgresql/data/pg_ident.conf",
+		AuxFilePath(extConf, map[string]string{}, "/var/lib/postgresql/data/", "ident_file", "pg_ident.conf"))
+	// Synthetic: data_directory and a relative hba_file beside -D; no target
+	// showed this.
+	assert.Equal(t, "/srv/pg/auth/hba.conf",
+		AuxFilePath(extConf, map[string]string{"data_directory": "/srv/pg", "hba_file": "auth/hba.conf"}, "/var/lib/postgresql/data", "hba_file", "pg_hba.conf"),
+		"data_directory wins over -D")
+
+	// Measured: Alpine 3.25, postgresql18 18.x under OpenRC, 2026-12-05. The
+	// postmaster runs `postgres -D /etc/postgresql
+	// --data-directory=/var/lib/postgresql/18/data`; `show hba_file` and
+	// `show ident_file` answered /etc/postgresql/pg_hba.conf and
+	// /etc/postgresql/pg_ident.conf, the -D directory, not data_directory.
+	alpine, ok := ParsePostmasterArgs([]string{"/usr/libexec/postgresql18/postgres", "-D", "/etc/postgresql", "--data-directory=/var/lib/postgresql/18/data"})
+	require.True(t, ok)
+	const alpineConf = "/etc/postgresql/postgresql.conf"
+	require.Equal(t, alpineConf, alpine.ConfigFile())
+	alpineParams := Overlay(map[string]string{}, &alpine)
+	assert.Equal(t, "/etc/postgresql/pg_hba.conf",
+		AuxFilePath(alpineConf, alpineParams, alpine.DataDir, "hba_file", "pg_hba.conf"))
+	assert.Equal(t, "/etc/postgresql/pg_ident.conf",
+		AuxFilePath(alpineConf, alpineParams, alpine.DataDir, "ident_file", "pg_ident.conf"))
+}
+
+func TestAutoConfPath(t *testing.T) {
+	parse := func(argv ...string) *Instance {
+		inst, ok := ParsePostmasterArgs(argv)
+		require.True(t, ok)
+		return &inst
+	}
+
+	// Measured: Alpine 3.25, postgresql18 under OpenRC, 2026-12-05. ALTER
+	// SYSTEM wrote /var/lib/postgresql/18/data/postgresql.auto.conf
+	// (pg_file_settings), the data_directory from the command line.
+	alpine := parse("/usr/libexec/postgresql18/postgres", "-D", "/etc/postgresql", "--data-directory=/var/lib/postgresql/18/data")
+	assert.Equal(t, "/var/lib/postgresql/18/data/postgresql.auto.conf",
+		AutoConfPath("/etc/postgresql/postgresql.conf", map[string]string{}, alpine))
+
+	// Measured: Ubuntu 26.10, postgresql-18, 2026-12-05: `postgres -D
+	// /var/lib/postgresql/18/main -c config_file=/etc/postgresql/18/main/postgresql.conf`,
+	// and postgresql.conf sets data_directory to the same directory.
+	ubuntu := parse("/usr/lib/postgresql/18/bin/postgres", "-D", "/var/lib/postgresql/18/main", "-c", "config_file=/etc/postgresql/18/main/postgresql.conf")
+	assert.Equal(t, "/var/lib/postgresql/18/main/postgresql.auto.conf",
+		AutoConfPath("/etc/postgresql/18/main/postgresql.conf", map[string]string{"data_directory": "/var/lib/postgresql/18/main"}, ubuntu))
+	assert.Equal(t, "/var/lib/postgresql/18/main/postgresql.auto.conf",
+		AutoConfPath("/etc/postgresql/18/main/postgresql.conf", map[string]string{}, ubuntu),
+		"without data_directory the -D directory holds it")
+
+	// Measured: RHEL 10.2 (`/usr/bin/postgres -D /var/lib/pgsql/data`) and
+	// SLES 16.1 (`/usr/lib/postgresql18/bin/postgres -D /var/lib/pgsql/data`),
+	// 2026-12-05: postgresql.conf lives in the data directory.
+	rhel := parse("/usr/bin/postgres", "-D", "/var/lib/pgsql/data")
+	assert.Equal(t, "/var/lib/pgsql/data/postgresql.auto.conf",
+		AutoConfPath("/var/lib/pgsql/data/postgresql.conf", map[string]string{}, rhel))
+
+	// Synthetic: no cluster known to load the file; no target showed this.
+	assert.Equal(t, "/var/lib/pgsql/data/postgresql.auto.conf",
+		AutoConfPath("/var/lib/pgsql/data/postgresql.conf", map[string]string{}, nil))
+	assert.Equal(t, "/srv/pg/postgresql.auto.conf",
+		AutoConfPath("/etc/pg/postgresql.conf", map[string]string{"data_directory": "/srv/pg"}, nil))
+	// Synthetic: -c data_directory on the command line beats the file's.
+	assert.Equal(t, "/srv/cmdline/postgresql.auto.conf",
+		AutoConfPath("/etc/pg/postgresql.conf", map[string]string{"data_directory": "/srv/file"},
+			parse("postgres", "-D", "/etc/pg", "-c", "data_directory=/srv/cmdline")))
 }
 
 // systemctlShowSuse is `systemctl show -p Id -p Environment -p
@@ -308,6 +396,12 @@ func TestOverlay(t *testing.T) {
 	assert.Equal(t, "*", got["listen_addresses"], "settings the command line does not give stay")
 	assert.Equal(t, "off", file["log_connections"], "the file's own map is not changed")
 	assert.Equal(t, file, Overlay(file, nil))
+
+	// Synthetic: the command line sets the old name of a setting the file sets
+	// under the new one; no target showed this.
+	file = map[string]string{"ssl_groups": "X25519MLKEM768:X25519"}
+	inst, _ = ParsePostmasterArgs([]string{"postgres", "-c", "ssl_ecdh_curve=prime256v1"})
+	assert.Equal(t, map[string]string{"ssl_ecdh_curve": "prime256v1"}, Overlay(file, &inst))
 }
 
 func TestRunningByPid(t *testing.T) {
@@ -317,7 +411,9 @@ func TestRunningByPid(t *testing.T) {
 }
 
 func TestDataDirectory(t *testing.T) {
-	assert.Equal(t, "/var/lib/postgresql/data", DataDirectory("/var/lib/postgresql/data/postgresql.conf", nil))
-	assert.Equal(t, "/var/lib/postgresql/17/main", DataDirectory("/etc/postgresql/17/main/postgresql.conf", map[string]string{"data_directory": "/var/lib/postgresql/17/main/"}))
-	assert.Equal(t, "/etc/pg/data", DataDirectory("/etc/pg/postgresql.conf", map[string]string{"data_directory": "data"}), "relative to the file's directory")
+	assert.Equal(t, "/var/lib/postgresql/data", DataDirectory("/var/lib/postgresql/data/postgresql.conf", nil, ""))
+	assert.Equal(t, "/var/lib/postgresql/17/main", DataDirectory("/etc/postgresql/17/main/postgresql.conf", map[string]string{"data_directory": "/var/lib/postgresql/17/main/"}, ""))
+	assert.Equal(t, "/etc/pg/data", DataDirectory("/etc/pg/postgresql.conf", map[string]string{"data_directory": "data"}, ""), "relative to the file's directory")
+	assert.Equal(t, "/var/lib/postgresql/data", DataDirectory("/etc/pgext/postgresql.conf", nil, "/var/lib/postgresql/data/"), "the cluster's -D when data_directory is unset")
+	assert.Equal(t, "/srv/pg", DataDirectory("/etc/pgext/postgresql.conf", map[string]string{"data_directory": "/srv/pg"}, "/var/lib/postgresql/data"), "data_directory wins over -D")
 }

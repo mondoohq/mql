@@ -171,6 +171,12 @@ func clusterImagesByNamespace(conn shared.Connection, namespaces []string, label
 	for _, ns := range namespaces {
 		res, err := conn.Resources(kind, "", ns)
 		if err != nil {
+			// A namespace whose pods may not be listed is left out; the
+			// namespaces that could be read still label their images.
+			if isListRefusal(err) {
+				log.Warn().Err(err).Str("namespace", ns).Msg("no permission to list pods in this namespace, leaving its images unlabeled")
+				continue
+			}
 			return nil, err
 		}
 		if res == nil {

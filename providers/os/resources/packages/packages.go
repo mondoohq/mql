@@ -9,6 +9,7 @@ import (
 
 	"github.com/cockroachdb/errors"
 	"go.mondoo.com/mql/providers/os/connection/shared"
+	"go.mondoo.com/mql/providers/os/detector"
 )
 
 type PkgFilesAvailable int
@@ -45,6 +46,10 @@ type Package struct {
 	// o 	Package Origin - https://wiki.alpinelinux.org/wiki/Apk_spec
 	Origin string `json:"origin"`
 	Format string `json:"format"`
+
+	// maintainer and originalMaintainer are dpkg's Maintainer and
+	// Original-Maintainer fields. They only feed the source heuristic.
+	maintainer, originalMaintainer string
 
 	// Package Url follows https://github.com/package-url/purl-spec
 	PUrl string `json:"purl,omitempty"`
@@ -135,6 +140,12 @@ type Package struct {
 	// installed package was built. The sync database lists the same value for
 	// the same build.
 	pacmanBuildDate string
+
+	// pythonCandidate marks a dpkg package that can ship Python metadata: it is
+	// named like Python or depends on a Python interpreter. The static
+	// ownership read opens the file lists of these packages only. Unexported:
+	// it never reaches MQL.
+	pythonCandidate bool
 }
 
 // MacOSApp describes a macOS application bundle.
@@ -248,7 +259,12 @@ func ResolveSystemPkgManagers(conn shared.Connection) ([]OperatingSystemPkgManag
 	case asset.Platform.IsFamily("redhat") ||
 		asset.Platform.IsFamily("euler") ||
 		asset.Platform.Name == "mageia": // rhel/euler/mageia based systems
-		pms = append(pms, &RpmPkgManager{conn: conn, platform: asset.Platform})
+		rpmPm := &RpmPkgManager{conn: conn, platform: asset.Platform}
+		if asset.Platform.Name == "bottlerocket" {
+			// inside a host container the rpm database is the container's own
+			rpmPm.purlPlatform = detector.BottlerocketHostContainerPlatform(conn)
+		}
+		pms = append(pms, rpmPm)
 		if asset.Platform.Name == "fedora" {
 			// https: // snapcraft.io/docs/distro-support
 			pms = append(pms, &SnapPkgManager{conn: conn})

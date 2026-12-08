@@ -160,6 +160,28 @@ mql shell claude
 Admin keys work alongside both API key and WIF authentication for the standard
 API.
 
+### OAuth Access Tokens
+
+A token exchanged through workload identity federation (`sk-ant-oat01-...`) is
+an OAuth access token, sent as `Authorization: Bearer`. Pass one that an
+`org:admin` federation rule minted with `--admin-auth-token` to read
+organization resources. Service accounts and federation resources
+(`claude.organization.serviceAccounts`, `federationIssuers`, `federationRules`)
+accept only such a token: the Admin API refuses admin keys there. When both
+`--admin-auth-token` and `--admin-token` are set, the OAuth token is used.
+
+Pass a token minted by a `workspace:developer` rule with `--auth-token` for the
+standard API. An API key (`--token`) wins over it.
+
+```bash
+mql shell claude --admin-auth-token sk-ant-oat01-...
+```
+
+Both values are also read from password credentials tagged `admin-auth-token`
+and `auth-token`, so a scheduler can hand them over without putting them into
+the connection options. The provider does not refresh these tokens: a scan
+must finish before the token expires.
+
 ## Usage
 
 ```bash
@@ -264,9 +286,9 @@ If any query returns an error, check the Troubleshooting section below.
 was detected. Set `--token`, `--admin-token`, `ANTHROPIC_API_KEY`, or configure
 WIF environment variables.
 
-**"admin API key required"** — You queried an organization resource
-(`claude.organization.*`) without providing `--admin-token` or setting
-`ANTHROPIC_ADMIN_API_KEY`.
+**"admin credential required"** — You queried an organization resource
+(`claude.organization.*`) without providing `--admin-token`,
+`--admin-auth-token` or setting `ANTHROPIC_ADMIN_API_KEY`.
 
 **"401 Unauthorized"** — The API key is invalid or revoked. Verify it in the
 [Claude Console](https://platform.claude.com/) under Settings > API Keys.

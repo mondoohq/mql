@@ -5,6 +5,8 @@ package resources
 
 import (
 	"fmt"
+	"maps"
+	"regexp"
 	"strings"
 	"time"
 
@@ -182,6 +184,8 @@ func getPlatformName(awsObject awsObject) string {
 			return "aws-ecs-container"
 		case "instance":
 			return "aws-ecs-instance"
+		case "cluster":
+			return "aws-ecs-cluster"
 		case "taskdefinition":
 			return "aws-ecs-taskdefinition"
 		}
@@ -520,66 +524,100 @@ func addConnectionInfoToEc2Asset(instance *mqlAwsEc2Instance, accountId string, 
 	if instance.GetImage().Data != nil {
 		imageName = instance.GetImage().Data.Name.Data
 	}
-	probableUsername := getProbableUsernameFromImageName(imageName)
+	ssmOnline := isSsmOnline(instance)
+	if ssmOnline {
+		asset.Labels[MondooSsmConnection] = "Online"
+	}
+	asset.Connections = ec2InstanceConnections(ec2ConnectionTarget{
+		instanceId: instance.InstanceId.Data,
+		publicIp:   instance.PublicIp.Data,
+		privateIp:  instance.PrivateIp.Data,
+		running:    instance.State.Data == string(types.InstanceStateNameRunning),
+		ssmOnline:  ssmOnline,
+		sshAgent:   conn.ConnectionOptions()[OptionSshAgent] == "true",
+		user:       getProbableUsernameFromImageName(imageName),
+		options: map[string]string{
+			"region":   instance.Region.Data,
+			"profile":  conn.Profile(),
+			"instance": instance.InstanceId.Data,
+		},
+	})
+	return asset
+}
 
-	// if there is a public ip & it is running, we assume ssh is an option
-	if instance.PublicIp.Data != "" && instance.State.Data == string(types.InstanceStateNameRunning) {
-		asset.Connections = []*inventory.Config{{
+// OptionSshAgent is the aws connection option, set by --ssh-agent, that adds
+// the local ssh agent as a credential for discovered EC2 instances.
+const OptionSshAgent = "ssh-agent"
+
+// ec2ConnectionTarget is what ec2InstanceConnections needs to know about a
+// discovered instance.
+type ec2ConnectionTarget struct {
+	instanceId string
+	publicIp   string
+	privateIp  string
+	running    bool
+	ssmOnline  bool
+	sshAgent   bool
+	user       string
+	options    map[string]string
+}
+
+// ec2InstanceConnections builds the connections for a discovered instance.
+//
+// A running instance with a public IP gets an ssh connection through EC2
+// Instance Connect. Instance Connect only works where the instance runs its
+// agent (Amazon Linux, Ubuntu, and RHEL or CentOS once installed); on others,
+// such as SUSE, the pushed key is never read. With --ssh-agent the local ssh
+// agent is tried next, which is what a plain ssh login would use. It is
+// opt-in: discovered hosts are connected without verifying their host key,
+// and agent keys are long-lived, unlike the one-time Instance Connect key.
+// When SSM is online, an SSM session is added to the same connection, or is
+// the only connection when there is no public IP. Every credential is set up
+// before the login, so SSM is not a fallback: when its session opens, all keys
+// are tried through it rather than on the public IP. When it cannot be opened
+// (no session-manager-plugin, no permission), the other credentials log in on
+// the public IP.
+func ec2InstanceConnections(t ec2ConnectionTarget) []*inventory.Config {
+	var conns []*inventory.Config
+	if t.publicIp != "" && t.running {
+		conns = append(conns, &inventory.Config{
 			Type:     "ssh",
-			Host:     instance.PublicIp.Data,
+			Host:     t.publicIp,
 			Insecure: true,
 			Runtime:  "ssh",
 			Credentials: []*vault.Credential{
-				{
-					Type: vault.CredentialType_aws_ec2_instance_connect,
-					User: probableUsername,
-				},
+				{Type: vault.CredentialType_aws_ec2_instance_connect, User: t.user},
 			},
-			Options: map[string]string{
-				"region":   instance.Region.Data,
-				"profile":  conn.Profile(),
-				"instance": instance.InstanceId.Data,
-			},
-		}}
-	}
-	// if the ssm agent indicates it is online, we assume ssm is an option
-	if isSsmOnline(instance) {
-		asset.Labels[MondooSsmConnection] = "Online"
-		if len(asset.Connections) > 0 {
-			asset.Connections[0].Credentials = append(asset.Connections[0].Credentials, &vault.Credential{
-				User: probableUsername,
-				Type: vault.CredentialType_aws_ec2_ssm_session,
-			})
-		} else {
-			// if we don't have a connection already, we need to add one
-			creds := []*vault.Credential{
-				{
-					User: probableUsername,
-					Type: vault.CredentialType_aws_ec2_ssm_session,
-				},
-			}
-
-			// try the public ip first, the private ip last.
-			host := instance.InstanceId.Data
-			if instance.PublicIp.Data != "" {
-				host = instance.PublicIp.Data
-			} else if instance.PrivateIp.Data != "" {
-				host = instance.PrivateIp.Data
-			}
-			asset.Connections = []*inventory.Config{{
-				Host:        host,
-				Insecure:    true,
-				Runtime:     "aws_ec2",
-				Credentials: creds,
-				Options: map[string]string{
-					"region":   instance.Region.Data,
-					"profile":  conn.Profile(),
-					"instance": instance.InstanceId.Data,
-				},
-			}}
+			Options: maps.Clone(t.options),
+		})
+		if t.sshAgent {
+			conns[0].Credentials = append(conns[0].Credentials, &vault.Credential{Type: vault.CredentialType_ssh_agent, User: t.user})
 		}
 	}
-	return asset
+	if !t.ssmOnline {
+		return conns
+	}
+
+	ssmCred := &vault.Credential{Type: vault.CredentialType_aws_ec2_ssm_session, User: t.user}
+	if len(conns) > 0 {
+		conns[0].Credentials = append(conns[0].Credentials, ssmCred)
+		return conns
+	}
+
+	// try the public ip first, the private ip last.
+	host := t.instanceId
+	if t.publicIp != "" {
+		host = t.publicIp
+	} else if t.privateIp != "" {
+		host = t.privateIp
+	}
+	return []*inventory.Config{{
+		Host:        host,
+		Insecure:    true,
+		Runtime:     "aws_ec2",
+		Credentials: []*vault.Credential{ssmCred},
+		Options:     maps.Clone(t.options),
+	}}
 }
 
 // ec2InstanceIsDiscoverable reports whether an EC2 instance in this state can
@@ -639,12 +677,36 @@ func mapEc2InstanceStateCode(state string) inventory.State {
 	}
 }
 
+// centosStream8 matches the CentOS Stream 8 AMI names, the last CentOS
+// release whose default user is centos.
+var centosStream8 = regexp.MustCompile(`centos[ -]?stream[ -]?8`)
+
+// getProbableUsernameFromImageName guesses the default login user from the
+// AMI name, following AWS's list of default user names for AMIs. Anything not
+// recognized (Amazon Linux, RHEL, SUSE, Oracle Linux, AlmaLinux, FreeBSD)
+// uses ec2-user.
 func getProbableUsernameFromImageName(name string) string {
-	if strings.Contains(name, "centos") {
-		return "centos"
-	}
-	if strings.Contains(name, "ubuntu") {
+	n := strings.ToLower(name)
+	switch {
+	// Bitnami images are built on Debian and say so in their name.
+	case strings.Contains(n, "bitnami"):
+		return "bitnami"
+	case strings.Contains(n, "ubuntu"):
 		return "ubuntu"
+	case strings.Contains(n, "fedora-coreos"), strings.Contains(n, "fedora coreos"):
+		return "core"
+	case strings.Contains(n, "fedora"):
+		return "fedora"
+	case strings.Contains(n, "debian"):
+		return "admin"
+	case strings.Contains(n, "rocky"):
+		return "rocky"
+	case strings.Contains(n, "centos"):
+		// From CentOS Stream 9 on, the default user is ec2-user.
+		if strings.Contains(n, "stream") && !centosStream8.MatchString(n) {
+			return "ec2-user"
+		}
+		return "centos"
 	}
 	return "ec2-user"
 }
@@ -991,6 +1053,12 @@ func EbsConnectAsset(args []string, opts map[string]string) (*inventory.Asset, e
 				}
 				target = args[3]
 				targetType = awsec2ebstypes.EBSTargetSnapshot
+			case awsec2ebstypes.EBSTargetInstance:
+				if len(args) != 4 {
+					return nil, errors.New("missing instance-id")
+				}
+				target = args[3]
+				targetType = awsec2ebstypes.EBSTargetInstance
 			default:
 				// in the case of an instance target, this is the instance id
 				target = args[2]

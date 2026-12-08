@@ -13,6 +13,7 @@ import (
 
 	"github.com/cockroachdb/errors"
 	"github.com/google/go-containerregistry/pkg/name"
+	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"github.com/google/go-containerregistry/pkg/v1/remote"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
@@ -71,6 +72,10 @@ func NewImageLister(opts ...remote.Option) *ImageLister {
 type ImageLister struct {
 	opts     []remote.Option
 	Insecure bool
+	// Platform is the --platform value. "all" lists each platform of a
+	// multi-platform image as its own asset; os/arch[/variant] is passed on to
+	// the image connections so they pull that platform.
+	Platform string
 }
 
 func (a *ImageLister) remoteOptions(name string) []remote.Option {
@@ -164,17 +169,19 @@ func (a *ImageLister) ListRepository(repoName string) ([]*inventory.Asset, error
 			return nil, fmt.Errorf("parsing reference %q: %v", repoWithTag, err)
 		}
 
-		a, err := a.toAsset(ref, nil, opts...)
+		tagAssets, err := a.toAssets(ref, nil, opts...)
 		if err != nil {
 			return nil, err
 		}
-		if foundAsset, ok := foundAssets[a.PlatformIds[0]]; ok {
-			// only add tags to the first asset
-			foundAsset.Labels["docker.io/tags"] = foundAsset.Labels["docker.io/tags"] + "," + a.Labels["docker.io/tags"]
-			log.Debug().Str("tags", foundAsset.Labels["docker.io/tags"]).Str("image", foundAsset.Name).Msg("found additional tags for image")
-			continue
+		for _, a := range tagAssets {
+			if foundAsset, ok := foundAssets[a.PlatformIds[0]]; ok {
+				// only add tags to the first asset
+				foundAsset.Labels["docker.io/tags"] = foundAsset.Labels["docker.io/tags"] + "," + a.Labels["docker.io/tags"]
+				log.Debug().Str("tags", foundAsset.Labels["docker.io/tags"]).Str("image", foundAsset.Name).Msg("found additional tags for image")
+				continue
+			}
+			foundAssets[a.PlatformIds[0]] = a
 		}
-		foundAssets[a.PlatformIds[0]] = a
 	}
 
 	// flatten map
@@ -200,17 +207,86 @@ func (a *ImageLister) ListImages(repoName string) ([]*inventory.Asset, error) {
 	}
 }
 
-func (a *ImageLister) GetImage(ref name.Reference, creds []*vault.Credential, opts ...remote.Option) (*inventory.Asset, error) {
-	return a.toAsset(ref, creds, opts...)
+// GetImage returns the asset for one image reference. With Platform set to
+// "all", a multi-platform image yields one asset per platform.
+func (a *ImageLister) GetImage(ref name.Reference, creds []*vault.Credential, opts ...remote.Option) ([]*inventory.Asset, error) {
+	return a.toAssets(ref, creds, opts...)
 }
 
-func (a *ImageLister) toAsset(ref name.Reference, creds []*vault.Credential, opts ...remote.Option) (*inventory.Asset, error) {
+func (a *ImageLister) toAssets(ref name.Reference, creds []*vault.Credential, opts ...remote.Option) ([]*inventory.Asset, error) {
 	desc, err := image.GetImageDescriptor(ref, opts...)
 	if err != nil {
 		return nil, handleUnauthorizedError(err, ref.Name())
 	}
-	return assetFromDescriptor(ref, desc, creds), nil
+
+	if image.IsAllPlatforms(a.Platform) && desc.MediaType.IsIndex() {
+		idx, err := desc.ImageIndex()
+		if err != nil {
+			return nil, err
+		}
+		children, err := image.IndexPlatforms(idx)
+		if err != nil {
+			return nil, err
+		}
+		if len(children) > 0 {
+			assets := make([]*inventory.Asset, 0, len(children))
+			for _, child := range children {
+				assets = append(assets, assetFromIndexChild(ref, desc.Digest.String(), child, creds))
+			}
+			return assets, nil
+		}
+	}
+
+	asset := assetFromDescriptor(ref, desc, creds)
+	// pass a specific platform on, so the image connection pulls it rather
+	// than the default linux/amd64 of an index
+	if a.Platform != "" && !image.IsAllPlatforms(a.Platform) {
+		asset.Connections[0].Options = map[string]string{shared.ImagePlatformOption: a.Platform}
+	}
+	return []*inventory.Asset{asset}, nil
 }
+
+// assetFromIndexChild builds the asset for one platform of a multi-platform
+// image. It is addressed by the platform's own digest, so the image connection
+// pulls exactly that image.
+func assetFromIndexChild(ref name.Reference, indexDigest string, child v1.Descriptor, creds []*vault.Credential) *inventory.Asset {
+	imgDigest := child.Digest.String()
+	repoName := ref.Context().Name()
+	imgTag := ref.Context().Tag(ref.Identifier()).TagStr()
+	imageUrl := repoName + "@" + imgDigest
+	asset := &inventory.Asset{
+		PlatformIds: []string{containerid.MondooContainerImageID(imgDigest)},
+		Name:        repoName + "@" + containerid.ShortContainerImageID(imgDigest),
+		Connections: []*inventory.Config{
+			{
+				Type:        string(shared.Type_RegistryImage),
+				Host:        imageUrl,
+				Credentials: creds,
+			},
+		},
+		State:  inventory.State_STATE_ONLINE,
+		Labels: make(map[string]string),
+	}
+
+	// A platform digest has one architecture, so unlike an index claim this
+	// one carries it.
+	asset.AddClaim(inventory.NewContainerImageClaim(imgDigest, imageUrl, child.Platform.Architecture))
+
+	asset.Labels["docker.io/digest"] = imgDigest
+	asset.Labels["docker.io/tags"] = imgTag
+	asset.Labels[IndexDigestLabel] = indexDigest
+	asset.Labels[ImagePlatformLabel] = child.Platform.String()
+	return asset
+}
+
+const (
+	// IndexDigestLabel is the digest of the multi-platform index an image was
+	// selected from.
+	IndexDigestLabel = "docker.io/index-digest"
+	// ImagePlatformLabel is the platform (os/arch[/variant]) of an image
+	// selected from a multi-platform index.
+	ImagePlatformLabel = "mondoo.com/image-platform"
+)
 
 // assetFromDescriptor builds the asset for an already-fetched image descriptor.
 // It makes no network calls.

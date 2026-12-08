@@ -4,6 +4,8 @@
 package resources
 
 import (
+	"crypto/x509"
+	"encoding/pem"
 	"net/netip"
 	"slices"
 	"strconv"
@@ -16,6 +18,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/apache2"
+	"go.mondoo.com/mql/providers/os/resources/serverlaunch"
 	"go.mondoo.com/mql/types"
 )
 
@@ -58,7 +61,11 @@ type websiteSource struct {
 	// filesystem alone, so a host that serves nothing pays a few stats rather
 	// than the commands each configuration lookup falls back to.
 	installed func(afs *afero.Afero, conn shared.Connection) bool
-	read      func(runtime *plugin.Runtime) ([]websiteEntry, error)
+	// processNames are the names the web server's processes run as. A web
+	// server installed where installed does not look is read when one of
+	// them runs.
+	processNames []string
+	read         func(runtime *plugin.Runtime) ([]websiteEntry, error)
 }
 
 // websiteSources are the web servers that can run on the asset's platform.
@@ -69,9 +76,70 @@ func websiteSources(conn shared.Connection) []websiteSource {
 		}
 	}
 	return []websiteSource{
-		{name: "nginx", installed: nginxInstalled, read: nginxWebsites},
-		{name: "apache2", installed: apache2Installed, read: apache2Websites},
+		{name: "nginx", installed: nginxInstalled, processNames: []string{"nginx"}, read: nginxWebsites},
+		{name: "apache2", installed: apache2Installed, processNames: []string{"httpd", "apache2"}, read: apache2Websites},
+		{name: "haproxy", installed: haproxyInstalled, processNames: []string{"haproxy"}, read: haproxyWebsites},
+		{name: "traefik", installed: traefikInstalled, processNames: []string{"traefik"}, read: traefikWebsites},
 	}
+}
+
+// installedWebsiteSources returns the web servers on the host: the ones whose
+// files are where installed looks, and the ones that run although they are
+// not, such as a build in /opt with its configuration beside it.
+func installedWebsiteSources(runtime *plugin.Runtime, conn shared.Connection, afs *afero.Afero) []websiteSource {
+	sources := websiteSources(conn)
+	found := make([]bool, len(sources))
+	var elsewhere []websiteSource
+	for i, src := range sources {
+		found[i] = src.installed(afs, conn)
+		if !found[i] && len(src.processNames) > 0 {
+			elsewhere = append(elsewhere, src)
+		}
+	}
+	if len(elsewhere) > 0 {
+		running := runningWebsiteSources(runtime, conn, elsewhere)
+		for i, src := range sources {
+			found[i] = found[i] || running[src.name]
+		}
+	}
+
+	var res []websiteSource
+	for i, src := range sources {
+		if found[i] {
+			res = append(res, src)
+		}
+	}
+	return res
+}
+
+// runningWebsiteSources returns which of sources run: on a host, a process
+// named after one, found with a single pgrep for all of them; in a container
+// image, the program the image starts. It does not walk /proc, which costs a
+// read per process, so where pgrep cannot answer it finds none.
+func runningWebsiteSources(runtime *plugin.Runtime, conn shared.Connection, sources []websiteSource) map[string]bool {
+	running := map[string]bool{}
+	if il, ok := conn.(imageLauncher); ok {
+		if cfg := il.LaunchConfig(); cfg != nil {
+			for _, src := range sources {
+				if serverlaunch.ImageArgv(cfg.Entrypoint, cfg.Cmd, serverlaunch.IsProgram(src.processNames...), "") != nil {
+					running[src.name] = true
+				}
+			}
+		}
+		return running
+	}
+
+	var names []string
+	for _, src := range sources {
+		names = append(names, src.processNames...)
+	}
+	procs := pgrepNames(runtime, conn, names)
+	for _, src := range sources {
+		if slices.ContainsFunc(src.processNames, func(n string) bool { return procs[n] }) {
+			running[src.name] = true
+		}
+	}
+	return running
 }
 
 func (w *mqlWebsites) list() ([]any, error) {
@@ -79,10 +147,7 @@ func (w *mqlWebsites) list() ([]any, error) {
 	afs := &afero.Afero{Fs: conn.FileSystem()}
 
 	var entries []websiteEntry
-	for _, src := range websiteSources(conn) {
-		if !src.installed(afs, conn) {
-			continue
-		}
+	for _, src := range installedWebsiteSources(w.MqlRuntime, conn, afs) {
 		e, err := src.read(w.MqlRuntime)
 		if err != nil {
 			// One web server that cannot be read must not hide the sites of the
@@ -192,13 +257,126 @@ func websiteName(name string) string {
 }
 
 // leafCertificates keeps the first certificate of a chain read from a
-// certificate file. nginx, Apache httpd and IIS all require the certificate
-// the server presents to come first, ahead of its intermediates.
+// certificate file. nginx, Apache httpd, IIS, HAProxy and Traefik all require
+// the certificate the server presents to come first, ahead of its
+// intermediates.
 func leafCertificates(chain []any) []any {
 	if len(chain) == 0 {
 		return nil
 	}
 	return chain[:1]
+}
+
+// siteCertificate is a certificate a listener can present, with the server
+// names (SNI) it is presented for.
+type siteCertificate struct {
+	// names are the names the configuration lists for the certificate or,
+	// when it lists none, the certificate's own common name and DNS subject
+	// alternative names, in lowercase.
+	names []string
+	// excluded are names the configuration rules out for the certificate,
+	// such as `!name` in an HAProxy crt-list.
+	excluded []string
+	// leaf is the leaf certificate, as []network.certificate.
+	leaf []any
+}
+
+// siteCertificatesFor returns the certificates a listener presents to a
+// client asking for name: the ones naming it, else the ones whose wildcard
+// covers it, else the listener's default certificate at defaultIdx, -1 for
+// none. HAProxy and Traefik both choose this way. An empty name, a regular
+// expression, or a wildcard no certificate names gets the default.
+func siteCertificatesFor(name string, certs []siteCertificate, defaultIdx int) []any {
+	res := []any{}
+	if name != "" {
+		var wildcard []any
+		for _, c := range certs {
+			switch {
+			case slices.Contains(c.excluded, name):
+			case slices.Contains(c.names, name):
+				res = append(res, c.leaf...)
+			case wildcardCovers(c.names, name):
+				wildcard = append(wildcard, c.leaf...)
+			}
+		}
+		if len(res) == 0 {
+			res = append(res, wildcard...)
+		}
+		if len(res) > 0 {
+			return res
+		}
+	}
+	if defaultIdx >= 0 && defaultIdx < len(certs) {
+		return append(res, certs[defaultIdx].leaf...)
+	}
+	return res
+}
+
+// wildcardCovers reports whether a wildcard among names, `*.example.com`,
+// covers name: one label in place of the `*`.
+func wildcardCovers(names []string, name string) bool {
+	label, rest, found := strings.Cut(name, ".")
+	if !found || label == "" || label == "*" {
+		return false
+	}
+	return slices.Contains(names, "*."+rest)
+}
+
+// readSiteCertificate reads a certificate file into a siteCertificate: its
+// leaf certificate, presented for names, or for the certificate's own names
+// when names is empty. It reports false when the file does not exist.
+func readSiteCertificate(runtime *plugin.Runtime, path string, names, excluded []string) (siteCertificate, bool, error) {
+	content, err := readCertificateFile(runtime, path)
+	if err != nil || content == "" {
+		return siteCertificate{}, false, err
+	}
+	return newSiteCertificate(runtime, content, names, excluded)
+}
+
+// newSiteCertificate is the siteCertificate of a PEM bundle, which holds the
+// leaf certificate first.
+func newSiteCertificate(runtime *plugin.Runtime, content string, names, excluded []string) (siteCertificate, bool, error) {
+	certs, err := certificatesFromPEM(runtime, content)
+	if err != nil {
+		return siteCertificate{}, false, err
+	}
+	leaf := leafCertificates(certs)
+	if len(leaf) == 0 {
+		return siteCertificate{}, false, nil
+	}
+	if len(names) == 0 {
+		names = certificateServerNames([]byte(content))
+	}
+	return siteCertificate{names: names, excluded: excluded, leaf: leaf}, true, nil
+}
+
+// certificateServerNames returns the names the first certificate of a PEM
+// bundle is presented for: its common name and its DNS subject alternative
+// names, in lowercase. HAProxy and Traefik both match a client's server name
+// against both.
+func certificateServerNames(content []byte) []string {
+	for {
+		var block *pem.Block
+		block, content = pem.Decode(content)
+		if block == nil {
+			return nil
+		}
+		if block.Type != "CERTIFICATE" {
+			continue
+		}
+		cert, err := x509.ParseCertificate(block.Bytes)
+		if err != nil {
+			return nil
+		}
+		var names []string
+		if cn := websiteName(cert.Subject.CommonName); cn != "" {
+			names = append(names, cn)
+		}
+		for _, n := range cert.DNSNames {
+			names = appendUnique(names, websiteName(n))
+		}
+		return names
+	}
 }
 
 func (w *mqlWebsite) file() (*mqlFile, error) {
@@ -327,7 +505,7 @@ func anyPathExists(afs *afero.Afero, paths []string) bool {
 
 // nginxInstallPaths are where nginx's binary lives when a distribution
 // package or Homebrew installs it.
-var nginxInstallPaths = append(slices.Clone(nginxVersionBinaries), "/opt/homebrew/bin/nginx")
+var nginxInstallPaths = slices.Clone(nginxVersionBinaries)
 
 // nginxInstalled reports whether nginx is on the host: its configuration at
 // the platform's default location, its binary at a well-known path, or a pid

@@ -15,6 +15,7 @@ import (
 type mqlOpenaiFineTuningJobInternal struct {
 	cacheTrainingFileID   string
 	cacheValidationFileID string
+	cacheResultFileIDs    []string
 }
 
 // mapFineTuningJob builds the resource args for an openai.fineTuningJob. Both
@@ -41,6 +42,8 @@ func mapFineTuningJob(j openai.FineTuningJob) map[string]*llx.RawData {
 		}
 	}
 
+	wandb := fineTuningJobWandb(j)
+
 	return map[string]*llx.RawData{
 		"__id":            llx.StringData(j.ID),
 		"id":              llx.StringData(j.ID),
@@ -54,7 +57,26 @@ func mapFineTuningJob(j openai.FineTuningJob) map[string]*llx.RawData {
 		"organizationId":  llx.StringData(j.OrganizationID),
 		"hyperparameters": llx.DictData(hyperparams),
 		"error":           llx.DictData(errInfo),
+		"method":          llx.StringDataPtr(emptyToNil(j.Method.Type)),
+		"metadata":        stringMapData(j.Metadata),
+		"estimatedFinish": llx.TimeDataPtr(unixToNullableTime(j.EstimatedFinish)),
+		"wandbProject":    llx.StringDataPtr(emptyToNil(wandb.Project)),
+		"wandbEntity":     llx.StringDataPtr(emptyToNil(wandb.Entity)),
 	}
+}
+
+// fineTuningJobWandb returns the Weights and Biases integration of a job, or
+// the zero value when it has none. wandb is the only integration type the
+// API offers, and a job reports metrics to one run, so the first entry is the
+// one in use. The API key the integration authenticates with is registered
+// with the organization, not returned here.
+func fineTuningJobWandb(j openai.FineTuningJob) openai.FineTuningJobWandbIntegration {
+	for _, in := range j.Integrations {
+		if in.Type == "wandb" {
+			return in.Wandb
+		}
+	}
+	return openai.FineTuningJobWandbIntegration{}
 }
 
 // newFineTuningJob creates the resource and caches the file IDs needed by the
@@ -67,6 +89,7 @@ func newFineTuningJob(runtime *plugin.Runtime, j openai.FineTuningJob) (*mqlOpen
 	job := res.(*mqlOpenaiFineTuningJob)
 	job.cacheTrainingFileID = j.TrainingFile
 	job.cacheValidationFileID = j.ValidationFile
+	job.cacheResultFileIDs = j.ResultFiles
 	return job, nil
 }
 
@@ -92,10 +115,10 @@ func (r *mqlOpenai) fineTuningJobs() ([]any, error) {
 		res = append(res, job)
 	}
 	if err := iter.Err(); err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list fine-tuning jobs: %w", err)
+		return nil, classifyError(fmt.Errorf("failed to list fine-tuning jobs: %w", err))
 	}
 	return res, nil
 }
@@ -201,10 +224,10 @@ func (r *mqlOpenaiFineTuningJob) checkpoints() ([]any, error) {
 			return nil
 		})
 	if err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list checkpoints for fine-tuning job %s: %w", r.Id.Data, err)
+		return nil, classifyError(fmt.Errorf("failed to list checkpoints for fine-tuning job %s: %w", r.Id.Data, err))
 	}
 	return res, nil
 }
@@ -243,10 +266,10 @@ func (r *mqlOpenaiFineTuningJobCheckpoint) permissions() ([]any, error) {
 			return nil
 		})
 	if err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list permissions for checkpoint %s: %w", r.cacheCheckpointModel, err)
+		return nil, classifyError(fmt.Errorf("failed to list permissions for checkpoint %s: %w", r.cacheCheckpointModel, err))
 	}
 	return res, nil
 }
@@ -296,6 +319,25 @@ func jobProducingModel(jobs []any, modelID string) *mqlOpenaiFineTuningJob {
 	return nil
 }
 
+// baseModel resolves the model being fine-tuned from the cached model list. A
+// base model can be retired from the catalog while the job record remains, so
+// a miss is null and the identifier stays readable in model.
+func (r *mqlOpenaiFineTuningJob) baseModel() (*mqlOpenaiModel, error) {
+	if r.Model.Data == "" {
+		r.BaseModel.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	m, err := resolveModel(r.MqlRuntime, r.Model.Data)
+	if err != nil {
+		return nil, err
+	}
+	if m == nil {
+		r.BaseModel.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return m, nil
+}
+
 // outputModel resolves the model the job produced from the cached model list.
 // A job record outlives a deleted model, so a miss is null and the identifier
 // stays readable in fineTunedModel.
@@ -313,4 +355,22 @@ func (r *mqlOpenaiFineTuningJob) outputModel() (*mqlOpenaiModel, error) {
 		return nil, nil
 	}
 	return m, nil
+}
+
+func (r *mqlOpenaiFineTuningJob) resultFiles() ([]any, error) {
+	res := []any{}
+	for _, id := range r.cacheResultFileIDs {
+		if id == "" {
+			continue
+		}
+		f, err := resolveFile(r.MqlRuntime, id)
+		if err != nil {
+			return nil, err
+		}
+		if f == nil {
+			continue
+		}
+		res = append(res, f)
+	}
+	return res, nil
 }

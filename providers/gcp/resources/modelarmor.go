@@ -100,8 +100,12 @@ const modelArmorMaxConcurrency = 10
 // modelArmorEndpoint returns the regional or multi-regional endpoint that
 // serves templates in a location. The global endpoint only serves floor
 // settings, so templates must be read through the endpoint of their location.
-func modelArmorEndpoint(location string) string {
-	return fmt.Sprintf("modelarmor.%s.rep.googleapis.com:443", location)
+// It is an error when location is not a location ID.
+func modelArmorEndpoint(location string) (string, error) {
+	if err := checkEndpointLocation("Model Armor", location); err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("modelarmor.%s.rep.googleapis.com:443", location), nil
 }
 
 // modelArmorTemplateLocations keeps the location IDs that hold templates,
@@ -218,8 +222,12 @@ func (g *mqlGcpProjectModelArmorService) templates() ([]any, error) {
 	locations := listModelArmorLocations(ctx, creds, projectId)
 
 	return listAcrossModelArmorLocations(locations, func(location string) ([]any, error) {
+		endpoint, err := modelArmorEndpoint(location)
+		if err != nil {
+			return nil, err
+		}
 		client, err := modelarmor.NewClient(ctx, option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(modelArmorEndpoint(location)))
+			option.WithEndpoint(endpoint))
 		if err != nil {
 			return nil, err
 		}
@@ -600,8 +608,12 @@ func initGcpProjectModelArmorServiceTemplate(runtime *plugin.Runtime, args map[s
 		return nil, nil, err
 	}
 	ctx := context.Background()
+	endpoint, err := modelArmorEndpoint(modelArmorLocationFromName(name))
+	if err != nil {
+		return nil, nil, err
+	}
 	client, err := modelarmor.NewClient(ctx, option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-		option.WithEndpoint(modelArmorEndpoint(modelArmorLocationFromName(name))))
+		option.WithEndpoint(endpoint))
 	if err != nil {
 		return nil, nil, err
 	}

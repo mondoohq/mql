@@ -15,7 +15,7 @@ import (
 var Config = plugin.Provider{
 	Name:    "os",
 	ID:      "go.mondoo.com/mql/providers/os",
-	Version: "14.50.1",
+	Version: "14.62.0",
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
 		{ID: "go.mondoo.com/mql/providers/network", Name: "network", MinVersion: "13.4.0"},
@@ -31,6 +31,12 @@ var Config = plugin.Provider{
 	// compiles against any platform and the compiler narrows the requirement to
 	// the roots it actually touched.
 	Root: "os.any",
+	// A local or SSH root with --discover container or all hands its children
+	// to one container engine and one disk: each running container is read
+	// through the engine's exec API, and each image is saved into temporary
+	// files on the scanning machine. Kept below the cloud providers so that
+	// load stays modest. Hosts from an inventory are independent targets.
+	DefaultParallelism: 4,
 	ConnectionTypes: []string{
 		shared.Type_Local.String(),
 		shared.Type_SSH.String(),
@@ -151,6 +157,10 @@ Examples:
 Examples:
   cnspec scan winrm USER@HOST --ask-pass
   cnspec shell winrm USER@HOST --ask-pass
+
+Domain accounts use the down-level logon name or the user principal name:
+  cnspec scan winrm 'DOMAIN\USER@HOST' --ask-pass
+  cnspec scan winrm USER@DOMAIN.EXAMPLE@HOST --ask-pass
 `,
 			MinArgs: 1,
 			MaxArgs: 1,
@@ -217,11 +227,43 @@ Examples:
 			Name:  "container",
 			Use:   "container",
 			Short: "a running container or container image",
-			Long: `Use the container provider to query running containers or container images.  
+			Long: `Use the container provider to query running containers, container images, or the images in a container registry.
 
 Examples:
   cnspec scan container ubuntu:latest
   cnspec shell container ubuntu:latest
+  cnspec scan container image ubuntu:22.04
+  cnspec scan container registry REGISTRY[/REPOSITORY]
+
+Scan a container registry:
+  Give a registry host to scan every image in every repository, or a
+  repository to scan every tag of that one image. Listing a whole registry
+  needs the registry's catalog API, which Docker Hub and others don't offer:
+  give a repository there. Credentials come from your Docker config
+  (docker login and credential helpers) unless noted.
+
+  Docker Hub:
+    cnspec scan container registry index.docker.io/NAMESPACE/REPOSITORY
+
+  Amazon Elastic Container Registry (ECR), using your AWS credentials:
+    cnspec scan container registry 123456789012.dkr.ecr.us-east-1.amazonaws.com/REPOSITORY
+
+  Azure Container Registry (ACR), using your Azure credentials:
+    cnspec scan container registry NAME.azurecr.io
+    cnspec scan container registry NAME.azurecr.io/REPOSITORY
+
+  Google Artifact Registry (log in with gcloud auth configure-docker):
+    cnspec scan container registry us-docker.pkg.dev/PROJECT/REPOSITORY/IMAGE
+
+  Google Container Registry (log in with gcloud auth configure-docker):
+    cnspec scan container registry gcr.io/PROJECT/IMAGE
+
+  GitHub Container Registry:
+    cnspec scan container registry ghcr.io/OWNER/IMAGE
+
+  Harbor and other OCI registries:
+    cnspec scan container registry harbor.example.com
+    cnspec scan container registry harbor.example.com/PROJECT/REPOSITORY
 `,
 			MinArgs: 1,
 			MaxArgs: 2,
@@ -255,6 +297,12 @@ Examples:
 					Type:    plugin.FlagType_String,
 					Default: "",
 					Desc:    "HTTP proxy to use for container pulls",
+				},
+				{
+					Long:    "platform",
+					Type:    plugin.FlagType_String,
+					Default: "",
+					Desc:    "Platform of a multi-platform image to scan, as os/arch[/variant] (e.g. linux/arm64), or 'all' to scan every platform. Without it, linux/amd64 is scanned",
 				},
 			},
 		},
@@ -304,6 +352,12 @@ Examples:
 					Type:    plugin.FlagType_String,
 					Default: "",
 					Desc:    "HTTP proxy to use for container pulls",
+				},
+				{
+					Long:    "platform",
+					Type:    plugin.FlagType_String,
+					Default: "",
+					Desc:    "Platform of a multi-platform image to scan, as os/arch[/variant] (e.g. linux/arm64), or 'all' to scan every platform. Without it, linux/amd64 is scanned",
 				},
 			},
 		},
@@ -454,5 +508,7 @@ Examples:
 			PathSegments: []string{"technology=iac", "category=dockerfile"},
 		},
 	},
-	Platforms: detector.CatalogPlatforms(),
+	// The operating systems, and the one platform of this provider that is
+	// not an operating system: a Dockerfile.
+	Platforms: append(detector.CatalogPlatforms(), shared.DockerfilePlatform),
 }

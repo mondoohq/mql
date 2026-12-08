@@ -57,13 +57,6 @@ func TestNsgRuleArgs(t *testing.T) {
 	assert.Equal(t, "echo", args["icmpType"].Value)
 }
 
-func TestIsAnyAddress(t *testing.T) {
-	assert.True(t, isAnyAddress("0.0.0.0/0"))
-	assert.True(t, isAnyAddress(" ::/0"))
-	assert.False(t, isAnyAddress("10.0.0.0/8"))
-	assert.True(t, isAnyAddress(defaultAddressGroupCidr))
-}
-
 func TestKeyServiceOf(t *testing.T) {
 	assert.Equal(t, "", keyServiceOf(""))
 	assert.Equal(t, "kms", keyServiceOf("crn:v1:bluemix:public:kms:us-south:a/acc:inst:key:k1"))

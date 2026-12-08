@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>class</key>
+	<string>allow</string>
+	<key>comment</key>
+	<string>Allow anyone.</string>
+	<key>created</key>
+	<real>756893194.46774304</real>
+	<key>modified</key>
+	<real>756893194.46774304</real>
+	<key>version</key>
+	<integer>0</integer>
+</dict>
+</plist>

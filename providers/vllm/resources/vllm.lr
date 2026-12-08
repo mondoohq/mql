@@ -481,4 +481,48 @@ vllm.metrics @defaults("prometheusExposed loadEndpointExposed") {
   // the scrape succeeded and carried no such series, and null when the endpoint
   // could not be scraped anonymously at all.
   exposedCacheConfig() map[string]string
+  // Serving counters an anonymous metrics scrape discloses, one entry per served model
+  //
+  // Token and request counters and the scheduler queue of each model named by
+  // the metric labels, which tell an unauthenticated scraper how much traffic
+  // the server handles. Empty when the scrape succeeded and carried no
+  // per-model series, and null when the endpoint could not be scraped
+  // anonymously at all.
+  models() []vllm.metrics.model
+}
+
+// Serving counters vLLM reports for one served model
+//
+// Counters count from the last server start and reset when the server
+// restarts. A server running several engine cores reports each series once
+// per core; counters and queue lengths are summed across cores. A field is
+// null when the scrape did not carry its series. The name field selects the
+// model, for example `vllm.metrics.models.where(name == "Qwen/Qwen3-0.6B")`.
+private vllm.metrics.model @defaults("name promptTokens generationTokens requestsRunning") {
+  // Served model name the metric series are labelled with
+  name string
+  // Served model these counters belong to
+  //
+  // Null when the server's model list does not include the name.
+  model() vllm.model
+  // Prompt tokens processed since the server started
+  promptTokens int
+  // Tokens generated since the server started
+  generationTokens int
+  // Requests in model execution batches at the time of the scrape
+  requestsRunning int
+  // Requests waiting to be scheduled at the time of the scrape
+  requestsWaiting int
+  // Fraction of the KV cache in use at the time of the scrape
+  //
+  // From 0 to 1, where 1 means the cache is full. The highest value any engine
+  // core reports. Read from vllm:kv_cache_usage_perc, or from
+  // vllm:gpu_cache_usage_perc on releases before v0.10 that do not publish it.
+  kvCacheUsage float
+  // Requests finished since the server started, keyed by finish reason
+  //
+  // The reasons vLLM reports include stop (a stop condition was met), length
+  // (the token limit was reached), abort, error, and repetition. A reason
+  // added in a later vLLM release is reported as vLLM names it.
+  requestsFinished map[string]int
 }

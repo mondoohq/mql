@@ -5,6 +5,8 @@ package resources
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -12,6 +14,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 )
 
 // captured from "podman ps -a --format json" on Podman 6
@@ -749,6 +752,147 @@ func TestPodmanVersionFailure(t *testing.T) {
 	}
 }
 
+// podmanNetworkLookups returns the lookups podmanJoinedNetworks takes, over a
+// podman ps listing and the network modes podman inspect reports
+func podmanNetworkLookups(entries []podmanPsEntry, modes map[string]string) (func(string) ([]string, bool), func(string) (string, error)) {
+	byID := map[string]podmanPsEntry{}
+	for _, e := range entries {
+		byID[e.ID] = e
+	}
+	networksOf := func(id string) ([]string, bool) {
+		e, ok := byID[id]
+		return e.Networks, ok
+	}
+	networkModeOf := func(id string) (string, error) {
+		mode, ok := modes[id]
+		if !ok {
+			return "", fmt.Errorf("no network mode for %q", id)
+		}
+		return mode, nil
+	}
+	return networksOf, networkModeOf
+}
+
+func TestPodmanJoinedNetworks_Measured(t *testing.T) {
+	tests := []struct {
+		fixture string
+		// HostConfig.NetworkMode from "podman inspect", by container id
+		modes map[string]string
+	}{
+		{
+			// Measured: podman 4.4.4, CNI backend, quay.io/podman/stable:v4.4.4, 2026-12-04
+			fixture: "pod-ps-4.4.4-cni.json",
+			modes: map[string]string{
+				"8b68412f774420edbc197bcbd3f10f858bd3c42f70ad33afc0539ad253c5bbc9": "bridge",
+				"c11f67117ccb985fb186b6766f56b7dd9ef8c6ca095b0de588a027c1fe004334": "container:8b68412f774420edbc197bcbd3f10f858bd3c42f70ad33afc0539ad253c5bbc9",
+				"a7746446c43e5f077269e1c06935f23775343ead3d1ac4aea30c6404e3ec1dab": "host",
+				"3d92e649c0f1e45d01c1e7fbbb76dd2a0fc4b563d5c17767c53f44506dab3e92": "bridge",
+				"faba866c6c5becc293e53dcd3cf7bb470a46a5147d11e2cbeb3fc2d4079359f5": "container:3d92e649c0f1e45d01c1e7fbbb76dd2a0fc4b563d5c17767c53f44506dab3e92",
+				"fd59a282f3c8f60a931804219f82e1deaec08c2af70d6d3ba04da164a81b7a49": "container:faba866c6c5becc293e53dcd3cf7bb470a46a5147d11e2cbeb3fc2d4079359f5",
+			},
+		},
+		{
+			// Measured: podman 5.8.9, netavark backend, quay.io/podman/stable:v5, 2026-12-04
+			fixture: "pod-ps-5.8.9-netavark.json",
+			modes: map[string]string{
+				"22082c1d9e9c399deaf2cddf590e4b4c51ca78634969d4d2e6f44c0355768938": "bridge",
+				"73f3692ca7e2d145d34955adbf3d3f14f3d35e7255309fa5ca57fc4c0bbc60f2": "container:22082c1d9e9c399deaf2cddf590e4b4c51ca78634969d4d2e6f44c0355768938",
+				"d26b5014ca4325a52cd063498aefca255cdfb7fd805c6c041f08b474e78b3470": "host",
+				"c8143372e941685c5eca517b83833552768452b5e561c954c280aabdcb66ef3d": "bridge",
+				"ba3a565a85d33e8ea887a36aa4112ba222088a5c4869974e8c3564397aa74366": "container:c8143372e941685c5eca517b83833552768452b5e561c954c280aabdcb66ef3d",
+				"72133746cc719ebfd57cea8eaebc437f87d09df7c3e3e83ec3c532800372e20d": "container:ba3a565a85d33e8ea887a36aa4112ba222088a5c4869974e8c3564397aa74366",
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.fixture, func(t *testing.T) {
+			entries, err := parsePodmanPs(readPodmanFixture(t, tt.fixture))
+			require.NoError(t, err)
+			require.Len(t, entries, 6)
+			networksOf, networkModeOf := podmanNetworkLookups(entries, tt.modes)
+
+			got := map[string][]string{}
+			for _, e := range entries {
+				networks, err := podmanJoinedNetworks(e.ID, networksOf, networkModeOf)
+				require.NoError(t, err)
+				name := podmanPrimaryName(e.Names)
+				if e.IsInfra {
+					name = "infra"
+				}
+				got[name] = networks
+			}
+
+			// podman ps lists no networks for the pod member, nor for c1 and
+			// c2, which joined base's namespace directly and through c1;
+			// podman inspect reports g08net in NetworkSettings for all three
+			assert.Equal(t, map[string][]string{
+				"infra":   {"g08net"},
+				"member":  {"g08net"},
+				"hostnet": {},
+				"base":    {"g08net"},
+				"c1":      {"g08net"},
+				"c2":      {"g08net"},
+			}, got)
+		})
+	}
+}
+
+func TestPodmanJoinedNetworks_Synthetic(t *testing.T) {
+	entries := []podmanPsEntry{
+		{ID: "infra", IsInfra: true, Pod: "pod", Networks: []string{"isolated"}},
+		{ID: "orphan", Pod: "gone"},
+		{ID: "loop-a"},
+		{ID: "loop-b"},
+		{ID: "self"},
+		{ID: "hop1"},
+		{ID: "hop2"},
+		{ID: "hop3"},
+		{ID: "none"},
+		{ID: "broken"},
+	}
+	networksOf, networkModeOf := podmanNetworkLookups(entries, map[string]string{
+		"infra":  "bridge",
+		"orphan": "container:gone-infra",
+		"loop-a": "container:loop-b",
+		"loop-b": "container:loop-a",
+		"self":   "container:self",
+		"hop1":   "container:infra",
+		"hop2":   "container:hop1",
+		"hop3":   "container:hop2",
+		"none":   "none",
+	})
+
+	run := func(id string) []string {
+		t.Helper()
+		networks, err := podmanJoinedNetworks(id, networksOf, networkModeOf)
+		require.NoError(t, err)
+		return networks
+	}
+
+	// Synthetic: the namespace owner is not in the listing; no target showed this
+	assert.Empty(t, run("orphan"))
+	// Synthetic: a namespace cycle ends without networks; no target showed this
+	assert.Empty(t, run("loop-a"))
+	assert.Empty(t, run("self"))
+	// Synthetic: a chain longer than podmanMaxNetnsHops is not followed to its end
+	assert.Equal(t, []string{"isolated"}, run("hop2"))
+	assert.Empty(t, run("hop3"))
+	// Synthetic: networking disabled
+	assert.Empty(t, run("none"))
+
+	// Synthetic: a failed inspect is an error, not an empty list
+	_, err := podmanJoinedNetworks("broken", networksOf, networkModeOf)
+	assert.Error(t, err)
+
+	// Synthetic: listed networks are reported without inspecting the container
+	networks, err := podmanJoinedNetworks("infra", networksOf, func(string) (string, error) {
+		return "", errors.New("must not inspect")
+	})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"isolated"}, networks)
+}
+
 func readPodmanFixture(t *testing.T, name string) string {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join("testdata", "podman", name))
@@ -868,10 +1012,16 @@ func TestPodmanSeccompProfile(t *testing.T) {
 
 	allowAll := `{"defaultAction":"SCMP_ACT_ALLOW"}`
 	files := map[string]string{"/tmp/allow.json": allowAll, "/etc/custom.json": `{"defaultAction":"SCMP_ACT_ERRNO"}`}
-	read := func(p string) string { return files[p] }
+	read := func(p string) (string, error) { return files[p], nil }
+	seccomp := func(privileged bool, securityOpt []string, spec *ociSpec, engine *podmanInfoSecurity, read func(string) (string, error)) string {
+		t.Helper()
+		got, err := podmanSeccompProfile(privileged, securityOpt, spec, engine, read)
+		require.NoError(t, err)
+		return got
+	}
 	profile := func(name string) string {
 		e := c[name]
-		return podmanSeccompProfile(e.HostConfig.Privileged, e.HostConfig.SecurityOpt, nil, engine, read)
+		return seccomp(e.HostConfig.Privileged, e.HostConfig.SecurityOpt, nil, engine, read)
 	}
 
 	assert.Equal(t, "default", profile("plain"))
@@ -881,39 +1031,50 @@ func TestPodmanSeccompProfile(t *testing.T) {
 	assert.Equal(t, "unconfined", profile("allowall"), "its profile allows every call")
 
 	// a profile that filters
-	assert.Equal(t, "custom", podmanSeccompProfile(false, []string{"seccomp=/etc/custom.json"}, nil, engine, read))
+	assert.Equal(t, "custom", seccomp(false, []string{"seccomp=/etc/custom.json"}, nil, engine, read))
 	// one that cannot be read is not assumed to allow everything
-	assert.Equal(t, "custom", podmanSeccompProfile(false, []string{"seccomp=/missing.json"}, nil, engine, read))
+	assert.Equal(t, "custom", seccomp(false, []string{"seccomp=/missing.json"}, nil, engine, read))
 	// the engine's profile from containers.conf
 	allowEngine := &podmanInfoSecurity{SeccompEnabled: true, SeccompProfilePath: "/tmp/allow.json"}
-	assert.Equal(t, "unconfined", podmanSeccompProfile(false, nil, nil, allowEngine, read))
-	assert.Equal(t, "custom", podmanSeccompProfile(false, nil, nil, &podmanInfoSecurity{SeccompEnabled: true, SeccompProfilePath: "/etc/custom.json"}, read))
+	assert.Equal(t, "unconfined", seccomp(false, nil, nil, allowEngine, read))
+	assert.Equal(t, "custom", seccomp(false, nil, nil, &podmanInfoSecurity{SeccompEnabled: true, SeccompProfilePath: "/etc/custom.json"}, read))
 	unconfinedEngine := &podmanInfoSecurity{SeccompEnabled: true, SeccompProfilePath: "unconfined"}
-	assert.Equal(t, "unconfined", podmanSeccompProfile(false, nil, nil, unconfinedEngine, read))
+	assert.Equal(t, "unconfined", seccomp(false, nil, nil, unconfinedEngine, read))
+	// Synthetic: a profile the scan may not read leaves the answer unknown
+	// rather than reading as filtering, since it may allow every call
+	refused := func(p string) (string, error) {
+		return "", llx.Forbidden(fmt.Errorf("open %s: %w", p, os.ErrPermission))
+	}
+	_, err = podmanSeccompProfile(false, nil, nil, allowEngine, refused)
+	assert.ErrorIs(t, err, llx.ErrForbidden)
+	_, err = podmanSeccompProfile(false, []string{"seccomp=/etc/custom.json"}, nil, engine, refused)
+	assert.ErrorIs(t, err, llx.ErrForbidden)
+	// the packaged default profile is known without reading it
+	assert.Equal(t, "default", seccomp(false, nil, nil, engine, refused))
 	// a host without seccomp
-	assert.Equal(t, "unconfined", podmanSeccompProfile(false, nil, nil, &podmanInfoSecurity{SeccompEnabled: false}, read))
+	assert.Equal(t, "unconfined", seccomp(false, nil, nil, &podmanInfoSecurity{SeccompEnabled: false}, read))
 
 	// The spec embeds the filter the container was created with, so with a
 	// spec no profile file is read at all: plain was created with the default
 	// profile and stays filtered after the engine's profile changes.
-	noRead := func(p string) string {
+	noRead := func(p string) (string, error) {
 		t.Errorf("a profile file was read although the spec was available: %s", p)
-		return ""
+		return "", nil
 	}
 	plainSpec, err := parseOCISpec([]byte(readPodmanFixture(t, "config-plain.json")))
 	require.NoError(t, err)
-	assert.Equal(t, "default", podmanSeccompProfile(false, nil, plainSpec, engine, noRead))
-	assert.Equal(t, "default", podmanSeccompProfile(false, nil, plainSpec, unconfinedEngine, noRead))
-	assert.Equal(t, "custom", podmanSeccompProfile(false, nil, plainSpec, allowEngine, noRead),
+	assert.Equal(t, "default", seccomp(false, nil, plainSpec, engine, noRead))
+	assert.Equal(t, "default", seccomp(false, nil, plainSpec, unconfinedEngine, noRead))
+	assert.Equal(t, "custom", seccomp(false, nil, plainSpec, allowEngine, noRead),
 		"filtered, and the engine names a profile other than the packaged one")
-	assert.Equal(t, "custom", podmanSeccompProfile(false, []string{"seccomp=/etc/custom.json"}, plainSpec, engine, noRead))
+	assert.Equal(t, "custom", seccomp(false, []string{"seccomp=/etc/custom.json"}, plainSpec, engine, noRead))
 	// a container naming a profile that allows everything: the spec says so
-	assert.Equal(t, "unconfined", podmanSeccompProfile(false, []string{"seccomp=/tmp/allow.json"}, &ociSpec{}, engine, noRead))
+	assert.Equal(t, "unconfined", seccomp(false, []string{"seccomp=/tmp/allow.json"}, &ociSpec{}, engine, noRead))
 	unconfinedSpec, err := parseOCISpec([]byte(readPodmanFixture(t, "config-unconfined.json")))
 	require.NoError(t, err)
 	e := c["unconfined"]
-	assert.Equal(t, "unconfined", podmanSeccompProfile(false, e.HostConfig.SecurityOpt, unconfinedSpec, engine, noRead))
-	assert.Equal(t, "unconfined", podmanSeccompProfile(false, nil, unconfinedSpec, engine, noRead), "the spec has no profile")
+	assert.Equal(t, "unconfined", seccomp(false, e.HostConfig.SecurityOpt, unconfinedSpec, engine, noRead))
+	assert.Equal(t, "unconfined", seccomp(false, nil, unconfinedSpec, engine, noRead), "the spec has no profile")
 }
 
 func TestPodmanStoragePath(t *testing.T) {

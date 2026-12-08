@@ -1,0 +1,171 @@
+# Measured: minikube, Kubernetes v1.37.0, 2026-12-03. Two Deployments
+# (web: app=web; web-canary: app=web,track=canary) and two StatefulSets
+# (db: app=db; db-replica: app=db,role=replica) with overlapping selectors.
+# Names, labels, UIDs and ownerReferences copied from kubectl get -o json,
+# other fields trimmed.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: prod
+  uid: 9762f1d8-9384-48a1-a321-a5fd570eb77a
+spec:
+  selector: {matchLabels: {app: web}}
+  template:
+    metadata: {labels: {app: web}}
+    spec:
+      containers: [{name: c, image: registry.k8s.io/pause:3.10}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web-canary
+  namespace: prod
+  uid: 171c0b67-8027-484a-a104-3d340724433b
+spec:
+  selector: {matchLabels: {app: web, track: canary}}
+  template:
+    metadata: {labels: {app: web, track: canary}}
+    spec:
+      containers: [{name: c, image: registry.k8s.io/pause:3.10}]
+---
+apiVersion: apps/v1
+kind: ReplicaSet
+metadata:
+  name: web-7b679cb5d9
+  namespace: prod
+  uid: d0229866-bdf8-4bda-ab7e-bbfc883c112e
+  ownerReferences:
+  - {apiVersion: apps/v1, kind: Deployment, name: web, uid: 9762f1d8-9384-48a1-a321-a5fd570eb77a, controller: true, blockOwnerDeletion: true}
+spec:
+  selector: {matchLabels: {app: web, pod-template-hash: 7b679cb5d9}}
+  template:
+    metadata: {labels: {app: web, pod-template-hash: 7b679cb5d9}}
+    spec:
+      containers: [{name: c, image: registry.k8s.io/pause:3.10}]
+---
+apiVersion: apps/v1
+kind: ReplicaSet
+metadata:
+  name: web-canary-c4f9ccf9b
+  namespace: prod
+  uid: a9af7a40-fdb0-404d-8f73-d171962044e8
+  ownerReferences:
+  - {apiVersion: apps/v1, kind: Deployment, name: web-canary, uid: 171c0b67-8027-484a-a104-3d340724433b, controller: true, blockOwnerDeletion: true}
+spec:
+  selector: {matchLabels: {app: web, track: canary, pod-template-hash: c4f9ccf9b}}
+  template:
+    metadata: {labels: {app: web, track: canary, pod-template-hash: c4f9ccf9b}}
+    spec:
+      containers: [{name: c, image: registry.k8s.io/pause:3.10}]
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: web-7b679cb5d9-qlc6r
+  namespace: prod
+  uid: 5a0c1e2e-0001-4000-8000-000000000001
+  labels: {app: web, pod-template-hash: 7b679cb5d9}
+  ownerReferences:
+  - {apiVersion: apps/v1, kind: ReplicaSet, name: web-7b679cb5d9, uid: d0229866-bdf8-4bda-ab7e-bbfc883c112e, controller: true, blockOwnerDeletion: true}
+spec:
+  containers: [{name: c, image: registry.k8s.io/pause:3.10}]
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: web-canary-c4f9ccf9b-25jtn
+  namespace: prod
+  uid: 5a0c1e2e-0001-4000-8000-000000000002
+  labels: {app: web, track: canary, pod-template-hash: c4f9ccf9b}
+  ownerReferences:
+  - {apiVersion: apps/v1, kind: ReplicaSet, name: web-canary-c4f9ccf9b, uid: a9af7a40-fdb0-404d-8f73-d171962044e8, controller: true, blockOwnerDeletion: true}
+spec:
+  containers: [{name: c, image: registry.k8s.io/pause:3.10}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: db
+  namespace: prod
+  uid: 04ed4d6c-337b-4a0e-a2eb-7f50cdcfca82
+spec:
+  serviceName: db
+  selector: {matchLabels: {app: db}}
+  template:
+    metadata: {labels: {app: db}}
+    spec:
+      containers: [{name: c, image: registry.k8s.io/pause:3.10}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: db-replica
+  namespace: prod
+  uid: 80856f84-ae7d-4d08-b99c-80b426124295
+spec:
+  serviceName: db-replica
+  selector: {matchLabels: {app: db, role: replica}}
+  template:
+    metadata: {labels: {app: db, role: replica}}
+    spec:
+      containers: [{name: c, image: registry.k8s.io/pause:3.10}]
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: db-0
+  namespace: prod
+  uid: 5a0c1e2e-0001-4000-8000-000000000003
+  labels: {app: db, statefulset.kubernetes.io/pod-name: db-0}
+  ownerReferences:
+  - {apiVersion: apps/v1, kind: StatefulSet, name: db, uid: 04ed4d6c-337b-4a0e-a2eb-7f50cdcfca82, controller: true, blockOwnerDeletion: true}
+spec:
+  containers: [{name: c, image: registry.k8s.io/pause:3.10}]
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: db-replica-0
+  namespace: prod
+  uid: 5a0c1e2e-0001-4000-8000-000000000004
+  labels: {app: db, role: replica, statefulset.kubernetes.io/pod-name: db-replica-0}
+  ownerReferences:
+  - {apiVersion: apps/v1, kind: StatefulSet, name: db-replica, uid: 80856f84-ae7d-4d08-b99c-80b426124295, controller: true, blockOwnerDeletion: true}
+spec:
+  containers: [{name: c, image: registry.k8s.io/pause:3.10}]
+---
+# Synthetic: an orphaned pod matching web's selector, with no controller
+# reference. The Deployment's ReplicaSet would adopt it, so it counts.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: web-orphan
+  namespace: prod
+  uid: 5a0c1e2e-0001-4000-8000-000000000005
+  labels: {app: web}
+spec:
+  containers: [{name: c, image: registry.k8s.io/pause:3.10}]
+---
+# Synthetic: a manifest without UIDs or ownerReferences. Selector match is all
+# there is.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: legacy
+  namespace: prod
+spec:
+  selector: {matchLabels: {app: legacy}}
+  template:
+    metadata: {labels: {app: legacy}}
+    spec:
+      containers: [{name: c, image: registry.k8s.io/pause:3.10}]
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: legacy-pod
+  namespace: prod
+  labels: {app: legacy}
+spec:
+  containers: [{name: c, image: registry.k8s.io/pause:3.10}]

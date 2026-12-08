@@ -189,10 +189,10 @@ type SshSettings struct {
 	// service, from which routing instances, and how hard it may be
 	// hammered. The crypto suite above says nothing about any of them.
 
-	// Vrfs are the routing instances the block explicitly enables SSH in,
-	// via a nested `vrf <name>` sub-block that is not shut down. Empty when
-	// the block names none, in which case SSH is reachable in the default
-	// instance only.
+	// Vrfs are the routing instances SSH answers in. The default instance
+	// is listed while the service itself is not shut down and no
+	// `vrf default` sub-block shuts it down; every other instance is listed
+	// for a nested `vrf <name>` sub-block that is not shut down.
 	Vrfs []string
 	// LoginTimeout is the `login timeout` value, the window a connection has
 	// to complete authentication before it is dropped. 0 when unset; EOS
@@ -250,16 +250,16 @@ const SshdConfigPath = "/etc/ssh/sshd_config"
 // an sshd_config. ok is false for a value the file does not set.
 func ParseSshdClientAlive(sshdConfig string) (interval int, intervalOk bool, countMax int, countMaxOk bool) {
 	for line := range strings.SplitSeq(sshdConfig, "\n") {
-		fields := strings.Fields(line)
-		if len(fields) != 2 {
+		key, args := sshdDirective(line)
+		if len(args) != 1 {
 			continue
 		}
-		n, err := strconv.Atoi(fields[1])
+		n, err := strconv.Atoi(args[0])
 		if err != nil {
 			continue
 		}
 		// sshd keywords are case-insensitive, and the first occurrence wins.
-		switch strings.ToLower(fields[0]) {
+		switch key {
 		case "clientaliveinterval":
 			if !intervalOk {
 				interval, intervalOk = n, true
@@ -271,6 +271,197 @@ func ParseSshdClientAlive(sshdConfig string) (interval int, intervalOk bool, cou
 		}
 	}
 	return interval, intervalOk, countMax, countMaxOk
+}
+
+// sshdDirective splits an sshd_config line into its lower-cased keyword and
+// arguments. As in sshd, the keyword is separated from its arguments by
+// whitespace or by one `=` with optional whitespace around it, so
+// `HostKeyAlgorithms = +ssh-rsa` and `HostKeyAlgorithms +ssh-rsa` read the
+// same. Comments and blank lines return an empty keyword.
+func sshdDirective(line string) (key string, args []string) {
+	line = strings.TrimSpace(line)
+	if line == "" || line[0] == '#' {
+		return "", nil
+	}
+	i := strings.IndexAny(line, " \t=")
+	if i < 0 {
+		return strings.ToLower(line), nil
+	}
+	rest := strings.TrimLeft(line[i:], " \t")
+	rest = strings.TrimPrefix(rest, "=")
+	return strings.ToLower(line[:i]), strings.Fields(rest)
+}
+
+// SshdAlgorithms are the algorithm settings of an sshd_config. A list is nil
+// when the file does not set it, or modifies the daemon's built-in default
+// with a `+`, `-` or `^` prefix, since the default it modifies is not in the
+// file.
+type SshdAlgorithms struct {
+	Ciphers           []string
+	KexAlgorithms     []string
+	Macs              []string
+	HostKeyAlgorithms []string
+	// HostKeys are the `HostKey` file paths, one per key the daemon loads.
+	HostKeys []string
+}
+
+// ParseSshdAlgorithms reads Ciphers, KexAlgorithms, MACs, HostKeyAlgorithms
+// and HostKey from an sshd_config. Keywords are case-insensitive and the
+// first occurrence of a list wins, as in sshd. Reading stops at the first
+// `Match` line, because what follows applies only to matching connections.
+func ParseSshdAlgorithms(sshdConfig string) SshdAlgorithms {
+	var res SshdAlgorithms
+	seen := map[string]bool{}
+	for line := range strings.SplitSeq(sshdConfig, "\n") {
+		key, args := sshdDirective(line)
+		if key == "match" {
+			break
+		}
+		if len(args) == 0 {
+			continue
+		}
+		if key == "hostkey" {
+			res.HostKeys = append(res.HostKeys, args[0])
+			continue
+		}
+		var dst *[]string
+		switch key {
+		case "ciphers":
+			dst = &res.Ciphers
+		case "kexalgorithms":
+			dst = &res.KexAlgorithms
+		case "macs":
+			dst = &res.Macs
+		case "hostkeyalgorithms":
+			dst = &res.HostKeyAlgorithms
+		default:
+			continue
+		}
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		if strings.ContainsAny(args[0][:1], "+-^") {
+			continue
+		}
+		list := []string{}
+		for alg := range strings.SplitSeq(args[0], ",") {
+			if alg != "" {
+				list = append(list, alg)
+			}
+		}
+		*dst = list
+	}
+	return res
+}
+
+// hostkeyType returns the key type, one of rsa, ecdsa, ed25519 or dsa, of an
+// EOS `hostkey server` algorithm name ("ecdsa-nistp521", "rsa") or a host key
+// file name ("ssh_host_ecdsa_key"). Empty when it names none of them.
+func hostkeyType(name string) string {
+	name = strings.ToLower(name)
+	if i := strings.LastIndex(name, "/"); i >= 0 {
+		name = name[i+1:]
+	}
+	switch {
+	case strings.Contains(name, "ed25519"):
+		return "ed25519"
+	case strings.Contains(name, "ecdsa"):
+		return "ecdsa"
+	case strings.Contains(name, "rsa"):
+		return "rsa"
+	case strings.Contains(name, "dsa"):
+		return "dsa"
+	}
+	return ""
+}
+
+// eosHostkeyName maps an OpenSSH host key signature algorithm
+// ("ecdsa-sha2-nistp521", "rsa-sha2-512", "ssh-ed25519") onto the name EOS
+// uses for it in `hostkey server` ("ecdsa-nistp521", "rsa", "ed25519").
+// Empty for an algorithm EOS has no name for.
+func eosHostkeyName(alg string) string {
+	alg = strings.TrimSuffix(alg, "-cert-v01@openssh.com")
+	switch {
+	case alg == "ssh-ed25519":
+		return "ed25519"
+	case strings.HasPrefix(alg, "ecdsa-sha2-"):
+		return "ecdsa-" + strings.TrimPrefix(alg, "ecdsa-sha2-")
+	case alg == "ssh-rsa" || strings.HasPrefix(alg, "rsa-sha2-"):
+		return "rsa"
+	case alg == "ssh-dss":
+		return "dsa"
+	}
+	return ""
+}
+
+// EffectiveSshAlgorithms returns the ciphers, key exchange, MAC and host key
+// algorithms the SSH daemon offers. EOS writes the daemon's sshd_config from
+// `management ssh`, and drops what `fips restrictions` forbids, so the file
+// can offer fewer algorithms than the block lists. sshd is nil when the file
+// could not be read.
+//
+// A list the file sets replaces the configured one. A list it does not set
+// falls back to the configured one, because the daemon's built-in default is
+// not in the file. Host keys keep the EOS names of the configured list: an
+// entry stays when the daemon loads a key of its type, and, where the file
+// sets HostKeyAlgorithms, when that list offers it.
+func EffectiveSshAlgorithms(s *SshSettings, sshd *SshdAlgorithms) (ciphers, kex, macs, hostkeys []string) {
+	ciphers, kex, macs, hostkeys = s.Ciphers, s.KeyExchange, s.Macs, s.HostkeyAlgorithms
+	if sshd == nil {
+		return ciphers, kex, macs, hostkeys
+	}
+	if sshd.Ciphers != nil {
+		ciphers = sshd.Ciphers
+	}
+	if sshd.KexAlgorithms != nil {
+		kex = sshd.KexAlgorithms
+	}
+	if sshd.Macs != nil {
+		macs = sshd.Macs
+	}
+	if len(sshd.HostKeys) == 0 && sshd.HostKeyAlgorithms == nil {
+		return ciphers, kex, macs, hostkeys
+	}
+
+	loaded := map[string]bool{}
+	for _, path := range sshd.HostKeys {
+		loaded[hostkeyType(path)] = true
+	}
+	offered := map[string]bool{}
+	for _, alg := range sshd.HostKeyAlgorithms {
+		offered[eosHostkeyName(alg)] = true
+	}
+	filtered := []string{}
+	for _, alg := range s.HostkeyAlgorithms {
+		typ := hostkeyType(alg)
+		if typ == "" {
+			// A name of no known key type cannot be checked against the
+			// file, so it is kept as configured.
+			filtered = append(filtered, alg)
+			continue
+		}
+		if len(sshd.HostKeys) > 0 && !loaded[typ] {
+			continue
+		}
+		if sshd.HostKeyAlgorithms != nil && !offered[alg] && !(alg == typ && offeredType(offered, typ)) {
+			continue
+		}
+		filtered = append(filtered, alg)
+	}
+	return ciphers, kex, macs, filtered
+}
+
+// offeredType reports whether any offered EOS host key name is of type typ.
+// It matches a configured name that carries no curve ("ecdsa") against the
+// curve-qualified names HostKeyAlgorithms maps to.
+func offeredType(offered map[string]bool, typ string) bool {
+	for name := range offered {
+		if hostkeyType(name) == typ {
+			return true
+		}
+	}
+	return false
 }
 
 // parseHostkeyLine returns the host key algorithms a `hostkey` line offers.
@@ -314,8 +505,22 @@ func ParseSshSettings(runningConfig string) *SshSettings {
 	if body == "" {
 		// No explicit `management ssh` section in the diffed running-config; can
 		// still be on by default — leave Enabled=true and other fields empty.
+		s.Vrfs = serviceVrfs(s.Enabled, nil)
 		return s
 	}
+
+	// SSH runs in the default instance while the service is not shut down,
+	// unless a `vrf default` sub-block states its own shutdown state.
+	defaultOverride, defaultOverridden := false, false
+	// Other instances follow the service-level state unless their sub-block
+	// states its own: EOS renders a sub-block left at its default as
+	// `default shutdown`, and SSH then answers there exactly when the
+	// service itself is not shut down.
+	type sshVrf struct {
+		name          string
+		shutdown, set bool
+	}
+	others := []sshVrf{}
 
 	eachSubBlock(body, func(line, block string) {
 		if name, ok := strings.CutPrefix(line, "vrf "); ok {
@@ -323,20 +528,14 @@ func ParseSshSettings(runningConfig string) *SshSettings {
 			if name == "" {
 				return
 			}
-			// A sub-block exists to enable the service in that instance, so
-			// it counts unless it explicitly shuts it down.
-			enabled := true
-			for sub := range strings.SplitSeq(block, "\n") {
-				switch strings.TrimSpace(sub) {
-				case "shutdown":
-					enabled = false
-				case "no shutdown":
-					enabled = true
+			if name == DefaultVrf {
+				if shutdown, set := subBlockShutdown(block); set {
+					defaultOverride, defaultOverridden = !shutdown, true
 				}
+				return
 			}
-			if enabled {
-				s.Vrfs = append(s.Vrfs, name)
-			}
+			shutdown, set := subBlockShutdown(block)
+			others = append(others, sshVrf{name: name, shutdown: shutdown, set: set})
 			return
 		}
 
@@ -402,6 +601,18 @@ func ParseSshSettings(runningConfig string) *SshSettings {
 			s.FipsRestrictions = true
 		}
 	})
+
+	defaultEnabled := s.Enabled
+	if defaultOverridden {
+		defaultEnabled = defaultOverride
+	}
+	names := []string{}
+	for _, v := range others {
+		if (v.set && !v.shutdown) || (!v.set && s.Enabled) {
+			names = append(names, v.name)
+		}
+	}
+	s.Vrfs = serviceVrfs(defaultEnabled, names)
 	return s
 }
 

@@ -47,20 +47,38 @@ func (ie *mqlIptablesEntry) id() (string, error) {
 	return strconv.FormatInt(ie.LineNumber.Data, 10) + ie.Chain.Data, nil
 }
 
-type mqlIptablesTableInternal struct {
-	ipVersion string
-}
-
-type mqlIptablesChainInternal struct {
-	ipVersion string
-}
-
+// iptables.table and iptables.chain carry no field that names the address
+// family, yet iptables and ip6tables both have a filter table with an INPUT
+// chain. The family is part of the __id handed to CreateResource, so the two
+// never share a cache entry; id() is never reached.
 func (t *mqlIptablesTable) id() (string, error) {
-	return t.ipVersion + "/" + t.Name.Data, nil
+	return "", errors.New("iptables.table must be created with an __id that names its address family")
 }
 
 func (c *mqlIptablesChain) id() (string, error) {
-	return c.ipVersion + "/" + c.Table.Data + "/" + c.Name.Data, nil
+	return "", errors.New("iptables.chain must be created with an __id that names its address family")
+}
+
+// newIptablesTable creates an iptables.table for one address family
+// ("ipv4" or "ipv6").
+func newIptablesTable(runtime *plugin.Runtime, ipVersion, name string, chains []any) (plugin.Resource, error) {
+	return CreateResource(runtime, "iptables.table", map[string]*llx.RawData{
+		"__id":   llx.StringData(ipVersion + "/" + name),
+		"name":   llx.StringData(name),
+		"chains": llx.ArrayData(chains, types.Resource("iptables.chain")),
+	})
+}
+
+// newIptablesChain creates an iptables.chain for one address family
+// ("ipv4" or "ipv6").
+func newIptablesChain(runtime *plugin.Runtime, ipVersion, table, name, policy string, rules []any) (plugin.Resource, error) {
+	return CreateResource(runtime, "iptables.chain", map[string]*llx.RawData{
+		"__id":   llx.StringData(ipVersion + "/" + table + "/" + name),
+		"table":  llx.StringData(table),
+		"name":   llx.StringData(name),
+		"policy": llx.StringData(policy),
+		"rules":  llx.ArrayData(rules, types.Resource("iptables.entry")),
+	})
 }
 
 // statToRawData converts a Stat into the llx data map for creating an iptables.entry resource.
@@ -294,14 +312,10 @@ func fetchAllTables(runtime *plugin.Runtime, conn shared.Connection, binary stri
 			continue
 		}
 
-		tableRes, err := CreateResource(runtime, "iptables.table", map[string]*llx.RawData{
-			"name":   llx.StringData(tableName),
-			"chains": llx.ArrayData(chains, types.Resource("iptables.chain")),
-		})
+		tableRes, err := newIptablesTable(runtime, ver, tableName, chains)
 		if err != nil {
 			return nil, err
 		}
-		tableRes.(*mqlIptablesTable).ipVersion = ver
 		tables = append(tables, tableRes)
 	}
 	return tables, nil
@@ -361,16 +375,10 @@ func parseAllChains(runtime *plugin.Runtime, output, tableName, ipVersion string
 			entries = append(entries, entry)
 		}
 
-		chainRes, err := CreateResource(runtime, "iptables.chain", map[string]*llx.RawData{
-			"table":  llx.StringData(tableName),
-			"name":   llx.StringData(chainName),
-			"policy": llx.StringData(result.Policy),
-			"rules":  llx.ArrayData(entries, types.Resource("iptables.entry")),
-		})
+		chainRes, err := newIptablesChain(runtime, ipVersion, tableName, chainName, result.Policy, entries)
 		if err != nil {
 			return nil, err
 		}
-		chainRes.(*mqlIptablesChain).ipVersion = ipVersion
 		chains = append(chains, chainRes)
 	}
 	return chains, nil
@@ -472,14 +480,10 @@ func applyDump(runtime *plugin.Runtime, dump *SavedDump, ipv6 bool, caches dumpT
 		if len(chains) == 0 {
 			continue
 		}
-		tableRes, err := CreateResource(runtime, "iptables.table", map[string]*llx.RawData{
-			"name":   llx.StringData(t.Name),
-			"chains": llx.ArrayData(chains, types.Resource("iptables.chain")),
-		})
+		tableRes, err := newIptablesTable(runtime, ver, t.Name, chains)
 		if err != nil {
 			return err
 		}
-		tableRes.(*mqlIptablesTable).ipVersion = ver
 		tables = append(tables, tableRes)
 	}
 	caches.setTables(tables)
@@ -534,16 +538,10 @@ func buildChainsFromSaved(runtime *plugin.Runtime, t *SavedTable, ver string, ip
 		if err != nil {
 			return nil, err
 		}
-		chainRes, err := CreateResource(runtime, "iptables.chain", map[string]*llx.RawData{
-			"table":  llx.StringData(t.Name),
-			"name":   llx.StringData(ch.Name),
-			"policy": llx.StringData(ch.Policy),
-			"rules":  llx.ArrayData(entries, types.Resource("iptables.entry")),
-		})
+		chainRes, err := newIptablesChain(runtime, ver, t.Name, ch.Name, ch.Policy, entries)
 		if err != nil {
 			return nil, err
 		}
-		chainRes.(*mqlIptablesChain).ipVersion = ver
 		chains = append(chains, chainRes)
 	}
 	return chains, nil

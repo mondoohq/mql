@@ -35,6 +35,7 @@ func (w *mqlWindowsTpm) load() (*windows.TpmInfo, error) {
 
 	stdout, err := runWindowsPowerShell(w.MqlRuntime, windows.PSGetTpm, "retrieve TPM information")
 	if err != nil {
+		err = windows.ClassifyWMIError(err)
 		w.loadErr = err
 		return nil, err
 	}

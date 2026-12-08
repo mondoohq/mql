@@ -54,12 +54,12 @@ func (p *packageJson) Root() *languages.Package {
 	// root package
 	root := &languages.Package{
 		Name:         p.Name,
-		Version:      p.Version,
+		Version:      string(p.Version),
 		Description:  p.Description,
 		Author:       p.authorName(),
 		License:      p.licenseExpression(),
-		Purl:         javascript.NewPackageUrl(p.Name, p.Version),
-		Cpes:         javascript.NewCpes(p.Name, p.Version),
+		Purl:         javascript.NewPackageUrl(p.Name, string(p.Version)),
+		Cpes:         javascript.NewCpes(p.Name, string(p.Version)),
 		EvidenceList: javascript.NewEvidenceList(p.evidence),
 	}
 
@@ -137,14 +137,25 @@ func (p *packageJson) isInstalledPackage() bool {
 func (p *packageJson) Transitive() languages.Packages {
 	var transitive languages.Packages
 
-	if p.isInstalledPackage() {
-		transitive = append(transitive, p.Root())
+	// An installed package's manifest names that package and nothing else.
+	// Each of its dependencies is installed in a directory of its own, where
+	// it is read with the version actually on disk: npm may have deduplicated
+	// it or applied an override, and Debian's /usr/share/nodejs replaces the
+	// pinned versions upstream declared with the ones it packages (lodash-cli
+	// pins lodash 4.17.20 next to node-lodash 4.18.1). A pin in an installed
+	// manifest is what was asked for once, not what is installed.
+	if p.installed {
+		if p.isInstalledPackage() {
+			transitive = append(transitive, p.Root())
+		}
+		return transitive
 	}
 
-	// A dependency in package.json is a declaration, not an installed package:
-	// "^4.3.4" or "4" says which versions would be accepted, not which one is
-	// on disk. Installed packages are read from node_modules or a lockfile.
-	// Only a spec that pins one exact version names the version npm installs.
+	// A dependency in a project's package.json is a declaration, not an
+	// installed package: "^4.3.4" or "4" says which versions would be accepted,
+	// not which one is on disk. Installed packages are read from node_modules or
+	// a lockfile. Only a spec that pins one exact version names the version npm
+	// installs.
 	for k, spec := range p.Dependencies {
 		v := pinnedVersion(spec)
 		if v == "" {

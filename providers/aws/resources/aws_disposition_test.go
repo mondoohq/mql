@@ -185,3 +185,59 @@ func TestClassifyNilErrorDoesNotReportEmpty(t *testing.T) {
 	// not answer "empty" and quietly drop a region's real results.
 	require.Equal(t, dispositionFail, classifyError("ecr", nil))
 }
+
+// Secondary network ACLs are not offered in every region, and EC2 answers
+// UnsupportedOperation there. That reads as empty for this lister only: the
+// bare ec2 service keeps treating the code as a failure.
+func TestClassifySecondaryNetworkAclsUnsupportedIsEmpty(t *testing.T) {
+	// Measured: the code DescribeSecondaryNetworkAcls returned in us-east-1 on 2026-11-30; the message text is abbreviated, the rule matches the code only.
+	err := apiErr("UnsupportedOperation", "The functionality you requested is not supported in this region.")
+	require.Equal(t, dispositionEmpty, classifyError("ec2/secondaryNetworkAcls", err))
+	require.Equal(t, dispositionFail, classifyError("ec2", err))
+}
+
+// Measured: us-east-2 and ap-northeast-1, 2026-12-08. Textract features not
+// offered in a region answer an allow-list denial; that is an absent feature.
+func TestClassifyTextractAllowListIsEmpty(t *testing.T) {
+	err := apiErr("AccessDeniedException", "This account is not allow listed to call ListProjects")
+	require.Equal(t, dispositionEmpty, classifyError("textract", err))
+	// Synthetic: an IAM denial is still unreadable.
+	denied := apiErr("AccessDeniedException", "User: arn:aws:iam::123456789012:user/x is not authorized to perform: textract:ListProjects")
+	require.Equal(t, dispositionUnreadable, classifyError("textract", denied))
+}
+
+// Measured: ap-south-1, 2026-12-08. ListParallelData answers 401
+// NotAuthorizedException "UnknownError" where parallel data is not offered.
+func TestClassifyTranslateParallelDataRegionMiss(t *testing.T) {
+	err := apiErr("NotAuthorizedException", "UnknownError")
+	require.Equal(t, dispositionEmpty, classifyError("translate/parallelData", err))
+	// The wording is only trusted on the parallel data listing.
+	require.Equal(t, dispositionFail, classifyError("translate", err))
+}
+
+// Measured: eu-north-1, 2026-12-08. Call Analytics is not offered there and
+// answers with a 400 naming the region; that is an absent feature.
+func TestClassifyTranscribeUnsupportedRegionIsEmpty(t *testing.T) {
+	err := apiErr("BadRequestException", "Call Analytics isn't supported in this region. Check the region that you're using and try your request again.")
+	require.Equal(t, dispositionEmpty, classifyError("transcribe", err))
+	require.Equal(t, dispositionEmpty, classifyError("transcribe/languageModels", err))
+
+	// Synthetic: any other bad request stays a failure.
+	require.Equal(t, dispositionFail, classifyError("transcribe", apiErr("BadRequestException", "Invalid NextToken")))
+	// Synthetic: an IAM denial on any Transcribe listing is a coverage gap for
+	// that region (accessDeniedCodes), not a failure of the whole list.
+	denied := apiErr("AccessDeniedException", "User is not authorized to perform transcribe:ListVocabularies")
+	require.Equal(t, dispositionUnreadable, classifyError("transcribe", denied))
+}
+
+// Measured: eu-north-1, 2026-12-08. Custom language models are not offered
+// there, and ListLanguageModels answers a 400 that reads like a denial.
+func TestClassifyTranscribeLanguageModelRegionMiss(t *testing.T) {
+	err := apiErr("BadRequestException", "Your account isn't authorized to call this operation. Check your account permissions and try your request again.")
+	require.Equal(t, dispositionEmpty, classifyError("transcribe/languageModels", err))
+	// The wording is only trusted on the language model listing.
+	require.Equal(t, dispositionFail, classifyError("transcribe", err))
+	// Synthetic: a real IAM denial is still unreadable there.
+	denied := apiErr("AccessDeniedException", "User is not authorized to perform transcribe:ListLanguageModels")
+	require.Equal(t, dispositionUnreadable, classifyError("transcribe/languageModels", denied))
+}

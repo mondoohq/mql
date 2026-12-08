@@ -324,6 +324,25 @@ func (a *mqlAwsBedrockAgentCoreGateway) workloadIdentityArn() (string, error) {
 	return convert.ToValue(detail.WorkloadIdentityDetails.WorkloadIdentityArn), nil
 }
 
+func (a *mqlAwsBedrockAgentCoreGateway) workloadIdentityTemplate() (*mqlAwsIamWorkloadIdentityTemplate, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	var templateArn *string
+	if detail != nil {
+		templateArn = detail.WorkloadIdentityTemplateArn
+	}
+	res, err := workloadIdentityTemplateByArn(a.MqlRuntime, templateArn)
+	if err != nil {
+		return nil, err
+	}
+	if res == nil {
+		a.WorkloadIdentityTemplate.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return res, nil
+}
+
 func (a *mqlAwsBedrockAgentCoreGateway) workloadIdentity() (*mqlAwsBedrockAgentCoreWorkloadIdentity, error) {
 	detail, err := a.fetchDetail()
 	if err != nil {
@@ -1172,6 +1191,29 @@ func (a *mqlAwsBedrockAgentCoreRuntime) platformVersion() (string, error) {
 	return *v, nil
 }
 
+func (a *mqlAwsBedrockAgentCoreRuntime) cpuArchitectures() ([]any, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	return agentRuntimeCpuArchitectures(detail), nil
+}
+
+// agentRuntimeCpuArchitectures lists the CPU architectures GetAgentRuntime
+// reports, empty when the response or its CPU configurations are absent.
+func agentRuntimeCpuArchitectures(detail *bedrockagentcorecontrol.GetAgentRuntimeOutput) []any {
+	res := []any{}
+	if detail == nil {
+		return res
+	}
+	for _, c := range detail.CpuConfigurations {
+		if c.Architecture != "" {
+			res = append(res, string(c.Architecture))
+		}
+	}
+	return res
+}
+
 // agentRuntimePlatformVersion returns the runtime platform version reported by
 // GetAgentRuntime, or nil when the response or the value is absent.
 func agentRuntimePlatformVersion(detail *bedrockagentcorecontrol.GetAgentRuntimeOutput) *string {
@@ -1546,6 +1588,37 @@ func (a *mqlAwsBedrockAgentCoreRuntime) workloadIdentity() (*mqlAwsBedrockAgentC
 		return nil, err
 	}
 	return res.(*mqlAwsBedrockAgentCoreWorkloadIdentity), nil
+}
+
+func (a *mqlAwsBedrockAgentCoreRuntime) workloadIdentityTemplate() (*mqlAwsIamWorkloadIdentityTemplate, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	var templateArn *string
+	if detail != nil {
+		templateArn = detail.WorkloadIdentityTemplateArn
+	}
+	res, err := workloadIdentityTemplateByArn(a.MqlRuntime, templateArn)
+	if err != nil {
+		return nil, err
+	}
+	if res == nil {
+		a.WorkloadIdentityTemplate.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return res, nil
+}
+
+func (a *mqlAwsBedrockAgentCoreRuntime) quarantineStatus() (string, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return "", err
+	}
+	if detail == nil || detail.QuarantineStatus == "" {
+		a.QuarantineStatus.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return string(detail.QuarantineStatus), nil
 }
 
 func (a *mqlAwsBedrockAgentCoreRuntime) versions() ([]any, error) {

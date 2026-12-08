@@ -44,6 +44,7 @@ type projectCIPolicy struct {
 	AllowForkPipelinesToRunInParent *bool    `json:"ci_allow_fork_pipelines_to_run_in_parent_project"`
 
 	PipelineVariablesMinimumOverrideRole  *string          `json:"ci_pipeline_variables_minimum_override_role"`
+	RestrictUserDefinedVariables          *bool            `json:"restrict_user_defined_variables"`
 	PushRepositoryForJobTokenAllowed      *bool            `json:"ci_push_repository_for_job_token_allowed"`
 	SeparatedCaches                       *bool            `json:"ci_separated_caches"`
 	AllowPipelineTriggerApproveDeployment *bool            `json:"allow_pipeline_trigger_approve_deployment"`
@@ -659,6 +660,10 @@ func settingsField[T any](p *mqlGitlabProject, field *plugin.TValue[T], get func
 
 func (p *mqlGitlabProject) ciPipelineVariablesMinimumOverrideRole() (string, error) {
 	return ciField(p, &p.CiPipelineVariablesMinimumOverrideRole, func(c *projectCIPolicy) *string { return c.PipelineVariablesMinimumOverrideRole })
+}
+
+func (p *mqlGitlabProject) restrictUserDefinedVariables() (bool, error) {
+	return ciField(p, &p.RestrictUserDefinedVariables, func(c *projectCIPolicy) *bool { return c.RestrictUserDefinedVariables })
 }
 
 func (p *mqlGitlabProject) ciPushRepositoryForJobTokenAllowed() (bool, error) {

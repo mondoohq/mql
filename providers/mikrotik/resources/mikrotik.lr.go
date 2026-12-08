@@ -7881,11 +7881,15 @@ func (c *mqlMikrotikInterfaceWifi) GetMacAddress() *plugin.TValue[string] {
 }
 
 func (c *mqlMikrotikInterfaceWifi) GetSsid() *plugin.TValue[string] {
-	return &c.Ssid
+	return plugin.GetOrCompute[string](&c.Ssid, func() (string, error) {
+		return c.ssid()
+	})
 }
 
 func (c *mqlMikrotikInterfaceWifi) GetMode() *plugin.TValue[string] {
-	return &c.Mode
+	return plugin.GetOrCompute[string](&c.Mode, func() (string, error) {
+		return c.mode()
+	})
 }
 
 func (c *mqlMikrotikInterfaceWifi) GetChannelBand() *plugin.TValue[string] {
@@ -7901,7 +7905,9 @@ func (c *mqlMikrotikInterfaceWifi) GetChannelWidth() *plugin.TValue[string] {
 }
 
 func (c *mqlMikrotikInterfaceWifi) GetAuthenticationTypes() *plugin.TValue[[]any] {
-	return &c.AuthenticationTypes
+	return plugin.GetOrCompute[[]any](&c.AuthenticationTypes, func() ([]any, error) {
+		return c.authenticationTypes()
+	})
 }
 
 func (c *mqlMikrotikInterfaceWifi) GetRunning() *plugin.TValue[bool] {

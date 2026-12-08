@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"sync"
 
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/providers/os/connection/shared"
@@ -26,10 +27,46 @@ type SystemdSocket struct {
 // SystemdSocketManager queries systemd for socket units via systemctl commands.
 type SystemdSocketManager struct {
 	conn shared.Connection
+
+	answeringOnce sync.Once
+	answering     bool
 }
 
 func NewSystemdSocketManager(conn shared.Connection) *SystemdSocketManager {
 	return &SystemdSocketManager{conn: conn}
+}
+
+func (m *SystemdSocketManager) systemdAnswering() bool {
+	m.answeringOnce.Do(func() {
+		m.answering = systemdAnswering(m.conn)
+	})
+	return m.answering
+}
+
+// SocketGetLists reports whether mgr's Get reads every socket unit to find
+// one: it does off disk, and when systemd does not answer show (installed but
+// not the running init, as in a container). A caller looking up several
+// sockets then lists them once and searches the list with FindSystemdSocket.
+func SocketGetLists(mgr SystemdSocketLister) bool {
+	switch m := mgr.(type) {
+	case *SystemdFSSocketManager:
+		return true
+	case *SystemdSocketManager:
+		return !m.systemdAnswering()
+	}
+	return false
+}
+
+// FindSystemdSocket returns the socket that name refers to, with or without
+// its .socket suffix, as systemctl show resolves it.
+func FindSystemdSocket(sockets []*SystemdSocket, name string) (*SystemdSocket, error) {
+	lookup := normalizeSystemdSocketName(name)
+	for _, s := range sockets {
+		if s.Name == lookup {
+			return s, nil
+		}
+	}
+	return nil, fmt.Errorf("%w: %s", ErrServiceNotFound, name)
 }
 
 // fsFallback reads the socket unit files off disk, for the same reason

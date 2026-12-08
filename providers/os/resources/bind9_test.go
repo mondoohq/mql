@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/bind9"
 	"go.mondoo.com/mql/providers/os/resources/systemd"
 )
@@ -436,3 +437,11 @@ Environment=KRB5_KTNAME=/etc/named.keytab
 PIDFile=/var/named/chroot/run/named/named.pid
 ExecStart=/usr/sbin/named -u named -c ${NAMEDCONF} -t /var/named/chroot $OPTIONS
 `
+
+// Homebrew's bind is built with --sysconfdir=<prefix>/etc/bind. Measured:
+// bind 9.20.31 on a macOS 26.6.2 VM, 2026-12-05. Fails if the Homebrew paths
+// are not among bind9ConfCandidates.
+func TestBind9ConfPathHomebrew(t *testing.T) {
+	rt, _ := mockRuntime(t, macosPlatform, map[string]string{"/opt/homebrew/etc/bind/named.conf": "options {\n    directory \"/opt/homebrew/var/named\";\n};\n"}, nil)
+	assert.Equal(t, "/opt/homebrew/etc/bind/named.conf", bind9ConfPath(rt.Connection.(shared.Connection)))
+}

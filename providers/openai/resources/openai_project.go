@@ -50,10 +50,10 @@ func (r *mqlOpenai) projects() ([]any, error) {
 		res = append(res, mqlProject)
 	}
 	if err := iter.Err(); err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list projects: %w", err)
+		return nil, classifyError(fmt.Errorf("failed to list projects: %w", err))
 	}
 	return res, nil
 }
@@ -147,10 +147,10 @@ func (r *mqlOpenaiProject) apiKeys() ([]any, error) {
 		res = append(res, mqlKey)
 	}
 	if err := iter.Err(); err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list project API keys: %w", err)
+		return nil, classifyError(fmt.Errorf("failed to list project API keys: %w", err))
 	}
 	return res, nil
 }
@@ -185,10 +185,10 @@ func (r *mqlOpenaiProject) serviceAccounts() ([]any, error) {
 		res = append(res, mqlSA)
 	}
 	if err := iter.Err(); err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list project service accounts: %w", err)
+		return nil, classifyError(fmt.Errorf("failed to list project service accounts: %w", err))
 	}
 	return res, nil
 }
@@ -225,10 +225,10 @@ func (r *mqlOpenaiProject) users() ([]any, error) {
 		res = append(res, mqlUser)
 	}
 	if err := iter.Err(); err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list project members: %w", err)
+		return nil, classifyError(fmt.Errorf("failed to list project members: %w", err))
 	}
 	return res, nil
 }
@@ -261,10 +261,10 @@ func (r *mqlOpenaiProject) groups() ([]any, error) {
 		res = append(res, mqlGroup)
 	}
 	if err := iter.Err(); err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list project groups: %w", err)
+		return nil, classifyError(fmt.Errorf("failed to list project groups: %w", err))
 	}
 	return res, nil
 }
@@ -292,10 +292,10 @@ func (r *mqlOpenaiProject) roles() ([]any, error) {
 		res = append(res, mqlRole)
 	}
 	if err := iter.Err(); err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list project roles: %w", err)
+		return nil, classifyError(fmt.Errorf("failed to list project roles: %w", err))
 	}
 	return res, nil
 }
@@ -418,6 +418,34 @@ func findProjectServiceAccount(runtime *plugin.Runtime, projectID, serviceAccoun
 		sa, ok := accounts.Data[i].(*mqlOpenaiProjectServiceAccount)
 		if ok && sa.Id.Data == serviceAccountID {
 			return sa, nil
+		}
+	}
+	return nil, nil
+}
+
+// findProjectApiKey finds a project API key in its project's key list, so a
+// reference costs no call per referring object. A key is only listed under
+// its project; a project or key that no longer exists is reported as
+// (nil, nil) for the caller to null.
+func findProjectApiKey(runtime *plugin.Runtime, projectID, keyID string) (*mqlOpenaiProjectApiKey, error) {
+	if projectID == "" || keyID == "" {
+		return nil, nil
+	}
+	project, err := resolveProject(runtime, projectID)
+	if err != nil {
+		return nil, err
+	}
+	if project == nil {
+		return nil, nil
+	}
+	keys := project.GetApiKeys()
+	if keys.Error != nil {
+		return nil, keys.Error
+	}
+	for i := range keys.Data {
+		k, ok := keys.Data[i].(*mqlOpenaiProjectApiKey)
+		if ok && k.Id.Data == keyID {
+			return k, nil
 		}
 	}
 	return nil, nil

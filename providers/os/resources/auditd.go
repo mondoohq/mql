@@ -21,6 +21,7 @@ import (
 	"go.mondoo.com/mql/checksums"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/parsers"
 	"go.mondoo.com/mql/types"
@@ -1135,9 +1136,13 @@ func (s *mqlAuditdRuleSyscall) id() (string, error) {
 }
 
 type mqlAuditdLoadedRulesInternal struct {
-	lock    sync.Mutex
-	loaded  bool
-	rules   *auditdRuleSet
+	lock   sync.Mutex
+	loaded bool
+	rules  *auditdRuleSet
+	// listed holds the lines of auditctl -l once the command succeeded, also
+	// when a rule then fails to parse.
+	listed  []string
+	hasList bool
 	loadErr error
 }
 
@@ -1179,12 +1184,28 @@ func (s *mqlAuditdLoadedRules) list() (*auditdRuleSet, error) {
 	// auditctl -l lists filter rules only, never control rules such as -b or
 	// -e, so the controls of the parsed set stay empty and are not exposed.
 	var errs multierr.Errors
+	listed := auditctlListedRules(string(stdout))
+	s.listed, s.hasList = auditctlRuleLines(listed), true
 	rules := newAuditdRuleSet(s.MqlRuntime)
-	rules.parse(auditctlListedRules(string(stdout)), &errs)
+	rules.parse(listed, &errs)
 	if err := errs.Deduplicate(); err != nil {
 		return nil, err
 	}
 	return rules, nil
+}
+
+// auditctlRuleLines returns the rules of `auditctl -l` one per line, as
+// auditctl printed them, without the empty lines.
+func auditctlRuleLines(listed string) []string {
+	lines := []string{}
+	for line := range strings.SplitSeq(listed, "\n") {
+		line = strings.TrimRight(line, "\r")
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		lines = append(lines, line)
+	}
+	return lines
 }
 
 // auditctlListedRules returns the rule lines of `auditctl -l`, which prints
@@ -1209,6 +1230,14 @@ func auditctlListError(exitStatus int, out string) error {
 		return llx.Forbidden(err)
 	}
 	return err
+}
+
+func (s *mqlAuditdLoadedRules) lines() ([]any, error) {
+	// A rule the parser rejects fails the parsed fields, not the text.
+	if _, err := s.load(); err != nil && !s.hasList {
+		return nil, err
+	}
+	return convert.SliceAnyToInterface(s.listed), nil
 }
 
 func (s *mqlAuditdLoadedRules) files() ([]any, error) {

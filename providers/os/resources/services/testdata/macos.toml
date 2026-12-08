@@ -1,20 +1,80 @@
-[commands."launchctl list"]
-stdout = """PID	Status	Label
--	0	com.apple.SafariHistoryServiceAgent
-1093	0	com.apple.iTunesHelper.32380
-325	0	com.apple.Finder
-1100	0	com.apple.SafeEjectGPUAgent
-25474	0	com.apple.quicklook
--	0	com.apple.parentalcontrols.check
--	0	com.apple.PackageKit.InstallStatus
-698	0	com.apple.mediaremoteagent
--	0	com.apple.FontWorker
-331	0	com.apple.bird
--	0	com.apple.familycontrols.useragent
--	0	com.apple.AssetCache.agent
-315	0	com.apple.xpc.launchd.oneshot.0x1000000a.Terminal
--	0	com.apple.universalaccessAuthWarn
-353	0	com.apple.nsurlsessiond
+# Measured: macOS 27.2 (26B123) VM, 2026-12-05, `launchctl print system`, trimmed
+# to a few entries per block. The output is the same as root and as a normal user.
+[commands."launchctl print system"]
+stdout = """system = {
+	type = system
+	handle = 0
+	active count = 1106
+	service count = 425
+	active service count = 209
+	maximum allowed shutdown time = 71 s
+	service stats = {
+		com.apple.launchd.service-stats-default (4096 records)
+	}
+	trial factors = {
+		reload count = 3
+		memory = 0/9
+		active config locked = 0
+	}
+	creator = launchd[1]
+	creator euid = 0
+	auxiliary bootstrapper = com.apple.xpc.smd (complete)
+	security context = {
+		uid unset
+		asid = 0
+	}
+
+	bringup time = 130 ms
+	death port = 0x1c03
+	subdomains = {
+		pid/71168
+		pid/71142
+		pid/71133
+	}
+
+	services = {
+		     178      - 	com.apple.runningboardd
+		       0      0 	com.apple.wifiFirmwareLoader
+		   71166      - 	com.openssh.sshd.040792F6-2F2A-4E89-B90F-7B0BF08C43C9
+		       0    123 	com.mqlaudit.exit123
+		       0    -15 	com.mqlaudit.sigterm
+		    3531      - 	com.mqlaudit.sleeper
+		       0    255 	com.openssh.sshd
+		     507      - 	com.apple.familycontrols
+		       0      - 	com.apple.uarphidd
+	}
+
+	unmanaged processes = {
+	}
+
+	endpoints = {
+		       0    M   D   com.apple.fpsd.arcadeservice
+		       0    M   D   com.apple.dt.RemotePairingDataVaultHelper
+		 0x10c57    M   A   com.apple.backgroundtaskmanagement.sfl
+	}
+
+	task-special ports = {
+			   0xa03 4       bootstrap  com.apple.xpc.launchd.domain.system
+			  0x2e03 9          access  com.apple.taskgated
+	}
+	attractive services = {
+		com.apple.MessagesBlastDoorService
+		com.apple.IDSBlastDoorService
+	}
+
+	disabled services = {
+		"com.apple.CSCSupportd" => disabled
+		"com.apple.screensharing" => disabled
+		"com.apple.ftpd" => disabled
+		"com.apple.mdmclient.daemon.runatboot" => disabled
+		"com.openssh.sshd" => enabled
+		"com.apple.smbd" => disabled
+		"com.mqlaudit.disabledjob" => disabled
+	}
+
+	properties = uncorked | audit check done | bootcache hack
+}
+
 """
 
 [commands."uname -s"]

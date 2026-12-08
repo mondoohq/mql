@@ -1,3 +1,6 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+//
 // copyright: 2019, Dominik Richter and Christoph Hartmann
 // author: Dominik Richter
 // author: Christoph Hartmann
@@ -21,6 +24,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers-sdk/v1/util/sshutil"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/sshd"
 	"go.mondoo.com/mql/types"
@@ -32,6 +36,9 @@ type mqlSshdConfigInternal struct {
 	effectiveFetched     bool
 	effectiveParamsCache map[string]string
 	effectiveParamsErr   error
+	// fileParamsCache is what sshd -T reports for the configuration file,
+	// before the options on the running daemon's command line apply.
+	fileParamsCache map[string]string
 }
 
 func initSshdConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -431,30 +438,84 @@ func parseConfigEntrySlice(raw any) ([]any, error) {
 }
 
 func (s *mqlSshdConfig) ciphers(params map[string]any) ([]any, error) {
-	rawCiphers, ok := params["Ciphers"]
-	if !ok {
-		return nil, nil
-	}
-
-	return parseConfigEntrySlice(rawCiphers)
+	return s.algorithmList(params, "Ciphers", "ciphers")
 }
 
 func (s *mqlSshdConfig) macs(params map[string]any) ([]any, error) {
-	rawMacs, ok := params["MACs"]
-	if !ok {
-		return nil, nil
-	}
-
-	return parseConfigEntrySlice(rawMacs)
+	return s.algorithmList(params, "MACs", "macs")
 }
 
 func (s *mqlSshdConfig) kexs(params map[string]any) ([]any, error) {
-	rawkexs, ok := params["KexAlgorithms"]
+	return s.algorithmList(params, "KexAlgorithms", "kexalgorithms")
+}
+
+// modifiesSshdDefaultList reports whether an algorithm list setting such as
+// Ciphers changes sshd's built-in default list instead of replacing it: a
+// leading + appends to the default, - removes from it and ^ puts the
+// entries first (sshd_config(5)). macOS ships "MACs ^hmac-sha2-256-etm@...".
+func modifiesSshdDefaultList(value string) bool {
+	value = strings.TrimSpace(value)
+	return value != "" && strings.ContainsAny(value[:1], "+-^")
+}
+
+// algorithmList returns the algorithms an algorithm list setting of the
+// configuration file selects. A value that only modifies sshd's built-in
+// default list names part of the change, not the list, and the default
+// depends on the OpenSSH release and its build, so the list comes from
+// sshd -T for this configuration file. When sshd -T cannot answer, this is
+// an error: the tokens alone would read as the complete list, and a check
+// against weak algorithms would pass on the few entries that are named.
+func (s *mqlSshdConfig) algorithmList(params map[string]any, keyword string, effectiveKey string) ([]any, error) {
+	raw, ok := params[keyword]
 	if !ok {
 		return nil, nil
 	}
+	value, ok := raw.(string)
+	if !ok || !modifiesSshdDefaultList(value) {
+		return parseConfigEntrySlice(raw)
+	}
 
-	return parseConfigEntrySlice(rawkexs)
+	resolved, err := s.fileEffectiveParams()
+	if err != nil {
+		return nil, fmt.Errorf("%s %q modifies the default list of sshd, which only sshd -T can resolve: %w", keyword, value, err)
+	}
+	list, ok := resolved[effectiveKey]
+	if !ok || list == "" {
+		return nil, fmt.Errorf("%s %q modifies the default list of sshd, which only sshd -T can resolve, and sshd -T did not report it", keyword, value)
+	}
+	return parseConfigEntrySlice(list)
+}
+
+// fileEffectiveParams returns what sshd -T reports for the configuration
+// file alone, without the options on the running daemon's command line.
+func (s *mqlSshdConfig) fileEffectiveParams() (map[string]string, error) {
+	params, err := s.effectiveParams()
+	s.effectiveLock.Lock()
+	defer s.effectiveLock.Unlock()
+	if s.fileParamsCache != nil {
+		return s.fileParamsCache, nil
+	}
+	return params, err
+}
+
+// sshdRepeatedKeywords are the sshd -T keywords printed once per value
+// (servconf.c dump_config: dump_cfg_strarray, plus the port, listenaddress
+// and subsystem loops). Keywords printed on one line with all their values,
+// such as authorizedkeysfile, permitopen, permitlisten, channeltimeout and
+// authenticationmethods, are not listed: any other keyword printed twice
+// keeps its last value.
+var sshdRepeatedKeywords = map[string]bool{
+	"acceptenv":       true,
+	"allowgroups":     true,
+	"allowusers":      true,
+	"denygroups":      true,
+	"denyusers":       true,
+	"hostcertificate": true,
+	"hostkey":         true,
+	"listenaddress":   true,
+	"port":            true,
+	"setenv":          true,
+	"subsystem":       true,
 }
 
 func parseEffectiveSshdConfig(input string) map[string]string {
@@ -466,13 +527,16 @@ func parseEffectiveSshdConfig(input string) map[string]string {
 			continue
 		}
 
-		key, value, ok := strings.Cut(line, " ")
+		key, value, _ := strings.Cut(line, " ")
 		key = strings.ToLower(strings.TrimSpace(key))
-		if !ok {
-			res[key] = ""
-			continue
+		value = strings.TrimSpace(value)
+		// sshd -T prints one line per value of a repeated keyword such as
+		// hostkey or listenaddress; keep them all, comma-separated as the
+		// sshd_config parser keeps them.
+		if prev, seen := res[key]; seen && sshdRepeatedKeywords[key] && prev != "" && value != "" {
+			value = prev + "," + value
 		}
-		res[key] = strings.TrimSpace(value)
+		res[key] = value
 	}
 	return res
 }
@@ -512,6 +576,7 @@ func (s *mqlSshdConfig) effectiveParams() (map[string]string, error) {
 		s.effectiveParamsErr = err
 		return nil, err
 	}
+	s.fileParamsCache = params
 
 	// Options on the running daemon's command line override sshd_config.
 	// RHEL 8 passes the system crypto policy that way, so ask sshd -T again
@@ -833,6 +898,129 @@ func (s *mqlSshdConfig) effectiveKexs() ([]any, error) {
 	return effectiveConfigEntrySlice(params, "kexalgorithms")
 }
 
+func (s *mqlSshdConfig) effectiveHostkeyalgorithms() ([]any, error) {
+	params, err := s.effectiveParams()
+	if err != nil {
+		return nil, err
+	}
+	return effectiveConfigEntrySlice(params, "hostkeyalgorithms")
+}
+
+func (s *mqlSshdConfig) effectivePubkeyAcceptedAlgorithms() ([]any, error) {
+	params, err := s.effectiveParams()
+	if err != nil {
+		return nil, err
+	}
+	// OpenSSH before 8.5 names it PubkeyAcceptedKeyTypes.
+	if _, ok := params["pubkeyacceptedalgorithms"]; !ok {
+		return effectiveConfigEntrySlice(params, "pubkeyacceptedkeytypes")
+	}
+	return effectiveConfigEntrySlice(params, "pubkeyacceptedalgorithms")
+}
+
+// defaultSshdHostKeys are the host key files sshd loads when no HostKey is
+// set (servconf.c fill_default_server_options). OpenSSH 10.6 added the
+// ML-DSA hybrid key; older releases have no such file.
+var defaultSshdHostKeys = []string{
+	"/etc/ssh/ssh_host_rsa_key",
+	"/etc/ssh/ssh_host_ecdsa_key",
+	"/etc/ssh/ssh_host_ed25519_key",
+	"/etc/ssh/ssh_host_mldsa44_ed25519_key",
+}
+
+// hostKeyPaths returns the private key files sshd loads: the hostkey lines
+// of sshd -T when it runs, which include the defaults and options on the
+// daemon's command line. Without it, the HostKey settings of the
+// configuration file, or OpenSSH's defaults when there are none.
+func (s *mqlSshdConfig) hostKeyPaths(params map[string]any) []string {
+	var raw string
+	if effective, err := s.effectiveParams(); err == nil && effective["hostkey"] != "" {
+		raw = effective["hostkey"]
+	} else if configured, ok := params["HostKey"].(string); ok && configured != "" {
+		raw = configured
+	}
+
+	var paths []string
+	if raw == "" {
+		paths = defaultSshdHostKeys
+		if s.isWindows() {
+			paths = make([]string, len(defaultSshdHostKeys))
+			for i, p := range defaultSshdHostKeys {
+				paths[i] = windowsSshdDir + `\` + pathpkg.Base(p)
+			}
+		}
+	} else {
+		for p := range strings.SplitSeq(raw, ",") {
+			p = strings.TrimSpace(p)
+			if p == "" {
+				continue
+			}
+			if s.isWindows() && len(p) >= len(windowsProgramDataPlaceholder) && strings.EqualFold(p[:len(windowsProgramDataPlaceholder)], windowsProgramDataPlaceholder) {
+				p = windowsProgramData + p[len(windowsProgramDataPlaceholder):]
+			}
+			paths = append(paths, p)
+		}
+	}
+	return paths
+}
+
+func (s *mqlSshdConfig) hostPublicKeys(params map[string]any) ([]any, error) {
+	conn, ok := s.MqlRuntime.Connection.(shared.Connection)
+	if !ok {
+		return nil, errors.New("sshd.config host keys need an OS connection")
+	}
+	afs := &afero.Afero{Fs: conn.FileSystem()}
+
+	res := []any{}
+	seen := map[string]bool{}
+	for _, path := range s.hostKeyPaths(params) {
+		if seen[path] {
+			continue
+		}
+		seen[path] = true
+
+		// The public half is world-readable, the private key only to root.
+		content, err := afs.ReadFile(path + ".pub")
+		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				log.Debug().Str("path", path).Msg("sshd> host key has no public key file, skipping it")
+				continue
+			}
+			return nil, err
+		}
+		key, ok := parseHostPublicKey(string(content))
+		if !ok {
+			log.Debug().Str("path", path).Msg("sshd> cannot read the host's public key file, skipping it")
+			continue
+		}
+
+		r, err := CreateResource(s.MqlRuntime, ResourceSshdConfigHostKey, map[string]*llx.RawData{
+			"__id":        llx.StringData(path),
+			"path":        llx.StringData(path),
+			"type":        llx.StringData(key.Algorithm),
+			"bits":        llx.IntData(key.Bits),
+			"fingerprint": llx.StringData(key.Fingerprint),
+		})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, r)
+	}
+	return res, nil
+}
+
+// parseHostPublicKey reads the first key of a host key's .pub file.
+func parseHostPublicKey(content string) (sshutil.PublicKey, bool) {
+	for line := range strings.SplitSeq(content, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		return sshutil.ParsePublicKeyLine(line)
+	}
+	return sshutil.PublicKey{}, false
+}
+
 func (s *mqlSshdConfig) hostkeys(params map[string]any) ([]any, error) {
 	rawHostKeys, ok := params["HostKey"]
 	if !ok {
@@ -843,12 +1031,7 @@ func (s *mqlSshdConfig) hostkeys(params map[string]any) ([]any, error) {
 }
 
 func (s *mqlSshdConfig) hostkeyalgorithms(params map[string]any) ([]any, error) {
-	rawHostKeyAlgorithms, ok := params["HostKeyAlgorithms"]
-	if !ok {
-		return nil, nil
-	}
-
-	return parseConfigEntrySlice(rawHostKeyAlgorithms)
+	return s.algorithmList(params, "HostKeyAlgorithms", "hostkeyalgorithms")
 }
 
 func (s *mqlSshdConfig) permitRootLogin(params map[string]any) ([]any, error) {

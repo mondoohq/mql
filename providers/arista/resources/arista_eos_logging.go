@@ -29,7 +29,6 @@ func (a *mqlAristaEos) logging() (*mqlAristaEosLogging, error) {
 		"enabled":           llx.BoolData(c.Enabled),
 		"trapSeverity":      llx.StringData(c.TrapSeverity),
 		"consoleSeverity":   llx.StringData(c.ConsoleSeverity),
-		"monitorSeverity":   llx.StringData(c.MonitorSeverity),
 		"bufferedSeverity":  llx.StringData(c.BufferedSeverity),
 		"bufferedSize":      llx.IntData(int64(c.BufferedSize)),
 		"persistentEnabled": llx.BoolData(c.PersistentEnabled),
@@ -45,6 +44,15 @@ func (a *mqlAristaEos) logging() (*mqlAristaEosLogging, error) {
 		return nil, err
 	}
 	return res.(*mqlAristaEosLogging), nil
+}
+
+func (a *mqlAristaEosLogging) monitorSeverity() (string, error) {
+	rc, err := fetchRunningConfig(a.MqlRuntime)
+	if err != nil {
+		return "", err
+	}
+	c := eos.ParseLoggingConfig(rc)
+	return eos.EffectiveMonitorSeverity(c.MonitorSeverity, aristaClient(a.MqlRuntime).ShowLogging)
 }
 
 // =====================================================================

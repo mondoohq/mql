@@ -11,8 +11,10 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/spf13/afero"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/os/connection/shared"
 )
 
 // validMdDevicePath matches standard md device paths like /dev/md0, /dev/md127, /dev/md/name
@@ -37,6 +39,12 @@ func (m *mqlMdadm) arrays() ([]any, error) {
 		return nil, err
 	}
 	if exit := cmd.GetExitcode().Data; exit != 0 {
+		if isCommandNotFound(exit, cmd.GetStderr().Data) {
+			if err := mdadmMissing(kernelDevicesFs(m.MqlRuntime)); err != nil {
+				return nil, err
+			}
+			return []any{}, nil
+		}
 		absent, err := mdadmFailure(exit, cmd.GetStderr().Data)
 		if err != nil {
 			return nil, err
@@ -118,6 +126,51 @@ func mdadmFailure(exit int64, stderr string) (absent bool, err error) {
 	return false, fmt.Errorf("mdadm failed (exit %d): %s", exit, msg)
 }
 
+// mdadmMissing is the answer when mdadm is not installed: no arrays, unless
+// the kernel has some. An initramfs assembles arrays without the root
+// filesystem's mdadm, so an empty list would describe a host without them.
+func mdadmMissing(fs afero.Fs) error {
+	if fs == nil {
+		return nil
+	}
+	data, err := afero.ReadFile(fs, "/proc/mdstat")
+	if err != nil {
+		return nil
+	}
+	if names := parseMdstatArrays(string(data)); len(names) > 0 {
+		return fmt.Errorf("mdadm is not installed, cannot inspect the md arrays the kernel reports in /proc/mdstat: %s", strings.Join(names, ", "))
+	}
+	return nil
+}
+
+// parseMdstatArrays returns the arrays /proc/mdstat lists, one line each:
+//
+//	md127 : active raid0 loop3[1] loop2[0]
+func parseMdstatArrays(content string) []string {
+	var names []string
+	for line := range strings.SplitSeq(content, "\n") {
+		name, rest, ok := strings.Cut(line, " : ")
+		if ok && strings.HasPrefix(name, "md") && !strings.ContainsAny(name, " \t") && rest != "" {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
+// kernelDevicesFs is the filesystem whose /proc and /sys describe the
+// scanned system's kernel, or nil when they describe another one: in a
+// container they are the host's.
+func kernelDevicesFs(runtime *plugin.Runtime) afero.Fs {
+	conn, ok := runtime.Connection.(shared.Connection)
+	if !ok {
+		return nil
+	}
+	if isContainerAsset(conn, conn.Asset().GetPlatform()) {
+		return nil
+	}
+	return conn.FileSystem()
+}
+
 func (a *mqlMdadmArray) id() (string, error) {
 	return a.Name.Data, nil
 }
@@ -182,7 +235,7 @@ type parsedMdadmDevice struct {
 	state string
 }
 
-var mdadmDeviceLineRe = regexp.MustCompile(`^\s*\d+\s+\d+\s+\d+\s+(-?\d+)\s+(.+\S)\s+(/\S+)\s*$`)
+var mdadmDeviceLineRe = regexp.MustCompile(`^\s*\d+\s+\d+\s+\d+\s+(-|-?\d+)\s+(.+\S)\s+(/\S+)\s*$`)
 
 // parseMdadmDetail parses the output of `mdadm --detail /dev/mdX`.
 //
@@ -219,7 +272,11 @@ func parseMdadmDetail(output string) parsedMdadmArray {
 			if matches == nil {
 				continue
 			}
-			role, _ := strconv.ParseInt(matches[1], 10, 64)
+			// a spare or faulty member has no slot: mdadm prints "-"
+			role := int64(-1)
+			if matches[1] != "-" {
+				role, _ = strconv.ParseInt(matches[1], 10, 64)
+			}
 			arr.devices = append(arr.devices, parsedMdadmDevice{
 				name:  matches[3],
 				role:  role,
@@ -265,8 +322,10 @@ func parseMdadmDetail(output string) parsedMdadmArray {
 			}
 		case "UUID":
 			arr.uuid = val
-		case "Rebuild Status":
-			// Format: "45% complete"
+		case "Rebuild Status", "Resync Status", "Check Status", "Reshape Status":
+			// Format: "45% complete". mdadm names the line after the
+			// running operation: a rebuild onto a spare, the initial or
+			// post-crash resync (and a repair), a check, or a reshape.
 			arr.resyncProgress = parseRebuildPercent(val)
 		}
 	}

@@ -819,6 +819,40 @@ type mqlAwsElasticacheParameterGroupInternal struct {
 	lazyTags
 }
 
+// elasticacheParameterMap turns described parameters into a name to value
+// map. A parameter without a value maps to an empty string.
+func elasticacheParameterMap(params []elasticache_types.Parameter) map[string]any {
+	res := make(map[string]any, len(params))
+	for _, p := range params {
+		if p.ParameterName == nil {
+			continue
+		}
+		res[*p.ParameterName] = convert.ToValue(p.ParameterValue)
+	}
+	return res
+}
+
+func (a *mqlAwsElasticacheParameterGroup) parameters() (map[string]any, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	svc := conn.Elasticache(a.Region.Data)
+	name := a.Name.Data
+	all := []elasticache_types.Parameter{}
+	paginator := elasticache.NewDescribeCacheParametersPaginator(svc, &elasticache.DescribeCacheParametersInput{
+		CacheParameterGroupName: &name,
+	})
+	for paginator.HasMorePages() {
+		page, err := paginator.NextPage(context.Background())
+		if err != nil {
+			if Is400AccessDeniedError(err) {
+				return nil, llx.Forbidden(err, llx.WithPermissions("elasticache:DescribeCacheParameters"))
+			}
+			return nil, err
+		}
+		all = append(all, page.Parameters...)
+	}
+	return elasticacheParameterMap(all), nil
+}
+
 func (a *mqlAwsElasticacheParameterGroup) id() (string, error) {
 	return a.Arn.Data, nil
 }

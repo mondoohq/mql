@@ -69,6 +69,36 @@ func TestBotManagement(t *testing.T) {
 	assert.True(t, result.AutoUpdateModel.Data)
 	assert.True(t, result.UsingLatestModel.Data)
 	assert.Equal(t, "block", result.AiBotsProtection.Data)
+
+	// Synthetic: values taken from the enums in Cloudflare's OpenAPI spec
+	// (bot-management_ai_training, _ai_user, _ai_search, _crawler_protection),
+	// each distinct so a swapped JSON tag fails.
+	assert.Equal(t, "disallow", result.AiTraining.Data)
+	assert.Equal(t, "only_on_ad_pages", result.AiUser.Data)
+	assert.Equal(t, "disabled", result.AiSearch.Data)
+	assert.Equal(t, "enabled", result.CrawlerProtection.Data)
+}
+
+// Synthetic: a bot_management response that predates the per-behavior AI
+// crawler policies. Like aiBotsProtection, an absent policy reads as null.
+func TestBotManagement_aiPoliciesAbsent(t *testing.T) {
+	env := setupTestEnv(t)
+	zone := createTestZone(t, env)
+
+	env.Mux.HandleFunc(fmt.Sprintf("/zones/%s/bot_management", testZoneID), func(w http.ResponseWriter, r *http.Request) {
+		jsonResponse(w, `{"success":true,"errors":[],"messages":[],"result":{"enable_js":true,"fight_mode":false}}`)
+	})
+
+	result, err := zone.botManagement()
+	require.NoError(t, err)
+	require.NotNil(t, result)
+
+	assert.True(t, result.EnableJs.Data)
+	assert.True(t, result.AiBotsProtection.IsNull())
+	assert.True(t, result.AiTraining.IsNull())
+	assert.True(t, result.AiUser.IsNull())
+	assert.True(t, result.AiSearch.IsNull())
+	assert.True(t, result.CrawlerProtection.IsNull())
 }
 
 func TestBotManagement_unavailable(t *testing.T) {

@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	unitFilesCmd = "systemctl list-unit-files --type service --all"
+	unitFilesCmd = "systemctl list-unit-files --type service --all '*.service'"
 	listUnitsCmd = "systemctl list-units --type service --all"
 )
 

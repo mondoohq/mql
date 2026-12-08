@@ -483,6 +483,7 @@ func (v *mqlVsphere) kmsClusters() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		mqlCluster.(*mqlVsphereKmsCluster).info = c
 		mqlClusters[i] = mqlCluster
 	}
 	return mqlClusters, nil

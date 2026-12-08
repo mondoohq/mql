@@ -4,6 +4,8 @@
 package providers
 
 import (
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 
@@ -159,4 +161,86 @@ func TestCoordinator_BuiltinProviderDoesNotRebuildTheSchema(t *testing.T) {
 		require.NoError(t, err)
 	}
 	assert.Equal(t, built, aggregate())
+}
+
+// The version is what tells one state of the schema from another: it moves
+// when the aggregate is replaced and only then.
+func TestExtensibleSchema_Version(t *testing.T) {
+	s := newExtensibleSchema()
+	s.coordinator = newCoordinator()
+	version := func() uint64 {
+		_, v := s.SchemaVersion()
+		return v
+	}
+
+	first := &resources.Schema{Resources: map[string]*resources.ResourceInfo{
+		"eternity": {Fields: map[string]*resources.Field{"iii": {Provider: "first"}}, Provider: "first"},
+	}}
+	s.Add("first", first)
+	added := version()
+
+	s.Add("first", first)
+	assert.Equal(t, added, version(), "nothing changed")
+
+	s.Add("second", &resources.Schema{Resources: map[string]*resources.ResourceInfo{
+		"moment": {Fields: map[string]*resources.Field{"v": {Provider: "second"}}, Provider: "second"},
+	}})
+	assert.Greater(t, version(), added)
+
+	object, _ := s.SchemaVersion()
+	other := newExtensibleSchema()
+	otherObject, _ := other.SchemaVersion()
+	assert.NotEqual(t, object, otherObject, "two schemas are told apart whatever their versions")
+}
+
+// Synthetic: a provider is upgraded after the schema already loaded it, as
+// `cnspec policy lint` does when it updates an outdated peer. Lookups that hit
+// the old schema must see the new version, not only lookups that miss.
+func TestExtensibleSchema_SeesAnUpgradedProvider(t *testing.T) {
+	c, ok := Coordinator.(*coordinator)
+	require.True(t, ok)
+	dst := useTempProviderPath(t)
+
+	installTestProvider(t, dst, "schemaupgrade", "1.0.0", `{"schemaupgrade":{"id":"schemaupgrade","name":"schemaupgrade","fields":{
+		"kept":{"name":"kept","type":"\u0007"},
+		"dropped":{"name":"dropped","type":"\u0007"}}}}`)
+	_, f := c.schema.LookupField("schemaupgrade", "kept")
+	require.NotNil(t, f)
+	require.Equal(t, "\u0007", f.Type)
+
+	installTestProvider(t, dst, "schemaupgrade", "2.0.0", `{"schemaupgrade":{"id":"schemaupgrade","name":"schemaupgrade","fields":{
+		"kept":{"name":"kept","type":"\u0005"}}}}`)
+
+	_, f = c.schema.LookupField("schemaupgrade", "kept")
+	require.NotNil(t, f)
+	assert.Equal(t, "\u0005", f.Type, "field type is still the one from 1.0.0")
+	_, f = c.schema.LookupField("schemaupgrade", "dropped")
+	assert.Nil(t, f, "field removed in 2.0.0 still resolves")
+	assert.Equal(t, "2.0.0", c.schema.AllProviderVersions()["schemaupgrade"])
+}
+
+// Synthetic: another process installs a provider while this one runs, and this
+// process re-reads the provider directory, as `cnspec serve` does before it
+// checks for updates. The schema must see what that re-read found.
+func TestExtensibleSchema_SeesAProviderInstalledByAnotherProcess(t *testing.T) {
+	c, ok := Coordinator.(*coordinator)
+	require.True(t, ok)
+	dst := useTempProviderPath(t)
+
+	// Settle the schema on what is installed now.
+	require.Nil(t, c.schema.Lookup("schemaexternal"))
+
+	pdir := filepath.Join(dst, "schemaexternal")
+	require.NoError(t, os.MkdirAll(pdir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(pdir, "schemaexternal.json"),
+		[]byte(`{"Name":"schemaexternal","ID":"schemaexternal","Version":"1.0.0"}`), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(pdir, "schemaexternal.resources.json"),
+		[]byte(`{"resources":{"schemaexternal":{"id":"schemaexternal","name":"schemaexternal","fields":{}}}}`), 0o644))
+
+	CachedProviders = nil
+	all, err := ListActive()
+	require.NoError(t, err)
+	require.Contains(t, all, "schemaexternal")
+
+	assert.NotNil(t, c.schema.Lookup("schemaexternal"), "the provider list has it, the schema does not")
 }

@@ -229,9 +229,11 @@ func (s *Schema) LookupField(resource string, field string) (*ResourceInfo, *Fie
 
 	// The field may live on the primary resource or, when several providers
 	// extend the same resource, on one of its "other" instances. Search the
-	// primary first, then fall back to the others. (Map iteration during
-	// aggregation makes which provider becomes the primary non-deterministic,
-	// so we must not assume the field sits on the primary.)
+	// primary first, then fall back to the others. Which provider is the
+	// primary depends on the order of the Add calls: the first one that
+	// defines the resource. The aggregate of a runtime adds its schemas in a
+	// fixed order (core, os, then by name), but another caller of Add chooses
+	// its own order, so we must not assume the field sits on the primary.
 	if f := res.Fields[field]; f != nil {
 		return res, f
 	}

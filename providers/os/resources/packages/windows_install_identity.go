@@ -14,8 +14,10 @@ import (
 
 	"github.com/package-url/packageurl-go"
 	"github.com/rs/zerolog/log"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers/os/registry"
 	"go.mondoo.com/mql/providers/os/resources/powershell"
+	"go.mondoo.com/mql/providers/os/resources/purl"
 )
 
 // A Windows application's DisplayName is a label for people: installers put
@@ -206,6 +208,103 @@ func splitUninstallCommand(uninstallString string) (exe string, args []string, o
 		return "", nil, false
 	}
 	return exe, strings.Fields(rest), true
+}
+
+// chromiumUninstallAppIDArg is the switch Chromium-based browsers put in the
+// UninstallString of every web app (PWA) they register in Add/Remove Programs:
+//
+//	"C:\Users\u\AppData\Local\Microsoft\Chromium\Application\chrome.exe" --profile-directory=Default --uninstall-app-id=dadckofbdkccdemmkofcgkcbpjbnafgf
+//
+// The browser's own uninstall (setup.exe --uninstall) never carries it.
+const chromiumUninstallAppIDArg = "--uninstall-app-id="
+
+// isChromiumWebAppUninstall reports whether an UninstallString removes a
+// browser-installed web app, and returns the browser's id for that app.
+func isChromiumWebAppUninstall(uninstallString string) (appID string, ok bool) {
+	_, args, split := splitUninstallCommand(uninstallString)
+	if !split {
+		return "", false
+	}
+	for _, a := range args {
+		if len(a) > len(chromiumUninstallAppIDArg) && strings.EqualFold(a[:len(chromiumUninstallAppIDArg)], chromiumUninstallAppIDArg) {
+			return strings.Trim(a[len(chromiumUninstallAppIDArg):], `"`), true
+		}
+	}
+	return "", false
+}
+
+// webAppBrowsers maps a browser's install sub-directory (the part before
+// "\Application\", lower case, backslash separated) to the short id used as
+// the pkg:web-app namespace. The list mirrors browserConfigs in
+// providers/os/resources/chrome.go (a different package, so not imported). The
+// first matching entry wins, so the generic "chromium" entry stays last, after
+// every named browser. Edge detection relies on the same
+// --uninstall-app-id switch and its registry values are not verified yet.
+var webAppBrowsers = []struct{ dir, id string }{
+	{`google\chrome`, "chrome"}, // also Chrome Beta, Dev, SxS
+	{`microsoft\edge`, "edge"},  // also Edge Beta, Dev, SxS
+	{`bravesoftware\brave-browser`, "brave"},
+	{`vivaldi`, "vivaldi"},
+	{`imput\helium`, "helium"},
+	{`chromium`, "chromium"},
+}
+
+// webAppBrowserFallback is the namespace of a Chromium-based browser not in
+// webAppBrowsers.
+const webAppBrowserFallback = "chromium"
+
+// webAppBrowser returns the namespace for a web app from the browser
+// executable's path in its UninstallString, falling back to the entry's
+// Publisher (Chromium writes the browser's install sub-directory there).
+func webAppBrowser(uninstallString, publisher string) string {
+	var candidates []string
+	if exe, _, ok := splitUninstallCommand(uninstallString); ok {
+		parts := uninstallPathParts(strings.ToLower(exe))
+		for i := len(parts) - 1; i > 0; i-- {
+			if parts[i] == "application" {
+				candidates = append(candidates, strings.Join(parts[max(0, i-2):i], `\`))
+				break
+			}
+		}
+	}
+	candidates = append(candidates, strings.Join(uninstallPathParts(strings.ToLower(publisher)), `\`))
+	for _, c := range candidates {
+		for _, b := range webAppBrowsers {
+			if strings.Contains(c, b.dir) {
+				return b.id
+			}
+		}
+	}
+	return webAppBrowserFallback
+}
+
+// classifyChromiumWebApp turns a windows/app package built from an Uninstall
+// entry into a pkg:web-app package when the entry's UninstallString removes a
+// browser-installed web app, and reports whether it did. Chromium registers
+// every installed web app with DisplayVersion "1.0" and the app's own name, so
+// as pkg:windows it would be indistinguishable from the desktop product of the
+// same name. Name, Version and Vendor stay as reported; the CPEs are dropped
+// because the web app is not the vendor's product.
+//
+// It runs where the package is built, before collapsePackages, whose key
+// includes the format and the purl: a real "Foo" 1.0 and a web app "Foo" 1.0
+// must never collapse into one row.
+func classifyChromiumWebApp(pkg *Package, uninstallString string, platform *inventory.Platform) bool {
+	appID, ok := isChromiumWebAppUninstall(uninstallString)
+	if !ok {
+		return false
+	}
+	mods := []purl.Modifier{
+		purl.WithNamespace(webAppBrowser(uninstallString, pkg.Vendor)),
+		purl.WithQualifiers(map[string]string{qualifierAppID: appID}),
+	}
+	if pkg.Arch != "" {
+		mods = append(mods, purl.WithArch(pkg.Arch))
+	}
+	pkg.Format = WebAppPkgFormat
+	pkg.PUrl = purl.NewPackageURL(platform, purl.TypeWebApp, pkg.Name, pkg.Version, mods...).String()
+	pkg.CPEs = nil
+	return true
 }
 
 // uninstallPathParts splits an executable path into its components.
@@ -461,10 +560,16 @@ if (Test-Path $k) {
 func applyInstallIdentityQualifiers(pkgs []Package, upgradeCodes map[string]string) {
 	for i := range pkgs {
 		p := &pkgs[i]
-		if p.Format != "windows/app" {
+		isWebApp := p.Format == WebAppPkgFormat
+		if p.Format != "windows/app" && !isWebApp {
 			continue
 		}
-		add := p.installIdentity.qualifiers(upgradeCodes)
+		var add map[string]string
+		if !isWebApp {
+			// A web app has no installer identity: its app_id is already on
+			// the purl. It only gets install-scope below.
+			add = p.installIdentity.qualifiers(upgradeCodes)
+		}
 		// The field is read from the same map as the purl, so the two cannot
 		// drift. Taken before install-scope is added: that is not identity.
 		p.Windows = windowsInstallIdentityFromQualifiers(add)

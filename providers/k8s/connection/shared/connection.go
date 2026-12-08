@@ -65,6 +65,20 @@ type Connection interface {
 	InventoryConfig() *inventory.Config
 }
 
+// AllNamespacesLister is implemented by connections that can list objects
+// beyond their namespace scope. A connection is scoped by --namespaces and
+// --namespaces-exclude, and an asset discovered in a namespace (a namespace,
+// workload or Gateway asset) is scoped to that namespace. Relationships that
+// cross namespaces, such as the routes and backends of a Gateway, read
+// through this interface so that they give the same answer on every asset.
+type AllNamespacesLister interface {
+	// NamespaceScoped reports whether Resources leaves out some namespaces.
+	NamespaceScoped() bool
+	// AllNamespacesResources returns the objects of the kind in every
+	// namespace, ignoring the namespace scope.
+	AllNamespacesResources(kind string) (*ResourceResult, error)
+}
+
 type ClusterInfo struct {
 	Name string
 }

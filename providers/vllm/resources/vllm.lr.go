@@ -24,6 +24,7 @@ const (
 	ResourceVllmTokenizerInfo   string = "vllm.tokenizerInfo"
 	ResourceVllmEndpoint        string = "vllm.endpoint"
 	ResourceVllmMetrics         string = "vllm.metrics"
+	ResourceVllmMetricsModel    string = "vllm.metrics.model"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -61,6 +62,10 @@ func init() {
 		"vllm.metrics": {
 			// to override args, implement: initVllmMetrics(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createVllmMetrics,
+		},
+		"vllm.metrics.model": {
+			// to override args, implement: initVllmMetricsModel(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createVllmMetricsModel,
 		},
 	}
 }
@@ -447,6 +452,33 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"vllm.metrics.exposedCacheConfig": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVllmMetrics).GetExposedCacheConfig()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"vllm.metrics.models": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVllmMetrics).GetModels()).ToDataRes(types.Array(types.Resource("vllm.metrics.model")))
+	},
+	"vllm.metrics.model.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVllmMetricsModel).GetName()).ToDataRes(types.String)
+	},
+	"vllm.metrics.model.model": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVllmMetricsModel).GetModel()).ToDataRes(types.Resource("vllm.model"))
+	},
+	"vllm.metrics.model.promptTokens": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVllmMetricsModel).GetPromptTokens()).ToDataRes(types.Int)
+	},
+	"vllm.metrics.model.generationTokens": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVllmMetricsModel).GetGenerationTokens()).ToDataRes(types.Int)
+	},
+	"vllm.metrics.model.requestsRunning": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVllmMetricsModel).GetRequestsRunning()).ToDataRes(types.Int)
+	},
+	"vllm.metrics.model.requestsWaiting": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVllmMetricsModel).GetRequestsWaiting()).ToDataRes(types.Int)
+	},
+	"vllm.metrics.model.kvCacheUsage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVllmMetricsModel).GetKvCacheUsage()).ToDataRes(types.Float)
+	},
+	"vllm.metrics.model.requestsFinished": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVllmMetricsModel).GetRequestsFinished()).ToDataRes(types.Map(types.String, types.Int))
 	},
 }
 
@@ -910,6 +942,46 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"vllm.metrics.exposedCacheConfig": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlVllmMetrics).ExposedCacheConfig, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"vllm.metrics.models": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVllmMetrics).Models, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vllm.metrics.model.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVllmMetricsModel).__id, ok = v.Value.(string)
+		return
+	},
+	"vllm.metrics.model.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVllmMetricsModel).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vllm.metrics.model.model": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVllmMetricsModel).Model, ok = plugin.RawToTValue[*mqlVllmModel](v.Value, v.Error)
+		return
+	},
+	"vllm.metrics.model.promptTokens": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVllmMetricsModel).PromptTokens, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vllm.metrics.model.generationTokens": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVllmMetricsModel).GenerationTokens, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vllm.metrics.model.requestsRunning": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVllmMetricsModel).RequestsRunning, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vllm.metrics.model.requestsWaiting": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVllmMetricsModel).RequestsWaiting, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vllm.metrics.model.kvCacheUsage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVllmMetricsModel).KvCacheUsage, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"vllm.metrics.model.requestsFinished": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVllmMetricsModel).RequestsFinished, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
 }
@@ -1989,6 +2061,7 @@ type mqlVllmMetrics struct {
 	ExposedLoraAdapters plugin.TValue[[]any]
 	CacheConfigExposed  plugin.TValue[bool]
 	ExposedCacheConfig  plugin.TValue[map[string]any]
+	Models              plugin.TValue[[]any]
 }
 
 // createVllmMetrics creates a new instance of this resource
@@ -2068,4 +2141,111 @@ func (c *mqlVllmMetrics) GetExposedCacheConfig() *plugin.TValue[map[string]any] 
 	return plugin.GetOrCompute[map[string]any](&c.ExposedCacheConfig, func() (map[string]any, error) {
 		return c.exposedCacheConfig()
 	})
+}
+
+func (c *mqlVllmMetrics) GetModels() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Models, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vllm.metrics", c.__id, "models")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.models()
+	})
+}
+
+// mqlVllmMetricsModel for the vllm.metrics.model resource
+type mqlVllmMetricsModel struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlVllmMetricsModelInternal it will be used here
+	Name             plugin.TValue[string]
+	Model            plugin.TValue[*mqlVllmModel]
+	PromptTokens     plugin.TValue[int64]
+	GenerationTokens plugin.TValue[int64]
+	RequestsRunning  plugin.TValue[int64]
+	RequestsWaiting  plugin.TValue[int64]
+	KvCacheUsage     plugin.TValue[float64]
+	RequestsFinished plugin.TValue[map[string]any]
+}
+
+// createVllmMetricsModel creates a new instance of this resource
+func createVllmMetricsModel(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlVllmMetricsModel{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("vllm.metrics.model", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlVllmMetricsModel) MqlName() string {
+	return "vllm.metrics.model"
+}
+
+func (c *mqlVllmMetricsModel) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlVllmMetricsModel) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlVllmMetricsModel) GetModel() *plugin.TValue[*mqlVllmModel] {
+	return plugin.GetOrCompute[*mqlVllmModel](&c.Model, func() (*mqlVllmModel, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vllm.metrics.model", c.__id, "model")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlVllmModel), nil
+			}
+		}
+
+		return c.model()
+	})
+}
+
+func (c *mqlVllmMetricsModel) GetPromptTokens() *plugin.TValue[int64] {
+	return &c.PromptTokens
+}
+
+func (c *mqlVllmMetricsModel) GetGenerationTokens() *plugin.TValue[int64] {
+	return &c.GenerationTokens
+}
+
+func (c *mqlVllmMetricsModel) GetRequestsRunning() *plugin.TValue[int64] {
+	return &c.RequestsRunning
+}
+
+func (c *mqlVllmMetricsModel) GetRequestsWaiting() *plugin.TValue[int64] {
+	return &c.RequestsWaiting
+}
+
+func (c *mqlVllmMetricsModel) GetKvCacheUsage() *plugin.TValue[float64] {
+	return &c.KvCacheUsage
+}
+
+func (c *mqlVllmMetricsModel) GetRequestsFinished() *plugin.TValue[map[string]any] {
+	return &c.RequestsFinished
 }

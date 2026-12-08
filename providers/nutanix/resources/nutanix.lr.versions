@@ -178,6 +178,7 @@ nutanix.iam.role.lastUpdatedTime 13.0.0
 nutanix.iam.role.operations 13.0.0
 nutanix.iam.role.tenantId 13.1.4
 nutanix.iam.samlIdentityProvider 13.0.0
+nutanix.iam.samlIdentityProvider.certificate 14.0.16
 nutanix.iam.samlIdentityProvider.createdTime 13.0.0
 nutanix.iam.samlIdentityProvider.emailAttribute 13.0.0
 nutanix.iam.samlIdentityProvider.entityIssuer 13.0.0
@@ -324,6 +325,7 @@ nutanix.userGroups 13.0.0
 nutanix.users 13.0.0
 nutanix.vm 13.0.0
 nutanix.vm.biosUuid 13.0.0
+nutanix.vm.bootType 14.0.16
 nutanix.vm.categories 13.0.0
 nutanix.vm.cdRoms 13.0.0
 nutanix.vm.cdrom 13.0.0
@@ -407,11 +409,14 @@ nutanix.vm.numThreadsPerCore 13.0.0
 nutanix.vm.owner 13.1.4
 nutanix.vm.powerState 13.0.0
 nutanix.vm.protectionType 13.0.0
+nutanix.vm.secureBootEnabled 14.0.16
 nutanix.vm.sourceId 13.1.4
 nutanix.vm.sourceType 13.1.4
 nutanix.vm.sourceVm 13.1.4
 nutanix.vm.tenantId 13.1.4
 nutanix.vm.updateTime 13.0.0
+nutanix.vm.vtpmEnabled 14.0.16
+nutanix.vm.vtpmVersion 14.0.16
 nutanix.vms 13.0.0
 nutanix.volumeGroups 13.0.0
 nutanix.vpcs 13.0.0

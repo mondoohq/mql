@@ -143,6 +143,13 @@ func (a *mqlAwsEcs) getECSClusters(conn *connection.AwsConnection) []*jobpool.Jo
 					if err != nil {
 						return nil, err
 					}
+					// The cluster init reads the tags with the cluster, so
+					// the tag filters cost no extra call.
+					if conn.Filters.General.HasTags() &&
+						conn.Filters.General.IsFilteredOutByTags(mapStringInterfaceToStringString(mqlCluster.(*mqlAwsEcsCluster).Tags.Data)) {
+						log.Debug().Str("cluster", clusterArn).Msg("excluding ecs cluster due to tag filters")
+						continue
+					}
 					res = append(res, mqlCluster)
 				}
 			}
@@ -156,6 +163,12 @@ func (a *mqlAwsEcs) getECSClusters(conn *connection.AwsConnection) []*jobpool.Jo
 func initAwsEcsCluster(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
 	if len(args) > 2 {
 		return args, nil, nil
+	}
+
+	if len(args) == 0 {
+		if assetArn := getAssetIdentifier(runtime, connection.PlatformEcsCluster); assetArn != "" {
+			args["arn"] = llx.StringData(assetArn)
+		}
 	}
 
 	if args["arn"] == nil {

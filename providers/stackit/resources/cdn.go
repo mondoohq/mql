@@ -194,6 +194,8 @@ func cdnDistributionArgs(d *cdn.Distribution) map[string]*llx.RawData {
 		"logSinkPushUrl":               llx.StringData(sinkUrl),
 		"forwardHostHeader":            llx.BoolData(cfg.GetForwardHostHeader()),
 		"monthlyLimitBytes":            llx.IntDataPtr(limit),
+		"defaultRootObject":            llx.StringDataPtr(strOrNil(cfg.GetDefaultRootObjectOk())),
+		"custom404ErrorResponse":       llx.StringDataPtr(strOrNil(cfg.GetCustom404ErrorResponseOk())),
 	}
 }
 

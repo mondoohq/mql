@@ -212,6 +212,48 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"postgresdb.instance.listenAddresses": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPostgresdbInstance).GetListenAddresses()).ToDataRes(types.String)
 	},
+	"postgresdb.instance.pgConfig": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetPgConfig()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"postgresdb.instance.shareDir": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetShareDir()).ToDataRes(types.String)
+	},
+	"postgresdb.instance.pkgLibDir": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetPkgLibDir()).ToDataRes(types.String)
+	},
+	"postgresdb.instance.binDir": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetBinDir()).ToDataRes(types.String)
+	},
+	"postgresdb.instance.libDir": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetLibDir()).ToDataRes(types.String)
+	},
+	"postgresdb.instance.sysConfDir": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetSysConfDir()).ToDataRes(types.String)
+	},
+	"postgresdb.instance.controlVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetControlVersion()).ToDataRes(types.Int)
+	},
+	"postgresdb.instance.catalogVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetCatalogVersion()).ToDataRes(types.Int)
+	},
+	"postgresdb.instance.controlLastModified": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetControlLastModified()).ToDataRes(types.Time)
+	},
+	"postgresdb.instance.checkpointLsn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetCheckpointLsn()).ToDataRes(types.String)
+	},
+	"postgresdb.instance.checkpointTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetCheckpointTime()).ToDataRes(types.Time)
+	},
+	"postgresdb.instance.dataChecksumVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetDataChecksumVersion()).ToDataRes(types.Int)
+	},
+	"postgresdb.instance.walSegmentSize": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetWalSegmentSize()).ToDataRes(types.Int)
+	},
+	"postgresdb.instance.blockSize": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetBlockSize()).ToDataRes(types.Int)
+	},
 	"postgresdb.instance.settings": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPostgresdbInstance).GetSettings()).ToDataRes(types.Array(types.Resource("postgresdb.setting")))
 	},
@@ -646,6 +688,62 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"postgresdb.instance.listenAddresses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlPostgresdbInstance).ListenAddresses, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.pgConfig": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).PgConfig, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.shareDir": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).ShareDir, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.pkgLibDir": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).PkgLibDir, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.binDir": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).BinDir, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.libDir": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).LibDir, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.sysConfDir": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).SysConfDir, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.controlVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).ControlVersion, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.catalogVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).CatalogVersion, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.controlLastModified": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).ControlLastModified, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.checkpointLsn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).CheckpointLsn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.checkpointTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).CheckpointTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.dataChecksumVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).DataChecksumVersion, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.walSegmentSize": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).WalSegmentSize, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.blockSize": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).BlockSize, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"postgresdb.instance.settings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1300,22 +1398,36 @@ func (c *mqlPostgresdb) MqlID() string {
 type mqlPostgresdbInstance struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlPostgresdbInstanceInternal it will be used here
-	Version            plugin.TValue[string]
-	VersionBanner      plugin.TValue[string]
-	SystemIdentifier   plugin.TValue[string]
-	StartTime          plugin.TValue[*time.Time]
-	InRecovery         plugin.TValue[bool]
-	Ssl                plugin.TValue[bool]
-	PasswordEncryption plugin.TValue[string]
-	ListenAddresses    plugin.TValue[string]
-	Settings           plugin.TValue[[]any]
-	Roles              plugin.TValue[[]any]
-	Databases          plugin.TValue[[]any]
-	Tablespaces        plugin.TValue[[]any]
-	HbaRules           plugin.TValue[[]any]
-	ReplicationSlots   plugin.TValue[[]any]
-	Subscriptions      plugin.TValue[[]any]
+	mqlPostgresdbInstanceInternal
+	Version             plugin.TValue[string]
+	VersionBanner       plugin.TValue[string]
+	SystemIdentifier    plugin.TValue[string]
+	StartTime           plugin.TValue[*time.Time]
+	InRecovery          plugin.TValue[bool]
+	Ssl                 plugin.TValue[bool]
+	PasswordEncryption  plugin.TValue[string]
+	ListenAddresses     plugin.TValue[string]
+	PgConfig            plugin.TValue[map[string]any]
+	ShareDir            plugin.TValue[string]
+	PkgLibDir           plugin.TValue[string]
+	BinDir              plugin.TValue[string]
+	LibDir              plugin.TValue[string]
+	SysConfDir          plugin.TValue[string]
+	ControlVersion      plugin.TValue[int64]
+	CatalogVersion      plugin.TValue[int64]
+	ControlLastModified plugin.TValue[*time.Time]
+	CheckpointLsn       plugin.TValue[string]
+	CheckpointTime      plugin.TValue[*time.Time]
+	DataChecksumVersion plugin.TValue[int64]
+	WalSegmentSize      plugin.TValue[int64]
+	BlockSize           plugin.TValue[int64]
+	Settings            plugin.TValue[[]any]
+	Roles               plugin.TValue[[]any]
+	Databases           plugin.TValue[[]any]
+	Tablespaces         plugin.TValue[[]any]
+	HbaRules            plugin.TValue[[]any]
+	ReplicationSlots    plugin.TValue[[]any]
+	Subscriptions       plugin.TValue[[]any]
 }
 
 // createPostgresdbInstance creates a new instance of this resource
@@ -1380,6 +1492,90 @@ func (c *mqlPostgresdbInstance) GetPasswordEncryption() *plugin.TValue[string] {
 
 func (c *mqlPostgresdbInstance) GetListenAddresses() *plugin.TValue[string] {
 	return &c.ListenAddresses
+}
+
+func (c *mqlPostgresdbInstance) GetPgConfig() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.PgConfig, func() (map[string]any, error) {
+		return c.pgConfig()
+	})
+}
+
+func (c *mqlPostgresdbInstance) GetShareDir() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ShareDir, func() (string, error) {
+		return c.shareDir()
+	})
+}
+
+func (c *mqlPostgresdbInstance) GetPkgLibDir() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.PkgLibDir, func() (string, error) {
+		return c.pkgLibDir()
+	})
+}
+
+func (c *mqlPostgresdbInstance) GetBinDir() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.BinDir, func() (string, error) {
+		return c.binDir()
+	})
+}
+
+func (c *mqlPostgresdbInstance) GetLibDir() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.LibDir, func() (string, error) {
+		return c.libDir()
+	})
+}
+
+func (c *mqlPostgresdbInstance) GetSysConfDir() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.SysConfDir, func() (string, error) {
+		return c.sysConfDir()
+	})
+}
+
+func (c *mqlPostgresdbInstance) GetControlVersion() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.ControlVersion, func() (int64, error) {
+		return c.controlVersion()
+	})
+}
+
+func (c *mqlPostgresdbInstance) GetCatalogVersion() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.CatalogVersion, func() (int64, error) {
+		return c.catalogVersion()
+	})
+}
+
+func (c *mqlPostgresdbInstance) GetControlLastModified() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.ControlLastModified, func() (*time.Time, error) {
+		return c.controlLastModified()
+	})
+}
+
+func (c *mqlPostgresdbInstance) GetCheckpointLsn() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CheckpointLsn, func() (string, error) {
+		return c.checkpointLsn()
+	})
+}
+
+func (c *mqlPostgresdbInstance) GetCheckpointTime() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.CheckpointTime, func() (*time.Time, error) {
+		return c.checkpointTime()
+	})
+}
+
+func (c *mqlPostgresdbInstance) GetDataChecksumVersion() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.DataChecksumVersion, func() (int64, error) {
+		return c.dataChecksumVersion()
+	})
+}
+
+func (c *mqlPostgresdbInstance) GetWalSegmentSize() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.WalSegmentSize, func() (int64, error) {
+		return c.walSegmentSize()
+	})
+}
+
+func (c *mqlPostgresdbInstance) GetBlockSize() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.BlockSize, func() (int64, error) {
+		return c.blockSize()
+	})
 }
 
 func (c *mqlPostgresdbInstance) GetSettings() *plugin.TValue[[]any] {

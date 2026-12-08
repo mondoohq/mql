@@ -232,13 +232,6 @@ func TestInternetSourceFamilies(t *testing.T) {
 	}
 }
 
-func TestMergeSpans(t *testing.T) {
-	got := mergeSpans([]addrSpan{{10, 20}, {0, 4}, {21, 30}, {5, 5}, {40, 50}, {45, 46}})
-	assert.Equal(t, []addrSpan{{0, 5}, {10, 30}, {40, 50}}, got)
-	full := mergeSpans([]addrSpan{{0, ^uint64(0)}, {7, 9}})
-	assert.Equal(t, []addrSpan{{0, ^uint64(0)}}, full)
-}
-
 func TestAllowedRulePermitsPortWithHalvesSourceRanges(t *testing.T) {
 	// allowsSshFromInternet combines the source-range test with the port test.
 	ranges := []any{"0.0.0.0/1", "128.0.0.0/1"}
@@ -246,4 +239,85 @@ func TestAllowedRulePermitsPortWithHalvesSourceRanges(t *testing.T) {
 	assert.True(t, firewallSourceRangesContainPublic(ranges))
 	assert.True(t, allowedRulePermitsPort(rule, 22))
 	assert.True(t, allowedRulePermitsPort(rule, 3389))
+}
+
+func TestFirewallResourceId(t *testing.T) {
+	// Synthetic: the same firewall id read from two projects.
+	assert.NotEqual(t, firewallResourceId("host", "123"), firewallResourceId("svc", "123"))
+	assert.Equal(t, "gcloud.compute.firewall/host/123", firewallResourceId("host", "123"))
+}
+
+func TestFlattenBackendServiceTlsSettings(t *testing.T) {
+	// Measured: global EXTERNAL_MANAGED backend service, 2026-12-03, as
+	// gcloud compute backend-services describe returned its tlsSettings.
+	got := flattenBackendServiceTlsSettings(&compute.BackendServiceTlsSettings{
+		AuthenticationConfig: "//networksecurity.googleapis.com/projects/p/locations/global/backendAuthenticationConfigs/mqlv-bac",
+		Sni:                  "backend.mqlv.example.test",
+		SubjectAltNames: []*compute.BackendServiceTlsSettingsSubjectAltName{
+			{DnsName: "backend.mqlv.example.test"},
+			{UniformResourceIdentifier: "spiffe://mqlv.example.test/ns/default/sa/backend"},
+		},
+	})
+	assert.Equal(t, "backend.mqlv.example.test", got.sni)
+	assert.Equal(t, "//networksecurity.googleapis.com/projects/p/locations/global/backendAuthenticationConfigs/mqlv-bac", got.authenticationConfig)
+	assert.Equal(t, []any{"backend.mqlv.example.test", "spiffe://mqlv.example.test/ns/default/sa/backend"}, got.subjectAltNames)
+	assert.Empty(t, got.identity)
+
+	// Synthetic: managed identity set, nil and empty SAN entries; no target showed this.
+	got = flattenBackendServiceTlsSettings(&compute.BackendServiceTlsSettings{
+		Identity:        "//td.example/ns/default/sa/lb",
+		SubjectAltNames: []*compute.BackendServiceTlsSettingsSubjectAltName{nil, {}},
+	})
+	assert.Equal(t, "//td.example/ns/default/sa/lb", got.identity)
+	assert.Equal(t, []any{}, got.subjectAltNames)
+
+	// Synthetic: no TLS settings yields empty values, not a nil list; no target showed this.
+	got = flattenBackendServiceTlsSettings(nil)
+	assert.Empty(t, got.sni)
+	assert.Empty(t, got.authenticationConfig)
+	assert.Equal(t, []any{}, got.subjectAltNames)
+}
+
+// TestParavisorSettings reads the Confidential Paravisor (SVSM) settings off an
+// instance's confidential config.
+func TestParavisorSettings(t *testing.T) {
+	// Synthetic: an instance without a confidential config, or one without
+	// paravisor settings, reads null rather than an empty string.
+	assert.Nil(t, paravisorTpmType(nil))
+	assert.Nil(t, paravisorSevSnpIrqMode(nil))
+	noParavisor := &compute.ConfidentialInstanceConfig{EnableConfidentialCompute: true, ConfidentialInstanceType: "SEV_SNP"}
+	assert.Nil(t, paravisorTpmType(noParavisor))
+	assert.Nil(t, paravisorSevSnpIrqMode(noParavisor))
+
+	// Synthetic: values taken from the enum lists in the compute API docs.
+	withParavisor := &compute.ConfidentialInstanceConfig{
+		EnableConfidentialCompute: true,
+		ConfidentialInstanceType:  "SEV_SNP",
+		ConfidentialParavisorConfig: &compute.ConfidentialParavisorConfig{
+			ConfidentialTpmType: "EPHEMERAL",
+			SevSnpIrqMode:       "RESTRICTED",
+		},
+	}
+	tpm := paravisorTpmType(withParavisor)
+	irq := paravisorSevSnpIrqMode(withParavisor)
+	if assert.NotNil(t, tpm) && assert.NotNil(t, irq) {
+		assert.Equal(t, "EPHEMERAL", *tpm)
+		assert.Equal(t, "RESTRICTED", *irq)
+	}
+}
+
+func TestAcceleratorTypeName(t *testing.T) {
+	cases := []struct{ in, want string }{
+		// Synthetic: instances report a zonal self-link.
+		{"https://www.googleapis.com/compute/v1/projects/p/zones/us-central1-a/acceleratorTypes/nvidia-tesla-t4", "nvidia-tesla-t4"},
+		// Synthetic: a partial path.
+		{"projects/p/zones/us-central1-a/acceleratorTypes/nvidia-l4", "nvidia-l4"},
+		// Synthetic: instance templates and machine images report the bare name.
+		{"nvidia-h100-80gb", "nvidia-h100-80gb"},
+		{"zones/z/acceleratorTypes/nvidia-l4/", "nvidia-l4"},
+		{"", ""},
+	}
+	for _, c := range cases {
+		assert.Equal(t, c.want, acceleratorTypeName(c.in), c.in)
+	}
 }

@@ -87,3 +87,28 @@ func TestDsclAuthorityEnabled(t *testing.T) {
 		})
 	}
 }
+
+func TestDsclFirstPath(t *testing.T) {
+	tests := []struct {
+		name  string
+		value string
+		want  string
+	}{
+		// Measured: macOS 27.2.1 (Apple Silicon), `dscl . -list /Users NFSHomeDirectory`, 2026-12-05.
+		{name: "root with two home values", value: "/var/root /private/var/root", want: "/var/root"},
+		// Measured: macOS 27.2 and 26.6.2 VMs, same command, 2026-12-05.
+		{name: "single value", value: "/var/root", want: "/var/root"},
+		// Synthetic: a home with a space in it; no target showed this.
+		{name: "space inside one path", value: "/Users/Jane Doe", want: "/Users/Jane Doe"},
+		// Synthetic: multi-valued, first path has a space; no target showed this.
+		{name: "space inside first of two", value: "/Users/Jane Doe /private/Users/Jane Doe", want: "/Users/Jane Doe"},
+		// Synthetic: non-path values are left alone; no target showed this.
+		{name: "not a path", value: "99", want: "99"},
+		{name: "empty", value: "", want: ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, dsclFirstPath(tt.value))
+		})
+	}
+}

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"sync"
 
 	discoveryengine "cloud.google.com/go/discoveryengine/apiv1"
 	"cloud.google.com/go/discoveryengine/apiv1/discoveryenginepb"
@@ -35,12 +36,28 @@ var discoveryEngineLocations = []string{"global", "us", "eu"}
 // scan the default collection that the console and most deployments use.
 const defaultDiscoveryEngineCollection = "default_collection"
 
-// discoveryEngineEndpoint returns the regional API endpoint for a location.
-func discoveryEngineEndpoint(location string) string {
-	if location == "global" {
-		return "discoveryengine.googleapis.com:443"
+// isDiscoveryEngineLocation reports whether location is one of the
+// Discovery Engine locations the provider scans.
+func isDiscoveryEngineLocation(location string) bool {
+	for _, l := range discoveryEngineLocations {
+		if l == location {
+			return true
+		}
 	}
-	return fmt.Sprintf("%s-discoveryengine.googleapis.com:443", location)
+	return false
+}
+
+// discoveryEngineEndpoint returns the regional API endpoint for a location.
+// Any location outside discoveryEngineLocations is refused, so a location
+// read from API data never picks the host the scanner's credentials go to.
+func discoveryEngineEndpoint(location string) (string, error) {
+	if !isDiscoveryEngineLocation(location) {
+		return "", fmt.Errorf("unsupported discovery engine location %q", location)
+	}
+	if location == "global" {
+		return "discoveryengine.googleapis.com:443", nil
+	}
+	return location + "-discoveryengine.googleapis.com:443", nil
 }
 
 // discoveryEngineLocationFromName extracts the location from a Discovery Engine
@@ -138,7 +155,7 @@ func (g *mqlGcpProjectDiscoveryEngineService) id() (string, error) {
 
 // newMqlDiscoveryEngineDataStore maps a Discovery Engine DataStore proto into an
 // MQL resource. Shared by the dataStores() lister and engine.dataStores().
-func newMqlDiscoveryEngineDataStore(runtime *plugin.Runtime, ds *discoveryenginepb.DataStore) (*mqlGcpProjectDiscoveryEngineServiceDataStore, error) {
+func newMqlDiscoveryEngineDataStore(runtime *plugin.Runtime, scopeProjectId string, ds *discoveryenginepb.DataStore) (*mqlGcpProjectDiscoveryEngineServiceDataStore, error) {
 	solutionTypes := make([]any, 0, len(ds.SolutionTypes))
 	for _, st := range ds.SolutionTypes {
 		solutionTypes = append(solutionTypes, st.String())
@@ -155,6 +172,7 @@ func newMqlDiscoveryEngineDataStore(runtime *plugin.Runtime, ds *discoveryengine
 	if ws := ds.GetWorkspaceConfig(); ws != nil {
 		workspaceType = ws.GetType().String()
 	}
+	settings := discoveryEngineDataStoreSettingsOf(ds)
 
 	res, err := CreateResource(runtime, "gcp.project.discoveryEngineService.dataStore", map[string]*llx.RawData{
 		"name":                     llx.StringData(ds.Name),
@@ -169,11 +187,22 @@ func newMqlDiscoveryEngineDataStore(runtime *plugin.Runtime, ds *discoveryengine
 		"workspaceType":            llx.StringData(workspaceType),
 		"workspaceSuperAdminEmail": llx.StringData(ds.GetWorkspaceConfig().GetSuperAdminEmailAddress()),
 		"createdAt":                llx.TimeDataPtr(timestampAsTimePtr(ds.CreateTime)),
+
+		"servingDisabled":                            llx.BoolData(ds.GetServingConfigDataStore().GetDisabledForServing()),
+		"isInfobotFaqDataStore":                      llx.BoolData(ds.GetIsInfobotFaqDataStore()),
+		"naturalLanguageQueryUnderstandingMode":      llx.StringData(settings.nlquMode),
+		"advancedSiteSearchInitialIndexDisabled":     llx.BoolDataPtr(settings.initialIndexDisabled),
+		"advancedSiteSearchAutomaticRefreshDisabled": llx.BoolDataPtr(settings.automaticRefreshDisabled),
+		"configurableBillingApproach":                llx.StringData(enumString(ds.GetConfigurableBillingApproach())),
+		"defaultParser":                              llx.StringData(settings.defaultParser),
+		"chunkingEnabled":                            llx.BoolData(settings.chunkingEnabled),
 	})
 	if err != nil {
 		return nil, err
 	}
 	mqlDs := res.(*mqlGcpProjectDiscoveryEngineServiceDataStore)
+	mqlDs.scopeProjectId = scopeProjectId
+	mqlDs.cacheIdentityMappingStore = ds.GetIdentityMappingStore()
 	mqlDs.cacheKmsKeyName = ds.KmsKeyName
 	mqlDs.cacheSuperAdminServiceAccount = ds.GetWorkspaceConfig().GetSuperAdminServiceAccount()
 	mqlDs.cacheProjectId = projectFromResourceName(ds.Name)
@@ -182,9 +211,13 @@ func newMqlDiscoveryEngineDataStore(runtime *plugin.Runtime, ds *discoveryengine
 }
 
 func (g *mqlGcpProjectDiscoveryEngineService) listDataStoresInLocation(ctx context.Context, creds *googleoauth.Credentials, projectId, location string) ([]any, error) {
+	endpoint, err := discoveryEngineEndpoint(location)
+	if err != nil {
+		return nil, err
+	}
 	client, err := discoveryengine.NewDataStoreClient(ctx,
 		option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-		option.WithEndpoint(discoveryEngineEndpoint(location)),
+		option.WithEndpoint(endpoint),
 	)
 	if err != nil {
 		return nil, err
@@ -206,7 +239,7 @@ func (g *mqlGcpProjectDiscoveryEngineService) listDataStoresInLocation(ctx conte
 			}
 			return nil, err
 		}
-		mqlDs, err := newMqlDiscoveryEngineDataStore(g.MqlRuntime, ds)
+		mqlDs, err := newMqlDiscoveryEngineDataStore(g.MqlRuntime, projectId, ds)
 		if err != nil {
 			return nil, err
 		}
@@ -244,7 +277,42 @@ func (g *mqlGcpProjectDiscoveryEngineServiceDataStore) id() (string, error) {
 	return g.Name.Data, g.Name.Error
 }
 
+// discoveryEngineDataStoreSettings is the typed view of a data store's
+// serving and document processing settings. Unset settings read as empty or
+// null, never as the enum's zero value.
+type discoveryEngineDataStoreSettings struct {
+	nlquMode                 string
+	initialIndexDisabled     *bool
+	automaticRefreshDisabled *bool
+	defaultParser            string
+	chunkingEnabled          bool
+}
+
+func discoveryEngineDataStoreSettingsOf(ds *discoveryenginepb.DataStore) discoveryEngineDataStoreSettings {
+	var s discoveryEngineDataStoreSettings
+	s.nlquMode = enumString(ds.GetNaturalLanguageQueryUnderstandingConfig().GetMode())
+	if adv := ds.GetAdvancedSiteSearchConfig(); adv != nil {
+		s.initialIndexDisabled = adv.DisableInitialIndex
+		s.automaticRefreshDisabled = adv.DisableAutomaticRefresh
+	}
+	dpc := ds.GetDocumentProcessingConfig()
+	parsing := dpc.GetDefaultParsingConfig()
+	switch {
+	case parsing.GetLayoutParsingConfig() != nil:
+		s.defaultParser = "layout"
+	case parsing.GetOcrParsingConfig() != nil:
+		s.defaultParser = "ocr"
+	case parsing.GetDigitalParsingConfig() != nil:
+		s.defaultParser = "digital"
+	}
+	s.chunkingEnabled = dpc.GetChunkingConfig() != nil
+	return s
+}
+
 type mqlGcpProjectDiscoveryEngineServiceDataStoreInternal struct {
+	// scanned project; every name read from API data is checked against it
+	scopeProjectId                string
+	cacheIdentityMappingStore     string
 	cacheKmsKeyName               string
 	cacheSuperAdminServiceAccount string
 	cacheProjectId                string
@@ -299,9 +367,13 @@ func serviceAccountProjectFromEmail(email string) string {
 }
 
 func (g *mqlGcpProjectDiscoveryEngineService) listEnginesInLocation(ctx context.Context, creds *googleoauth.Credentials, projectId, location string) ([]any, error) {
+	endpoint, err := discoveryEngineEndpoint(location)
+	if err != nil {
+		return nil, err
+	}
 	client, err := discoveryengine.NewEngineClient(ctx,
 		option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-		option.WithEndpoint(discoveryEngineEndpoint(location)),
+		option.WithEndpoint(endpoint),
 	)
 	if err != nil {
 		return nil, err
@@ -326,24 +398,38 @@ func (g *mqlGcpProjectDiscoveryEngineService) listEnginesInLocation(ctx context.
 
 		posture := discoveryEngineEnginePostureOf(engine)
 		mqlEngine, err := CreateResource(g.MqlRuntime, "gcp.project.discoveryEngineService.engine", map[string]*llx.RawData{
-			"name":                       llx.StringData(engine.Name),
-			"displayName":                llx.StringData(engine.DisplayName),
-			"solutionType":               llx.StringData(engine.SolutionType.String()),
-			"industryVertical":           llx.StringData(engine.IndustryVertical.String()),
-			"disableAnalytics":           llx.BoolData(engine.DisableAnalytics),
-			"appType":                    llx.StringData(posture.appType),
-			"features":                   llx.MapData(posture.features, types.String),
-			"modelConfigs":               llx.MapData(posture.modelConfigs, types.String),
-			"observabilityEnabled":       llx.BoolDataPtr(posture.observabilityEnabled),
-			"sensitiveLoggingEnabled":    llx.BoolDataPtr(posture.sensitiveLoggingEnabled),
-			"marketplaceAgentVisibility": llx.StringData(posture.marketplaceAgentVisibility),
-			"createdAt":                  llx.TimeDataPtr(timestampAsTimePtr(engine.CreateTime)),
-			"updatedAt":                  llx.TimeDataPtr(timestampAsTimePtr(engine.UpdateTime)),
+			"name":                         llx.StringData(engine.Name),
+			"displayName":                  llx.StringData(engine.DisplayName),
+			"solutionType":                 llx.StringData(engine.SolutionType.String()),
+			"industryVertical":             llx.StringData(engine.IndustryVertical.String()),
+			"disableAnalytics":             llx.BoolData(engine.DisableAnalytics),
+			"appType":                      llx.StringData(posture.appType),
+			"features":                     llx.MapData(posture.features, types.String),
+			"modelConfigs":                 llx.MapData(posture.modelConfigs, types.String),
+			"observabilityEnabled":         llx.BoolDataPtr(posture.observabilityEnabled),
+			"sensitiveLoggingEnabled":      llx.BoolDataPtr(posture.sensitiveLoggingEnabled),
+			"marketplaceAgentVisibility":   llx.StringData(posture.marketplaceAgentVisibility),
+			"companyName":                  llx.StringData(engine.GetCommonConfig().GetCompanyName()),
+			"searchTier":                   llx.StringData(posture.searchTier),
+			"searchAddOns":                 llx.ArrayData(convert.SliceAnyToInterface(posture.searchAddOns), types.String),
+			"requiredSubscriptionTier":     llx.StringData(posture.requiredSubscriptionTier),
+			"dialogflowAgent":              llx.StringData(engine.GetChatEngineMetadata().GetDialogflowAgent()),
+			"cloudKnowledgeGraphEnabled":   llx.BoolData(engine.GetKnowledgeGraphConfig().GetEnableCloudKnowledgeGraph()),
+			"privateKnowledgeGraphEnabled": llx.BoolData(engine.GetKnowledgeGraphConfig().GetEnablePrivateKnowledgeGraph()),
+			"sessionManagementPolicy":      llx.StringData(enumString(engine.GetSessionConfig().GetSessionManagementPolicy())),
+			"connectorTenantInfo":          llx.MapData(convert.MapToInterfaceMap(engine.GetConnectorTenantInfo()), types.String),
+			"defaultEgressAgentGateway":    llx.StringData(engine.GetAgentGatewaySetting().GetDefaultEgressAgentGateway().GetName()),
+			"procurementContactEmails":     llx.ArrayData(convert.SliceAnyToInterface(nonNilStrings(engine.GetProcurementContactEmails())), types.String),
+			"associatedAgentRegistry":      llx.StringData(engine.GetAssociatedAgentRegistry()),
+			"configurableBillingApproach":  llx.StringData(enumString(engine.GetConfigurableBillingApproach())),
+			"createdAt":                    llx.TimeDataPtr(timestampAsTimePtr(engine.CreateTime)),
+			"updatedAt":                    llx.TimeDataPtr(timestampAsTimePtr(engine.UpdateTime)),
 		})
 		if err != nil {
 			return nil, err
 		}
 		mqlEngineRes := mqlEngine.(*mqlGcpProjectDiscoveryEngineServiceEngine)
+		mqlEngineRes.scopeProjectId = projectId
 		mqlEngineRes.cacheDataStoreIds = engine.DataStoreIds
 		mqlEngineRes.cacheKmsKeyName = engine.GetCmekConfig().GetKmsKey()
 		items = append(items, mqlEngine)
@@ -381,8 +467,15 @@ func (g *mqlGcpProjectDiscoveryEngineServiceEngine) id() (string, error) {
 }
 
 type mqlGcpProjectDiscoveryEngineServiceEngineInternal struct {
+	// scanned project; every name read from API data is checked against it
+	scopeProjectId    string
 	cacheDataStoreIds []string
 	cacheKmsKeyName   string
+
+	widgetConfigLock    sync.Mutex
+	widgetConfigFetched bool
+	widgetConfigProto   *discoveryenginepb.WidgetConfig
+	widgetConfigErr     error
 }
 
 // discoveryEngineEnginePosture is the security posture an engine reports
@@ -395,6 +488,9 @@ type discoveryEngineEnginePosture struct {
 	observabilityEnabled       *bool
 	sensitiveLoggingEnabled    *bool
 	marketplaceAgentVisibility string
+	searchTier                 string
+	searchAddOns               []string
+	requiredSubscriptionTier   string
 }
 
 func discoveryEngineEnginePostureOf(engine *discoveryenginepb.Engine) discoveryEngineEnginePosture {
@@ -419,6 +515,15 @@ func discoveryEngineEnginePostureOf(engine *discoveryenginepb.Engine) discoveryE
 	if v := engine.GetMarketplaceAgentVisibility(); v != discoveryenginepb.Engine_MARKETPLACE_AGENT_VISIBILITY_UNSPECIFIED {
 		p.marketplaceAgentVisibility = v.String()
 	}
+	sec := engine.GetSearchEngineConfig()
+	p.searchTier = enumString(sec.GetSearchTier())
+	p.requiredSubscriptionTier = enumString(sec.GetRequiredSubscriptionTier())
+	p.searchAddOns = []string{}
+	for _, a := range sec.GetSearchAddOns() {
+		if v := enumString(a); v != "" {
+			p.searchAddOns = append(p.searchAddOns, v)
+		}
+	}
 	return p
 }
 
@@ -431,15 +536,23 @@ func (g *mqlGcpProjectDiscoveryEngineServiceEngine) iamPolicy() ([]any, error) {
 		return nil, g.Name.Error
 	}
 	name := g.Name.Data
+	if !g.inScope("engine", name) {
+		g.IamPolicy.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
 	conn := g.MqlRuntime.Connection.(*connection.GcpConnection)
 	creds, err := conn.Credentials(discoveryengine.DefaultAuthScopes()...)
 	if err != nil {
 		return nil, err
 	}
 	ctx := context.Background()
+	endpoint, err := discoveryEngineEndpoint(discoveryEngineLocationFromName(name))
+	if err != nil {
+		return nil, err
+	}
 	client, err := discoveryengine.NewEngineClient(ctx,
 		option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-		option.WithEndpoint(discoveryEngineEndpoint(discoveryEngineLocationFromName(name))),
+		option.WithEndpoint(endpoint),
 	)
 	if err != nil {
 		return nil, err
@@ -474,20 +587,40 @@ func (g *mqlGcpProjectDiscoveryEngineServiceEngine) public() (bool, error) {
 // widget configuration it creates with every app.
 const discoveryEngineDefaultWidgetConfigId = "default_search_widget_config"
 
-func (g *mqlGcpProjectDiscoveryEngineServiceEngine) widgetConfig() (*mqlGcpProjectDiscoveryEngineServiceWidgetConfig, error) {
+// fetchWidgetConfig reads the app's default widget configuration once. A
+// missing configuration reads as nil without error.
+func (g *mqlGcpProjectDiscoveryEngineServiceEngine) fetchWidgetConfig() (*discoveryenginepb.WidgetConfig, error) {
+	g.widgetConfigLock.Lock()
+	defer g.widgetConfigLock.Unlock()
+	if g.widgetConfigFetched {
+		return g.widgetConfigProto, g.widgetConfigErr
+	}
+	g.widgetConfigProto, g.widgetConfigErr = g.getWidgetConfig()
+	g.widgetConfigFetched = true
+	return g.widgetConfigProto, g.widgetConfigErr
+}
+
+func (g *mqlGcpProjectDiscoveryEngineServiceEngine) getWidgetConfig() (*discoveryenginepb.WidgetConfig, error) {
 	if g.Name.Error != nil {
 		return nil, g.Name.Error
 	}
 	engineName := g.Name.Data
+	if !g.inScope("engine", engineName) {
+		return nil, nil
+	}
 	conn := g.MqlRuntime.Connection.(*connection.GcpConnection)
 	creds, err := conn.Credentials(discoveryengine.DefaultAuthScopes()...)
 	if err != nil {
 		return nil, err
 	}
 	ctx := context.Background()
+	endpoint, err := discoveryEngineEndpoint(discoveryEngineLocationFromName(engineName))
+	if err != nil {
+		return nil, err
+	}
 	client, err := discoveryengine.NewWidgetConfigClient(ctx,
 		option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-		option.WithEndpoint(discoveryEngineEndpoint(discoveryEngineLocationFromName(engineName))),
+		option.WithEndpoint(endpoint),
 	)
 	if err != nil {
 		return nil, err
@@ -499,9 +632,20 @@ func (g *mqlGcpProjectDiscoveryEngineServiceEngine) widgetConfig() (*mqlGcpProje
 	})
 	if err != nil {
 		if s, ok := grpcStatusOf(err); ok && s.Code() == codes.NotFound {
-			g.WidgetConfig.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}
+		return nil, err
+	}
+	return wc, nil
+}
+
+func (g *mqlGcpProjectDiscoveryEngineServiceEngine) widgetConfig() (*mqlGcpProjectDiscoveryEngineServiceWidgetConfig, error) {
+	wc, err := g.fetchWidgetConfig()
+	if err == nil && wc == nil {
+		g.WidgetConfig.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	if err != nil {
 		rerr := classifyRefusal(err, "discoveryengine.widgetConfigs.get")
 		if rerr == nil {
 			return nil, err
@@ -538,15 +682,22 @@ func (g *mqlGcpProjectDiscoveryEngineServiceEngine) assistants() ([]any, error) 
 		return nil, g.Name.Error
 	}
 	engineName := g.Name.Data
+	if !g.inScope("engine", engineName) {
+		return []any{}, nil
+	}
 	conn := g.MqlRuntime.Connection.(*connection.GcpConnection)
 	creds, err := conn.Credentials(discoveryengine.DefaultAuthScopes()...)
 	if err != nil {
 		return nil, err
 	}
 	ctx := context.Background()
+	endpoint, err := discoveryEngineEndpoint(discoveryEngineLocationFromName(engineName))
+	if err != nil {
+		return nil, err
+	}
 	client, err := discoveryengine.NewAssistantClient(ctx,
 		option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-		option.WithEndpoint(discoveryEngineEndpoint(discoveryEngineLocationFromName(engineName))),
+		option.WithEndpoint(endpoint),
 	)
 	if err != nil {
 		return nil, err
@@ -706,7 +857,7 @@ func (g *mqlGcpProjectDiscoveryEngineServiceEngine) dataStores() ([]any, error) 
 	if before, _, ok := strings.Cut(engineName, "/engines/"); ok {
 		collectionParent = before
 	}
-	if location == "" || collectionParent == engineName {
+	if location == "" || collectionParent == engineName || !g.inScope("engine", engineName) {
 		return []any{}, nil
 	}
 
@@ -717,19 +868,28 @@ func (g *mqlGcpProjectDiscoveryEngineServiceEngine) dataStores() ([]any, error) 
 	}
 
 	ctx := context.Background()
+	endpoint, err := discoveryEngineEndpoint(location)
+	if err != nil {
+		return nil, err
+	}
 	client, err := discoveryengine.NewDataStoreClient(ctx,
 		option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-		option.WithEndpoint(discoveryEngineEndpoint(location)),
+		option.WithEndpoint(endpoint),
 	)
 	if err != nil {
 		return nil, err
 	}
 	defer client.Close()
 
+	scope := newDiscoveryEngineScope(g.MqlRuntime, g.scopeProjectId)
 	items := make([]any, 0, len(g.cacheDataStoreIds))
 	for _, id := range g.cacheDataStoreIds {
+		name := fmt.Sprintf("%s/dataStores/%s", collectionParent, id)
+		if strings.Contains(id, "/") || !scope.allows("data store", name) {
+			continue
+		}
 		ds, err := client.GetDataStore(ctx, &discoveryenginepb.GetDataStoreRequest{
-			Name: fmt.Sprintf("%s/dataStores/%s", collectionParent, id),
+			Name: name,
 		})
 		if err != nil {
 			if isInapplicable(err) {
@@ -737,7 +897,7 @@ func (g *mqlGcpProjectDiscoveryEngineServiceEngine) dataStores() ([]any, error) 
 			}
 			return nil, err
 		}
-		mqlDs, err := newMqlDiscoveryEngineDataStore(g.MqlRuntime, ds)
+		mqlDs, err := newMqlDiscoveryEngineDataStore(g.MqlRuntime, scope.projectId, ds)
 		if err != nil {
 			return nil, err
 		}

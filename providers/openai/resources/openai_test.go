@@ -4,11 +4,18 @@
 package resources
 
 import (
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/openai/openai-go/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/openai/connection"
@@ -255,9 +262,23 @@ func TestOpenaiModelBaseModel(t *testing.T) {
 		{"ft:", ""}, // degenerate, no base
 	}
 	for _, tc := range tests {
-		got, err := newTestModel(tc.id).baseModel()
+		m := newTestModel(tc.id)
+		got, err := m.baseModel()
 		assert.NoError(t, err)
 		assert.Equal(t, tc.want, got, tc.id)
+		// shipped behaviour: "" for a model that is not fine-tuned, so a
+		// `baseModel != ""` check keeps working
+		assert.False(t, m.BaseModel.IsNull(), tc.id)
+	}
+
+	// Synthetic: a model that is not fine-tuned, and a degenerate id, have no
+	// parent model, which is null.
+	for _, id := range []string{"gpt-4o", "ft:"} {
+		m := newTestModel(id)
+		parent, err := m.parentModel()
+		assert.NoError(t, err)
+		assert.Nil(t, parent)
+		assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, m.ParentModel.State, id)
 	}
 }
 
@@ -284,4 +305,96 @@ func TestBothPlanesOnADualKeyConnection(t *testing.T) {
 	adminClient, err := adminPlaneClient(conn, "openai.fineTuningJob.checkpoint.permissions")
 	require.NoError(t, err)
 	assert.NotNil(t, adminClient)
+}
+
+// Synthetic: fine-tuned id shapes, including degenerate ones that name no base
+// model and must not resolve to an empty model id.
+func TestFineTunedBaseModel(t *testing.T) {
+	for id, want := range map[string]string{
+		"ft:gpt-4o-mini:my-org:custom:abc123": "gpt-4o-mini",
+		"ft:gpt-4o-mini":                      "gpt-4o-mini",
+		"ft:":                                 "",
+		"ft::my-org:custom:abc123":            "",
+		"gpt-4o":                              "",
+		"":                                    "",
+	} {
+		assert.Equal(t, want, fineTunedBaseModel(id), id)
+	}
+}
+
+// setStructuredErrors turns the ADR 046 StructuredErrors feature on or off for
+// one test, the way a Connect request carrying the scan's features does.
+func setStructuredErrors(t *testing.T, on bool) {
+	t.Helper()
+	features := mql.Features{byte(mql.ResourceContext)}
+	if on {
+		features = append(features, byte(mql.StructuredErrors))
+	}
+	plugin.ReadFeatures([]byte(features))
+	t.Cleanup(func() { plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)})) })
+}
+
+// newRefusingRuntime returns a runtime whose admin client talks to a server
+// that answers every request with the given status.
+func newRefusingRuntime(t *testing.T, status int) *plugin.Runtime {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_, _ = fmt.Fprintf(w, `{"error":{"message":"refused","type":"invalid_request_error","code":"%d"}}`, status)
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("OPENAI_API_KEY", "")
+	t.Setenv("OPENAI_ADMIN_KEY", "")
+	t.Setenv("OPENAI_ORG_ID", "")
+	t.Setenv("OPENAI_PROJECT_ID", "")
+	t.Setenv("OPENAI_BASE_URL", "")
+	conn, err := connection.NewOpenaiConnection(0, &inventory.Asset{}, &inventory.Config{Options: map[string]string{
+		connection.OrganizationOption: "org-test",
+		connection.AdminTokenOption:   "sk-admin-abc",
+		connection.BaseURLOption:      srv.URL + "/v1/",
+	}})
+	require.NoError(t, err)
+	return &plugin.Runtime{Connection: conn}
+}
+
+// Synthetic: status codes from the OpenAI API error reference; no live
+// organization was checked.
+func TestClassifyError(t *testing.T) {
+	wrap := func(err error) error { return fmt.Errorf("failed to list users: %w", err) }
+
+	unauth := classifyError(wrap(&openai.Error{StatusCode: http.StatusUnauthorized}))
+	assert.True(t, errors.Is(unauth, llx.ErrUnauthenticated))
+	assert.False(t, errors.Is(unauth, llx.ErrForbidden))
+	assert.Contains(t, unauth.Error(), "failed to list users")
+
+	forbidden := classifyError(wrap(&openai.Error{StatusCode: http.StatusForbidden}))
+	assert.True(t, errors.Is(forbidden, llx.ErrForbidden))
+	assert.False(t, errors.Is(forbidden, llx.ErrUnauthenticated))
+
+	// A rate limit carries the Retry-After delay when it is given in seconds.
+	limited := classifyError(wrap(&openai.Error{
+		StatusCode: http.StatusTooManyRequests,
+		Response:   &http.Response{Header: http.Header{"Retry-After": []string{"7"}}},
+	}))
+	assert.True(t, errors.Is(limited, llx.ErrTooManyRequests))
+	var classified *llx.Error
+	require.True(t, errors.As(limited, &classified))
+	assert.Equal(t, 7*time.Second, classified.RetryAfter)
+
+	noDelay := classifyError(wrap(&openai.Error{StatusCode: http.StatusTooManyRequests}))
+	assert.True(t, errors.Is(noDelay, llx.ErrTooManyRequests))
+	require.True(t, errors.As(noDelay, &classified))
+	assert.Zero(t, classified.RetryAfter)
+
+	// A server error and a transport error carry no refusal, so they keep no kind.
+	for _, err := range []error{
+		wrap(&openai.Error{StatusCode: http.StatusInternalServerError}),
+		wrap(&openai.Error{StatusCode: http.StatusNotFound}),
+		wrap(assert.AnError),
+	} {
+		got := classifyError(err)
+		assert.Equal(t, err, got)
+		assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNSPECIFIED, llx.KindOf(got))
+	}
 }

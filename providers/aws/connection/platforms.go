@@ -50,6 +50,7 @@ const (
 	PlatformSsmInstance               = "aws-ssm-instance"
 	PlatformEcrImage                  = "aws-ecr-image"
 	PlatformEcrRepository             = "aws-ecr-repository"
+	PlatformEcsCluster                = "aws-ecs-cluster"
 	PlatformEcsTaskdefinition         = "aws-ecs-taskdefinition"
 	PlatformRoute53Hostedzone         = "aws-route53-hostedzone"
 	PlatformMskCluster                = "aws-msk-cluster"
@@ -113,6 +114,7 @@ var Platforms = []*plugin.PlatformInfo{
 	{Name: PlatformSsmInstance, Title: "AWS SSM Instance", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformEcrImage, Title: "AWS ECR Image", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformEcrRepository, Title: "AWS ECR Repository", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
+	{Name: PlatformEcsCluster, Title: "AWS ECS Cluster", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformEcsTaskdefinition, Title: "AWS ECS Task Definition", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformRoute53Hostedzone, Title: "AWS Route 53 Hosted Zone", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformMskCluster, Title: "AWS MSK Cluster", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},

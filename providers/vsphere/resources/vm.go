@@ -79,6 +79,15 @@ type vmConfigSettings struct {
 	ftEncryptionMode   *string
 	loggingEnabled     *bool
 	toolsUpgradePolicy *string
+	// Confidential computing settings. sev, sevSnp and tdx are nil when the
+	// API version predates the setting; sgxEnabled is nil only without a
+	// config; sgxRequireAttestation is nil unless vSGX is configured and
+	// the API version reports it.
+	sevEnabled            *bool
+	sevSnpEnabled         *bool
+	tdxEnabled            *bool
+	sgxEnabled            *bool
+	sgxRequireAttestation *bool
 }
 
 func vmConfigSettingsFrom(cfg *types.VirtualMachineConfigInfo) vmConfigSettings {
@@ -89,12 +98,24 @@ func vmConfigSettingsFrom(cfg *types.VirtualMachineConfigInfo) vmConfigSettings 
 	if cfg.Tools != nil {
 		toolsUpgradePolicy = cfg.Tools.ToolsUpgradePolicy
 	}
+	// vSGX is on when the VM has an enclave page cache (EPC); an sgxInfo
+	// with a zero EPC size does not give the guest any enclave memory.
+	sgxEnabled := cfg.SgxInfo != nil && cfg.SgxInfo.EpcSize > 0
+	var sgxRequireAttestation *bool
+	if sgxEnabled {
+		sgxRequireAttestation = cfg.SgxInfo.RequireAttestation
+	}
 	return vmConfigSettings{
-		hardwareVersion:    &cfg.Version,
-		guestId:            &cfg.GuestId,
-		migrateEncryption:  &cfg.MigrateEncryption,
-		ftEncryptionMode:   &cfg.FtEncryptionMode,
-		loggingEnabled:     cfg.Flags.EnableLogging,
-		toolsUpgradePolicy: &toolsUpgradePolicy,
+		hardwareVersion:       &cfg.Version,
+		guestId:               &cfg.GuestId,
+		migrateEncryption:     &cfg.MigrateEncryption,
+		ftEncryptionMode:      &cfg.FtEncryptionMode,
+		loggingEnabled:        cfg.Flags.EnableLogging,
+		toolsUpgradePolicy:    &toolsUpgradePolicy,
+		sevEnabled:            cfg.SevEnabled,
+		sevSnpEnabled:         cfg.SevSnpEnabled,
+		tdxEnabled:            cfg.TdxEnabled,
+		sgxEnabled:            &sgxEnabled,
+		sgxRequireAttestation: sgxRequireAttestation,
 	}
 }

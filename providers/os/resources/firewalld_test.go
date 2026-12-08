@@ -4,11 +4,17 @@
 package resources
 
 import (
+	"errors"
 	"os"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/os/connection/mock"
+	"go.mondoo.com/mql/utils/syncx"
 )
 
 const sampleFirewalldOutput = `block
@@ -365,4 +371,220 @@ func TestFirewalldDefaultZoneAnswered(t *testing.T) {
 	assert.False(t, firewalldDefaultZoneAnswered(firewalldNotRunningExit, "\x1b[91mFirewallD is not running\x1b[00m\n"))
 	assert.False(t, firewalldDefaultZoneAnswered(firewalldNotRunningExit, "FirewallD is not running\n"))
 	assert.False(t, firewalldDefaultZoneAnswered(0, "\n"))
+}
+
+// firewalldStatus runs fetchStatus over commands that answer with the given
+// exit status, stdout and stderr.
+func firewalldStatus(t *testing.T, commands map[string]*mock.Command) (string, error) {
+	t.Helper()
+	m, err := mock.New(0, &inventory.Asset{Platform: &inventory.Platform{Name: "alpine", Family: []string{"linux", "unix", "os"}}},
+		mock.WithData(&mock.TomlData{Commands: commands}))
+	require.NoError(t, err)
+	f := &mqlFirewalld{MqlRuntime: &plugin.Runtime{Connection: m, Resources: &syncx.Map[plugin.Resource]{}}}
+	err = f.fetchStatus()
+	return f.cacheStatus, err
+}
+
+// A host without firewall-cmd has no firewalld. It read "not running", the
+// value for an installed but stopped daemon.
+func TestFirewalldStatusNotInstalled(t *testing.T) {
+	t.Run("shell cannot find firewall-cmd", func(t *testing.T) {
+		// Measured: alpine:3.25 and CentOS Stream 9 containers, 2026-12-05.
+		status, err := firewalldStatus(t, map[string]*mock.Command{
+			"firewall-cmd --state": {ExitStatus: 127, Stderr: "sh: line 1: firewall-cmd: command not found\n"},
+		})
+		require.NoError(t, err)
+		assert.Equal(t, "not installed", status)
+	})
+
+	t.Run("sudo cannot find firewall-cmd", func(t *testing.T) {
+		// Synthetic: the message sudo prints for a missing command, exit 1.
+		status, err := firewalldStatus(t, map[string]*mock.Command{
+			"firewall-cmd --state": {ExitStatus: 1, Stderr: "sudo: firewall-cmd: command not found\n"},
+		})
+		require.NoError(t, err)
+		assert.Equal(t, "not installed", status)
+	})
+
+	t.Run("installed and stopped", func(t *testing.T) {
+		// Synthetic: firewalld's exit status and message for a stopped daemon.
+		status, err := firewalldStatus(t, map[string]*mock.Command{
+			"firewall-cmd --state":            {ExitStatus: firewalldNotRunningExit, Stdout: "not running\n"},
+			"firewall-cmd --get-default-zone": {ExitStatus: firewalldNotRunningExit, Stderr: "FirewallD is not running\n"},
+		})
+		require.NoError(t, err)
+		assert.Equal(t, "not running", status)
+	})
+}
+
+func readFirewalldTestdata(t *testing.T, name string) string {
+	t.Helper()
+	data, err := os.ReadFile("testdata/firewalld/" + name)
+	require.NoError(t, err)
+	return string(data)
+}
+
+func findParsedZone(t *testing.T, blocks []parsedZone, name string) parsedZone {
+	t.Helper()
+	for _, b := range blocks {
+		if b.name == name {
+			return b
+		}
+	}
+	t.Fatalf("no block named %q", name)
+	return parsedZone{}
+}
+
+func TestParseFirewalldPolicies(t *testing.T) {
+	t.Run("firewalld 2.4", func(t *testing.T) {
+		// Measured: RHEL 10.2, firewalld-2.4.3-4.el10_2, `firewall-cmd
+		// --list-all-policies` as root, 2026-12-05. sweeppol and fwpoltest were
+		// added for the audit; the others ship with firewalld.
+		policies := parseFirewalldPolicies(readFirewalldTestdata(t, "list-all-policies-rhel10.2.txt"))
+		names := []string{}
+		for _, p := range policies {
+			names = append(names, p.name)
+		}
+		assert.Equal(t, []string{
+			"allow-host-ipv6", "fwpoltest", "gateway-dmz-to-HOST", "gateway-lan-to-HOST",
+			"gateway-lan-to-work", "gateway-lan-to-world", "gateway-world-to-HOST", "sweeppol",
+		}, names)
+
+		ipv6 := findParsedZone(t, policies, "allow-host-ipv6")
+		assert.True(t, ipv6.active)
+		assert.False(t, ipv6.disabled)
+		assert.Equal(t, int64(-15000), ipv6.priority)
+		assert.Equal(t, "CONTINUE", ipv6.target)
+		assert.Equal(t, []string{"ANY"}, ipv6.ingressZones)
+		assert.Equal(t, []string{"HOST"}, ipv6.egressZones)
+		assert.Empty(t, ipv6.services)
+		assert.Len(t, ipv6.richRules, 8)
+		assert.Equal(t, `rule family="ipv6" icmp-type name="mld-listener-done" accept`, ipv6.richRules[0])
+
+		// Enabled, but its egress zone has no interface or source: not in effect.
+		test := findParsedZone(t, policies, "fwpoltest")
+		assert.False(t, test.active)
+		assert.False(t, test.disabled)
+		assert.Equal(t, int64(250), test.priority)
+		assert.Equal(t, "ACCEPT", test.target)
+		assert.Equal(t, []string{"internal", "dmz"}, test.ingressZones)
+		assert.Equal(t, []string{"external"}, test.egressZones)
+		assert.Equal(t, []string{"dns", "https"}, test.services)
+		assert.Equal(t, []string{"8443/tcp", "6000-6010/udp"}, test.ports)
+		assert.Equal(t, []string{"gre"}, test.protocols)
+		assert.True(t, test.masquerade)
+		assert.Equal(t, []string{"port=2222:proto=tcp:toport=22:toaddr=192.0.2.10"}, test.forwardPorts)
+		assert.Equal(t, []string{"53/udp"}, test.sourcePorts)
+		assert.Equal(t, []string{"echo-request"}, test.icmpBlocks)
+		assert.Equal(t, []string{
+			`rule family="ipv4" source NOT address="198.51.100.0/24" service name="ssh" reject type="icmp-admin-prohibited"`,
+			`rule family="ipv4" source address="203.0.113.5" port port="9000" protocol="tcp" log prefix="pol " level="info" accept`,
+		}, test.richRules)
+
+		gw := findParsedZone(t, policies, "gateway-lan-to-HOST")
+		assert.False(t, gw.active)
+		assert.True(t, gw.disabled)
+		assert.Equal(t, int64(1000), gw.priority)
+		assert.Equal(t, []string{"internal", "home", "trusted"}, gw.ingressZones)
+		assert.Equal(t, []string{"dhcp", "dns", "ssh"}, gw.services)
+		assert.Empty(t, gw.richRules)
+
+		sweep := findParsedZone(t, policies, "sweeppol")
+		assert.True(t, sweep.active)
+		assert.Equal(t, int64(-1), sweep.priority)
+		assert.Equal(t, []string{"public"}, sweep.ingressZones)
+		assert.Equal(t, []string{"HOST"}, sweep.egressZones)
+		assert.Equal(t, []string{"http"}, sweep.services)
+		assert.Equal(t, []string{`rule family="ipv4" source address="192.0.2.99" port port="5555" protocol="tcp" drop`}, sweep.richRules)
+	})
+
+	t.Run("firewalld 1.3 has no disable key", func(t *testing.T) {
+		// Measured: RHEL 9.6, firewalld 1.3.4, `firewall-cmd --list-all-policies`
+		// as root, 2026-12-05.
+		policies := parseFirewalldPolicies(readFirewalldTestdata(t, "list-all-policies-rhel9.6.txt"))
+		require.Len(t, policies, 2)
+		sweep := findParsedZone(t, policies, "sweeppol")
+		assert.True(t, sweep.active)
+		assert.False(t, sweep.disabled)
+		assert.Equal(t, int64(-1), sweep.priority)
+		assert.Equal(t, []string{"public"}, sweep.ingressZones)
+		assert.Equal(t, []string{"HOST"}, sweep.egressZones)
+		assert.Equal(t, []string{"http"}, sweep.services)
+	})
+}
+
+func TestFirewalldPoliciesError(t *testing.T) {
+	// Measured: RHEL 7.9, firewalld 0.6, which has no policies, exit 2.
+	assert.NoError(t, firewalldPoliciesError(2, readFirewalldTestdata(t, "list-all-policies-rhel7.9.stderr")))
+
+	// Measured: RHEL 10.2, firewalld 2.4.3, as ec2-user, exit 253.
+	err := firewalldPoliciesError(253, "Authorization failed.\n    Make sure polkit agent is running or run the application as superuser.\n")
+	require.Error(t, err)
+	assert.True(t, errors.Is(err, llx.ErrForbidden))
+
+	// Synthetic: any other failure is an unclassified error, not an empty list.
+	err = firewalldPoliciesError(1, "Error: COMMAND_FAILED")
+	require.Error(t, err)
+	assert.False(t, errors.Is(err, llx.ErrForbidden))
+}
+
+func firewalldPolicies(t *testing.T, commands map[string]*mock.Command) ([]any, error) {
+	t.Helper()
+	m, err := mock.New(0, &inventory.Asset{Platform: &inventory.Platform{Name: "redhat", Family: []string{"redhat", "linux", "unix", "os"}}},
+		mock.WithData(&mock.TomlData{Commands: commands}))
+	require.NoError(t, err)
+	f := &mqlFirewalld{MqlRuntime: &plugin.Runtime{Connection: m, Resources: &syncx.Map[plugin.Resource]{}}}
+	return f.policies()
+}
+
+func TestFirewalldPolicies(t *testing.T) {
+	running := func(policies *mock.Command) map[string]*mock.Command {
+		return map[string]*mock.Command{
+			"firewall-cmd --state":             {Stdout: "running\n"},
+			"firewall-cmd --get-default-zone":  {Stdout: "public\n"},
+			"firewall-cmd --list-all-policies": policies,
+		}
+	}
+
+	t.Run("running firewalld 1.3", func(t *testing.T) {
+		// Measured: RHEL 9.6, firewalld 1.3.4, 2026-12-05.
+		res, err := firewalldPolicies(t, running(&mock.Command{Stdout: readFirewalldTestdata(t, "list-all-policies-rhel9.6.txt")}))
+		require.NoError(t, err)
+		require.Len(t, res, 2)
+		p := res[1].(*mqlFirewalldPolicy)
+		assert.Equal(t, "sweeppol", p.Name.Data)
+		assert.Equal(t, int64(-1), p.Priority.Data)
+		assert.Equal(t, []any{"public"}, p.IngressZones.Data)
+		assert.Equal(t, []any{"HOST"}, p.EgressZones.Data)
+		assert.Equal(t, []any{"http"}, p.Services.Data)
+		require.Len(t, p.RichRules.Data, 1)
+		rr := p.RichRules.Data[0].(*mqlFirewalldRichrule)
+		assert.Equal(t, "192.0.2.99", rr.Source.Data)
+		assert.Equal(t, "drop", rr.Action.Data)
+	})
+
+	t.Run("firewalld without policies", func(t *testing.T) {
+		// Measured: RHEL 7.9, firewalld 0.6, exit 2.
+		res, err := firewalldPolicies(t, running(&mock.Command{ExitStatus: 2, Stderr: readFirewalldTestdata(t, "list-all-policies-rhel7.9.stderr")}))
+		require.NoError(t, err)
+		assert.Empty(t, res)
+	})
+
+	t.Run("polkit refuses the listing", func(t *testing.T) {
+		// Synthetic: --state answered, but the listing is refused (exit 253 and
+		// the message measured on RHEL 10.2 as ec2-user).
+		_, err := firewalldPolicies(t, running(&mock.Command{ExitStatus: 253, Stderr: "Authorization failed.\n    Make sure polkit agent is running or run the application as superuser.\n"}))
+		require.Error(t, err)
+		assert.True(t, errors.Is(err, llx.ErrForbidden))
+	})
+
+	t.Run("firewalld not running", func(t *testing.T) {
+		// Synthetic: firewalld's exit status and message for a stopped daemon.
+		res, err := firewalldPolicies(t, map[string]*mock.Command{
+			"firewall-cmd --state":            {ExitStatus: firewalldNotRunningExit, Stdout: "not running\n"},
+			"firewall-cmd --get-default-zone": {ExitStatus: firewalldNotRunningExit, Stderr: "FirewallD is not running\n"},
+		})
+		require.NoError(t, err)
+		assert.Empty(t, res)
+	})
 }

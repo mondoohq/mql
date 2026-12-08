@@ -75,3 +75,24 @@ func TestParseAixNextboot(t *testing.T) {
 	assert.Equal(t, AixNextbootFile, assignments[0].File)
 	assert.Equal(t, 7, assignments[0].Line)
 }
+
+// Measured: AIX 7.1 TL5, 7.2 TL5 and 7.3 TL4 as a non-root user, 2026-12-05.
+// vmo, ioo, schedo and raso are mode 0550 root:system in /usr/sbin, so ksh
+// cannot execute them; no and nfso are 0555. Values trimmed to one each.
+func TestParseAixTunablesWithDenied(t *testing.T) {
+	out := "[no]\n                 arpqsize = 1024\n" +
+		"[vmo]\n[vmo:denied]\n[ioo]\n[ioo:denied]\n[schedo]\n[schedo:denied]\n[raso]\n[raso:denied]\n" +
+		"[nfso]\n              client_delegation = 1\n"
+	params, denied, err := ParseAixTunablesWithDenied(strings.NewReader(out))
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"no.arpqsize": "1024", "nfso.client_delegation": "1"}, params)
+	assert.Equal(t, []string{"vmo", "ioo", "schedo", "raso"}, denied)
+
+	// root runs all six
+	f, err := os.Open("testdata/aix73_tunables.txt")
+	require.NoError(t, err)
+	defer f.Close()
+	_, denied, err = ParseAixTunablesWithDenied(f)
+	require.NoError(t, err)
+	assert.Empty(t, denied)
+}

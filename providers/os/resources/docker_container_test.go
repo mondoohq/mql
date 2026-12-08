@@ -176,6 +176,71 @@ func TestDockerNoNewPrivileges(t *testing.T) {
 	assert.False(t, securityOptNoNewPrivileges([]string{"label=disable"}))
 }
 
+func TestParseDockerDaemonNoNewPrivileges(t *testing.T) {
+	// Measured: docker:29-dind (Engine 29.10.1) with
+	// {"no-new-privileges": true} in /etc/docker/daemon.json, 2026-12-04
+	assert.True(t, parseDockerDaemonNoNewPrivileges(loadDockerInfoSecurityOptions(t, "nnp")))
+	// Measured: Docker Desktop, daemon.json without no-new-privileges
+	assert.False(t, parseDockerDaemonNoNewPrivileges(loadDockerInfoSecurityOptions(t, "desktop")))
+	// Synthetic: no SecurityOptions at all; no target showed this.
+	assert.False(t, parseDockerDaemonNoNewPrivileges(nil))
+	// Synthetic: a profile value that merely contains the name; no target showed this.
+	assert.False(t, parseDockerDaemonNoNewPrivileges([]string{"name=seccomp,profile=no-new-privileges"}))
+}
+
+func TestDockerNoNewPrivilegesWithDaemonDefault(t *testing.T) {
+	// Measured: docker:29-dind (Engine 29.10.1), 2026-12-04. Each container ran
+	// `alpine sleep 1d` with the SecurityOpt below, once under a daemon with
+	// {"no-new-privileges": true} in daemon.json and once under a daemon
+	// without it. The expected values are the NoNewPrivs line of the
+	// container's /proc/<pid>/status.
+	cases := []struct {
+		name        string
+		securityOpt []string
+		daemonOn    bool
+		daemonOff   bool
+	}{
+		{"no option", nil, true, false},
+		{"bare", []string{"no-new-privileges"}, true, true},
+		{"=true", []string{"no-new-privileges=true"}, true, true},
+		{":true", []string{"no-new-privileges:true"}, true, true},
+		{"=false", []string{"no-new-privileges=false"}, false, false},
+		{":false", []string{"no-new-privileges:false"}, false, false},
+		// Synthetic: other options only; no target showed this.
+		{"unrelated option", []string{"label=disable"}, true, false},
+		// Synthetic: the daemon applies the last occurrence; no target showed this.
+		{"last wins", []string{"no-new-privileges", "no-new-privileges=false"}, false, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, daemon := range []bool{true, false} {
+				called := false
+				got, err := dockerNoNewPrivileges(tc.securityOpt, func() (bool, error) {
+					called = true
+					return daemon, nil
+				})
+				require.NoError(t, err)
+				want := tc.daemonOff
+				if daemon {
+					want = tc.daemonOn
+				}
+				assert.Equal(t, want, got, "daemon no-new-privileges=%v", daemon)
+				_, set := securityOptNoNewPrivilegesSet(tc.securityOpt)
+				assert.Equal(t, !set, called, "the daemon is asked only when the container sets nothing")
+			}
+		})
+	}
+
+	// Synthetic: the daemon cannot be asked; no target showed this.
+	_, err := dockerNoNewPrivileges(nil, func() (bool, error) { return false, errors.New("permission denied") })
+	assert.Error(t, err)
+	got, err := dockerNoNewPrivileges([]string{"no-new-privileges"}, func() (bool, error) {
+		return false, errors.New("permission denied")
+	})
+	require.NoError(t, err, "a container that sets the option needs no daemon")
+	assert.True(t, got)
+}
+
 func TestDockerPositiveLimit(t *testing.T) {
 	hard := loadDockerInspect(t, "hardened").HostConfig
 	v, ok := positiveLimit(&hard.Memory)

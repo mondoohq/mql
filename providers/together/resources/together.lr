@@ -69,6 +69,16 @@ together @defaults("organization") @maturity("preview") @root {
   evals() []together.eval
   // Persistent volumes for deployments
   volumes() []together.volume
+  // Hardware instance types available to dedicated endpoint deployments
+  instanceTypes() []together.instanceType
+  // Billed usage of the organization in the current month
+  //
+  // One entry per product and pricing dimension in each daily window of
+  // the current billing month (UTC), through the end of yesterday. The
+  // organization is always the one that owns the API key. Use
+  // `together.usage.where(productName == /Fine-tuning/)` to isolate a
+  // product line.
+  usage() []together.usageLineItem
 }
 
 // Together AI model
@@ -129,6 +139,58 @@ together.model @defaults("id type organization contextLength") @maturity("previe
   // Description from the model catalog, or the display name when the
   // catalog carries none.
   description() string
+  // Catalog recommendation status
+  //
+  // One of SUPPORTED_MODEL_STATUS_RECOMMENDED,
+  // SUPPORTED_MODEL_STATUS_SUPPORTED, SUPPORTED_MODEL_STATUS_DEPRECATED,
+  // or SUPPORTED_MODEL_STATUS_HIDDEN. Use
+  // `together.batches.where(model.status == "SUPPORTED_MODEL_STATUS_DEPRECATED")`
+  // to find workloads still on a deprecated model.
+  status string
+  // High-level tasks the model supports
+  //
+  // Any of CAPABILITY_CHAT, CAPABILITY_EMBEDDING, CAPABILITY_RERANKING,
+  // CAPABILITY_IMAGE_GENERATION, or CAPABILITY_VIDEO_GENERATION.
+  capabilities []string
+  // Advanced features the model exposes
+  //
+  // Any of FEATURE_TOOL_CALLING, FEATURE_STRUCTURED_OUTPUT, or
+  // FEATURE_REASONING. Null when the catalog reports no features.
+  features []string
+  // Input modalities the model accepts
+  //
+  // Any of MODALITY_TEXT, MODALITY_IMAGE, MODALITY_AUDIO, or MODALITY_VIDEO.
+  inputModalities []string
+  // Output modalities the model produces
+  //
+  // Any of MODALITY_TEXT, MODALITY_IMAGE, MODALITY_AUDIO, or MODALITY_VIDEO.
+  outputModalities []string
+  // Product surfaces the model is offered on
+  //
+  // Any of PRODUCT_SERVERLESS, PRODUCT_DEDICATED, PRODUCT_FINE_TUNING, or
+  // PRODUCT_RESERVED.
+  products []string
+  // Serverless endpoint name for inference
+  //
+  // Null when the model is not offered on serverless inference.
+  serverlessEndpoint string
+  // Catalog model this model is derived from
+  //
+  // Null when the catalog links no base model, or when the base model is
+  // not itself in the catalog.
+  baseModel() together.model
+  // Model architecture from the weights metadata (e.g., "LlamaForCausalLM")
+  //
+  // Null when the catalog reports no architecture.
+  architecture string
+  // Searchable catalog tags
+  //
+  // Null when the catalog reports no tags.
+  tags []string
+  // Serverless price in USD per one million cached input tokens
+  //
+  // Null when the model has no cached-input price.
+  pricingCachedInput float
 }
 
 // Together AI fine-tuning job
@@ -210,7 +272,11 @@ together.fineTune @defaults("id status model") @maturity("preview") {
   createdAt time
   // Last update time
   updatedAt time
-  // Total estimated price
+  // Total price of the job in nanodollars
+  //
+  // Billed price in billionths of a US dollar: divide by 1000000000 for
+  // USD. Use `together.fineTunes.where(totalPrice > 100000000000)` to
+  // find jobs that cost more than 100 USD.
   totalPrice int
   // Number of tokens processed
   tokenCount int
@@ -280,6 +346,43 @@ together.endpoint @defaults("name type visibility") @maturity("preview") {
   createdAt time
   // Last update time
   updatedAt time
+  // Request, error, token, and utilization totals of the last 24 hours
+  //
+  // Aggregated across every deployment receiving the endpoint's traffic.
+  analytics() @maturity("preview") together.endpointAnalytics
+}
+
+// Usage and performance analytics of a Together AI dedicated endpoint
+//
+// Totals over the last 24 hours across the deployments that serve the
+// endpoint: request counts, error rate, token volume, and average GPU
+// utilization. Use
+// `together.endpoints.where(analytics.totalRequests == 0)` to find
+// endpoints that served no traffic, or `analytics.gpuUtilization` to find
+// idle capacity.
+private together.endpointAnalytics @defaults("totalRequests errorRate gpuUtilization") @maturity("preview") {
+  // Inclusive start of the time range
+  startTime time
+  // Exclusive end of the time range
+  endTime time
+  // Requests received
+  totalRequests int
+  // Requests that completed successfully
+  successfulRequests int
+  // Requests that failed
+  failedRequests int
+  // Average requests per second
+  requestsPerSecond float
+  // Percentage of requests that failed, from 0 to 100
+  errorRate float
+  // Input tokens processed
+  totalInputTokens int
+  // Output tokens generated
+  totalOutputTokens int
+  // Average GPU compute utilization across replicas, as a percentage
+  gpuUtilization float
+  // Average GPU memory utilization across replicas, as a percentage
+  gpuMemoryUtilization float
 }
 
 // Deployment of a Together AI dedicated endpoint
@@ -318,6 +421,11 @@ private together.endpoint.deployment @defaults("name state model") @maturity("pr
   trafficMode string
   // Hardware selected by the deployment configuration, including GPU type and count
   hardware string
+  // Hardware instance type the deployment runs on
+  //
+  // Null when the hardware is not among the instance types currently
+  // offered to inference deployments.
+  instanceType() together.instanceType
   // Number of replicas the autoscaler currently wants
   desiredReplicas int
   // Number of replicas serving traffic
@@ -896,6 +1004,35 @@ together.volume @defaults("id name type") @maturity("preview") {
   updatedAt time
 }
 
+// Billed usage line item of a Together AI organization
+//
+// Cost, quantity, and unit price of one product in one daily billing
+// window, with the pricing dimensions that set its rate.
+private together.usageLineItem @defaults("date productName cost") @maturity("preview") {
+  // Day the window covers (UTC, YYYY-MM-DD)
+  date string
+  // Window start
+  startTime time
+  // Window end, exclusive
+  endTime time
+  // Billed product (e.g., "Serverless Inference - Input Tokens")
+  productName string
+  // Cost of the line item in USD
+  //
+  // Null when the reported cost is not a number.
+  cost float
+  // Usage in the product's own unit, such as tokens or GPU-hours
+  //
+  // Null when the reported quantity is not a number.
+  quantity float
+  // Price in USD per unit of quantity
+  //
+  // Null when the reported unit price is not a number.
+  unitPrice float
+  // Dimensions that determine the rate, varying by product
+  pricingDimensions map[string]string
+}
+
 // Together AI project
 //
 // Project the API key can access, with its display name, slug, and the
@@ -914,4 +1051,86 @@ together.project @defaults("name slug organizationName") @maturity("preview") {
   organizationId string
   // Display name of the organization that owns the project
   organizationName string
+  // Custom and derived models registered in the project
+  //
+  // Includes the models other projects of the organization share with
+  // it. Use `together.projects.all(models.none(visibility == "VISIBILITY_INTERNAL"))`
+  // to keep custom models out of reach of the rest of the organization.
+  models() []together.project.model
+}
+
+// Model registered in a Together AI project
+//
+// Custom or derived model backed by versioned weight files, with who can
+// discover it, the project that owns it, the model it derives from, and
+// what its weights are: a full model, a speculative draft model, or a LoRA
+// adapter.
+private together.project.model @defaults("name visibility weightsType") @maturity("preview") {
+  // Model identifier
+  id string
+  // Project-qualified model name in the form `<project_slug>/<model_name>`
+  name string
+  // Model description
+  description string
+  // Who can discover the model
+  //
+  // One of VISIBILITY_PRIVATE, which restricts it to the project, or
+  // VISIBILITY_INTERNAL, which shares it with the organization.
+  visibility string
+  // Project that owns the model
+  //
+  // Null when the project is not among the projects the API key can list.
+  project() together.project
+  // Registered model this model derives from
+  //
+  // Null when the model has no base, or when the base is not a model
+  // registered in the project or shared with it, as a Together AI catalog
+  // model is not.
+  baseModel() together.project.model
+  // Role of the weights
+  //
+  // One of WEIGHTS_TYPE_DEFAULT, a full model, WEIGHTS_TYPE_SPECULATOR, a
+  // speculative draft model, or WEIGHTS_TYPE_ADAPTER, a LoRA adapter. Null
+  // when the weights report no type.
+  weightsType string
+  // Model architecture detected from the weights (e.g., "LlamaForCausalLM")
+  //
+  // Null when the weights report no architecture.
+  architecture string
+  // Maximum context length in tokens from the weights metadata
+  //
+  // Null when the weights report no context length.
+  contextLength int
+  // Total number of parameters in the weights
+  //
+  // Null when the weights report no parameter count.
+  parameterCount int
+}
+
+// Together AI inference hardware instance type
+//
+// GPU configuration one replica of a dedicated endpoint deployment can run
+// on, with its GPU model, count and memory, its on-demand price, and the
+// regions it is offered in. Use
+// `together.instanceTypes.where(hipaaRegions.length == 0)` to find
+// hardware that cannot be placed on HIPAA-attested clusters.
+together.instanceType @defaults("id gpuType gpuCount priceCentsPerHour") @maturity("preview") {
+  // Instance type identifier used by deployment configurations
+  id string
+  // Instance type name
+  name string
+  // Summary of the hardware configuration
+  description string
+  // GPU accelerator model (e.g., "H100", "B200")
+  gpuType string
+  // Number of GPUs in one replica
+  gpuCount int
+  // Memory on each GPU in GiB
+  gpuMemoryGib int
+  // On-demand price of one running replica in US cents per hour
+  priceCentsPerHour int
+  // Regions the instance type is offered in
+  regions []string
+  // Regions where the instance type can be placed on HIPAA-attested clusters
+  hipaaRegions []string
 }

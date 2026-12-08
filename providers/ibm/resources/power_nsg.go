@@ -10,6 +10,7 @@ import (
 	"github.com/IBM-Cloud/power-go-client/power/models"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers/ibm/connection"
+	"go.mondoo.com/mql/utils/netx"
 )
 
 const (
@@ -268,20 +269,26 @@ func (r *mqlIbmPowerNetworkSecurityGroup) openIngressRules() ([]any, error) {
 		if cidrs.Error != nil {
 			return nil, cidrs.Error
 		}
-		for _, c := range cidrs.Data {
-			if s, ok := c.(string); ok && isAnyAddress(s) {
-				out = append(out, rule)
-				break
-			}
+		if cidrsOpenToInternet(cidrs.Data) {
+			out = append(out, rule)
 		}
 	}
 	return out, nil
 }
 
-// isAnyAddress reports a CIDR block that covers every address.
-func isAnyAddress(cidr string) bool {
-	c := strings.TrimSpace(cidr)
-	return c == "0.0.0.0/0" || c == "::/0"
+// cidrsOpenToInternet reports whether a rule's remote CIDR blocks, taken
+// together, admit the internet: 0.0.0.0/0, ::/0, or blocks that add up to the
+// same thing, such as 0.0.0.0/1 plus 128.0.0.0/1 in one network address group
+// (see netx.AdmitsInternet). The blocks belong to one rule, so they share its
+// protocol and ports.
+func cidrsOpenToInternet(cidrs []any) bool {
+	blocks := make([]string, 0, len(cidrs))
+	for _, c := range cidrs {
+		if s, ok := c.(string); ok {
+			blocks = append(blocks, s)
+		}
+	}
+	return netx.CoversInternet(blocks...)
 }
 
 func (r *mqlIbmPowerNetworkSecurityGroup) members() ([]any, error) {

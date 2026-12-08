@@ -225,7 +225,15 @@ $best
 `
 
 var (
-	WINDOWS_QUERY_HOTFIXES      = `Get-HotFix | Select-Object -Property Status, Description, HotFixId, Caption, InstalledOn, InstalledBy | ConvertTo-Json`
+	WINDOWS_QUERY_HOTFIXES = `Get-HotFix | Select-Object -Property Status, Description, HotFixId, Caption, InstalledOn, InstalledBy | ConvertTo-Json`
+	// windowsQueryHotfixesNoSID reads the same Win32_QuickFixEngineering rows as
+	// Get-HotFix, but skips Get-HotFix's per-row translation of the InstalledBy SID
+	// to an account name, which blocks on a domain-joined host whose domain
+	// controller is slow or unreachable. InstalledOn goes through the same
+	// type-extension ScriptProperty Get-HotFix uses (PowerShell registers it for
+	// both the ManagementObject and the CimInstance type), so the JSON has the
+	// same shape; InstalledBy stays the raw SID. Fallback of the package list only.
+	windowsQueryHotfixesNoSID   = `Get-CimInstance -ClassName Win32_QuickFixEngineering | Select-Object -Property Status, Description, HotFixId, Caption, InstalledOn, InstalledBy | ConvertTo-Json`
 	WINDOWS_QUERY_APPX_PACKAGES = `Get-AppxPackage -AllUsers | Select Name, PackageFullName, Architecture, Version, Publisher, InstallLocation | ConvertTo-Json`
 )
 
@@ -1274,12 +1282,47 @@ func (w *WinPkgManager) getAppxPackages() ([]Package, error) {
 	return []Package{}, nil
 }
 
+// maxAppxStderr bounds how much of a failed command's stderr ends up in an error.
+const maxAppxStderr = 512
+
 func (w *WinPkgManager) getPwshAppxPackages() ([]Package, error) {
 	cmd, err := w.conn.RunCommand(powershell.Wrap(WINDOWS_QUERY_APPX_PACKAGES))
 	if err != nil {
-		return nil, fmt.Errorf("could not read appx package list")
+		return nil, errors.Wrap(err, "could not run appx package query")
 	}
-	return ParseWindowsAppxPackages(w.platform, cmd.Stdout)
+
+	var stdout []byte
+	if cmd.Stdout != nil {
+		stdout, err = io.ReadAll(cmd.Stdout)
+		if err != nil {
+			return nil, errors.Wrap(err, "could not read appx package query output")
+		}
+	}
+
+	pkgs, parseErr := ParseWindowsAppxPackages(w.platform, bytes.NewReader(stdout))
+	if parseErr == nil {
+		if cmd.ExitStatus != 0 {
+			log.Debug().Int("exit_status", cmd.ExitStatus).Msg("appx package query exited non-zero but returned a valid package list")
+		}
+		return pkgs, nil
+	}
+
+	// the query failed: add the exit status and stderr so the cause is visible
+	var stderr []byte
+	if cmd.Stderr != nil {
+		stderr, _ = io.ReadAll(cmd.Stderr)
+	}
+	return nil, errors.Wrapf(parseErr, "appx package query failed (exit status %d, stderr: %q)",
+		cmd.ExitStatus, truncateOneLine(string(stderr), maxAppxStderr))
+}
+
+// truncateOneLine collapses s onto a single trimmed line of at most max bytes.
+func truncateOneLine(s string, max int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if len(s) > max {
+		s = strings.ToValidUTF8(s[:max], "") + "..."
+	}
+	return s
 }
 
 func (w *WinPkgManager) getFsInstalledApps() ([]Package, error) {
@@ -1511,6 +1554,7 @@ func getPackageFromRegistryKeyItems(children []registry.RegistryKeyItem, platfor
 	arch = resolveWindowsAppArch(arch, platform.Arch, displayName, installLocation, uninstallString, displayIcon)
 
 	pkg := createPackage(displayName, displayVersion, "windows/app", arch, publisher, installLocation, platform)
+	classifyChromiumWebApp(pkg, uninstallString, platform)
 	pkg.InstallDate = parseWinInstallDate(installDate)
 
 	return pkg, uninstallString
@@ -1776,11 +1820,15 @@ func (w *WinPkgManager) List() ([]Package, error) {
 	}
 	pkgs = append(pkgs, appPkgs...)
 
+	// Appx packages are one source among several. A failed appx query must
+	// not cost the host its whole package list (MSI and registry apps,
+	// hotfixes), so the list goes on without them and the cause is logged.
 	appxPackages, err := w.getAppxPackages()
 	if err != nil {
-		return nil, errors.Wrap(err, "could not read appx package list")
+		log.Warn().Err(err).Msg("could not read appx package list, continuing without appx packages")
+	} else {
+		pkgs = append(pkgs, appxPackages...)
 	}
-	pkgs = append(pkgs, appxPackages...)
 
 	canRunCmd := w.conn.Capabilities().Has(shared.Capability_RunCommand)
 	if !canRunCmd {
@@ -1821,7 +1869,16 @@ func (w *WinPkgManager) List() ([]Package, error) {
 	} else {
 		cmd, err := w.conn.RunCommand(powershell.Wrap(WINDOWS_QUERY_HOTFIXES))
 		if err != nil {
-			return nil, errors.Wrap(err, "could not fetch hotfixes")
+			// Get-HotFix can run into the command deadline on a domain-joined
+			// host (SID translation of InstalledBy). Read the same data
+			// without the translation before giving up; a list without
+			// hotfixes must not be returned, so a second failure still fails.
+			log.Warn().Err(err).Msg("Get-HotFix failed, retrying without InstalledBy SID translation")
+			var fbErr error
+			cmd, fbErr = w.conn.RunCommand(powershell.Wrap(windowsQueryHotfixesNoSID))
+			if fbErr != nil {
+				return nil, errors.Wrapf(err, "could not fetch hotfixes (fallback without SID translation also failed: %v)", fbErr)
+			}
 		}
 		hotfixes, err = ParseWindowsHotfixes(cmd.Stdout)
 		if err != nil {
@@ -1985,6 +2042,7 @@ func parseWindowsAppPackages(platform *inventory.Platform, input io.Reader) ([]P
 		arch := resolveWindowsAppArch(archForRegistryPath(entry.PSPath, platform.Arch), platform.Arch,
 			entry.DisplayName, entry.InstallLocation, entry.UninstallString, entry.DisplayIcon)
 		pkg := createPackage(entry.DisplayName, entry.DisplayVersion, "windows/app", arch, entry.Publisher, entry.InstallLocation, platform)
+		classifyChromiumWebApp(pkg, entry.UninstallString, platform)
 		pkg.InstallDate = parseWinInstallDate(entry.InstallDate)
 		pkg.InstallScope = entry.InstallScope
 		pkg.InstallUser = entry.InstallUser

@@ -1,68 +1,53 @@
 # Dropbox Provider
 
-<!-- TODO: one to three sentences describing what this provider inventories and why
-     someone would query it (the security posture or assets it exposes). -->
-The `dropbox` provider connects to Dropbox and inventories it through
-read-only queries.
-
-## Prerequisites
-
-<!-- TODO (optional): required tooling, versions, network access, or account permissions.
-     Delete this section if there are none. -->
+The `dropbox` provider connects to a Dropbox Business team and inventories its
+members, groups, linked devices, linked third-party apps, and team-wide sharing
+configuration through read-only queries.
 
 ## Authentication
 
-<!-- TODO: how to authenticate. List the connection flags/arguments, and give one runnable
-     example per auth method. Use blockquote tips for how to obtain credentials. Keep it to a
-     few lines for a simple token/env-var provider. -->
-
-Arguments:
-
-- `--user` - the user to authenticate as.
-- `--ask-pass` - prompt for the password (or `--password`).
+The provider needs a Dropbox Business team access token, passed with `--token`
+or the `DROPBOX_TEAM_TOKEN` environment variable.
 
 ```shell
-mql shell dropbox --user USER --ask-pass
+mql shell dropbox --token TOKEN
+DROPBOX_TEAM_TOKEN=TOKEN mql shell dropbox
 ```
 
-## Usage
+> Create a scoped app with **Team** access in the
+> [Dropbox App Console](https://www.dropbox.com/developers/apps), enable the
+> scopes below on its **Permissions** tab, and generate a token as a team admin.
 
-Open an interactive shell:
+| Scope | Used by |
+|---|---|
+| `team_info.read` | `dropbox.team`, including `sharingAllowlistDomains` and `sharingAllowlistEmails` |
+| `members.read` | `dropbox.members` |
+| `groups.read` | `dropbox.groups` |
+| `sessions.list` | `dropbox.devices`, `dropbox.linkedApps`, and the member `devices` and `linkedApps` fields |
 
-```shell
-mql shell dropbox
-```
-
-## Discovery
-
-<!-- TODO (optional): only for providers that emit child assets. Describe the asset model and
-     the `--discover` targets, with a scan example. Delete this section if the provider emits a
-     single asset. -->
+`team_info.read` is required: the provider verifies the token with
+`team/get_info` when it connects. The sharing approve list
+(`team/sharing_allowlist/list`) needs the same scope, but it is a preview
+endpoint in the Dropbox API. When it is not open to the team or its plan, the
+two `sharingAllowlist*` fields return a not-applicable error and the other team
+fields still answer.
 
 ## Examples
 
-<!-- TODO: several labeled example queries. Each should have a short prose lead-in, a runnable
-     `mql>` query, and its real output. These are what new developers rely on most, so make them
-     copy-pasteable and representative of the provider's key resources. -->
-
-**Example query**
-
-Describe what this query returns.
+Team identity and sharing posture:
 
 ```shell
-mql> dropbox.<resource>
+mql> dropbox.team { name externalSharingAllowed publicSharingAllowed }
 ```
 
-## Resources
+Domains and addresses on the team's sharing approve list:
 
-<!-- TODO (optional): a short pointer to the resources this provider exposes. Do NOT hand-list
-     every field; the resource reference is generated from the `.lr` schema comments. -->
+```shell
+mql> dropbox.team { sharingAllowlistDomains sharingAllowlistEmails }
+```
 
-## Verification
+Admins on the team:
 
-<!-- TODO (optional): one or two quick queries that confirm the connection and permissions work,
-     plus what an empty result implies (e.g. missing read permission). -->
-
-## Troubleshooting
-
-<!-- TODO (optional): common errors and their fixes. Delete if not needed. -->
+```shell
+mql> dropbox.members.where(role == /team_admin/) { email status }
+```

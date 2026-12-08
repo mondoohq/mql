@@ -5,6 +5,8 @@ package resources
 
 import (
 	"fmt"
+	"slices"
+	"strings"
 
 	"go.mondoo.com/mql/llx"
 	corev1 "k8s.io/api/core/v1"
@@ -23,14 +25,22 @@ func (k *mqlK8sPod) escapesNetworkPolicy() (bool, error) {
 
 // nodePublicAddressesByName maps each node name to its public external
 // addresses, so a pod bound to a node can be classified as internet-reachable
-// when that specific node has a public address.
+// when that specific node has a public address. It is built once per scan and
+// is the one source of public node addresses for every classifier, so the
+// nodes an exposure reports are the ones its classification used.
 func (k *mqlK8s) nodePublicAddressesByName() (map[string][]string, error) {
-	nodes := k.GetNodes()
-	if nodes.Error != nil {
-		return nil, nodes.Error
-	}
+	return cachedIndex(k, "nodePublicAddressesByName", func() (map[string][]string, error) {
+		nodes := k.GetNodes()
+		if nodes.Error != nil {
+			return nil, nodes.Error
+		}
+		return indexNodePublicAddresses(nodes.Data), nil
+	})
+}
+
+func indexNodePublicAddresses(nodes []any) map[string][]string {
 	out := map[string][]string{}
-	for _, item := range nodes.Data {
+	for _, item := range nodes {
 		node, ok := item.(*mqlK8sNode)
 		if !ok || node.obj == nil {
 			continue
@@ -45,7 +55,7 @@ func (k *mqlK8s) nodePublicAddressesByName() (map[string][]string, error) {
 			out[node.obj.Name] = sortedUniqueStrings(addrs)
 		}
 	}
-	return out, nil
+	return out
 }
 
 // hostExposurePorts collects the node-reachable ports of a pod: explicit
@@ -164,4 +174,176 @@ func podHostExposureArgs(pod *corev1.Pod, nodePublicAddrs map[string][]string) [
 		confidence:             confidence,
 	}
 	return []map[string]*llx.RawData{networkExposureArgs(networkExposureInputWithMetadata(pod, in))}
+}
+
+// exposureNodeSource says which nodes publish an exposure, read from the
+// classification that produced it.
+type exposureNodeSource int
+
+const (
+	// exposureNodesNone: the exposure is not published on node addresses.
+	exposureNodesNone exposureNodeSource = iota
+	// exposureNodesPublic: a Service reachable through the NodePorts of every
+	// node with a public address.
+	exposureNodesPublic
+	// exposureNodesPod: a hostNetwork or hostPort pod, published on the node
+	// it runs on.
+	exposureNodesPod
+)
+
+func exposureNodeSourceFor(sourceKind, exposureReason string) exposureNodeSource {
+	switch sourceKind {
+	case "Service":
+		// The only Service reasons that come from node addresses. Both the
+		// NodePort and the LoadBalancer path report it.
+		if exposureReason == "nodePortPublicNode" {
+			return exposureNodesPublic
+		}
+	case "Pod":
+		// hostNetworkPublicNode, hostPortPublicNode and their PrivateNode
+		// forms name a scheduled pod. NodeUnknown is an unscheduled one.
+		if strings.HasSuffix(exposureReason, "PublicNode") || strings.HasSuffix(exposureReason, "PrivateNode") {
+			return exposureNodesPod
+		}
+	}
+	return exposureNodesNone
+}
+
+// exposureNodeNames returns the sorted names of the nodes whose addresses
+// publish the exposure.
+func (k *mqlK8s) exposureNodeNames(e *mqlK8sNetworkExposure) ([]string, error) {
+	switch exposureNodeSourceFor(e.SourceKind.Data, e.ExposureReason.Data) {
+	case exposureNodesPublic:
+		byName, err := k.nodePublicAddressesByName()
+		if err != nil {
+			return nil, err
+		}
+		names := make([]string, 0, len(byName))
+		for name := range byName {
+			names = append(names, name)
+		}
+		slices.Sort(names)
+		return names, nil
+	case exposureNodesPod:
+		byKey, err := k.podNodeNamesByKey()
+		if err != nil {
+			return nil, err
+		}
+		if name := byKey[e.Namespace.Data+"/"+e.Name.Data]; name != "" {
+			return []string{name}, nil
+		}
+	}
+	return nil, nil
+}
+
+// podNodeNamesByKey maps namespace/name of every scheduled pod to the node it
+// runs on.
+func (k *mqlK8s) podNodeNamesByKey() (map[string]string, error) {
+	return cachedIndex(k, "podNodeNamesByKey", func() (map[string]string, error) {
+		pods := k.GetPods()
+		if pods.Error != nil {
+			return nil, pods.Error
+		}
+		out := map[string]string{}
+		for _, item := range pods.Data {
+			p, ok := item.(*mqlK8sPod)
+			if !ok {
+				continue
+			}
+			nodeName := p.GetNodeName()
+			if nodeName.Error != nil {
+				return nil, nodeName.Error
+			}
+			if nodeName.Data != "" {
+				out[p.Namespace.Data+"/"+p.Name.Data] = nodeName.Data
+			}
+		}
+		return out, nil
+	})
+}
+
+// nodesNamed returns the cluster's nodes with the given names, in the order
+// given. A name the node list no longer has is skipped.
+func (k *mqlK8s) nodesNamed(names []string) ([]any, error) {
+	out := []any{}
+	if len(names) == 0 {
+		return out, nil
+	}
+	byName, err := cachedIndex(k, "nodeResourcesByName", func() (map[string]any, error) {
+		nodes := k.GetNodes()
+		if nodes.Error != nil {
+			return nil, nodes.Error
+		}
+		idx := make(map[string]any, len(nodes.Data))
+		for _, item := range nodes.Data {
+			if n, ok := item.(*mqlK8sNode); ok {
+				idx[n.Name.Data] = n
+			}
+		}
+		return idx, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range names {
+		if n, ok := byName[name]; ok {
+			out = append(out, n)
+		}
+	}
+	return out, nil
+}
+
+// nodes returns the nodes whose addresses publish the exposure.
+func (k *mqlK8sNetworkExposure) nodes() ([]any, error) {
+	cluster, err := k8sCluster(k.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	names, err := cluster.exposureNodeNames(k)
+	if err != nil {
+		return nil, err
+	}
+	return cluster.nodesNamed(names)
+}
+
+// exposures returns the network exposures published on the node's addresses.
+func (k *mqlK8sNode) exposures() ([]any, error) {
+	cluster, err := k8sCluster(k.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	index, err := cluster.networkExposuresByNodeName()
+	if err != nil {
+		return nil, err
+	}
+	if exposures := index[k.Name.Data]; exposures != nil {
+		return exposures, nil
+	}
+	return []any{}, nil
+}
+
+// networkExposuresByNodeName indexes the cluster's network exposures by the
+// nodes that publish them, in one pass over the exposure list.
+func (k *mqlK8s) networkExposuresByNodeName() (map[string][]any, error) {
+	return cachedIndex(k, "networkExposuresByNodeName", func() (map[string][]any, error) {
+		exposures := k.GetNetworkExposures()
+		if exposures.Error != nil {
+			return nil, exposures.Error
+		}
+		out := map[string][]any{}
+		for _, item := range exposures.Data {
+			e, ok := item.(*mqlK8sNetworkExposure)
+			if !ok {
+				continue
+			}
+			names, err := k.exposureNodeNames(e)
+			if err != nil {
+				return nil, err
+			}
+			for _, name := range names {
+				out[name] = append(out[name], e)
+			}
+		}
+		return out, nil
+	})
 }

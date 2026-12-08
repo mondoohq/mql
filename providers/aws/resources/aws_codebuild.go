@@ -363,6 +363,9 @@ func newMqlAwsCodebuildProject(runtime *plugin.Runtime, conn *connection.AwsConn
 	args["sourceInsecureSsl"] = llx.BoolData(sourceInsecureSsl)
 	args["sourceReportBuildStatus"] = llx.BoolData(sourceReportBuildStatus)
 	args["sourceIdentifier"] = llx.StringData(sourceIdentifier)
+	sourceAuthType, sourceAuthResource := codebuildSourceAuth(project.Source)
+	args["sourceAuthType"] = llx.StringData(sourceAuthType)
+	args["sourceAuthResource"] = llx.StringData(sourceAuthResource)
 
 	secondarySources := make([]any, 0, len(project.SecondarySources))
 	for i := range project.SecondarySources {
@@ -430,6 +433,7 @@ func newMqlAwsCodebuildProject(runtime *plugin.Runtime, conn *connection.AwsConn
 	mqlProject.cacheLogGroupArn = cacheLogGroupArn
 	mqlProject.cacheVpcId = cacheVpcId
 	mqlProject.cacheSubnetIds = subnetIds
+	mqlProject.cacheSourceAuthSecretArn = codebuildSourceAuthSecretArn(sourceAuthType, sourceAuthResource)
 	mqlProject.region = region
 	mqlProject.accountID = conn.AccountId()
 	// Pre-compute security group ARNs for the embedded handler
@@ -449,8 +453,48 @@ type mqlAwsCodebuildProjectInternal struct {
 	cacheLogGroupArn           *string
 	cacheVpcId                 *string
 	cacheSubnetIds             []string
+	cacheSourceAuthSecretArn   string
 	region                     string
 	accountID                  string
+}
+
+// codebuildSourceAuth returns the auth type and resource of a project source,
+// or empty strings when the source or its auth is absent.
+func codebuildSourceAuth(src *cbtypes.ProjectSource) (string, string) {
+	if src == nil || src.Auth == nil {
+		return "", ""
+	}
+	resource := ""
+	if src.Auth.Resource != nil {
+		resource = *src.Auth.Resource
+	}
+	return string(src.Auth.Type), resource
+}
+
+// codebuildSourceAuthSecretArn returns the auth resource when it is a Secrets
+// Manager secret ARN, and an empty string otherwise.
+func codebuildSourceAuthSecretArn(authType, resource string) string {
+	if authType != string(cbtypes.SourceAuthTypeSecretsManager) {
+		return ""
+	}
+	parsed, err := arn.Parse(resource)
+	if err != nil || parsed.Service != "secretsmanager" {
+		return ""
+	}
+	return resource
+}
+
+func (a *mqlAwsCodebuildProject) sourceAuthSecret() (*mqlAwsSecretsmanagerSecret, error) {
+	if a.cacheSourceAuthSecretArn == "" {
+		a.SourceAuthSecret.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	res, err := NewResource(a.MqlRuntime, ResourceAwsSecretsmanagerSecret,
+		map[string]*llx.RawData{"arn": llx.StringData(a.cacheSourceAuthSecretArn)})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAwsSecretsmanagerSecret), nil
 }
 
 func (a *mqlAwsCodebuildProject) resourceAccessRole() (*mqlAwsIamRole, error) {

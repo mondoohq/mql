@@ -394,7 +394,12 @@ func (a *mqlAwsBackupVault) accessPolicy() (string, error) {
 }
 
 func (a *mqlAwsBackupVault) policyStatements() ([]any, error) {
-	return policyStatementsFromString(a.MqlRuntime, a.Arn.Data, a.GetAccessPolicy())
+	policy := a.GetAccessPolicy()
+	if policyUnread(policy) {
+		a.PolicyStatements.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return policyStatementsFromString(a.MqlRuntime, a.Arn.Data, policy)
 }
 
 // ========================
@@ -806,20 +811,24 @@ func newMqlBackupPlanRule(runtime *plugin.Runtime, planArn string, rule backupty
 		})
 	}
 
+	localBackup := backupLocalBackupArgs(rule.LocalBackupConfiguration)
 	resource, err := CreateResource(runtime, ResourceAwsBackupPlanRule,
 		map[string]*llx.RawData{
-			"__id":                       llx.StringData(uniqueId),
-			"id":                         llx.StringData(ruleId),
-			"ruleName":                   llx.StringDataPtr(rule.RuleName),
-			"targetBackupVaultName":      llx.StringDataPtr(rule.TargetBackupVaultName),
-			"scheduleExpression":         llx.StringDataPtr(rule.ScheduleExpression),
-			"scheduleExpressionTimezone": llx.StringDataPtr(rule.ScheduleExpressionTimezone),
-			"startWindowMinutes":         llx.IntDataDefault(rule.StartWindowMinutes, 0),
-			"completionWindowMinutes":    llx.IntDataDefault(rule.CompletionWindowMinutes, 0),
-			"enableContinuousBackup":     llx.BoolDataPtr(rule.EnableContinuousBackup),
-			"copyActions":                llx.ArrayData(copyActions, types.Resource(ResourceAwsBackupPlanRuleCopyAction)),
-			"recoveryPointTags":          llx.MapData(rpTags, types.String),
-			"scanActions":                llx.ArrayData(scanActions, types.Dict),
+			"localBackupDeleteAfterDays":       localBackup["localBackupDeleteAfterDays"],
+			"localBackupToLocalVaultOnly":      localBackup["localBackupToLocalVaultOnly"],
+			"localBackupDeleteAfterNextBackup": localBackup["localBackupDeleteAfterNextBackup"],
+			"__id":                             llx.StringData(uniqueId),
+			"id":                               llx.StringData(ruleId),
+			"ruleName":                         llx.StringDataPtr(rule.RuleName),
+			"targetBackupVaultName":            llx.StringDataPtr(rule.TargetBackupVaultName),
+			"scheduleExpression":               llx.StringDataPtr(rule.ScheduleExpression),
+			"scheduleExpressionTimezone":       llx.StringDataPtr(rule.ScheduleExpressionTimezone),
+			"startWindowMinutes":               llx.IntDataDefault(rule.StartWindowMinutes, 0),
+			"completionWindowMinutes":          llx.IntDataDefault(rule.CompletionWindowMinutes, 0),
+			"enableContinuousBackup":           llx.BoolDataPtr(rule.EnableContinuousBackup),
+			"copyActions":                      llx.ArrayData(copyActions, types.Resource(ResourceAwsBackupPlanRuleCopyAction)),
+			"recoveryPointTags":                llx.MapData(rpTags, types.String),
+			"scanActions":                      llx.ArrayData(scanActions, types.Dict),
 		})
 	if err != nil {
 		return nil, err
@@ -833,6 +842,24 @@ func newMqlBackupPlanRule(runtime *plugin.Runtime, planArn string, rule backupty
 	}
 
 	return mqlRule, nil
+}
+
+// backupLocalBackupArgs maps a rule's local backup configuration, which
+// applies to backups an appliance keeps in its local backup vault. Every field
+// is null when the rule has no such configuration.
+func backupLocalBackupArgs(cfg *backuptypes.LocalBackupConfiguration) map[string]*llx.RawData {
+	if cfg == nil {
+		return map[string]*llx.RawData{
+			"localBackupDeleteAfterDays":       llx.NilData,
+			"localBackupToLocalVaultOnly":      llx.NilData,
+			"localBackupDeleteAfterNextBackup": llx.NilData,
+		}
+	}
+	return map[string]*llx.RawData{
+		"localBackupDeleteAfterDays":       llx.IntDataPtr(cfg.DeleteAfterDays),
+		"localBackupToLocalVaultOnly":      llx.BoolDataPtr(cfg.BackupToLocalVaultOnly),
+		"localBackupDeleteAfterNextBackup": llx.BoolDataPtr(cfg.DeleteAfterNextBackup),
+	}
 }
 
 func newMqlBackupLifecycle(runtime *plugin.Runtime, id string, lc *backuptypes.Lifecycle) (*mqlAwsBackupLifecycle, error) {
@@ -1218,18 +1245,23 @@ func (a *mqlAwsBackupAccessPoint) recoveryPoint() (*mqlAwsBackupVaultRecoveryPoi
 		a.RecoveryPoint.State = plugin.StateIsNull | plugin.StateIsSet
 		return nil, nil
 	}
+	return describeBackupRecoveryPoint(a.MqlRuntime, a.cacheRegion, a.cacheVaultName, a.cacheRecoveryPointArn)
+}
 
-	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
-	svc := conn.Backup(a.cacheRegion)
+// describeBackupRecoveryPoint looks up one recovery point. DescribeRecoveryPoint
+// needs the vault name next to the recovery point ARN.
+func describeBackupRecoveryPoint(runtime *plugin.Runtime, region, vaultName, recoveryPointArn string) (*mqlAwsBackupVaultRecoveryPoint, error) {
+	conn := runtime.Connection.(*connection.AwsConnection)
+	svc := conn.Backup(region)
 	rp, err := svc.DescribeRecoveryPoint(context.Background(), &backup.DescribeRecoveryPointInput{
-		BackupVaultName:  &a.cacheVaultName,
-		RecoveryPointArn: &a.cacheRecoveryPointArn,
+		BackupVaultName:  &vaultName,
+		RecoveryPointArn: &recoveryPointArn,
 	})
 	if err != nil {
 		return nil, err
 	}
 
-	res, err := newMqlBackupRecoveryPoint(a.MqlRuntime, backuptypes.RecoveryPointByBackupVault{
+	res, err := newMqlBackupRecoveryPoint(runtime, backuptypes.RecoveryPointByBackupVault{
 		RecoveryPointArn:     rp.RecoveryPointArn,
 		CompletionDate:       rp.CompletionDate,
 		CreationDate:         rp.CreationDate,
@@ -1263,4 +1295,124 @@ func (a *mqlAwsBackupScanJob) backupPlan() (*mqlAwsBackupPlan, error) {
 
 type mqlAwsBackupPlanRuleCopyActionInternal struct {
 	cacheDestinationBackupVaultArn string
+}
+
+// ========================
+// aws.backup.protectedResource
+// ========================
+
+type mqlAwsBackupProtectedResourceInternal struct {
+	cacheVaultArn         string
+	cacheRecoveryPointArn string
+}
+
+func (a *mqlAwsBackup) protectedResources() ([]any, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+
+	res := []any{}
+	poolOfJobs := jobpool.CreatePool(a.getProtectedResources(conn), 5)
+	poolOfJobs.Run()
+
+	if poolOfJobs.HasErrors() {
+		return nil, poolOfJobs.GetErrors()
+	}
+	for i := range poolOfJobs.Jobs {
+		res = append(res, poolOfJobs.Jobs[i].Result.([]any)...)
+	}
+	return res, nil
+}
+
+func (a *mqlAwsBackup) getProtectedResources(conn *connection.AwsConnection) []*jobpool.Job {
+	tasks := make([]*jobpool.Job, 0)
+	regions, err := conn.Regions()
+	if err != nil {
+		return []*jobpool.Job{{Err: err}}
+	}
+
+	for _, region := range regions {
+		f := func() (jobpool.JobResult, error) {
+			svc := conn.Backup(region)
+			ctx := context.Background()
+			res := []any{}
+
+			paginator := backup.NewListProtectedResourcesPaginator(svc, &backup.ListProtectedResourcesInput{})
+			for paginator.HasMorePages() {
+				page, err := paginator.NextPage(ctx)
+				if err != nil {
+					if Is400AccessDeniedError(err) {
+						log.Warn().Str("region", region).Msg("error accessing region for AWS API")
+						return res, nil
+					}
+					if IsServiceNotAvailableInRegionError(err) {
+						log.Debug().Str("region", region).Msg("aws backup is not available in region")
+						return res, nil
+					}
+					return nil, err
+				}
+				for _, pr := range page.Results {
+					mqlPr, err := newMqlBackupProtectedResource(a.MqlRuntime, region, pr)
+					if err != nil {
+						return nil, err
+					}
+					res = append(res, mqlPr)
+				}
+			}
+			return jobpool.JobResult(res), nil
+		}
+		tasks = append(tasks, jobpool.NewJob(f))
+	}
+	return tasks
+}
+
+// protectedResourceId keys a protected resource by region as well as ARN: an
+// S3 bucket ARN carries no region, and each region reports its own entries.
+func protectedResourceId(region string, pr backuptypes.ProtectedResource) string {
+	return region + "/" + convert.ToValue(pr.ResourceArn)
+}
+
+func backupProtectedResourceArgs(region string, pr backuptypes.ProtectedResource) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"__id":         llx.StringData(protectedResourceId(region, pr)),
+		"resourceArn":  llx.StringDataPtr(pr.ResourceArn),
+		"resourceName": llx.StringDataPtr(pr.ResourceName),
+		"resourceType": llx.StringDataPtr(pr.ResourceType),
+		"region":       llx.StringData(region),
+		"lastBackupAt": llx.TimeDataPtr(pr.LastBackupTime),
+	}
+}
+
+func newMqlBackupProtectedResource(runtime *plugin.Runtime, region string, pr backuptypes.ProtectedResource) (*mqlAwsBackupProtectedResource, error) {
+	resource, err := CreateResource(runtime, ResourceAwsBackupProtectedResource, backupProtectedResourceArgs(region, pr))
+	if err != nil {
+		return nil, err
+	}
+	mqlPr := resource.(*mqlAwsBackupProtectedResource)
+	mqlPr.cacheVaultArn = convert.ToValue(pr.LastBackupVaultArn)
+	mqlPr.cacheRecoveryPointArn = convert.ToValue(pr.LastRecoveryPointArn)
+	return mqlPr, nil
+}
+
+func (a *mqlAwsBackupProtectedResource) lastBackupVault() (*mqlAwsBackupVault, error) {
+	if a.cacheVaultArn == "" {
+		a.LastBackupVault.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	res, err := NewResource(a.MqlRuntime, ResourceAwsBackupVault,
+		map[string]*llx.RawData{"arn": llx.StringData(a.cacheVaultArn)})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAwsBackupVault), nil
+}
+
+func (a *mqlAwsBackupProtectedResource) lastRecoveryPoint() (*mqlAwsBackupVaultRecoveryPoint, error) {
+	if a.cacheVaultArn == "" || a.cacheRecoveryPointArn == "" {
+		a.LastRecoveryPoint.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	vaultName, vaultRegion, err := backupVaultNameFromArn(a.cacheVaultArn)
+	if err != nil {
+		return nil, err
+	}
+	return describeBackupRecoveryPoint(a.MqlRuntime, vaultRegion, vaultName, a.cacheRecoveryPointArn)
 }

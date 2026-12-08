@@ -25,7 +25,7 @@ option root = "gitlab.group"
 // local password fallback), the instance-wide CI job token allowlist
 // enforcement, and the instance-scope CI/CD variables, system hooks, and
 // OAuth applications registered on it.
-gitlab.settings @defaults("requireTwoFactorAuthentication") {
+gitlab.settings @defaults("requireTwoFactorAuthentication") @root {
   // Settings ID
   id int
   // Last update time
@@ -1455,6 +1455,13 @@ gitlab.project @defaults("fullName visibility webURL") @root {
   // One of no_one_allowed, developer, maintainer, or owner. Null when the token
   // cannot read the project's CI/CD settings.
   ciPipelineVariablesMinimumOverrideRole() string
+  // Whether only users with sufficient permissions can override pipeline variables
+  //
+  // When true, a user can set or override variables when running a pipeline
+  // only if their role meets ciPipelineVariablesMinimumOverrideRole. On GitLab
+  // 17.1 to 17.7, ciPipelineVariablesMinimumOverrideRole takes effect only when
+  // this is true. Null when the token cannot read the project's CI/CD settings.
+  restrictUserDefinedVariables() bool
   // Whether a job token may push to this project's repository
   //
   // Null when the token cannot read the project's CI/CD settings.
@@ -1465,13 +1472,21 @@ gitlab.project @defaults("fullName visibility webURL") @root {
   // branch then restores. Null when the token cannot read the project's CI/CD
   // settings.
   ciSeparatedCaches() bool
-  // Whether a pipeline trigger token may approve deployments
+  // Whether the user who triggers a deployment pipeline may approve that deployment
   //
-  // Null when the token cannot read the project's CI/CD settings.
+  // The "Allow pipeline triggerer to approve deployment" option of the project's
+  // protected environments. False means the triggering user cannot approve their
+  // own deployment. Null when the token cannot read the project's CI/CD settings.
   allowPipelineTriggerApproveDeployment() bool
-  // Whether merge request pipelines for protected branches are restricted to members who can merge
+  // Whether merge request pipelines may access protected variables and runners
   //
-  // Null when the token cannot read the project's CI/CD settings.
+  // The "Allow merge request pipelines to access protected variables and runners"
+  // option of the project's CI/CD variables. True grants that access to merge
+  // request pipelines whose source and target branches are both protected and in
+  // the same project, when the triggering user can push or merge to the target
+  // branch. Pipelines from forks never get it. False withholds protected variables
+  // and runners from merge request pipelines. Null when the token cannot read the
+  // project's CI/CD settings.
   protectMergeRequestPipelines() bool
   // Whether deployment jobs older than the latest successful one are prevented from running
   //
@@ -1559,7 +1574,9 @@ gitlab.project @defaults("fullName visibility webURL") @root {
   containerRegistryTagProtectionRules() []gitlab.project.containerRegistryTagProtectionRule
   // GitLab Pages settings of the project
   //
-  // Null when the project has no Pages site.
+  // Set for a project that has never deployed a Pages site too, with its default
+  // url and forceHttps and no deployments. Null when GitLab answers 404, as when
+  // the Pages feature is not enabled for the instance or project.
   pagesSettings() gitlab.project.pagesSetting
   // Custom domains serving the project's GitLab Pages site
   pagesDomains() []gitlab.project.pagesDomain
@@ -3946,7 +3963,10 @@ private gitlab.project.containerRegistryTagProtectionRule @defaults("tagNamePatt
 //
 // How the project's GitLab Pages site is served: whether HTTP is redirected
 // to HTTPS, whether the site gets a unique domain rather than a path under
-// the namespace domain, and which domain it redirects to.
+// the namespace domain, which domain it redirects to, and the deployments
+// that are live. GitLab reports default settings for a project that has never
+// deployed a site, so `deployments` is empty there and tells a live site from
+// none, for example `pagesSettings.deployments == empty || pagesSettings.forceHttps == true`.
 private gitlab.project.pagesSetting @defaults("url forceHttps") {
   // URL of the site
   url string
@@ -3958,6 +3978,28 @@ private gitlab.project.pagesSetting @defaults("url forceHttps") {
   //
   // Empty when none is set.
   primaryDomain string
+  // Live deployments of the site
+  //
+  // Empty when the project has no deployed site.
+  deployments() []gitlab.project.pagesSetting.deployment
+}
+
+// GitLab Pages deployment
+//
+// Live deployment of a project's GitLab Pages site, with the `url` it is
+// served at, the `pathPrefix` that tells parallel deployments apart, the
+// `rootDirectory` its files were published from, and when it was created.
+private gitlab.project.pagesSetting.deployment @defaults("url pathPrefix") {
+  // Time the deployment was created
+  createdAt time
+  // URL the deployment is served at
+  url string
+  // Path prefix of a parallel deployment
+  //
+  // Empty for the main deployment.
+  pathPrefix string
+  // Directory of the build output the deployment was published from
+  rootDirectory string
 }
 
 // GitLab Pages custom domain

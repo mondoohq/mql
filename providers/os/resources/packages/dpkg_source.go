@@ -15,6 +15,7 @@ import (
 	"io"
 	"net/url"
 	"path"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -66,8 +67,10 @@ var dpkgOSKeyringPackages = map[string][]string{
 // Debian signs repositories, not packages, so the index's release file
 // decides: signed by the distribution's archive keyring, the package is the
 // operating system's; signed by a key someone added, it came from a vendor
-// repository.
+// repository. The indexes are refreshed first on a system that can run
+// commands, as the update check does.
 func (dpm *DebPkgManager) Sources(pkgs []Package) ([]Source, error) {
+	dpm.refreshIndexes()
 	files := newSourceFiles(dpm.conn)
 	platform := ""
 	if dpm.platform != nil {
@@ -96,7 +99,7 @@ func (dpm *DebPkgManager) Sources(pkgs []Package) ([]Source, error) {
 		idx = lists.read(installed)
 		log.Debug().Int("packages", len(installed)).Msg("mql[packages]> matched deb packages against the apt indexes read from files")
 	}
-	return dpkgSources(pkgs, idx), nil
+	return dpkgSources(pkgs, idx, platform), nil
 }
 
 // aptRelease is one repository suite apt downloaded: a release file and the
@@ -162,7 +165,7 @@ type aptIndexes struct {
 //   - the version in no index, the name also in a third-party index: null. A
 //     name match would send an outdated Debian nginx to nginx.org's index.
 //   - no indexes on the system: null
-func dpkgSources(pkgs []Package, idx aptIndexes) []Source {
+func dpkgSources(pkgs []Package, idx aptIndexes, platform string) []Source {
 	out := make([]Source, len(pkgs))
 	for i := range pkgs {
 		pkg := &pkgs[i]
@@ -174,14 +177,21 @@ func dpkgSources(pkgs []Package, idx aptIndexes) []Source {
 			out[i] = unknownSource()
 			continue
 		}
-		out[i] = dpkgSource(pkg, idx.byName[pkg.Name], idx.complete)
+		out[i] = dpkgSource(pkg, idx.byName[pkg.Name], idx.complete, platform)
 	}
 	return out
 }
 
-func dpkgSource(pkg *Package, entries []aptIndexEntry, complete bool) Source {
+func dpkgSource(pkg *Package, entries []aptIndexEntry, complete bool, platform string) Source {
 	if len(entries) == 0 {
 		if !complete {
+			return unknownSource()
+		}
+		// A package a distribution upgrade left behind is in no index either,
+		// and reads like a hand-installed .deb. When the distribution built
+		// it, say nothing rather than "direct". This never claims the package
+		// is the operating system's: it may be an old, unsupported build.
+		if dpkgBuiltByDistribution(pkg, platform) {
 			return unknownSource()
 		}
 		return Source{OSProvided: osProvided(false), Channel: ChannelDirect}
@@ -222,6 +232,44 @@ func dpkgSource(pkg *Package, entries []aptIndexEntry, complete bool) Source {
 		return Source{OSProvided: osProvided(true), Channel: ChannelOS}
 	}
 	return unknownSource()
+}
+
+var (
+	// Debian stable and security updates: 1.1.1n-0+deb11u5, 3.0.9-1~deb12u1,
+	// and the +debNN rebuilds of a point release.
+	debianRevisionRe = regexp.MustCompile(`[+~]deb\d+(u\d+)?(\+|~|$)`)
+	// Ubuntu builds: 1.1.1f-1ubuntu2.20, 2.2.2-1~22.04.1.
+	ubuntuRevisionRe = regexp.MustCompile(`ubuntu\d|~\d\d\.\d\d`)
+)
+
+// dpkgDistributionMaintainerDomains are the addresses of the teams that
+// maintain packages for Debian and Ubuntu.
+var dpkgDistributionMaintainerDomains = []string{
+	"@lists.debian.org", "@debian.org", "@tracker.debian.org",
+	"@alioth-lists.debian.net", "@lists.ubuntu.com", "@ubuntu.com",
+}
+
+// dpkgBuiltByDistribution reports evidence that Debian or Ubuntu built the
+// package: a version revision of a release, or a distribution team as the
+// maintainer. An empty platform accepts either distribution's revision.
+func dpkgBuiltByDistribution(pkg *Package, platform string) bool {
+	if (platform == "debian" || platform == "") && debianRevisionRe.MatchString(pkg.Version) {
+		return true
+	}
+	if (platform == "ubuntu" || platform == "") && ubuntuRevisionRe.MatchString(pkg.Version) {
+		return true
+	}
+	// Maintainer domains are not gated on platform: Ubuntu keeps Debian's
+	// maintainers as Original-Maintainer, and Debian imports some from Ubuntu.
+	for _, m := range []string{pkg.maintainer, pkg.originalMaintainer} {
+		m = strings.ToLower(strings.TrimSpace(m))
+		for _, d := range dpkgDistributionMaintainerDomains {
+			if strings.HasSuffix(m, d+">") || strings.HasSuffix(m, d) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // readDpkgOSKeys collects the key IDs and fingerprints in every key file the

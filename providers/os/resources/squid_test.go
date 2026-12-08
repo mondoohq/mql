@@ -32,3 +32,34 @@ func TestSquidExplicitMissingConfigPaths(t *testing.T) {
 		assert.Empty(t, acls.Data)
 	})
 }
+
+// homebrewSquidConf is Homebrew squid 7.8's stock squid.conf on a macOS
+// 26.6.2 VM, trimmed to its access rules and port.
+// Measured: macOS 26.6.2 VM, 2026-12-05.
+const homebrewSquidConf = `acl localnet src 10.0.0.0/8
+http_access deny !Safe_ports
+http_access allow localhost manager
+http_access deny manager
+http_access allow localhost
+http_access deny all
+http_port 3128
+`
+
+// macOS is in the bsd family, which mapped Homebrew's squid to FreeBSD's
+// /usr/local/etc/squid/squid.conf, so the configuration was never read and
+// accessRules.none(...) passed on an empty list. Fails if squidConfPath does
+// not look in the Homebrew prefix first on a Mac.
+func TestSquidConfHomebrew(t *testing.T) {
+	rt, _ := mockRuntime(t, macosPlatform, map[string]string{"/opt/homebrew/etc/squid.conf": homebrewSquidConf}, nil)
+	conf := squidConfOf(t, rt)
+	file := conf.GetFile()
+	require.NoError(t, file.Error)
+	require.NotNil(t, file.Data)
+	assert.Equal(t, "/opt/homebrew/etc/squid.conf", file.Data.Path.Data)
+	ports := conf.GetHttpPorts()
+	require.NoError(t, ports.Error)
+	assert.Len(t, ports.Data, 1)
+	rules := conf.GetAccessRules()
+	require.NoError(t, rules.Error)
+	assert.Len(t, rules.Data, 5)
+}

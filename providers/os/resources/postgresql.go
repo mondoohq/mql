@@ -48,16 +48,38 @@ func postgresqlConfigSearchPaths(fs afero.Fs, name string) []string {
 	paths = append(paths,
 		"/var/lib/postgresql/data/"+name,
 		"/var/lib/pgsql/data/"+name,
+		// The AIX Toolbox's postgresql-server
+		"/opt/freeware/var/lib/pgsql/data/"+name,
 	)
 	// Only PGDATA names this directory, and a scan without CAP_SYS_PTRACE (a
 	// container's default) cannot read the postmaster's environment.
 	paths = append(paths, versionedPostgresqlPaths(fs, "/var/lib/postgresql", "docker", name)...)
 	paths = append(paths, versionedPostgresqlPaths(fs, "/var/lib/pgsql", "data", name)...)
 	paths = append(paths, freebsdPostgresqlPaths(fs, name)...)
+	paths = append(paths, homebrewPostgresqlPaths(fs, name)...)
 	return append(paths,
+		"/opt/homebrew/var/postgres/"+name,
 		"/usr/local/var/postgres/"+name,
 		"/usr/local/pgsql/data/"+name,
 	)
+}
+
+// homebrewPostgresqlPaths expands the data directories Homebrew's versioned
+// formulae initialize: postgresql@17 runs initdb on
+// <prefix>/var/postgresql@17, under /opt/homebrew on Apple Silicon and
+// /usr/local on Intel. Each prefix is ranked highest version first.
+func homebrewPostgresqlPaths(fs afero.Fs, name string) []string {
+	var out []string
+	for _, prefix := range homebrewPrefixes {
+		out = append(out, postgresqlPathsByMajor(fs, prefix+"/var/postgresql@*/"+name, func(match string) (int, bool) {
+			_, version, ok := strings.Cut(path.Base(path.Dir(match)), "@")
+			if !ok {
+				return 0, false
+			}
+			return postgresqlVersionRank(version)
+		})...)
+	}
+	return out
 }
 
 // versionedPostgresqlPaths expands <root>/*/<cluster>/<name> and returns the
@@ -252,10 +274,18 @@ const postgresqlPidsCmd = "pgrep -x 'postgres|postmaster'"
 // /proc. Where commands run, pgrep narrows the processes to read; otherwise
 // every /proc entry is read. A process whose command line cannot be read is
 // skipped: it may be gone by now, and postmasters do not hide their command
-// line.
+// line. Where /proc has no command lines, ps lists the processes instead:
+// macOS ships pgrep but has no /proc, so there the pids pgrep lists are read
+// from ps, and AIX has neither pgrep nor command lines in /proc.
 func runningPostmasters(runtime *plugin.Runtime) []postgresql.Instance {
 	conn := runtime.Connection.(shared.Connection)
 	afs := &afero.Afero{Fs: conn.FileSystem()}
+	// A command line from ps is the process owner's to choose: -D must not
+	// point the scan at another account's files.
+	trusted := func(p serverlaunch.Process) bool {
+		uid, ok := processUID(runtime, afs, p.Pid)
+		return ok && trustedServerProcess(runtime, conn, uid, p.Argv[0])
+	}
 
 	var pids []string
 	listed := false
@@ -275,6 +305,9 @@ func runningPostmasters(runtime *plugin.Runtime) []postgresql.Instance {
 		}
 	}
 	if !listed {
+		if !hasProcfsCmdlines(afs) {
+			return psPostmasters(psProcesses(runtime, conn), trusted)
+		}
 		entries, err := afs.ReadDir("/proc")
 		if err != nil {
 			return nil
@@ -308,6 +341,32 @@ func runningPostmasters(runtime *plugin.Runtime) []postgresql.Instance {
 				inst.ApplyEnv(serverlaunch.ParseEnviron(env))
 			}
 		}
+		out = append(out, inst)
+	}
+	if len(out) == 0 && listed && len(pids) > 0 && !hasProcfsCmdlines(afs) {
+		return psPostmasters(listedPsProcesses(psProcesses(runtime, conn), pids), trusted)
+	}
+	return out
+}
+
+// psPostmasters returns the postmasters among procs, as ps lists them, that
+// trusted admits. The environment is not readable this way, so a postmaster
+// started without -D is tied to its data directory by postmaster.pid (see
+// instanceFor). Backends are left out by their parent: AIX's ps shows their
+// titles without the colon ("postgres checkpointer"), so their argv[0] reads
+// as a bare postgres.
+func psPostmasters(procs []serverlaunch.Process, trusted func(serverlaunch.Process) bool) []postgresql.Instance {
+	var out []postgresql.Instance
+	isPostmaster := func(argv []string) bool {
+		_, ok := postgresql.ParsePostmasterArgs(argv)
+		return ok
+	}
+	for _, p := range serverlaunch.Masters(procs, isPostmaster) {
+		inst, ok := postgresql.ParsePostmasterArgs(p.Argv)
+		if !ok || !trusted(p) {
+			continue
+		}
+		inst.Pid = p.Pid
 		out = append(out, inst)
 	}
 	return out
@@ -538,7 +597,7 @@ func (s *mqlPostgresqlConf) instanceFor(confPath string, fileParams map[string]s
 	}
 	conn := s.MqlRuntime.Connection.(shared.Connection)
 	afs := &afero.Afero{Fs: conn.FileSystem()}
-	dataDir := postgresql.DataDirectory(confPath, fileParams)
+	dataDir := postgresql.DataDirectory(confPath, fileParams, "")
 	raw, err := afs.ReadFile(path.Join(dataDir, "postmaster.pid"))
 	if err != nil {
 		return nil
@@ -678,21 +737,14 @@ func (s *mqlPostgresqlConf) parse(file *mqlFile) error {
 
 // applyAutoConf overlays postgresql.auto.conf, which ALTER SYSTEM writes in
 // the data directory and the server reads after postgresql.conf, so each of
-// its settings wins. The data directory is data_directory from the config,
-// else the -D of the cluster that loads it, else the config's own directory,
+// its settings wins. The data directory is data_directory from the config
+// or the cluster's command line, else the -D of the cluster that loads it, else the config's own directory,
 // which is where RHEL and the PGDG packages keep postgresql.conf. A missing
 // file means ALTER SYSTEM never ran. A refused one is a Forbidden error with
 // structured errors; without them it is skipped, as v13 never read it, and
 // Debian's data directory is 0700 postgres.
 func (s *mqlPostgresqlConf) applyAutoConf(cfg *postgresql.Conf, confPath string, fileReader postgresql.FileReader, dirLister postgresql.DirLister) error {
-	dataDir := cfg.Params["data_directory"]
-	if dataDir == "" && s.inst != nil {
-		dataDir = s.inst.DataDir
-	}
-	if dataDir == "" {
-		dataDir = path.Dir(confPath)
-	}
-	autoPath := path.Join(dataDir, "postgresql.auto.conf")
+	autoPath := postgresql.AutoConfPath(confPath, cfg.Params, s.inst)
 	auto, err := postgresql.ParseConf(autoPath, fileReader, dirLister)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
@@ -827,13 +879,39 @@ func (s *mqlPostgresqlConf) sslCiphers(params map[string]any) (string, error) {
 	return paramString(params, "ssl_ciphers"), nil
 }
 
+func (s *mqlPostgresqlConf) sslMaxProtocolVersion(params map[string]any) (string, error) {
+	if s.confAbsent() {
+		s.SslMaxProtocolVersion.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+
+	return paramString(params, "ssl_max_protocol_version"), nil
+}
+
+func (s *mqlPostgresqlConf) sslGroups(params map[string]any) ([]any, error) {
+	if s.confAbsent() {
+		s.SslGroups.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+
+	// params holds at most one of the two names: the one written last.
+	// Neither set yields an empty list, not null: the file was read and the
+	// server uses its built-in default, as with an unset sslCiphers.
+	groups := postgresql.SslGroups(paramString(params, "ssl_groups", "ssl_ecdh_curve"))
+	out := make([]any, len(groups))
+	for i, g := range groups {
+		out[i] = g
+	}
+	return out, nil
+}
+
 func (s *mqlPostgresqlConf) passwordEncryption(params map[string]any) (string, error) {
 	if s.confAbsent() {
 		s.PasswordEncryption.State = plugin.StateIsSet | plugin.StateIsNull
 		return "", nil
 	}
 
-	return paramString(params, "password_encryption"), nil
+	return postgresql.PasswordEncryption(paramString(params, "password_encryption")), nil
 }
 
 func (s *mqlPostgresqlConf) dataDirectory(params map[string]any) (string, error) {
@@ -950,7 +1028,13 @@ func postgresqlAuxFile(runtime *plugin.Runtime, param, name string) (string, err
 				values[k] = str
 			}
 		}
-		return postgresql.AuxFilePath(confFile.Data.Path.Data, values, param, name), nil
+		// The server reads these files from the -D it was given, also when
+		// -c config_file or data_directory point elsewhere.
+		instDataDir := ""
+		if inst := conf.instance(); inst != nil {
+			instDataDir = inst.DataDir
+		}
+		return postgresql.AuxFilePath(confFile.Data.Path.Data, values, instDataDir, param, name), nil
 	}
 
 	conn := runtime.Connection.(shared.Connection)

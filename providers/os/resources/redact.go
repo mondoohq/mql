@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"fmt"
 	"net/url"
 	"regexp"
 	"strings"
@@ -258,10 +259,10 @@ func redactArgs(args []string) []string {
 //   - credentials in URLs and tokens with a known vendor prefix anywhere
 //   - secrets in MCP server args
 //
-// Values that only reference a variable (${GITHUB_TOKEN}) are kept. Env values
-// outside an MCP server definition are kept unless they look like a secret,
-// because tools such as Claude Code configure non-secret behavior there
-// (CLAUDE_CODE_USE_BEDROCK, DISABLE_TELEMETRY).
+// Values that only reference a variable (${GITHUB_TOKEN}) are kept. Env blocks
+// outside an MCP server definition follow redactEnvValue: tools such as Claude
+// Code configure non-secret behavior there (CLAUDE_CODE_USE_BEDROCK,
+// DISABLE_TELEMETRY), but also credentials whose name says nothing about it.
 func redactSettings(settings map[string]any) map[string]any {
 	if settings == nil {
 		return nil
@@ -273,6 +274,11 @@ func redactSettingsMap(m map[string]any, inMcp, allSecret bool) map[string]any {
 	out := make(map[string]any, len(m))
 	for k, v := range m {
 		lower := strings.ToLower(k)
+		if env, ok := v.(map[string]any); ok && !inMcp && !allSecret && !isSecretKey(k) &&
+			(lower == "env" || lower == "environment") {
+			out[k] = redactEnvMap(env)
+			continue
+		}
 		childInMcp := inMcp || mcpServerMapKeys[lower]
 		childAllSecret := allSecret || secretHeaderMapKeys[lower] || isSecretKey(k) ||
 			(inMcp && (lower == "env" || lower == "environment"))
@@ -316,6 +322,155 @@ func redactSettingsValue(key string, v any, inMcp, allSecret bool) any {
 			return redactedValue
 		}
 		return v
+	}
+}
+
+// nonSecretEnvNames are env vars that AI coding tools document as taking
+// free-form, non-secret text, such as a model ID or a cloud project.
+var nonSecretEnvNames = map[string]bool{
+	"AWS_PROFILE":                 true,
+	"ANTHROPIC_VERTEX_PROJECT_ID": true,
+	"GOOGLE_CLOUD_PROJECT":        true,
+	"GOOGLE_CLOUD_LOCATION":       true,
+	"NO_PROXY":                    true,
+	"OTEL_METRICS_EXPORTER":       true,
+	"OTEL_LOGS_EXPORTER":          true,
+	"OTEL_EXPORTER_OTLP_PROTOCOL": true,
+}
+
+// nonSecretEnvSuffixes are name endings of env vars that select a model or a
+// region, such as ANTHROPIC_MODEL, CLAUDE_CODE_SUBAGENT_MODEL, AWS_REGION and
+// CLOUD_ML_REGION.
+var nonSecretEnvSuffixes = []string{"_MODEL", "_REGION"}
+
+func isNonSecretEnvName(name string) bool {
+	upper := strings.ToUpper(name)
+	if nonSecretEnvNames[upper] || strings.HasPrefix(upper, "VERTEX_REGION_") {
+		return true
+	}
+	for _, s := range nonSecretEnvSuffixes {
+		if strings.HasSuffix(upper, s) {
+			return true
+		}
+	}
+	return false
+}
+
+// envNumberPattern matches a short number. Longer digit strings are as likely
+// to be a PIN or a numeric token as a limit.
+var envNumberPattern = regexp.MustCompile(`^-?[0-9]{1,9}(\.[0-9]+)?$`)
+
+// isEnvSwitch reports whether an env value is a boolean or a short number,
+// the shape of a behavior switch or a limit (DISABLE_TELEMETRY=1,
+// BASH_DEFAULT_TIMEOUT_MS=60000).
+func isEnvSwitch(v string) bool {
+	v = strings.TrimSpace(v)
+	switch strings.ToLower(v) {
+	case "true", "false", "yes", "no", "on", "off":
+		return true
+	}
+	return envNumberPattern.MatchString(v)
+}
+
+// envURLSuffixes are name endings of env vars documented to hold a service
+// address, such as ANTHROPIC_BASE_URL, HTTPS_PROXY and
+// OTEL_EXPORTER_OTLP_ENDPOINT. Their path is kept.
+var envURLSuffixes = []string{"_BASE_URL", "_PROXY", "_ENDPOINT", "_HOST"}
+
+func isEnvURLName(name string) bool {
+	upper := strings.ToUpper(name)
+	for _, s := range envURLSuffixes {
+		if strings.HasSuffix(upper, s) {
+			return true
+		}
+	}
+	return false
+}
+
+// redactEnvURL redacts a URL held in an env var. A service address keeps its
+// path, with credentials removed. Any other URL keeps only scheme://host,
+// since tokens often sit in the path or query (webhook URLs).
+func redactEnvURL(name, v string) string {
+	if isEnvURLName(name) || isNonSecretEnvName(name) {
+		return redactURL(v)
+	}
+	u, err := url.Parse(v)
+	if err != nil || u.Host == "" {
+		return redactedValue
+	}
+	if u.User == nil && (u.Path == "" || u.Path == "/") && u.RawQuery == "" && u.Fragment == "" && u.Opaque == "" {
+		return u.Scheme + "://" + u.Host + u.Path
+	}
+	return u.Scheme + "://" + u.Host + "/" + redactedValue
+}
+
+// isAbsoluteURL reports whether v is a URL with a scheme and a host, such as a
+// base URL or a proxy.
+func isAbsoluteURL(v string) bool {
+	u, err := url.Parse(v)
+	return err == nil && u.Scheme != "" && u.Host != "" && strings.Contains(v, "://")
+}
+
+// redactEnvValue redacts one value of an env block outside an MCP server
+// definition. The name alone cannot tell a credential apart
+// (AWS_BEARER_TOKEN_BEDROCK, or any custom name), so a value is kept only when
+// its shape or a documented name shows it is not one: a variable reference, a
+// boolean or short number, a URL (see redactEnvURL), or a model, region or
+// project setting. Everything else is redacted.
+func redactEnvValue(name, v string) string {
+	switch {
+	case isSecretKey(name):
+		return redactSecretValue(v)
+	case v == "" || isVarRef(v) || isEnvSwitch(v):
+		return v
+	case isAbsoluteURL(v):
+		return redactEnvURL(name, v)
+	case isNonSecretEnvName(name):
+		return redactString(v)
+	default:
+		return redactedValue
+	}
+}
+
+// redactEnvMap redacts an env block outside an MCP server definition, keeping
+// every name.
+func redactEnvMap(m map[string]any) map[string]any {
+	out := make(map[string]any, len(m))
+	for k, v := range m {
+		out[k] = redactEnvAny(k, v)
+	}
+	return out
+}
+
+// redactEnvAny applies redactEnvValue to every string in an env value,
+// including those nested in lists and maps, under the env var's name. A
+// number is judged by its text like a string.
+func redactEnvAny(name string, v any) any {
+	switch t := v.(type) {
+	case string:
+		return redactEnvValue(name, t)
+	case map[string]any:
+		out := make(map[string]any, len(t))
+		for k, e := range t {
+			out[k] = redactEnvAny(name, e)
+		}
+		return out
+	case []any:
+		out := make([]any, len(t))
+		for i, e := range t {
+			out[i] = redactEnvAny(name, e)
+		}
+		return out
+	case nil, bool:
+		return v
+	default:
+		if isSecretKey(name) {
+			return redactedValue
+		}
+		if s := strings.TrimSpace(fmt.Sprint(v)); isEnvSwitch(s) || isNonSecretEnvName(name) {
+			return v
+		}
+		return redactedValue
 	}
 }
 

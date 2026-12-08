@@ -32,8 +32,11 @@ import (
 const DefaultNamespace = "default"
 
 type ManifestParser struct {
-	Objects            []runtime.Object
-	namespace          string
+	Objects   []runtime.Object
+	namespace string
+	// nsFilter holds the --namespaces and --namespaces-exclude patterns. A
+	// filter naming one namespace is also set as namespace.
+	nsFilter           NamespaceFilter
 	selectedResourceID string
 	// namespaced records, for every kind known to the parser, whether objects
 	// of that kind live in a namespace. It is filled by SetDefaultNamespaces.
@@ -60,6 +63,19 @@ func NewManifestParser(manifest []byte, namespace, selectedResourceID string) (M
 func (t *ManifestParser) WithNamespace(namespace string) ManifestParser {
 	p := *t
 	p.namespace = namespace
+	return p
+}
+
+// WithNamespaceFilter returns a copy of the parser that only returns
+// namespaced objects in namespaces the filter matches, as the API connection
+// does. Like WithNamespace, the copy shares the parsed objects with t.
+func (t *ManifestParser) WithNamespaceFilter(filter NamespaceFilter) ManifestParser {
+	p := *t
+	p.nsFilter = filter
+	p.namespace = ""
+	if ns, ok := filter.SingleNamespace(); ok {
+		p.namespace = ns
+	}
 	return p
 }
 
@@ -252,9 +268,7 @@ func (t *ManifestParser) resourceIndex() (*resources.ApiResourceIndex, error) {
 				apiRes := resources.ApiResource{
 					GroupVersion: unstr.GroupVersionKind().GroupVersion(),
 					Resource: metav1.APIResource{
-						// The k8s API doesn't add just 's'. For kinds that end on 's' the suffix is 'es' but
-						// that doesn't change anything for us. That's why only the basic logic is implemented.
-						Name:         strings.ToLower(gvk.Kind) + "s",
+						Name:         guessKindPlural(gvk.Kind),
 						SingularName: strings.ToLower(gvk.Kind),
 						Verbs:        []string{"list"},
 						Kind:         gvk.Kind,
@@ -270,6 +284,25 @@ func (t *ManifestParser) resourceIndex() (*resources.ApiResourceIndex, error) {
 	return resTypes, nil
 }
 
+// guessKindPlural returns the resource name the API server most likely serves
+// a kind under, the plural its CRD declares by convention:
+// CiliumNetworkPolicy is listed as ciliumnetworkpolicies, Gateway as gateways
+// and Ingress as ingresses.
+func guessKindPlural(kind string) string {
+	name := strings.ToLower(kind)
+	switch {
+	case name == "":
+		return ""
+	case strings.HasSuffix(name, "y") && len(name) > 1 && !strings.ContainsRune("aeiou", rune(name[len(name)-2])):
+		return strings.TrimSuffix(name, "y") + "ies"
+	case strings.HasSuffix(name, "s"), strings.HasSuffix(name, "x"), strings.HasSuffix(name, "z"),
+		strings.HasSuffix(name, "ch"), strings.HasSuffix(name, "sh"):
+		return name + "es"
+	default:
+		return name + "s"
+	}
+}
+
 // Resources retrieves the cluster resources. If the connection has a global namespace set, then that's used
 func (t *ManifestParser) Resources(kind string, name string, namespace string) (*ResourceResult, error) {
 	// The connection namespace has precedence
@@ -278,6 +311,31 @@ func (t *ManifestParser) Resources(kind string, name string, namespace string) (
 	}
 
 	return t.resources(kind, name, namespace)
+}
+
+// NamespaceScoped reports whether Resources leaves out some namespaces.
+func (t *ManifestParser) NamespaceScoped() bool {
+	return t.namespace != "" || !t.nsFilter.IsEmpty()
+}
+
+// AllNamespacesResources returns the manifest's objects of the kind in every
+// namespace, ignoring the namespace scope.
+func (t *ManifestParser) AllNamespacesResources(kind string) (*ResourceResult, error) {
+	resTypes, err := t.resourceIndex()
+	if err != nil {
+		return nil, err
+	}
+	resType, err := resTypes.Lookup(kind)
+	if err != nil {
+		return nil, err
+	}
+	res, err := resources.FilterResource(resType, t.Objects, "", "")
+	return &ResourceResult{
+		Kind:         kind,
+		ResourceType: resType,
+		Resources:    res,
+		AllNs:        true,
+	}, err
 }
 
 // resources retrieves the cluster resources
@@ -304,6 +362,9 @@ func (t *ManifestParser) resources(kind string, name string, namespace string) (
 	}
 
 	res, err := resources.FilterResource(resType, t.Objects, name, namespace)
+	if err == nil && resType.Resource.Namespaced && t.namespace == "" && !t.nsFilter.IsEmpty() {
+		res = t.filterNamespaces(res)
+	}
 
 	return &ResourceResult{
 		Name:         name,
@@ -313,6 +374,24 @@ func (t *ManifestParser) resources(kind string, name string, namespace string) (
 		Namespace:    ns,
 		AllNs:        allNs,
 	}, err
+}
+
+// filterNamespaces keeps the objects whose namespace the namespace filter
+// matches. Objects without readable metadata are dropped with a warning, as
+// in the API connection.
+func (t *ManifestParser) filterNamespaces(objs []runtime.Object) []runtime.Object {
+	filtered := make([]runtime.Object, 0, len(objs))
+	for i := range objs {
+		obj, err := meta.Accessor(objs[i])
+		if err != nil {
+			log.Warn().Err(err).Msg("skipping object: cannot read metadata to match the namespace filter")
+			continue
+		}
+		if t.nsFilter.Matches(obj.GetNamespace()) {
+			filtered = append(filtered, objs[i])
+		}
+	}
+	return filtered
 }
 
 func load(manifest []byte) ([]k8sRuntime.Object, error) {

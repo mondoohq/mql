@@ -5,11 +5,13 @@ package resources
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	network "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/network/armnetwork/v12"
 	trafficmanager "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/trafficmanager/armtrafficmanager/v2"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
@@ -292,4 +294,124 @@ func TestNicIDFromIPConfigID(t *testing.T) {
 		nicIDFromIPConfigID("/subscriptions/s/resourceGroups/rg/providers/Microsoft.Network/networkInterfaces/nic1/IPCONFIGURATIONS/ipconfig1"))
 	assert.Empty(t, nicIDFromIPConfigID("/subscriptions/s/resourceGroups/rg/providers/Microsoft.Network/networkInterfaces/nic1"))
 	assert.Empty(t, nicIDFromIPConfigID(""))
+}
+
+// TestAppGatewayExposure covers how frontends and listeners decide an
+// application gateway's publicNetworkAccess and internetReachable.
+func TestAppGatewayExposure(t *testing.T) {
+	const gw = "/subscriptions/0000/resourceGroups/rg/providers/Microsoft.Network/applicationGateways/agw"
+	publicFe := &network.ApplicationGatewayFrontendIPConfiguration{
+		ID: ptr(gw + "/frontendIPConfigurations/appGwPublicFrontendIp"),
+		Properties: &network.ApplicationGatewayFrontendIPConfigurationPropertiesFormat{
+			PublicIPAddress: &network.SubResource{ID: ptr("/subscriptions/0000/resourceGroups/rg/providers/Microsoft.Network/publicIPAddresses/agw-pip")},
+		},
+	}
+	privateFe := &network.ApplicationGatewayFrontendIPConfiguration{
+		ID: ptr(gw + "/frontendIPConfigurations/appGwPrivateFrontendIp"),
+		Properties: &network.ApplicationGatewayFrontendIPConfigurationPropertiesFormat{
+			Subnet:           &network.SubResource{ID: ptr("/subscriptions/0000/resourceGroups/rg/providers/Microsoft.Network/virtualNetworks/vnet/subnets/agw")},
+			PrivateIPAddress: ptr("10.0.1.10"),
+		},
+	}
+	httpOn := func(frontendID string) *network.ApplicationGatewayHTTPListener {
+		return &network.ApplicationGatewayHTTPListener{Properties: &network.ApplicationGatewayHTTPListenerPropertiesFormat{
+			FrontendIPConfiguration: &network.SubResource{ID: ptr(frontendID)},
+		}}
+	}
+	tlsOn := func(frontendID string) *network.ApplicationGatewayListener {
+		return &network.ApplicationGatewayListener{Properties: &network.ApplicationGatewayListenerPropertiesFormat{
+			FrontendIPConfiguration: &network.SubResource{ID: ptr(frontendID)},
+		}}
+	}
+
+	cases := []struct {
+		name          string
+		props         *network.ApplicationGatewayPropertiesFormat
+		public, reach bool
+	}{
+		// Synthetic: frontend and listener shapes from the ARM ApplicationGateway schema.
+		{"no frontends", &network.ApplicationGatewayPropertiesFormat{}, false, false},
+		{"private frontend with listener", &network.ApplicationGatewayPropertiesFormat{
+			FrontendIPConfigurations: []*network.ApplicationGatewayFrontendIPConfiguration{privateFe},
+			HTTPListeners:            []*network.ApplicationGatewayHTTPListener{httpOn(*privateFe.ID)},
+		}, false, false},
+		{"public frontend without listener", &network.ApplicationGatewayPropertiesFormat{
+			FrontendIPConfigurations: []*network.ApplicationGatewayFrontendIPConfiguration{publicFe, privateFe},
+			HTTPListeners:            []*network.ApplicationGatewayHTTPListener{httpOn(*privateFe.ID)},
+		}, true, false},
+		{"http listener on public frontend", &network.ApplicationGatewayPropertiesFormat{
+			FrontendIPConfigurations: []*network.ApplicationGatewayFrontendIPConfiguration{publicFe, privateFe},
+			HTTPListeners:            []*network.ApplicationGatewayHTTPListener{nil, {}, httpOn(*privateFe.ID), httpOn(*publicFe.ID)},
+		}, true, true},
+		{"listener id differs in case", &network.ApplicationGatewayPropertiesFormat{
+			FrontendIPConfigurations: []*network.ApplicationGatewayFrontendIPConfiguration{publicFe},
+			HTTPListeners:            []*network.ApplicationGatewayHTTPListener{httpOn(strings.ToUpper(*publicFe.ID))},
+		}, true, true},
+		{"tls listener on public frontend", &network.ApplicationGatewayPropertiesFormat{
+			FrontendIPConfigurations: []*network.ApplicationGatewayFrontendIPConfiguration{publicFe},
+			Listeners:                []*network.ApplicationGatewayListener{tlsOn(*publicFe.ID)},
+		}, true, true},
+		{"public ip reference without id", &network.ApplicationGatewayPropertiesFormat{
+			FrontendIPConfigurations: []*network.ApplicationGatewayFrontendIPConfiguration{{
+				ID:         publicFe.ID,
+				Properties: &network.ApplicationGatewayFrontendIPConfigurationPropertiesFormat{PublicIPAddress: &network.SubResource{}},
+			}},
+			HTTPListeners: []*network.ApplicationGatewayHTTPListener{httpOn(*publicFe.ID)},
+		}, false, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			public, reach := appGatewayExposure(tc.props)
+			assert.Equal(t, tc.public, public)
+			assert.Equal(t, tc.reach, reach)
+		})
+	}
+}
+
+func TestIpsecPolicyResources(t *testing.T) {
+	runtime := cacheIDTestRuntime()
+	// Measured: values `az network vpn-server-config show` returned for a custom
+	// point-to-site policy, eastus, 2026-12-03.
+	enc := network.IkeEncryptionGCMAES256
+	integ := network.IkeIntegritySHA384
+	ipsecEnc := network.IPSecEncryptionGCMAES256
+	ipsecInteg := network.IPSecIntegrityGCMAES256
+	dh := network.DhGroupECP384
+	pfs := network.PfsGroupECP384
+	policy := &network.IPSecPolicy{
+		IkeEncryption:       &enc,
+		IkeIntegrity:        &integ,
+		IPSecEncryption:     &ipsecEnc,
+		IPSecIntegrity:      &ipsecInteg,
+		DhGroup:             &dh,
+		PfsGroup:            &pfs,
+		SaLifeTimeSeconds:   new(int32(27000)),
+		SaDataSizeKilobytes: new(int32(102400000)),
+	}
+
+	// Synthetic: a nil entry is skipped without shifting the index of the next.
+	res, err := ipsecPolicyResources(runtime, "/conn-a/ipsecPolicies", []*network.IPSecPolicy{nil, policy})
+	require.NoError(t, err)
+	require.Len(t, res, 1)
+	p := res[0].(*mqlAzureSubscriptionNetworkServiceVirtualNetworkGatewayConnectionIpsecPolicy)
+	assert.Equal(t, "/conn-a/ipsecPolicies/1", p.Id.Data)
+	assert.Equal(t, "GCMAES256", p.IkeEncryption.Data)
+	assert.Equal(t, "SHA384", p.IkeIntegrity.Data)
+	assert.Equal(t, "GCMAES256", p.IpsecEncryption.Data)
+	assert.Equal(t, "GCMAES256", p.IpsecIntegrity.Data)
+	assert.Equal(t, "ECP384", p.DhGroup.Data)
+	assert.Equal(t, "ECP384", p.PfsGroup.Data)
+	assert.Equal(t, int64(27000), p.SaLifeTimeSeconds.Data)
+	assert.Equal(t, int64(102400000), p.SaDataSizeKilobytes.Data)
+
+	// Synthetic: the same position under another parent is another resource,
+	// not the cached first one.
+	weak := network.IkeEncryptionDES
+	other, err := ipsecPolicyResources(runtime, "/conn-b/ipsecPolicies", []*network.IPSecPolicy{nil, {IkeEncryption: &weak}})
+	require.NoError(t, err)
+	require.Len(t, other, 1)
+	o := other[0].(*mqlAzureSubscriptionNetworkServiceVirtualNetworkGatewayConnectionIpsecPolicy)
+	assert.Equal(t, "/conn-b/ipsecPolicies/1", o.Id.Data)
+	assert.Equal(t, "DES", o.IkeEncryption.Data)
+	assert.Equal(t, int64(0), o.SaLifeTimeSeconds.Data)
 }

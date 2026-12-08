@@ -8767,19 +8767,27 @@ func (c *mqlAristaEosSshSettings) GetAuthenticationMode() *plugin.TValue[string]
 }
 
 func (c *mqlAristaEosSshSettings) GetCiphers() *plugin.TValue[[]any] {
-	return &c.Ciphers
+	return plugin.GetOrCompute[[]any](&c.Ciphers, func() ([]any, error) {
+		return c.ciphers()
+	})
 }
 
 func (c *mqlAristaEosSshSettings) GetKeyExchange() *plugin.TValue[[]any] {
-	return &c.KeyExchange
+	return plugin.GetOrCompute[[]any](&c.KeyExchange, func() ([]any, error) {
+		return c.keyExchange()
+	})
 }
 
 func (c *mqlAristaEosSshSettings) GetMacs() *plugin.TValue[[]any] {
-	return &c.Macs
+	return plugin.GetOrCompute[[]any](&c.Macs, func() ([]any, error) {
+		return c.macs()
+	})
 }
 
 func (c *mqlAristaEosSshSettings) GetHostkeyAlgorithms() *plugin.TValue[[]any] {
-	return &c.HostkeyAlgorithms
+	return plugin.GetOrCompute[[]any](&c.HostkeyAlgorithms, func() ([]any, error) {
+		return c.hostkeyAlgorithms()
+	})
 }
 
 func (c *mqlAristaEosSshSettings) GetFipsRestrictions() *plugin.TValue[bool] {
@@ -9390,7 +9398,7 @@ func (c *mqlAristaEosPortSecurity) GetStickyLearning() *plugin.TValue[bool] {
 type mqlAristaEosEapi struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlAristaEosEapiInternal it will be used here
+	mqlAristaEosEapiInternal
 	Enabled                    plugin.TValue[bool]
 	HttpServerConfigured       plugin.TValue[bool]
 	HttpServerRunning          plugin.TValue[bool]
@@ -10654,7 +10662,9 @@ func (c *mqlAristaEosLogging) GetConsoleSeverity() *plugin.TValue[string] {
 }
 
 func (c *mqlAristaEosLogging) GetMonitorSeverity() *plugin.TValue[string] {
-	return &c.MonitorSeverity
+	return plugin.GetOrCompute[string](&c.MonitorSeverity, func() (string, error) {
+		return c.monitorSeverity()
+	})
 }
 
 func (c *mqlAristaEosLogging) GetBufferedSeverity() *plugin.TValue[string] {

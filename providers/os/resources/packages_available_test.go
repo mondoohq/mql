@@ -61,7 +61,7 @@ func (c *rpmUpdateHostConn) RunCommand(command string) (*shared.Command, error) 
 		return out("RPM version 4.16.1.3\n", 0), nil
 	case command == "rpm -E '%{_dbpath}'":
 		return out("/var/lib/rpm\n", 0), nil
-	case strings.HasPrefix(command, "rpm -qa"):
+	case strings.Contains(command, "rpm -qa --queryformat"):
 		return out(rpmUpdateHostList, 0), nil
 	case strings.Contains(command, "check-update") || strings.HasPrefix(command, "zypper "):
 		c.mu.Lock()
@@ -340,20 +340,30 @@ func TestPkgUpdatesWithoutCommands(t *testing.T) {
 // An Oracle home gets its Release Updates from My Oracle Support, which no
 // check on the host can ask, so available and outdated are unknown (null), not
 // "no newer version".
+//
+// The same holds for AIX installp filesets: their updates come from IBM Fix
+// Central, SUMA or a NIM server. Measured on AIX 7.1 TL5 SP9 (7100-05-09),
+// 2026-12-05: bos.rte read outdated false and available "" on a host far
+// behind the last 7.1 service pack.
 func TestPackageUpdatesUnknownAreNull(t *testing.T) {
-	p := &mqlPackage{updates: &pkgUpdates{pm: &packages.OraclePkgManager{}}}
+	for name, pm := range map[string]packages.OperatingSystemPkgManager{
+		"oracle": &packages.OraclePkgManager{},
+		"aix":    &packages.AixPkgManager{},
+	} {
+		p := &mqlPackage{updates: &pkgUpdates{pm: pm}}
 
-	available := p.GetAvailable()
-	require.NoError(t, available.Error)
-	assert.True(t, available.IsNull())
+		available := p.GetAvailable()
+		require.NoError(t, available.Error, name)
+		assert.True(t, available.IsNull(), name)
 
-	outdated := p.GetOutdated()
-	require.NoError(t, outdated.Error)
-	assert.True(t, outdated.IsNull())
+		outdated := p.GetOutdated()
+		require.NoError(t, outdated.Error, name)
+		assert.True(t, outdated.IsNull(), name)
+	}
 
 	// a manager that can answer still reports no newer version as false
 	q := &mqlPackage{updates: &pkgUpdates{pm: &fakeUpdatesPkgManager{updates: map[string]packages.PackageUpdate{}}}}
-	outdated = q.GetOutdated()
+	outdated := q.GetOutdated()
 	require.NoError(t, outdated.Error)
 	assert.False(t, outdated.IsNull())
 	assert.False(t, outdated.Data)

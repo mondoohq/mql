@@ -39,12 +39,13 @@ func extractCaPoolName(resourcePath string) string {
 
 // getCaPoolByName resolves a CA pool resource name
 // (projects/{project}/locations/{location}/caPools/{pool}) against the pools
-// listed for its project. A project number in the name is listed under
-// defaultProject, the project of the resource holding the reference, since
-// the pool list is keyed by project ID. Returns nil when the name is empty,
-// malformed, or no listed pool matches.
+// listed for its project. The number of defaultProject, the project of the
+// resource holding the reference, is listed under its ID, since the pool list
+// is keyed by project ID. Returns nil when the name is empty, malformed, names
+// another project by number, or no listed pool matches.
 func getCaPoolByName(runtime *plugin.Runtime, name, defaultProject string) (*mqlGcpProjectCertificateAuthorityServiceCaPool, error) {
-	project := projectOfResourceName(name, "caPools", defaultProject)
+	projectNumber := projectNumberOf(runtime, defaultProject)
+	project := projectOfResourceName(name, "caPools", defaultProject, projectNumber)
 	if project == "" {
 		return nil, nil
 	}
@@ -60,7 +61,7 @@ func getCaPoolByName(runtime *plugin.Runtime, name, defaultProject string) (*mql
 	}
 	for _, p := range pools.Data {
 		pool := p.(*mqlGcpProjectCertificateAuthorityServiceCaPool)
-		if sameLocationScopedName(pool.ResourcePath.Data, name) {
+		if sameLocationScopedName(pool.ResourcePath.Data, name, defaultProject, projectNumber) {
 			return pool, nil
 		}
 	}
@@ -367,6 +368,34 @@ func (g *mqlGcpProjectCertificateAuthorityServiceCertificateAuthority) expired()
 
 func (g *mqlGcpProjectCertificateAuthorityServiceCertificateAuthority) daysUntilExpiry() (int64, error) {
 	return certDaysUntilExpiry(g.ExpireTime)
+}
+
+func (g *mqlGcpProjectCertificateAuthorityServiceCertificateAuthority) caCertificates() ([]any, error) {
+	if g.PemCaCertificates.Error != nil {
+		return nil, g.PemCaCertificates.Error
+	}
+	return certificatesFromPem(g.MqlRuntime, stringsOf(g.PemCaCertificates.Data)...)
+}
+
+func (g *mqlGcpProjectCertificateAuthorityServiceCertificate) certificates() ([]any, error) {
+	if g.PemCertificate.Error != nil {
+		return nil, g.PemCertificate.Error
+	}
+	if g.PemCertificateChain.Error != nil {
+		return nil, g.PemCertificateChain.Error
+	}
+	return certificatesFromPem(g.MqlRuntime, append([]string{g.PemCertificate.Data}, stringsOf(g.PemCertificateChain.Data)...)...)
+}
+
+// stringsOf returns the string elements of a list field, skipping any other.
+func stringsOf(items []any) []string {
+	res := make([]string, 0, len(items))
+	for _, item := range items {
+		if s, ok := item.(string); ok {
+			res = append(res, s)
+		}
+	}
+	return res
 }
 
 func (g *mqlGcpProjectCertificateAuthorityServiceCaPool) certificates() ([]any, error) {

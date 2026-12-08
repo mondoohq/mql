@@ -208,7 +208,7 @@ func (p *LocalConnection) FileInfo(path string) (shared.FileInfoDetails, error) 
 		}, nil
 	}
 
-	// Fallback for filesystems without Lstat (e.g. cat).
+	// Fallback for filesystems without Lstat.
 	stat, err := afs.Stat(path)
 	if err != nil {
 		return shared.FileInfoDetails{}, err
@@ -268,6 +268,7 @@ func (c *CommandRunner) ExecContext(parent context.Context, usercmd string, args
 	// this only stores the user command, not the shell
 	c.Command.Command = usercmd + " " + strings.Join(args, " ")
 	c.cmdExecutor = exec.CommandContext(ctx, cmd, cmdArgs...)
+	c.cmdExecutor.Env = commandEnv(os.Environ())
 	// A command's descendants may keep inherited output pipes open after its
 	// main process exits. Bound that drain as well as the process itself.
 	c.cmdExecutor.WaitDelay = time.Second
@@ -323,6 +324,40 @@ func (c *CommandRunner) ExecContext(parent context.Context, usercmd string, args
 
 	// all other errors are real errors and not expected
 	return &c.Command, err
+}
+
+// pluginHandshakeEnv names the variables the mql host sets on a provider
+// process to run the go-plugin handshake (hashicorp/go-plugin client.go and
+// constants.go, plus the magic cookie key from plugin.Handshake). They describe
+// the provider process, not the scanned system, and PLUGIN_CLIENT_CERT holds
+// the certificate the host presents to this provider.
+var pluginHandshakeEnv = map[string]struct{}{
+	plugin.Handshake.MagicCookieKey: {},
+	"PLUGIN_CLIENT_CERT":            {},
+	"PLUGIN_MIN_PORT":               {},
+	"PLUGIN_MAX_PORT":               {},
+	"PLUGIN_PROTOCOL_VERSIONS":      {},
+	"PLUGIN_MULTIPLEX_GRPC":         {},
+	"PLUGIN_UNIX_SOCKET_DIR":        {},
+	"PLUGIN_UNIX_SOCKET_GROUP":      {},
+}
+
+// commandEnv returns the environment for a command run on the local system:
+// the provider's own environment without the go-plugin handshake variables, so
+// commands (and os.env) see what the user who started the scan has.
+func commandEnv(environ []string) []string {
+	res := make([]string, 0, len(environ))
+	for _, kv := range environ {
+		key, _, _ := strings.Cut(kv, "=")
+		if runtime.GOOS == "windows" {
+			key = strings.ToUpper(key)
+		}
+		if _, ok := pluginHandshakeEnv[key]; ok {
+			continue
+		}
+		res = append(res, kv)
+	}
+	return res
 }
 
 // unnestPowershell returns the argv to run usercmd directly, without wrapping

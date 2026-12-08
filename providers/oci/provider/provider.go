@@ -121,6 +121,13 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 			PrivateKeyPath: keyPath,
 			Password:       keySecret,
 		})
+	} else if keySecret != "" {
+		// The passphrase for a key that comes from OCI_CLI_KEY_CONTENT,
+		// OCI_CLI_KEY_FILE or the config file.
+		conf.Credentials = append(conf.Credentials, &vault.Credential{
+			Type:     vault.CredentialType_password,
+			Password: keySecret,
+		})
 	}
 
 	maps.Copy(conf.Options, parseFilters(flags))

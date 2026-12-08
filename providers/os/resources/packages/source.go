@@ -40,6 +40,9 @@ type Source struct {
 	Channel    string
 	Name       string
 	URL        string
+	// Err is why the source could not be decided: the records it needs exist
+	// but could not be read. OSProvided may still be known.
+	Err error
 }
 
 // SourceResolver is implemented by package managers that can tell where their

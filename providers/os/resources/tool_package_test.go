@@ -4,16 +4,23 @@
 package resources
 
 import (
+	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
+	"syscall"
 	"testing"
 
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/os/connection/shared"
+	"go.mondoo.com/mql/providers/os/resources/packages"
 )
 
 func TestParseOllamaVersion(t *testing.T) {
@@ -94,6 +101,23 @@ func TestFindVSCodeExtensionChecksPackageJSON(t *testing.T) {
 	assert.False(t, ok)
 }
 
+// Synthetic: a downgrade from 4.1.20 to 4.1.19; VS Code lists the newer
+// directory in .obsolete (the format measured on VS Code for macOS 26.6.2)
+// and deletes it on its next start.
+func TestFindVSCodeExtensionSkipsObsolete(t *testing.T) {
+	home := t.TempDir()
+	writeVSCodeExtension(t, home, ".vscode/extensions", "saoudrizwan.claude-dev-4.1.19",
+		`{"name":"claude-dev","publisher":"saoudrizwan","version":"4.1.19"}`)
+	writeVSCodeExtension(t, home, ".vscode/extensions", "saoudrizwan.claude-dev-4.1.20",
+		`{"name":"claude-dev","publisher":"saoudrizwan","version":"4.1.20"}`)
+	require.NoError(t, os.WriteFile(filepath.Join(home, ".vscode/extensions/.obsolete"), []byte(`{"saoudrizwan.claude-dev-4.1.20":true}`), 0o644))
+
+	v, ok, err := findVSCodeExtension(testAfero(), []string{home}, []string{"saoudrizwan.claude-dev"})
+	require.NoError(t, err)
+	assert.True(t, ok)
+	assert.Equal(t, "4.1.19", v)
+}
+
 func TestSemverLess(t *testing.T) {
 	assert.True(t, semverLess("3.9.0", "3.10.0"), "numeric, not lexical")
 	assert.False(t, semverLess("3.10.0", "3.9.0"))
@@ -172,18 +196,30 @@ func TestToolPackageCandidates(t *testing.T) {
 		{"qualia", "qualia"},                     // deb
 		{"Qualia", "qualia"},                     // Qualia.app
 		{"Builder.io", "builderio"},              // pkg:windows/windows/Builder.io, Builder.io.app
+		{"T3 Code (Beta)", "t3code"},             // T3 Code (Beta).app, NSIS install directory
+		{"T3 Code", "t3code"},                    // stable releases drop the channel
+		{"t3code-bin", "t3code"},                 // AUR
 		{"devin-cli", "devin.cli"},               // pkg:brew/homebrew/cask/devin-cli
 		{"cursor-cli", "cursor.cli"},             // pkg:brew/homebrew/cask/cursor-cli
 		{"coderabbit", "coderabbit.cli"},         // pkg:brew/homebrew/cask/coderabbit
 		{"deepseek-harness", "deepseek.harness"}, // pkg:brew/homebrew/cask/deepseek-harness
+		{"grok-build", "grok.build"},             // pkg:brew/homebrew/cask/grok-build
+		{"xAI.GrokBuild", "grok.build"},          // WinGet id
+		{"Grok Build", "grok.build"},             // WinGet portable package name
 		{"DeepSeek Harness", "deepseek.harness"}, // bundle-id=com.deepseek.dsh
+		{"orca-ide", "orca"},                     // deb, rpm
+		{"stably-orca-bin", "orca"},              // AUR
+		{"stably-orca-git", "orca"},              // AUR, built from source
+		{"Orca", "orca"},                         // bundle-id=com.stablyai.orca, Windows installer
 
 		{"claude", ""},                       // Claude Code's macOS app AND Claude Desktop's cask
+		{"orca", ""},                         // GNOME screen reader (deb, rpm); Plotly's Homebrew cask
 		{"zfs-zed", ""},                      // pkg:deb/debian/zfs-zed, OpenZFS event daemon
 		{"Zed Axis 12.2", ""},                // pkg:windows/windows/Zed%20Axis%2012.2
 		{"Gemini 2", ""},                     // duplicate-file finder
 		{"warp", ""},                         // GNOME Warp on Arch and Alpine; also the terminal's cask
 		{"goose", ""},                        // Homebrew formula is pressly/goose (DB migrations)
+		{"grok", ""},                         // jordansissel/grok (formula and deb), regex tool
 		{"Cloudflare WARP", ""},              // VPN client
 		{"cortex-agent", ""},                 // Palo Alto Cortex XDR agent
 		{"Cortex XDR 9.1.0.20483", ""},       // Palo Alto Cortex XDR
@@ -197,6 +233,7 @@ func TestToolPackageCandidates(t *testing.T) {
 		{"ant", ""},                          // Apache Ant (formula, deb, rpm) AND the Claude Platform CLI's cask
 		{"ZCode 3.15.1", ""},                 // versioned name; versionedCandidates reaches it
 		{"Qualia 0.8.14", ""},                // versioned name; versionedCandidates reaches it
+		{"T3 Code (Beta) 0.1.0", ""},         // versioned name; versionedCandidates reaches it
 		{"Visual Studio Code", ""},           // a runtime host, not a tool
 		{"Microsoft Visual Studio Code", ""}, // a runtime host, not a tool
 	}
@@ -210,6 +247,76 @@ func TestToolPackageCandidates(t *testing.T) {
 		})
 	}
 	assert.NotContains(t, toolPackageSpecs["zed"].binaryNames, "zed", "zfs-zed owns /usr/sbin/zed")
+}
+
+// Only an absent path means the tool's config is absent. A stat that failed
+// for another reason, such as an SSH transport that stalled mid-scan
+// ("could not parse file stat"), must not read as "not installed".
+func TestConfigStatError(t *testing.T) {
+	missing := fmt.Errorf("stat /home/alice/.continue: %w", fs.ErrNotExist)
+	notDir := &fs.PathError{Op: "stat", Path: "/home/alice/.claude.json/x", Err: syscall.ENOTDIR}
+	denied := &fs.PathError{Op: "stat", Path: "/home/alice/.claude", Err: fs.ErrPermission}
+	stalled := errors.New("could not parse file stat: '/home/alice/.continue'")
+
+	assert.NoError(t, configStatError(missing), "a missing path is an absence")
+	assert.NoError(t, configStatError(notDir), "a path under a file is an absence")
+	assert.Equal(t, stalled, configStatError(stalled), "a failed stat is an error")
+
+	t.Run("v13 reads a refused stat as absent", func(t *testing.T) {
+		require.False(t, plugin.StructuredErrors())
+		assert.NoError(t, configStatError(denied))
+	})
+	t.Run("structured errors", func(t *testing.T) {
+		enableStructuredErrorsForTest(t)
+		err := configStatError(denied)
+		assert.True(t, errors.Is(err, llx.ErrForbidden))
+		assert.NoError(t, configStatError(missing))
+	})
+}
+
+func TestConfigPresent(t *testing.T) {
+	mockFS := afero.NewMemMapFs()
+	require.NoError(t, mockFS.MkdirAll("/home/alice/.continue", 0o755))
+	writeMemFSFile(t, mockFS, "/home/alice/.claude.json", []byte("{}"))
+	rt := memFSRuntime(t, mockFS)
+
+	ok, err := configPresent(rt, "/home/alice/.continue", false)
+	require.NoError(t, err)
+	assert.True(t, ok)
+	ok, err = configPresent(rt, "/home/alice/.continue", true)
+	require.NoError(t, err)
+	assert.False(t, ok, "a directory is not a config file")
+	ok, err = configPresent(rt, "/home/alice/.claude.json", true)
+	require.NoError(t, err)
+	assert.True(t, ok)
+	ok, err = configPresent(rt, "/home/alice/.claude.json", false)
+	require.NoError(t, err)
+	assert.False(t, ok, "a file is not a config directory")
+	ok, err = configPresent(rt, "/home/alice/.codex", false)
+	require.NoError(t, err)
+	assert.False(t, ok)
+}
+
+// A connection whose platform came back empty must not report the OS as a
+// package named "" with the purl "pkg:platform/".
+func TestResolveOSRuntimePackageEmptyPlatform(t *testing.T) {
+	rt := memFSRuntime(t, afero.NewMemMapFs())
+	asset := rt.Connection.(shared.Connection).Asset()
+
+	asset.Platform = nil
+	pkg, err := resolveOSRuntimePackage(rt)
+	require.NoError(t, err)
+	assert.Nil(t, pkg)
+
+	asset.Platform = &inventory.Platform{}
+	_, err = resolveOSRuntimePackage(rt)
+	assert.ErrorIs(t, err, errPlatformUnknown)
+
+	asset.Platform = &inventory.Platform{Name: "sles", Title: "SUSE Linux Enterprise Server 15 SP7", Version: "15.7", Family: []string{"suse", "linux", "unix", "os"}}
+	pkg, err = resolveOSRuntimePackage(rt)
+	require.NoError(t, err)
+	require.NotNil(t, pkg)
+	assert.Equal(t, "SUSE Linux Enterprise Server 15 SP7", pkg.GetName().Data)
 }
 
 // VS Code and its forks as scanned assets report them, so an IDE-plugin agent
@@ -423,4 +530,50 @@ func TestNpmGlobalVersion(t *testing.T) {
 	assert.Equal(t, "0.66.0", npmGlobalVersion(afs, "@google/gemini-cli"), "highest version across prefixes")
 	assert.Equal(t, "", npmGlobalVersion(afs, "@openai/codex"))
 	assert.Equal(t, "", npmGlobalVersion(afs, "@mariozechner/pi-coding-agent"))
+}
+
+func TestFindVSCodeExtensionTrailingBytes(t *testing.T) {
+	mem := afero.NewMemMapFs()
+	manifest := filepath.Join("/home/alice", ".vscode", "extensions", "example.extension-1.0.0", "package.json")
+	// Synthetic: a complete object followed by leftover bytes of an older, longer file.
+	writeMemFSFile(t, mem, manifest, []byte(`{"publisher":"example","name":"extension","version":"1.2.3"}`+"\n]}\"leftover"))
+	version, found, err := findVSCodeExtension(&afero.Afero{Fs: mem}, []string{"/home/alice"}, []string{"example.extension"})
+	require.NoError(t, err)
+	assert.True(t, found)
+	assert.Equal(t, "1.2.3", version)
+}
+
+// Measured: codex-package.json content copied from a macOS host with the ChatGPT app.
+func TestChatGPTCodexVersion(t *testing.T) {
+	afs := &afero.Afero{Fs: afero.NewMemMapFs()}
+	assert.Empty(t, chatGPTCodexVersion(afs), "no ChatGPT app")
+
+	require.NoError(t, afs.WriteFile(chatGPTCodexPackageFile, []byte(`{
+  "layoutVersion": 1,
+  "version": "0.167.0-alpha.4.1",
+  "target": "aarch64-apple-darwin",
+  "variant": "codex",
+  "entrypoint": "bin/codex",
+  "execServer": "bin/codex-exec-server",
+  "resourcesDir": "codex-resources",
+  "pathDir": "codex-path"
+}`), 0o644))
+	assert.Equal(t, "0.167.0-alpha.4.1", chatGPTCodexVersion(afs))
+
+	require.NoError(t, afs.WriteFile(chatGPTCodexPackageFile, []byte(`{"version":"not a version"}`), 0o644))
+	assert.Empty(t, chatGPTCodexVersion(afs))
+}
+
+func TestIsOrcaDesktopPackage(t *testing.T) {
+	pkg := func(name, vendor string, app *packages.MacOSApp) *mqlPackage {
+		p := &mqlPackage{Name: plugin.TValue[string]{Data: name}, Vendor: plugin.TValue[string]{Data: vendor}}
+		p.macosApp = app
+		return p
+	}
+	assert.True(t, isOrcaDesktopPackage(pkg("Orca", "", &packages.MacOSApp{BundleID: "com.stablyai.orca"})))
+	assert.False(t, isOrcaDesktopPackage(pkg("Orca", "", &packages.MacOSApp{BundleID: "com.stably.orca.mobile"})), "Orca's iPhone app on a Mac")
+	assert.False(t, isOrcaDesktopPackage(pkg("Orca", "", &packages.MacOSApp{})))
+	assert.True(t, isOrcaDesktopPackage(pkg("Orca", "stablyai", nil)))
+	assert.False(t, isOrcaDesktopPackage(pkg("Orca", "Microsoft Corporation", nil)), "the Windows SDK's MSI table editor")
+	assert.True(t, isOrcaDesktopPackage(pkg("orca-ide", "", nil)))
 }

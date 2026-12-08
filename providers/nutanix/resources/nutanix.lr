@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/nutanix"
 option go_package = "go.mondoo.com/mql/providers/nutanix/resources"
@@ -417,8 +418,9 @@ private nutanix.image @defaults("id name type") {
 //
 // Virtual machine on a Nutanix AHV cluster, covering its power state, vCPU
 // topology, memory size, identifiers, feature flags (CPU passthrough, memory
-// overcommit, live migration, secure devices), protection posture, lifecycle
-// timestamps, and the cluster and host it runs on. The `id` field is the VM's
+// overcommit, live migration, secure devices), boot integrity (firmware boot
+// mode, Secure Boot, vTPM), protection posture, lifecycle timestamps, and the
+// cluster and host it runs on. The `id` field is the VM's
 // external UUID. The `disks`, `nics`, `gpus`, and `cdRoms` sub-resources hold
 // attached devices, and `guestTools` reports Nutanix Guest Tools status.
 private nutanix.vm @defaults("name powerState memorySizeBytes") {
@@ -480,6 +482,22 @@ private nutanix.vm @defaults("name powerState memorySizeBytes") {
   isCrossClusterMigrationInProgress bool
   // Whether AHV branding is shown in the firmware
   isBrandingEnabled bool
+  // Firmware boot mode
+  //
+  // One of LEGACY or UEFI. Null when the API reports no boot configuration.
+  bootType string
+  // Whether UEFI Secure Boot is enabled
+  //
+  // False for legacy boot. Null when the API reports no boot configuration.
+  secureBootEnabled bool
+  // Whether a virtual Trusted Platform Module (vTPM) is enabled
+  //
+  // False when the API reports no vTPM configuration.
+  vtpmEnabled bool
+  // Virtual Trusted Platform Module version
+  //
+  // For example "2.0". Null when the API reports no vTPM configuration.
+  vtpmVersion string
   // Time the virtual machine was created
   createTime time
   // Time the virtual machine was last updated
@@ -858,8 +876,8 @@ private nutanix.iam.directoryService @defaults("name directoryType domainName") 
 // Nutanix SAML identity provider
 //
 // SAML identity provider configured for single sign-on, covering its issuer,
-// assertion attribute mappings, metadata source, and whether signed authn
-// requests are enforced. The `id` field is the provider's external UUID.
+// assertion attribute mappings, metadata source, signing certificate, and
+// whether signed authn requests are enforced. The `id` field is the provider's external UUID.
 private nutanix.iam.samlIdentityProvider @defaults("name entityIssuer") {
   // External UUID of the identity provider
   id string
@@ -877,6 +895,11 @@ private nutanix.iam.samlIdentityProvider @defaults("name entityIssuer") {
   idpMetadataUrl string
   // Whether SAML authn requests are signed
   isSignedAuthnReqEnabled bool
+  // Signing certificate from the identity provider metadata
+  //
+  // The certificate Prism Central uses to verify SAML assertions from this
+  // identity provider. Null when the metadata carries no certificate.
+  certificate() network.certificate
   // Time the identity provider was created
   createdTime time
   // Time the identity provider was last updated

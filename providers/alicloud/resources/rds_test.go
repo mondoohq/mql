@@ -279,6 +279,10 @@ func TestRdsTwoState(t *testing.T) {
 		{"lowercase and space", new(" enable "), new(true)},
 		{"True string", new("True"), new(true)},
 		{"False string", new("False"), new(false)},
+		// Synthetic: RequireUpdate spellings from the DescribeDBInstanceSSL
+		// API reference (Yes/No on MySQL and SQL Server).
+		{"RequireUpdate yes", new("Yes"), new(true)},
+		{"RequireUpdate no", new("No"), new(false)},
 		{"nil is unknown", nil, nil},
 		{"empty is unknown", new(""), nil},
 		{"unrecognised is unknown", new("Pending"), nil},
@@ -396,5 +400,97 @@ func TestRdsBackupPolicyFromDecode(t *testing.T) {
 		assert.Nil(t, p.backupCompressed)
 		assert.NotNil(t, p.preferredBackupPeriod)
 		assert.Empty(t, p.preferredBackupPeriod)
+	})
+}
+
+// TestRdsHasPublicEndpoint covers the endpoint classifier behind
+// publicNetworkAccess.
+func TestRdsHasPublicEndpoint(t *testing.T) {
+	info := func(ipType string) *rdsclient.DescribeDBInstanceNetInfoResponseBodyDBInstanceNetInfosDBInstanceNetInfo {
+		return &rdsclient.DescribeDBInstanceNetInfoResponseBodyDBInstanceNetInfosDBInstanceNetInfo{IPType: new(ipType)}
+	}
+	// Synthetic: IP types as the DescribeDBInstanceNetInfo reference lists them.
+	assert.True(t, rdsHasPublicEndpoint([]*rdsclient.DescribeDBInstanceNetInfoResponseBodyDBInstanceNetInfosDBInstanceNetInfo{info("Private"), info("Public")}))
+	assert.True(t, rdsHasPublicEndpoint([]*rdsclient.DescribeDBInstanceNetInfoResponseBodyDBInstanceNetInfosDBInstanceNetInfo{info("public")}))
+	assert.False(t, rdsHasPublicEndpoint([]*rdsclient.DescribeDBInstanceNetInfoResponseBodyDBInstanceNetInfosDBInstanceNetInfo{info("Private"), info("Inner")}))
+	assert.False(t, rdsHasPublicEndpoint([]*rdsclient.DescribeDBInstanceNetInfoResponseBodyDBInstanceNetInfosDBInstanceNetInfo{nil, {}}))
+	assert.False(t, rdsHasPublicEndpoint(nil))
+}
+
+// TestRdsNetInfoDecode checks that the IP type survives decoding a
+// DescribeDBInstanceNetInfo response.
+func TestRdsNetInfoDecode(t *testing.T) {
+	// Synthetic: shape from the DescribeDBInstanceNetInfo API reference.
+	raw := `{"DBInstanceNetInfos":{"DBInstanceNetInfo":[
+		{"ConnectionString":"rm-x.mysql.rds.aliyuncs.com","IPType":"Private"},
+		{"ConnectionString":"rm-x.mysql.rds.aliyuncs.com","IPType":"Public","IPAddress":"203.0.113.10"}]}}`
+	var body rdsclient.DescribeDBInstanceNetInfoResponseBody
+	require.NoError(t, json.Unmarshal([]byte(raw), &body))
+	require.NotNil(t, body.DBInstanceNetInfos)
+	assert.True(t, rdsHasPublicEndpoint(body.DBInstanceNetInfos.DBInstanceNetInfo))
+}
+
+// TestRdsOptionalString covers the reader behind tlsVersion and caType, where
+// an omitted or empty value must stay null instead of reading as a setting.
+func TestRdsOptionalString(t *testing.T) {
+	// Synthetic: no live instance was available.
+	assert.Nil(t, rdsOptionalString(nil))
+	assert.Nil(t, rdsOptionalString(new("")))
+	assert.Nil(t, rdsOptionalString(new("  ")))
+	assert.Equal(t, new("1.2"), rdsOptionalString(new(" 1.2 ")))
+}
+
+// TestRdsSSLDecode decodes DescribeDBInstanceSSL responses through the SDK's
+// JSON tags and reads them the way the SSL accessors do, one shape per engine
+// family, since each engine reports a different subset of the fields.
+func TestRdsSSLDecode(t *testing.T) {
+	decode := func(t *testing.T, raw string) *rdsclient.DescribeDBInstanceSSLResponseBody {
+		var body rdsclient.DescribeDBInstanceSSLResponseBody
+		require.NoError(t, json.Unmarshal([]byte(raw), &body))
+		return &body
+	}
+
+	t.Run("SQL Server reports TLS version and forced encryption", func(t *testing.T) {
+		// Synthetic: values from the DescribeDBInstanceSSL API reference
+		// examples; no live instance was available.
+		body := decode(t, `{"SSLEnabled":"Yes","SSLExpireTime":"2025-06-16T08:16:43Z",
+			"ForceEncryption":"1","TlsVersion":"1.1","RequireUpdate":"No",
+			"ConnectionString":"rm-bp162dfr55g47****.sqlserver.rds.aliyuncs.com"}`)
+		assert.Equal(t, new("1.1"), rdsOptionalString(body.TlsVersion))
+		assert.Equal(t, new(true), rdsTwoState(body.ForceEncryption))
+		assert.Equal(t, new(false), rdsTwoState(body.RequireUpdate))
+		assert.Nil(t, rdsOptionalString(body.CAType))
+		assert.Nil(t, rdsOptionalString(body.ClientCACert))
+		want := time.Date(2025, 6, 16, 8, 16, 43, 0, time.UTC)
+		got := rdsParseTime(body.SSLExpireTime)
+		require.NotNil(t, got)
+		assert.True(t, want.Equal(*got))
+	})
+
+	t.Run("SQL Server with forced encryption off", func(t *testing.T) {
+		// Synthetic: ForceEncryption is documented as 1 or 0.
+		body := decode(t, `{"SSLEnabled":"Yes","ForceEncryption":"0","TlsVersion":"1.2"}`)
+		assert.Equal(t, new(false), rdsTwoState(body.ForceEncryption))
+	})
+
+	t.Run("PostgreSQL reports CA type, client CA and numeric update flag", func(t *testing.T) {
+		// Synthetic: PostgreSQL shape from the API reference; no live instance
+		// was available.
+		body := decode(t, `{"SSLEnabled":"on","CAType":"custom","ACL":"verify-full",
+			"ClientCACert":"-----BEGIN CERTIFICATE-----MIID*****viXk=-----END CERTIFICATE-----",
+			"RequireUpdate":"1","SSLExpireTime":"2027-01-02T03:04:05Z"}`)
+		assert.Equal(t, new("custom"), rdsOptionalString(body.CAType))
+		assert.NotNil(t, rdsOptionalString(body.ClientCACert))
+		assert.Equal(t, new(true), rdsTwoState(body.RequireUpdate))
+		assert.Nil(t, rdsTwoState(body.ForceEncryption))
+		assert.Nil(t, rdsOptionalString(body.TlsVersion))
+	})
+
+	t.Run("MySQL with SSL off reports no optional fields", func(t *testing.T) {
+		// Synthetic: SSL disabled, no certificate issued.
+		body := decode(t, `{"SSLEnabled":"No","RequireUpdate":"No","SSLExpireTime":""}`)
+		assert.Nil(t, rdsParseTime(body.SSLExpireTime))
+		assert.Nil(t, rdsTwoState(body.ForceEncryption))
+		assert.Nil(t, rdsOptionalString(body.CAType))
 	})
 }

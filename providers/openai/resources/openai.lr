@@ -23,6 +23,10 @@ openai @defaults("organization") @maturity("preview") @root {
   organization() string
   // Project ID associated with the API key
   projectId() string
+  // Project associated with the API key (requires admin API key)
+  //
+  // Null when the connection names no project.
+  apiKeyProject() openai.project
   // Available models
   models() []openai.model
   // Uploaded files
@@ -82,6 +86,8 @@ openai @defaults("organization") @maturity("preview") @root {
   externalKeys() []openai.externalKey
   // External identity providers whose tokens the organization accepts in place of API keys (requires admin API key)
   workloadIdentityProviders() []openai.workloadIdentityProvider
+  // Customer-managed cloud storage connected to the organization's projects (requires admin API key)
+  externalStorageConfigurations() []openai.externalStorage
   // Code interpreter containers
   containers() []openai.container
   // Batch jobs submitted to the Batch API
@@ -96,6 +102,10 @@ openai @defaults("organization") @maturity("preview") @root {
   environmentTemplates() []openai.environmentTemplate
   // Scheduled agent runs that start without anyone present
   automations() []openai.automation
+  // Agent sessions in the project
+  agentSessions() []openai.agent.session
+  // OpenAI-hosted agent environments in the project
+  agentEnvironments() []openai.agentEnvironment
 }
 
 // OpenAI certificate
@@ -333,11 +343,20 @@ openai.model @defaults("id ownedBy") @maturity("preview") {
   // Extracted from the fine-tuned model ID. For example, a model with
   // id "ft:gpt-4o-mini:my-org:custom:abc123" has baseModel "gpt-4o-mini".
   baseModel() string
+  // Model this fine-tuned model was trained from
+  //
+  // Null for a model that is not fine-tuned, and when the base model is not
+  // in the account model list.
+  parentModel() openai.model
   // Fine-tuning job that produced this model
   //
   // Null for a base model, and for a fine-tuned model whose job is not among
   // the fine-tuning jobs the project key can list.
   fineTuningJob() openai.fineTuningJob
+  // Date the model shuts down
+  //
+  // Null when no shutdown has been announced.
+  shutdownDate time
 }
 
 // OpenAI batch job
@@ -408,6 +427,47 @@ openai.batch @defaults("id endpoint status") @maturity("preview") {
   requestCounts dict
   // User-defined metadata
   metadata dict
+  // Input tokens consumed by the batch
+  //
+  // Null when the batch reports no usage, which is the case for batches
+  // created before usage was reported.
+  inputTokens int
+  // Input tokens read from cache
+  //
+  // Null when the batch reports no usage.
+  cachedInputTokens int
+  // Output tokens produced by the batch
+  //
+  // Null when the batch reports no usage.
+  outputTokens int
+  // Output tokens spent on reasoning
+  //
+  // Null when the batch reports no usage.
+  reasoningOutputTokens int
+  // Total tokens consumed by the batch
+  //
+  // Null when the batch reports no usage.
+  totalTokens int
+  // Validation errors that stopped the batch
+  //
+  // Empty when the batch passed validation.
+  errors []openai.batch.error
+}
+
+// Validation error of an OpenAI batch
+openai.batch.error @defaults("code line message") @maturity("preview") {
+  // Machine-readable error code
+  code string
+  // Human-readable explanation of the error
+  message string
+  // Line of the input file the error was found on
+  //
+  // Null when the error is not tied to a line.
+  line int
+  // Parameter that caused the error
+  //
+  // Null when the error is not tied to a parameter.
+  param string
 }
 
 // OpenAI skill
@@ -429,6 +489,22 @@ openai.skill @defaults("name defaultVersion latestVersion") @maturity("preview")
   defaultVersion string
   // Newest uploaded version
   latestVersion string
+  // Creation timestamp
+  createdAt time
+  // Uploaded versions of this skill
+  versions() []openai.skill.version
+}
+
+// Version of an OpenAI skill
+openai.skill.version @defaults("version name") @maturity("preview") {
+  // Skill version identifier
+  id string
+  // Version number
+  version string
+  // Name the skill carries in this version
+  name string
+  // Description the skill carries in this version
+  description string
   // Creation timestamp
   createdAt time
 }
@@ -457,6 +533,10 @@ openai.file @defaults("id filename purpose") @maturity("preview") {
   //
   // One of uploaded, processed, or error.
   status string
+  // Point the file expires and is deleted at
+  //
+  // Null when the file does not expire.
+  expiresAt time
 }
 
 // OpenAI fine-tuning job
@@ -472,6 +552,10 @@ openai.fineTuningJob @defaults("id model status") @maturity("preview") {
   id string
   // Base model being fine-tuned
   model string
+  // Base model being fine-tuned
+  //
+  // Null when the model is not in the account model list.
+  baseModel() openai.model
   // Job status
   //
   // One of validating_files, queued, running, succeeded, failed, or cancelled.
@@ -512,6 +596,30 @@ openai.fineTuningJob @defaults("id model status") @maturity("preview") {
   error dict
   // Checkpoints produced by this job
   checkpoints() []openai.fineTuningJob.checkpoint
+  // Fine-tuning method
+  //
+  // One of supervised, dpo, or reinforcement. Null when the job reports no
+  // method.
+  method string
+  // User-provided metadata key-value pairs
+  metadata map[string]string
+  // Estimated point the job finishes at
+  //
+  // Null when the job is not running or no estimate is available.
+  estimatedFinish time
+  // Weights and Biases project the job reports metrics to
+  //
+  // Null when the job has no Weights and Biases integration.
+  wandbProject string
+  // Weights and Biases entity the run is created under
+  //
+  // Null when the job has no Weights and Biases integration, and when the
+  // integration uses the default entity of the API key registered with it.
+  wandbEntity string
+  // Result files of the job
+  //
+  // Files the job no longer lists are left out.
+  resultFiles() []openai.file
 }
 
 // OpenAI fine-tuning checkpoint
@@ -697,6 +805,13 @@ openai.project @defaults("id name status") @maturity("preview") {
   // the only models the project may call, under deny_list they are the
   // models it may not. Null when no model policy is configured.
   modelPermissionModelIds() []string
+  // Models named by the model policy
+  //
+  // The models in modelPermissionModelIds that the account model list
+  // contains; identifiers it does not list are left out, so compare with
+  // modelPermissionModelIds to find them. Null when no model policy is
+  // configured.
+  modelPermissionModels() []openai.model
   // Whether the project may run the hosted code interpreter
   codeInterpreterEnabled() bool
   // Whether the project may use hosted file search
@@ -825,7 +940,9 @@ openai.project.apiKey @defaults("id name") @maturity("preview") {
   // Owner name (user email or service account name)
   ownerName string
   // Owner identifier
-  ownerId string
+  //
+  // Deprecated in favor of owner and serviceAccount.
+  ownerId @maturity("deprecated") string
   // Whether the key's owner still has access to the project
   //
   // False for a key whose owner has lost access to the project while the key
@@ -1194,6 +1311,21 @@ openai.auditLog @defaults("id type effectiveAt") @maturity("preview") {
   actorType string
   // Actor email (for session actors) or API key ID (for API key actors)
   actorId string
+  // Project API key that performed the action
+  //
+  // Null when a browser session or an admin API key performed the action,
+  // and for a key since deleted.
+  actorApiKey() openai.project.apiKey
+  // Admin API key that performed the action
+  //
+  // Null when a browser session or a project API key performed the action,
+  // and for a key since deleted.
+  actorAdminApiKey() openai.adminApiKey
+  // Service account whose API key performed the action
+  //
+  // Null unless the action was performed with a key issued to a service
+  // account, and for a service account since deleted.
+  actorServiceAccount() openai.project.serviceAccount
   // Source address the action came from
   //
   // Recorded for browser session actors. Null for actions performed with an
@@ -1231,9 +1363,12 @@ openai.auditLog @defaults("id type effectiveAt") @maturity("preview") {
 //
 // One UTC day of API usage for one combination of usage type, project,
 // member, API key, and model. The `usageType` field names the usage report
-// the entry comes from, `requests` counts the model requests, and the token
-// fields carry consumption for the usage types billed in tokens. The
-// `apiKey`, `user`, and `project` fields say who used the API and from where.
+// the entry comes from, `requests` counts the model requests, and the token,
+// image, character, second, byte and session fields carry consumption in the
+// unit each usage type is billed in. The `apiKey`, `user`, and `project`
+// fields say who used the API and from where, and `apiSource` separates
+// usage the Agents API incurred from the rest. Completions entries also
+// carry `batch` and `serviceTier`.
 openai.usageEntry @defaults("startingAt usageType model requests") @maturity("preview") {
   // Bucket start timestamp
   startingAt time
@@ -1241,26 +1376,85 @@ openai.usageEntry @defaults("startingAt usageType model requests") @maturity("pr
   endingAt time
   // Usage report the entry comes from
   //
-  // One of completions, embeddings, moderations, images, audio_speeches, or
-  // audio_transcriptions.
+  // One of completions, embeddings, moderations, images, audio_speeches,
+  // audio_transcriptions, vector_stores, code_interpreter_sessions,
+  // file_search_calls, or web_search_calls.
   usageType string
   // Model identifier
+  //
+  // Empty for usage types not tied to a model: vector_stores,
+  // code_interpreter_sessions, and file_search_calls.
   model string
+  // Whether the usage came through the Agents API
+  //
+  // One of agents_api or unlabeled, where unlabeled covers every request
+  // without published source attribution. Reported for completions and
+  // web_search_calls, null for other usage types.
+  apiSource string
+  // Whether the requests ran through the Batch API
+  //
+  // Reported for completions only, null for other usage types.
+  batch bool
+  // Service tier the requests were billed at
+  //
+  // Reported for completions only, null for other usage types.
+  serviceTier string
   // Number of requests made to the model
+  //
+  // Null for vector_stores, code_interpreter_sessions, and
+  // file_search_calls, which are not billed per model request.
   requests int
+  // Number of search calls
+  //
+  // Reported for file_search_calls and web_search_calls, null for other
+  // usage types.
+  toolCalls int
   // Input tokens consumed, cached input tokens included
   //
   // Null for usage types not measured in tokens: images, audio_speeches,
-  // and audio_transcriptions.
+  // audio_transcriptions, vector_stores, code_interpreter_sessions,
+  // file_search_calls, and web_search_calls.
   inputTokens int
   // Input tokens read from cache
   //
   // Reported for completions only, null for other usage types.
   cachedInputTokens int
+  // Input tokens written to the prompt cache
+  //
+  // Reported for completions only, null for other usage types.
+  cacheWriteInputTokens int
+  // Uncached audio input tokens
+  //
+  // Reported for completions only, null for other usage types.
+  inputAudioTokens int
   // Output tokens produced
   //
   // Reported for completions only, null for other usage types.
   outputTokens int
+  // Audio output tokens produced
+  //
+  // Reported for completions only, null for other usage types.
+  outputAudioTokens int
+  // Number of images processed
+  //
+  // Reported for images only, null for other usage types.
+  images int
+  // Number of characters processed
+  //
+  // Reported for audio_speeches only, null for other usage types.
+  characters int
+  // Number of seconds processed
+  //
+  // Reported for audio_transcriptions only, null for other usage types.
+  seconds int
+  // Vector storage used, in bytes
+  //
+  // Reported for vector_stores only, null for other usage types.
+  usageBytes int
+  // Number of code interpreter sessions
+  //
+  // Reported for code_interpreter_sessions only, null for other usage types.
+  sessions int
   // Project the usage is attributed to
   //
   // Null when the project no longer exists.
@@ -1278,9 +1472,11 @@ openai.usageEntry @defaults("startingAt usageType model requests") @maturity("pr
 
 // OpenAI cost report entry
 //
-// One UTC day of cost for one project and line item, such as a model's input
-// or output tokens. The `amount` field is in the unit named by `currency`,
-// and `quantity` with `quantityUnit` gives the amount billed for.
+// One UTC day of cost for one project, line item, API key and API source,
+// such as a model's input or output tokens. The `amount` field is in the unit
+// named by `currency`, and `quantity` with `quantityUnit` gives the amount
+// billed for. The `apiKey` field names the key the cost was incurred with,
+// and `apiSource` separates cost the Agents API incurred from the rest.
 openai.costEntry @defaults("startingAt lineItem amount currency") @maturity("preview") {
   // Bucket start timestamp
   startingAt time
@@ -1312,6 +1508,15 @@ openai.costEntry @defaults("startingAt lineItem amount currency") @maturity("pre
   // Null for costs not attributed to a project, and when the project no
   // longer exists.
   project() openai.project
+  // API key the cost was incurred with
+  //
+  // Null for costs not attributed to a key, and for a key since deleted.
+  apiKey() openai.project.apiKey
+  // Whether the cost came from the Agents API
+  //
+  // One of agents_api or unlabeled, where unlabeled covers every cost
+  // without published source attribution.
+  apiSource string
 }
 
 // OpenAI agent
@@ -1366,6 +1571,88 @@ openai.agent @defaults("id name model") @maturity("preview") {
   updatedAt time
   // Automations that start a new session with this agent on a schedule
   automations() []openai.automation
+  // Sessions this agent runs in
+  sessions() []openai.agent.session
+}
+
+// OpenAI agent session
+//
+// Run of an agent in the project, reported without the conversation it holds.
+// The `status` field reports whether the session is idle, working, waiting on
+// an approval, failed, or stopped at its spend limit, and `review` whether
+// eligible actions are reviewed before they run. `spendControlLimit` is the
+// ceiling in USD cents, null when the session has no limit, next to
+// `spendControlConsumed`. The `vaults` list names the credentials the session
+// can use and `environment` the sandbox it runs in, while `accessProgramCyber`
+// reports a cyber access program selected for the session.
+openai.agent.session @defaults("id status") @maturity("preview") {
+  init(id string)
+  // Session identifier
+  id string
+  // Saved agent running in the session
+  //
+  // Null when the agent is no longer listed in the project.
+  agent() openai.agent
+  // Name the agent had when the session was created
+  agentName string
+  // Model the agent runs on in this session
+  model string
+  // Session status
+  //
+  // One of idle, in_progress, requires_action, failed, or budget_reached.
+  status string
+  // Error that caused the session to fail
+  //
+  // Null when the session has not failed.
+  error string
+  // Review applied to eligible actions
+  //
+  // One of none or auto_review.
+  review string
+  // Spend limit in USD cents
+  //
+  // Null when the session has no limit.
+  spendControlLimit int
+  // Recorded spend in USD cents, rounded down
+  //
+  // Null when the API has no figure for the session.
+  spendControlConsumed int
+  // Cyber access program selected for the session
+  //
+  // One of standard, daybreak_blue, or daybreak_red. Null when the session
+  // uses the model default.
+  accessProgramCyber string
+  // Input tokens used by the session
+  //
+  // Null when the API has no usage figure for the session.
+  inputTokens int
+  // Input tokens served from the prompt cache
+  cachedInputTokens int
+  // Output tokens generated in the session
+  outputTokens int
+  // Output tokens spent on reasoning
+  reasoningOutputTokens int
+  // Total input and output tokens
+  totalTokens int
+  // Vaults whose credentials the session can use
+  //
+  // Vaults the project no longer lists are left out.
+  vaults() []openai.vault
+  // Environment type the session runs in
+  //
+  // One of none, openai_hosted, or self_hosted.
+  environmentType string
+  // OpenAI-hosted environment the session runs in
+  //
+  // Null for a self_hosted or none environment, and when the environment is no
+  // longer listed in the project.
+  environment() openai.agentEnvironment
+  // User-provided metadata key-value pairs
+  metadata map[string]string
+  // Creation timestamp
+  createdAt time
+  // Last activity timestamp
+  lastActiveAt time
 }
 
 // Tool available to an OpenAI agent
@@ -1391,6 +1678,10 @@ openai.agent.tool @defaults("type serverLabel name") @maturity("preview") {
   parameters dict
   // Whether a function tool is discovered through tool search instead of loaded up front
   deferLoading bool
+  // Whether the agent continues without waiting for a function tool's result
+  //
+  // Null for every type other than function.
+  async bool
   // Whether tools can be called from model-generated code
   //
   // Carried by a programmatic_tool_calling tool, null for every other type.
@@ -1475,8 +1766,9 @@ openai.vault @defaults("id name") @maturity("preview") {
 // static_bearer carries a token with no expiration and nothing to renew it, so
 // a static_bearer credential against an external `mcpServerUrl` stays valid
 // until someone rotates it by hand.
-// environment_variable hands the secret to the agent's sandbox as an
-// environment variable.
+// environment_variable hands the secret to the agent's sandbox as the variable
+// named in `secretName`, and `networkingType` and `networkingAllowedHosts`
+// report the hosts the secret can be sent to.
 openai.vault.credential @defaults("id name authType mcpServerUrl") @maturity("preview") {
   // Credential identifier
   id string
@@ -1510,6 +1802,23 @@ openai.vault.credential @defaults("id name authType mcpServerUrl") @maturity("pr
   // One of none, client_secret_basic, or client_secret_post. The client secret
   // itself is not reported.
   refreshTokenEndpointAuthType string
+  // Name of the sandbox environment variable an environment_variable credential fills
+  //
+  // The sandbox receives a placeholder, and the secret is substituted only in
+  // requests to an allowed host. Null for every other authentication method.
+  secretName string
+  // Destinations an environment_variable credential's secret can be sent to
+  //
+  // One of unrestricted, where any destination the environment network policy
+  // allows qualifies, or limited, where only `networkingAllowedHosts` qualify.
+  // Null for every other authentication method.
+  networkingType string
+  // Hostnames or IPv4 addresses a limited credential's secret can be sent to
+  //
+  // Null unless `networkingType` is limited.
+  networkingAllowedHosts []string
+  // User-provided metadata key-value pairs
+  metadata map[string]string
   // Creation timestamp
   createdAt time
   // Last update timestamp
@@ -1729,6 +2038,11 @@ openai.automation @defaults("name type status") @maturity("preview") {
   //
   // Null when each session provisions a new environment.
   environmentId string
+  // OpenAI-hosted environment each session reuses
+  //
+  // Null when each session provisions a new environment, for a self_hosted
+  // environment, and when the environment is no longer listed in the project.
+  environment() openai.agentEnvironment
   // Outbound network policy mode
   //
   // One of enabled, where the sandbox reaches any destination, disabled, where
@@ -1782,4 +2096,163 @@ openai.automation @defaults("name type status") @maturity("preview") {
   //
   // Null for every other environment type.
   workspaceDirectory string
+  // Recorded deliveries of this automation
+  invocations() []openai.automation.invocation
+}
+
+// OpenAI agent automation invocation
+//
+// One attempted delivery of an automation, scheduled or started by hand. The
+// `status` field reports whether the delivery was queued, completed, failed,
+// or skipped, where completed means the run was handed to its session, not
+// that the agent's work has finished. A failed delivery carries `errorCode`
+// and `errorMessage`, and `session` is the session the run was delivered to.
+openai.automation.invocation @defaults("id status scheduledAt") @maturity("preview") {
+  // Invocation identifier
+  id string
+  // Delivery status
+  //
+  // One of queued, completed, failed, or skipped.
+  status string
+  // What started the invocation
+  //
+  // One of manual or automation.
+  sourceType string
+  // Occurrence the invocation was scheduled for
+  //
+  // Null for a manual run.
+  scheduledAt time
+  // Reason the occurrence was skipped
+  //
+  // For example pending_delivery. Null when it was not skipped.
+  skipReason string
+  // Machine-readable code of a permanent delivery failure
+  //
+  // Null when no failure occurred.
+  errorCode string
+  // Explanation of a permanent delivery failure
+  //
+  // Null when no failure occurred.
+  errorMessage string
+  // Session the run was delivered to
+  //
+  // Null before one is available, and when the session is no longer listed in
+  // the project.
+  session() openai.agent.session
+  // Creation timestamp
+  createdAt time
+}
+
+// OpenAI agent environment
+//
+// OpenAI-hosted sandbox that agent sessions run in and automations can reuse.
+// The `status` field reports whether it is ready, connected, suspended,
+// expired, or failed, and the `plugins`, `skills` and `files` fields list
+// what is installed in it, without their contents.
+openai.agentEnvironment @defaults("id type status") @maturity("preview") {
+  init(id string)
+  // Environment identifier
+  id string
+  // Hosting type
+  //
+  // One of openai_hosted or self_hosted.
+  type string
+  // Connection status
+  //
+  // One of pending, ready, connected, disconnected, suspended, expired, or
+  // failed.
+  status string
+  // Plugins installed in the environment
+  //
+  // Maps each installed plugin name to the description it declares.
+  plugins map[string]string
+  // Skills installed in the environment
+  skills []openai.environmentTemplate.skill
+  // Files installed in the environment
+  files []openai.environmentTemplate.file
+}
+
+// OpenAI customer-managed external storage
+//
+// Cloud storage in the customer's own AWS, Azure, Google Cloud, or Oracle
+// Cloud account that a project stores its data in. The `provider` field names
+// the cloud, `geography` the data residency region, and `status` whether the
+// last validation succeeded. The location fields that apply to the cloud are
+// set next to `region`: `bucket`, `accountId` and `roleArn` for aws;
+// `accountName`, `container`, `resourceGroup`, `subscriptionId` and
+// `tenantId` for azure; `bucket`, `audience` and the `workloadIdentity*`
+// fields for gcp; and `bucket` and `tenancyOcid` for oci.
+openai.externalStorage @defaults("id provider status geography") @maturity("preview") {
+  // External storage configuration identifier
+  id string
+  // Cloud holding the storage
+  //
+  // One of aws, azure, gcp, or oci.
+  provider string
+  // Validation status
+  //
+  // One of pending, validated, degraded, or unhealthy.
+  status string
+  // Data residency geography the storage serves
+  geography string
+  // Project storing its data here
+  //
+  // Null when the project no longer exists.
+  project() openai.project
+  // Bucket holding the data
+  //
+  // Set when provider is aws, gcp, or oci.
+  bucket string
+  // Cloud region of the bucket or storage account
+  region string
+  // AWS account holding the bucket
+  //
+  // Set when provider is aws.
+  accountId string
+  // ARN of the IAM role assumed to reach the bucket
+  //
+  // Set when provider is aws.
+  roleArn string
+  // Azure storage account name
+  //
+  // Set when provider is azure.
+  accountName string
+  // Azure blob container
+  //
+  // Set when provider is azure.
+  container string
+  // Azure resource group holding the storage account
+  //
+  // Set when provider is azure.
+  resourceGroup string
+  // Azure subscription holding the storage account
+  //
+  // Set when provider is azure.
+  subscriptionId string
+  // Microsoft Entra tenant of the storage account
+  //
+  // Set when provider is azure.
+  tenantId string
+  // Audience of the workload identity federation token
+  //
+  // Set when provider is gcp.
+  audience string
+  // Google Cloud project number holding the workload identity pool
+  //
+  // Set when provider is gcp.
+  workloadIdentityProjectNumber string
+  // Workload identity pool used to reach the bucket
+  //
+  // Set when provider is gcp.
+  workloadIdentityPoolId string
+  // Workload identity pool provider used to reach the bucket
+  //
+  // Set when provider is gcp.
+  workloadIdentityProviderId string
+  // OCID of the Oracle Cloud tenancy holding the bucket
+  //
+  // Set when provider is oci.
+  tenancyOcid string
+  // Creation timestamp
+  createdAt time
 }

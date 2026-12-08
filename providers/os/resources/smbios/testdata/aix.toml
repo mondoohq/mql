@@ -67,3 +67,5 @@ The following resources are installed on the machine.
 + mem0                                                            Memory
 + proc0                                                           Processor
 """
+[commands."lsattr -El sys0 -a partition_uuid -F value"]
+stdout = "7F94D9B8-6B90-4F11-A8A3-F670122D7E83\n"

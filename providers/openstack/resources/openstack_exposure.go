@@ -9,18 +9,19 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/types"
+	"go.mondoo.com/mql/utils/netx"
 )
 
 // --- security-group source classification ---
 
 // includesPublicSource reports whether the rule's source reaches the public
-// internet: a public remote CIDR, a remote address group holding a public
-// range, or an unscoped rule (no remote IP prefix, group, or address group)
-// which Neutron treats as any source. Direction-agnostic, so it also classifies
-// egress destinations.
+// internet: a remote CIDR that admits the internet as netx judges it, a remote
+// address group whose members together do, or an unscoped rule (no remote IP
+// prefix, group, or address group) which Neutron treats as any source.
+// Direction-agnostic, so it also classifies egress destinations.
 func (r *mqlOpenstackSecurityGroupRule) includesPublicSource() (bool, error) {
 	if prefix := r.RemoteIpPrefix.Data; prefix != "" {
-		return cidrIsPublic(prefix), nil
+		return netx.CoversInternet(prefix), nil
 	}
 
 	// An address group carries the addresses in its own right, so the rule is
@@ -47,27 +48,117 @@ func (r *mqlOpenstackSecurityGroupRule) includesPublicSource() (bool, error) {
 	return r.cacheRemoteGroupID == "", nil
 }
 
-// allowsPublicIngress reports whether any ingress rule in the security group
-// permits traffic from a public source.
+// allowsPublicIngress reports whether the security group's ingress rules open
+// some port to the internet, judged per port across the group's rules
+// (openRulesByPort).
 func (r *mqlOpenstackSecurityGroup) allowsPublicIngress() (bool, error) {
-	rules := r.GetRules()
-	if rules.Error != nil {
-		return false, rules.Error
+	open, err := openIngressRulesOf([]*mqlOpenstackSecurityGroup{r})
+	if err != nil {
+		return false, err
 	}
-	for _, raw := range rules.Data {
-		rule, ok := raw.(*mqlOpenstackSecurityGroupRule)
-		if !ok || !strings.EqualFold(rule.Direction.Data, "ingress") {
-			continue
+	return len(open) > 0, nil
+}
+
+// openIngressRulesOf returns the ingress rules of the given security groups
+// that open some port to the internet. The groups are judged together, as
+// Neutron applies every group on a port: a port is open when the rules covering
+// it, taken together, admit the internet (openRulesByPort).
+func openIngressRulesOf(groups []*mqlOpenstackSecurityGroup) ([]*mqlOpenstackSecurityGroupRule, error) {
+	var rules []*mqlOpenstackSecurityGroupRule
+	var portRules []portRule
+	for _, sg := range groups {
+		list := sg.GetRules()
+		if list.Error != nil {
+			return nil, list.Error
 		}
-		public := rule.GetIncludesPublicSource()
-		if public.Error != nil {
-			return false, public.Error
-		}
-		if public.Data {
-			return true, nil
+		for _, raw := range list.Data {
+			rule, ok := raw.(*mqlOpenstackSecurityGroupRule)
+			if !ok || !strings.EqualFold(rule.Direction.Data, "ingress") {
+				continue
+			}
+			sources, err := securityGroupRuleSources(rule)
+			if err != nil {
+				return nil, err
+			}
+			rules = append(rules, rule)
+			portRules = append(portRules, securityGroupPortRule(rule.Protocol.Data, rule.PortRangeMin.Data, rule.PortRangeMax.Data, sources))
 		}
 	}
-	return false, nil
+	open := make([]*mqlOpenstackSecurityGroupRule, 0)
+	for _, i := range openRulesByPort(portRules) {
+		open = append(open, rules[i])
+	}
+	return open, nil
+}
+
+// securityGroupRuleSources returns the address entries a rule admits: its
+// remote IP prefix, the members of its remote address group, or, for an
+// unscoped rule, every address of its ethertype. A rule scoped to a remote
+// security group, or to an address group that cannot be resolved, admits no
+// address entry.
+func securityGroupRuleSources(r *mqlOpenstackSecurityGroupRule) ([]string, error) {
+	if prefix := r.RemoteIpPrefix.Data; prefix != "" {
+		return []string{prefix}, nil
+	}
+	if r.cacheRemoteAddressGroupID != "" {
+		group := r.GetRemoteAddressGroup()
+		if group.Error != nil {
+			return nil, group.Error
+		}
+		if group.Data == nil {
+			return nil, nil
+		}
+		addresses := group.Data.GetAddresses()
+		if addresses.Error != nil {
+			return nil, addresses.Error
+		}
+		res := []string{}
+		for _, a := range addresses.Data {
+			if s, ok := a.(string); ok {
+				res = append(res, s)
+			}
+		}
+		return res, nil
+	}
+	if r.cacheRemoteGroupID != "" {
+		return nil, nil
+	}
+	switch {
+	case strings.EqualFold(r.Ethertype.Data, "IPv4"):
+		return []string{"0.0.0.0/0"}, nil
+	case strings.EqualFold(r.Ethertype.Data, "IPv6"):
+		return []string{"::/0"}, nil
+	default:
+		return []string{"0.0.0.0/0", "::/0"}, nil
+	}
+}
+
+// securityGroupPortRule converts a Neutron rule's protocol and port range into
+// the shape openRulesByPort reads. An empty protocol matches every protocol,
+// a rule without a port range matches every port, and the ICMP fields Neutron
+// stores in the port range are type and code, not ports.
+func securityGroupPortRule(protocol string, minPort, maxPort int64, sources []string) portRule {
+	p := strings.ToLower(strings.TrimSpace(protocol))
+	switch p {
+	case "6":
+		p = "tcp"
+	case "17":
+		p = "udp"
+	case "1":
+		p = "icmp"
+	}
+	rule := portRule{protocol: p, sources: sources}
+	switch {
+	case p == "" || p == "any":
+		rule.anyProtocol, rule.allPorts = true, true
+	case p == "icmp" || p == "ipv6-icmp" || p == "icmpv6" || p == "58":
+		rule.allPorts = true
+	case minPort <= 0 && maxPort <= 0:
+		rule.allPorts = true
+	default:
+		rule.from, rule.to = minPort, max(minPort, maxPort)
+	}
+	return rule
 }
 
 // --- reverse links ---
@@ -147,6 +238,16 @@ func floatingIpsForPortIDs(runtime *plugin.Runtime, portIDs map[string]struct{})
 
 // --- server exposure ---
 
+// portBypassesSecurityGroups reports whether a port takes traffic that no
+// security group filters. Neutron applies neither security groups nor
+// anti-spoofing to a port whose port security is disabled. A port that does
+// not report the setting (a cloud without the port-security extension) is not
+// counted: its security groups still decide.
+func portBypassesSecurityGroups(portSecurityEnabled *plugin.TValue[bool]) bool {
+	return portSecurityEnabled != nil && portSecurityEnabled.Error == nil &&
+		portSecurityEnabled.IsSet() && !portSecurityEnabled.IsNull() && !portSecurityEnabled.Data
+}
+
 func (r *mqlOpenstackComputeServer) exposure() (*mqlOpenstackComputeServerExposure, error) {
 	fipsVal := r.GetFloatingIps()
 	if fipsVal.Error != nil {
@@ -159,7 +260,15 @@ func (r *mqlOpenstackComputeServer) exposure() (*mqlOpenstackComputeServerExposu
 		return nil, portsVal.Error
 	}
 
+	portsWithFloatingIp := map[string]bool{}
+	for _, raw := range floatingIps {
+		if fip, ok := raw.(*mqlOpenstackFloatingIp); ok {
+			portsWithFloatingIp[fip.cachePortID] = true
+		}
+	}
+
 	onExternalNetwork := false
+	unfilteredPublicPort := false
 	openIngressRules := []any{}
 	seenRules := map[string]struct{}{}
 	for _, raw := range portsVal.Data {
@@ -167,47 +276,46 @@ func (r *mqlOpenstackComputeServer) exposure() (*mqlOpenstackComputeServerExposu
 		if !ok {
 			continue
 		}
+		portOnExternalNetwork := false
 		if net := port.GetNetwork(); net.Error == nil && net.Data != nil {
 			if ext := net.Data.GetExternal(); ext.Error == nil && ext.Data {
+				portOnExternalNetwork = true
 				onExternalNetwork = true
 			}
+		}
+		// A public port with port security disabled takes inbound traffic that
+		// no security group filters, so it is open whatever its groups say.
+		if portBypassesSecurityGroups(port.GetPortSecurityEnabled()) &&
+			(portOnExternalNetwork || portsWithFloatingIp[port.Id.Data]) {
+			unfilteredPublicPort = true
 		}
 		sgs := port.GetSecurityGroups()
 		if sgs.Error != nil {
 			return nil, sgs.Error
 		}
+		// Every group on a port applies to it, so a port's groups are judged
+		// together; groups on different ports are not.
+		groups := []*mqlOpenstackSecurityGroup{}
 		for _, sgRaw := range sgs.Data {
-			sg, ok := sgRaw.(*mqlOpenstackSecurityGroup)
-			if !ok {
+			if sg, ok := sgRaw.(*mqlOpenstackSecurityGroup); ok {
+				groups = append(groups, sg)
+			}
+		}
+		open, err := openIngressRulesOf(groups)
+		if err != nil {
+			return nil, err
+		}
+		for _, rule := range open {
+			if _, dup := seenRules[rule.Id.Data]; dup {
 				continue
 			}
-			rules := sg.GetRules()
-			if rules.Error != nil {
-				return nil, rules.Error
-			}
-			for _, ruleRaw := range rules.Data {
-				rule, ok := ruleRaw.(*mqlOpenstackSecurityGroupRule)
-				if !ok || !strings.EqualFold(rule.Direction.Data, "ingress") {
-					continue
-				}
-				public := rule.GetIncludesPublicSource()
-				if public.Error != nil {
-					return nil, public.Error
-				}
-				if !public.Data {
-					continue
-				}
-				if _, dup := seenRules[rule.Id.Data]; dup {
-					continue
-				}
-				seenRules[rule.Id.Data] = struct{}{}
-				openIngressRules = append(openIngressRules, rule)
-			}
+			seenRules[rule.Id.Data] = struct{}{}
+			openIngressRules = append(openIngressRules, rule)
 		}
 	}
 
 	publiclyAccessible := len(floatingIps) > 0 || onExternalNetwork
-	securityGroupAllowsIngress := len(openIngressRules) > 0
+	securityGroupAllowsIngress := len(openIngressRules) > 0 || unfilteredPublicPort
 	internetReachable := publiclyAccessible && securityGroupAllowsIngress
 
 	res, err := CreateResource(r.MqlRuntime, "openstack.compute.server.exposure", map[string]*llx.RawData{
@@ -257,9 +365,9 @@ func (r *mqlOpenstackOctaviaLoadBalancer) enforcesTls() (bool, error) {
 	return true, nil
 }
 
-// openToWorld reports whether the listener accepts connections from any source:
-// an empty allowedCidrs list (Octavia's allow-all default) or one that contains
-// a public CIDR.
+// openToWorld reports whether the listener accepts connections from the
+// internet: an empty allowedCidrs list (Octavia's allow-all default) or one
+// whose entries, taken together, admit the internet (addressesAdmitInternet).
 func (r *mqlOpenstackOctaviaListener) openToWorld() (bool, error) {
 	cidrs := r.GetAllowedCidrs()
 	if cidrs.Error != nil {
@@ -268,7 +376,7 @@ func (r *mqlOpenstackOctaviaListener) openToWorld() (bool, error) {
 	if len(cidrs.Data) == 0 {
 		return true, nil
 	}
-	return anyCidrPublic(cidrs.Data), nil
+	return addressesAdmitInternet(cidrs.Data), nil
 }
 
 func (r *mqlOpenstackOctaviaLoadBalancer) exposure() (*mqlOpenstackOctaviaLoadBalancerExposure, error) {

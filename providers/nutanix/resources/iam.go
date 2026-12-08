@@ -4,6 +4,8 @@
 package resources
 
 import (
+	"encoding/base64"
+	"encoding/pem"
 	"fmt"
 	"strings"
 
@@ -504,6 +506,9 @@ func (a *mqlNutanix) samlIdentityProviders() ([]any, error) {
 			if err != nil {
 				return nil, err
 			}
+			if idp.IdpMetadata != nil && idp.IdpMetadata.Certificate != nil {
+				mqlIdp.(*mqlNutanixIamSamlIdentityProvider).cacheCertificate = *idp.IdpMetadata.Certificate
+			}
 			res = append(res, mqlIdp)
 		}
 		if len(items) < limit {
@@ -511,4 +516,59 @@ func (a *mqlNutanix) samlIdentityProviders() ([]any, error) {
 		}
 	}
 	return res, nil
+}
+
+type mqlNutanixIamSamlIdentityProviderInternal struct {
+	cacheCertificate string
+}
+
+func (a *mqlNutanixIamSamlIdentityProvider) certificate() (plugin.Resource, error) {
+	pemData, err := idpCertificatePEM(a.cacheCertificate)
+	if err != nil {
+		return nil, llx.MalformedData(err)
+	}
+	if pemData == "" {
+		a.Certificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	certs, err := a.MqlRuntime.CreateSharedResource("certificates", map[string]*llx.RawData{
+		"pem": llx.StringData(pemData),
+	})
+	if err != nil {
+		return nil, err
+	}
+	list, err := a.MqlRuntime.GetSharedData("certificates", certs.MqlID(), "list")
+	if err != nil {
+		return nil, err
+	}
+	items, ok := list.Value.([]any)
+	if !ok || len(items) == 0 {
+		a.Certificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, ok := items[0].(plugin.Resource)
+	if !ok {
+		return nil, fmt.Errorf("nutanix: unexpected certificate type %T", items[0])
+	}
+	return res, nil
+}
+
+// idpCertificatePEM turns the certificate from SAML IdP metadata into PEM.
+// SAML metadata carries the bare base64 DER of an X509Certificate element,
+// often wrapped across lines; a value that is already PEM passes through.
+// An empty value returns an empty string.
+func idpCertificatePEM(raw string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", nil
+	}
+	if strings.Contains(raw, "-----BEGIN") {
+		return raw, nil
+	}
+	compact := strings.Join(strings.Fields(raw), "")
+	der, err := base64.StdEncoding.DecodeString(compact)
+	if err != nil {
+		return "", fmt.Errorf("nutanix: SAML identity provider certificate is neither PEM nor base64: %w", err)
+	}
+	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})), nil
 }

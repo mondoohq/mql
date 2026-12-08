@@ -160,12 +160,17 @@ func (s *LinuxKernelManager) ParametersWithDenied() (map[string]string, []string
 // walkProcSysDenied reads, in one command: "V<path>\0<value>\0" for each one
 // it can read and "D<path>\0\0" for each one it is denied. Only files with the
 // owner's read bit set are parameters; the write-only knobs (vm/drop_caches)
-// are not, though root can open them. POSIX sh and find, so it runs on
-// BusyBox as well.
+// are not, though root can open them. POSIX sh, so it runs on BusyBox as well.
+// Images without find (BCI and UBI micro) list the files with a shell glob
+// walk instead: reading them one by one through the docker-container
+// transport took over four minutes.
 const procSysDumpCommand = `sh -c 'cd /proc/sys 2>/dev/null || exit 3; ` +
-	`find . -type f -perm -0400 2>/dev/null | while IFS= read -r f; do ` +
+	`walk() { for f in "$1"/*; do if [ -L "$f" ]; then :; elif [ -d "$f" ]; then walk "$f"; ` +
+	`elif [ -f "$f" ]; then printf "%s\n" "$f"; fi; done; }; ` +
+	`if command -v find >/dev/null 2>&1; then find . -type f -perm -0400 2>/dev/null; else walk .; fi | ` +
+	`while IFS= read -r f; do ` +
 	`if [ -r "$f" ]; then v=$(cat "$f" 2>/dev/null) && printf "V%s\0%s\0" "$f" "$v"; ` +
-	`else printf "D%s\0\0" "$f"; fi; done'`
+	`else case $(ls -ld "$f" 2>/dev/null) in ?r*) printf "D%s\0\0" "$f";; esac; fi; done'`
 
 // parseProcSysDump reads the output of procSysDumpCommand into parameter
 // values, keyed and trimmed as walkProcSysDenied keys and trims them, and the
@@ -485,11 +490,19 @@ func (s *AixKernelManager) Info() (KernelInfo, error) {
 }
 
 func (s *AixKernelManager) Parameters() (map[string]string, error) {
+	params, _, err := s.ParametersWithDenied()
+	return params, err
+}
+
+// ParametersWithDenied returns the tunables that could be read, and the
+// tunable commands (vmo, ioo, schedo, raso) the scan was not permitted to
+// run.
+func (s *AixKernelManager) ParametersWithDenied() (map[string]string, []string, error) {
 	cmd, err := s.conn.RunCommand(AixTunablesCommand)
 	if err != nil {
-		return nil, errors.Wrap(err, "could not read kernel parameters")
+		return nil, nil, errors.Wrap(err, "could not read kernel parameters")
 	}
-	return ParseAixTunables(cmd.Stdout)
+	return ParseAixTunablesWithDenied(cmd.Stdout)
 }
 
 func (s *AixKernelManager) Modules() ([]*KernelModule, error) {

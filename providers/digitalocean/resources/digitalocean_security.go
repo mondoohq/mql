@@ -128,6 +128,12 @@ type mqlDigitaloceanInternal struct {
 	insightsChannelIndex     map[string]*mqlDigitaloceanInsightsNotificationChannel
 	insightsChannelIndexErr  error
 
+	// logExportDestinationIndex maps log export destination id to
+	// destination, so a policy resolves its destination from the listing.
+	logExportDestinationIndexOnce sync.Once
+	logExportDestinationIndex     map[string]*mqlDigitaloceanInsightsLogExportDestination
+	logExportDestinationIndexErr  error
+
 	// agentDataRegions is the set of regions Agent Data Services is offered
 	// in, read once and shared by the workspace and token listings.
 	agentDataRegionsOnce sync.Once

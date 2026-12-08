@@ -123,7 +123,11 @@ func KeyProtectorReadError(deviceID string, returnValue *int64) error {
 // empty list is the same answer a host with no encryptable volumes gives, so
 // `windows.bitlocker.volumes.all(...)` and `.none(...)` passed vacuously on
 // every host that has never had BitLocker installed. -ErrorAction Stop turns
-// the missing namespace into a failure the caller can see.
+// the missing namespace into a failure the caller can see. psWMIError reports
+// it with its HRESULT, so bitlockerResult can tell the missing namespace from
+// a standard user's access denied. The CIM query runs first only for that
+// HRESULT: Get-WmiObject reports a missing namespace as a generic failure
+// (0x80041001), Get-CimInstance as WBEM_E_INVALID_NAMESPACE (0x8004100E).
 //
 // The per-volume method calls deliberately keep the default preference: one
 // volume that will not answer must not take the whole reading down with it.
@@ -133,9 +137,11 @@ func KeyProtectorReadError(deviceID string, returnValue *int64) error {
 // percentages at 0, which without the return code reads as "0 % encrypted".
 const bitlockerStatusScript = `
 try {
+	$null = Get-CimInstance -Namespace "Root\cimv2\security\MicrosoftVolumeEncryption" -ClassName Win32_EncryptableVolume -ErrorAction Stop
 	$encryptedVolumes = @(Get-WmiObject -namespace "Root\cimv2\security\MicrosoftVolumeEncryption" -ClassName "Win32_Encryptablevolume" -ErrorAction Stop)
 } catch {
-	[Console]::Error.WriteLine("could not read Win32_EncryptableVolume; the BitLocker feature is not installed on this host: " + $_.Exception.Message)
+	$what = 'could not read Win32_EncryptableVolume'
+	` + psWMIError + `
 	exit 1
 }
 
@@ -382,7 +388,12 @@ func bitlockerResult(stdout []byte, exitStatus int, stderr []byte) ([]BitLockerV
 		if msg == "" {
 			msg = fmt.Sprintf("command exited with status %d", exitStatus)
 		}
-		return nil, errors.New("failed to retrieve BitLocker volumes: " + msg)
+		// Only a missing namespace means the feature is not installed. An
+		// access denied is a refusal, and anything else stays unclassified.
+		if h, ok := WMIHResult(msg); ok && h == hresultWBEMInvalidNamespace {
+			msg = "the BitLocker feature is not installed on this host: " + msg
+		}
+		return nil, ClassifyWMIError(errors.New("failed to retrieve BitLocker volumes: " + msg))
 	}
 	if len(bytes.TrimSpace(stdout)) == 0 {
 		return nil, errors.New("failed to retrieve BitLocker volumes: the collection script produced no output")

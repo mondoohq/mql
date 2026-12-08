@@ -1398,43 +1398,57 @@ private oci.network.exposure @defaults("internetReachable hasPublicIp") {
   // True when the resource has a public IP, sits on a subnet that permits
   // internet ingress and routes a default route to an enabled internet gateway,
   // and an ingress rule (in an attached network security group or the subnet's
-  // security list) admits traffic from any address.
+  // security list) admits traffic from the internet.
   internetReachable bool
   // Whether the resource has a public IP
   hasPublicIp bool
-  // Whether an attached network security group admits inbound traffic from any address
+  // Whether an attached network security group admits inbound traffic from the internet
+  //
+  // The ingress rules of all attached groups are judged together per protocol
+  // and destination port: a port is open when the source CIDR blocks of the
+  // rules covering it, taken together, admit the internet (`0.0.0.0/0`, `::/0`,
+  // or ranges as wide, such as `0.0.0.0/1` in one rule plus `128.0.0.0/1` in
+  // another). A single public `/8` is not as wide. ICMP rules do not count.
   //
   // True also when no NSG is attached (OCI's default open posture). For compute,
   // the subnet's internet-ingress policy is applied only to internetReachable,
   // not here.
   securityGroupAllowsIngress bool
-  // Whether the subnet's security list admits inbound traffic from any address
+  // Whether the subnet's security list admits inbound traffic from the internet
   //
+  // The ingress rules of all the subnet's security lists are judged together
+  // per protocol and destination port, as for `securityGroupAllowsIngress`.
   // True also when no security list is resolvable, matching the network
   // security group default. OCI evaluates the union of security list and NSG
-  // rules, so either layer admitting any address opens ingress.
+  // rules, so either layer admitting the internet opens ingress.
   securityListAllowsIngress bool
-  // Whether the subnet routes a default route (0.0.0.0/0 or ::/0) to an enabled internet gateway
+  // Whether the subnet routes a default route to an enabled internet gateway
   //
-  // A public IP alone does not make a resource internet-reachable in OCI; the
-  // subnet's route table must also forward internet-bound traffic to an internet
-  // gateway. False when the only default route targets a NAT gateway, a DRG, or
-  // nothing.
+  // A default route is one whose destination admits the internet: `0.0.0.0/0`,
+  // `::/0`, or a range as wide, such as `0.0.0.0/1`. A public IP alone does not
+  // make a resource internet-reachable in OCI; the subnet's route table must
+  // also forward internet-bound traffic to an internet gateway. False when the
+  // only default route targets a NAT gateway, a DRG, or nothing.
   hasRouteToInternet bool
-  // Ingress rules that admit traffic from any address (0.0.0.0/0 or ::/0)
+  // Ingress rules that admit traffic from the internet
   //
-  // Deprecated in favor of internetIngressRules, which returns the same rules
-  // as security rule resources with one shape for both sources. The two rule
+  // Deprecated in favor of internetIngressRules, which returns the rules as
+  // security rule resources with one shape for both sources. This list judges
+  // each rule's source on its own, while internetIngressRules judges the rules
+  // covering a port together, so it can miss rules that only open a port
+  // between them. The two rule
   // sources spell the stateless flag differently in this dict: network
   // security group rules carry `isStateless` while security list rules carry
   // `stateless`, so a filter naming either one silently misses half the rows.
   // Each entry: {source, sourceType, protocol (IANA number, e.g. "6"=TCP,
   // "17"=UDP, "1"=ICMP), description, tcpOptions, udpOptions, icmpOptions}.
   openIngressRules @maturity("deprecated") @replaced_by("oci.network.exposure.internetIngressRules") []dict
-  // Ingress rules that admit traffic from any address (0.0.0.0/0 or ::/0)
+  // Ingress rules that admit traffic from the internet
   //
-  // The matching rules from every attached network security group and from the
-  // subnet's security list, combined into one list. Both sources are returned
+  // The rules that take part in a port the network security group layer or
+  // the security list layer opens to the internet, as judged for
+  // `securityGroupAllowsIngress` and `securityListAllowsIngress`, combined
+  // into one list. Both sources are returned
   // in the same shape, so `stateless`, the port bounds and the ICMP type and
   // code can be read across all of them without knowing which layer a rule
   // came from.
@@ -8866,6 +8880,61 @@ oci.database {
   databases() []oci.database.database
 }
 
+// Encryption key of an Autonomous Database
+//
+// A master encryption key protecting the database now or in the past.
+// `provider` says who holds the key; the other fields identify the key in
+// that provider and are null for every other provider:
+// OCI keys carry kmsKey and kmsVault, OKV keys the okv* fields, AWS keys the
+// aws* fields, Azure keys the azure* fields, and GCP keys the gcp* fields.
+// An ORACLE_MANAGED key carries no identifier.
+private oci.database.autonomousDatabase.encryptionKeyDetails @defaults("provider") {
+  // Key provider
+  //
+  // One of ORACLE_MANAGED, OCI, OKV, AWS, AZURE, or GCP.
+  provider string
+  // Time the key became active
+  //
+  // Set on entries of encryptionKeyHistory. Null on the current key.
+  timeActivated time
+  // OCI Vault key, for an OCI key
+  kmsKey() oci.kms.key
+  // OCI Vault holding the key, for an OCI key
+  kmsVault() oci.kms.vault
+  // Oracle Key Vault (OKV) server URI, for an OKV key
+  okvUri string
+  // Oracle Key Vault key identifier, for an OKV key
+  okvKmsKey string
+  // Oracle Key Vault wallet directory name, for an OKV key
+  okvDirectoryName string
+  // Oracle Key Vault certificate directory name, for an OKV key
+  okvCertificateDirectoryName string
+  // Oracle Key Vault certificate identifier, for an OKV key
+  okvCertificateId string
+  // AWS KMS key ARN, for an AWS key
+  awsKeyArn string
+  // AWS KMS service endpoint URI, for an AWS key
+  awsServiceEndpointUri string
+  // ARN of the AWS IAM role used to reach the key, for an AWS key
+  awsRoleArn string
+  // External ID used when assuming the AWS IAM role, for an AWS key
+  awsExternalId string
+  // Azure Key Vault URI, for an Azure key
+  azureVaultUri string
+  // Azure Key Vault key name, for an Azure key
+  azureKeyName string
+  // Google Cloud project holding the key, for a GCP key
+  gcpProject string
+  // Google Cloud KMS location, for a GCP key
+  gcpLocation string
+  // Google Cloud KMS key ring, for a GCP key
+  gcpKeyRing string
+  // Google Cloud KMS key name, for a GCP key
+  gcpKeyName string
+  // Google Cloud KMS REST endpoint, for a GCP key
+  gcpKmsRestEndpoint string
+}
+
 // Management and user interface URLs for an Autonomous Database
 //
 // The web consoles an Autonomous Database publishes, one field per interface.
@@ -9374,9 +9443,11 @@ private oci.database.autonomousDatabase @defaults("name") {
   // Whether the database is reachable from the public internet
   //
   // True when the database has a public endpoint and either access control
-  // is disabled or its allow-list admits any address (0.0.0.0/0, 0.0.0.0, or
-  // an internet-wide range). A private endpoint database counts when public
-  // access is also allowed on it and that allow-list admits any address.
+  // is disabled or its allow-list entries, taken together, admit the internet:
+  // `0.0.0.0/0`, the wildcard `0.0.0.0`, `::/0`, or ranges as wide, such as
+  // `0.0.0.0/1` plus `128.0.0.0/1`. A single public `/8` is not as wide. A
+  // private endpoint database counts when public access is also allowed on it
+  // and that allow-list admits the internet.
   // mTLS may still be required to connect, but the listener itself is
   // reachable from the internet.
   internetReachable() bool
@@ -9483,6 +9554,21 @@ private oci.database.autonomousDatabase @defaults("name") {
   kmsKey() oci.kms.key
   // KMS vault for encryption
   kmsVault() oci.kms.vault
+  // Provider of the master encryption key
+  //
+  // One of ORACLE_MANAGED, OCI, OKV, AWS, AZURE, or GCP. kmsKey is set only
+  // for OCI, so a null kmsKey alone does not mean the key is Oracle-managed:
+  // check this field for ORACLE_MANAGED instead. Null when OCI does not
+  // report the key.
+  encryptionKeyProvider string
+  // Master encryption key currently protecting the database
+  //
+  // The key's provider and its identifier in that provider, including keys
+  // held outside OCI in Oracle Key Vault, AWS KMS, Azure Key Vault, or Google
+  // Cloud KMS. Null when OCI does not report the key.
+  encryptionKey() oci.database.autonomousDatabase.encryptionKeyDetails
+  // Master encryption keys the database has used, including the current one, each with the time it became active
+  encryptionKeyHistory() []oci.database.autonomousDatabase.encryptionKeyDetails
   // Subnet for private endpoint
   subnet() oci.network.subnet
   // Network Security Groups attached to the autonomous database
@@ -10126,8 +10212,9 @@ private oci.integration.instance @defaults("name integrationInstanceType state n
   // Whether the instance is reachable from the public internet
   //
   // True when network access is not restricted, or when an allowlist
-  // (the instance's own, or its runtime or design-time one) admits any
-  // address (0.0.0.0/0).
+  // (the instance's own, or its runtime or design-time one) admits the
+  // internet: its entries together are `0.0.0.0/0`, `0.0.0.0`, `::/0`, or
+  // ranges as wide, such as `0.0.0.0/1` plus `128.0.0.0/1`.
   internetReachable() bool
   // Free-form tags for resource management
   freeformTags map[string]string
@@ -10205,9 +10292,10 @@ private oci.analytics.instance @defaults("name featureSet state networkEndpointT
   networkSecurityGroups() []oci.network.networkSecurityGroup
   // Whether the instance is reachable from the public internet
   //
-  // True for a public endpoint without access control rules, or with a
-  // rule that admits any address (0.0.0.0/0). False for a private
-  // endpoint.
+  // True for a public endpoint without access control rules, or with IP
+  // rules that together admit the internet: `0.0.0.0/0`, `0.0.0.0`, `::/0`,
+  // or ranges as wide, such as `0.0.0.0/1` plus `128.0.0.0/1`. False for a
+  // private endpoint.
   internetReachable() bool
   // Free-form tags for resource management
   freeformTags map[string]string

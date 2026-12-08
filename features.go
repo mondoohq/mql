@@ -148,9 +148,14 @@ const (
 	// status: new
 	AssessmentLeafFields Feature = 27
 
+	// A scan gets its asset filters from GetPolicyFiltersV2 instead of GetPolicyFilters. The response also names the filters that depend on a group filter, and the scan evaluates such a filter only when a filter of its group matched. So an asset no longer evaluates, or starts providers for, the filters of checks and queries in groups that do not apply to it. The resolved policy is the same. Off by default until a server implements the method.
+	// start:  v14.x
+	// status: new
+	PolicyFiltersV2 Feature = 28
+
 	// Placeholder to indicate how many feature flags exist. This number
 	// is changing with every new feature and cannot be used as a featureflag itself.
-	MAX_FEATURES byte = 28
+	MAX_FEATURES byte = 29
 )
 
 var FeaturesValue = map[string]Feature{
@@ -181,6 +186,7 @@ var FeaturesValue = map[string]Feature{
 	"WindowsNative":                WindowsNative,
 	"RateLimitRetry":               RateLimitRetry,
 	"AssessmentLeafFields":         AssessmentLeafFields,
+	"PolicyFiltersV2":              PolicyFiltersV2,
 }
 
 // DefaultFeatures are a set of default flags that are active
@@ -208,4 +214,5 @@ var AvailableFeatures = Features{
 	byte(WindowsNative),
 	byte(RateLimitRetry),
 	byte(AssessmentLeafFields),
+	byte(PolicyFiltersV2),
 }

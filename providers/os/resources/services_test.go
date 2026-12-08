@@ -6,11 +6,13 @@ package resources
 import (
 	"bytes"
 	"os"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/cockroachdb/errors"
+	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
@@ -18,6 +20,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/mock"
 	"go.mondoo.com/mql/providers/os/connection/shared"
+	"go.mondoo.com/mql/providers/os/mountedfs"
 	"go.mondoo.com/mql/utils/syncx"
 )
 
@@ -96,7 +99,7 @@ func TestInitServiceWindowsListsOnce(t *testing.T) {
 	assert.Equal(t, "PhoneSvc", phoneSvc.Name.Data)
 	assert.False(t, phoneSvc.Enabled.Data)
 
-	for _, name := range []string{"nginx", "sshd", "cryptsvc"} {
+	for _, name := range []string{"nginx", "sshd"} {
 		missing := lookupService(t, runtime, name)
 		assert.Equal(t, name, missing.Name.Data)
 		assert.False(t, missing.Installed.Data)
@@ -106,6 +109,33 @@ func TestInitServiceWindowsListsOnce(t *testing.T) {
 	}
 
 	assert.Same(t, cryptSvc, lookupService(t, runtime, "CryptSvc"))
+	assert.Equal(t, 1, conn.commands)
+}
+
+// Windows service names are case-insensitive: `Get-Service winrm` and
+// `sc.exe query winrm` both find the WinRM service. A case-sensitive lookup
+// reported a running service as not installed, so a check like
+// `service('remoteregistry').running == false` passed whatever the service did.
+// Measured: windows2019.json is Get-Service output from Windows Server 2019.
+func TestInitServiceWindowsIgnoresCase(t *testing.T) {
+	stdout, err := os.ReadFile("services/testdata/windows2019.json")
+	require.NoError(t, err)
+	runtime, conn := newWindowsServiceRuntime(t, stdout, nil)
+
+	cryptSvc := lookupService(t, runtime, "CryptSvc")
+	for _, name := range []string{"cryptsvc", "CRYPTSVC", "cryptsvc.service"} {
+		svc := lookupService(t, runtime, name)
+		assert.Same(t, cryptSvc, svc, name)
+		assert.Equal(t, "CryptSvc", svc.Name.Data, "the canonical name is reported")
+		assert.True(t, svc.Installed.Data)
+		assert.True(t, svc.Running.Data)
+	}
+
+	// The exact name still wins: wuauserv is listed in lower case.
+	wu := lookupService(t, runtime, "WUAUSERV")
+	assert.Equal(t, "wuauserv", wu.Name.Data)
+	assert.True(t, wu.Installed.Data)
+
 	assert.Equal(t, 1, conn.commands)
 }
 
@@ -156,6 +186,7 @@ func (c *serviceRecordingConnection) RunCommand(command string) (*shared.Command
 }
 
 func TestInitServiceUsesTargetedLookup(t *testing.T) {
+	const versionCmd = "systemctl show --property=Version"
 	const showCmd = "systemctl show --property=Id,Names,LoadState,ActiveState,UnitFileState,Description dbus.service"
 
 	mockConn, err := mock.New(0, &inventory.Asset{
@@ -166,6 +197,8 @@ func TestInitServiceUsesTargetedLookup(t *testing.T) {
 		},
 	}, mock.WithData(&mock.TomlData{
 		Commands: map[string]*mock.Command{
+			// systemd is the running init
+			versionCmd: {Stdout: "Version=255.4-1ubuntu8\n"},
 			showCmd: {
 				Stdout: strings.Join([]string{
 					"Id=dbus.service",
@@ -206,5 +239,73 @@ func TestInitServiceUsesTargetedLookup(t *testing.T) {
 	assert.True(t, svc.Installed.Data)
 	assert.True(t, svc.Running.Data)
 	assert.True(t, svc.Enabled.Data)
-	assert.Equal(t, []string{showCmd}, conn.commands)
+	assert.Equal(t, []string{versionCmd, showCmd}, conn.commands)
+}
+
+// unitTreeConnection serves the unit files of a container as its filesystem.
+type unitTreeConnection struct {
+	*serviceRecordingConnection
+	fs afero.Fs
+}
+
+func (c *unitTreeConnection) FileSystem() afero.Fs { return c.fs }
+
+// In a container built from a systemd distro, systemd is installed but not
+// running, so the manager's Get lists every unit file to find one service.
+// Every service() lookup listed them again, and resolved the manager again:
+// a policy asking for twenty services ran the listing twenty times.
+//
+// Measured: debian:12 container with openssh-server, cron, nginx and systemd
+// 252, where systemd is not PID 1 (the same fixture as
+// TestSystemDServiceManagerGetWithoutRunningSystemd).
+func TestInitServiceListsOnceWithoutRunningSystemd(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("testdata needs Unix symlinks")
+	}
+	const notBooted = "System has not been booted with systemd as init system (PID 1). Can't operate.\nFailed to connect to bus: Host is down\n"
+	const listUnitFiles = "systemctl list-unit-files --type service --all '*.service'"
+	unitFiles, err := os.ReadFile("services/testdata/systemctl-list-unit-files-debian12-container.txt")
+	require.NoError(t, err)
+
+	mockConn, err := mock.New(0, &inventory.Asset{
+		Platform: &inventory.Platform{Name: "debian", Version: "12", Family: []string{"debian", "linux"}},
+	}, mock.WithData(&mock.TomlData{
+		Commands: map[string]*mock.Command{
+			"systemctl show --property=Version":         {Stderr: notBooted, ExitStatus: 1},
+			listUnitFiles:                               {Stdout: string(unitFiles)},
+			"systemctl list-units --type service --all": {Stderr: notBooted, ExitStatus: 1},
+		},
+		Files: map[string]*mock.MockFileData{
+			"/lib/systemd/system": {Path: "/lib/systemd/system", StatData: mock.FileInfo{Mode: os.ModeDir | 0o755}},
+		},
+	}))
+	require.NoError(t, err)
+	rec := &serviceRecordingConnection{Connection: mockConn}
+	runtime := &plugin.Runtime{
+		Connection: &unitTreeConnection{
+			serviceRecordingConnection: rec,
+			fs:                         mountedfs.NewMountedFs("services/testdata/systemd-debian12-container"),
+		},
+		Resources: &syncx.Map[plugin.Resource]{},
+	}
+
+	ssh := lookupService(t, runtime, "ssh")
+	assert.True(t, ssh.Installed.Data)
+	assert.True(t, ssh.Enabled.Data)
+	assert.False(t, ssh.Running.Data)
+	assert.Equal(t, "OpenBSD Secure Shell server", ssh.Description.Data)
+
+	assert.True(t, lookupService(t, runtime, "sudo.service").Masked.Data)
+	assert.True(t, lookupService(t, runtime, "sshd").Enabled.Data, "an alias reports the unit it names")
+
+	missing := lookupService(t, runtime, "missing")
+	assert.False(t, missing.Installed.Data)
+
+	listings := 0
+	for _, cmd := range rec.commands {
+		if cmd == listUnitFiles {
+			listings++
+		}
+	}
+	assert.Equal(t, 1, listings, rec.commands)
 }

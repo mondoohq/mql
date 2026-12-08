@@ -548,6 +548,21 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"fastly": {
+		Provider: &plugin.Provider{
+			Name:            "fastly",
+			ID:              "go.mondoo.com/mql/providers/fastly",
+			ConnectionTypes: []string{"fastly"},
+			Connectors: []plugin.Connector{
+				{
+					Name:  "fastly",
+					Use:   "fastly",
+					Short: "a Fastly account",
+				},
+			},
+		},
+	},
+
 	"fortios": {
 		Provider: &plugin.Provider{
 			Name:            "fortios",
@@ -599,7 +614,7 @@ var DefaultProviders Providers = map[string]*Provider{
 		Provider: &plugin.Provider{
 			Name:            "gitlab",
 			ID:              "go.mondoo.com/mql/providers/gitlab",
-			ConnectionTypes: []string{"gitlab", "gitlab-group", "gitlab-project"},
+			ConnectionTypes: []string{"gitlab", "gitlab-group", "gitlab-project", "gitlab-instance"},
 			Connectors: []plugin.Connector{
 
 				{
@@ -1572,6 +1587,22 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"supabase": {
+		Provider: &plugin.Provider{
+			Name:            "supabase",
+			ID:              "go.mondoo.com/mql/providers/supabase",
+			ConnectionTypes: []string{"supabase"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "supabase",
+					Use:   "supabase",
+					Short: "a Supabase organization or project",
+				},
+			},
+		},
+	},
+
 	"tailscale": {
 		Provider: &plugin.Provider{
 			Name:            "tailscale",
@@ -1655,6 +1686,22 @@ var DefaultProviders Providers = map[string]*Provider{
 					Name:  "unifi",
 					Use:   "unifi",
 					Short: "a Ubiquiti UniFi network controller",
+				},
+			},
+		},
+	},
+
+	"vault": {
+		Provider: &plugin.Provider{
+			Name:            "vault",
+			ID:              "go.mondoo.com/mql/providers/vault",
+			ConnectionTypes: []string{"vault"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "vault",
+					Use:   "vault ADDRESS",
+					Short: "a HashiCorp Vault cluster",
 				},
 			},
 		},
@@ -1746,6 +1793,22 @@ var DefaultProviders Providers = map[string]*Provider{
 			ID:              "go.mondoo.com/mql/providers/yara",
 			ConnectionTypes: []string(nil),
 			Connectors:      []plugin.Connector{},
+		},
+	},
+
+	"yugabyte": {
+		Provider: &plugin.Provider{
+			Name:            "yugabyte",
+			ID:              "go.mondoo.com/mql/providers/yugabyte",
+			ConnectionTypes: []string{"yugabyte"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "yugabyte",
+					Use:   "yugabyte [host]",
+					Short: "a YugabyteDB cluster",
+				},
+			},
 		},
 	},
 

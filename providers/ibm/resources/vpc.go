@@ -15,6 +15,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/ibm/connection"
 	"go.mondoo.com/mql/types"
+	"go.mondoo.com/mql/utils/netx"
 )
 
 // ---- regions ----
@@ -434,7 +435,10 @@ func (r *mqlIbmVpcInstance) exposure() (*mqlIbmNetworkExposure, error) {
 	if sgs.Error != nil {
 		return nil, sgs.Error
 	}
-	openRules := []any{}
+	// The instance's groups apply together, so their inbound rules are judged
+	// together per protocol and port.
+	var inbound []*mqlIbmVpcSecurityGroupRule
+	var portRules []inboundPortRule
 	for _, e := range sgs.Data {
 		sg := e.(*mqlIbmVpcSecurityGroup)
 		rules := sg.GetRules()
@@ -443,10 +447,17 @@ func (r *mqlIbmVpcInstance) exposure() (*mqlIbmNetworkExposure, error) {
 		}
 		for _, re := range rules.Data {
 			rule := re.(*mqlIbmVpcSecurityGroupRule)
-			if ruleOpenToInternet(rule.Direction.Data, rule.RemoteCidr.Data) {
-				openRules = append(openRules, rule)
+			if rule.Direction.Data != "inbound" {
+				continue
 			}
+			inbound = append(inbound, rule)
+			portRules = append(portRules, newInboundPortRule(rule.Protocol.Data,
+				portBound(&rule.PortMin), portBound(&rule.PortMax), rule.RemoteCidr.Data))
 		}
+	}
+	openRules := []any{}
+	for _, i := range openInboundRuleIndexes(portRules) {
+		openRules = append(openRules, inbound[i])
 	}
 	hasPublicIP := len(fips.Data) > 0
 	sgAllows := len(openRules) > 0
@@ -463,14 +474,130 @@ func (r *mqlIbmVpcInstance) exposure() (*mqlIbmNetworkExposure, error) {
 	return res.(*mqlIbmNetworkExposure), nil
 }
 
-// ruleOpenToInternet reports whether a security group rule admits inbound
-// traffic from any address.
-func ruleOpenToInternet(direction, remoteCidr string) bool {
-	if direction != "inbound" {
+// portBound reads a rule's portMin or portMax; -1 when it is null, which IBM
+// uses for a rule on every port.
+func portBound(v *plugin.TValue[int64]) int64 {
+	if v.Error != nil || v.IsNull() {
+		return -1
+	}
+	return v.Data
+}
+
+// protocolAll is the protocol of a rule on every protocol.
+const protocolAll = "all"
+
+// inboundPortRule is one inbound security group rule as
+// openInboundPortGroups reads it.
+type inboundPortRule struct {
+	// protocols are the protocols the rule covers; "all" covers every one.
+	// icmp_tcp_udp covers icmp, tcp and udp.
+	protocols []string
+	// allPorts is true for a rule on every port of its protocols, or on
+	// protocols without ports; from and to are ignored then.
+	allPorts bool
+	from, to int64
+	source   string
+}
+
+// newInboundPortRule builds an inboundPortRule from a rule's protocol, port
+// bounds (-1 when null) and remote CIDR. Only tcp and udp rules carry ports;
+// a null bound means every port.
+func newInboundPortRule(protocol string, portMin, portMax int64, source string) inboundPortRule {
+	p := strings.ToLower(strings.TrimSpace(protocol))
+	r := inboundPortRule{source: source, allPorts: true}
+	switch p {
+	case "", "all", "any":
+		r.protocols = []string{protocolAll}
+	case "icmp_tcp_udp":
+		// Every port of ICMP, TCP and UDP. The API's
+		// SecurityGroupRuleProtocolIcmptcpudp model ("A rule allowing ICMP,
+		// TCP and UDP traffic", https://cloud.ibm.com/apidocs/vpc/latest#list-security-group-rules)
+		// carries no port_min or port_max, so any bounds passed in are ignored.
+		r.protocols = []string{"icmp", "tcp", "udp"}
+	default:
+		r.protocols = []string{p}
+	}
+	if (p == "tcp" || p == "udp") && portMin >= 0 && portMax >= 0 {
+		if portMax < portMin {
+			portMin, portMax = portMax, portMin
+		}
+		if portMin > 1 || portMax < 65535 {
+			r.allPorts = false
+			r.from, r.to = portMin, portMax
+		}
+	}
+	return r
+}
+
+// covers reports whether the rule matches the protocol and port; port -1
+// stands for a port only all-ports rules cover.
+func (r inboundPortRule) covers(protocol string, port int64) bool {
+	if !slices.Contains(r.protocols, protocolAll) && !slices.Contains(r.protocols, protocol) {
 		return false
 	}
-	c := strings.TrimSpace(remoteCidr)
-	return c == "0.0.0.0/0" || c == "::/0"
+	return r.allPorts || (port >= r.from && port <= r.to)
+}
+
+// openInboundPortGroups returns, for every protocol and port that some rules
+// open to the internet together, the indexes of the rules covering it. Rules
+// are judged together per port, not one at a time: two rules on the same port,
+// each for one half of a /7, admit the internet between them.
+//
+// For each protocol, the candidate ports are the first port of every rule's
+// range: the rules covering any port are the same as or a subset of those
+// covering the nearest candidate at or below it. A port is open when the
+// remote CIDRs of every rule covering it, taken together, admit the internet
+// as netx judges them.
+func openInboundPortGroups(rules []inboundPortRule) [][]int {
+	protocols := []string{protocolAll}
+	for _, r := range rules {
+		for _, p := range r.protocols {
+			if !slices.Contains(protocols, p) {
+				protocols = append(protocols, p)
+			}
+		}
+	}
+	var groups [][]int
+	for _, proto := range protocols {
+		ports := []int64{-1}
+		for _, r := range rules {
+			if !r.allPorts && r.covers(proto, r.from) {
+				ports = append(ports, r.from)
+			}
+		}
+		for _, port := range ports {
+			var members []int
+			var sources []string
+			for i, r := range rules {
+				if r.covers(proto, port) {
+					members = append(members, i)
+					sources = append(sources, r.source)
+				}
+			}
+			if len(members) == 0 || !netx.CoversInternet(sources...) {
+				continue
+			}
+			if !slices.ContainsFunc(groups, func(g []int) bool { return slices.Equal(g, members) }) {
+				groups = append(groups, members)
+			}
+		}
+	}
+	return groups
+}
+
+// openInboundRuleIndexes returns the indexes of the rules that take part in
+// some port's opening (openInboundPortGroups), in ascending order.
+func openInboundRuleIndexes(rules []inboundPortRule) []int {
+	res := []int{}
+	for _, g := range openInboundPortGroups(rules) {
+		for _, i := range g {
+			if !slices.Contains(res, i) {
+				res = append(res, i)
+			}
+		}
+	}
+	slices.Sort(res)
+	return res
 }
 
 func sharesID(a, b []string) bool {
@@ -980,6 +1107,7 @@ func (r *mqlIbm) vpcLoadBalancers() ([]any, error) {
 			"region":                llx.StringData(it.region),
 			"hostname":              strData(lb.Hostname),
 			"isPublic":              llx.BoolDataPtr(lb.IsPublic),
+			"publicNetworkAccess":   llx.BoolDataPtr(lb.IsPublic),
 			"isPrivatePath":         llx.BoolDataPtr(lb.IsPrivatePath),
 			"profile":               llx.NilData,
 			"operatingStatus":       strData(lb.OperatingStatus),
@@ -1021,6 +1149,87 @@ func (r *mqlIbmVpcLoadBalancer) subnets() ([]any, error) {
 
 func (r *mqlIbmVpcLoadBalancer) resourceGroup() (*mqlIbmResourceGroup, error) {
 	return resourceGroupByID(r.MqlRuntime, r.cacheResourceGroupID, &r.ResourceGroup)
+}
+
+// ---- load balancer listeners ----
+
+type mqlIbmVpcLoadBalancerListenerInternal struct {
+	cacheLoadBalancer   *mqlIbmVpcLoadBalancer
+	cacheCertificateCRN string
+	cacheClientCaCRN    string
+}
+
+func (r *mqlIbmVpcLoadBalancer) listeners() ([]any, error) {
+	client, err := vpcClientForRegion(r.MqlRuntime, r.Region.Data)
+	if err != nil {
+		return nil, err
+	}
+	res, _, err := client.ListLoadBalancerListeners(&vpcv1.ListLoadBalancerListenersOptions{LoadBalancerID: &r.Id.Data})
+	if err != nil {
+		return nil, classifyError(err, "is.load-balancer.load-balancer.read")
+	}
+	out := make([]any, 0, len(res.Listeners))
+	for _, l := range res.Listeners {
+		listener, err := CreateResource(r.MqlRuntime, "ibm.vpc.loadBalancer.listener", loadBalancerListenerArgs(r.Crn.Data, l))
+		if err != nil {
+			return nil, err
+		}
+		m := listener.(*mqlIbmVpcLoadBalancerListener)
+		m.cacheLoadBalancer = r
+		m.cacheCertificateCRN, m.cacheClientCaCRN = listenerCertificateCRNs(l)
+		out = append(out, m)
+	}
+	return out, nil
+}
+
+func loadBalancerListenerArgs(lbCRN string, l vpcv1.LoadBalancerListener) map[string]*llx.RawData {
+	args := map[string]*llx.RawData{
+		"__id":                    llx.StringData("ibm.vpc.loadBalancer.listener/" + lbCRN + "/" + derefStr(l.ID)),
+		"id":                      strData(l.ID),
+		"protocol":                strData(l.Protocol),
+		"port":                    intPtrData(l.Port),
+		"portMin":                 intPtrData(l.PortMin),
+		"portMax":                 intPtrData(l.PortMax),
+		"acceptProxyProtocol":     llx.BoolData(l.AcceptProxyProtocol != nil && *l.AcceptProxyProtocol),
+		"httpsRedirect":           llx.BoolData(l.HTTPSRedirect != nil),
+		"httpsRedirectStatusCode": llx.IntData(0),
+		"clientAuthentication":    llx.BoolData(l.ClientAuthentication != nil),
+		"provisioningStatus":      strData(l.ProvisioningStatus),
+		"createdAt":               dateTimeData(l.CreatedAt),
+	}
+	if l.HTTPSRedirect != nil && l.HTTPSRedirect.HTTPStatusCode != nil {
+		args["httpsRedirectStatusCode"] = llx.IntData(*l.HTTPSRedirect.HTTPStatusCode)
+	}
+	return args
+}
+
+// listenerCertificateCRNs returns the CRNs of the certificate a listener
+// presents and of the certificate authority it verifies clients against.
+func listenerCertificateCRNs(l vpcv1.LoadBalancerListener) (string, string) {
+	cert, ca := "", ""
+	if l.CertificateInstance != nil {
+		cert = derefStr(l.CertificateInstance.CRN)
+	}
+	if l.ClientAuthentication != nil && l.ClientAuthentication.CertificateAuthority != nil {
+		ca = derefStr(l.ClientAuthentication.CertificateAuthority.CRN)
+	}
+	return cert, ca
+}
+
+func (r *mqlIbmVpcLoadBalancerListener) loadBalancer() (*mqlIbmVpcLoadBalancer, error) {
+	if r.cacheLoadBalancer == nil {
+		nullResource(&r.LoadBalancer)
+		return nil, nil
+	}
+	return r.cacheLoadBalancer, nil
+}
+
+func (r *mqlIbmVpcLoadBalancerListener) certificate() (*mqlIbmSecretsManagerSecret, error) {
+	return secretByCRN(r.MqlRuntime, r.cacheCertificateCRN, &r.Certificate)
+}
+
+func (r *mqlIbmVpcLoadBalancerListener) clientCertificateAuthority() (*mqlIbmSecretsManagerSecret, error) {
+	return secretByCRN(r.MqlRuntime, r.cacheClientCaCRN, &r.ClientCertificateAuthority)
 }
 
 // ---- volumes ----

@@ -70,3 +70,62 @@ spec:
           securityContext:
             appArmorProfile:
               type: Unconfined
+---
+# Deployment whose template sets AppArmor only through the beta per-container
+# annotation, which the API server never copies into a template's typed fields.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: deploy-annotation-unconfined
+  namespace: prod
+spec:
+  selector:
+    matchLabels:
+      app: deploy-annotation-unconfined
+  template:
+    metadata:
+      labels:
+        app: deploy-annotation-unconfined
+      annotations:
+        container.apparmor.security.beta.kubernetes.io/app: unconfined
+    spec:
+      containers:
+        - name: app
+          image: nginx:1.27
+---
+# CronJob whose job template confines AppArmor with a localhost profile.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: cron-annotation-localhost
+  namespace: prod
+spec:
+  schedule: "0 * * * *"
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          annotations:
+            container.apparmor.security.beta.kubernetes.io/app: localhost/k8s-apparmor-example
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: app
+              image: nginx:1.27
+---
+# Pod in its own user namespace with an unmasked /proc. Baseline allows this
+# since Kubernetes 1.35, but the container still sets procMount: Unmasked.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: userns-unmasked
+  namespace: prod
+spec:
+  hostUsers: false
+  containers:
+    - name: app
+      image: nginx:1.27
+      securityContext:
+        procMount: Unmasked
+status:
+  phase: Running

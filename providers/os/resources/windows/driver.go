@@ -30,12 +30,24 @@ import (
 // lookups below need the resolved path anyway; returning it keeps one
 // implementation instead of two that can disagree.
 //
+// The enumeration runs with -ErrorAction Stop and fails the script with exit
+// code DriversQueryFailed and the error's category, id and message on stderr
+// (see psWMIError and DriversError): a failed CIM query is not an empty driver list. Only the
+// per-driver enrichment (version, signature) is best effort.
+//
 // ConvertTo-Json is forced to a list with @(): PowerShell serializes a single
 // object as an object rather than a one-element array, which would otherwise
 // need two parse paths.
 const DriversScript = `
+try {
+  $drivers = @(Get-CimInstance -ClassName Win32_SystemDriver -ErrorAction Stop)
+} catch {
+  $what = 'could not read Win32_SystemDriver'
+  ` + psWMIError + `
+  exit 2
+}
 $ErrorActionPreference = 'SilentlyContinue'
-@(Get-CimInstance -ClassName Win32_SystemDriver | ForEach-Object {
+@($drivers | ForEach-Object {
   $p = $_.PathName
   if ($p) {
     $p = $p -replace '^\\\?\?\\', ''
@@ -62,6 +74,10 @@ $ErrorActionPreference = 'SilentlyContinue'
   }
 }) | ConvertTo-Json -Compress -Depth 3
 `
+
+// DriversQueryFailed is the exit code of DriversScript when the
+// Win32_SystemDriver query itself fails.
+const DriversQueryFailed = 2
 
 // Driver is one kernel or file system driver as the SCM reports it.
 type Driver struct {
@@ -109,6 +125,15 @@ func ParseDrivers(r io.Reader) ([]Driver, error) {
 		return nil, errors.New("failed to parse drivers: " + err.Error())
 	}
 	return drivers, nil
+}
+
+// DriversError turns the stderr of a failed DriversScript into an error. An
+// access denied is a refusal (ClassifyWMIError). The "Generic failure"
+// (0x80041001) Win32_SystemDriver returns to a standard user stays
+// unclassified: WMI does not say why it failed.
+func DriversError(stderr string) error {
+	msg := strings.TrimSpace(string(powershell.DecodeCLIXML([]byte(stderr))))
+	return ClassifyWMIError(errors.New("failed to retrieve drivers: " + msg))
 }
 
 // SignerCommonName extracts the CN from a certificate subject DN.

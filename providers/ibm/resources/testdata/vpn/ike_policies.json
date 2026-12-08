@@ -1,0 +1,103 @@
+{
+ "first": {
+  "href": "https://us-east.iaas.cloud.ibm.com/v1/ike_policies?version=2025-06-01&generation=2&limit=50"
+ },
+ "ike_policies": [
+  {
+   "authentication_algorithm": "sha256",
+   "authentication_algorithms": [
+    "sha256"
+   ],
+   "connections": [],
+   "created_at": "2026-12-03T15:01:03.125675Z",
+   "dh_group": 14,
+   "dh_groups": [
+    14
+   ],
+   "encryption_algorithm": "aes128",
+   "encryption_algorithms": [
+    "aes128"
+   ],
+   "href": "https://us-east.iaas.cloud.ibm.com/v1/ike_policies/r014-7755f5b5-83c7-461d-9e5f-ff19c609fbac",
+   "id": "r014-7755f5b5-83c7-461d-9e5f-ff19c609fbac",
+   "ike_version": 1,
+   "key_lifetime": 3600,
+   "name": "mqlv-ike-v1",
+   "negotiation_mode": "main",
+   "resource_group": {
+    "href": "https://resource-controller.cloud.ibm.com/v2/resource_groups/rg-default",
+    "id": "rg-default",
+    "name": "Default"
+   },
+   "resource_type": "ike_policy"
+  },
+  {
+   "authentication_algorithm": "multiple",
+   "authentication_algorithms": [
+    "sha512",
+    "sha256"
+   ],
+   "connections": [],
+   "created_at": "2026-12-03T15:01:00.544436Z",
+   "dh_group": 65535,
+   "dh_groups": [
+    31,
+    14
+   ],
+   "encryption_algorithm": "multiple",
+   "encryption_algorithms": [
+    "aes256",
+    "aes128"
+   ],
+   "href": "https://us-east.iaas.cloud.ibm.com/v1/ike_policies/r014-c6ef26e6-ad56-4c03-9da9-3f61c1127cfc",
+   "id": "r014-c6ef26e6-ad56-4c03-9da9-3f61c1127cfc",
+   "ike_version": 2,
+   "key_lifetime": 86400,
+   "name": "mqlv-ike-multi",
+   "negotiation_mode": "main",
+   "resource_group": {
+    "href": "https://resource-controller.cloud.ibm.com/v2/resource_groups/rg-default",
+    "id": "rg-default",
+    "name": "Default"
+   },
+   "resource_type": "ike_policy"
+  },
+  {
+   "authentication_algorithm": "sha384",
+   "authentication_algorithms": [
+    "sha384"
+   ],
+   "connections": [
+    {
+     "href": "https://us-east.iaas.cloud.ibm.com/v1/vpn_gateways/0757-b0160e15-594a-4b1c-a44d-68c6be1f6d18/connections/0757-2fd2c6ea-4714-4718-a47e-8e91bdd5ab3d",
+     "id": "0757-2fd2c6ea-4714-4718-a47e-8e91bdd5ab3d",
+     "name": "mqlv-conn-policies",
+     "resource_type": "vpn_gateway_connection"
+    }
+   ],
+   "created_at": "2026-12-03T14:59:40.171422Z",
+   "dh_group": 20,
+   "dh_groups": [
+    20
+   ],
+   "encryption_algorithm": "aes256",
+   "encryption_algorithms": [
+    "aes256"
+   ],
+   "href": "https://us-east.iaas.cloud.ibm.com/v1/ike_policies/r014-73ecaa5c-0b60-430c-9924-a5ba3c350888",
+   "id": "r014-73ecaa5c-0b60-430c-9924-a5ba3c350888",
+   "ike_version": 2,
+   "key_lifetime": 28800,
+   "name": "mqlv-ike-strong",
+   "negotiation_mode": "main",
+   "resource_group": {
+    "href": "https://resource-controller.cloud.ibm.com/v2/resource_groups/rg-default",
+    "id": "rg-default",
+    "name": "Default"
+   },
+   "resource_type": "ike_policy"
+  }
+ ],
+ "limit": 50,
+ "total_count": 3
+}

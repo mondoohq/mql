@@ -24,19 +24,21 @@ type CommandRunner interface {
 
 // linuxStatScript detects symlinks, verifies existence, and stats in one
 // round-trip. SL=1 if symlink. Falls back to stat without -L for dangling
-// symlinks. Captures stat -L stdout before checking exit code so SELinux
+// symlinks, which then print the symlink file type: Stat reports those as not
+// existing, Lstat as the link. Captures stat -L stdout before checking exit code so SELinux
 // %C errors don't trigger a spurious fallback. Path is passed as $1.
 const linuxStatScript = `sh -c '` +
 	`SL=0; test -L "$1" && SL=1; ` +
 	`test -e "$1" -o $SL -eq 1 || exit 1; ` +
-	`r=$(stat -L "$1" -c "$SL.%s.%f.%u.%g.%X.%Y.%C" 2>/dev/null) ` +
+	`r=$(stat -L "$1" -c "$SL.%s.%f.%u.%g.%X.%Y.%d.%C" 2>/dev/null) ` +
 	`&& printf "%s\n" "$r" ` +
 	`|| { [ -n "$r" ] && printf "%s\n" "$r" ` +
-	`|| stat "$1" -c "$SL.%s.%f.%u.%g.%X.%Y.%C" 2>/dev/null; }` +
+	`|| stat "$1" -c "$SL.%s.%f.%u.%g.%X.%Y.%d.%C" 2>/dev/null; }` +
 	`' _ `
 
 // bsdStatScript detects symlinks and stats in one round-trip. Falls back
-// to stat without -L for dangling symlinks. Path is passed as $1.
+// to stat without -L for dangling symlinks, as linuxStatScript does. Path is
+// passed as $1.
 const bsdStatScript = `sh -c '` +
 	`SL=0; test -L "$1" && SL=1; ` +
 	`test -e "$1" -o $SL -eq 1 || exit 1; ` +
@@ -44,7 +46,10 @@ const bsdStatScript = `sh -c '` +
 	`|| stat -f "$SL:%z:%p:%u:%g:%a:%m" "$1"` +
 	`' _ `
 
-type statParser func(name string) (os.FileInfo, error)
+// statParser stats name the way the dialect's script does. linkOnly is set
+// when name is a symlink whose target could not be stat'ed, so the result
+// describes the link itself.
+type statParser func(name string) (fi os.FileInfo, linkOnly bool, err error)
 
 func New(cmdRunner CommandRunner) *statHelper {
 	return &statHelper{
@@ -72,10 +77,32 @@ var bsdunix = map[string]bool{
 	"darwin":    true, // use bsd stat for macOS
 }
 
+// Stat follows symlinks the way os.Stat does: a dangling symlink does not
+// exist. A symlink whose target exists keeps fs.ModeSymlink beside the
+// target's metadata.
 func (s *statHelper) Stat(name string) (os.FileInfo, error) {
+	fi, linkOnly, err := s.stat(name)
+	if err != nil {
+		return nil, err
+	}
+	if linkOnly {
+		return nil, &fs.PathError{Op: "stat", Path: name, Err: syscall.ENOENT}
+	}
+	return fi, nil
+}
+
+// Lstat reports a symlink as existing even when its target does not, the way
+// os.Lstat does. A dangling symlink is described by the link itself; for
+// any other symlink the result is the target's metadata with fs.ModeSymlink.
+func (s *statHelper) Lstat(name string) (os.FileInfo, error) {
+	fi, _, err := s.stat(name)
+	return fi, err
+}
+
+func (s *statHelper) stat(name string) (os.FileInfo, bool, error) {
 	if err := s.detect(); err != nil {
 		log.Debug().Err(err).Str("file", name).Msg("could not detect platform for file stat")
-		return nil, err
+		return nil, false, err
 	}
 	return s.statParser(name)
 }
@@ -111,7 +138,7 @@ func (s *statHelper) detect() error {
 	return nil
 }
 
-func (s *statHelper) linux(name string) (os.FileInfo, error) {
+func (s *statHelper) linux(name string) (os.FileInfo, bool, error) {
 	path := shared.ShellEscape(name)
 
 	command := linuxStatScript + path
@@ -122,65 +149,74 @@ func (s *statHelper) linux(name string) (os.FileInfo, error) {
 	}
 
 	if cmd == nil {
-		return nil, errors.New("could not parse file stat: " + path)
+		return nil, false, errors.New("could not parse file stat: " + path)
 	}
 
 	data, err := io.ReadAll(cmd.Stdout)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 
 	return parseLinuxStat(name, string(data))
 }
 
-// parseLinuxStat parses what linuxStatScript prints for name.
-func parseLinuxStat(name string, data string) (os.FileInfo, error) {
+// parseLinuxStat parses what linuxStatScript prints for name. linkOnly is set
+// when stat could not follow a symlink and fell back to the link itself, the
+// only case in which the printed file type is a symlink.
+func parseLinuxStat(name string, data string) (fi os.FileInfo, linkOnly bool, err error) {
 	path := shared.ShellEscape(name)
-	// Output format: SL.size.mode.uid.gid.atime.mtime.selinux
-	// where SL is 1 (symlink) or 0 (not a symlink).
+	// Output format: SL.size.mode.uid.gid.atime.mtime.device.selinux
+	// where SL is 1 (symlink) or 0 (not a symlink). The SELinux context comes
+	// last because an MLS range (s0:c0.c1023) can hold a dot.
 	// Take only the first line in case stderr leaked into the output.
 	output := strings.TrimSpace(data)
 	if output == "" {
-		return nil, os.ErrNotExist
+		return nil, false, &fs.PathError{Op: "stat", Path: name, Err: syscall.ENOENT}
 	}
 	if idx := strings.IndexByte(output, '\n'); idx >= 0 {
 		output = output[:idx]
 	}
-	statsData := strings.Split(output, ".")
-	if len(statsData) != 8 {
+	statsData := strings.SplitN(output, ".", 9)
+	if len(statsData) != 9 {
 		log.Debug().Str("path", path).Msg("could not parse file stat information")
-		return nil, errors.New("could not parse file stat: " + path)
+		return nil, false, errors.New("could not parse file stat: " + path)
 	}
 
 	isSymlink := statsData[0] == "1"
 
 	// Note: The SElinux context may not be supported by stats on all OSs.
-	// For example: Alpine does not support it, resulting in statsData[7] == "C"
+	// For example: Alpine does not support it, resulting in statsData[8] == "C"
 
 	size, err := strconv.Atoi(statsData[1])
 	if err != nil {
-		return nil, errors.Wrap(err, "could not stat "+name)
+		return nil, false, errors.Wrap(err, "could not stat "+name)
 	}
 
 	uid, err := strconv.ParseInt(statsData[3], 10, 64)
 	if err != nil {
-		return nil, errors.Wrap(err, "could not stat "+name)
+		return nil, false, errors.Wrap(err, "could not stat "+name)
 	}
 
 	gid, err := strconv.ParseInt(statsData[4], 10, 64)
 	if err != nil {
-		return nil, errors.Wrap(err, "could not stat "+name)
+		return nil, false, errors.Wrap(err, "could not stat "+name)
 	}
 
 	mask, err := strconv.ParseUint(statsData[2], 16, 32)
 	if err != nil {
-		return nil, errors.Wrap(err, "could not stat "+name)
+		return nil, false, errors.Wrap(err, "could not stat "+name)
 	}
 
 	// statsData[5] is the access time (%X), statsData[6] the modification time (%Y)
 	mtime, err := strconv.ParseInt(statsData[6], 10, 64)
 	if err != nil {
-		return nil, errors.Wrap(err, "could not stat "+name)
+		return nil, false, errors.Wrap(err, "could not stat "+name)
+	}
+
+	// statsData[7] is the device (%d), which find -xdev compares
+	device, err := strconv.ParseUint(statsData[7], 10, 64)
+	if err != nil {
+		return nil, false, errors.Wrap(err, "could not stat "+name)
 	}
 
 	mapMode := toFileMode(mask)
@@ -196,7 +232,9 @@ func parseLinuxStat(name string, data string) (os.FileInfo, error) {
 		FModTime: time.Unix(mtime, 0),
 		Uid:      uid,
 		Gid:      gid,
-	}, nil
+		Dev:      device,
+		HasDev:   true,
+	}, mask&S_IFMT == syscall.S_IFLNK, nil
 }
 
 // linuxStatDirScript stats the entries of a directory in one command, the way
@@ -208,8 +246,8 @@ const linuxStatDirScript = `sh -c '` +
 	`for f do ` +
 	`SL=0; test -L "./$f" && SL=1; ` +
 	`test -e "./$f" -o $SL -eq 1 || continue; ` +
-	`r=$(stat -L "./$f" -c "$SL.%s.%f.%u.%g.%X.%Y.%C" 2>/dev/null); ` +
-	`[ -n "$r" ] || r=$(stat "./$f" -c "$SL.%s.%f.%u.%g.%X.%Y.%C" 2>/dev/null); ` +
+	`r=$(stat -L "./$f" -c "$SL.%s.%f.%u.%g.%X.%Y.%d.%C" 2>/dev/null); ` +
+	`[ -n "$r" ] || r=$(stat "./$f" -c "$SL.%s.%f.%u.%g.%X.%Y.%d.%C" 2>/dev/null); ` +
 	`[ -n "$r" ] && printf "%s/%s\n" "$r" "$f"; ` +
 	`done' _ `
 
@@ -248,7 +286,7 @@ func (s *statHelper) StatDir(dir string, names []string) (map[string]os.FileInfo
 			if !ok || name == "" {
 				continue
 			}
-			fi, err := parseLinuxStat(filepath.Join(dir, name), fields)
+			fi, _, err := parseLinuxStat(filepath.Join(dir, name), fields)
 			if err != nil {
 				continue
 			}
@@ -258,7 +296,7 @@ func (s *statHelper) StatDir(dir string, names []string) (map[string]os.FileInfo
 	return res, true
 }
 
-func (s *statHelper) unix(name string) (os.FileInfo, error) {
+func (s *statHelper) unix(name string) (os.FileInfo, bool, error) {
 	path := shared.ShellEscape(name)
 
 	cmd, err := s.commandRunner.RunCommand(bsdStatScript + path)
@@ -268,36 +306,36 @@ func (s *statHelper) unix(name string) (os.FileInfo, error) {
 
 	data, err := io.ReadAll(cmd.Stdout)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 
 	// Output format: SL:size:mode:uid:gid:atime:mtime
 	statsData := strings.Split(strings.TrimSpace(string(data)), ":")
 	if len(statsData) != 7 {
-		return nil, os.ErrNotExist
+		return nil, false, &fs.PathError{Op: "stat", Path: name, Err: syscall.ENOENT}
 	}
 
 	isSymlink := statsData[0] == "1"
 
 	size, err := strconv.Atoi(statsData[1])
 	if err != nil {
-		return nil, errors.Wrap(err, "could not stat "+name)
+		return nil, false, errors.Wrap(err, "could not stat "+name)
 	}
 
 	uid, err := strconv.ParseInt(statsData[3], 10, 64)
 	if err != nil {
-		return nil, errors.Wrap(err, "could not stat "+name)
+		return nil, false, errors.Wrap(err, "could not stat "+name)
 	}
 
 	gid, err := strconv.ParseInt(statsData[4], 10, 64)
 	if err != nil {
-		return nil, errors.Wrap(err, "could not stat "+name)
+		return nil, false, errors.Wrap(err, "could not stat "+name)
 	}
 
 	// NOTE: the base is 8 instead of 16 on linux systems
 	mask, err := strconv.ParseUint(statsData[2], 8, 32)
 	if err != nil {
-		return nil, errors.Wrap(err, "could not stat "+name)
+		return nil, false, errors.Wrap(err, "could not stat "+name)
 	}
 
 	mode := toFileMode(mask)
@@ -308,7 +346,7 @@ func (s *statHelper) unix(name string) (os.FileInfo, error) {
 	// statsData[5] is the access time (%a), statsData[6] the modification time (%m)
 	mtime, err := strconv.ParseInt(statsData[6], 10, 64)
 	if err != nil {
-		return nil, errors.Wrap(err, "could not stat "+name)
+		return nil, false, errors.Wrap(err, "could not stat "+name)
 	}
 
 	return &shared.FileInfo{
@@ -319,10 +357,10 @@ func (s *statHelper) unix(name string) (os.FileInfo, error) {
 		FModTime: time.Unix(mtime, 0),
 		Uid:      uid,
 		Gid:      gid,
-	}, nil
+	}, mask&S_IFMT == syscall.S_IFLNK, nil
 }
 
-func (s *statHelper) aix(name string) (os.FileInfo, error) {
+func (s *statHelper) aix(name string) (os.FileInfo, bool, error) {
 	path := shared.ShellEscape(name)
 	var sb strings.Builder
 
@@ -350,40 +388,40 @@ func (s *statHelper) aix(name string) (os.FileInfo, error) {
 
 	cmd, err := s.commandRunner.RunCommand(sb.String())
 	if err != nil {
-		return nil, errors.Wrap(err, "could not stat "+name)
+		return nil, false, errors.Wrap(err, "could not stat "+name)
 	}
 
 	data, err := io.ReadAll(cmd.Stdout)
 	if err != nil {
-		return nil, errors.Wrap(err, "could not stat "+name)
+		return nil, false, errors.Wrap(err, "could not stat "+name)
 	}
 
 	statsData := strings.Split(string(data), ":")
 	if len(statsData) != 8 {
-		return nil, os.ErrNotExist
+		return nil, false, &fs.PathError{Op: "stat", Path: name, Err: syscall.ENOENT}
 	}
 
 	isSymlink := statsData[0] == "1"
 
 	size, err := strconv.Atoi(statsData[6])
 	if err != nil {
-		return nil, errors.Wrap(err, "could not stat "+name)
+		return nil, false, errors.Wrap(err, "could not stat "+name)
 	}
 
 	uid, err := strconv.ParseInt(statsData[3], 10, 64)
 	if err != nil {
-		return nil, errors.Wrap(err, "could not stat "+name)
+		return nil, false, errors.Wrap(err, "could not stat "+name)
 	}
 
 	gid, err := strconv.ParseInt(statsData[5], 10, 64)
 	if err != nil {
-		return nil, errors.Wrap(err, "could not stat "+name)
+		return nil, false, errors.Wrap(err, "could not stat "+name)
 	}
 
 	// NOTE: the base is 8 instead of 16 on linux systems
 	mask, err := strconv.ParseUint(statsData[1], 8, 32)
 	if err != nil {
-		return nil, errors.Wrap(err, "could not stat "+name)
+		return nil, false, errors.Wrap(err, "could not stat "+name)
 	}
 
 	mode := toFileMode(mask)
@@ -393,7 +431,7 @@ func (s *statHelper) aix(name string) (os.FileInfo, error) {
 
 	mtime, err := strconv.ParseInt(statsData[7], 10, 64)
 	if err != nil {
-		return nil, errors.Wrap(err, "could not stat "+name)
+		return nil, false, errors.Wrap(err, "could not stat "+name)
 	}
 
 	return &shared.FileInfo{
@@ -404,7 +442,7 @@ func (s *statHelper) aix(name string) (os.FileInfo, error) {
 		FModTime: time.Unix(mtime, 0),
 		Uid:      uid,
 		Gid:      gid,
-	}, nil
+	}, mask&S_IFMT == syscall.S_IFLNK, nil
 }
 
 const (

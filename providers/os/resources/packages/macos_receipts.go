@@ -13,7 +13,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/providers/os/connection/shared"
-	plist "howett.net/plist"
+	"go.mondoo.com/mql/providers/os/resources/plist"
 )
 
 // macOSReceiptDirs are where the macOS installer keeps one receipt per

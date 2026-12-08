@@ -5,7 +5,9 @@ package resources
 
 import (
 	"sync"
+	"sync/atomic"
 
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 )
 
@@ -13,6 +15,51 @@ type mqlK8sInternal struct {
 	lock                  sync.Mutex
 	nodesByName           map[string]*mqlK8sNode
 	serviceAccountsByName map[string]*mqlK8sServiceaccount
+	// listIndexes holds, for each resource list, its objects keyed by
+	// namespace and name (see objectIndex).
+	listIndexes map[*plugin.TValue[[]any]]map[string]plugin.Resource
+	// podExposures holds, for each pod id, the positions of the network
+	// exposures that route to it (see exposurePositionsByPod).
+	podExposures map[string][]int
+	// indexes holds the traversal indexes built by cachedIndex, by name.
+	indexes sync.Map
+	// allNamespaces marks the root k8sAllNamespacesRoot returns, whose lists
+	// of the kinds a Gateway's relationships read cross the connection's
+	// namespace scope.
+	allNamespaces atomic.Bool
+}
+
+// objectIndex returns the objects of list keyed by keyOf, built once per
+// list. NewResource runs a kind's init before it consults the resource cache,
+// so pod.replicaSet, pod.serviceAccount and every other lookup by name would
+// otherwise scan the whole list each time: O(pods x objects) over a scan.
+// When two objects share a key the first one is kept, as a scan of the list
+// would find it first.
+func (k *mqlK8s) objectIndex(list *plugin.TValue[[]any], keyOf func(plugin.Resource) (string, bool)) map[string]plugin.Resource {
+	k.lock.Lock()
+	defer k.lock.Unlock()
+	if idx, ok := k.listIndexes[list]; ok {
+		return idx
+	}
+	idx := make(map[string]plugin.Resource, len(list.Data))
+	for _, entry := range list.Data {
+		res, ok := entry.(plugin.Resource)
+		if !ok {
+			continue
+		}
+		key, ok := keyOf(res)
+		if !ok {
+			continue
+		}
+		if _, dup := idx[key]; !dup {
+			idx[key] = res
+		}
+	}
+	if k.listIndexes == nil {
+		k.listIndexes = map[*plugin.TValue[[]any]]map[string]plugin.Resource{}
+	}
+	k.listIndexes[list] = idx
+	return idx
 }
 
 func (k *mqlK8s) serverVersion() (any, error) {

@@ -5,6 +5,7 @@ package frr
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
@@ -124,6 +125,97 @@ func TestEnrichBGPPeers(t *testing.T) {
 	require.NotNil(t, evpn)
 	assert.Equal(t, int64(24), evpn.PrefixesAccepted)
 	assert.Equal(t, int64(9), evpn.PrefixesSent)
+}
+
+// TestBGPPeers_LocalASAcrossVersions reads the same topology from FRR 7 and
+// FRR 10. Each router has an eBGP session to the other, an idle iBGP peer and
+// an idle eBGP peer with `neighbor 192.0.2.97 local-as 64999`.
+//
+// Measured: frr:v7.5.1 and quay.io/frrouting/frr:10.2.1 in Docker, 2026-12-04,
+// `vtysh -c 'show bgp summary json'` and `vtysh -c 'show bgp neighbors json'`.
+func TestBGPPeers_LocalASAcrossVersions(t *testing.T) {
+	type want struct {
+		name                   string
+		remoteAS, localAS      int64
+		state                  string
+		established            bool
+		hostname               string
+		uptimeMsec             int64
+		msgRcvd, msgSent       int64
+		connectionsEstablished int64
+		prefixesReceived       int64
+		prefixesSent           int64
+		prefixesAccepted       int64
+		routeMapIn             string
+		prefixListOut          string
+	}
+	cases := []struct {
+		version string
+		// summaryLocalAS is what the summary alone yields for the local-as
+		// peer. FRR 7 has no per-peer localAs there, so it is the instance AS.
+		summaryLocalAS int64
+		peers          []want
+	}{
+		{
+			version:        "7.5.1",
+			summaryLocalAS: 65154,
+			peers: []want{
+				{"172.30.99.10", 65210, 65154, "Established", true, "fa4d87034dc5", 22000, 6, 9, 1, 1, 2, 1, "RM-IN", "PL-OUT"},
+				{"192.0.2.97", 65300, 64999, "Active", false, "", 0, 0, 0, 0, 0, 0, 0, "", ""},
+				{"192.0.2.98", 65154, 65154, "Active", false, "", 0, 0, 0, 0, 0, 0, 0, "", ""},
+			},
+		},
+		{
+			version:        "10.2.1",
+			summaryLocalAS: 64999,
+			peers: []want{
+				{"172.30.99.7", 65154, 65210, "Established", true, "000944f70305", 22000, 8, 6, 1, 1, 2, 1, "RM-IN", "PL-OUT"},
+				{"192.0.2.97", 65300, 64999, "Active", false, "", 0, 0, 0, 0, 0, 0, 0, "", ""},
+				{"192.0.2.98", 65210, 65210, "Connect", false, "", 0, 0, 0, 0, 0, 0, 0, "", ""},
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.version, func(t *testing.T) {
+			peers, err := ParseBGPSummary("", readFixture(t, "show_bgp_summary_frr"+tc.version+".json"))
+			require.NoError(t, err)
+			require.Len(t, peers, len(tc.peers))
+
+			override := peerFor(peers, "192.0.2.97", "ipv4")
+			require.NotNil(t, override)
+			assert.Equal(t, tc.summaryLocalAS, override.LocalAS, "local AS from the summary alone")
+
+			require.NoError(t, EnrichBGPPeers(peers, readFixture(t, "show_bgp_neighbors_frr"+tc.version+".json")))
+			for _, w := range tc.peers {
+				p := peerFor(peers, w.name, "ipv4")
+				require.NotNil(t, p, w.name)
+				assert.Equal(t, w.remoteAS, p.RemoteAS, w.name)
+				assert.Equal(t, w.localAS, p.LocalAS, w.name)
+				assert.Equal(t, w.state, p.State, w.name)
+				assert.Equal(t, w.established, p.Established, w.name)
+				assert.Equal(t, w.hostname, p.Hostname, w.name)
+				assert.Equal(t, w.uptimeMsec, p.UptimeMsec, w.name)
+				assert.Equal(t, w.msgRcvd, p.MessagesReceived, w.name)
+				assert.Equal(t, w.msgSent, p.MessagesSent, w.name)
+				assert.Equal(t, w.connectionsEstablished, p.ConnectionsEstablished, w.name)
+				assert.Equal(t, "ipv4", p.IDType, w.name)
+				assert.Equal(t, w.prefixesReceived, p.PrefixesReceived, w.name)
+				assert.Equal(t, w.prefixesSent, p.PrefixesSent, w.name)
+				assert.Equal(t, w.prefixesAccepted, p.PrefixesAccepted, w.name)
+				assert.Equal(t, w.routeMapIn, p.RouteMapIn, w.name)
+				assert.Equal(t, w.prefixListOut, p.PrefixListOut, w.name)
+			}
+		})
+	}
+}
+
+// Synthetic: a neighbor detail without localAs keeps the summary value; no
+// target showed this.
+func TestEnrichBGPPeers_DetailWithoutLocalAS(t *testing.T) {
+	peers := []BGPPeer{{Name: "10.0.0.1", AFI: "ipv4", SAFI: "unicast", LocalAS: 65001}}
+	src := []byte(`{"10.0.0.1":{"remoteAs":65002,"addressFamilyInfo":{}}}`)
+	require.NoError(t, EnrichBGPPeers(peers, src))
+	assert.Equal(t, int64(65001), peers[0].LocalAS)
 }
 
 func TestEnrichBGPPeers_DirectFilteredCounter(t *testing.T) {
@@ -302,6 +394,70 @@ func TestParseRtTablesAndRules(t *testing.T) {
 
 	assert.Equal(t, "unreachable", rules[5].Action)
 	assert.Equal(t, int64(-1), rules[5].SuppressPrefixLength)
+}
+
+// TestParseIPRulesFlags covers the keys iproute2 writes for `not`, `l3mdev`,
+// `suppress_prefixlength` and a masked fwmark.
+func TestParseIPRulesFlags(t *testing.T) {
+	t.Run("ipv4", func(t *testing.T) {
+		// Measured: quay.io/frrouting/frr:7.5.1 (iproute2 5.12.0), `ip -j rule
+		// show` after `ip rule add not fwmark 0x10/0xff lookup 101 pref 1001`,
+		// `... lookup main suppress_prefixlength 0 pref 1002`, `... not from
+		// 10.1.0.0/16 lookup 102 pref 1003`, `... l3mdev pref 1004`, `...
+		// fwmark 0x1/0xff lookup 103 pref 1005`, `... fwmark 0x20 lookup 104
+		// pref 1006`, 2026-12-04. iproute2 6.9.0 (frr:10.3.1) wrote the same.
+		rules, err := ParseIPRules(readFixture(t, "ip_rule_flags.json"), nil)
+		require.NoError(t, err)
+		require.Len(t, rules, 9)
+
+		byPrio := map[int64]RoutingRule{}
+		for _, r := range rules {
+			byPrio[r.Priority] = r
+		}
+
+		assert.True(t, byPrio[1001].Invert)
+		assert.Equal(t, "0x10/0xff", byPrio[1001].FwMark)
+		assert.Equal(t, int64(0), byPrio[1002].SuppressPrefixLength)
+		assert.False(t, byPrio[1002].Invert)
+		assert.True(t, byPrio[1003].Invert)
+		assert.Equal(t, "10.1.0.0/16", byPrio[1003].Source)
+		assert.True(t, byPrio[1004].L3mdev)
+		assert.False(t, byPrio[1004].Invert)
+		assert.Equal(t, "0x1/0xff", byPrio[1005].FwMark)
+		// iproute2 leaves out a mask of 0xffffffff
+		assert.Equal(t, "0x20", byPrio[1006].FwMark)
+
+		// rules without the flags
+		assert.False(t, byPrio[0].Invert)
+		assert.False(t, byPrio[0].L3mdev)
+		assert.Equal(t, int64(-1), byPrio[0].SuppressPrefixLength)
+		assert.Empty(t, byPrio[0].FwMark)
+	})
+
+	t.Run("ipv6", func(t *testing.T) {
+		// Measured: quay.io/frrouting/frr:7.5.1 (iproute2 5.12.0), `ip -j -6
+		// rule show` with the same kinds of rules, 2026-12-04.
+		rules, err := ParseIPRules(readFixture(t, "ip6_rule_flags.json"), nil)
+		require.NoError(t, err)
+		require.Len(t, rules, 6)
+		assert.True(t, rules[1].Invert)
+		assert.Equal(t, "2001:db8::/32", rules[1].Source)
+		assert.Equal(t, int64(64), rules[2].SuppressPrefixLength)
+		assert.Equal(t, "0x2/0xf", rules[3].FwMark)
+		assert.True(t, rules[4].L3mdev)
+	})
+}
+
+func TestFlagSet(t *testing.T) {
+	// Measured: iproute2 5.12 and 6.9 write a set flag as `null`.
+	assert.True(t, flagSet(json.RawMessage(`null`)))
+	// Synthetic: older iproute2 builds write `true`; no target showed this.
+	assert.True(t, flagSet(json.RawMessage(`true`)))
+	// Synthetic: explicit false values and a missing key; no target showed
+	// the false values.
+	assert.False(t, flagSet(json.RawMessage(`false`)))
+	assert.False(t, flagSet(json.RawMessage(`""`)))
+	assert.False(t, flagSet(nil))
 }
 
 func TestMergeVRFs(t *testing.T) {

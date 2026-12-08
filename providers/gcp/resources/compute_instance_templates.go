@@ -208,6 +208,11 @@ func newMqlInstanceTemplateProperties(runtime *plugin.Runtime, templateID string
 		return nil, err
 	}
 
+	accelerators, err := newMqlComputeAccelerators(runtime, templateID+"/vmProperties", props.GuestAccelerators)
+	if err != nil {
+		return nil, err
+	}
+
 	res, err := CreateResource(runtime, "gcp.project.computeService.instanceTemplate.instanceProperties", map[string]*llx.RawData{
 		"__id":                        llx.StringData(templateID + "/vmProperties"),
 		"machineType":                 llx.StringData(props.MachineType),
@@ -229,6 +234,7 @@ func newMqlInstanceTemplateProperties(runtime *plugin.Runtime, templateID string
 		"labels":                      llx.MapData(convert.MapToInterfaceMap(props.Labels), types.String),
 		"disks":                       llx.ArrayData(disks, types.Dict),
 		"networkInterfaces":           llx.ArrayData(networkInterfaces, types.Dict),
+		"accelerators":                llx.ArrayData(accelerators, types.Resource("gcp.project.computeService.instance.accelerator")),
 	})
 	if err != nil {
 		return nil, err

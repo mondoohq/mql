@@ -1,0 +1,121 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+package resources
+
+import (
+	"crypto/tls"
+	"io"
+	"net"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestAcceptedGroups(t *testing.T) {
+	t.Run("accepted groups sorted by name", func(t *testing.T) {
+		// Measured: the groups of cloudflare.com:443 on 2026-12-03, each
+		// accepted group confirmed with openssl s_client 3.5.10 except
+		// X25519Kyber768Draft00, which OpenSSL cannot offer.
+		params := map[string]any{"groups": map[string]any{
+			"x25519":                true,
+			"X25519MLKEM768":        true,
+			"secp256r1":             true,
+			"X25519Kyber768Draft00": true,
+			"x448":                  false,
+			"SecP256r1MLKEM768":     false,
+		}}
+		assert.Equal(t,
+			[]any{"X25519Kyber768Draft00", "X25519MLKEM768", "secp256r1", "x25519"},
+			acceptedGroups(params))
+	})
+
+	t.Run("no groups probed", func(t *testing.T) {
+		// Synthetic: an endpoint without TLS 1.3 has no groups entry.
+		assert.Equal(t, []any{}, acceptedGroups(map[string]any{}))
+	})
+}
+
+// alertServer answers each ClientHello with a fatal TLS alert of the given
+// description, as an OpenSSL s_server does when it has no certificate chain it
+// may present.
+func alertServer(t *testing.T, description byte) string {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = ln.Close() })
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer conn.Close()
+				_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+				header := make([]byte, 5)
+				if _, err := io.ReadFull(conn, header); err != nil {
+					return
+				}
+				if _, err := io.ReadFull(conn, make([]byte, int(header[3])<<8|int(header[4]))); err != nil {
+					return
+				}
+				_, _ = conn.Write([]byte{0x15, 0x03, 0x03, 0x00, 0x02, 0x02, description})
+			}()
+		}
+	}()
+	return ln.Addr().String()
+}
+
+// handshakeError returns the error Go's TLS client reports for a handshake
+// with addr.
+func handshakeError(t *testing.T, addr string) error {
+	t.Helper()
+	conn, err := tls.DialWithDialer(&net.Dialer{Timeout: 5 * time.Second}, "tcp", addr, &tls.Config{InsecureSkipVerify: true})
+	if conn != nil {
+		_ = conn.Close()
+	}
+	require.Error(t, err)
+	return err
+}
+
+func TestExplainRefusedHandshake(t *testing.T) {
+	// Measured: an OpenSSL 3.5.10 s_server (Alpine 3.22) with a self-signed
+	// ML-DSA-65 certificate, 2026-12-03, logged "no suitable signature
+	// algorithm" and sent Go's TLS client a handshake_failure alert (40)
+	// after completing TLS 1.3 handshakes with the probes.
+	handshakeFailure := handshakeError(t, alertServer(t, 40))
+	require.EqualError(t, handshakeFailure, "remote error: tls: handshake failure")
+
+	t.Run("handshake failure after TLS 1.3 probes", func(t *testing.T) {
+		err := explainRefusedHandshake(handshakeFailure, true)
+		assert.ErrorIs(t, err, handshakeFailure)
+		assert.Contains(t, err.Error(), "ML-DSA")
+		assert.Contains(t, err.Error(), "remote error: tls: handshake failure")
+	})
+
+	t.Run("no TLS 1.3 probe completed", func(t *testing.T) {
+		// Synthetic: without a completed TLS 1.3 probe nothing points at the
+		// certificate signatures; no target showed this.
+		assert.Equal(t, handshakeFailure, explainRefusedHandshake(handshakeFailure, false))
+	})
+
+	t.Run("another alert", func(t *testing.T) {
+		// Synthetic: protocol_version (70) is not about signatures; no
+		// target showed this.
+		err := handshakeError(t, alertServer(t, 70))
+		assert.Equal(t, err, explainRefusedHandshake(err, true))
+	})
+
+	t.Run("connection refused", func(t *testing.T) {
+		// Synthetic: a dial error is not an alert; no target showed this.
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		require.NoError(t, err)
+		addr := ln.Addr().String()
+		require.NoError(t, ln.Close())
+		dialErr := handshakeError(t, addr)
+		assert.Equal(t, dialErr, explainRefusedHandshake(dialErr, true))
+	})
+}

@@ -76,6 +76,14 @@ func mqlResourceNames(t *testing.T, items []any) []string {
 			out = append(out, v.Name.Data)
 		case *mqlK8sRbacClusterrolebinding:
 			out = append(out, v.Name.Data)
+		case *mqlK8sPersistentvolume:
+			out = append(out, v.Name.Data)
+		case *mqlK8sResourceslice:
+			out = append(out, v.Name.Data)
+		case *mqlK8sPersistentvolumeclaim:
+			out = append(out, v.Namespace.Data+"/"+v.Name.Data)
+		case *mqlK8sResourceclaim:
+			out = append(out, v.Namespace.Data+"/"+v.Name.Data)
 		default:
 			t.Fatalf("mqlResourceNames: unhandled type %T", v)
 		}
@@ -747,13 +755,14 @@ func TestJobDefaults(t *testing.T) {
 	assert.Equal(t, "NonIndexed", cm.Data,
 		"completionMode default regressed if this is empty — k8s API default is NonIndexed")
 
-	// completions unset → must fall back to parallelism, not 0.
+	// completions and parallelism unset → the API server defaults both to 1.
 	completions := j.GetCompletions()
 	require.NoError(t, completions.Error)
+	assert.Equal(t, int64(1), completions.Data,
+		"completions default regressed if this is 0 — k8s API default for a non-parallel job is 1")
 	parallelism := j.GetParallelism()
 	require.NoError(t, parallelism.Error)
-	assert.Equal(t, parallelism.Data, completions.Data,
-		"completions default regressed if this is 0 — k8s API default is one completion per parallelism")
+	assert.Equal(t, int64(1), parallelism.Data)
 
 	// backoffLimit unset → must default to 6, not 0.
 	bl := j.GetBackoffLimit()

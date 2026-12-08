@@ -11,6 +11,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/account"
 	"github.com/aws/aws-sdk-go-v2/service/acm"
 	"github.com/aws/aws-sdk-go-v2/service/acmpca"
+	"github.com/aws/aws-sdk-go-v2/service/agentregistrycontrol"
 	"github.com/aws/aws-sdk-go-v2/service/apigateway"
 	"github.com/aws/aws-sdk-go-v2/service/apigatewayv2"
 	"github.com/aws/aws-sdk-go-v2/service/appflow"
@@ -26,6 +27,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/bedrock"
 	"github.com/aws/aws-sdk-go-v2/service/bedrockagent"
 	"github.com/aws/aws-sdk-go-v2/service/bedrockagentcorecontrol"
+	"github.com/aws/aws-sdk-go-v2/service/bedrockdataautomation"
 	"github.com/aws/aws-sdk-go-v2/service/budgets"
 	"github.com/aws/aws-sdk-go-v2/service/cloudformation"
 	"github.com/aws/aws-sdk-go-v2/service/cloudfront"
@@ -39,7 +41,9 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/codepipeline"
 	"github.com/aws/aws-sdk-go-v2/service/cognitoidentity"
 	"github.com/aws/aws-sdk-go-v2/service/cognitoidentityprovider"
+	"github.com/aws/aws-sdk-go-v2/service/comprehend"
 	"github.com/aws/aws-sdk-go-v2/service/configservice"
+	"github.com/aws/aws-sdk-go-v2/service/connect"
 	"github.com/aws/aws-sdk-go-v2/service/controltower"
 	"github.com/aws/aws-sdk-go-v2/service/costexplorer"
 	"github.com/aws/aws-sdk-go-v2/service/databasemigrationservice"
@@ -77,12 +81,14 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/imagebuilder"
 	"github.com/aws/aws-sdk-go-v2/service/inspector2"
 	"github.com/aws/aws-sdk-go-v2/service/kafka"
+	"github.com/aws/aws-sdk-go-v2/service/kendra"
 	"github.com/aws/aws-sdk-go-v2/service/keyspaces"
 	"github.com/aws/aws-sdk-go-v2/service/kinesis"
 	"github.com/aws/aws-sdk-go-v2/service/kinesisvideo"
 	"github.com/aws/aws-sdk-go-v2/service/kms"
 	"github.com/aws/aws-sdk-go-v2/service/lakeformation"
 	"github.com/aws/aws-sdk-go-v2/service/lambda"
+	"github.com/aws/aws-sdk-go-v2/service/lexmodelsv2"
 	"github.com/aws/aws-sdk-go-v2/service/lightsail"
 	"github.com/aws/aws-sdk-go-v2/service/macie2"
 	"github.com/aws/aws-sdk-go-v2/service/memorydb"
@@ -91,16 +97,22 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/neptune"
 	"github.com/aws/aws-sdk-go-v2/service/neptunegraph"
 	"github.com/aws/aws-sdk-go-v2/service/networkfirewall"
+	"github.com/aws/aws-sdk-go-v2/service/novaact"
 	"github.com/aws/aws-sdk-go-v2/service/opensearch"
 	"github.com/aws/aws-sdk-go-v2/service/opensearchserverless"
 	"github.com/aws/aws-sdk-go-v2/service/organizations"
+	"github.com/aws/aws-sdk-go-v2/service/osis"
 	"github.com/aws/aws-sdk-go-v2/service/personalize"
 	"github.com/aws/aws-sdk-go-v2/service/pipes"
+	"github.com/aws/aws-sdk-go-v2/service/polly"
 	"github.com/aws/aws-sdk-go-v2/service/qbusiness"
+	"github.com/aws/aws-sdk-go-v2/service/qconnect"
+	"github.com/aws/aws-sdk-go-v2/service/quicksight"
 	"github.com/aws/aws-sdk-go-v2/service/ram"
 	"github.com/aws/aws-sdk-go-v2/service/rds"
 	"github.com/aws/aws-sdk-go-v2/service/redshift"
 	"github.com/aws/aws-sdk-go-v2/service/redshiftserverless"
+	"github.com/aws/aws-sdk-go-v2/service/rekognition"
 	"github.com/aws/aws-sdk-go-v2/service/route53"
 	"github.com/aws/aws-sdk-go-v2/service/route53domains"
 	"github.com/aws/aws-sdk-go-v2/service/route53resolver"
@@ -122,9 +134,12 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/ssoadmin"
 	"github.com/aws/aws-sdk-go-v2/service/storagegateway"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
+	"github.com/aws/aws-sdk-go-v2/service/textract"
 	"github.com/aws/aws-sdk-go-v2/service/timestreaminfluxdb"
 	"github.com/aws/aws-sdk-go-v2/service/timestreamwrite"
+	"github.com/aws/aws-sdk-go-v2/service/transcribe"
 	"github.com/aws/aws-sdk-go-v2/service/transfer"
+	"github.com/aws/aws-sdk-go-v2/service/translate"
 	"github.com/aws/aws-sdk-go-v2/service/vpclattice"
 	"github.com/aws/aws-sdk-go-v2/service/wafv2"
 	"github.com/aws/aws-sdk-go-v2/service/workdocs"
@@ -414,6 +429,10 @@ func (t *AwsConnection) OpenSearchServerless(region string) *opensearchserverles
 	return regionalClient(t, "opensearchserverless", region, opensearchserverless.NewFromConfig)
 }
 
+func (t *AwsConnection) Osis(region string) *osis.Client {
+	return regionalClient(t, "osis", region, osis.NewFromConfig)
+}
+
 func (t *AwsConnection) ImageBuilder(region string) *imagebuilder.Client {
 	return regionalClient(t, "imagebuilder", region, imagebuilder.NewFromConfig)
 }
@@ -424,6 +443,10 @@ func (t *AwsConnection) RedshiftServerless(region string) *redshiftserverless.Cl
 
 func (t *AwsConnection) Mwaa(region string) *mwaa.Client {
 	return regionalClient(t, "mwaa", region, mwaa.NewFromConfig)
+}
+
+func (t *AwsConnection) Rekognition(region string) *rekognition.Client {
+	return regionalClient(t, "rekognition", region, rekognition.NewFromConfig)
 }
 
 func (t *AwsConnection) NeptuneGraph(region string) *neptunegraph.Client {
@@ -533,6 +556,18 @@ func (t *AwsConnection) Shield(region string) *shield.Client {
 	return regionalClient(t, "shield", region, shield.NewFromConfig)
 }
 
+func (t *AwsConnection) Translate(region string) *translate.Client {
+	return regionalClient(t, "translate", region, translate.NewFromConfig)
+}
+
+func (t *AwsConnection) Polly(region string) *polly.Client {
+	return regionalClient(t, "polly", region, polly.NewFromConfig)
+}
+
+func (t *AwsConnection) Textract(region string) *textract.Client {
+	return regionalClient(t, "textract", region, textract.NewFromConfig)
+}
+
 func (t *AwsConnection) Fms(region string) *fms.Client {
 	return regionalClient(t, "fms", region, fms.NewFromConfig)
 }
@@ -633,6 +668,10 @@ func (t *AwsConnection) Transfer(region string) *transfer.Client {
 	return regionalClient(t, "transfer", region, transfer.NewFromConfig)
 }
 
+func (t *AwsConnection) Transcribe(region string) *transcribe.Client {
+	return regionalClient(t, "transcribe", region, transcribe.NewFromConfig)
+}
+
 func (t *AwsConnection) DataSync(region string) *datasync.Client {
 	return regionalClient(t, "datasync", region, datasync.NewFromConfig)
 }
@@ -669,12 +708,48 @@ func (t *AwsConnection) QBusiness(region string) *qbusiness.Client {
 	return regionalClient(t, "qbusiness", region, qbusiness.NewFromConfig)
 }
 
+func (t *AwsConnection) QConnect(region string) *qconnect.Client {
+	return regionalClient(t, "qconnect", region, qconnect.NewFromConfig)
+}
+
 func (t *AwsConnection) S3Vectors(region string) *s3vectors.Client {
 	return regionalClient(t, "s3vectors", region, s3vectors.NewFromConfig)
 }
 
 func (t *AwsConnection) BedrockAgentCoreControl(region string) *bedrockagentcorecontrol.Client {
 	return regionalClient(t, "bedrockagentcorecontrol", region, bedrockagentcorecontrol.NewFromConfig)
+}
+
+func (t *AwsConnection) LexModelsV2(region string) *lexmodelsv2.Client {
+	return regionalClient(t, "lexmodelsv2", region, lexmodelsv2.NewFromConfig)
+}
+
+func (t *AwsConnection) Kendra(region string) *kendra.Client {
+	return regionalClient(t, "kendra", region, kendra.NewFromConfig)
+}
+
+func (t *AwsConnection) Comprehend(region string) *comprehend.Client {
+	return regionalClient(t, "comprehend", region, comprehend.NewFromConfig)
+}
+
+func (t *AwsConnection) QuickSight(region string) *quicksight.Client {
+	return regionalClient(t, "quicksight", region, quicksight.NewFromConfig)
+}
+
+func (t *AwsConnection) Connect(region string) *connect.Client {
+	return regionalClient(t, "connect", region, connect.NewFromConfig)
+}
+
+func (t *AwsConnection) BedrockDataAutomation(region string) *bedrockdataautomation.Client {
+	return regionalClient(t, "bedrockdataautomation", region, bedrockdataautomation.NewFromConfig)
+}
+
+func (t *AwsConnection) NovaAct(region string) *novaact.Client {
+	return regionalClient(t, "novaact", region, novaact.NewFromConfig)
+}
+
+func (t *AwsConnection) AgentRegistryControl(region string) *agentregistrycontrol.Client {
+	return regionalClient(t, "agentregistrycontrol", region, agentregistrycontrol.NewFromConfig)
 }
 
 func (t *AwsConnection) Controltower(region string) *controltower.Client {

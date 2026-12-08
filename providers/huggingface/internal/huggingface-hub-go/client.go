@@ -112,12 +112,32 @@ func (c *Client) ListAccessRequests(ctx context.Context, repoType models.RepoTyp
 	return c.api.ListAccessRequests(ctx, repoType, repoID, status)
 }
 
+func (c *Client) ListJobs(ctx context.Context, namespace string) ([]models.Job, error) {
+	return c.api.ListJobs(ctx, namespace)
+}
+
+func (c *Client) ListScheduledJobs(ctx context.Context, namespace string) ([]models.ScheduledJob, error) {
+	return c.api.ListScheduledJobs(ctx, namespace)
+}
+
+func (c *Client) ListSpaceSecrets(ctx context.Context, spaceID string) ([]models.SpaceSecret, error) {
+	return c.api.ListSpaceSecrets(ctx, spaceID)
+}
+
+func (c *Client) ListSpaceHardware(ctx context.Context) ([]models.SpaceHardwareFlavor, error) {
+	return c.api.ListSpaceHardware(ctx)
+}
+
 func (c *Client) WhoAmI(ctx context.Context) (*models.User, error) {
 	return c.api.WhoAmI(ctx)
 }
 
 func (c *Client) GetModelDetail(ctx context.Context, modelID string) (*models.ModelDetail, error) {
 	return c.api.GetModelDetail(ctx, modelID)
+}
+
+func (c *Client) GetModelExpanded(ctx context.Context, modelID string, expand []string) (*models.Model, error) {
+	return c.api.GetModelExpanded(ctx, modelID, expand)
 }
 
 func (c *Client) DownloadModelFile(ctx context.Context, modelID, filePath string) ([]byte, error) {

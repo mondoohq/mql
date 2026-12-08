@@ -144,6 +144,15 @@ var serviceRules = map[string][]dispositionRule{
 			disposition: dispositionEmpty,
 		},
 	},
+	// Secondary networks are not offered in every region; DescribeSecondary*
+	// answers UnsupportedOperation there. Scoped to these calls because EC2
+	// uses the same code for unrelated request errors elsewhere.
+	"ec2/secondaryNetworkAcls": {
+		{
+			code:        "UnsupportedOperation",
+			disposition: dispositionEmpty,
+		},
+	},
 	"securitylake": {
 		{
 			code:        "ResourceNotFoundException",
@@ -155,6 +164,49 @@ var serviceRules = map[string][]dispositionRule{
 		{
 			code:        "BadRequestException",
 			messageAny:  []string{"is not enabled", "isn't enabled"},
+			disposition: dispositionEmpty,
+		},
+	},
+	// Textract features that are not offered in a region (adapters, custom
+	// extraction projects and blueprints) answer AccessDeniedException "This
+	// account is not allow listed to call ListProjects". An IAM denial names
+	// the principal and action instead, so this wording stays unreadable.
+	"textract": {
+		{
+			code:        "AccessDeniedException",
+			messageAny:  []string{"is not allow listed to call", "is not allowlisted to call"},
+			disposition: dispositionEmpty,
+		},
+	},
+	// Parallel data is offered in fewer regions than Translate itself, and
+	// ListParallelData answers a 401 NotAuthorizedException "UnknownError"
+	// where it is not. Scoped to that listing: elsewhere the code may be a
+	// real credential problem.
+	"translate/parallelData": {
+		{
+			code:        "NotAuthorizedException",
+			messageAny:  []string{"UnknownError"},
+			disposition: dispositionEmpty,
+		},
+	},
+	// Transcribe features that are not offered in a region answer
+	// BadRequestException, for example "Call Analytics isn't supported in this
+	// region".
+	"transcribe": {
+		{
+			code:        "BadRequestException",
+			messageAny:  []string{"isn't supported in this region", "is not supported in this region"},
+			disposition: dispositionEmpty,
+		},
+	},
+	// Custom language models answer "Your account isn't authorized to call
+	// this operation" as a BadRequestException in regions that do not offer
+	// them. An IAM denial arrives as AccessDeniedException instead, so this is
+	// scoped to the language model listing and to the 400 code.
+	"transcribe/languageModels": {
+		{
+			code:        "BadRequestException",
+			messageAny:  []string{"isn't authorized to call this operation", "is not authorized to call this operation"},
 			disposition: dispositionEmpty,
 		},
 	},

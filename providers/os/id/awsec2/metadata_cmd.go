@@ -6,6 +6,7 @@ package awsec2
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"strings"
 
@@ -41,6 +42,8 @@ type CommandInstanceMetadata struct {
 
 	// used internally to avoid fetching a token multiple times
 	token string
+	// whether requests go through nc instead of curl, decided once
+	netcat *bool
 }
 
 func (m *CommandInstanceMetadata) RawMetadata() (any, error) {
@@ -101,9 +104,10 @@ func (m *CommandInstanceMetadata) curlDocument(metadataPath string) (string, err
 		return "", err
 	}
 
+	netcat := m.usesNetcat()
 	var commandString string
 	switch {
-	case usesNetcat(m.platform):
+	case netcat:
 		commandString, err = ncMetadataCmdString(token, metadataPath)
 		if err != nil {
 			return "", err
@@ -121,11 +125,48 @@ func (m *CommandInstanceMetadata) curlDocument(metadataPath string) (string, err
 	if err != nil {
 		return "", err
 	}
-	if usesNetcat(m.platform) {
+	if netcat {
 		return parseRawHTTPResponse(cmd.Stdout)
+	}
+	if cmd.ExitStatus != 0 {
+		stderr, _ := io.ReadAll(cmd.Stderr)
+		return "", fmt.Errorf("failed to read EC2 instance metadata %s (exit status %d): %s",
+			metadataPath, cmd.ExitStatus, lastLine(string(stderr)))
 	}
 	data, err := io.ReadAll(cmd.Stdout)
 	return strings.TrimSpace(string(data)), err
+}
+
+// lastLine returns the last non-empty line of s. curl runs with -v, so the
+// reason it failed is at the end of its stderr.
+func lastLine(s string) string {
+	lines := strings.Split(strings.TrimSpace(s), "\n")
+	return strings.TrimSpace(lines[len(lines)-1])
+}
+
+// curlProbeCmd exits 0 when curl is installed. It runs through sh because
+// command is a shell builtin that sudo and doas cannot execute.
+const curlProbeCmd = "sh -c 'command -v curl'"
+
+// usesNetcat reports whether IMDS requests go through nc instead of curl.
+// FreeBSD always uses nc. Other Unix systems use curl when it is installed
+// and nc otherwise: stock Alpine ships no curl, and busybox wget cannot send
+// the PUT that fetches the IMDSv2 token, but busybox nc is there.
+func (m *CommandInstanceMetadata) usesNetcat() bool {
+	if m.netcat != nil {
+		return *m.netcat
+	}
+	netcat := usesNetcat(m.platform)
+	if !netcat && m.platform.IsFamily(inventory.FAMILY_UNIX) {
+		cmd, err := m.conn.RunCommand(curlProbeCmd)
+		// If the probe itself cannot run, keep curl, as before.
+		netcat = err == nil && cmd.ExitStatus != 0
+		if netcat {
+			log.Debug().Msg("curl is not installed, reading EC2 instance metadata through nc")
+		}
+	}
+	m.netcat = &netcat
+	return netcat
 }
 
 func (m *CommandInstanceMetadata) getToken() (string, error) {
@@ -133,9 +174,10 @@ func (m *CommandInstanceMetadata) getToken() (string, error) {
 		return m.token, nil
 	}
 
+	netcat := m.usesNetcat()
 	var commandString string
 	switch {
-	case usesNetcat(m.platform):
+	case netcat:
 		commandString = ncTokenCmdString()
 	case m.platform.IsFamily(inventory.FAMILY_UNIX):
 		commandString = unixTokenCmdString()
@@ -149,7 +191,7 @@ func (m *CommandInstanceMetadata) getToken() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if usesNetcat(m.platform) {
+	if netcat {
 		token, err := parseRawHTTPResponse(cmd.Stdout)
 		if err != nil {
 			return "", err

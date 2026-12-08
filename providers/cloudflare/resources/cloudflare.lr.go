@@ -2842,6 +2842,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"cloudflare.zone.botManagement.aiBotsProtection": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareZoneBotManagement).GetAiBotsProtection()).ToDataRes(types.String)
 	},
+	"cloudflare.zone.botManagement.aiTraining": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareZoneBotManagement).GetAiTraining()).ToDataRes(types.String)
+	},
+	"cloudflare.zone.botManagement.aiUser": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareZoneBotManagement).GetAiUser()).ToDataRes(types.String)
+	},
+	"cloudflare.zone.botManagement.aiSearch": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareZoneBotManagement).GetAiSearch()).ToDataRes(types.String)
+	},
+	"cloudflare.zone.botManagement.crawlerProtection": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareZoneBotManagement).GetCrawlerProtection()).ToDataRes(types.String)
+	},
 	"cloudflare.account.role.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareAccountRole).GetId()).ToDataRes(types.String)
 	},
@@ -6819,6 +6831,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"cloudflare.zone.botManagement.aiBotsProtection": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCloudflareZoneBotManagement).AiBotsProtection, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.zone.botManagement.aiTraining": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZoneBotManagement).AiTraining, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.zone.botManagement.aiUser": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZoneBotManagement).AiUser, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.zone.botManagement.aiSearch": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZoneBotManagement).AiSearch, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.zone.botManagement.crawlerProtection": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZoneBotManagement).CrawlerProtection, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"cloudflare.account.role.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -15840,6 +15868,10 @@ type mqlCloudflareZoneBotManagement struct {
 	AutoUpdateModel              plugin.TValue[bool]
 	UsingLatestModel             plugin.TValue[bool]
 	AiBotsProtection             plugin.TValue[string]
+	AiTraining                   plugin.TValue[string]
+	AiUser                       plugin.TValue[string]
+	AiSearch                     plugin.TValue[string]
+	CrawlerProtection            plugin.TValue[string]
 }
 
 // createCloudflareZoneBotManagement creates a new instance of this resource
@@ -15912,6 +15944,22 @@ func (c *mqlCloudflareZoneBotManagement) GetUsingLatestModel() *plugin.TValue[bo
 
 func (c *mqlCloudflareZoneBotManagement) GetAiBotsProtection() *plugin.TValue[string] {
 	return &c.AiBotsProtection
+}
+
+func (c *mqlCloudflareZoneBotManagement) GetAiTraining() *plugin.TValue[string] {
+	return &c.AiTraining
+}
+
+func (c *mqlCloudflareZoneBotManagement) GetAiUser() *plugin.TValue[string] {
+	return &c.AiUser
+}
+
+func (c *mqlCloudflareZoneBotManagement) GetAiSearch() *plugin.TValue[string] {
+	return &c.AiSearch
+}
+
+func (c *mqlCloudflareZoneBotManagement) GetCrawlerProtection() *plugin.TValue[string] {
+	return &c.CrawlerProtection
 }
 
 // mqlCloudflareAccountRole for the cloudflare.account.role resource

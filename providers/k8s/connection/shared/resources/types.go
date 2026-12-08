@@ -20,7 +20,7 @@ func UnstructuredListToObjectList(list []unstructured.Unstructured) []runtime.Ob
 // recognizes it. If the object is not registered in the schema it will remain unstructured.
 func ConvertToK8sObject(r unstructured.Unstructured) runtime.Object {
 	// Get a struct with the correct type of object
-	obj, err := ClientSchema().New(r.GroupVersionKind())
+	obj, err := clientScheme().New(r.GroupVersionKind())
 	if err != nil {
 		return &r
 	}

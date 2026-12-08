@@ -4,9 +4,13 @@
 package resources
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
+	"os"
+	"path"
 	"sort"
 	"strconv"
 	"strings"
@@ -15,6 +19,7 @@ import (
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/os/resources/users"
 )
 
 // dockerdPlatform holds what dockerd uses on one OS when nothing configures
@@ -62,11 +67,108 @@ var (
 	}
 )
 
+// Docker Desktop for Mac runs dockerd inside its Linux VM, so dockerd keeps
+// its Linux defaults for the listener and the data root. Its configuration
+// is the per-user file Settings > Docker Engine edits,
+// ~/.docker/daemon.json, which Docker Desktop hands to the VM's dockerd
+// (docs.docker.com/engine/daemon: "Docker Desktop: $HOME/.docker/daemon.json").
+// /etc/docker/daemon.json on the Mac is not read by anything.
+const (
+	dockerDesktopConfigFile = ".docker/daemon.json"
+	dockerDesktopMacBackend = "/Applications/Docker.app/Contents/MacOS/com.docker.backend"
+)
+
 func dockerdPlatformFor(osFamily string) dockerdPlatform {
 	if osFamily == "windows" {
 		return dockerdWindows
 	}
 	return dockerdLinux
+}
+
+// dockerdDarwin is Docker Desktop for Mac's layout for a user whose
+// configuration file is configFile.
+func dockerdDarwin(configFile string) dockerdPlatform {
+	p := dockerdLinux
+	p.configFile = configFile
+	p.binaries = []string{dockerDesktopMacBackend}
+	return p
+}
+
+// dockerDesktopUserCommand lists who runs which program and who is logged in
+// to the desktop, the two ways to tell whose Docker Desktop this is.
+const dockerDesktopUserCommand = "ps -axo uid=,comm= && echo --- && stat -f %u /dev/console"
+
+// parseDockerDesktopUser returns the user Docker Desktop's configuration
+// belongs to, from the output of dockerDesktopUserCommand and the users'
+// homes by uid. That is the user logged in to the desktop, who starts Docker
+// Desktop. A running Docker Desktop backend only confirms it: only the
+// backend at its installed path counts (/Applications/Docker.app, or
+// ~/Applications/Docker.app in its own user's home), since anyone can run a
+// program of that name. Without a console user, the backend's owner is
+// used. It reports false rather than guess when backends run for more than
+// one user, when the backend's owner is not the console user, or when
+// neither is known.
+func parseDockerDesktopUser(out string, homes map[int64]string) (int64, bool) {
+	ps, consoleOut, _ := strings.Cut(out, "---")
+	backends := map[int64]struct{}{}
+	for line := range strings.SplitSeq(ps, "\n") {
+		uidStr, comm, ok := strings.Cut(strings.TrimSpace(line), " ")
+		if !ok {
+			continue
+		}
+		uid, err := strconv.ParseInt(uidStr, 10, 64)
+		if err != nil {
+			continue
+		}
+		comm = strings.TrimSpace(comm)
+		home, hasHome := homes[uid]
+		if comm == dockerDesktopMacBackend || (hasHome && comm == path.Join(home, dockerDesktopMacBackend)) {
+			backends[uid] = struct{}{}
+		}
+	}
+	if len(backends) > 1 {
+		return -1, false
+	}
+	console, err := strconv.ParseInt(strings.TrimSpace(consoleOut), 10, 64)
+	if err == nil && console > 0 {
+		if _, ok := backends[console]; len(backends) == 1 && !ok {
+			return -1, false
+		}
+		return console, true
+	}
+	for uid := range backends {
+		return uid, true
+	}
+	return -1, false
+}
+
+// dockerDesktopConfigPath returns the Docker Desktop configuration file on a
+// Mac: ~/.docker/daemon.json of the user parseDockerDesktopUser names. Other
+// users' files are never used, since any user can write one. It returns ""
+// when that user cannot be determined, as on a mounted disk where no command
+// runs.
+func (d *mqlDockerDaemon) dockerDesktopConfigPath() string {
+	out, ok := runCommandQuiet(d.MqlRuntime, dockerDesktopUserCommand)
+	if !ok {
+		return ""
+	}
+	users, err := targetUserHomes(d.MqlRuntime)
+	if err != nil {
+		log.Debug().Err(err).Msg("docker.daemon> cannot list user homes")
+		return ""
+	}
+	homes := make(map[int64]string, len(users))
+	for _, u := range users {
+		homes[u.uid] = u.home
+	}
+	uid, ok := parseDockerDesktopUser(out, homes)
+	if !ok {
+		return ""
+	}
+	if home, ok := homes[uid]; ok {
+		return path.Join(home, dockerDesktopConfigFile)
+	}
+	return ""
 }
 
 type mqlDockerDaemonInternal struct {
@@ -107,7 +209,11 @@ func (d *mqlDockerDaemon) load() {
 	}
 	d.loaded = true
 	d.cmdline = dockerdCommandLine{settings: map[string]any{}}
-	d.platform = dockerdPlatformFor(runtimeOSFamily(d.MqlRuntime))
+	osFamily := runtimeOSFamily(d.MqlRuntime)
+	d.platform = dockerdPlatformFor(osFamily)
+	if osFamily == "darwin" {
+		d.platform = dockerdDarwin(d.dockerDesktopConfigPath())
+	}
 
 	if proc := findDockerdProcess(d.MqlRuntime); proc != nil {
 		d.installed = true
@@ -122,6 +228,9 @@ func (d *mqlDockerDaemon) load() {
 	if !d.installed {
 		afs := connectionAfs(d.MqlRuntime)
 		for _, p := range append([]string{d.configFilePath()}, d.platform.binaries...) {
+			if p == "" {
+				continue
+			}
 			if ok, _ := afs.Exists(p); ok {
 				d.installed = true
 				break
@@ -184,6 +293,11 @@ func (d *mqlDockerDaemon) process() (*mqlProcess, error) {
 
 func (d *mqlDockerDaemon) configFile() (*mqlFile, error) {
 	d.load()
+	if d.configFilePath() == "" {
+		// Docker Desktop on a Mac whose user cannot be determined
+		d.ConfigFile.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
 	f, err := CreateResource(d.MqlRuntime, "file", map[string]*llx.RawData{
 		"path": llx.StringData(d.configFilePath()),
 	})
@@ -195,6 +309,14 @@ func (d *mqlDockerDaemon) configFile() (*mqlFile, error) {
 
 func (d *mqlDockerDaemon) configuration() (map[string]any, error) {
 	d.load()
+	if d.configFilePath() == "" {
+		if !d.installed {
+			return map[string]any{}, nil
+		}
+		// Reading some user's file instead would let any user decide what
+		// this reports.
+		return nil, errors.New("cannot determine which user's Docker Desktop configuration applies: nobody is logged in to the desktop and no single user runs Docker Desktop, or the user running it is not the one logged in")
+	}
 	f := d.GetConfigFile()
 	if f.Error != nil {
 		return nil, f.Error
@@ -472,8 +594,40 @@ func (d *mqlDockerDaemon) seccompProfile() (string, error) {
 	return d.stringSetting(&d.SeccompProfile, "seccomp-profile", "builtin")
 }
 
+// selinuxEnabled reports whether dockerd labels containers. With
+// selinux-enabled on, dockerd still turns labeling off when go-selinux finds
+// SELinux disabled in the kernel: it only logs "Docker could not enable
+// SELinux on the host system" (configureKernelSecuritySupport in moby's
+// daemon/daemon_unix.go). SLES ships selinux-enabled true on AppArmor hosts.
 func (d *mqlDockerDaemon) selinuxEnabled() (bool, error) {
-	return d.boolSetting(&d.SelinuxEnabled, "selinux-enabled", false)
+	on, err := d.boolSetting(&d.SelinuxEnabled, "selinux-enabled", false)
+	if err != nil || !on {
+		return false, err
+	}
+	obj, err := CreateResource(d.MqlRuntime, "selinux", nil)
+	if err != nil {
+		return false, err
+	}
+	mode := obj.(*mqlSelinux).GetMode()
+	if mode.Error != nil {
+		return false, mode.Error
+	}
+	return selinuxLabelsContainers(mode.Data)
+}
+
+// selinuxLabelsContainers reports whether SELinux labels apply in a kernel
+// running in the given selinux.mode. go-selinux's GetEnabled is true while
+// selinuxfs is mounted, which it is in permissive mode as well as enforcing.
+// An empty mode is a scanned disk or image without /etc/selinux/config,
+// which has no SELinux.
+func selinuxLabelsContainers(mode string) (bool, error) {
+	switch mode {
+	case "enforcing", "permissive":
+		return true, nil
+	case "disabled", "":
+		return false, nil
+	}
+	return false, fmt.Errorf("unexpected SELinux mode %q", mode)
 }
 
 func (d *mqlDockerDaemon) cgroupParent() (string, error) {
@@ -481,8 +635,128 @@ func (d *mqlDockerDaemon) cgroupParent() (string, error) {
 }
 
 func (d *mqlDockerDaemon) dataRoot() (string, error) {
-	d.load()
-	return d.stringSetting(&d.DataRoot, "data-root", d.platform.dataRoot)
+	if notInstalled(d, &d.DataRoot) {
+		return "", nil
+	}
+	cfg, err := d.settings()
+	if err != nil {
+		return "", err
+	}
+	root := dockerString(cfg, "data-root", d.platform.dataRoot)
+	remap := dockerString(cfg, "userns-remap", "")
+	// dockerd refuses userns-remap anywhere but Linux
+	if remap == "" || runtimeOSFamily(d.MqlRuntime) == "windows" {
+		return root, nil
+	}
+
+	afs := connectionAfs(d.MqlRuntime)
+	var files [3][]byte
+	for i, p := range []string{"/etc/passwd", "/etc/subuid", "/etc/subgid"} {
+		data, err := afs.ReadFile(p)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return "", err
+		}
+		files[i] = data
+	}
+	effective, ok := dockerRemappedRoot(root, remap, files[0], files[1], files[2])
+	if !ok {
+		// dockerd cannot start with this remap, or the account it remaps to
+		// is not in the local files; either way the directory is unknown
+		d.DataRoot.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return effective, nil
+}
+
+// dockerRemapDefaultUser is the account dockerd remaps to, and creates if it
+// is missing, for "userns-remap": "default".
+const dockerRemapDefaultUser = "dockremap"
+
+// dockerRemappedRoot returns the directory dockerd keeps its state in when
+// userns-remap is set, the way moby's daemon/daemon_unix.go derives it:
+// parseRemappedRoot resolves the user part of the setting to an account
+// ("default" is dockremap, a number is a UID), setupRemappedRoot loads that
+// account's ranges from /etc/subuid and /etc/subgid (LoadIdentityMapping,
+// which matches lines by user name or UID, for subgid too), and
+// setupDaemonRoot puts the state in <data-root>/<uid>.<gid>, the host IDs
+// that container root maps to. Container ID 0 falls in the first range that
+// holds any ID. The group part of the setting only has to exist, it picks no
+// range. Remapping to root leaves IDs unmapped, so root becomes 0.0. It
+// reports false when dockerd would refuse the setting: an unknown account,
+// or one without subordinate ranges.
+func dockerRemappedRoot(dataRoot, remap string, passwd, subuid, subgid []byte) (string, bool) {
+	parts := strings.Split(remap, ":")
+	if len(parts) > 2 || parts[0] == "" {
+		return "", false
+	}
+
+	accounts, err := users.ParseEtcPasswd(bytes.NewReader(passwd))
+	if err != nil {
+		return "", false
+	}
+	name, uid, found := parts[0], int64(-1), false
+	if n, err := strconv.ParseInt(name, 10, 32); err == nil {
+		for _, a := range accounts {
+			if a.Uid == n {
+				name, uid, found = a.Name, a.Uid, true
+				break
+			}
+		}
+	} else {
+		if name == "default" {
+			name = dockerRemapDefaultUser
+		}
+		for _, a := range accounts {
+			if a.Name == name {
+				uid, found = a.Uid, true
+				break
+			}
+		}
+	}
+	// dockerd creates dockremap when it is missing; any other account must exist
+	if !found && parts[0] != "default" {
+		return "", false
+	}
+	if found && name == "root" {
+		return path.Join(dataRoot, "0.0"), true
+	}
+
+	hostUID, ok := firstSubordinateID(subuid, name, uid)
+	if !ok {
+		return "", false
+	}
+	hostGID, ok := firstSubordinateID(subgid, name, uid)
+	if !ok {
+		return "", false
+	}
+	return path.Join(dataRoot, fmt.Sprintf("%d.%d", hostUID, hostGID)), true
+}
+
+// firstSubordinateID returns the first ID of the first range an /etc/subuid
+// or /etc/subgid file grants the account, matched by name or by UID (-1 for
+// none). Lines that are not name:start:count are skipped, as moby/sys/user's
+// ParseSubIDFilter does.
+func firstSubordinateID(content []byte, name string, uid int64) (int64, bool) {
+	uidStr := strconv.FormatInt(uid, 10)
+	for line := range strings.SplitSeq(string(content), "\n") {
+		fields := strings.Split(strings.TrimSpace(line), ":")
+		if len(fields) != 3 {
+			continue
+		}
+		if fields[0] != name && (uid < 0 || fields[0] != uidStr) {
+			continue
+		}
+		start, err := strconv.ParseInt(fields[1], 10, 64)
+		if err != nil || start < 0 {
+			continue
+		}
+		count, err := strconv.ParseInt(fields[2], 10, 64)
+		if err != nil || count < 1 {
+			continue
+		}
+		return start, true
+	}
+	return 0, false
 }
 
 func (d *mqlDockerDaemon) storageDriver() (string, error) {

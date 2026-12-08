@@ -87,7 +87,7 @@ func (m *mqlMysql) serverDefaults() (mycnf.ServerDefaults, bool) {
 	}
 	// The header lines are printed by --verbose --help only. The server
 	// prints them and exits without touching its data directory.
-	res, err := conn.RunCommand(m.bannerBin + " --verbose --help")
+	res, err := conn.RunCommand(shellQuote(m.bannerBin) + " --verbose --help")
 	if err != nil || res.ExitStatus != 0 {
 		return m.defaults, false
 	}
@@ -161,7 +161,7 @@ func (s *mqlMysqlConf) file() (*mqlFile, error) {
 	if err := s.resolve(s.MqlRuntime, mycnf.FlavorMySQL, mysqlConfPaths, ""); err != nil {
 		return nil, err
 	}
-	s.nullIfRefused()
+	s.markUnreadFieldsNull()
 	f := s.rootFile()
 	if f == nil {
 		// No MySQL option file on this host, either because MySQL is not
@@ -176,15 +176,21 @@ func (s *mqlMysqlConf) file() (*mqlFile, error) {
 
 func (s *mqlMysqlConf) ensure(file *mqlFile) error {
 	err := s.ensureFrom(s.MqlRuntime, mycnf.FlavorMySQL, mysqlConfPaths, file)
-	s.nullIfRefused()
+	s.markUnreadFieldsNull()
 	return err
 }
 
-// nullIfRefused marks every field that comes from the option files null when
-// the scan was refused them (see mycnfState.refuse). userFiles reads the
-// per-user files on its own and stays.
-func (s *mqlMysqlConf) nullIfRefused() {
-	if s.refused {
+// markUnreadFieldsNull marks every field that comes from the option files
+// null when none could be read: the scan was refused them (see
+// mycnfState.refuse), or an explicitly named file does not exist. userFiles
+// reads the per-user files on its own and stays. When MySQL is not on the
+// target at all, every field is null, userFiles included, so a host without
+// MySQL does not read as a server running on its defaults.
+func (s *mqlMysqlConf) markUnreadFieldsNull() {
+	switch {
+	case s.absent:
+		markUnsetFieldsNull(s)
+	case s.refused || s.missing:
 		markUnsetFieldsNull(s, "UserFiles")
 	}
 }
@@ -218,7 +224,15 @@ func (s *mqlMysqlConf) clientOptions(file *mqlFile) (map[string]any, error) {
 	return s.optionMap(mycnf.ClientGroups(mycnf.FlavorMySQL)...), nil
 }
 
+// userFiles lists the per-user option files, which both products read, so
+// it is null when MySQL is not on the target. An error resolving the
+// option files does not hide them: the server is there to read them.
 func (s *mqlMysqlConf) userFiles() ([]any, error) {
+	_ = s.ensure(s.File.Data)
+	if s.absent {
+		s.UserFiles.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
 	return userOptionFiles(s.MqlRuntime, "mysql.conf.userOptionFile")
 }
 

@@ -8,6 +8,7 @@ import (
 	"maps"
 	"path"
 	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -55,14 +56,28 @@ var containerdConfigFiles = []string{
 	"/etc/k0s/containerd.toml",
 }
 
-// containerdInstallPaths are the containerd binaries the Kubernetes
-// distributions ship on no PATH, in directories only root can write.
+// containerdInstallPaths are the containerd binaries a scan may not find on
+// its PATH, in directories only root can write: where the distributions'
+// packages and the release tarballs put it (SUSE's is /usr/sbin/containerd,
+// on no regular user's PATH), then the ones the Kubernetes distributions
+// ship.
 var containerdInstallPaths = []string{
+	"/usr/bin/containerd",
+	"/usr/sbin/containerd",
+	"/usr/local/bin/containerd",
 	"/var/lib/rancher/rke2/bin/containerd",
 	"/snap/microk8s/current/bin/containerd",
 	"/snap/k8s/current/bin/containerd",
 	"/var/lib/k0s/bin/containerd",
 }
+
+// containerdPackages are the names of the packages that install containerd:
+// the distributions' own, and Docker's.
+var containerdPackages = []string{"containerd", "containerd.io"}
+
+// containerdPackageBinaries are where the packages install the containerd
+// binary.
+var containerdPackageBinaries = []string{"/usr/bin/containerd", "/usr/sbin/containerd"}
 
 // containerdV1PluginNames maps the short plugin names of configuration
 // version 1 to the ids containerd migrates them to.
@@ -195,7 +210,68 @@ func (c *mqlContainerd) load() {
 		}
 	}
 	c.ver = c.containerdVersion(containerdVersionBinaries(c.proc != nil, newBinaryProbe(c.MqlRuntime, c.proc)))
+	if c.ver == "" && containerdPackageApplies(c.proc != nil, containerdProcessPath(c.proc)) {
+		c.ver = c.packageVersion()
+	}
 	c.major = containerdMajor(c.ver)
+}
+
+// containerdProcessPath returns the path of a containerd process's binary:
+// its executable, else the first word of its command line, as a non-root
+// scan cannot read another user's executable link.
+func containerdProcessPath(proc *mqlProcess) string {
+	if proc == nil {
+		return ""
+	}
+	if exe := proc.GetExecutable(); exe.Error == nil && exe.Data != "" {
+		return exe.Data
+	}
+	if command := proc.GetCommand(); command.Error == nil {
+		if words := strings.Fields(command.Data); len(words) > 0 {
+			return words[0]
+		}
+	}
+	return ""
+}
+
+// containerdPackageApplies reports whether the version of an installed
+// containerd package is the version of the containerd in use: when no
+// containerd runs (an image, a stopped service), or the running one is the
+// binary the packages install, not one a Kubernetes distribution ships.
+func containerdPackageApplies(hasProcess bool, processPath string) bool {
+	return !hasProcess || slices.Contains(containerdPackageBinaries, processPath)
+}
+
+// packageVersion returns the containerd version of an installed containerd
+// package, empty when none is installed.
+func (c *mqlContainerd) packageVersion() string {
+	for _, name := range containerdPackages {
+		pkg, err := lookupInstalledPackage(c.MqlRuntime, name)
+		if err != nil || pkg == nil {
+			continue
+		}
+		if v := containerdPackageVersion(pkg.Version.Data); v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+// containerdPackageVersion returns the containerd version of a package
+// version, without the epoch and the package release: "1.7.29-150000.128.1"
+// (SUSE) is 1.7.29, "1.7.24~ds1-6" (Debian) is 1.7.24~ds1, as containerd
+// --version reports them.
+func containerdPackageVersion(v string) string {
+	if _, rest, ok := strings.Cut(v, ":"); ok {
+		v = rest
+	}
+	if i := strings.LastIndex(v, "-"); i > 0 {
+		v = v[:i]
+	}
+	if v == "" || v[0] < '0' || v[0] > '9' {
+		return ""
+	}
+	return v
 }
 
 // isContainerdProcess reports whether a process is a containerd daemon: its
@@ -330,16 +406,24 @@ func (c *mqlContainerd) process() (*mqlProcess, error) {
 }
 
 // configFilePath returns the main configuration file: the one the running
-// containerd names, else the first of containerdConfigFiles that exists, else
-// the default.
+// containerd names, else the first of containerdConfigFiles that may exist,
+// else the default.
 func (c *mqlContainerd) configFilePath() string {
 	c.load()
 	if c.flags.config != "" {
 		return c.flags.config
 	}
-	fs := c.MqlRuntime.Connection.(shared.Connection).FileSystem()
+	return findContainerdConfigFile(c.MqlRuntime.Connection.(shared.Connection).FileSystem())
+}
+
+// findContainerdConfigFile returns the first of containerdConfigFiles that
+// exists or that the scan may not stat, else the default. A file that cannot
+// be stat'ed (K3s's, under a 0700 directory, for a non-root scan) is not
+// known to be absent, so it is the one loaded, and loading it reports the
+// refusal.
+func findContainerdConfigFile(fs afero.Fs) string {
 	for _, p := range containerdConfigFiles {
-		if _, err := fs.Stat(p); err == nil {
+		if _, err := fs.Stat(p); err == nil || !isAbsentPath(err) {
 			return p
 		}
 	}
@@ -364,6 +448,47 @@ type containerdConfig struct {
 	merged map[string]any
 	// version is the configuration version the files set, 0 when none
 	version int64
+	// unsettled are the plugins whose sections the files set differently
+	// under the merge rules of containerd 1.x and 2.x. It is only filled when
+	// the containerd version is unknown.
+	unsettled map[string]bool
+	// absent is set when containerd is not on the asset: no configuration
+	// file, no process, no binary, no version. Its defaults then describe
+	// nothing, so no setting is known.
+	absent bool
+}
+
+// containerdAbsent reports whether nothing shows containerd on the asset.
+func containerdAbsent(hasProcess bool, version string, files int, binaryExists bool) bool {
+	return !hasProcess && version == "" && files == 0 && !binaryExists
+}
+
+// containerdBinaryExists reports whether a containerd binary is at one of the
+// install paths. A path the scan may not stat counts as existing.
+func containerdBinaryExists(fs afero.Fs) bool {
+	for _, p := range containerdInstallPaths {
+		if _, err := fs.Stat(p); err == nil || !isAbsentPath(err) {
+			return true
+		}
+	}
+	return false
+}
+
+// settled reports whether what the files set for a plugin is known for a
+// containerd major version (0 when unknown): always for a known version, and
+// for an unknown one when containerd 1.x and 2.x merge the files' sections of
+// the plugin the same way.
+func (cfg *containerdConfig) settled(major int, plugin string) bool {
+	if cfg.absent {
+		return false
+	}
+	return effectiveContainerdMajor(major, cfg.version) != 0 || !cfg.unsettled[plugin]
+}
+
+// settledSetting reports whether what the files set for a CRI setting is
+// known, in either of the plugins that may hold it.
+func (cfg *containerdConfig) settledSetting(major int, s containerdSetting) bool {
+	return cfg.settled(major, s.v2[0]) && cfg.settled(major, s.v3[0])
 }
 
 // loadConfig reads and merges the configuration files, once.
@@ -377,17 +502,34 @@ func (c *mqlContainerd) loadConfig() (*containerdConfig, error) {
 	c.cfgLoaded = true
 	fs := c.MqlRuntime.Connection.(shared.Connection).FileSystem()
 	c.cfg, c.cfgErr = loadContainerdConfig(fs, c.configFilePath(), c.major)
+	if c.cfgErr == nil {
+		c.cfg.absent = containerdAbsent(c.proc != nil, c.ver, len(c.cfg.files), containerdBinaryExists(fs))
+	}
 	return c.cfg, c.cfgErr
 }
 
 // loadContainerdConfig loads the configuration the way containerd's
 // LoadConfig does: the main file first, then the files each file imports,
 // breadth first, every file merged over the ones before. A missing main file
-// is no configuration, as containerd then runs with its defaults.
+// is no configuration, as containerd then runs with its defaults. Any other
+// failure to stat, list or read a file is an error: the files then set
+// something the scan cannot see, and the defaults are not what containerd
+// runs with.
 func loadContainerdConfig(fs afero.Fs, main string, major int) (*containerdConfig, error) {
 	res := &containerdConfig{files: []string{}, merged: map[string]any{}}
 	if _, err := fs.Stat(main); err != nil {
-		return res, nil
+		// containerd itself skips its configuration only when the file does
+		// not exist
+		if isAbsentPath(err) {
+			return res, nil
+		}
+		return nil, classifyFsError(fmt.Errorf("cannot read the containerd configuration %s: %w", main, err))
+	}
+	// Without the containerd version, the files are also merged the way 1.x
+	// does, to find the plugins on which the two rules disagree.
+	var merged1 map[string]any
+	if major == 0 {
+		merged1 = map[string]any{}
 	}
 
 	loaded := map[string]bool{}
@@ -400,11 +542,11 @@ func loadContainerdConfig(fs afero.Fs, main string, major int) (*containerdConfi
 		}
 		data, err := afero.ReadFile(fs, p)
 		if err != nil {
-			if p == main {
-				return nil, err
+			if p == main || !isAbsentPath(err) {
+				return nil, classifyFsError(fmt.Errorf("cannot read the containerd configuration %s: %w", p, err))
 			}
-			// containerd refuses to start with an import it cannot read
-			log.Debug().Err(err).Str("file", p).Msg("containerd> cannot read an imported configuration file")
+			// containerd refuses to start with an import that does not exist
+			log.Debug().Err(err).Str("file", p).Msg("containerd> an imported configuration file does not exist")
 			loaded[p] = true
 			continue
 		}
@@ -413,14 +555,45 @@ func loadContainerdConfig(fs afero.Fs, main string, major int) (*containerdConfi
 			return nil, llx.MalformedData(fmt.Errorf("cannot parse %s: %w", p, err))
 		}
 		mergeContainerdConfig(res.merged, cfg, major)
+		if merged1 != nil {
+			// parsed again, as merging changes the tables it is given
+			cfg1, _ := parseContainerdConfig(string(data))
+			mergeContainerdConfig(merged1, cfg1, 1)
+		}
 		res.files = append(res.files, p)
 		loaded[p] = true
 
-		imports := resolveContainerdImports(fs, p, containerdStrings(cfg["imports"]))
+		imports, err := resolveContainerdImports(fs, p, containerdStrings(cfg["imports"]))
+		if err != nil {
+			return nil, err
+		}
 		pending = append(pending, imports...)
 	}
 	res.version, _ = res.merged["version"].(int64)
+	if merged1 != nil {
+		res.unsettled = unsettledContainerdPlugins(res.merged, merged1)
+	}
 	return res, nil
+}
+
+// unsettledContainerdPlugins returns the plugins whose sections differ
+// between a configuration merged the way containerd 2.x does and the same
+// files merged the way 1.x does.
+func unsettledContainerdPlugins(merged2, merged1 map[string]any) map[string]bool {
+	plugins2, _ := merged2["plugins"].(map[string]any)
+	plugins1, _ := merged1["plugins"].(map[string]any)
+	res := map[string]bool{}
+	for id, section := range plugins2 {
+		if !reflect.DeepEqual(section, plugins1[id]) {
+			res[id] = true
+		}
+	}
+	for id := range plugins1 {
+		if _, ok := plugins2[id]; !ok {
+			res[id] = true
+		}
+	}
+	return res
 }
 
 // parseContainerdConfig decodes a containerd configuration file. A file of
@@ -460,7 +633,7 @@ func parseContainerdConfig(content string) (map[string]any, error) {
 // resolveContainerdImports returns the files an import list names, relative
 // paths taken from the importing file's directory and globs expanded in name
 // order, as containerd's resolveImports does.
-func resolveContainerdImports(fs afero.Fs, parent string, imports []string) []string {
+func resolveContainerdImports(fs afero.Fs, parent string, imports []string) ([]string, error) {
 	res := []string{}
 	for _, p := range imports {
 		p = path.Clean(p)
@@ -468,29 +641,41 @@ func resolveContainerdImports(fs afero.Fs, parent string, imports []string) []st
 			p = path.Join(path.Dir(parent), p)
 		}
 		if strings.Contains(p, "*") {
-			res = append(res, globContainerdImport(fs, p)...)
+			matches, err := globContainerdImport(fs, p)
+			if err != nil {
+				return nil, err
+			}
+			res = append(res, matches...)
 			continue
 		}
 		res = append(res, p)
 	}
-	return res
+	return res, nil
 }
 
 // globContainerdImport expands a glob the way filepath.Glob does, in name
 // order. It lists directories with ReadDir rather than afero.Glob, which
 // relies on Readdirnames that not every connection's filesystem implements.
-func globContainerdImport(fs afero.Fs, pattern string) []string {
+// A directory that does not exist has no matches. One the scan may not list
+// is an error: containerd runs as root and loads the files in it.
+func globContainerdImport(fs afero.Fs, pattern string) ([]string, error) {
 	dir, file := path.Split(pattern)
 	dir = path.Clean(dir)
 	dirs := []string{dir}
 	if strings.ContainsAny(dir, "*?[") {
-		dirs = globContainerdImport(fs, dir)
+		var err error
+		if dirs, err = globContainerdImport(fs, dir); err != nil {
+			return nil, err
+		}
 	}
 	res := []string{}
 	for _, d := range dirs {
 		entries, err := afero.ReadDir(fs, d)
 		if err != nil {
-			continue
+			if isAbsentPath(err) {
+				continue
+			}
+			return nil, classifyFsError(fmt.Errorf("cannot list the containerd configuration directory %s: %w", d, err))
 		}
 		names := make([]string, 0, len(entries))
 		for _, e := range entries {
@@ -503,7 +688,7 @@ func globContainerdImport(fs afero.Fs, pattern string) []string {
 			}
 		}
 	}
-	return res
+	return res, nil
 }
 
 // containerdReplacedSections are the tables of which a later file replaces
@@ -518,7 +703,12 @@ var containerdReplacedSections = map[string]bool{
 // far, as containerd's mergeConfig does. A file's own settings override the
 // earlier ones only when they are set to something other than an empty value,
 // and lists are joined. Plugin sections are merged key by key on containerd
-// 2.x; containerd 1.x replaces a plugin's whole section with the later file's.
+// 2.x; containerd 1.x replaces a plugin's whole section with the later file's
+// (services/server/config/config.go in 1.7, which copies each of the file's
+// Plugins entries over the earlier one after mergo.Merge; 2.0 dropped that
+// copy and leaves them to mergo.Merge). An unknown major version (0) merges
+// the 2.x way; loadContainerdConfig marks the plugins on which that is a
+// guess.
 func mergeContainerdConfig(dst, src map[string]any, major int) {
 	for k, v := range src {
 		switch {
@@ -651,6 +841,11 @@ func (c *mqlContainerd) configuration() (map[string]any, error) {
 	cfg, err := c.loadConfig()
 	if err != nil {
 		return nil, err
+	}
+	// a plugin section the containerd version decides is not known
+	if effectiveContainerdMajor(c.major, cfg.version) == 0 && len(cfg.unsettled) > 0 {
+		c.Configuration.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
 	}
 	return convert.JsonToDict(withoutContainerdSecrets(cfg.merged))
 }
@@ -871,8 +1066,13 @@ func (c *mqlContainerd) setting(s containerdSetting) (any, bool, error) {
 }
 
 // effective returns the value of a CRI setting containerd runs with: what the
-// files set, else containerd's default. ok is false when neither is known.
+// files set, else containerd's default. ok is false when neither is known, or
+// when the files' sections of its plugin merge differently on containerd 1.x
+// and 2.x and the version is unknown.
 func (cfg *containerdConfig) effective(major int, s containerdSetting) (any, bool) {
+	if !cfg.settledSetting(major, s) {
+		return nil, false
+	}
 	major = effectiveContainerdMajor(major, cfg.version)
 	if v, ok := containerdSettingValue(cfg.merged, cfg.version, major, s); ok {
 		return v, true
@@ -1001,13 +1201,38 @@ func (c *mqlContainerd) topLevelString(flag string, keys []string, def string) (
 	return def, nil
 }
 
+// isAbsent reports whether containerd is not on the asset (see
+// containerdAbsent).
+func (c *mqlContainerd) isAbsent() (bool, error) {
+	cfg, err := c.loadConfig()
+	if err != nil {
+		return false, err
+	}
+	return cfg.absent, nil
+}
+
+// nullWhenAbsent marks field null when absent reports that the software is
+// not on the asset, and reports whether it did.
+func nullWhenAbsent[T any](absent func() (bool, error), field *plugin.TValue[T]) (bool, error) {
+	isAbsent, err := absent()
+	if err != nil || !isAbsent {
+		return false, err
+	}
+	field.State = plugin.StateIsSet | plugin.StateIsNull
+	return true, nil
+}
+
 func (c *mqlContainerd) root() (string, error) {
-	c.load()
+	if null, err := nullWhenAbsent(c.isAbsent, &c.Root); null || err != nil {
+		return "", err
+	}
 	return c.topLevelString(c.flags.root, []string{"root"}, "/var/lib/containerd")
 }
 
 func (c *mqlContainerd) state() (string, error) {
-	c.load()
+	if null, err := nullWhenAbsent(c.isAbsent, &c.State); null || err != nil {
+		return "", err
+	}
 	return c.topLevelString(c.flags.state, []string{"state"}, "/run/containerd")
 }
 
@@ -1040,7 +1265,9 @@ func (c *mqlContainerd) server(plugin, key string, legacy []string) (any, error)
 }
 
 func (c *mqlContainerd) grpcAddress() (string, error) {
-	c.load()
+	if null, err := nullWhenAbsent(c.isAbsent, &c.GrpcAddress); null || err != nil {
+		return "", err
+	}
 	if c.flags.address != "" {
 		return c.flags.address, nil
 	}
@@ -1055,18 +1282,27 @@ func (c *mqlContainerd) grpcAddress() (string, error) {
 }
 
 func (c *mqlContainerd) grpcUid() (int64, error) {
+	if null, err := nullWhenAbsent(c.isAbsent, &c.GrpcUid); null || err != nil {
+		return 0, err
+	}
 	v, err := c.server(containerdGRPCPlugin, "uid", []string{"grpc", "uid"})
 	n, _ := v.(int64)
 	return n, err
 }
 
 func (c *mqlContainerd) grpcGid() (int64, error) {
+	if null, err := nullWhenAbsent(c.isAbsent, &c.GrpcGid); null || err != nil {
+		return 0, err
+	}
 	v, err := c.server(containerdGRPCPlugin, "gid", []string{"grpc", "gid"})
 	n, _ := v.(int64)
 	return n, err
 }
 
 func (c *mqlContainerd) grpcTcpAddress() (string, error) {
+	if null, err := nullWhenAbsent(c.isAbsent, &c.GrpcTcpAddress); null || err != nil {
+		return "", err
+	}
 	v, err := c.server(containerdGRPCTCPPlugin, "address", []string{"grpc", "tcp_address"})
 	s, _ := v.(string)
 	return s, err
@@ -1189,6 +1425,9 @@ func (c *mqlContainerd) registryConfigPathList() ([]string, bool, error) {
 // are known. containerd 2.x reads its default directories whenever no
 // config_path is set and no deprecated registry mirrors are configured.
 func (cfg *containerdConfig) registryConfigPaths(major int) ([]string, bool) {
+	if !cfg.settledSetting(major, containerdRegistryConfigPath) {
+		return nil, false
+	}
 	major = effectiveContainerdMajor(major, cfg.version)
 	v, _ := containerdSettingValue(cfg.merged, cfg.version, major, containerdRegistryConfigPath)
 	if s, _ := v.(string); s != "" {
@@ -1328,6 +1567,10 @@ func (c *mqlContainerd) runtimes() ([]any, error) {
 	cfg, err := c.loadConfig()
 	if err != nil {
 		return nil, err
+	}
+	if !cfg.settledSetting(c.major, containerdRuntimes) {
+		c.Runtimes.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
 	}
 	def := c.GetDefaultRuntime()
 	major := effectiveContainerdMajor(c.major, cfg.version)

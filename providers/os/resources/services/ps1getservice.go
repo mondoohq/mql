@@ -162,5 +162,9 @@ func (s *WindowsServiceManager) listPowerShell() ([]*Service, error) {
 }
 
 func (s *WindowsServiceManager) Get(name string) (*Service, error) {
-	return getServiceFromList(name, s.List)
+	services, err := s.List()
+	if err != nil {
+		return nil, err
+	}
+	return FindWindowsService(services, name)
 }

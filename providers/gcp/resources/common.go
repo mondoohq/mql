@@ -8,7 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/rs/zerolog/log"
@@ -22,6 +24,25 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 	"google.golang.org/protobuf/types/known/wrapperspb"
 )
+
+// gcpRegionPattern is the shape of a GCP region name, e.g. us-central1.
+var gcpRegionPattern = regexp.MustCompile(`^[a-z]+(-[a-z]+)*[0-9]+$`)
+
+// gcpLocationPattern is the shape of a GCP location ID: a region
+// (us-central1), a multi-region (us, eu, asia) or a dual-region (asia1).
+var gcpLocationPattern = regexp.MustCompile(`^[a-z]+(-[a-z]+)*[0-9]*$`)
+
+// checkEndpointLocation returns an error when location is not a location ID.
+// Call it before placing a location in an endpoint host: locations often come
+// from resource names or other API data, and the host is where the scanner's
+// credentials are sent, so anything that could change it ("evil.com/x",
+// "us.attacker", "us:8443") is refused.
+func checkEndpointLocation(service, location string) error {
+	if !gcpLocationPattern.MatchString(location) {
+		return fmt.Errorf("invalid %s location %q", service, location)
+	}
+	return nil
+}
 
 // certExpired reports whether an expiry timestamp is in the past. A nil
 // timestamp (for example a not-yet-provisioned managed certificate) reports
@@ -770,43 +791,86 @@ func walkSecretFields(m protoreflect.Message, redact bool) bool {
 	return found
 }
 
-// projectOfResourceName returns the project to list when resolving a
-// location-scoped resource name of the shape
-// projects/{project}/locations/{location}/{kind}/{name}. A project number is
-// replaced by defaultProject, because the collections are listed and cached
-// by project ID. Returns "" when the name has a different shape.
-func projectOfResourceName(name, kind, defaultProject string) string {
+// projectNumberOf returns a function that reads the number of the project
+// with the given ID, at most once and only when called. It yields "" when the
+// number cannot be read, which leaves every name carrying a number
+// unresolvable rather than guessed.
+func projectNumberOf(runtime *plugin.Runtime, projectId string) func() string {
+	var once sync.Once
+	var number string
+	return func() string {
+		once.Do(func() {
+			if projectId == "" {
+				return
+			}
+			res, err := NewResource(runtime, "gcp.project", map[string]*llx.RawData{
+				"id": llx.StringData(projectId),
+			})
+			if err != nil {
+				log.Debug().Err(err).Str("project", projectId).Msg("could not read project number")
+				return
+			}
+			if n := res.(*mqlGcpProject).GetNumber(); n.Error == nil {
+				number = n.Data
+			}
+		})
+		return number
+	}
+}
+
+// canonicalLocationScopedName checks that name has the shape
+// projects/{project}/locations/{location}/{kind}/{name} and rewrites its
+// project segment from projectNumber to projectId, since APIs report the same
+// resource under whichever form it was configured with. A number belonging to
+// any other project is kept as it is. projectNumber is called only when the
+// name carries a number. ok is false for any other shape.
+func canonicalLocationScopedName(name, projectId string, projectNumber func() string) (string, bool) {
 	parts := strings.Split(name, "/")
-	if len(parts) != 6 || parts[0] != "projects" || parts[2] != "locations" || parts[4] != kind {
+	if len(parts) != 6 || parts[0] != "projects" || parts[2] != "locations" {
+		return "", false
+	}
+	for _, i := range []int{1, 3, 4, 5} {
+		if parts[i] == "" {
+			return "", false
+		}
+	}
+	if isProjectNumber(parts[1]) && projectId != "" && projectNumber != nil {
+		if n := projectNumber(); n != "" && n == parts[1] {
+			parts[1] = projectId
+		}
+	}
+	return strings.Join(parts, "/"), true
+}
+
+// projectOfResourceName returns the project ID to list when resolving a
+// location-scoped resource name of the shape
+// projects/{project}/locations/{location}/{kind}/{name}. The collections are
+// listed and cached by project ID, so the number of defaultProject is replaced
+// by its ID. Returns "" when the name has a different shape or names another
+// project by number, which cannot be listed without its ID.
+func projectOfResourceName(name, kind, defaultProject string, defaultProjectNumber func() string) string {
+	canonical, ok := canonicalLocationScopedName(name, defaultProject, defaultProjectNumber)
+	if !ok {
 		return ""
 	}
-	if parts[1] == "" || parts[3] == "" || parts[5] == "" {
+	parts := strings.Split(canonical, "/")
+	if parts[4] != kind || isProjectNumber(parts[1]) {
 		return ""
-	}
-	if isProjectNumber(parts[1]) && defaultProject != "" {
-		return defaultProject
 	}
 	return parts[1]
 }
 
 // sameLocationScopedName compares two names of the shape
-// projects/{project}/locations/{location}/{kind}/{name}. The project segment
-// is ignored when either side carries a project number, since APIs report a
-// reference with whichever form it was configured with.
-func sameLocationScopedName(a, b string) bool {
-	if a == b {
-		return a != ""
-	}
-	pa, pb := strings.Split(a, "/"), strings.Split(b, "/")
-	if len(pa) != 6 || len(pb) != 6 {
+// projects/{project}/locations/{location}/{kind}/{name}. A project number
+// counts as the same project only when it is the number of defaultProject;
+// any other number differs from every project ID.
+func sameLocationScopedName(a, b, defaultProject string, defaultProjectNumber func() string) bool {
+	ca, ok := canonicalLocationScopedName(a, defaultProject, defaultProjectNumber)
+	if !ok {
 		return false
 	}
-	for _, i := range []int{0, 2, 3, 4, 5} {
-		if pa[i] != pb[i] {
-			return false
-		}
-	}
-	return isProjectNumber(pa[1]) || isProjectNumber(pb[1])
+	cb, ok := canonicalLocationScopedName(b, defaultProject, defaultProjectNumber)
+	return ok && ca == cb
 }
 
 func isProjectNumber(s string) bool {
@@ -819,4 +883,84 @@ func isProjectNumber(s string) bool {
 		}
 	}
 	return true
+}
+
+// joinPem joins PEM blocks into one bundle, leaving out empty ones. It
+// returns "" when no block holds anything.
+func joinPem(pems ...string) string {
+	parts := make([]string, 0, len(pems))
+	for _, p := range pems {
+		if p = strings.TrimSpace(p); p != "" {
+			parts = append(parts, p)
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return strings.Join(parts, "\n") + "\n"
+}
+
+// certificatesFromPem parses PEM-encoded certificates into the certificate
+// resources of the network provider, in the order they appear.
+func certificatesFromPem(runtime *plugin.Runtime, pems ...string) ([]any, error) {
+	bundle := joinPem(pems...)
+	if bundle == "" {
+		return []any{}, nil
+	}
+	certs, err := runtime.CreateSharedResource("certificates", map[string]*llx.RawData{
+		"pem": llx.StringData(bundle),
+	})
+	if err != nil {
+		return nil, err
+	}
+	list, err := runtime.GetSharedData("certificates", certs.MqlID(), "list")
+	if err != nil {
+		return nil, err
+	}
+	items, ok := list.Value.([]any)
+	if !ok {
+		return []any{}, nil
+	}
+	return items, nil
+}
+
+// locationScopedRefName trims a reference to a location-scoped resource down
+// to its resource name, projects/{project}/locations/{location}/{kind}/{name}.
+// Compute reports these references as URLs with a service prefix, such as
+// //certificatemanager.googleapis.com/projects/... or
+// https://networksecurity.googleapis.com/v1/projects/... . Returns "" when the
+// reference names no project.
+func locationScopedRefName(ref string) string {
+	if strings.HasPrefix(ref, "projects/") {
+		return ref
+	}
+	i := strings.Index(ref, "/projects/")
+	if i < 0 {
+		return ""
+	}
+	return ref[i+1:]
+}
+
+// resolveLocationScopedRef finds the resource a location-scoped reference
+// names among the collection that list returns for the reference's project.
+// nameOf reads an item's full resource name, and defaultProjectNumber the
+// number of defaultProject. Returns nil when the reference is empty,
+// malformed, names another project by number, or names a resource the
+// collection does not hold.
+func resolveLocationScopedRef(ref, kind, defaultProject string, defaultProjectNumber func() string, list func(projectId string) ([]any, error), nameOf func(any) string) (any, error) {
+	name := locationScopedRefName(ref)
+	projectId := projectOfResourceName(name, kind, defaultProject, defaultProjectNumber)
+	if projectId == "" {
+		return nil, nil
+	}
+	items, err := list(projectId)
+	if err != nil {
+		return nil, err
+	}
+	for _, item := range items {
+		if sameLocationScopedName(nameOf(item), name, defaultProject, defaultProjectNumber) {
+			return item, nil
+		}
+	}
+	return nil, nil
 }

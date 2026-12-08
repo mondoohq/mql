@@ -324,7 +324,8 @@ func (a *mqlAzureSubscriptionFrontDoorServiceProfile) customDomains() ([]any, er
 				continue
 			}
 
-			var hostName, validationState, provisioningState, tlsMinimumVersion, tlsCertificateType string
+			var hostName, validationState, provisioningState string
+			var tlsSettings *armcdn.AFDDomainHTTPSParameters
 			if cd.Properties != nil {
 				if cd.Properties.HostName != nil {
 					hostName = *cd.Properties.HostName
@@ -335,25 +336,16 @@ func (a *mqlAzureSubscriptionFrontDoorServiceProfile) customDomains() ([]any, er
 				if cd.Properties.ProvisioningState != nil {
 					provisioningState = string(*cd.Properties.ProvisioningState)
 				}
-				if cd.Properties.TLSSettings != nil {
-					if cd.Properties.TLSSettings.MinimumTLSVersion != nil {
-						tlsMinimumVersion = string(*cd.Properties.TLSSettings.MinimumTLSVersion)
-					}
-					if cd.Properties.TLSSettings.CertificateType != nil {
-						tlsCertificateType = string(*cd.Properties.TLSSettings.CertificateType)
-					}
-				}
+				tlsSettings = cd.Properties.TLSSettings
 			}
 
-			mqlCd, err := CreateResource(a.MqlRuntime, "azure.subscription.frontDoorService.profile.customDomain", map[string]*llx.RawData{
-				"id":                 llx.StringDataPtr(cd.ID),
-				"name":               llx.StringDataPtr(cd.Name),
-				"hostName":           llx.StringData(hostName),
-				"validationState":    llx.StringData(validationState),
-				"provisioningState":  llx.StringData(provisioningState),
-				"tlsMinimumVersion":  llx.StringData(tlsMinimumVersion),
-				"tlsCertificateType": llx.StringData(tlsCertificateType),
-			})
+			args := afdCustomDomainTLSArgs(tlsSettings)
+			args["id"] = llx.StringDataPtr(cd.ID)
+			args["name"] = llx.StringDataPtr(cd.Name)
+			args["hostName"] = llx.StringData(hostName)
+			args["validationState"] = llx.StringData(validationState)
+			args["provisioningState"] = llx.StringData(provisioningState)
+			mqlCd, err := CreateResource(a.MqlRuntime, "azure.subscription.frontDoorService.profile.customDomain", args)
 			if err != nil {
 				return nil, err
 			}
@@ -367,6 +359,33 @@ func (a *mqlAzureSubscriptionFrontDoorServiceProfile) customDomains() ([]any, er
 	}
 
 	return res, nil
+}
+
+// afdCustomDomainTLSArgs maps a custom domain's HTTPS settings to the
+// customDomain tls* fields. Absent settings read as empty strings and lists.
+func afdCustomDomainTLSArgs(tls *armcdn.AFDDomainHTTPSParameters) map[string]*llx.RawData {
+	var minVersion, certType, cipherSuiteSetType, serverGroupPolicy string
+	suites12, suites13, serverGroups := []any{}, []any{}, []any{}
+	if tls != nil {
+		minVersion = enumString(tls.MinimumTLSVersion)
+		certType = enumString(tls.CertificateType)
+		cipherSuiteSetType = enumString(tls.CipherSuiteSetType)
+		serverGroupPolicy = enumString(tls.ServerTLSGroupPolicy)
+		serverGroups = enumSliceToInterface(tls.ServerTLSGroups)
+		if tls.CustomizedCipherSuiteSet != nil {
+			suites12 = enumSliceToInterface(tls.CustomizedCipherSuiteSet.CipherSuiteSetForTls12)
+			suites13 = enumSliceToInterface(tls.CustomizedCipherSuiteSet.CipherSuiteSetForTls13)
+		}
+	}
+	return map[string]*llx.RawData{
+		"tlsMinimumVersion":              llx.StringData(minVersion),
+		"tlsCertificateType":             llx.StringData(certType),
+		"tlsCipherSuiteSetType":          llx.StringData(cipherSuiteSetType),
+		"tlsCustomizedCipherSuitesTls12": llx.ArrayData(suites12, types.String),
+		"tlsCustomizedCipherSuitesTls13": llx.ArrayData(suites13, types.String),
+		"tlsServerGroupPolicy":           llx.StringData(serverGroupPolicy),
+		"tlsServerGroups":                llx.ArrayData(serverGroups, types.String),
+	}
 }
 
 func (a *mqlAzureSubscriptionFrontDoorServiceProfile) originGroups() ([]any, error) {

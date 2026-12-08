@@ -9,6 +9,7 @@ import (
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/types"
+	"go.mondoo.com/mql/utils/netx"
 )
 
 func (r *mqlClickhousedbInstance) users() ([]any, error) {
@@ -147,11 +148,14 @@ func requiresCredential(authTypes []string) bool {
 // the LIKE pattern "%.%", or a regular expression covering one domain) is a
 // real restriction and is left alone, so this stays a statement about being
 // open to the world rather than about being weakly restricted.
+//
+// The host_ip entries are judged together: ranges that between them hold every
+// IPv4 or every IPv6 address admit any origin just as "::/0" does. An
+// IPv4-mapped IPv6 range ("::ffff:0.0.0.0/96") is read as the IPv4 range it
+// maps.
 func allowsAnyHost(hostIps, hostNamesRegexp, hostNamesLike []string) bool {
-	for _, ip := range hostIps {
-		if ip == "::/0" || ip == "0.0.0.0/0" {
-			return true
-		}
+	if set, _ := netx.ParseAddressSet(hostIps, netx.ParseOptions{}); set.ContainsAllAddresses() {
+		return true
 	}
 	if slices.ContainsFunc(hostNamesRegexp, matchesAnyHostName) {
 		return true

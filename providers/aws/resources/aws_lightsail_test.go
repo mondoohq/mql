@@ -72,3 +72,16 @@ func TestLightsailWafArgs(t *testing.T) {
 	assert.Equal(t, false, enabled.Value)
 	assert.Equal(t, []any{}, groups.Value)
 }
+
+func TestLightsailRuleAdmitsInternet(t *testing.T) {
+	// Synthetic: the Lightsail default rule source.
+	assert.True(t, lightsailRuleAdmitsInternet([]string{"0.0.0.0/0"}, nil))
+	assert.True(t, lightsailRuleAdmitsInternet(nil, []string{"::/0"}))
+	// Synthetic: these used to read false because neither is a literal /0.
+	assert.True(t, lightsailRuleAdmitsInternet([]string{"0.0.0.0/1", "128.0.0.0/1"}, nil))
+	assert.True(t, lightsailRuleAdmitsInternet([]string{"52.0.0.0/7"}, nil))
+	// Synthetic: a lone /8 and a narrow allow-list.
+	assert.False(t, lightsailRuleAdmitsInternet([]string{"52.0.0.0/8"}, nil))
+	assert.False(t, lightsailRuleAdmitsInternet([]string{"203.0.113.0/24"}, []string{"2001:db8::/48"}))
+	assert.False(t, lightsailRuleAdmitsInternet(nil, nil))
+}

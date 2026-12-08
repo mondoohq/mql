@@ -50,7 +50,7 @@ func (y *mqlYum) repos() ([]any, error) {
 	}
 	cmd := o.(*mqlCommand)
 	if exit := cmd.GetExitcode(); exit.Data != 0 {
-		return nil, errors.New("could not retrieve yum repo list")
+		return nil, yum.RepoListError(cmd.GetStderr().Data)
 	}
 
 	repos, err := parse(strings.NewReader(cmd.Stdout.Data))
@@ -276,6 +276,26 @@ func (y *mqlYumRepo) enabled() (bool, error) {
 	if status.Error != nil {
 		return false, status.Error
 	}
+	if strings.EqualFold(status.Data, "enabled") {
+		return true, nil
+	}
 
-	return strings.ToLower(status.Data) == "enabled", nil
+	// dnf also reports a repository it skipped for this run, because its
+	// metadata could not be fetched and skip_if_unavailable is set, as
+	// disabled. Whether it is configured to be used is in its repo file.
+	f := y.GetFile()
+	if f.Error != nil {
+		return false, f.Error
+	}
+	if f.Data == nil || f.Data.Path.Data == "" {
+		return false, nil
+	}
+	content := f.Data.GetContent()
+	if content.Error != nil {
+		return false, content.Error
+	}
+	if enabled, ok := yum.RepoFileEnabled(content.Data, y.Id.Data); ok {
+		return enabled, nil
+	}
+	return false, nil
 }

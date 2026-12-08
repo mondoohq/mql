@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"strings"
 	"sync"
 
 	"github.com/cockroachdb/errors"
@@ -44,9 +45,12 @@ func initService(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[str
 			return nil, res, nil
 		}
 	}
-	conn := runtime.Connection.(shared.Connection)
-	osm, err := services.ResolveManager(conn)
-	if osm == nil || err != nil {
+	all, err := sharedServices(runtime)
+	if err != nil {
+		return nil, nil, err
+	}
+	osm, err := all.serviceManager()
+	if err != nil {
 		log.Debug().Err(err).Msg("mql[service]> could not resolve service manager")
 		return nil, nil, errors.New("cannot find service manager")
 	}
@@ -57,7 +61,18 @@ func initService(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[str
 		return initServiceFromList(runtime, lookupName)
 	}
 
-	svc, err := osm.Get(name)
+	var svc *services.Service
+	if find := services.ListFinder(osm); find != nil {
+		// This manager's Get lists every service to find one. A policy
+		// asks for dozens of services, so list once and search that.
+		var listed []*services.Service
+		listed, err = all.allServices()
+		if err == nil {
+			svc, err = find(listed, name)
+		}
+	} else {
+		svc, err = osm.Get(name)
+	}
 	if err != nil {
 		if errors.Is(err, services.ErrServiceNotFound) {
 			return nil, missingServiceResource(runtime, lookupName), nil
@@ -78,14 +93,24 @@ func initService(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[str
 // each build, and each enumerate, their own.
 var servicesCreateLock sync.Mutex
 
-func initServiceFromList(runtime *plugin.Runtime, lookupName string) (map[string]*llx.RawData, plugin.Resource, error) {
+// sharedServices returns the connection's services resource, the one every
+// lookup shares.
+func sharedServices(runtime *plugin.Runtime) (*mqlServices, error) {
 	servicesCreateLock.Lock()
 	obj, err := CreateResource(runtime, "services", nil)
 	servicesCreateLock.Unlock()
 	if err != nil {
+		return nil, err
+	}
+	return obj.(*mqlServices), nil
+}
+
+func initServiceFromList(runtime *plugin.Runtime, lookupName string) (map[string]*llx.RawData, plugin.Resource, error) {
+	all, err := sharedServices(runtime)
+	if err != nil {
 		return nil, nil, err
 	}
-	svc, err := obj.(*mqlServices).byName(lookupName)
+	svc, err := all.byName(lookupName)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -132,9 +157,49 @@ type mqlServicesInternal struct {
 	// lookupLock serializes byName, which cannot hold lock across GetList
 	// because list takes lock itself.
 	lookupLock sync.Mutex
+
+	managerOnce sync.Once
+	manager     services.OSServiceManager
+	managerErr  error
+
+	listOnce sync.Once
+	listed   []*services.Service
+	listErr  error
+}
+
+// serviceManager resolves the connection's service manager once. Resolving
+// it probes the target for its init system, which every service() lookup
+// repeated.
+func (x *mqlServices) serviceManager() (services.OSServiceManager, error) {
+	x.managerOnce.Do(func() {
+		conn := x.MqlRuntime.Connection.(shared.Connection)
+		x.manager, x.managerErr = services.ResolveManager(conn)
+		if x.manager == nil && x.managerErr == nil {
+			x.managerErr = errors.New("cannot find service manager")
+		}
+	})
+	return x.manager, x.managerErr
+}
+
+// allServices lists the connection's services once, for the services list
+// and for service() lookups on a manager that can only find a service by
+// listing them all.
+func (x *mqlServices) allServices() ([]*services.Service, error) {
+	x.listOnce.Do(func() {
+		osm, err := x.serviceManager()
+		if err != nil {
+			x.listErr = err
+			return
+		}
+		x.listed, x.listErr = osm.List()
+	})
+	return x.listed, x.listErr
 }
 
 // byName returns the listed service with that name, nil when there is none.
+// It serves the Windows lookup (initServiceFromList), where service names are
+// case-insensitive: `service('winrm')` is the WinRM service. An exact match
+// wins, and the service returned keeps its canonical name.
 func (x *mqlServices) byName(name string) (*mqlService, error) {
 	x.lookupLock.Lock()
 	defer x.lookupLock.Unlock()
@@ -155,7 +220,15 @@ func (x *mqlServices) byName(name string) (*mqlService, error) {
 			}
 		}
 	}
-	return x.namedServices[name], nil
+	if svc, ok := x.namedServices[name]; ok {
+		return svc, nil
+	}
+	for i := range list.Data {
+		if svc, ok := list.Data[i].(*mqlService); ok && strings.EqualFold(svc.Name.Data, name) {
+			return svc, nil
+		}
+	}
+	return nil, nil
 }
 
 func (x *mqlServices) list() ([]any, error) {
@@ -163,9 +236,7 @@ func (x *mqlServices) list() ([]any, error) {
 	defer x.lock.Unlock()
 
 	// find suitable service manager
-	conn := x.MqlRuntime.Connection.(shared.Connection)
-	osm, err := services.ResolveManager(conn)
-	if osm == nil || err != nil {
+	if _, err := x.serviceManager(); err != nil {
 		// there are valid cases where this error is happening, eg. you run a service query in
 		// asset filters for non-supported providers
 		log.Debug().Err(err).Msg("mql[services]> could not retrieve services list")
@@ -173,7 +244,7 @@ func (x *mqlServices) list() ([]any, error) {
 	}
 
 	// retrieve all system services
-	services, err := osm.List()
+	services, err := x.allServices()
 	if err != nil {
 		log.Debug().Err(err).Msg("mql[services]> could not retrieve service list")
 		return nil, errors.Wrap(err, "could not retrieve service list")

@@ -72,6 +72,57 @@ func TestDecodeResourceSlice(t *testing.T) {
 	assert.Nil(t, slice.Spec.Devices[1].Capacities())
 }
 
+// Synthetic: the same SR-IOV slice in the resource.k8s.io/v1beta1 shape, which
+// nests every device field but the name under "basic" (k8s.io/api
+// resource/v1beta1 BasicDevice). Kubernetes 1.32 serves only this version.
+const resourceSliceV1beta1JSON = `{
+  "apiVersion": "resource.k8s.io/v1beta1",
+  "kind": "ResourceSlice",
+  "metadata": {"name": "node-a-sriov"},
+  "spec": {
+    "driver": "sriov.networking.k8s.io",
+    "pool": {"name": "node-a", "generation": 4, "resourceSliceCount": 2},
+    "nodeName": "node-a",
+    "devices": [
+      {
+        "name": "vf-0",
+        "basic": {
+          "attributes": {
+            "pciAddress": {"string": "0000:19:00.2"},
+            "vfIndex": {"int": 0}
+          },
+          "capacity": {"bandwidth": {"value": "10Gi"}},
+          "allowMultipleAllocations": true,
+          "nodeName": "node-a",
+          "taints": [{"key": "dra.example.com/unhealthy", "effect": "NoSchedule"}],
+          "bindingConditions": ["dra.example.com/bound"]
+        }
+      },
+      {"name": "vf-1", "basic": {}}
+    ]
+  }
+}`
+
+func TestDecodeResourceSliceV1beta1BasicDevice(t *testing.T) {
+	slice, err := decode[dra.ResourceSlice](t, resourceSliceV1beta1JSON)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"vf-0", "vf-1"}, slice.Spec.DeviceNames())
+
+	device := slice.Spec.Devices[0]
+	assert.Equal(t, map[string]string{
+		"pciAddress": "0000:19:00.2",
+		"vfIndex":    "0",
+	}, device.StringAttributes())
+	assert.Equal(t, map[string]string{"bandwidth": "10Gi"}, device.Capacities())
+	assert.True(t, device.AllowMultipleAllocations)
+	assert.Equal(t, "node-a", device.NodeName)
+	assert.Equal(t, []map[string]any{{"key": "dra.example.com/unhealthy", "effect": "NoSchedule"}}, device.Taints)
+	assert.Equal(t, []string{"dra.example.com/bound"}, device.BindingConditions)
+
+	assert.Nil(t, slice.Spec.Devices[1].StringAttributes())
+	assert.Nil(t, slice.Spec.Devices[1].Capacities())
+}
+
 func TestDeviceAttrValue(t *testing.T) {
 	number := int64(7)
 	yes := true

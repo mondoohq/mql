@@ -108,11 +108,12 @@ func automationAccountToMql(runtime *plugin.Runtime, acct *armautomation.Account
 	}
 
 	var state, cmkKeySource, cmkKeyName, cmkKeyVaultURI string
-	var publicNetworkAccess, disableLocalAuth bool
+	var publicNetworkAccess *bool
+	var disableLocalAuth bool
 	var creationTime, lastModifiedTime *llx.RawData
 	if p := acct.Properties; p != nil {
 		state = string(convert.ToValue(p.State))
-		publicNetworkAccess = convert.ToValue(p.PublicNetworkAccess)
+		publicNetworkAccess = p.PublicNetworkAccess
 		disableLocalAuth = convert.ToValue(p.DisableLocalAuth)
 		creationTime = llx.TimeDataPtr(p.CreationTime)
 		lastModifiedTime = llx.TimeDataPtr(p.LastModifiedTime)
@@ -139,7 +140,7 @@ func automationAccountToMql(runtime *plugin.Runtime, acct *armautomation.Account
 		"sku":                 llx.DictData(sku),
 		"identity":            llx.DictData(identity),
 		"state":               llx.StringData(state),
-		"publicNetworkAccess": llx.BoolData(publicNetworkAccess),
+		"publicNetworkAccess": llx.BoolDataPtr(publicNetworkAccess),
 		"disableLocalAuth":    llx.BoolData(disableLocalAuth),
 		"cmkKeySource":        llx.StringData(cmkKeySource),
 		"cmkKeyName":          llx.StringData(cmkKeyName),

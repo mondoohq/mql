@@ -116,6 +116,7 @@ func agentToolArgs(agentID string, index int, t openai.PersistedAgentToolUnion) 
 		"description":          llx.NilData,
 		"parameters":           llx.NilData,
 		"deferLoading":         llx.NilData,
+		"async":                llx.NilData,
 		"enabled":              llx.NilData,
 		"serverLabel":          llx.NilData,
 		"connectionOrigin":     llx.NilData,
@@ -142,6 +143,7 @@ func agentToolArgs(agentID string, index int, t openai.PersistedAgentToolUnion) 
 		args["description"] = llx.StringData(fn.Description)
 		args["parameters"] = llx.DictData(fn.Parameters)
 		args["deferLoading"] = llx.BoolData(fn.DeferLoading)
+		args["async"] = llx.BoolData(fn.Async)
 
 	case "programmatic_tool_calling":
 		ptc := t.AsProgrammaticToolCalling()
@@ -228,10 +230,10 @@ func (r *mqlOpenai) agents() ([]any, error) {
 			return nil
 		})
 	if err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list agents: %w", err)
+		return nil, classifyError(fmt.Errorf("failed to list agents: %w", err))
 	}
 	return res, nil
 }
@@ -306,10 +308,10 @@ func (r *mqlOpenai) vaults() ([]any, error) {
 			return nil
 		})
 	if err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list vaults: %w", err)
+		return nil, classifyError(fmt.Errorf("failed to list vaults: %w", err))
 	}
 	return res, nil
 }
@@ -364,7 +366,7 @@ func credentialVaultID(c openai.Credential, parentVaultID string) string {
 // a raw response body into a dict, so no key the API may add later can reach a
 // scan result without someone naming it first.
 func mapCredential(c openai.Credential, parentVaultID string) map[string]*llx.RawData {
-	return map[string]*llx.RawData{
+	args := map[string]*llx.RawData{
 		// a credential id is unique to its vault, and the credential is only
 		// reachable through one, so the vault is part of the key
 		"__id":                         llx.StringData(credentialVaultID(c, parentVaultID) + "/" + c.ID),
@@ -378,9 +380,25 @@ func mapCredential(c openai.Credential, parentVaultID string) map[string]*llx.Ra
 		"refreshScope":                 llx.StringDataPtr(emptyToNil(c.Auth.Refresh.Scope)),
 		"refreshResource":              llx.StringDataPtr(emptyToNil(c.Auth.Refresh.Resource)),
 		"refreshTokenEndpointAuthType": llx.StringDataPtr(emptyToNil(c.Auth.Refresh.TokenEndpointAuth.Type)),
+		"secretName":                   llx.NilData,
+		"networkingType":               llx.NilData,
+		"networkingAllowedHosts":       llx.NilData,
+		"metadata":                     stringMapData(c.Metadata),
 		"createdAt":                    llx.TimeDataPtr(unixToNullableTime(c.CreatedAt)),
 		"updatedAt":                    llx.TimeDataPtr(unixToNullableTime(c.UpdatedAt)),
 	}
+
+	// an environment_variable credential names the sandbox variable that
+	// receives a placeholder and the hosts the proxy substitutes the secret
+	// for; the secret itself is never in the response
+	if c.Auth.Type == "environment_variable" {
+		args["secretName"] = llx.StringDataPtr(emptyToNil(c.Auth.SecretName))
+		args["networkingType"] = llx.StringDataPtr(emptyToNil(c.Auth.Networking.Type))
+		if c.Auth.Networking.Type == "limited" {
+			args["networkingAllowedHosts"] = llx.ArrayData(convertStringSlice(c.Auth.Networking.AllowedHosts), types.String)
+		}
+	}
+	return args
 }
 
 func (r *mqlOpenaiVault) credentials() ([]any, error) {
@@ -409,10 +427,10 @@ func (r *mqlOpenaiVault) credentials() ([]any, error) {
 			return nil
 		})
 	if err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list credentials in vault %s: %w", vaultID, err)
+		return nil, classifyError(fmt.Errorf("failed to list credentials in vault %s: %w", vaultID, err))
 	}
 	return res, nil
 }
@@ -686,10 +704,10 @@ func (r *mqlOpenai) environmentTemplates() ([]any, error) {
 			return nil
 		})
 	if err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list environment templates: %w", err)
+		return nil, classifyError(fmt.Errorf("failed to list environment templates: %w", err))
 	}
 	return res, nil
 }

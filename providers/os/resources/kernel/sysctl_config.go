@@ -5,11 +5,16 @@ package kernel
 
 import (
 	"bufio"
+	"errors"
 	"io"
+	iofs "io/fs"
 	"path"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/spf13/afero"
 )
 
 // SysctlDirs are the sysctl.d directories, highest priority first. systemd
@@ -30,12 +35,207 @@ var SysctlDirs = []string{
 // procps `sysctl --system` reads it after every sysctl.d file.
 const SysctlConf = "/etc/sysctl.conf"
 
+// SUSE applies a sysctl file shipped with each kernel package before
+// systemd-sysctl applies sysctl.d, so every sysctl.d assignment overrides
+// it. suse-module-tools ships the units that apply it:
+//
+//   - SLES 12 and SLES 15 before SP4: the drop-in
+//     systemd-sysctl.service.d/50-kernel-uname_r.conf runs
+//     `systemd-sysctl /boot/sysctl.conf-%v` as an ExecStartPre of
+//     systemd-sysctl.service.
+//   - SLES 15 SP4 and later: boot-sysctl.service applies
+//     /boot/sysctl.conf-%v, Before=systemd-sysctl.service, unless
+//     /usr/lib/modules/%v/sysctl.conf exists.
+//   - SLES 16: kernel-sysctl.service applies /usr/lib/modules/%v/sysctl.conf,
+//     Before=systemd-sysctl.service. boot-sysctl.service is still shipped
+//     and skips itself, and /boot/sysctl.conf-%v links to the same file.
+//
+// %v is the running kernel's release, as `uname -r` prints it.
+const (
+	suseSysctlUnitDir    = "/usr/lib/systemd/system"
+	suseBootSysctlUnit   = suseSysctlUnitDir + "/boot-sysctl.service"
+	suseKernelSysctlUnit = suseSysctlUnitDir + "/kernel-sysctl.service"
+	suseSysctlDropIn     = suseSysctlUnitDir + "/systemd-sysctl.service.d/50-kernel-uname_r.conf"
+	suseBootSysctlDir    = "/boot"
+	suseBootSysctlPrefix = "sysctl.conf-"
+	suseKernelModulesDir = "/usr/lib/modules"
+	suseKernelSysctlFile = "sysctl.conf"
+)
+
+// SuseKernelSysctlFile returns the per-kernel sysctl file a SUSE host
+// applies for the kernel release, or "" when it applies none. It reads what
+// the installed units read: /usr/lib/modules/<release>/sysctl.conf when
+// kernel-sysctl.service is installed, and otherwise
+// /boot/sysctl.conf-<release> when boot-sysctl.service or the older drop-in
+// is.
+func SuseKernelSysctlFile(fs afero.Fs, release string) string {
+	if release == "" || release == "." || release == ".." || strings.ContainsRune(release, '/') {
+		return ""
+	}
+	modulesFile := path.Join(suseKernelModulesDir, release, suseKernelSysctlFile)
+	bootFile := path.Join(suseBootSysctlDir, suseBootSysctlPrefix+release)
+
+	modulesFileExists := isRegularFile(fs, modulesFile)
+	if modulesFileExists && isRegularFile(fs, suseKernelSysctlUnit) {
+		return modulesFile
+	}
+	if !isRegularFile(fs, bootFile) {
+		return ""
+	}
+	if isRegularFile(fs, suseBootSysctlUnit) {
+		// boot-sysctl.service: ConditionPathExists=!/usr/lib/modules/%v/sysctl.conf
+		if modulesFileExists {
+			return ""
+		}
+		return bootFile
+	}
+	if isRegularFile(fs, suseSysctlDropIn) {
+		return bootFile
+	}
+	return ""
+}
+
+// SuseKernelSysctlReleases returns the kernel releases that have a
+// per-kernel sysctl file, sorted.
+func SuseKernelSysctlReleases(fs afero.Fs) []string {
+	seen := map[string]bool{}
+	if entries, err := afero.ReadDir(fs, suseBootSysctlDir); err == nil {
+		for _, e := range entries {
+			release, ok := strings.CutPrefix(e.Name(), suseBootSysctlPrefix)
+			if ok && release != "" && isRegularFile(fs, path.Join(suseBootSysctlDir, e.Name())) {
+				seen[release] = true
+			}
+		}
+	}
+	if entries, err := afero.ReadDir(fs, suseKernelModulesDir); err == nil {
+		for _, e := range entries {
+			if isRegularFile(fs, path.Join(suseKernelModulesDir, e.Name(), suseKernelSysctlFile)) {
+				seen[e.Name()] = true
+			}
+		}
+	}
+	res := make([]string, 0, len(seen))
+	for release := range seen {
+		res = append(res, release)
+	}
+	sort.Strings(res)
+	return res
+}
+
+// isRegularFile reports whether p exists and is not a directory, following
+// symlinks.
+func isRegularFile(fs afero.Fs, p string) bool {
+	fi, err := fs.Stat(p)
+	return err == nil && !fi.IsDir()
+}
+
 // SystemdSysctlBinaries are the locations of systemd-sysctl, the program that
 // applies sysctl.d at boot on a systemd host.
 var SystemdSysctlBinaries = []string{
 	"/usr/lib/systemd/systemd-sysctl",
 	"/lib/systemd/systemd-sysctl",
 }
+
+// OpenRCSysctlScript is the OpenRC init script that applies the sysctl
+// configuration at boot on a host without systemd.
+const OpenRCSysctlScript = "/etc/init.d/sysctl"
+
+// OpenRCSysctlScriptAppliesFiles reports whether an OpenRC sysctl init script
+// applies the sysctl.d files one at a time with `sysctl -p`, in the order
+// OpenRCSysctlFiles returns, as Alpine's script does. Upstream OpenRC's script
+// runs `sysctl --system` instead, which reads the files in procps order.
+func OpenRCSysctlScriptAppliesFiles(script string) bool {
+	return strings.Contains(script, "/run/sysctl.d") && !strings.Contains(script, "--system")
+}
+
+// openrcVendorSysctlDirs are the vendor directories Alpine's OpenRC sysctl
+// script applies first, each in turn: a file in /lib/sysctl.d does not hide
+// one of the same name in /usr/lib/sysctl.d.
+var openrcVendorSysctlDirs = []string{"/lib/sysctl.d", "/usr/lib/sysctl.d"}
+
+// OpenRCSysctlFiles returns the files Alpine's OpenRC sysctl script
+// (/etc/init.d/sysctl, the same script from OpenRC 0.54 to 0.64) applies, in
+// the order it applies them:
+//
+//   - /lib/sysctl.d/*.conf, then /usr/lib/sysctl.d/*.conf, each skipped when
+//     /etc/sysctl.d or /run/sysctl.d has a file of the same name
+//   - /etc/sysctl.d/*.conf, each skipped when /run/sysctl.d has a file of the
+//     same name
+//   - /etc/sysctl.conf
+//   - /run/sysctl.d/*.conf, last
+//
+// /usr/local/lib/sysctl.d is not read. A directory that does not exist has no
+// files; one that exists but can't be listed is an error.
+func OpenRCSysctlFiles(fs afero.Fs) ([]string, error) {
+	listing := map[string][]string{}
+	for _, dir := range []string{"/etc/sysctl.d", "/run/sysctl.d", "/lib/sysctl.d", "/usr/lib/sysctl.d"} {
+		names, err := shellConfGlob(fs, dir)
+		if err != nil {
+			return nil, err
+		}
+		listing[dir] = names
+	}
+	has := func(dir, name string) bool {
+		for _, n := range listing[dir] {
+			if n == name {
+				return true
+			}
+		}
+		return false
+	}
+
+	var res []string
+	for _, dir := range openrcVendorSysctlDirs {
+		for _, name := range listing[dir] {
+			if has("/etc/sysctl.d", name) || has("/run/sysctl.d", name) {
+				continue
+			}
+			res = append(res, path.Join(dir, name))
+		}
+	}
+	for _, name := range listing["/etc/sysctl.d"] {
+		if has("/run/sysctl.d", name) {
+			continue
+		}
+		res = append(res, path.Join("/etc/sysctl.d", name))
+	}
+	if isRegularFile(fs, SysctlConf) {
+		res = append(res, SysctlConf)
+	}
+	for _, name := range listing["/run/sysctl.d"] {
+		res = append(res, path.Join("/run/sysctl.d", name))
+	}
+	return res, nil
+}
+
+// shellConfGlob returns the names a shell's `dir/*.conf` glob expands to,
+// sorted, keeping those that `[ -f ]` accepts: regular files, following
+// symlinks. Like the glob, it skips names that start with a dot.
+func shellConfGlob(fs afero.Fs, dir string) ([]string, error) {
+	entries, err := afero.ReadDir(fs, dir)
+	if err != nil {
+		if errors.Is(err, iofs.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	var names []string
+	for _, e := range entries {
+		name := e.Name()
+		if strings.HasPrefix(name, ".") || !strings.HasSuffix(name, ".conf") {
+			continue
+		}
+		if isRegularFile(fs, path.Join(dir, name)) {
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	return names, nil
+}
+
+// BusyboxSysctlFeatures is the syntax BusyBox `sysctl -p` reads: a key is
+// never a glob, and a leading "-" is part of the key.
+var BusyboxSysctlFeatures = SysctlFeatures{}
 
 // SysctlFeatures are the parts of the sysctl.d syntax a systemd-sysctl
 // understands. Older versions read the same files with fewer rules.

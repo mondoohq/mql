@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/ibm"
 option go_package = "go.mondoo.com/mql/providers/ibm/resources"
@@ -74,6 +75,12 @@ ibm @root {
   vpcFlowLogCollectors() []ibm.vpc.flowLogCollector
   // VPC file shares in all regions
   vpcShares() []ibm.vpc.share
+  // VPC site-to-site VPN gateways in all regions
+  vpcVpnGateways() []ibm.vpc.vpnGateway
+  // VPN IKE policies in all regions
+  vpcIkePolicies() []ibm.vpc.ikePolicy
+  // VPN IPsec policies in all regions
+  vpcIpsecPolicies() []ibm.vpc.ipsecPolicy
   // Power Virtual Server workspaces
   powerWorkspaces() []ibm.power.workspace
   // Cloud Object Storage buckets of every Cloud Object Storage instance
@@ -570,17 +577,26 @@ private ibm.vpc.instance @defaults("name zone status") {
 // IBM Cloud network exposure
 //
 // Whether a VPC instance is reachable from the internet: one of its network
-// interfaces has a floating IP, and a security group attached to it admits
-// inbound traffic from any address. The instance counts as internet-reachable
-// only when both hold. Network ACLs are not taken into account.
+// interfaces has a floating IP, and the security groups attached to it admit
+// inbound traffic from the internet on some port. The instance counts as
+// internet-reachable only when both hold. Network ACLs are not taken into
+// account.
 private ibm.network.exposure @defaults("internetReachable hasPublicIp") {
-  // Whether the instance is reachable from the internet (a floating IP and a security group rule that admits any address)
+  // Whether the instance is reachable from the internet (a floating IP and security group rules that admit the internet on some port)
   internetReachable bool
   // Whether a floating IP is bound to one of the instance's network interfaces
   hasPublicIp bool
-  // Whether an attached security group admits inbound traffic from any address (0.0.0.0/0 or ::/0)
+  // Whether an attached security group admits inbound traffic from the internet
+  //
+  // The inbound rules of all attached groups are judged together per protocol
+  // and port: a port is open when the remote CIDRs of the rules covering it,
+  // taken together, admit the internet (0.0.0.0/0, ::/0, or ranges as wide,
+  // such as 0.0.0.0/1 in one rule plus 128.0.0.0/1 in another).
   securityGroupAllowsIngress bool
-  // Inbound security group rules that admit traffic from any address
+  // Inbound security group rules that open the instance to the internet
+  //
+  // Every rule whose remote CIDR is part of an open port's union, as judged
+  // for `securityGroupAllowsIngress`.
   openIngressRules []ibm.vpc.securityGroup.rule
 }
 
@@ -769,7 +785,7 @@ private ibm.vpc.publicGateway @defaults("name zone address") {
 //
 // An application or network load balancer, public or private, with its
 // security groups, subnets, and data path logging.
-private ibm.vpc.loadBalancer @defaults("name region isPublic") {
+private ibm.vpc.loadBalancer @defaults("name region publicNetworkAccess") {
   // Load balancer ID
   id string
   // Load balancer CRN
@@ -780,8 +796,18 @@ private ibm.vpc.loadBalancer @defaults("name region isPublic") {
   region string
   // Fully qualified domain name
   hostname string
-  // Whether the load balancer is reachable from the internet
-  isPublic bool
+  // Whether the load balancer is public
+  //
+  // Deprecated in favor of publicNetworkAccess, which returns the same value.
+  // It reports that the load balancer has public addresses, not that its
+  // security groups admit the internet.
+  isPublic @maturity("deprecated") @replaced_by("ibm.vpc.loadBalancer.publicNetworkAccess") bool
+  // Whether the load balancer has public addresses
+  //
+  // True for a public load balancer, which is assigned the addresses in
+  // publicIps. Security group rules are not considered, so a true value does
+  // not mean the internet can reach the load balancer.
+  publicNetworkAccess bool
   // Whether the load balancer is a private path load balancer
   isPrivatePath bool
   // Profile name, for example dynamic or network-fixed
@@ -806,6 +832,188 @@ private ibm.vpc.loadBalancer @defaults("name region isPublic") {
   tags() []string
   // Access management tags, which IAM policies can grant access by
   accessTags() []string
+  // Listeners of the load balancer
+  listeners() []ibm.vpc.loadBalancer.listener
+}
+
+// IBM Cloud VPC load balancer listener
+//
+// A protocol and port a load balancer accepts traffic on, with the TLS
+// certificate an HTTPS listener presents, whether it requires client
+// certificates (mutual TLS), and whether it redirects HTTP to an HTTPS
+// listener.
+private ibm.vpc.loadBalancer.listener @defaults("protocol port") {
+  // Listener ID
+  id string
+  // Protocol: http, https, tcp, or udp
+  protocol string
+  // Listening port; for a listener on a port range, the first port
+  port int
+  // First port of the range the listener accepts traffic on
+  portMin int
+  // Last port of the range the listener accepts traffic on
+  portMax int
+  // Whether the listener expects the PROXY protocol header from clients
+  acceptProxyProtocol bool
+  // Whether the listener redirects requests to an HTTPS listener
+  httpsRedirect bool
+  // HTTP status code of the redirect, for example 301; 0 when the listener does not redirect
+  httpsRedirectStatusCode int
+  // Whether the listener requires a client certificate (mutual TLS)
+  clientAuthentication bool
+  // Provisioning status, for example active
+  provisioningStatus string
+  // Creation timestamp
+  createdAt time
+  // Secrets Manager certificate the listener presents to clients
+  //
+  // Null for a listener that does not terminate TLS, and when the certificate is in a Secrets Manager instance the account cannot read.
+  certificate() ibm.secretsManager.secret
+  // Secrets Manager certificate authority that client certificates are verified against
+  //
+  // Null when the listener does not require client certificates, and when the certificate authority is in a Secrets Manager instance the account cannot read.
+  clientCertificateAuthority() ibm.secretsManager.secret
+  // Load balancer the listener belongs to
+  loadBalancer() ibm.vpc.loadBalancer
+}
+
+// IBM Cloud VPC VPN gateway
+//
+// A site-to-site VPN gateway of a VPC, in route-based or policy-based mode,
+// with the public addresses of its members and its connections to peer
+// gateways.
+private ibm.vpc.vpnGateway @defaults("name region mode") {
+  // VPN gateway ID
+  id string
+  // VPN gateway CRN
+  crn string
+  // VPN gateway name
+  name string
+  // Region of the VPN gateway
+  region string
+  // Mode: route or policy
+  mode string
+  // Health state, for example ok, degraded, or faulted
+  healthState string
+  // Lifecycle state, for example stable or pending
+  lifecycleState string
+  // Public IP addresses of the gateway members
+  publicIps []string
+  // Creation timestamp
+  createdAt time
+  // VPC of the VPN gateway
+  vpc() ibm.vpc
+  // Subnet the VPN gateway is deployed in
+  subnet() ibm.vpc.subnet
+  // Resource group of the VPN gateway
+  resourceGroup() ibm.resourceGroup
+  // Connections of the VPN gateway to peer gateways
+  connections() []ibm.vpc.vpnGateway.connection
+  // User tags, for example env:prod
+  tags() []string
+  // Access management tags, which IAM policies can grant access by
+  accessTags() []string
+}
+
+// IBM Cloud VPC VPN gateway connection
+//
+// A connection from a VPN gateway to a peer gateway, with the peer's
+// address, its status, and the IKE and IPsec policies that set its
+// algorithms. A connection without a policy negotiates the algorithms
+// automatically.
+private ibm.vpc.vpnGateway.connection @defaults("name mode status") {
+  // Connection ID
+  id string
+  // Connection name
+  name string
+  // Mode: route or policy
+  mode string
+  // Status: up or down
+  status string
+  // Whether the connection is administratively up
+  adminStateUp bool
+  // Authentication mode, for example psk (pre-shared key)
+  authenticationMode string
+  // Who may start IKE negotiation: bidirectional or peer_only
+  establishMode string
+  // IP address of the peer gateway; empty when the peer is set by FQDN
+  peerAddress string
+  // FQDN of the peer gateway; empty when the peer is set by IP address
+  peerFqdn string
+  // Action on dead peer detection: restart, clear, hold, or none
+  deadPeerDetectionAction string
+  // Creation timestamp
+  createdAt time
+  // IKE policy of the connection; null when the algorithms are negotiated automatically
+  ikePolicy() ibm.vpc.ikePolicy
+  // IPsec policy of the connection; null when the algorithms are negotiated automatically
+  ipsecPolicy() ibm.vpc.ipsecPolicy
+  // VPN gateway the connection belongs to
+  vpnGateway() ibm.vpc.vpnGateway
+}
+
+// IBM Cloud VPC IKE policy
+//
+// An IKE (phase 1) policy for VPN connections, with its authentication and
+// encryption algorithms, Diffie-Hellman groups, IKE version, and key
+// lifetime. Algorithm lists are in negotiation priority order.
+private ibm.vpc.ikePolicy @defaults("name ikeVersion encryptionAlgorithms") {
+  // IKE policy ID
+  id string
+  // IKE policy name
+  name string
+  // Region of the IKE policy
+  region string
+  // Authentication algorithms, for example sha256, sha384, or sha512
+  authenticationAlgorithms []string
+  // Encryption algorithms, for example aes128, aes192, or aes256
+  encryptionAlgorithms []string
+  // Diffie-Hellman groups, for example 14, 19, or 31
+  dhGroups []int
+  // IKE protocol version: 1 or 2
+  ikeVersion int
+  // Key lifetime in seconds
+  keyLifetime int
+  // IKE negotiation mode, for example main
+  negotiationMode string
+  // Creation timestamp
+  createdAt time
+  // Resource group of the IKE policy
+  resourceGroup() ibm.resourceGroup
+  // VPN gateway connections that use the policy
+  connections() []ibm.vpc.vpnGateway.connection
+}
+
+// IBM Cloud VPC IPsec policy
+//
+// An IPsec (phase 2) policy for VPN connections, with its authentication and
+// encryption algorithms, Perfect Forward Secrecy groups, and key lifetime.
+// Algorithm lists are in negotiation priority order.
+private ibm.vpc.ipsecPolicy @defaults("name encryptionAlgorithms pfsGroups") {
+  // IPsec policy ID
+  id string
+  // IPsec policy name
+  name string
+  // Region of the IPsec policy
+  region string
+  // Authentication algorithms, for example sha256, sha384, or sha512; disabled with an AEAD cipher such as aes256gcm16
+  authenticationAlgorithms []string
+  // Encryption algorithms, for example aes128, aes256, or aes256gcm16
+  encryptionAlgorithms []string
+  // Perfect Forward Secrecy groups, for example group_14 or group_19; disabled when PFS is off
+  pfsGroups []string
+  // Key lifetime in seconds
+  keyLifetime int
+  // Encapsulation mode, for example tunnel
+  encapsulationMode string
+  // Transform protocol, for example esp
+  transformProtocol string
+  // Creation timestamp
+  createdAt time
+  // Resource group of the IPsec policy
+  resourceGroup() ibm.resourceGroup
+  // VPN gateway connections that use the policy
+  connections() []ibm.vpc.vpnGateway.connection
 }
 
 // IBM Cloud VPC block storage volume
@@ -1158,7 +1366,10 @@ private ibm.power.networkSecurityGroup @defaults("name default") {
   default bool
   // Inbound rules
   rules() []ibm.power.networkSecurityGroup.rule
-  // Allow rules that admit traffic from any address (0.0.0.0/0 or ::/0)
+  // Allow rules that admit traffic from the internet
+  //
+  // A rule qualifies when its remote CIDR blocks, taken together, admit the
+  // internet: 0.0.0.0/0, ::/0, or blocks such as 0.0.0.0/1 plus 128.0.0.0/1.
   openIngressRules() []ibm.power.networkSecurityGroup.rule
   // Members (network interfaces and IP addresses) the group applies to
   members() []ibm.power.networkSecurityGroup.member
@@ -1559,7 +1770,7 @@ private ibm.database @defaults("name type version region") {
   state string
   // Database version, for example 16
   version() string
-  // Whether the deployment is reachable through public endpoints
+  // Whether the deployment has public endpoints enabled
   publicEndpointEnabled() bool
   // Whether the deployment is reachable through private endpoints
   privateEndpointEnabled() bool
@@ -1613,7 +1824,7 @@ private ibm.kubernetes.cluster @defaults("name region state") {
   createdAt time
   // Cluster CRN
   crn() string
-  // Whether the master is reachable through the public service endpoint
+  // Whether the master's public service endpoint is enabled
   publicServiceEndpointEnabled() bool
   // Whether the master is reachable through the private service endpoint
   privateServiceEndpointEnabled() bool
@@ -1704,9 +1915,11 @@ private ibm.kubernetes.worker @defaults("id state kubeVersion") {
 // IBM Cloud Internet Services zone
 //
 // A domain served by a Cloud Internet Services instance, with its TLS
-// settings (the minimum TLS version, TLS 1.3, the SSL mode, and whether HTTP
-// is redirected to HTTPS), its web application firewall setting, its DNS
-// records, and its global load balancers. Settings are read when queried.
+// settings (the minimum TLS version, TLS 1.3, cipher suites, the SSL mode,
+// whether HTTP is redirected to HTTPS, HSTS, and authenticated origin pulls),
+// its DNSSEC status, its web application firewall setting, its edge, custom,
+// and origin certificates, its DNS records, and its global load balancers.
+// Settings are read when queried.
 private ibm.cis.zone @defaults("name status") {
   // Zone ID
   id string
@@ -1736,6 +1949,62 @@ private ibm.cis.zone @defaults("name status") {
   dnsRecords() []ibm.cis.dnsRecord
   // Global load balancers of the zone
   globalLoadBalancers() []ibm.cis.globalLoadBalancer
+  // TLS cipher suites the edge accepts from clients; empty when the edge uses its default set
+  ciphers() []string
+  // Whether the edge sends an HTTP Strict Transport Security (HSTS) header
+  hstsEnabled() bool
+  // HSTS max-age in seconds
+  hstsMaxAge() int
+  // Whether the HSTS header covers subdomains (includeSubDomains)
+  hstsIncludeSubdomains() bool
+  // Whether the HSTS header allows browsers to preload the domain
+  hstsPreload() bool
+  // Whether the edge sends the X-Content-Type-Options: nosniff header along with HSTS
+  hstsNosniff() bool
+  // Whether the edge advertises TLS to HTTP clients through opportunistic encryption: on or off
+  opportunisticEncryption() string
+  // Whether the edge rewrites HTTP links in HTML to HTTPS: on or off
+  automaticHttpsRewrites() string
+  // Whether the edge presents a client certificate to the origin (authenticated origin pulls): on or off
+  authenticatedOriginPulls() string
+  // DNSSEC status, for example active, pending, disabled, or pending-disabled
+  dnssecStatus() string
+  // Edge, custom, and origin certificates of the zone
+  certificates() []ibm.cis.certificate
+}
+
+// IBM Cloud Internet Services certificate
+//
+// A TLS certificate of a Cloud Internet Services zone. The `kind` field says
+// what the certificate is for: `edge` for a certificate the edge presents to
+// clients and that IBM Cloud orders, `custom` for one uploaded to the edge,
+// and `origin` for a certificate the CIS origin certificate authority issued
+// for an origin server. Edge certificates are listed one per certificate of
+// a certificate pack; a pack that holds no certificate yet, such as one
+// pending validation, is listed once with its status.
+private ibm.cis.certificate @defaults("kind hosts status expiresOn") {
+  // Certificate ID; for an edge certificate pack without certificates, the pack ID
+  id string
+  // Kind of certificate: edge, custom, or origin
+  kind string
+  // Certificate type
+  //
+  // For an edge certificate, the certificate pack type, for example universal, dedicated, or advanced. For an origin certificate, the key type it was requested with: origin-rsa or origin-ecc. Empty for a custom certificate.
+  type string
+  // ID of the certificate pack an edge certificate belongs to; empty for other kinds
+  packId string
+  // Host names the certificate covers, for example example.com or *.example.com
+  hosts []string
+  // Status, for example active, pending_validation, or expired; empty for origin certificates
+  status string
+  // Issuer of the certificate, for example DigiCert or LetsEncrypt; empty for origin certificates
+  issuer string
+  // Signature algorithm, for example SHA256WithRSA or ECDSAWithSHA256; empty for origin certificates
+  signature string
+  // Expiration timestamp
+  expiresOn time
+  // Parsed certificate; null for edge and custom certificates, whose PEM the API does not return
+  certificate() network.certificate
 }
 
 // IBM Cloud Internet Services DNS record

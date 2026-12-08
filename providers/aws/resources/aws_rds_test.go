@@ -58,6 +58,42 @@ func TestRdsPerformanceInsightsKmsKey(t *testing.T) {
 	})
 }
 
+func TestMasterUserSecretArn(t *testing.T) {
+	// Synthetic: the dict comes from masterUserSecretToDict, so the key the
+	// accessor reads must be the key that function writes.
+	arn := "arn:aws:secretsmanager:us-east-1:123456789012:secret:rds!cluster-0a1b2c3d-AbCdEf"
+	dict := masterUserSecretToDict(&rds_types.MasterUserSecret{
+		SecretArn:    aws.String(arn),
+		KmsKeyId:     aws.String("arn:aws:kms:us-east-1:123456789012:key/1234"),
+		SecretStatus: aws.String("active"),
+	})
+	assert.Equal(t, arn, masterUserSecretArn(dict))
+
+	// Synthetic: no managed master password.
+	assert.Equal(t, "", masterUserSecretArn(masterUserSecretToDict(nil)))
+	assert.Equal(t, "", masterUserSecretArn(masterUserSecretToDict(&rds_types.MasterUserSecret{SecretStatus: aws.String("creating")})))
+}
+
+func TestRdsMasterCredentialsSecretNull(t *testing.T) {
+	t.Run("instance without a managed master password", func(t *testing.T) {
+		db := &mqlAwsRdsDbinstance{}
+		result, err := db.masterCredentialsSecret()
+		require.NoError(t, err)
+		require.Nil(t, result)
+		assert.True(t, db.MasterCredentialsSecret.IsNull())
+		assert.True(t, db.MasterCredentialsSecret.IsSet())
+	})
+
+	t.Run("cluster without a managed master password", func(t *testing.T) {
+		c := &mqlAwsRdsDbcluster{}
+		result, err := c.masterCredentialsSecret()
+		require.NoError(t, err)
+		require.Nil(t, result)
+		assert.True(t, c.MasterCredentialsSecret.IsNull())
+		assert.True(t, c.MasterCredentialsSecret.IsSet())
+	})
+}
+
 func TestRdsClusterMonitoringRole(t *testing.T) {
 	t.Run("empty arn sets null state", func(t *testing.T) {
 		c := &mqlAwsRdsDbcluster{}
@@ -177,6 +213,44 @@ func TestRdsDbInstanceAssociatedRoleIamRole(t *testing.T) {
 		assert.True(t, r.IamRole.IsNull())
 		assert.True(t, r.IamRole.IsSet())
 	})
+}
+
+func TestNewRdsAssociatedRoles(t *testing.T) {
+	runtime := testRuntime()
+	clusterArn := "arn:aws:rds:us-east-1:123456789012:cluster:aurora-ml"
+	instanceArn := "arn:aws:rds:us-east-1:123456789012:db:aurora-ml-1"
+	bedrockRole := "arn:aws:iam::123456789012:role/aurora-bedrock"
+
+	// Synthetic: one role attached to a cluster for two features, plus a role
+	// attached without a feature.
+	clusterRoles, err := newRdsAssociatedRoles(runtime, clusterArn, []rdsAssociatedRole{
+		{roleArn: aws.String(bedrockRole), featureName: aws.String("Bedrock"), status: aws.String("ACTIVE")},
+		{roleArn: aws.String(bedrockRole), featureName: aws.String("SageMaker"), status: aws.String("PENDING")},
+		{roleArn: aws.String("arn:aws:iam::123456789012:role/s3"), featureName: nil, status: aws.String("ACTIVE")},
+	})
+	require.NoError(t, err)
+	require.Len(t, clusterRoles, 3)
+
+	first := clusterRoles[0].(*mqlAwsRdsDbinstanceAssociatedRole)
+	second := clusterRoles[1].(*mqlAwsRdsDbinstanceAssociatedRole)
+	third := clusterRoles[2].(*mqlAwsRdsDbinstanceAssociatedRole)
+	assert.Equal(t, "Bedrock", first.FeatureName.Data)
+	assert.Equal(t, "ACTIVE", first.Status.Data)
+	assert.Equal(t, "SageMaker", second.FeatureName.Data)
+	assert.Equal(t, "PENDING", second.Status.Data)
+	assert.Equal(t, bedrockRole, second.cacheRoleArn)
+	assert.Equal(t, "", third.FeatureName.Data)
+	assert.NotEqual(t, first.__id, second.__id)
+
+	// Synthetic: the same role and feature on a member instance is a separate
+	// association and must not be served from the cluster's cache entry.
+	instanceRoles, err := newRdsAssociatedRoles(runtime, instanceArn, []rdsAssociatedRole{
+		{roleArn: aws.String(bedrockRole), featureName: aws.String("Bedrock"), status: aws.String("INVALID")},
+	})
+	require.NoError(t, err)
+	inst := instanceRoles[0].(*mqlAwsRdsDbinstanceAssociatedRole)
+	assert.NotEqual(t, first.__id, inst.__id)
+	assert.Equal(t, "INVALID", inst.Status.Data)
 }
 
 func TestNewMqlAwsRdsRecommendation(t *testing.T) {

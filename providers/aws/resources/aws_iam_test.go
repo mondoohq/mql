@@ -170,3 +170,20 @@ func TestContextProviderKeyMappings(t *testing.T) {
 		"dept":  "",
 	}, got)
 }
+
+func TestIamServerCertificateWithoutBody(t *testing.T) {
+	// Synthetic: IAM requires a certificate body on upload, so no target
+	// returned one without it; the field must still read null, not error.
+	c := &mqlAwsIamServerCertificate{}
+	c.body = &iamtypes.ServerCertificate{}
+	c.bodyFetched.Store(true)
+
+	cert, err := c.certificate()
+	require.NoError(t, err)
+	assert.Nil(t, cert)
+	assert.True(t, c.Certificate.IsNull())
+
+	chain, err := c.certificateChain()
+	require.NoError(t, err)
+	assert.Equal(t, []any{}, chain)
+}

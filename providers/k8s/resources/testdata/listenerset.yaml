@@ -1,0 +1,78 @@
+# Synthetic: ListenerSets attaching to a Gateway in another namespace, to a
+# Gateway in their own namespace (parentRef.namespace omitted), and to a parent
+# that is not a Gateway. Two Gateways share the name "shared" so the parent
+# must resolve by namespace as well as name.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: shared
+  namespace: infra
+spec:
+  gatewayClassName: example
+  allowedListeners:
+    namespaces:
+      from: All
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: shared
+  namespace: team-a
+spec:
+  gatewayClassName: example
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: ListenerSet
+metadata:
+  name: team-a-https
+  namespace: team-a
+spec:
+  parentRef:
+    name: shared
+    namespace: infra
+  listeners:
+    - name: https
+      hostname: a.example.com
+      protocol: HTTPS
+      port: 443
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - kind: Secret
+            name: a-example-com
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: ListenerSet
+metadata:
+  name: local
+  namespace: team-a
+spec:
+  parentRef:
+    name: shared
+  listeners:
+    - name: extra
+      protocol: HTTP
+      port: 8080
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: ListenerSet
+metadata:
+  name: other-parent
+  namespace: team-a
+spec:
+  parentRef:
+    group: example.com
+    kind: Proxy
+    name: shared
+  listeners:
+    - name: extra
+      protocol: HTTP
+      port: 8081

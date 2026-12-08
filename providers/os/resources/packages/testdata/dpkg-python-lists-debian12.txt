@@ -1,0 +1,13 @@
+/var/lib/dpkg/info/python3-certifi.list:/usr/lib/python3/dist-packages/certifi-2022.9.24.egg-info
+/var/lib/dpkg/info/python3-certifi.list:/usr/lib/python3/dist-packages/certifi-2022.9.24.egg-info/PKG-INFO
+/var/lib/dpkg/info/python3-chardet.list:/usr/lib/python3/dist-packages/chardet-5.1.0.dist-info/METADATA
+/var/lib/dpkg/info/python3-charset-normalizer.list:/usr/lib/python3/dist-packages/charset_normalizer-3.0.1.dist-info/METADATA
+/var/lib/dpkg/info/python3-idna.list:/usr/lib/python3/dist-packages/idna-3.3.egg-info
+/var/lib/dpkg/info/python3-idna.list:/usr/lib/python3/dist-packages/idna-3.3.egg-info/PKG-INFO
+/var/lib/dpkg/info/python3-requests.list:/usr/lib/python3/dist-packages/requests-2.28.1.egg-info
+/var/lib/dpkg/info/python3-requests.list:/usr/lib/python3/dist-packages/requests-2.28.1.egg-info/PKG-INFO
+/var/lib/dpkg/info/python3-six.list:/usr/lib/python3/dist-packages/six-1.16.0.egg-info
+/var/lib/dpkg/info/python3-six.list:/usr/lib/python3/dist-packages/six-1.16.0.egg-info/PKG-INFO
+/var/lib/dpkg/info/python3-urllib3.list:/usr/lib/python3/dist-packages/urllib3-1.26.12.egg-info
+/var/lib/dpkg/info/python3-urllib3.list:/usr/lib/python3/dist-packages/urllib3-1.26.12.egg-info/PKG-INFO
+/var/lib/dpkg/info/ufw.list:/usr/lib/python3/dist-packages/ufw-0.36.2.egg-info

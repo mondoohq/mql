@@ -332,6 +332,13 @@ type CompilerConfig struct {
 	// reachable only through resources marked `@global`, and a compile without a
 	// root is an error rather than a silent fall back to global resolution.
 	RootedNamespace bool
+
+	// Cache lets this compile use the compile cache (see cache.go). It is for
+	// a caller that knows it compiles the same queries many times against one
+	// schema, such as a scan of many assets; a caller that compiles a query
+	// once leaves it off and keeps nothing it will not use again.
+	// MQL_COMPILE_CACHE turns the cache on for every compile of the process.
+	Cache bool
 }
 
 func (c *CompilerConfig) EnableStats() {
@@ -1300,8 +1307,17 @@ func (c *compiler) resourceArgs(resource *resources.ResourceInfo, args []*parser
 	res := make([]*llx.Primitive, len(args)*2)
 	for idx := range args {
 		arg := args[idx]
-		field, ok := resource.Fields[arg.Name]
-		if !ok {
+		// A named argument is either a field or one of the resource's init
+		// parameters, e.g. sudoers(path: "/etc/sudoers"), where path is not a
+		// field but the init signature takes it.
+		var ft types.Type
+		isInitArg := false
+		if field, ok := resource.Fields[arg.Name]; ok {
+			ft = types.Type(field.Type)
+		} else if initArg := findInitArg(resource.Init, arg.Name); initArg != nil {
+			ft = types.Type(initArg.Type)
+			isInitArg = true
+		} else {
 			return nil, errors.New("resource " + resource.Name + " does not have a field named " + arg.Name)
 		}
 
@@ -1315,8 +1331,14 @@ func (c *compiler) resourceArgs(resource *resources.ResourceInfo, args []*parser
 			return nil, err
 		}
 
-		ft := types.Type(field.Type)
-		if vt != ft {
+		// Init parameters follow the same type rules as positional arguments
+		// (see unnamedArgs): any type is accepted for an `any` parameter, and
+		// a dict is accepted for a string, which LLX casts.
+		typeOK := vt == ft
+		if !typeOK && isInitArg {
+			typeOK = ft == types.Any || (vt == types.Dict && ft == types.String)
+		}
+		if !typeOK {
 			return nil, errors.New("Wrong type for field " + arg.Name + " in resource " + resource.Name + ": expected " + ft.Label() + ", got " + vt.Label())
 		}
 
@@ -1325,6 +1347,20 @@ func (c *compiler) resourceArgs(resource *resources.ResourceInfo, args []*parser
 	}
 
 	return res, nil
+}
+
+// findInitArg returns the init parameter with the given name, or nil if the
+// resource has no init signature or no such parameter.
+func findInitArg(init *resources.Init, name string) *resources.TypedArg {
+	if init == nil {
+		return nil
+	}
+	for _, arg := range init.Args {
+		if arg != nil && arg.Name == name {
+			return arg
+		}
+	}
+	return nil
 }
 
 func (c *compiler) compileBuiltinFunction(h *compileHandler, id string, binding *variable, call *parser.Call) (types.Type, error) {
@@ -3250,6 +3286,13 @@ func Compile(input string, props PropsHandler, conf CompilerConfig) (*llx.CodeBu
 		}
 	}()
 
+	key, cacheable := compileCacheKey(input, conf)
+	if cacheable {
+		if res := cachedCompile(key, props); res != nil {
+			return res, nil
+		}
+	}
+
 	res, err := compile(input, props, conf)
 	if err != nil {
 		return res, err
@@ -3259,5 +3302,8 @@ func Compile(input string, props PropsHandler, conf CompilerConfig) (*llx.CodeBu
 		return res, errors.New("failed to compile: received an unspecified empty code structure")
 	}
 
+	if cacheable {
+		storeCompile(key, res)
+	}
 	return res, nil
 }

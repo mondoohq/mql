@@ -10,10 +10,13 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
-	"path/filepath"
+	"path"
 	"regexp"
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/afero"
@@ -22,29 +25,86 @@ import (
 	"go.mondoo.com/mql/utils/versionx"
 )
 
-// jetbrainsConfigRoots are the per-platform directories holding one
-// subdirectory per installed JetBrains product, named <Product><Version>.
+// jetbrainsConfigRoots are the per-platform directories, relative to a user's
+// home, holding one subdirectory per installed JetBrains product, named
+// <Product><Version>, for the plugins that user installed.
 //
-// The plugins a user installed live under that product directory; on macOS and
-// Windows in a plugins/ subdirectory, on Linux directly in it, which is why the
-// relative path is part of the entry rather than assumed.
+// The plugins directory and the configuration directory share one tree on
+// macOS and Windows, with plugins in a plugins/ subdirectory. On Linux since
+// 2020.1 they are split: plugins go to ~/.local/share/JetBrains/<product><version>
+// while the configuration, including disabled_plugins.txt, stays in
+// ~/.config/JetBrains/<product><version>. Each entry names both, so the disabled
+// list is read from the configuration directory the plugins belong to. See
+// https://www.jetbrains.com/help/idea/directories-used-by-the-ide-to-store-settings-caches-plugins-and-logs.html
+//
+// The IDE can be pointed elsewhere with idea.config.path and idea.plugins.path
+// in an idea.properties file; those overrides are not followed.
 var jetbrainsConfigRoots = map[string][]jetbrainsConfigRoot{
 	"darwin": {
-		{relPath: "Library/Application Support/JetBrains", pluginsSubdir: "plugins"},
+		{pluginsRelPath: "Library/Application Support/JetBrains", configRelPath: "Library/Application Support/JetBrains", pluginsSubdir: "plugins"},
 	},
 	"windows": {
-		{relPath: "AppData/Roaming/JetBrains", pluginsSubdir: "plugins"},
+		// %APPDATA%\JetBrains
+		{pluginsRelPath: "AppData/Roaming/JetBrains", configRelPath: "AppData/Roaming/JetBrains", pluginsSubdir: "plugins"},
 	},
 	"linux": {
-		{relPath: ".local/share/JetBrains", pluginsSubdir: ""},
-		// Pre-2020.1 layout, still present on long-lived machines.
-		{relPath: ".config/JetBrains", pluginsSubdir: "plugins"},
+		{pluginsRelPath: ".local/share/JetBrains", configRelPath: ".config/JetBrains", pluginsSubdir: ""},
+		// Plugins kept under the configuration directory, as on macOS and
+		// Windows, still present on long-lived machines.
+		{pluginsRelPath: ".config/JetBrains", configRelPath: ".config/JetBrains", pluginsSubdir: "plugins"},
 	},
 }
 
+// jetbrainsConfigRoot is one place a user's plugins live and the configuration
+// root that belongs to it. Both are relative to the home directory and written
+// with slashes; jetbrainsJoin converts them for a Windows target.
 type jetbrainsConfigRoot struct {
-	relPath       string
-	pluginsSubdir string
+	pluginsRelPath string
+	configRelPath  string
+	pluginsSubdir  string
+}
+
+// jetbrainsJoin joins path elements in the style of the target that base
+// belongs to. filepath.Join follows the host mql runs on instead, so scanning
+// Windows from macOS or Linux produced C:\Users\me/AppData/Roaming/JetBrains. A
+// base with a drive letter or a UNC prefix is a Windows path and is joined with
+// backslashes, normalizing any slash in it; anything else is joined with
+// slashes.
+func jetbrainsJoin(base string, elem ...string) string {
+	if !jetbrainsIsWindowsPath(base) {
+		return path.Join(append([]string{base}, elem...)...)
+	}
+
+	parts := []string{}
+	for _, p := range append([]string{base}, elem...) {
+		parts = append(parts, strings.FieldsFunc(p, jetbrainsIsPathSeparator)...)
+	}
+	joined := strings.Join(parts, `\`)
+	if strings.HasPrefix(base, `\\`) {
+		return `\\` + joined
+	}
+	return joined
+}
+
+// jetbrainsBaseName is the last element of p, split on both separators so a
+// Windows path reads the same on every host.
+func jetbrainsBaseName(p string) string {
+	if i := strings.LastIndexFunc(p, jetbrainsIsPathSeparator); i >= 0 {
+		return p[i+1:]
+	}
+	return p
+}
+
+func jetbrainsIsWindowsPath(p string) bool {
+	if strings.HasPrefix(p, `\\`) {
+		return true
+	}
+	return len(p) >= 2 && p[1] == ':' &&
+		(p[0] >= 'a' && p[0] <= 'z' || p[0] >= 'A' && p[0] <= 'Z')
+}
+
+func jetbrainsIsPathSeparator(r rune) bool {
+	return r == '/' || r == '\\'
 }
 
 // jetbrainsAppRoots are the directories holding installed IDEs, whose bundled
@@ -151,12 +211,12 @@ func readJetBrainsPlugin(afs *afero.Afero, path string) (*jetbrainsPlugin, error
 	}
 
 	// Some plugins ship the descriptor on disk instead of inside a jar.
-	unpacked := filepath.Join(path, "META-INF", "plugin.xml")
+	unpacked := jetbrainsJoin(path, "META-INF", "plugin.xml")
 	if data, err := afs.ReadFile(unpacked); err == nil {
 		return parseJetBrainsPluginXML(data)
 	}
 
-	libDir := filepath.Join(path, "lib")
+	libDir := jetbrainsJoin(path, "lib")
 	entries, err := afs.ReadDir(libDir)
 	if err != nil {
 		return nil, err
@@ -166,7 +226,7 @@ func readJetBrainsPlugin(afs *afero.Afero, path string) (*jetbrainsPlugin, error
 	// plugins, so try it first. It is not reliable on its own: 18 of the 139
 	// plugins bundled with Rider 2026.2 keep it elsewhere, for example
 	// markdown/lib/intellij.markdown.jar, so the rest are scanned after.
-	preferred := filepath.Base(path) + ".jar"
+	preferred := jetbrainsBaseName(path) + ".jar"
 	jars := make([]string, 0, len(entries))
 	for _, entry := range entries {
 		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".jar") {
@@ -180,7 +240,7 @@ func readJetBrainsPlugin(afs *afero.Afero, path string) (*jetbrainsPlugin, error
 	}
 
 	for _, jar := range jars {
-		plugin, err := jetbrainsPluginFromJar(afs, filepath.Join(libDir, jar))
+		plugin, err := jetbrainsPluginFromJar(afs, jetbrainsJoin(libDir, jar))
 		if err == nil {
 			return plugin, nil
 		}
@@ -228,13 +288,14 @@ func jetbrainsPluginFromJar(afs *afero.Afero, path string) (*jetbrainsPlugin, er
 func jetbrainsPluginCandidates(afs *afero.Afero, dir string) []string {
 	entries, err := afs.ReadDir(dir)
 	if err != nil {
+		logJetBrainsSkippedRoot(dir, err)
 		return nil
 	}
 
 	candidates := make([]string, 0, len(entries))
 	for _, entry := range entries {
 		if entry.IsDir() || strings.HasSuffix(entry.Name(), ".jar") {
-			candidates = append(candidates, filepath.Join(dir, entry.Name()))
+			candidates = append(candidates, jetbrainsJoin(dir, entry.Name()))
 		}
 	}
 	return candidates
@@ -247,7 +308,7 @@ func jetbrainsPluginCandidates(afs *afero.Afero, dir string) []string {
 func readJetBrainsDisabledPlugins(afs *afero.Afero, configDir string) map[string]bool {
 	disabled := map[string]bool{}
 
-	data, err := afs.ReadFile(filepath.Join(configDir, "disabled_plugins.txt"))
+	data, err := afs.ReadFile(jetbrainsJoin(configDir, "disabled_plugins.txt"))
 	if err != nil {
 		return disabled
 	}
@@ -297,6 +358,15 @@ func jetbrainsBuildOutsideRange(untilBuild, ideBuild string) bool {
 	}
 
 	return versionx.Compare(untilBuild, ideBuild) < 0
+}
+
+// mqlJetbrainsInternal holds the plugin directories found for the target, so
+// that paths and plugins report the same walk.
+type mqlJetbrainsInternal struct {
+	dirsLock   sync.Mutex
+	dirsLoaded atomic.Bool
+	dirs       []jetbrainsPluginsDir
+	dirsErr    error
 }
 
 func (j *mqlJetbrains) id() (string, error) {
@@ -384,9 +454,28 @@ func (j *mqlJetbrains) plugins() ([]any, error) {
 	return plugins, nil
 }
 
-// pluginDirs finds every directory that could hold plugins, for every user and
-// every installed product.
+// pluginDirs returns every directory that could hold plugins, for every user
+// and every installed product. The walk runs once per resource and both paths
+// and plugins read its result, so the directories one lists are the ones the
+// other searched.
 func (j *mqlJetbrains) pluginDirs() ([]jetbrainsPluginsDir, error) {
+	if j.dirsLoaded.Load() {
+		return j.dirs, j.dirsErr
+	}
+
+	j.dirsLock.Lock()
+	defer j.dirsLock.Unlock()
+	if j.dirsLoaded.Load() {
+		return j.dirs, j.dirsErr
+	}
+
+	j.dirs, j.dirsErr = j.walkPluginDirs()
+	j.dirsLoaded.Store(true)
+	return j.dirs, j.dirsErr
+}
+
+// walkPluginDirs finds every directory that could hold plugins on the target.
+func (j *mqlJetbrains) walkPluginDirs() ([]jetbrainsPluginsDir, error) {
 	conn := j.MqlRuntime.Connection.(shared.Connection)
 	pf := conn.Asset().Platform
 	if pf == nil {
@@ -435,9 +524,11 @@ func jetbrainsPluginDirs(afs *afero.Afero, platformKey string, users []targetUse
 		maps.Copy(productBuilds, userBuilds)
 
 		for _, root := range jetbrainsConfigRoots[platformKey] {
-			configRoot := filepath.Join(u.home, root.relPath)
-			entries, err := afs.ReadDir(configRoot)
+			pluginsRoot := jetbrainsJoin(u.home, root.pluginsRelPath)
+			configRoot := jetbrainsJoin(u.home, root.configRelPath)
+			entries, err := afs.ReadDir(pluginsRoot)
 			if err != nil {
+				logJetBrainsSkippedRoot(pluginsRoot, err)
 				continue
 			}
 
@@ -450,10 +541,12 @@ func jetbrainsPluginDirs(afs *afero.Afero, platformKey string, users []targetUse
 					continue
 				}
 
-				configDir := filepath.Join(configRoot, entry.Name())
-				pluginsDir := configDir
+				// The product directory carries the same name under the
+				// plugins root and the configuration root.
+				configDir := jetbrainsJoin(configRoot, entry.Name())
+				pluginsDir := jetbrainsJoin(pluginsRoot, entry.Name())
 				if root.pluginsSubdir != "" {
-					pluginsDir = filepath.Join(configDir, root.pluginsSubdir)
+					pluginsDir = jetbrainsJoin(pluginsDir, root.pluginsSubdir)
 				}
 				if exists, err := afs.DirExists(pluginsDir); err != nil || !exists {
 					continue
@@ -474,12 +567,32 @@ func jetbrainsPluginDirs(afs *afero.Afero, platformKey string, users []targetUse
 	return dirs
 }
 
+// logJetBrainsSkippedRoot records a directory the walk could not read before
+// moving on to the next one.
+//
+// One unreadable root is a gap in one user's or one product's inventory, not a
+// failure of the whole list, so the other roots are still reported. A missing
+// root is the normal state for an account without JetBrains IDEs and is not
+// logged. A refusal is expected when scanning without root, where other users'
+// homes are closed, so it is logged at debug level; anything else, such as an
+// I/O or transport error, is unexpected and logged as a warning.
+func logJetBrainsSkippedRoot(root string, err error) {
+	if errors.Is(err, fs.ErrNotExist) {
+		return
+	}
+	event := log.Warn()
+	if errors.Is(err, fs.ErrPermission) {
+		event = log.Debug()
+	}
+	event.Err(err).Str("path", root).Msg("skipping a JetBrains directory that could not be read")
+}
+
 // jetbrainsSystemAppRoots are the application roots that hold one installation
 // for the whole machine.
 func jetbrainsSystemAppRoots(platformKey string) []string {
 	roots := []string{}
 	for _, root := range jetbrainsAppRoots[platformKey] {
-		if filepath.IsAbs(root) {
+		if path.IsAbs(root) {
 			roots = append(roots, root)
 		}
 	}
@@ -491,8 +604,8 @@ func jetbrainsSystemAppRoots(platformKey string) []string {
 func jetbrainsUserAppRoots(platformKey, home string) []string {
 	roots := []string{}
 	for _, root := range jetbrainsAppRoots[platformKey] {
-		if !filepath.IsAbs(root) {
-			roots = append(roots, filepath.Join(home, root))
+		if !path.IsAbs(root) {
+			roots = append(roots, jetbrainsJoin(home, root))
 		}
 	}
 	return roots
@@ -510,13 +623,14 @@ func jetbrainsBundledRoots(afs *afero.Afero, appRoots []string, uid int64) ([]je
 
 		entries, err := afs.ReadDir(appRoot)
 		if err != nil {
+			// jetbrainsBundledDirs has already logged why.
 			continue
 		}
 		for _, entry := range entries {
 			if !entry.IsDir() {
 				continue
 			}
-			info, ok := readJetBrainsProductInfo(afs, filepath.Join(appRoot, entry.Name()))
+			info, ok := readJetBrainsProductInfo(afs, jetbrainsJoin(appRoot, entry.Name()))
 			if ok && info.DataDirectoryName != "" && info.BuildNumber != "" {
 				builds[info.DataDirectoryName] = info.BuildNumber
 			}
@@ -547,8 +661,8 @@ type jetbrainsProductInfo struct {
 func readJetBrainsProductInfo(afs *afero.Afero, appDir string) (*jetbrainsProductInfo, bool) {
 	// macOS keeps it under Contents/Resources; other platforms at the root.
 	candidates := []string{
-		filepath.Join(appDir, "Contents", "Resources", "product-info.json"),
-		filepath.Join(appDir, "product-info.json"),
+		jetbrainsJoin(appDir, "Contents", "Resources", "product-info.json"),
+		jetbrainsJoin(appDir, "product-info.json"),
 	}
 
 	for _, path := range candidates {
@@ -576,6 +690,7 @@ func readJetBrainsProductInfo(afs *afero.Afero, appDir string) (*jetbrainsProduc
 func jetbrainsBundledDirs(afs *afero.Afero, appRoot string, uid int64) []jetbrainsPluginsDir {
 	entries, err := afs.ReadDir(appRoot)
 	if err != nil {
+		logJetBrainsSkippedRoot(appRoot, err)
 		return nil
 	}
 
@@ -585,7 +700,7 @@ func jetbrainsBundledDirs(afs *afero.Afero, appRoot string, uid int64) []jetbrai
 			continue
 		}
 
-		appDir := filepath.Join(appRoot, entry.Name())
+		appDir := jetbrainsJoin(appRoot, entry.Name())
 		info, ok := readJetBrainsProductInfo(afs, appDir)
 		if !ok {
 			continue
@@ -599,8 +714,8 @@ func jetbrainsBundledDirs(afs *afero.Afero, appRoot string, uid int64) []jetbrai
 		// macOS keeps an IDE's plugins inside the bundle; every other layout
 		// keeps them beside the binary.
 		for _, pluginsDir := range []string{
-			filepath.Join(appDir, "Contents", "plugins"),
-			filepath.Join(appDir, "plugins"),
+			jetbrainsJoin(appDir, "Contents", "plugins"),
+			jetbrainsJoin(appDir, "plugins"),
 		} {
 			if exists, err := afs.DirExists(pluginsDir); err != nil || !exists {
 				continue

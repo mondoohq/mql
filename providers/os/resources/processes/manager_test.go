@@ -185,7 +185,9 @@ func TestManagerFreeBSD14Executable(t *testing.T) {
 	assert.Equal(t, "I (idle)", byPid[7894].State)
 }
 
-func TestManagerMacosStateUnset(t *testing.T) {
+// osx.toml has no comm listing, so the executable falls back to the first
+// word of the command, and the state still comes from ps STAT.
+func TestManagerMacosWithoutComm(t *testing.T) {
 	conn, err := mock.New(0, &inventory.Asset{
 		Platform: &inventory.Platform{
 			Name:   "macos",
@@ -200,8 +202,7 @@ func TestManagerMacosStateUnset(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, list)
 	for _, p := range list {
-		assert.Empty(t, p.State, "pid %d", p.Pid)
-		// the executable is still taken from the command; no comm lookup
+		assert.Equal(t, "S (sleeping)", p.State, "pid %d", p.Pid)
 		if p.Pid == 126 {
 			assert.Equal(t, "UserEventAgent", p.Executable)
 		}

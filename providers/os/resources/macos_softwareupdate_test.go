@@ -285,6 +285,47 @@ func TestTimeFromPlist(t *testing.T) {
 }
 
 // =============================================================================
+// unset keys resolve to the macOS defaults
+// =============================================================================
+
+func TestSoftwareUpdateSettingsDefaults(t *testing.T) {
+	// Measured: macOS 27.2 (26B123) VM, 2026-12-05. The local preference sets
+	// none of the keys and no profile or DDM state exists; softwareupdated logs
+	// "autoDownload=YES, autoConfigData=YES, autoCriticalInstall=YES".
+	unset := mergeSoftwareUpdateSettings(
+		parseSoftwareUpdateDDMState(nil),
+		parseSoftwareUpdatePrefs(nil),
+		parseSoftwareUpdatePrefs(map[string]any{
+			"LastSuccessfulDate": "2026-12-05T22:25:14Z",
+			"SplatEnabled":       true,
+		}),
+	)
+	assert.True(t, unset.autoDownload())
+	assert.True(t, unset.systemDataFiles())
+	assert.True(t, unset.securityResponses())
+	assert.False(t, unset.macOSUpdates())
+
+	// Measured: same VM with AutomaticDownload and CriticalUpdateInstall written
+	// false and ConfigDataInstall true; softwareupdated logs
+	// "autoDownload=NO, autoConfigData=YES, autoCriticalInstall=NO".
+	written := parseSoftwareUpdatePrefs(map[string]any{
+		"AutomaticDownload":     false,
+		"CriticalUpdateInstall": false,
+		"ConfigDataInstall":     true,
+	})
+	assert.False(t, written.autoDownload())
+	assert.True(t, written.systemDataFiles())
+	assert.False(t, written.securityResponses())
+
+	// Measured: macOS 26.6.2 (25G83) VM, 2026-12-05, ConfigDataInstall written
+	// false; softwareupdated logs "autoConfigData=NO".
+	assert.False(t, parseSoftwareUpdatePrefs(map[string]any{"ConfigDataInstall": false}).systemDataFiles())
+
+	// Synthetic: a profile setting AutomaticallyInstallMacOSUpdates; no target showed this.
+	assert.True(t, parseSoftwareUpdatePrefs(map[string]any{"AutomaticallyInstallMacOSUpdates": true}).macOSUpdates())
+}
+
+// =============================================================================
 // parseSoftwareUpdateList — softwareupdate -l output
 // =============================================================================
 
@@ -326,6 +367,22 @@ func TestParseSoftwareUpdateList_TwoUpdates(t *testing.T) {
 	assert.Equal(t, int64(138648), safari.size)
 	assert.True(t, safari.recommended)
 	assert.Equal(t, "", safari.action, "Safari update doesn't need a restart")
+}
+
+func TestParseSoftwareUpdateList_KiBSizes(t *testing.T) {
+	// Measured: macOS 26.6.2 (25G83) VM, 2026-12-05, `softwareupdate -l --no-scan`.
+	in := "Software Update Tool\n" +
+		"\n" +
+		"Software Update found the following new or updated software:\n" +
+		"* Label: Safari27.2TahoeAuto-27.2\n" +
+		"\tTitle: Safari, Version: 27.2, Size: 250130KiB, Recommended: YES, \n" +
+		"* Label: macOS Tahoe 26.7.3-25G342\n" +
+		"\tTitle: macOS Tahoe 26.7.3, Version: 26.7.3, Size: 3107325KiB, Recommended: YES, Action: restart, \n"
+	got := parseSoftwareUpdateList(in)
+	require.Len(t, got, 2)
+	assert.Equal(t, int64(250130), got[0].size)
+	assert.Equal(t, int64(3107325), got[1].size)
+	assert.Equal(t, "restart", got[1].action)
 }
 
 func TestParseSoftwareUpdateList_NonRecommendedAndMissingFields(t *testing.T) {
@@ -400,6 +457,11 @@ func TestParseSoftwareUpdateSize(t *testing.T) {
 		{"K", 0},            // suffix only
 		{"not-a-number", 0}, // garbage
 		{"1234567890123", 1234567890123},
+		// Measured: macOS 27.2 VM and macOS 26.6.2 VM, 2026-12-05, `softwareupdate -l --no-scan`.
+		{"3256502KiB", 3256502},
+		{"250130KiB", 250130},
+		{"11188513KiB", 11188513},
+		{"KiB", 0}, // Synthetic: suffix only
 	}
 	for _, tc := range cases {
 		assert.Equal(t, tc.want, parseSoftwareUpdateSize(tc.in), "input: %q", tc.in)

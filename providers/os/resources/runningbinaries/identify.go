@@ -15,8 +15,8 @@ import (
 
 	"github.com/spf13/afero"
 	"go.mondoo.com/mql/providers/os/resources/packages"
+	"go.mondoo.com/mql/providers/os/resources/plist"
 	"golang.org/x/mod/module"
-	"howett.net/plist"
 )
 
 // Version sources, as binary.versionSource reports them.

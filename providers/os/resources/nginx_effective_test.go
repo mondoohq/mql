@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers/os/resources/nginx"
+	"go.mondoo.com/mql/providers/os/resources/serverlaunch"
 )
 
 // sweepTLSConf is the file the live verification drops into conf.d (or
@@ -321,7 +322,7 @@ func TestResolveNginxLaunch(t *testing.T) {
 			"/run/nginx.pid":     "4242\n",
 			"/proc/4242/cmdline": "nginx: master process /usr/sbin/nginx -c /etc/nginx-alt/nginx.conf -g worker_processes 3;\x00",
 		})
-		got := resolveNginxLaunch(afs, build, platformDefault)
+		got := resolveNginxLaunch(afs, build, platformDefault, nil, trustAll)
 		assert.Equal(t, nginxLaunch{conf: "/etc/nginx-alt/nginx.conf", globals: "worker_processes 3;"}, got)
 	})
 
@@ -333,13 +334,13 @@ func TestResolveNginxLaunch(t *testing.T) {
 			"/run/nginx-custom.pid": "77",
 			"/proc/77/cmdline":      "/usr/sbin/nginx\x00-c\x00/srv/nginx.conf\x00",
 		})
-		got := resolveNginxLaunch(afs, build, platformDefault)
+		got := resolveNginxLaunch(afs, build, platformDefault, nil, trustAll)
 		assert.Equal(t, "/srv/nginx.conf", got.conf)
 	})
 
 	// Fails if the build's conf path is skipped when nginx is not running.
 	t.Run("stopped: build conf path", func(t *testing.T) {
-		got := resolveNginxLaunch(newFS(nil), build, platformDefault)
+		got := resolveNginxLaunch(newFS(nil), build, platformDefault, nil, trustAll)
 		assert.Equal(t, nginxLaunch{conf: "/etc/nginx/nginx.conf"}, got)
 	})
 
@@ -348,12 +349,12 @@ func TestResolveNginxLaunch(t *testing.T) {
 			"/run/nginx.pid":     "4242",
 			"/proc/4242/cmdline": "/usr/sbin/sshd\x00-D\x00",
 		})
-		got := resolveNginxLaunch(afs, build, platformDefault)
+		got := resolveNginxLaunch(afs, build, platformDefault, nil, trustAll)
 		assert.Equal(t, nginxLaunch{conf: "/etc/nginx/nginx.conf"}, got)
 	})
 
 	t.Run("no nginx binary: platform default", func(t *testing.T) {
-		got := resolveNginxLaunch(newFS(nil), noBuild, platformDefault)
+		got := resolveNginxLaunch(newFS(nil), noBuild, platformDefault, nil, trustAll)
 		assert.Equal(t, nginxLaunch{conf: platformDefault}, got)
 	})
 
@@ -369,7 +370,7 @@ func TestResolveNginxLaunch(t *testing.T) {
 				return "nginx version: nginx/1.27.0\nconfigure arguments: --with-http_ssl_module\n"
 			}
 			return nginxTestBuildOutput
-		}, platformDefault)
+		}, platformDefault, nil, trustAll)
 		assert.Equal(t, "/opt/nginx/conf/nginx.conf", got.conf)
 	})
 }
@@ -432,4 +433,100 @@ func TestNginxAddHeaderAlways(t *testing.T) {
 	assert.Equal(t, []string{"two words"}, w.servers[0].AddHeaders["X-Words"])
 	// inherited from http{}
 	assert.Equal(t, []string{"nosniff"}, w.servers[1].AddHeaders["X-Content-Type-Options"])
+}
+
+// macOS has no /proc to follow a pid file into, so the master is found in ps
+// by its title. Homebrew's nginx is not on the PATH of an SSH or sudo scan,
+// so only the master's binary says where its configuration is.
+// Measured: macOS 27.2 VM, Homebrew nginx 1.31.8 started with `brew
+// services`, 2026-12-05 (-V trimmed to the paths).
+// Fails if resolveNginxLaunch does not fall back to the process list.
+func TestResolveNginxLaunchFromProcesses(t *testing.T) {
+	build := func(bin string) string {
+		if bin == "/opt/homebrew/opt/nginx/bin/nginx" {
+			return "nginx version: nginx/1.31.8\nconfigure arguments: --prefix=/opt/homebrew/Cellar/nginx/1.31.8 --conf-path=/opt/homebrew/etc/nginx/nginx.conf --pid-path=/opt/homebrew/var/run/nginx.pid\n"
+		}
+		return ""
+	}
+	afs := &afero.Afero{Fs: afero.NewMemMapFs()}
+	got := resolveNginxLaunch(afs, build, "/etc/nginx/nginx.conf", func() []serverlaunch.Process {
+		return serverlaunch.ParsePs(macosPs)
+	}, trustAll)
+	assert.Equal(t, nginxLaunch{conf: "/opt/homebrew/etc/nginx/nginx.conf", globals: "daemon off;"}, got)
+}
+
+// trustAll admits every master, for tests about the paths it resolves.
+func trustAll(int, string) (bool, bool) { return true, true }
+
+// A master the scan may not trust (see trustedServerProcess) is not run for
+// -V and its command line is not read: nginx counts as not running.
+// Synthetic: a decoy titled as a master. Fails if resolveNginxLaunch acts on
+// a refused master.
+func TestResolveNginxLaunchUntrustedMaster(t *testing.T) {
+	var ran []string
+	build := func(bin string) string {
+		ran = append(ran, bin)
+		return ""
+	}
+	afs := &afero.Afero{Fs: afero.NewMemMapFs()}
+	got := resolveNginxLaunch(afs, build, "/etc/nginx/nginx.conf", func() []serverlaunch.Process {
+		return serverlaunch.ParsePs(" 4000 1 nginx: master process /tmp/x/nginx -c /tmp/x/nginx.conf -g daemon off;\n")
+	}, func(pid int, bin string) (bool, bool) {
+		assert.Equal(t, 4000, pid)
+		assert.Equal(t, "/tmp/x/nginx", bin)
+		return false, false
+	})
+	assert.Equal(t, nginxLaunch{conf: "/etc/nginx/nginx.conf"}, got)
+	assert.Equal(t, []string{"nginx"}, ran, "only the PATH's nginx is asked")
+}
+
+// Synthetic: a stale /run/nginx.pid names another user's process titled as
+// a master. Fails if a master found through a pid file is acted on without
+// being trusted.
+func TestResolveNginxLaunchUntrustedPidFileMaster(t *testing.T) {
+	var ran []string
+	build := func(bin string) string {
+		ran = append(ran, bin)
+		return nginxTestBuildOutput
+	}
+	fs := afero.NewMemMapFs()
+	require.NoError(t, afero.WriteFile(fs, "/run/nginx.pid", []byte("4242\n"), 0o644))
+	require.NoError(t, afero.WriteFile(fs, "/proc/4242/cmdline", []byte("nginx: master process /tmp/x/nginx -c /tmp/x/nginx.conf\x00"), 0o644))
+	got := resolveNginxLaunch(&afero.Afero{Fs: fs}, build, "/etc/nginx/nginx.conf", nil, func(int, string) (bool, bool) { return false, false })
+	assert.Equal(t, nginxLaunch{conf: "/etc/nginx/nginx.conf"}, got)
+	assert.Equal(t, []string{"nginx"}, ran)
+}
+
+// A Homebrew master run by the prefix owner is trusted on a root scan, but
+// its binary, which that account could replace, is not run: the -c and -g it
+// was started with still count, the PATH's build does not.
+// Synthetic, from the measured Homebrew master title.
+func TestResolveNginxLaunchTrustedButNotRunnable(t *testing.T) {
+	var ran []string
+	build := func(bin string) string {
+		ran = append(ran, bin)
+		return nginxTestBuildOutput
+	}
+	afs := &afero.Afero{Fs: afero.NewMemMapFs()}
+	got := resolveNginxLaunch(afs, build, "/etc/nginx/nginx.conf", func() []serverlaunch.Process {
+		return serverlaunch.ParsePs(" 3170 1 nginx: master process /opt/homebrew/opt/nginx/bin/nginx -c /opt/homebrew/etc/nginx/nginx.conf -g daemon off;\n")
+	}, func(int, string) (bool, bool) { return true, false })
+	assert.Equal(t, nginxLaunch{conf: "/opt/homebrew/etc/nginx/nginx.conf", globals: "daemon off;"}, got)
+	assert.Equal(t, []string{"nginx"}, ran, "the master's binary is not run")
+}
+
+func TestNginxMasterFromProcesses(t *testing.T) {
+	pid, la, ok := nginxMasterFromProcesses(serverlaunch.ParsePs(macosPs))
+	require.True(t, ok)
+	assert.Equal(t, 3170, pid)
+	assert.Equal(t, "/opt/homebrew/opt/nginx/bin/nginx", la.Binary)
+	assert.Equal(t, "daemon off;", la.Globals)
+
+	// Synthetic: workers alone, and a second master, which loses to the
+	// lower pid.
+	_, _, ok = nginxMasterFromProcesses(serverlaunch.ParsePs(" 3207  3170 nginx: worker process\n"))
+	assert.False(t, ok)
+	_, la, ok = nginxMasterFromProcesses(serverlaunch.ParsePs(" 900 1 nginx: master process /opt/b/nginx -c /opt/b.conf\n 800 1 nginx: master process /opt/a/nginx -c /opt/a.conf\n"))
+	require.True(t, ok)
+	assert.Equal(t, "/opt/a.conf", la.Conf)
 }

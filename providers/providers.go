@@ -44,9 +44,13 @@ var (
 	// CachedProviders contains all providers that have been loaded the last time
 	// ListActive or ListAll have been called
 	CachedProviders []*Provider
-	// LastProviderInstall keeps track of when the last provider installation
-	// took place relative to this runtime. It is initialized to a non-zero
-	// timestamp during this file's init() method. Timestamps are unix seconds.
+	// LastProviderInstall is a generation counter that increases with every
+	// provider installation in this process, and every time ListAll reads the
+	// provider directories again, which is how this process sees a provider
+	// another process installed. The schema reloads providers from disk when
+	// its own generation is behind this one. It is a counter, not a
+	// timestamp, so two installs within the same second still differ. It
+	// starts at 1 in init() so a fresh schema (generation 0) loads once.
 	LastProviderInstall int64
 )
 
@@ -62,7 +66,7 @@ func init() {
 		DefaultPath = CustomProviderPath
 	}
 
-	LastProviderInstall = time.Now().Unix()
+	LastProviderInstall = 1
 
 	stampBuiltinSchemas()
 
@@ -428,6 +432,9 @@ func ListAll() ([]*Provider, error) {
 	}
 
 	CachedProviders = res
+	// What is on disk may have changed since the last read, for example by
+	// another process installing a provider, so the schema has to look again.
+	LastProviderInstall++
 	return res, nil
 }
 
@@ -1239,7 +1246,7 @@ func InstallIO(reader io.ReadCloser, conf InstallConf) ([]*Provider, error) {
 	// we need to clear out the cache now, because we installed something new,
 	// otherwise it will load old data
 	CachedProviders = nil
-	LastProviderInstall = time.Now().Unix()
+	LastProviderInstall++
 
 	return res, nil
 }

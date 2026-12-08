@@ -201,6 +201,14 @@ func DisplayUsedConfigForLogin() {
 	displayUsedConfig(true)
 }
 
+// describeSource says how the configuration file was chosen.
+func describeSource(source string) string {
+	if source == "default" {
+		return "(default location)"
+	}
+	return "(set by " + source + ")"
+}
+
 func displayUsedConfig(missingFileOK bool) {
 	// print config file
 	if !LoadedConfig && len(UserProvidedPath) > 0 {
@@ -210,9 +218,9 @@ func displayUsedConfig(missingFileOK bool) {
 			log.Warn().Msg("could not load configuration file " + UserProvidedPath)
 		}
 	} else if LoadedConfig {
-		log.Info().Msg("loaded configuration from " + viper.ConfigFileUsed() + " using source " + Source)
+		log.Info().Msg("loaded configuration from " + viper.ConfigFileUsed() + " " + describeSource(Source))
 	} else if Source == configSourceBase64 {
-		log.Info().Msg("loaded configuration from environment using source " + Source)
+		log.Info().Msg("loaded configuration from " + Source)
 	} else {
 		// Running without a config file is a normal, common case (e.g. `mql
 		// status` with no credentials), so this is debug-only noise rather than

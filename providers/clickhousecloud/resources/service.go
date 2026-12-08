@@ -9,6 +9,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers/clickhousecloud/connection"
 	"go.mondoo.com/mql/types"
+	"go.mondoo.com/mql/utils/netx"
 )
 
 type apiIPAccess struct {
@@ -99,15 +100,25 @@ func (r *mqlClickhousecloudOrganization) services() ([]any, error) {
 	return list, nil
 }
 
-// buildIPAccessList builds the typed ipAccess rows and reports whether any entry
-// opens the service to all IPs.
+// ipAccessOpenToAllIps reports whether the allow-list's sources, taken
+// together, permit every address of IPv4 or of IPv6. The entries are judged as
+// a union, so 0.0.0.0/1 plus 128.0.0.0/1 permits every IPv4 address just as
+// 0.0.0.0/0 does. An empty list permits nothing.
+func ipAccessOpenToAllIps(list []apiIPAccess) bool {
+	sources := make([]string, 0, len(list))
+	for _, ip := range list {
+		sources = append(sources, ip.Source)
+	}
+	set, _ := netx.ParseAddressSet(sources, netx.ParseOptions{})
+	return set.ContainsAllAddresses()
+}
+
+// buildIPAccessList builds the typed ipAccess rows and reports whether the
+// entries together open the service to all IPs.
 func (r *mqlClickhousecloudOrganization) buildIPAccessList(orgID string, svc apiService) ([]any, bool, error) {
 	out := []any{}
-	openToAll := false
+	openToAll := ipAccessOpenToAllIps(svc.IPAccessList)
 	for i, ip := range svc.IPAccessList {
-		if ip.Source == "0.0.0.0/0" || ip.Source == "::/0" {
-			openToAll = true
-		}
 		// The index keeps the key unique even if the API ever returns duplicate
 		// sources.
 		res, err := CreateResource(r.MqlRuntime, "clickhousecloud.service.ipAccess", map[string]*llx.RawData{

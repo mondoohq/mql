@@ -12,7 +12,6 @@ package postgresql
 import (
 	"errors"
 	"io/fs"
-	"maps"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -39,7 +38,9 @@ func (c *Conf) Overlay(other *Conf) {
 	if other == nil {
 		return
 	}
-	maps.Copy(c.Params, other.Params)
+	for k, v := range other.Params {
+		SetParam(c.Params, k, v)
+	}
 	for _, f := range other.Files {
 		if !slices.Contains(c.Files, f) {
 			c.Files = append(c.Files, f)
@@ -174,10 +175,46 @@ func parseConfRec(c *Conf, path string, optional bool, fileReader FileReader, di
 				}
 			}
 		default:
-			c.Params[key] = value
+			SetParam(c.Params, key, value)
 		}
 	}
 	return nil
+}
+
+// paramAliases pairs parameter names that set the same setting. PostgreSQL
+// 18 renamed ssl_ecdh_curve to ssl_groups and still accepts the old name, so
+// whichever of the two is written last is in effect.
+var paramAliases = map[string]string{
+	"ssl_ecdh_curve": "ssl_groups",
+	"ssl_groups":     "ssl_ecdh_curve",
+}
+
+// SetParam sets key in params the way a later line of postgresql.conf
+// overrides an earlier one, including one written under another name for the
+// same setting. key must be lowercase.
+func SetParam(params map[string]string, key, value string) {
+	params[key] = value
+	if alias, ok := paramAliases[key]; ok {
+		delete(params, alias)
+	}
+}
+
+// SslGroups returns the TLS key exchange groups of an ssl_groups (PostgreSQL
+// 18) or ssl_ecdh_curve value. OpenSSL separates groups with colons, and since
+// OpenSSL 3.5 also with slashes between tuples of groups; its `?` (ignore
+// when unknown) and `*` (send a key share) markers are dropped so each entry
+// is a group name. An empty value yields nil.
+func SslGroups(value string) []string {
+	var out []string
+	for _, f := range strings.FieldsFunc(value, func(r rune) bool { return r == ':' || r == '/' }) {
+		f = strings.TrimSpace(f)
+		f = strings.TrimLeft(f, "?*")
+		if f == "" {
+			continue
+		}
+		out = append(out, f)
+	}
+	return out
 }
 
 // splitConfKV parses a single non-comment, non-blank postgresql.conf line
@@ -348,6 +385,26 @@ func LogConnectionsEnabled(value string) bool {
 		}
 	}
 	return true
+}
+
+// PasswordEncryption returns the password hashing a password_encryption
+// value selects, as pg_settings reports it: md5 or scram-sha-256. The names
+// are matched without regard to case. Up to PostgreSQL 9.6 the parameter is
+// a boolean whose true means md5; PostgreSQL 10 to 13 keep on, true, yes and
+// 1 as hidden spellings of md5. PostgreSQL 14 refuses a boolean here and does
+// not start, so reading one as md5 misreports nothing that runs. A false
+// value (passwords stored unhashed before PostgreSQL 10) and values
+// PostgreSQL does not know are returned as written.
+func PasswordEncryption(value string) string {
+	v := strings.ToLower(strings.TrimSpace(value))
+	switch v {
+	case "md5", "scram-sha-256":
+		return v
+	}
+	if val, ok := ParseBool(v); ok && val {
+		return "md5"
+	}
+	return value
 }
 
 // HbaRule is one parsed entry from pg_hba.conf. Fields preserve the file's

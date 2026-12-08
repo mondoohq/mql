@@ -160,3 +160,20 @@ func TestScanZipDataPomPropertiesWithoutGroupId(t *testing.T) {
 	assert.Equal(t, "org.lightcouch:lightcouch", packages[0].Name)
 	assert.Equal(t, "pkg:maven/org.lightcouch/lightcouch@0.0.6", packages[0].Purl)
 }
+
+// Synthetic: an archive over MaxArchiveSize; no target showed this. The
+// default java.packages scan reads .war files, which can be large, so the size
+// is checked before the file is read. The file is sparse and not a zip: if it
+// were read, the scan would fail to parse it and return an error. Fails if the
+// size check is dropped or moved after the read.
+func TestScanArchiveSkipsOversized(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "huge.war")
+	f, err := os.Create(p)
+	require.NoError(t, err)
+	require.NoError(t, f.Truncate(MaxArchiveSize+1))
+	require.NoError(t, f.Close())
+
+	pkgs, err := ScanArchive(&afero.Afero{Fs: afero.NewOsFs()}, p)
+	require.NoError(t, err)
+	assert.Nil(t, pkgs)
+}

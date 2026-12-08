@@ -5,6 +5,7 @@ package resources
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -12,6 +13,7 @@ import (
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
@@ -653,4 +655,64 @@ func TestClaudeCodeSettingsRedactsSecrets(t *testing.T) {
 	env := settings["env"].(map[string]any)
 	assert.Equal(t, redactedValue, env["ANTHROPIC_API_KEY"])
 	assert.Equal(t, "1", env["DISABLE_TELEMETRY"])
+}
+
+// claudeCodeDeniedStateRuntime is alice's Claude Code config as a user who is
+// not alice sees it: ~/.claude readable, ~/.claude.json (mode 0600) refused.
+func claudeCodeDeniedStateRuntime(t *testing.T) *mqlClaudeCode {
+	t.Helper()
+	mem := afero.NewMemMapFs()
+	writeMemFSFile(t, mem, "/home/alice/.claude/mcp-needs-auth-cache.json", []byte(`{"remote-docs": {"timestamp": 1764900000000}}`))
+	writeMemFSFile(t, mem, "/home/alice/.claude.json", []byte(`{"mcpServers": {"github": {"command": "npx", "env": {"GITHUB_TOKEN": "x"}}}}`))
+	runtime := memFSRuntime(t, &denyFs{Fs: mem, deny: "/home/alice/.claude.json"})
+	res, err := NewResource(runtime, "claude.code", map[string]*llx.RawData{
+		"configPath": llx.StringData("/home/alice/.claude"),
+	})
+	require.NoError(t, err)
+	return res.(*mqlClaudeCode)
+}
+
+func TestClaudeCodeMcpServersUnreadableState(t *testing.T) {
+	// Synthetic: the file modes are those of a default Claude Code install
+	// scanned as another user; the server definitions are invented.
+	t.Run("structured errors report the refusal", func(t *testing.T) {
+		withStructuredErrors(t, true)
+		servers, err := claudeCodeDeniedStateRuntime(t).mcpServers()
+		require.Error(t, err)
+		assert.True(t, errors.Is(err, llx.ErrForbidden), "got %v", err)
+		assert.Nil(t, servers)
+	})
+
+	t.Run("v13 lists what it can read", func(t *testing.T) {
+		withStructuredErrors(t, false)
+		servers, err := claudeCodeDeniedStateRuntime(t).mcpServers()
+		require.NoError(t, err)
+		require.Len(t, servers, 1)
+		assert.Equal(t, "remote-docs", servers[0].(*mqlClaudeCodeMcpServer).Name.Data)
+	})
+
+	t.Run("a missing state file is no error", func(t *testing.T) {
+		withStructuredErrors(t, true)
+		mem := afero.NewMemMapFs()
+		writeMemFSFile(t, mem, "/home/alice/.claude/mcp-needs-auth-cache.json", []byte(`{"remote-docs": {"timestamp": 1764900000000}}`))
+		res, err := NewResource(memFSRuntime(t, mem), "claude.code", map[string]*llx.RawData{
+			"configPath": llx.StringData("/home/alice/.claude"),
+		})
+		require.NoError(t, err)
+		servers, err := res.(*mqlClaudeCode).mcpServers()
+		require.NoError(t, err)
+		require.Len(t, servers, 1)
+	})
+
+	t.Run("a malformed state file is an error", func(t *testing.T) {
+		withStructuredErrors(t, false)
+		mem := afero.NewMemMapFs()
+		writeMemFSFile(t, mem, "/home/alice/.claude.json", []byte(`{"mcpServers": {`))
+		res, err := NewResource(memFSRuntime(t, mem), "claude.code", map[string]*llx.RawData{
+			"configPath": llx.StringData("/home/alice/.claude"),
+		})
+		require.NoError(t, err)
+		_, err = res.(*mqlClaudeCode).mcpServers()
+		require.Error(t, err)
+	})
 }

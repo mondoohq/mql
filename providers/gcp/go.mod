@@ -12,19 +12,20 @@ require (
 	cloud.google.com/go/artifactregistry v1.28.1
 	cloud.google.com/go/asset v1.30.1
 	cloud.google.com/go/backupdr v1.20.0
-	cloud.google.com/go/batch v1.24.1
-	cloud.google.com/go/bigquery v1.86.2
-	cloud.google.com/go/bigtable v1.58.2
+	cloud.google.com/go/batch v1.25.0
+	cloud.google.com/go/bigquery v1.86.3
+	cloud.google.com/go/bigtable v1.59.0
 	cloud.google.com/go/binaryauthorization v1.18.1
 	cloud.google.com/go/certificatemanager v1.17.1
 	cloud.google.com/go/cloudbuild v1.37.0
 	cloud.google.com/go/cloudtasks v1.21.1
-	cloud.google.com/go/compute v1.75.0
+	cloud.google.com/go/compute v1.76.0
 	cloud.google.com/go/container v1.56.1
 	cloud.google.com/go/containeranalysis v0.21.1
 	cloud.google.com/go/datastream v1.24.1
 	cloud.google.com/go/deploy v1.35.1
-	cloud.google.com/go/discoveryengine v1.38.0
+	cloud.google.com/go/dialogflow v1.89.1
+	cloud.google.com/go/discoveryengine v1.39.0
 	cloud.google.com/go/dlp v1.39.1
 	cloud.google.com/go/documentai v1.52.0
 	cloud.google.com/go/eventarc v1.27.1
@@ -41,7 +42,7 @@ require (
 	cloud.google.com/go/memorystore v1.9.0
 	cloud.google.com/go/modelarmor v1.6.0
 	cloud.google.com/go/monitoring v1.32.1
-	cloud.google.com/go/networkconnectivity v1.30.1
+	cloud.google.com/go/networkconnectivity v1.31.0
 	cloud.google.com/go/networkmanagement v1.34.0
 	cloud.google.com/go/orgpolicy v1.22.1
 	cloud.google.com/go/privilegedaccessmanager v1.3.1
@@ -50,14 +51,15 @@ require (
 	cloud.google.com/go/redis v1.29.0
 	cloud.google.com/go/run v1.25.0
 	cloud.google.com/go/scheduler v1.18.1
-	cloud.google.com/go/secretmanager v1.24.0
+	cloud.google.com/go/secretmanager v1.25.0
 	cloud.google.com/go/security v1.29.1
 	cloud.google.com/go/securitycenter v1.49.1
 	cloud.google.com/go/serviceusage v1.16.1
 	cloud.google.com/go/spanner v1.96.2
+	cloud.google.com/go/speech v1.38.1
 	github.com/cockroachdb/errors v1.14.0
 	github.com/google/go-containerregistry v0.22.1
-	github.com/googleapis/gax-go/v2 v2.27.0
+	github.com/googleapis/gax-go/v2 v2.27.1
 	github.com/hashicorp/go-cleanhttp v0.5.2
 	github.com/mitchellh/hashstructure/v2 v2.0.2
 	github.com/pkg/errors v0.9.1
@@ -75,8 +77,8 @@ require (
 	// this module tracks the latest pseudo-version. If a later genproto prunes
 	// it again, the build fails with "no required module provides package";
 	// hold this module at the last version that still has it.
-	google.golang.org/genproto v0.0.0-20261104224025-d1e00e9f33ab
-	google.golang.org/genproto/googleapis/rpc v0.0.0-20261118221215-c8830f628b3f
+	google.golang.org/genproto v0.0.0-20261123191846-1e707ab9fbc2
+	google.golang.org/genproto/googleapis/rpc v0.0.0-20261123191846-1e707ab9fbc2
 	google.golang.org/grpc v1.85.0
 	google.golang.org/protobuf v1.36.12
 )
@@ -96,11 +98,10 @@ require (
 	github.com/AzureAD/microsoft-authentication-library-for-go v1.10.1 // indirect
 	github.com/BurntSushi/toml v1.6.0 // indirect
 	github.com/GoogleCloudPlatform/opentelemetry-operations-go/exporter/metric v0.62.0 // indirect
-	github.com/GoogleCloudPlatform/opentelemetry-operations-go/internal/resourcemapping v0.62.0 // indirect
 	github.com/Masterminds/semver v1.5.0 // indirect
 	github.com/Microsoft/go-winio v0.6.4 // indirect
 	github.com/ProtonMail/go-crypto v1.5.2 // indirect
-	github.com/apache/arrow/go/v15 v15.0.2 // indirect
+	github.com/apache/arrow-go/v18 v18.8.0 // indirect
 	github.com/aws/aws-sdk-go-v2 v1.47.8 // indirect
 	github.com/aws/aws-sdk-go-v2/config v1.33.16 // indirect
 	github.com/aws/aws-sdk-go-v2/credentials v1.20.16 // indirect
@@ -223,12 +224,10 @@ require (
 	golang.org/x/mod v0.43.0 // indirect
 	golang.org/x/net v0.63.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
-	golang.org/x/telemetry v0.0.0-20261021172232-6cd571d43fbb // indirect
 	golang.org/x/text v0.44.0 // indirect
 	golang.org/x/time v0.16.0 // indirect
 	golang.org/x/tools v0.52.1-0.20261106145633-d407941a339a // indirect
-	golang.org/x/xerrors v0.0.0-20240903120638-7835f813f4da // indirect
-	google.golang.org/genproto/googleapis/api v0.0.0-20261104224025-d1e00e9f33ab // indirect
+	google.golang.org/genproto/googleapis/api v0.0.0-20261123191846-1e707ab9fbc2 // indirect
 	gopkg.in/warnings.v0 v0.1.2 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 	howett.net/plist v1.0.1 // indirect

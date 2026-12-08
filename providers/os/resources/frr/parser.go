@@ -15,6 +15,11 @@
 //     `exit-address-family`, `exit-vni`, `end`). Many configs written by hand
 //     or by templates omit the terminator, so a new block keyword also closes
 //     every block that cannot contain it.
+//   - FRR 7 writes no `exit` after a top-level block, only a `!` separator,
+//     and indents every line inside a block. So a line at column 0 that
+//     follows a block with indented lines is a top-level line and closes
+//     every open block. A block whose lines are not indented (hand-written)
+//     keeps its unindented lines until a terminator or the next block.
 //   - `!` and `#` start a comment that runs to end of line. A lone `!` is the
 //     conventional separator between blocks.
 //   - `no <directive>` negates a directive. The parser strips the `no` and
@@ -141,7 +146,19 @@ func Parse(filename string, r io.Reader) (*Config, error) {
 type frame struct {
 	block *Block
 	kind  blockKind
+	// layout records whether the lines inside the block are indented, as
+	// FRR writes them, or start at column 0, as some hand-written configs
+	// do. The first line inside the block decides it.
+	layout blockLayout
 }
+
+type blockLayout int
+
+const (
+	layoutUnknown blockLayout = iota
+	layoutIndented
+	layoutFlat
+)
 
 func parseInto(filename string, r io.Reader, cfg *Config) error {
 	scanner := bufio.NewScanner(io.LimitReader(r, maxConfigBytes))
@@ -151,6 +168,9 @@ func parseInto(filename string, r io.Reader, cfg *Config) error {
 	// rawLines keeps every source line so a block can rebuild its raw text.
 	var rawLines []string
 	lineNo := 0
+	// indents is true once any line inside a block was indented. It decides
+	// whether a column-0 line after a block with no lines yet is top-level.
+	indents := false
 
 	// starts records the source line index where each open block began.
 	closeTop := func(endLine int) {
@@ -267,6 +287,22 @@ func parseInto(filename string, r io.Reader, cfg *Config) error {
 		}
 
 		d := makeDirective(filename, lineNo, line, fields)
+		if len(stack) > 0 {
+			f := &stack[len(stack)-1]
+			switch {
+			case indent != "":
+				indents = true
+				if f.layout == layoutUnknown {
+					f.layout = layoutIndented
+				}
+			case f.layout == layoutIndented || (f.layout == layoutUnknown && indents):
+				// A column-0 line after an indented block is top-level,
+				// even when no terminator closed the block.
+				closeAll(lineNo - 1)
+			case f.layout == layoutUnknown:
+				f.layout = layoutFlat
+			}
+		}
 		if len(stack) == 0 {
 			cfg.Directives = append(cfg.Directives, d)
 			continue

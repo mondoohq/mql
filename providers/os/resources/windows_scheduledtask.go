@@ -104,6 +104,8 @@ func (t *mqlWindowsScheduledTask) principal() (*mqlWindowsScheduledTaskPrincipal
 		"__id":        llx.StringData(scheduledTaskID(t.task) + "/principal"),
 		"userId":      llx.StringData(p.UserId),
 		"groupId":     llx.StringData(p.GroupId),
+		"userSid":     llx.StringData(p.UserSid),
+		"groupSid":    llx.StringData(p.GroupSid),
 		"displayName": llx.StringData(p.DisplayName),
 		"logonType":   llx.StringData(p.LogonType),
 		"runLevel":    llx.StringData(p.RunLevel),

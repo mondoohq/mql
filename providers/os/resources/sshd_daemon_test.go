@@ -163,3 +163,44 @@ func TestSshdCommandWithOptions(t *testing.T) {
 		}))
 	assert.Equal(t, "sshd -T", sshdCommandWithOptions("sshd -T", nil))
 }
+
+// The configured list describes the configuration file: a modifier in it is
+// resolved by sshd -T without the crypto policy options of the running
+// daemon, which effectiveCiphers reports.
+func TestSshdConfigAlgorithmListIgnoresDaemonOptions(t *testing.T) {
+	cmdline, err := os.ReadFile("sshd/testdata/cmdline-rhel8.bin")
+	require.NoError(t, err)
+	daemon, ok := sshd.ParseDaemonCommandLine(cmdline)
+	require.True(t, ok)
+
+	// Synthetic: a "Ciphers -aes128-ctr" line on RHEL 8 with the crypto
+	// policy on the daemon's command line, as in
+	// TestSshdConfigEffectiveAlgorithmsRunningDaemonOptions.
+	withPolicy := sshdCommandWithOptions(sshdEffectiveConfigCommand, daemon.Options)
+	runtime := sshdDaemonMockRuntime(t, map[string]*mock.Command{
+		sshdEffectiveConfigCommand: {
+			Command: sshdEffectiveConfigCommand,
+			Stdout:  "pidfile /var/run/sshd.pid\nciphers chacha20-poly1305@openssh.com,aes192-ctr,aes256-ctr,aes128-gcm@openssh.com,aes256-gcm@openssh.com\n",
+		},
+		"cat /proc/2207/cmdline": {Command: "cat /proc/2207/cmdline", Stdout: string(cmdline)},
+		withPolicy: {
+			Command: withPolicy,
+			Stdout:  "pidfile /var/run/sshd.pid\nciphers aes256-gcm@openssh.com,chacha20-poly1305@openssh.com,aes256-ctr,aes256-cbc,aes128-gcm@openssh.com,aes128-ctr,aes128-cbc\n",
+		},
+	}, map[string]*mock.MockFileData{
+		"/var/run/sshd.pid":    {Path: "/var/run/sshd.pid", Content: "2207\n"},
+		"/etc/ssh/sshd_config": {Path: "/etc/ssh/sshd_config", Content: "Ciphers -aes128-ctr\n"},
+	})
+
+	raw, err := CreateResource(runtime, ResourceSshdConfig, nil)
+	require.NoError(t, err)
+	config := raw.(*mqlSshdConfig)
+
+	ciphers := config.GetCiphers()
+	require.NoError(t, ciphers.Error)
+	assert.Equal(t, []any{"chacha20-poly1305@openssh.com", "aes192-ctr", "aes256-ctr", "aes128-gcm@openssh.com", "aes256-gcm@openssh.com"}, ciphers.Data)
+
+	effective := config.GetEffectiveCiphers()
+	require.NoError(t, effective.Error)
+	assert.Contains(t, effective.Data, "aes128-cbc")
+}

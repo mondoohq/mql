@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/google/go-containerregistry/pkg/name"
+	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"github.com/google/go-containerregistry/pkg/v1/mutate"
 	containertypes "github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
@@ -173,9 +174,9 @@ func (c *ContainerConnection) Capabilities() shared.Capabilities {
 }
 
 func (c *ContainerConnection) FileInfo(path string) (shared.FileInfoDetails, error) {
-	fs := c.FileSystem()
-	afs := &afero.Afero{Fs: fs}
-	stat, err := afs.Stat(path)
+	// lstat, so a dangling symlink is reported as the link, as on a local
+	// connection; any other symlink carries its target's metadata.
+	stat, _, err := c.Fs.LstatIfPossible(path)
 	if err != nil {
 		return shared.FileInfoDetails{}, err
 	}
@@ -372,6 +373,11 @@ func NewContainerImageConnection(id uint32, conf *inventory.Config, asset *inven
 	// available), pre-populate the asset metadata from the registry and then pull
 	// from there. The registry pre-fill keeps asset.Name keyed by the top-level
 	// manifest digest, which is stable across architectures for multi-arch tags.
+	platform, err := image.ParsePlatform(conf.Options[shared.ImagePlatformOption])
+	if err != nil {
+		return nil, err
+	}
+
 	ded, dockerErr := dockerDiscovery.NewDockerEngineDiscovery()
 	if dockerErr != nil {
 		log.Debug().Err(dockerErr).Str("image", conf.Host).Msg("could not reach local docker engine, resolving image from registry instead")
@@ -388,6 +394,22 @@ func NewContainerImageConnection(id uint32, conf *inventory.Config, asset *inven
 		// rootless socket not picked up, see FromDockerEnv) a bare image ID cannot
 		// be resolved from a registry and the ensuing error is otherwise cryptic.
 		log.Debug().Err(err).Str("image", conf.Host).Msg("image not found in local docker engine, resolving from registry instead")
+		if err := fillAssetFromRegistry(asset, conf); err != nil {
+			return nil, err
+		}
+		return container.NewRegistryImage(id, conf, asset)
+	}
+
+	// The engine stores one platform of an image. When it is not the one the
+	// user asked for, pull the requested platform from the registry instead.
+	if platform != nil && !localImagePlatformMatches(ii, *platform) {
+		if isLocalImageID(conf.Host, ii.ID) {
+			return nil, errors.New("the local image " + conf.Host + " is " + ii.OS + "/" + ii.Architecture +
+				", not " + platform.String() + ", and an image ID cannot be pulled from a registry; scan it by name instead")
+		}
+		log.Debug().Str("image", conf.Host).Str("platform", platform.String()).
+			Str("local_platform", ii.OS+"/"+ii.Architecture).
+			Msg("local docker image is a different platform, resolving image from registry instead")
 		if err := fillAssetFromRegistry(asset, conf); err != nil {
 			return nil, err
 		}
@@ -468,6 +490,21 @@ func NewContainerImageConnection(id uint32, conf *inventory.Config, asset *inven
 	tarConn.Metadata.Name = ii.Name
 	tarConn.Metadata.Labels = ii.Labels
 	return tarConn, nil
+}
+
+// isLocalImageID reports whether target names a local image by its ID (full,
+// short, with or without "sha256:") rather than by a registry reference.
+func isLocalImageID(target, imageID string) bool {
+	id := strings.TrimPrefix(imageID, "sha256:")
+	t := strings.TrimPrefix(target, "sha256:")
+	return t != "" && strings.HasPrefix(id, t)
+}
+
+// localImagePlatformMatches reports whether an image in the local engine is
+// the platform the user asked for.
+func localImagePlatformMatches(ii dockerDiscovery.ImageInfo, want v1.Platform) bool {
+	have := v1.Platform{OS: ii.OS, Architecture: ii.Architecture, Variant: ii.Variant}
+	return have.Satisfies(want)
 }
 
 // fillAssetFromRegistry pre-populates asset.Name, asset.PlatformIds, and asset.Labels

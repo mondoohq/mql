@@ -4,39 +4,72 @@
 package services
 
 import (
+	"errors"
+	"fmt"
 	"io"
 	"regexp"
+	"strings"
 
 	"go.mondoo.com/mql/providers/os/connection/shared"
+	"go.mondoo.com/mql/utils/iox"
 )
 
-// launchctl list prints three tab-separated columns: PID, the last exit
-// status, and the label. PID is a number or "-" when the job is not running.
-// The status is a signed integer: 0 for a clean exit, a positive exit code,
-// or a negative signal number (-9 for SIGKILL, -15 for SIGTERM). Matching it
-// as a single digit dropped every job that had ever been killed or exited
-// non-zero -- around 40% of the list on a normal macOS install. A trailing
-// carriage return is not part of the label: "." matches it, so CRLF line
-// endings (a fixture checked out on Windows) would otherwise end up in the name.
-var LAUNCHD_REGEX = regexp.MustCompile(`(?m)^\s*(-|\d+)\s+(-?\d+)\s+(\S.*?)\r?$`)
+// launchdSystemDomainCmd prints the launchd system domain. Unlike
+// `launchctl list`, whose answer depends on the caller (the system domain
+// as root, the caller's own per-user agents otherwise), it lists the system
+// services for every user, root or not.
+const launchdSystemDomainCmd = "launchctl print system"
 
-func ParseServiceLaunchD(input io.Reader) ([]*Service, error) {
-	var services []*Service
-	content, err := io.ReadAll(input)
-	if err != nil {
-		return nil, err
-	}
+// launchdServiceRegex matches one entry of the services block of
+// `launchctl print system`: the PID (0 when the job is not running), a status
+// column, and the label. The status is "-" for a job that has not exited, a
+// signed integer for the last exit (0 for a clean exit, a positive exit code,
+// or a negative signal number such as -15 for SIGTERM), or a parenthesized
+// marker such as "(pe)" or "(jt)" that macOS 27 prints for running and idle
+// jobs alike. Any token is accepted there, so a new marker does not drop the
+// job from the list. A trailing carriage return is not part of the label.
+var launchdServiceRegex = regexp.MustCompile(`^\s*(\d+)\s+(\S+)\s+(\S.*?)\r?$`)
 
-	m := LAUNCHD_REGEX.FindAllStringSubmatch(string(content), -1)
-	for i := range m {
-		s := &Service{
-			Name:      m[i][3],
+// ParseLaunchdSystemDomain reads the services block of `launchctl print
+// system`. The output holds other blocks (endpoints, subdomains, disabled
+// services) with lines of a similar shape, so only the top-level services
+// block is read. Output without a services block is an error: it means the
+// format changed, not that no service is loaded.
+func ParseLaunchdSystemDomain(input io.Reader) ([]*Service, error) {
+	scanner := iox.NewLineScanner(input)
+	services := []*Service{}
+	inBlock := false
+	found := false
+	for scanner.Scan() {
+		line := strings.TrimSuffix(scanner.Text(), "\r")
+		if !inBlock {
+			if line == "\tservices = {" {
+				inBlock = true
+				found = true
+			}
+			continue
+		}
+		if strings.TrimSpace(line) == "}" {
+			inBlock = false
+			continue
+		}
+		m := launchdServiceRegex.FindStringSubmatch(line)
+		if m == nil {
+			continue
+		}
+		services = append(services, &Service{
+			Name:      m[3],
 			Enabled:   true,
 			Installed: true,
-			Running:   m[i][1] != "-",
+			Running:   m[1] != "0",
 			Type:      "launchd",
-		}
-		services = append(services, s)
+		})
+	}
+	if err := scanner.Err(); err != nil {
+		return nil, err
+	}
+	if !found {
+		return nil, errors.New("launchctl print system did not list a services block")
 	}
 	return services, nil
 }
@@ -51,11 +84,15 @@ func (s *LaunchDServiceManager) Name() string {
 }
 
 func (s *LaunchDServiceManager) List() ([]*Service, error) {
-	c, err := s.conn.RunCommand("launchctl list")
+	c, err := s.conn.RunCommand(launchdSystemDomainCmd)
 	if err != nil {
 		return nil, err
 	}
-	return ParseServiceLaunchD(c.Stdout)
+	if c.ExitStatus != 0 {
+		stderr, _ := io.ReadAll(c.Stderr)
+		return nil, fmt.Errorf("%s failed (exit %d): %s", launchdSystemDomainCmd, c.ExitStatus, strings.TrimSpace(string(stderr)))
+	}
+	return ParseLaunchdSystemDomain(c.Stdout)
 }
 
 func (s *LaunchDServiceManager) Get(name string) (*Service, error) {

@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	sharedres "go.mondoo.com/mql/providers/k8s/connection/shared/resources"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -20,6 +21,38 @@ import (
 	"k8s.io/apimachinery/pkg/util/intstr"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 )
+
+// Network posture reads several optional kinds (Cilium, Calico, Gateway API
+// routes). With structured errors one refused kind is left out rather than
+// failing the derivation; a rejected credential still fails it.
+func TestOptionalK8sResourcesWithStructuredErrors(t *testing.T) {
+	setStructuredErrors(t, true)
+
+	out, err := optionalK8sResources(stubRuntime(refusedPodList()), "ciliumnetworkpolicies.v2.cilium.io")
+	require.NoError(t, err)
+	assert.Empty(t, out)
+
+	unauthenticated := sharedres.ClassifyListRefusal(apierrors.NewUnauthorized("expired"), sharedres.ApiResource{})
+	_, err = optionalK8sResources(stubRuntime(unauthenticated), "ciliumnetworkpolicies.v2.cilium.io")
+	assert.ErrorIs(t, err, llx.ErrUnauthenticated)
+}
+
+// optionalResourceUnavailable reads a refused list as "none here" only on the
+// v13 path.
+func TestOptionalResourceUnavailable(t *testing.T) {
+	forbidden := apierrors.NewForbidden(schema.GroupResource{Resource: "gateways"}, "", errors.New("denied"))
+	missing := errors.New(`could not find api kind "gateways.v1.gateway.networking.k8s.io"`)
+
+	setStructuredErrors(t, false)
+	assert.True(t, optionalResourceUnavailable(forbidden))
+	assert.True(t, optionalResourceUnavailable(missing))
+
+	setStructuredErrors(t, true)
+	assert.False(t, optionalResourceUnavailable(forbidden))
+	assert.False(t, optionalResourceUnavailable(refusedPodList()))
+	assert.True(t, optionalResourceUnavailable(missing))
+	assert.False(t, optionalResourceUnavailable(nil))
+}
 
 func TestServiceNetworkExposureArgsLoadBalancerPublic(t *testing.T) {
 	svc := &corev1.Service{
@@ -482,6 +515,62 @@ func TestNetworkPolicyCoverageArgsIngressOnlyGap(t *testing.T) {
 	}, args["coverageGaps"].Value)
 }
 
+func TestNetworkPolicyCoverageArgsAllowAllEgressExceptMetadataIsNotDefaultDeny(t *testing.T) {
+	// Synthetic: the common "allow all egress except the cloud metadata
+	// endpoint" policy; no cluster was read for this.
+	policy := &networkingv1.NetworkPolicy{
+		Name: "egress-except-metadata", Namespace: "prod",
+		Spec: networkingv1.NetworkPolicySpec{
+			PolicyTypes: []networkingv1.PolicyType{networkingv1.PolicyTypeEgress},
+			Egress: []networkingv1.NetworkPolicyEgressRule{{
+				To: []networkingv1.NetworkPolicyPeer{{
+					IPBlock: &networkingv1.IPBlock{CIDR: "0.0.0.0/0", Except: []string{"169.254.169.254/32"}},
+				}},
+			}},
+		},
+	}
+
+	args, err := networkPolicyCoverageArgs(policy)
+	require.NoError(t, err)
+
+	assert.Equal(t, false, args["defaultDenyEgress"].Value)
+	assert.Contains(t, args["coverageGaps"].Value, "primary egress allows all traffic")
+}
+
+func TestNetworkPolicyRulesAllowAll(t *testing.T) {
+	// Synthetic: NetworkPolicy peer shapes; no cluster was read for these.
+	ipBlock := func(cidr string, except ...string) networkingv1.NetworkPolicyPeer {
+		return networkingv1.NetworkPolicyPeer{IPBlock: &networkingv1.IPBlock{CIDR: cidr, Except: except}}
+	}
+	all := metav1.LabelSelector{}
+	cases := []struct {
+		name  string
+		ports []networkingv1.NetworkPolicyPort
+		peers []networkingv1.NetworkPolicyPeer
+		want  bool
+	}{
+		{"no peers", nil, nil, true},
+		{"0.0.0.0/0", nil, []networkingv1.NetworkPolicyPeer{ipBlock("0.0.0.0/0")}, true},
+		{"::/0", nil, []networkingv1.NetworkPolicyPeer{ipBlock("::/0")}, true},
+		{"0.0.0.0/0 except metadata", nil, []networkingv1.NetworkPolicyPeer{ipBlock("0.0.0.0/0", "169.254.169.254/32")}, true},
+		{"v4 halves across peers", nil, []networkingv1.NetworkPolicyPeer{ipBlock("0.0.0.0/1"), ipBlock("128.0.0.0/1")}, true},
+		{"excepts that empty v4 leave v6 admitted", nil, []networkingv1.NetworkPolicyPeer{
+			ipBlock("0.0.0.0/0", "0.0.0.0/1", "128.0.0.0/1"), ipBlock("::/0"),
+		}, true},
+		{"excepts that empty the only family", nil, []networkingv1.NetworkPolicyPeer{ipBlock("0.0.0.0/0", "0.0.0.0/1", "128.0.0.0/1")}, false},
+		{"one v4 half", nil, []networkingv1.NetworkPolicyPeer{ipBlock("0.0.0.0/1")}, false},
+		{"private range", nil, []networkingv1.NetworkPolicyPeer{ipBlock("10.0.0.0/8")}, false},
+		{"every pod in every namespace is not every address", nil, []networkingv1.NetworkPolicyPeer{{PodSelector: &all, NamespaceSelector: &all}}, false},
+		{"0.0.0.0/0 on one port", []networkingv1.NetworkPolicyPort{{}}, []networkingv1.NetworkPolicyPeer{ipBlock("0.0.0.0/0")}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			assert.Equal(t, c.want, networkPolicyEgressAllowsAll([]networkingv1.NetworkPolicyEgressRule{{Ports: c.ports, To: c.peers}}), "egress")
+			assert.Equal(t, c.want, networkPolicyIngressAllowsAll([]networkingv1.NetworkPolicyIngressRule{{Ports: c.ports, From: c.peers}}), "ingress")
+		})
+	}
+}
+
 func TestNetworkPolicyCoverageArgsFromPoliciesAggregatesSameSelector(t *testing.T) {
 	selector := metav1.LabelSelector{MatchLabels: map[string]string{"app": "api"}}
 	ingressPolicy := &networkingv1.NetworkPolicy{
@@ -557,6 +646,87 @@ func TestNetworkPolicyCoverageArgsFromPoliciesFoldsBroaderDefaultDenyEgress(t *t
 	assert.Equal(t, []any{
 		"secondary interface coverage requires MultiNetworkPolicy or CNI-specific policy inventory",
 	}, apiCoverage["coverageGaps"].Value)
+}
+
+func TestNetworkPolicyCoverageArgsFromPoliciesDoesNotFoldPastMatchExpressions(t *testing.T) {
+	// Synthetic: an egress default deny for app=api pods outside tier
+	// frontend, next to an ingress policy for app=api,tier=frontend pods; no
+	// cluster was read for this.
+	scopedDefaultDeny := &networkingv1.NetworkPolicy{
+		Name: "deny-egress-backend", Namespace: "prod",
+		Spec: networkingv1.NetworkPolicySpec{
+			PodSelector: metav1.LabelSelector{
+				MatchLabels: map[string]string{"app": "api"},
+				MatchExpressions: []metav1.LabelSelectorRequirement{
+					{Key: "tier", Operator: metav1.LabelSelectorOpNotIn, Values: []string{"frontend"}},
+				},
+			},
+			PolicyTypes: []networkingv1.PolicyType{networkingv1.PolicyTypeEgress},
+		},
+	}
+	frontendIngress := &networkingv1.NetworkPolicy{
+		Name: "frontend-ingress", Namespace: "prod",
+		Spec: networkingv1.NetworkPolicySpec{
+			PodSelector: metav1.LabelSelector{MatchLabels: map[string]string{"app": "api", "tier": "frontend"}},
+			PolicyTypes: []networkingv1.PolicyType{networkingv1.PolicyTypeIngress},
+		},
+	}
+
+	args, err := networkPolicyCoverageArgsFromPolicies([]any{
+		&mqlK8sNetworkpolicy{obj: scopedDefaultDeny},
+		&mqlK8sNetworkpolicy{obj: frontendIngress},
+	})
+	require.NoError(t, err)
+
+	frontend := coverageArgsWithPolicyRef(t, args, "NetworkPolicy:prod:frontend-ingress")
+	assert.Equal(t, false, frontend["defaultDenyEgress"].Value)
+	assert.Equal(t, []any{"NetworkPolicy:prod:frontend-ingress"}, frontend["nativeNetworkPolicies"].Value)
+}
+
+func TestNativeNetworkPolicySelectorCoversMatchExpressions(t *testing.T) {
+	// Synthetic: label selector shapes; no cluster was read for these.
+	expr := func(key, op string, values ...string) any {
+		vals := []any{}
+		for _, v := range values {
+			vals = append(vals, v)
+		}
+		return map[string]any{"key": key, "operator": op, "values": vals}
+	}
+	sel := func(labels map[string]any, exprs ...any) map[string]any {
+		out := map[string]any{}
+		if labels != nil {
+			out["matchLabels"] = labels
+		}
+		if len(exprs) > 0 {
+			out["matchExpressions"] = exprs
+		}
+		return out
+	}
+	apiFrontend := sel(map[string]any{"app": "api", "tier": "frontend"})
+	cases := []struct {
+		name      string
+		candidate map[string]any
+		target    map[string]any
+		want      bool
+	}{
+		{"matchLabels subset", sel(map[string]any{"app": "api"}), apiFrontend, true},
+		{"NotIn excluding the target's value", sel(map[string]any{"app": "api"}, expr("tier", "NotIn", "frontend")), apiFrontend, false},
+		{"NotIn of another value", sel(map[string]any{"app": "api"}, expr("tier", "NotIn", "backend")), apiFrontend, true},
+		{"NotIn on a label the target leaves open", sel(nil, expr("env", "NotIn", "dev")), apiFrontend, false},
+		{"In holding the target's value", sel(nil, expr("tier", "In", "frontend", "backend")), apiFrontend, true},
+		{"In without the target's value", sel(nil, expr("tier", "In", "backend")), apiFrontend, false},
+		{"Exists on a target label", sel(nil, expr("tier", "Exists")), apiFrontend, true},
+		{"Exists on a label the target leaves open", sel(nil, expr("env", "Exists")), apiFrontend, false},
+		{"DoesNotExist", sel(nil, expr("env", "DoesNotExist")), apiFrontend, false},
+		{"same expression in the target, values reordered",
+			sel(nil, expr("env", "In", "prod", "stage")),
+			sel(map[string]any{"app": "api"}, expr("env", "In", "stage", "prod")), true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			assert.Equal(t, c.want, nativeNetworkPolicySelectorCovers(c.candidate, c.target))
+		})
+	}
 }
 
 func TestNetworkPolicyCoverageArgsFromPoliciesPreservesNarrowAllowAllEgress(t *testing.T) {
@@ -674,6 +844,8 @@ func TestPrimaryInterfaceCoverageArgsForPodReportsUncoveredPod(t *testing.T) {
 }
 
 func TestPrimaryInterfaceCoverageArgsForPodAppliesAdminNetworkPolicySubject(t *testing.T) {
+	// Synthetic: subject in the policy.networking.k8s.io/v1alpha1 shape, where
+	// pods holds a namespaceSelector and a podSelector; no cluster was read.
 	pod := &corev1.Pod{
 		Name:      "api-0",
 		Namespace: "prod",
@@ -681,8 +853,10 @@ func TestPrimaryInterfaceCoverageArgsForPodAppliesAdminNetworkPolicySubject(t *t
 	}
 	policy := newUnstructured("policy.networking.k8s.io/v1alpha1", "AdminNetworkPolicy", "", "cluster-guardrails", map[string]any{
 		"subject": map[string]any{
-			"namespaces": map[string]any{"matchLabels": map[string]any{"team": "core"}},
-			"pods":       map[string]any{"matchLabels": map[string]any{"app": "api"}},
+			"pods": map[string]any{
+				"namespaceSelector": map[string]any{"matchLabels": map[string]any{"team": "core"}},
+				"podSelector":       map[string]any{"matchLabels": map[string]any{"app": "api"}},
+			},
 		},
 		"ingress": []any{map[string]any{"action": "Deny"}},
 	})
@@ -701,6 +875,8 @@ func TestPrimaryInterfaceCoverageArgsForPodAppliesAdminNetworkPolicySubject(t *t
 }
 
 func TestPrimaryInterfaceCoverageArgsForPodRejectsMismatchedAdminNetworkPolicySubject(t *testing.T) {
+	// Synthetic: subject in the policy.networking.k8s.io/v1alpha1 shape, where
+	// pods holds a namespaceSelector and a podSelector; no cluster was read.
 	pod := &corev1.Pod{
 		Name:      "api-0",
 		Namespace: "prod",
@@ -708,8 +884,10 @@ func TestPrimaryInterfaceCoverageArgsForPodRejectsMismatchedAdminNetworkPolicySu
 	}
 	policy := newUnstructured("policy.networking.k8s.io/v1alpha1", "AdminNetworkPolicy", "", "cluster-guardrails", map[string]any{
 		"subject": map[string]any{
-			"namespaces": map[string]any{"matchLabels": map[string]any{"team": "platform"}},
-			"pods":       map[string]any{"matchLabels": map[string]any{"app": "api"}},
+			"pods": map[string]any{
+				"namespaceSelector": map[string]any{"matchLabels": map[string]any{"team": "platform"}},
+				"podSelector":       map[string]any{"matchLabels": map[string]any{"app": "api"}},
+			},
 		},
 		"ingress": []any{map[string]any{"action": "Deny"}},
 	})
@@ -725,6 +903,8 @@ func TestPrimaryInterfaceCoverageArgsForPodRejectsMismatchedAdminNetworkPolicySu
 }
 
 func TestPrimaryInterfaceCoverageArgsForPodAppliesBaselineAdminNetworkPolicySubject(t *testing.T) {
+	// Synthetic: subject in the policy.networking.k8s.io/v1alpha1 shape, where
+	// pods holds a namespaceSelector and a podSelector; no cluster was read.
 	pod := &corev1.Pod{
 		Name:      "api-0",
 		Namespace: "prod",
@@ -732,7 +912,10 @@ func TestPrimaryInterfaceCoverageArgsForPodAppliesBaselineAdminNetworkPolicySubj
 	}
 	policy := newUnstructured("policy.networking.k8s.io/v1alpha1", "BaselineAdminNetworkPolicy", "", "default", map[string]any{
 		"subject": map[string]any{
-			"pods": map[string]any{"matchLabels": map[string]any{"app": "api"}},
+			"pods": map[string]any{
+				"namespaceSelector": map[string]any{},
+				"podSelector":       map[string]any{"matchLabels": map[string]any{"app": "api"}},
+			},
 		},
 		"egress": []any{map[string]any{"action": "Deny"}},
 	})
@@ -745,6 +928,213 @@ func TestPrimaryInterfaceCoverageArgsForPodAppliesBaselineAdminNetworkPolicySubj
 	assert.Equal(t, false, args["adminDefaultDenyIngress"].Value)
 	assert.Equal(t, true, args["adminDefaultDenyEgress"].Value)
 	assert.NotContains(t, args["coverageGaps"].Value, "primary egress is not default-deny for pod prod/api-0")
+}
+
+func TestPrimaryInterfaceCoverageArgsForPodAdminNetworkPolicyNextToNativeDefaultDeny(t *testing.T) {
+	// Synthetic: a namespace-wide NetworkPolicy ingress default deny next to
+	// a cluster-wide AdminNetworkPolicy or BaselineAdminNetworkPolicy whose
+	// subject selects every namespace; no cluster was read.
+	pod := &corev1.Pod{Name: "api-0", Namespace: "prod", Labels: map[string]string{"app": "api"}}
+	nativeDeny, err := networkPolicyCoverageArgsFromPolicies([]any{&mqlK8sNetworkpolicy{obj: &networkingv1.NetworkPolicy{
+		Name: "default-deny", Namespace: "prod",
+		Spec: networkingv1.NetworkPolicySpec{
+			PolicyTypes: []networkingv1.PolicyType{networkingv1.PolicyTypeIngress},
+		},
+	}}})
+	require.NoError(t, err)
+
+	adminPolicy := func(kind string, ingress ...any) *unstructured.Unstructured {
+		return newUnstructured("policy.networking.k8s.io/v1alpha1", kind, "", "guardrail", map[string]any{
+			"subject": map[string]any{"namespaces": map[string]any{}},
+			"ingress": ingress,
+		})
+	}
+	everyNamespace := []any{map[string]any{"namespaces": map[string]any{}}}
+	monitoring := []any{map[string]any{"namespaces": map[string]any{
+		"matchLabels": map[string]any{"kubernetes.io/metadata.name": "monitoring"},
+	}}}
+	const notDefaultDeny = "primary ingress is not default-deny for pod prod/api-0"
+
+	cases := []struct {
+		name         string
+		native       bool
+		policy       *unstructured.Unstructured
+		wantDeny     bool
+		wantAdmin    bool
+		wantAllowGap bool
+	}{
+		{"admin network policy narrow allow", true,
+			adminPolicy("AdminNetworkPolicy", map[string]any{"action": "Allow", "from": monitoring}),
+			true, false, false},
+		{"admin network policy catch-all pass", true,
+			adminPolicy("AdminNetworkPolicy", map[string]any{"action": "Pass", "from": everyNamespace}),
+			true, false, false},
+		{"baseline admin network policy catch-all allow", true,
+			adminPolicy("BaselineAdminNetworkPolicy", map[string]any{"action": "Allow", "from": everyNamespace}),
+			true, false, false},
+		{"admin network policy catch-all allow", true,
+			adminPolicy("AdminNetworkPolicy", map[string]any{"action": "Allow", "from": everyNamespace}),
+			false, false, true},
+		{"admin network policy catch-all allow after a catch-all pass", true,
+			adminPolicy("AdminNetworkPolicy",
+				map[string]any{"action": "Pass", "from": everyNamespace},
+				map[string]any{"action": "Allow", "from": everyNamespace}),
+			true, false, false},
+		{"admin network policy catch-all deny without native policy", false,
+			adminPolicy("AdminNetworkPolicy", map[string]any{"action": "Deny"}),
+			true, true, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			coverage := []map[string]*llx.RawData{}
+			if c.native {
+				coverage = append(coverage, nativeDeny...)
+			}
+			coverage = append(coverage, networkPolicyCoverageArgsFromUnstructured(c.policy)...)
+			args := primaryInterfaceCoverageArgsForPod(pod, coverage)
+
+			assert.Equal(t, []any{c.policy.GetKind() + ":guardrail"}, args["adminNetworkPolicies"].Value)
+			assert.Equal(t, c.wantDeny, args["defaultDenyIngress"].Value)
+			assert.Equal(t, c.wantAdmin, args["adminDefaultDenyIngress"].Value)
+			if c.wantDeny {
+				assert.NotContains(t, args["coverageGaps"].Value, notDefaultDeny)
+			} else {
+				assert.Contains(t, args["coverageGaps"].Value, notDefaultDeny)
+			}
+			policyGaps := networkPolicyCoverageArgsFromUnstructured(c.policy)[0]["coverageGaps"].Value
+			if c.wantAllowGap {
+				assert.Contains(t, policyGaps, "admin network policy ingress allows all traffic")
+			} else {
+				assert.NotContains(t, policyGaps, "admin network policy ingress allows all traffic")
+			}
+		})
+	}
+}
+
+func TestAdminNetworkPolicyHasCatchAllAllowAction(t *testing.T) {
+	// Synthetic: rule lists in the policy.networking.k8s.io/v1alpha1 egress
+	// shape; no cluster was read.
+	rule := func(action string, peers ...any) map[string]any {
+		r := map[string]any{"action": action}
+		if len(peers) > 0 {
+			r["to"] = peers
+		}
+		return r
+	}
+	networksPeer := func(networks ...any) map[string]any { return map[string]any{"networks": networks} }
+	everyNamespace := map[string]any{"namespaces": map[string]any{}}
+	cases := []struct {
+		name  string
+		rules []any
+		want  bool
+	}{
+		{"allow every namespace", []any{rule("Allow", everyNamespace)}, true},
+		{"allow every pod", []any{rule("Allow", map[string]any{"pods": map[string]any{
+			"namespaceSelector": map[string]any{}, "podSelector": map[string]any{},
+		}})}, true},
+		{"allow every address", []any{rule("Allow", networksPeer("0.0.0.0/0", "::/0"))}, true},
+		{"allow labelled namespaces", []any{rule("Allow", map[string]any{"namespaces": map[string]any{
+			"matchLabels": map[string]any{"team": "core"},
+		}})}, false},
+		{"allow private range", []any{rule("Allow", networksPeer("10.0.0.0/8"))}, false},
+		{"allow every namespace on one port", []any{map[string]any{
+			"action": "Allow", "to": []any{everyNamespace},
+			"ports": []any{map[string]any{"portNumber": map[string]any{"port": int64(443), "protocol": "TCP"}}},
+		}}, false},
+		{"pass every namespace", []any{rule("Pass", everyNamespace)}, false},
+		{"deny before allow", []any{rule("Deny"), rule("Allow", everyNamespace)}, false},
+		{"pass before allow", []any{rule("Pass", everyNamespace), rule("Allow", everyNamespace)}, false},
+		{"pass every namespace before allow every address", []any{
+			rule("Pass", everyNamespace),
+			rule("Allow", networksPeer("0.0.0.0/0", "::/0")),
+		}, true},
+		{"narrow deny before allow", []any{rule("Deny", networksPeer("10.0.0.0/8")), rule("Allow", everyNamespace)}, true},
+		// Synthetic: an earlier Deny of every namespace decides only the
+		// cluster's pods, not addresses outside the cluster.
+		{"deny every namespace before allow of every IPv4 address", []any{
+			rule("Deny", everyNamespace),
+			rule("Allow", networksPeer("0.0.0.0/0")),
+		}, true},
+		{"deny every namespace before allow of every IPv6 address", []any{
+			rule("Deny", everyNamespace),
+			rule("Allow", networksPeer("::/0")),
+		}, true},
+		{"deny every namespace before allow of every node", []any{
+			rule("Deny", everyNamespace),
+			rule("Allow", map[string]any{"nodes": map[string]any{}}),
+		}, true},
+		{"deny every namespace before allow of every namespace", []any{
+			rule("Deny", everyNamespace),
+			rule("Allow", everyNamespace),
+		}, false},
+		{"deny every IPv4 address before allow of every IPv4 address", []any{
+			rule("Deny", networksPeer("0.0.0.0/0")),
+			rule("Allow", networksPeer("0.0.0.0/0")),
+		}, false},
+		{"allow of one family", []any{rule("Allow", networksPeer("0.0.0.0/0"))}, true},
+		// Synthetic: ports in the portNumber and portRange shapes.
+		{"allow every namespace on every TCP port", []any{map[string]any{
+			"action": "Allow", "to": []any{everyNamespace},
+			"ports": []any{map[string]any{"portRange": map[string]any{"start": int64(1), "end": int64(65535)}}},
+		}}, true},
+		{"allow every namespace on every UDP port in two ranges", []any{map[string]any{
+			"action": "Allow", "to": []any{everyNamespace},
+			"ports": []any{
+				map[string]any{"portRange": map[string]any{"protocol": "UDP", "start": int64(1024), "end": int64(65535)}},
+				map[string]any{"portRange": map[string]any{"protocol": "UDP", "start": int64(1), "end": int64(1023)}},
+			},
+		}}, true},
+		{"allow every namespace on a partial port range", []any{map[string]any{
+			"action": "Allow", "to": []any{everyNamespace},
+			"ports": []any{map[string]any{"portRange": map[string]any{"start": int64(1), "end": int64(1023)}}},
+		}}, false},
+		{"allow every namespace on TCP and UDP halves", []any{map[string]any{
+			"action": "Allow", "to": []any{everyNamespace},
+			"ports": []any{
+				map[string]any{"portRange": map[string]any{"protocol": "TCP", "start": int64(1), "end": int64(32767)}},
+				map[string]any{"portRange": map[string]any{"protocol": "UDP", "start": int64(32768), "end": int64(65535)}},
+			},
+		}}, false},
+		{"deny on every port does not shadow allow", []any{
+			map[string]any{"action": "Deny", "ports": []any{map[string]any{"portRange": map[string]any{"start": int64(1), "end": int64(65535)}}}},
+			rule("Allow", everyNamespace),
+		}, true},
+		// Synthetic: Kubernetes sets kubernetes.io/metadata.name on every
+		// namespace.
+		{"allow namespaces where the name label exists", []any{rule("Allow", map[string]any{"namespaces": map[string]any{
+			"matchExpressions": []any{map[string]any{"key": "kubernetes.io/metadata.name", "operator": "Exists"}},
+		}})}, true},
+		{"allow pods of namespaces where the name label exists", []any{rule("Allow", map[string]any{"pods": map[string]any{
+			"namespaceSelector": map[string]any{"matchExpressions": []any{map[string]any{"key": "kubernetes.io/metadata.name", "operator": "Exists"}}},
+			"podSelector":       map[string]any{},
+		}})}, true},
+		// Synthetic: invalid input, the API requires namespaceSelector; a
+		// missing one is read as every namespace.
+		{"allow pods peer without namespaceSelector", []any{rule("Allow", map[string]any{"pods": map[string]any{
+			"podSelector": map[string]any{},
+		}})}, true},
+		{"allow namespaces where another label exists", []any{rule("Allow", map[string]any{"namespaces": map[string]any{
+			"matchExpressions": []any{map[string]any{"key": "team", "operator": "Exists"}},
+		}})}, false},
+		{"allow namespaces with the name label not in a list", []any{rule("Allow", map[string]any{"namespaces": map[string]any{
+			"matchExpressions": []any{map[string]any{"key": "kubernetes.io/metadata.name", "operator": "NotIn", "values": []any{"kube-system"}}},
+		}})}, false},
+		// Synthetic: networks of several Allow rules add up.
+		{"allow IPv4 halves across rules", []any{
+			rule("Allow", networksPeer("0.0.0.0/1")),
+			rule("Allow", networksPeer("128.0.0.0/1")),
+		}, true},
+		{"allow IPv4 half then deny every IPv4 address", []any{
+			rule("Allow", networksPeer("0.0.0.0/1")),
+			rule("Deny", networksPeer("0.0.0.0/0")),
+			rule("Allow", networksPeer("128.0.0.0/1")),
+		}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			assert.Equal(t, c.want, adminNetworkPolicyHasCatchAllAllowAction(c.rules, "to"))
+		})
+	}
 }
 
 func TestClassifyAddress(t *testing.T) {
@@ -895,6 +1285,40 @@ func TestCoilEgressNatInputs(t *testing.T) {
 	assert.Equal(t, []string{"m2m-egress-v4"}, nats[0].addresses)
 }
 
+func TestCalicoIPPoolEgressNatInputs(t *testing.T) {
+	// Synthetic: one natOutgoing IPPool as listed through crd.projectcalico.org/v1
+	// and again through projectcalico.org/v3, plus a pool without NAT; spec
+	// fields from Calico's ippools CRD.
+	pool := func(apiVersion, name string, nat bool) *unstructured.Unstructured {
+		return newUnstructured(apiVersion, "IPPool", "", name, map[string]any{
+			"cidr":        "192.168.0.0/16",
+			"natOutgoing": nat,
+		})
+	}
+	inputs := []egressNatInput{}
+	for _, u := range []*unstructured.Unstructured{
+		pool("crd.projectcalico.org/v1", "default-ipv4-ippool", true),
+		pool("projectcalico.org/v3", "default-ipv4-ippool", true),
+		pool("crd.projectcalico.org/v1", "no-nat", false),
+	} {
+		inputs = append(inputs, egressNatInputsFromUnstructured(u, networkInventorySettings{})...)
+	}
+
+	nats := uniqueEgressNatInputs(inputs)
+
+	require.Len(t, nats, 1)
+	assert.Equal(t, "calico-ippool:default-ipv4-ippool", nats[0].id)
+	assert.Equal(t, []string{"192.168.0.0/16"}, nats[0].cidrs)
+}
+
+func TestOptionalEgressNatKindsUseServedCalicoGroups(t *testing.T) {
+	// The crd.projectcalico.org CRDs serve only v1; v3 belongs to the
+	// projectcalico.org group (Calico API server or its v3 CRDs).
+	assert.Contains(t, optionalEgressNatKinds, "ippools.v1.crd.projectcalico.org")
+	assert.Contains(t, optionalEgressNatKinds, "ippools.v3.projectcalico.org")
+	assert.NotContains(t, optionalEgressNatKinds, "ippools.v3.crd.projectcalico.org")
+}
+
 func TestHBNNetworkExposureArgsPublicInbound(t *testing.T) {
 	inbound := newUnstructured("network.t-caas.telekom.com/v1alpha1", "Inbound", "prod", "public-api", map[string]any{
 		"publicIP":   "8.8.8.8",
@@ -999,6 +1423,24 @@ func TestMultiNetworkPolicyCoverageArgsDefaultDenyWhenDirectionHasNoAllowAllRule
 	assert.Equal(t, true, args[0]["secondaryInterfaceIngressCovered"].Value)
 	assert.Equal(t, true, args[0]["secondaryInterfaceEgressCovered"].Value)
 	assert.Empty(t, args[0]["coverageGaps"].Value)
+}
+
+func TestMultiNetworkPolicyCoverageArgsAllowAllIPBlockIsNotCovered(t *testing.T) {
+	// Synthetic: a MultiNetworkPolicy egress rule to 0.0.0.0/0 except the
+	// metadata endpoint; no cluster was read for this.
+	policy := newUnstructured("k8s.cni.cncf.io/v1beta1", "MultiNetworkPolicy", "prod", "egress-except-metadata", map[string]any{
+		"podSelector": map[string]any{"matchLabels": map[string]any{"app": "db"}},
+		"policyTypes": []any{"Egress"},
+		"egress": []any{map[string]any{
+			"to": []any{map[string]any{"ipBlock": map[string]any{"cidr": "0.0.0.0/0", "except": []any{"169.254.169.254/32"}}}},
+		}},
+	})
+
+	args := networkPolicyCoverageArgsFromUnstructured(policy)
+
+	require.Len(t, args, 1)
+	assert.Equal(t, false, args[0]["secondaryInterfaceEgressCovered"].Value)
+	assert.Contains(t, args[0]["coverageGaps"].Value, "secondary egress allows all traffic")
 }
 
 func TestSecondaryInterfaceCoverageArgsForPodUncoveredStringAnnotation(t *testing.T) {
@@ -1296,7 +1738,10 @@ func TestAdminNetworkPolicyCoverageArgs(t *testing.T) {
 	assert.Equal(t, false, args[0]["defaultDenyEgress"].Value)
 	assert.Equal(t, true, args[0]["adminDefaultDenyIngress"].Value)
 	assert.Equal(t, false, args[0]["adminDefaultDenyEgress"].Value)
-	assert.Equal(t, []any{"admin network policy egress does not define catch-all deny traffic"}, args[0]["coverageGaps"].Value)
+	assert.Equal(t, []any{
+		"admin network policy egress allows all traffic",
+		"admin network policy egress does not define catch-all deny traffic",
+	}, args[0]["coverageGaps"].Value)
 }
 
 func TestAdminNetworkPolicyCoverageArgsScopedDenyIsNotDefaultDeny(t *testing.T) {
@@ -1335,13 +1780,34 @@ func TestAdminNetworkPolicyCoverageArgsAllowBeforeDenyIsNotDefaultDeny(t *testin
 	assert.Equal(t, false, args[0]["adminDefaultDenyIngress"].Value)
 	assert.Equal(t, []any{
 		"admin network policy egress was not observed",
+		"admin network policy ingress allows all traffic",
+		"admin network policy ingress does not define catch-all deny traffic",
+	}, args[0]["coverageGaps"].Value)
+}
+
+func TestBaselineAdminNetworkPolicyCoverageArgsCatchAllAllowDoesNotAllowAll(t *testing.T) {
+	// Synthetic: a BaselineAdminNetworkPolicy is evaluated after
+	// NetworkPolicy, so its catch-all Allow is not reported as allowing all.
+	policy := newUnstructured("policy.networking.k8s.io/v1alpha1", "BaselineAdminNetworkPolicy", "", "default", map[string]any{
+		"subject": map[string]any{"namespaces": map[string]any{}},
+		"ingress": []any{map[string]any{"action": "Allow", "from": []any{map[string]any{"namespaces": map[string]any{}}}}},
+	})
+
+	args := networkPolicyCoverageArgsFromUnstructured(policy)
+
+	require.Len(t, args, 1)
+	assert.Equal(t, []any{
+		"admin network policy egress was not observed",
 		"admin network policy ingress does not define catch-all deny traffic",
 	}, args[0]["coverageGaps"].Value)
 }
 
 func TestBaselineAdminNetworkPolicyCoverageArgsMissingEgress(t *testing.T) {
 	policy := newUnstructured("policy.networking.k8s.io/v1alpha1", "BaselineAdminNetworkPolicy", "", "default", map[string]any{
-		"subject": map[string]any{"pods": map[string]any{"matchLabels": map[string]any{"app": "api"}}},
+		"subject": map[string]any{"pods": map[string]any{
+			"namespaceSelector": map[string]any{},
+			"podSelector":       map[string]any{"matchLabels": map[string]any{"app": "api"}},
+		}},
 		"ingress": []any{map[string]any{"action": "Deny"}},
 	})
 
@@ -1623,12 +2089,15 @@ func TestCalicoCatchAllAllowBeforeDenyIsNotDefaultDeny(t *testing.T) {
 	require.Len(t, args, 1)
 	assert.Equal(t, false, args[0]["defaultDenyEgress"].Value)
 	assert.Equal(t, []any{
-		"calico egress default-deny was not observed",
+		"calico egress allows all traffic",
 		"calico ingress policy was not observed",
 	}, args[0]["coverageGaps"].Value)
 }
 
 func TestCiliumNetworkPolicyCoverageArgs(t *testing.T) {
+	// Synthetic: an empty ingress rule admits no peer and only puts the
+	// endpoint into ingress default deny, as in Cilium's
+	// examples/policies/l3/egress-default-deny.
 	policy := newUnstructured("cilium.io/v2", "CiliumNetworkPolicy", "prod", "allow-web", map[string]any{
 		"endpointSelector": map[string]any{"matchLabels": map[string]any{"app": "web"}},
 		"ingress":          []any{map[string]any{}},
@@ -1639,12 +2108,270 @@ func TestCiliumNetworkPolicyCoverageArgs(t *testing.T) {
 	require.Len(t, args, 1)
 	assert.Equal(t, []any{"CiliumNetworkPolicy:prod:allow-web"}, args[0]["ciliumPolicies"].Value)
 	assert.Equal(t, map[string]any{"matchLabels": map[string]any{"app": "web"}}, args[0]["podSelector"].Value)
-	assert.Equal(t, false, args[0]["defaultDenyIngress"].Value)
+	assert.Equal(t, true, args[0]["defaultDenyIngress"].Value)
 	assert.Equal(t, false, args[0]["defaultDenyEgress"].Value)
 	assert.Equal(t, []any{
 		"cilium egress policy was not observed",
-		"cilium ingress default-deny was not observed",
 	}, args[0]["coverageGaps"].Value)
+}
+
+func TestCiliumAllowRuleAllowsAll(t *testing.T) {
+	// Synthetic: Cilium allow rule shapes; no cluster was read for these.
+	cases := []struct {
+		name string
+		rule map[string]any
+		want bool
+	}{
+		{"empty rule admits nothing", map[string]any{}, false},
+		{"entity all", map[string]any{"toEntities": []any{"all"}}, true},
+		{"entity world", map[string]any{"toEntities": []any{"world"}}, true},
+		{"entity cluster", map[string]any{"toEntities": []any{"cluster"}}, false},
+		{"every endpoint", map[string]any{"toEndpoints": []any{map[string]any{}}}, false},
+		{"entity all on one port", map[string]any{
+			"toEntities": []any{"all"},
+			"toPorts":    []any{map[string]any{"ports": []any{map[string]any{"port": "443"}}}},
+		}, false},
+		{"ingress field read for egress", map[string]any{"fromEntities": []any{"all"}}, false},
+		{"CIDR 0.0.0.0/0", map[string]any{"toCIDR": []any{"0.0.0.0/0"}}, true},
+		{"CIDR ::/0", map[string]any{"toCIDR": []any{"::/0"}}, true},
+		{"CIDR private range", map[string]any{"toCIDR": []any{"10.0.0.0/8"}}, false},
+		{"CIDRs that together hold every IPv4 address", map[string]any{"toCIDR": []any{"0.0.0.0/1", "128.0.0.0/1"}}, true},
+		{"CIDRSet without except", map[string]any{"toCIDRSet": []any{map[string]any{"cidr": "0.0.0.0/0"}}}, true},
+		{"CIDRSet except one address", map[string]any{"toCIDRSet": []any{map[string]any{
+			"cidr": "0.0.0.0/0", "except": []any{"169.254.169.254/32"},
+		}}}, true},
+		{"CIDRSet whose except empties it", map[string]any{"toCIDRSet": []any{map[string]any{
+			"cidr": "0.0.0.0/0", "except": []any{"0.0.0.0/1", "128.0.0.0/1"},
+		}}}, false},
+		{"except of one CIDRSet does not empty another", map[string]any{"toCIDRSet": []any{
+			map[string]any{"cidr": "0.0.0.0/0", "except": []any{"0.0.0.0/0"}},
+			map[string]any{"cidr": "::/0"},
+		}}, true},
+		{"CIDRSet naming a CIDR group", map[string]any{"toCIDRSet": []any{map[string]any{"cidrGroupRef": "all"}}}, false},
+		{"CIDR 0.0.0.0/0 on one port", map[string]any{
+			"toCIDR":  []any{"0.0.0.0/0"},
+			"toPorts": []any{map[string]any{"ports": []any{map[string]any{"port": "443"}}}},
+		}, false},
+		{"ingress CIDR read for egress", map[string]any{"fromCIDR": []any{"0.0.0.0/0"}}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			assert.Equal(t, c.want, ciliumAllowRuleAllowsAll(c.rule, "egress"))
+		})
+	}
+}
+
+func TestPrimaryInterfaceCoverageArgsForPodCNIAllowAllCancelsNativeDefaultDeny(t *testing.T) {
+	// Synthetic: a namespace-wide native default deny next to a Calico or
+	// Cilium policy for the same pod; allows from all engines add up.
+	pod := &corev1.Pod{Name: "api-0", Namespace: "prod", Labels: map[string]string{"app": "api"}}
+	nativeDeny, err := networkPolicyCoverageArgsFromPolicies([]any{&mqlK8sNetworkpolicy{obj: &networkingv1.NetworkPolicy{
+		Name: "default-deny", Namespace: "prod",
+		Spec: networkingv1.NetworkPolicySpec{
+			PolicyTypes: []networkingv1.PolicyType{networkingv1.PolicyTypeIngress, networkingv1.PolicyTypeEgress},
+		},
+	}}})
+	require.NoError(t, err)
+
+	cases := []struct {
+		name            string
+		policy          *unstructured.Unstructured
+		wantDenyIngress bool
+		wantDenyEgress  bool
+	}{
+		{"cilium egress to all", newUnstructured("cilium.io/v2", "CiliumNetworkPolicy", "prod", "allow-all-egress", map[string]any{
+			"endpointSelector": map[string]any{"matchLabels": map[string]any{"app": "api"}},
+			"egress":           []any{map[string]any{"toEntities": []any{"all"}}},
+		}), true, false},
+		{"cilium ingress from world", newUnstructured("cilium.io/v2", "CiliumNetworkPolicy", "prod", "allow-world", map[string]any{
+			"endpointSelector": map[string]any{},
+			"ingress":          []any{map[string]any{"fromEntities": []any{"world"}}},
+		}), false, true},
+		{"cilium empty rule", newUnstructured("cilium.io/v2", "CiliumNetworkPolicy", "prod", "deny-egress", map[string]any{
+			"endpointSelector": map[string]any{},
+			"egress":           []any{map[string]any{}},
+		}), true, true},
+		{"cilium allow all overridden by catch-all deny", newUnstructured("cilium.io/v2", "CiliumNetworkPolicy", "prod", "deny-wins", map[string]any{
+			"endpointSelector": map[string]any{},
+			"egress":           []any{map[string]any{"toEntities": []any{"all"}}},
+			"egressDeny":       []any{map[string]any{}},
+		}), true, true},
+		{"calico allow all", newUnstructured("crd.projectcalico.org/v1", "NetworkPolicy", "prod", "allow-all", map[string]any{
+			"selector": "app == 'api'",
+			"types":    []any{"Ingress"},
+			"ingress":  []any{map[string]any{"action": "Allow"}},
+		}), false, true},
+		{"calico scoped allow", newUnstructured("crd.projectcalico.org/v1", "NetworkPolicy", "prod", "allow-db", map[string]any{
+			"selector": "app == 'api'",
+			"egress": []any{map[string]any{
+				"action":      "Allow",
+				"destination": map[string]any{"selector": "app == 'db'"},
+			}},
+		}), true, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			coverage := append(append([]map[string]*llx.RawData{}, nativeDeny...), networkPolicyCoverageArgsFromUnstructured(c.policy)...)
+			args := primaryInterfaceCoverageArgsForPod(pod, coverage)
+			assert.Equal(t, c.wantDenyIngress, args["defaultDenyIngress"].Value, "ingress")
+			assert.Equal(t, c.wantDenyEgress, args["defaultDenyEgress"].Value, "egress")
+		})
+	}
+}
+
+func TestPrimaryInterfaceCoverageArgsForPodSkipsCiliumHostPolicies(t *testing.T) {
+	// Synthetic: a Cilium host policy (nodeSelector, as in Cilium's host
+	// firewall examples) next to an endpoint policy; no cluster was read.
+	pod := &corev1.Pod{Name: "api-0", Namespace: "prod", Labels: map[string]string{"app": "api"}}
+	hostPolicy := newUnstructured("cilium.io/v2", "CiliumClusterwideNetworkPolicy", "", "host-default-deny", map[string]any{
+		"nodeSelector": map[string]any{},
+		"ingress":      []any{map[string]any{}},
+		"egress":       []any{map[string]any{}},
+	})
+	hostArgs := networkPolicyCoverageArgsFromUnstructured(hostPolicy)
+	require.Len(t, hostArgs, 1)
+	assert.Equal(t, []any{"host"}, hostArgs[0]["interfaces"].Value)
+
+	args := primaryInterfaceCoverageArgsForPod(pod, hostArgs)
+	assert.Equal(t, false, args["defaultDenyIngress"].Value)
+	assert.Equal(t, false, args["defaultDenyEgress"].Value)
+	assert.Equal(t, []any{}, args["ciliumPolicies"].Value)
+
+	endpointPolicy := newUnstructured("cilium.io/v2", "CiliumClusterwideNetworkPolicy", "", "endpoint-default-deny", map[string]any{
+		"endpointSelector": map[string]any{},
+		"ingress":          []any{map[string]any{}},
+	})
+	args = primaryInterfaceCoverageArgsForPod(pod, append(hostArgs, networkPolicyCoverageArgsFromUnstructured(endpointPolicy)...))
+	assert.Equal(t, true, args["defaultDenyIngress"].Value)
+	assert.Equal(t, false, args["defaultDenyEgress"].Value)
+	assert.Equal(t, []any{"CiliumClusterwideNetworkPolicy:endpoint-default-deny"}, args["ciliumPolicies"].Value)
+}
+
+func TestPrimaryInterfaceCoverageArgsForPodAppliesCiliumNamespaceKeys(t *testing.T) {
+	// Synthetic: the "every namespace except kube-system" default deny from
+	// Cilium's documentation; no cluster was read.
+	policy := newUnstructured("cilium.io/v2", "CiliumClusterwideNetworkPolicy", "", "default-deny", map[string]any{
+		"endpointSelector": map[string]any{"matchExpressions": []any{map[string]any{
+			"key": "k8s:io.kubernetes.pod.namespace", "operator": "NotIn", "values": []any{"kube-system"},
+		}}},
+		"ingress": []any{map[string]any{}},
+		"egress":  []any{map[string]any{}},
+	})
+	policyCoverage := networkPolicyCoverageArgsFromUnstructured(policy)
+	appPod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "web-0", Namespace: "default", Labels: map[string]string{"app": "web"}}}
+	systemPod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "coredns-0", Namespace: "kube-system", Labels: map[string]string{"k8s-app": "kube-dns"}}}
+
+	appArgs := primaryInterfaceCoverageArgsForPod(appPod, policyCoverage)
+	assert.Equal(t, true, appArgs["defaultDenyIngress"].Value)
+	assert.Equal(t, true, appArgs["defaultDenyEgress"].Value)
+	assert.Equal(t, []any{"CiliumClusterwideNetworkPolicy:default-deny"}, appArgs["ciliumPolicies"].Value)
+
+	systemArgs := primaryInterfaceCoverageArgsForPod(systemPod, policyCoverage)
+	assert.Equal(t, false, systemArgs["defaultDenyIngress"].Value)
+	assert.Equal(t, false, systemArgs["defaultDenyEgress"].Value)
+	assert.Equal(t, []any{}, systemArgs["ciliumPolicies"].Value)
+}
+
+func TestPrimaryInterfaceCoverageArgsForPodKeepsCiliumNetworkPolicyInItsNamespace(t *testing.T) {
+	// Synthetic: a namespaced policy whose selector names another namespace
+	// still applies only to its own; Cilium adds its namespace to the selector.
+	policy := newUnstructured("cilium.io/v2", "CiliumNetworkPolicy", "prod", "deny", map[string]any{
+		"endpointSelector": map[string]any{"matchLabels": map[string]any{"k8s:io.kubernetes.pod.namespace": "dev"}},
+		"ingress":          []any{map[string]any{}},
+	})
+	policyCoverage := networkPolicyCoverageArgsFromUnstructured(policy)
+	for _, namespace := range []string{"prod", "dev"} {
+		pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "api-0", Namespace: namespace}}
+		args := primaryInterfaceCoverageArgsForPod(pod, policyCoverage)
+		assert.Equal(t, false, args["defaultDenyIngress"].Value, namespace)
+	}
+}
+
+func TestCiliumSelectorMatchesPod(t *testing.T) {
+	// Synthetic: selector keys in the forms Cilium's policy documentation
+	// uses; no cluster was read.
+	pod := &corev1.Pod{
+		ObjectMeta: metav1.ObjectMeta{Name: "api-0", Namespace: "prod", Labels: map[string]string{
+			"app": "api",
+			// Cilium drops pod labels under io.cilium.k8s, so a pod can't
+			// claim another namespace's labels.
+			"io.cilium.k8s.namespace.labels.team": "platform",
+		}},
+		Spec: corev1.PodSpec{ServiceAccountName: "api"},
+	}
+	namespaceLabels := map[string]string{"team": "core"}
+	ml := func(key, value string) map[string]any {
+		return map[string]any{"matchLabels": map[string]any{key: value}}
+	}
+	expr := func(key, op string, values ...any) map[string]any {
+		e := map[string]any{"key": key, "operator": op}
+		if len(values) > 0 {
+			e["values"] = values
+		}
+		return map[string]any{"matchExpressions": []any{e}}
+	}
+	cases := []struct {
+		name     string
+		selector map[string]any
+		want     bool
+	}{
+		{"empty selector", map[string]any{}, true},
+		{"plain key", ml("app", "api"), true},
+		{"plain key mismatch", ml("app", "db"), false},
+		{"k8s prefix", ml("k8s:app", "api"), true},
+		{"any prefix", ml("any:app", "api"), true},
+		{"pod namespace with k8s prefix", ml("k8s:io.kubernetes.pod.namespace", "prod"), true},
+		{"pod namespace unprefixed", ml("io.kubernetes.pod.namespace", "prod"), true},
+		{"other pod namespace", ml("k8s:io.kubernetes.pod.namespace", "dev"), false},
+		{"namespace NotIn excludes own", expr("k8s:io.kubernetes.pod.namespace", "NotIn", "prod"), false},
+		{"namespace NotIn other", expr("k8s:io.kubernetes.pod.namespace", "NotIn", "kube-system"), true},
+		{"namespace label", ml("k8s:io.cilium.k8s.namespace.labels.team", "core"), true},
+		{"namespace label from pod ignored", ml("io.cilium.k8s.namespace.labels.team", "platform"), false},
+		{"namespace metadata name", ml("k8s:io.cilium.k8s.namespace.labels.kubernetes.io/metadata.name", "prod"), true},
+		{"service account", ml("k8s:io.cilium.k8s.policy.serviceaccount", "api"), true},
+		{"other service account", ml("io.cilium.k8s.policy.serviceaccount", "default"), false},
+		{"reserved key never matches", expr("reserved:host", "Exists"), false},
+		{"reserved short form never matches", expr("$host", "Exists"), false},
+		{"reserved key absent", expr("reserved:host", "DoesNotExist"), true},
+		{"reserved NotIn with plain key", map[string]any{"matchLabels": map[string]any{"app": "api"}, "matchExpressions": []any{map[string]any{"key": "reserved:world", "operator": "NotIn", "values": []any{""}}}}, true},
+		{"reserved matchLabels", ml("reserved:host", ""), false},
+		{"prefixed and plain both required", map[string]any{"matchLabels": map[string]any{"k8s:app": "api", "app": "db"}}, false},
+		{"prefixed and plain agree", map[string]any{"matchLabels": map[string]any{"k8s:app": "api", "any:app": "api"}}, true},
+		{"no label selector fields", map[string]any{"nodeSelector": map[string]any{}}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			assert.Equal(t, c.want, ciliumSelectorMatchesPod(c.selector, pod, namespaceLabels))
+		})
+	}
+
+	// Synthetic: a pod without serviceAccountName gets "default" on admission.
+	bare := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "web-0", Namespace: "prod"}}
+	assert.True(t, ciliumSelectorMatchesPod(ml("k8s:io.cilium.k8s.policy.serviceaccount", "default"), bare, nil))
+}
+
+func TestCniRuleIsCatchAllDenyCiliumEntities(t *testing.T) {
+	// Synthetic: Cilium deny rule shapes; no cluster was read for these.
+	cases := []struct {
+		name string
+		rule map[string]any
+		want bool
+	}{
+		{"empty rule", map[string]any{}, true},
+		{"entity all", map[string]any{"toEntities": []any{"all"}}, true},
+		{"entity all with another entity", map[string]any{"toEntities": []any{"cluster", "all"}}, true},
+		{"entity world leaves the cluster open", map[string]any{"toEntities": []any{"world"}}, false},
+		{"entity cluster", map[string]any{"toEntities": []any{"cluster"}}, false},
+		{"entity all on one port", map[string]any{
+			"toEntities": []any{"all"},
+			"toPorts":    []any{map[string]any{"ports": []any{map[string]any{"port": "443"}}}},
+		}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			assert.Equal(t, c.want, cniRuleIsCatchAllDeny(c.rule, "cilium", "egress"))
+		})
+	}
 }
 
 func TestCiliumScopedDenyIsNotDefaultDeny(t *testing.T) {
@@ -1923,6 +2650,272 @@ func TestServiceNetworkExposureArgsInternetFacingSchemeStaysExposed(t *testing.T
 	assert.Equal(t, "publicLoadBalancerAddress", args[0]["exposureReason"].Value)
 }
 
+// Synthetic: no node in the test cluster has a public address. The cases cover
+// each LoadBalancer outcome that is not internet-facing on its own, with a
+// public node address present.
+func TestServiceNetworkExposureArgsLoadBalancerNodePortsOnPublicNodes(t *testing.T) {
+	internalNLB := map[string]string{"service.beta.kubernetes.io/aws-load-balancer-internal": "true"}
+	internalGKE := map[string]string{"networking.gke.io/load-balancer-type": "Internal"}
+	nlbHostname := []corev1.LoadBalancerIngress{{Hostname: "a1b2c3-0123456789.elb.eu-central-1.amazonaws.com"}}
+	allocated := []corev1.ServicePort{{Port: 443, NodePort: 31443, Protocol: corev1.ProtocolTCP}}
+	unallocated := []corev1.ServicePort{{Port: 443, Protocol: corev1.ProtocolTCP}}
+	off := false
+
+	tests := []struct {
+		name         string
+		annotations  map[string]string
+		ports        []corev1.ServicePort
+		allocate     *bool
+		sourceRanges []string
+		ingress      []corev1.LoadBalancerIngress
+		nodes        []string
+		exposed      bool
+		reason       string
+		addresses    []any
+	}{
+		{
+			name: "internal scheme, public node", annotations: internalNLB, ports: allocated, ingress: nlbHostname,
+			nodes: []string{"1.2.3.4"}, exposed: true, reason: "nodePortPublicNode",
+			addresses: []any{"1.2.3.4", "a1b2c3-0123456789.elb.eu-central-1.amazonaws.com"},
+		},
+		{
+			name: "internal scheme, no public node", annotations: internalNLB, ports: allocated, ingress: nlbHostname,
+			exposed: false, reason: "internalLoadBalancerScheme",
+			addresses: []any{"a1b2c3-0123456789.elb.eu-central-1.amazonaws.com"},
+		},
+		{
+			name: "private address, NodePort not yet allocated, public node", annotations: internalGKE, ports: unallocated,
+			ingress: []corev1.LoadBalancerIngress{{IP: "10.0.0.5"}}, nodes: []string{"1.2.3.4"},
+			exposed: true, reason: "nodePortPublicNode", addresses: []any{"1.2.3.4", "10.0.0.5"},
+		},
+		{
+			name: "NodePort allocation disabled", annotations: internalNLB, ports: unallocated, allocate: &off, ingress: nlbHostname,
+			nodes: []string{"1.2.3.4"}, exposed: false, reason: "internalLoadBalancerScheme",
+			addresses: []any{"a1b2c3-0123456789.elb.eu-central-1.amazonaws.com"},
+		},
+		{
+			name: "restricted source range, public node", ports: allocated, sourceRanges: []string{"10.0.0.0/8"},
+			ingress: []corev1.LoadBalancerIngress{{IP: "8.8.4.4"}}, nodes: []string{"1.2.3.4"},
+			exposed: true, reason: "nodePortPublicNode", addresses: []any{"1.2.3.4", "8.8.4.4"},
+		},
+		{
+			name: "public load balancer keeps its reason", ports: allocated,
+			ingress: []corev1.LoadBalancerIngress{{IP: "8.8.4.4"}}, nodes: []string{"1.2.3.4"},
+			exposed: true, reason: "publicLoadBalancerAddress", addresses: []any{"8.8.4.4"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			svc := &corev1.Service{
+				Name: "api", Namespace: "prod", Annotations: tt.annotations,
+				Spec: corev1.ServiceSpec{
+					Type:                          corev1.ServiceTypeLoadBalancer,
+					Ports:                         tt.ports,
+					AllocateLoadBalancerNodePorts: tt.allocate,
+					LoadBalancerSourceRanges:      tt.sourceRanges,
+				},
+				Status: corev1.ServiceStatus{LoadBalancer: corev1.LoadBalancerStatus{Ingress: tt.ingress}},
+			}
+			args := serviceNetworkExposureArgs(svc, tt.nodes)
+			require.Len(t, args, 1)
+			assert.Equal(t, tt.exposed, args[0]["internetExposed"].Value)
+			assert.Equal(t, tt.reason, args[0]["exposureReason"].Value)
+			assert.Equal(t, tt.addresses, args[0]["addresses"].Value)
+		})
+	}
+}
+
+// Synthetic: no cluster was read for these. Hostnames follow the AWS
+// documented layouts: Classic and Application Load Balancers
+// <name>-<id>.<region>.elb.amazonaws.com (internal ones prefixed internal-),
+// Network Load Balancers <name>-<id>.elb.<region>.amazonaws.com.
+func TestAddressIsUnambiguouslyPublic(t *testing.T) {
+	tests := []struct {
+		address string
+		want    bool
+	}{
+		{"8.8.4.4", true},
+		{"2001:4860:4860::8888", true},
+		{"10.0.0.5", false},
+		{"100.64.0.1", false},
+		{"a1b2c3d4e5f6-1234567890.eu-central-1.elb.amazonaws.com", true},
+		{"A1B2C3D4E5F6-1234567890.EU-CENTRAL-1.ELB.AMAZONAWS.COM.", true},
+		{"dualstack.web-1234567890.us-east-1.elb.amazonaws.com", true},
+		{"dualstack.internal-web-1234567890.eu-central-1.elb.amazonaws.com", false},
+		{"web-1234567890.cn-north-1.elb.amazonaws.com.cn", true},
+		{"internal-web-1234567890.eu-central-1.elb.amazonaws.com", false},
+		{"internal-web-1234567890.cn-north-1.elb.amazonaws.com.cn", false},
+		{"web-0123456789abcdef.elb.eu-central-1.amazonaws.com", false},
+		{"lb.example.net", false},
+		{"", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.address, func(t *testing.T) {
+			assert.Equal(t, tt.want, addressIsUnambiguouslyPublic(tt.address))
+		})
+	}
+}
+
+// Synthetic: no cluster was read for these. Each case pairs an internal-LB
+// annotation, loadBalancerSourceRanges and spec.externalIPs with a published
+// status address, covering where the annotation must and must not decide.
+func TestServiceNetworkExposureArgsInternalAnnotationVersusStatus(t *testing.T) {
+	awsScheme := map[string]string{"service.beta.kubernetes.io/aws-load-balancer-scheme": "internal"}
+	azureInternal := map[string]string{"service.beta.kubernetes.io/azure-load-balancer-internal": "true"}
+	host := func(h string) []corev1.LoadBalancerIngress { return []corev1.LoadBalancerIngress{{Hostname: h}} }
+	ip := func(a string) []corev1.LoadBalancerIngress { return []corev1.LoadBalancerIngress{{IP: a}} }
+	const (
+		clb         = "a1b2c3d4e5f6-1234567890.eu-central-1.elb.amazonaws.com"
+		internalCLB = "internal-a1b2c3d4e5f6-1234567890.eu-central-1.elb.amazonaws.com"
+		nlb         = "web-0123456789abcdef.elb.eu-central-1.amazonaws.com"
+	)
+
+	tests := []struct {
+		name         string
+		annotations  map[string]string
+		ingress      []corev1.LoadBalancerIngress
+		externalIPs  []string
+		sourceRanges []string
+		exposed      bool
+		reason       string
+		confidence   string
+	}{
+		{
+			name:        "aws scheme annotation ignored by the in-tree controller, internet-facing CLB",
+			annotations: awsScheme, ingress: host(clb),
+			exposed: true, reason: "publicLoadBalancerAddress", confidence: "high",
+		},
+		{
+			name:        "azure internal annotation on another cloud, public IP",
+			annotations: azureInternal, ingress: ip("8.8.4.4"),
+			exposed: true, reason: "publicLoadBalancerAddress", confidence: "high",
+		},
+		{
+			name:        "annotation ignored, public IP behind private source ranges",
+			annotations: azureInternal, ingress: ip("8.8.4.4"), sourceRanges: []string{"10.0.0.0/8"},
+			exposed: false, reason: "restrictedLoadBalancerSourceRange", confidence: "high",
+		},
+		{
+			name:        "annotation on an NLB name keeps the internal scheme",
+			annotations: awsScheme, ingress: host(nlb),
+			exposed: false, reason: "internalLoadBalancerScheme", confidence: "high",
+		},
+		{
+			name:        "annotation on a non-AWS hostname keeps the internal scheme",
+			annotations: azureInternal, ingress: host("lb.example.net"),
+			exposed: false, reason: "internalLoadBalancerScheme", confidence: "high",
+		},
+		{
+			name:        "internal- CLB name is private on its own",
+			annotations: awsScheme, ingress: host(internalCLB),
+			exposed: false, reason: "privateLoadBalancerAddress", confidence: "high",
+		},
+		{
+			name:        "private IP with annotation",
+			annotations: azureInternal, ingress: ip("10.0.0.5"),
+			exposed: false, reason: "privateLoadBalancerAddress", confidence: "high",
+		},
+		{
+			name:        "public externalIP is served despite the internal scheme",
+			annotations: awsScheme, ingress: host(nlb), externalIPs: []string{"8.8.8.8"},
+			exposed: true, reason: "externalIP", confidence: "medium",
+		},
+		{
+			name:    "public externalIP is served despite private source ranges",
+			ingress: ip("8.8.4.4"), externalIPs: []string{"8.8.8.8"}, sourceRanges: []string{"10.0.0.0/8"},
+			exposed: true, reason: "externalIP", confidence: "medium",
+		},
+		{
+			name:        "private externalIP does not lift the internal scheme",
+			annotations: awsScheme, ingress: host(nlb), externalIPs: []string{"10.0.0.9"},
+			exposed: false, reason: "internalLoadBalancerScheme", confidence: "high",
+		},
+		{
+			name:        "public externalIP while the load balancer is pending",
+			externalIPs: []string{"8.8.8.8"},
+			exposed:     true, reason: "externalIP", confidence: "medium",
+		},
+		{
+			name:        "private externalIP does not hide a pending load balancer",
+			externalIPs: []string{"10.0.0.9"},
+			exposed:     false, reason: "loadBalancerPending", confidence: "low",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			off := false
+			svc := &corev1.Service{
+				Name: "web", Namespace: "prod", Annotations: tt.annotations,
+				Spec: corev1.ServiceSpec{
+					Type:                          corev1.ServiceTypeLoadBalancer,
+					Ports:                         []corev1.ServicePort{{Port: 443, Protocol: corev1.ProtocolTCP}},
+					AllocateLoadBalancerNodePorts: &off,
+					ExternalIPs:                   tt.externalIPs,
+					LoadBalancerSourceRanges:      tt.sourceRanges,
+				},
+				Status: corev1.ServiceStatus{LoadBalancer: corev1.LoadBalancerStatus{Ingress: tt.ingress}},
+			}
+			args := serviceNetworkExposureArgs(svc, nil)
+			require.Len(t, args, 1)
+			assert.Equal(t, tt.exposed, args[0]["internetExposed"].Value)
+			assert.Equal(t, tt.reason, args[0]["exposureReason"].Value)
+			assert.Equal(t, tt.confidence, args[0]["confidence"].Value)
+		})
+	}
+}
+
+// Synthetic: no cluster was read for these. A stale ALB scheme annotation
+// on an Ingress that another controller published.
+func TestIngressNetworkExposureArgsInternalAnnotationVersusStatus(t *testing.T) {
+	scheme := map[string]string{"alb.ingress.kubernetes.io/scheme": "internal"}
+	tests := []struct {
+		name    string
+		ingress []networkingv1.IngressLoadBalancerIngress
+		exposed bool
+		reason  string
+	}{
+		{
+			name:    "public IP from another controller",
+			ingress: []networkingv1.IngressLoadBalancerIngress{{IP: "8.8.4.4"}},
+			exposed: true, reason: "publicIngressAddress",
+		},
+		{
+			name:    "internet-facing ALB name",
+			ingress: []networkingv1.IngressLoadBalancerIngress{{Hostname: "k8s-web-1234567890.eu-central-1.elb.amazonaws.com"}},
+			exposed: true, reason: "publicIngressAddress",
+		},
+		{
+			name:    "NLB name stays internal",
+			ingress: []networkingv1.IngressLoadBalancerIngress{{Hostname: "web-0123456789abcdef.elb.eu-central-1.amazonaws.com"}},
+			exposed: false, reason: "internalLoadBalancerScheme",
+		},
+		{
+			name:    "private IP",
+			ingress: []networkingv1.IngressLoadBalancerIngress{{IP: "10.0.0.5"}},
+			exposed: false, reason: "internalLoadBalancerScheme",
+		},
+		{
+			name:    "no published address, public rule host",
+			exposed: false, reason: "internalLoadBalancerScheme",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ing := &networkingv1.Ingress{
+				Name: "web", Namespace: "prod", Annotations: scheme,
+				Spec: networkingv1.IngressSpec{Rules: []networkingv1.IngressRule{{Host: "app.example.com"}}},
+				Status: networkingv1.IngressStatus{
+					LoadBalancer: networkingv1.IngressLoadBalancerStatus{Ingress: tt.ingress},
+				},
+			}
+			args := ingressNetworkExposureArgs(ing)
+			require.Len(t, args, 1)
+			assert.Equal(t, tt.exposed, args[0]["internetExposed"].Value)
+			assert.Equal(t, tt.reason, args[0]["exposureReason"].Value)
+		})
+	}
+}
+
 func TestIngressNetworkExposureArgsInternalSchemeAnnotation(t *testing.T) {
 	// The published address is an internal ALB and the rule host is an ordinary
 	// public-looking name; the declared scheme must keep this off the exposed list.
@@ -2024,4 +3017,165 @@ func TestIngressNetworkExposureArgsPrivateIpWithPublicRuleHost(t *testing.T) {
 
 	assert.Equal(t, false, args[0]["internetExposed"].Value)
 	assert.Equal(t, "privateIngressAddress", args[0]["exposureReason"].Value)
+}
+
+func TestAdminNetworkPolicyHasCatchAllDenyAction(t *testing.T) {
+	// Synthetic: AdminNetworkPolicy rule shapes; no cluster was read for these.
+	networksPeer := func(cidrs ...any) any { return map[string]any{"networks": cidrs} }
+	rule := func(action string, peers ...any) any {
+		return map[string]any{"action": action, "to": peers}
+	}
+	cases := []struct {
+		name  string
+		rules []any
+		want  bool
+	}{
+		{"deny with no peers", []any{rule("Deny")}, true},
+		{"deny 0.0.0.0/0 and ::/0", []any{rule("Deny", networksPeer("0.0.0.0/0", "::/0"))}, true},
+		{"deny 0.0.0.0/0 and ::/0 across peers", []any{rule("Deny", networksPeer("0.0.0.0/0"), networksPeer("::/0"))}, true},
+		{"deny 0.0.0.0/0 leaves IPv6 open", []any{rule("Deny", networksPeer("0.0.0.0/0"))}, false},
+		{"deny ::/0 leaves IPv4 open", []any{rule("Deny", networksPeer("::/0"))}, false},
+		{"deny v4 halves in one peer", []any{rule("Deny", networksPeer("0.0.0.0/1", "128.0.0.0/1", "::/0"))}, true},
+		{"deny v4 halves across peers", []any{rule("Deny", networksPeer("0.0.0.0/1"), networksPeer("128.0.0.0/1"), networksPeer("::/0"))}, true},
+		{"deny one v4 half", []any{rule("Deny", networksPeer("0.0.0.0/1", "::/0"))}, false},
+		{"deny private range", []any{rule("Deny", networksPeer("10.0.0.0/8"))}, false},
+		{"deny with host bits set is read strictly", []any{rule("Deny", networksPeer("1.2.3.4/0", "::/0"))}, false},
+		{"deny v4-mapped v6 is not all of v4", []any{rule("Deny", networksPeer("::ffff:0.0.0.0/96", "::/0"))}, false},
+		{"deny empty namespaces selector covers only the cluster's pods", []any{rule("Deny", map[string]any{"namespaces": map[string]any{}})}, false},
+		{"deny pods in every namespace covers only the cluster's pods", []any{rule("Deny", map[string]any{"pods": map[string]any{
+			"namespaceSelector": map[string]any{}, "podSelector": map[string]any{},
+		}})}, false},
+		{"deny empty nodes selector covers only node addresses", []any{rule("Deny", map[string]any{"nodes": map[string]any{}})}, false},
+		{"deny every namespace, node and network", []any{rule("Deny",
+			map[string]any{"namespaces": map[string]any{}},
+			map[string]any{"nodes": map[string]any{}},
+			networksPeer("0.0.0.0/0", "::/0"),
+		)}, true},
+		{"allow every namespace before a catch-all deny", []any{
+			rule("Allow", map[string]any{"namespaces": map[string]any{}}),
+			rule("Deny"),
+		}, false},
+		{"deny labelled pods in every namespace", []any{rule("Deny", map[string]any{"pods": map[string]any{
+			"namespaceSelector": map[string]any{}, "podSelector": map[string]any{"matchLabels": map[string]any{"app": "db"}},
+		}})}, false},
+		{"deny every pod of labelled namespaces", []any{rule("Deny", map[string]any{"pods": map[string]any{
+			"namespaceSelector": map[string]any{"matchLabels": map[string]any{"team": "core"}}, "podSelector": map[string]any{},
+		}})}, false},
+		{"allow halves before a catch-all deny", []any{
+			rule("Allow", networksPeer("0.0.0.0/1", "128.0.0.0/1")),
+			rule("Deny"),
+		}, false},
+		{"narrow allow before a catch-all deny", []any{
+			rule("Allow", networksPeer("10.0.0.0/8")),
+			rule("Deny"),
+		}, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			assert.Equal(t, c.want, adminNetworkPolicyHasCatchAllDenyAction(c.rules, "to"))
+		})
+	}
+}
+
+// Synthetic: kind:namespace:name refs of the requested kind parse; other
+// kinds, cluster-scoped and malformed refs do not.
+func TestParseNamespacedSourceRef(t *testing.T) {
+	ns, name, ok := parseNamespacedSourceRef("Pod:prod:api-0", "Pod")
+	assert.True(t, ok)
+	assert.Equal(t, "prod", ns)
+	assert.Equal(t, "api-0", name)
+
+	for _, ref := range []string{"", "Pod:api-0", "NetworkPolicy:prod:api", "Pod::api-0", "Pod:prod:", "Pod:prod:api:0"} {
+		_, _, ok := parseNamespacedSourceRef(ref, "Pod")
+		assert.False(t, ok, ref)
+	}
+}
+
+// Synthetic: each pod's primary-interface coverage, its pod and its native
+// policies, built from testdata/pod_networkpolicies.yaml.
+func TestPodNetworkPolicyCoverage(t *testing.T) {
+	runtime := podNetworkPoliciesRuntime(t)
+	cases := []struct {
+		namespace, name    string
+		defaultDenyIngress bool
+		policies           []string
+	}{
+		{"team-a", "api", true, []string{"team-a/api-ingress", "team-a/default-deny"}},
+		{"team-a", "worker", true, []string{"team-a/default-deny"}},
+		{"team-b", "api", false, []string{}},
+		{"team-b", "web", false, []string{"team-b/web-allow-all"}},
+	}
+	for _, c := range cases {
+		t.Run(c.namespace+"/"+c.name, func(t *testing.T) {
+			pod := podByName(t, runtime, c.namespace, c.name)
+			coverage := pod.GetNetworkPolicyCoverage()
+			require.NoError(t, coverage.Error)
+			require.NotNil(t, coverage.Data)
+			assert.Equal(t, "primary-interface:"+c.namespace+":"+c.name, coverage.Data.__id)
+			assert.Equal(t, c.defaultDenyIngress, coverage.Data.DefaultDenyIngress.Data)
+
+			back := coverage.Data.GetPod()
+			require.NoError(t, back.Error)
+			assert.Same(t, pod, back.Data)
+
+			policies := coverage.Data.GetNetworkPolicies()
+			require.NoError(t, policies.Error)
+			assert.ElementsMatch(t, c.policies, networkPolicyNames(policies.Data))
+		})
+	}
+}
+
+// Synthetic: a selector-level coverage record has no workloadRef, so pod is
+// null, while its networkPolicies still resolve.
+func TestNetworkPolicyCoverageSelectorRecord(t *testing.T) {
+	runtime := podNetworkPoliciesRuntime(t)
+	root, err := k8sRoot(runtime)
+	require.NoError(t, err)
+	coverages := root.GetNetworkPolicyCoverages()
+	require.NoError(t, coverages.Error)
+
+	var selector *mqlK8sNetworkPolicyCoverage
+	for _, item := range coverages.Data {
+		c := item.(*mqlK8sNetworkPolicyCoverage)
+		if c.PolicyRef.Data == "NetworkPolicy:team-b:web-allow-all" && c.WorkloadRef.Data == "" {
+			selector = c
+		}
+	}
+	require.NotNil(t, selector)
+	pod := selector.GetPod()
+	require.NoError(t, pod.Error)
+	assert.Nil(t, pod.Data)
+	assert.True(t, pod.IsNull())
+
+	policies := selector.GetNetworkPolicies()
+	require.NoError(t, policies.Error)
+	assert.Equal(t, []string{"team-b/web-allow-all"}, networkPolicyNames(policies.Data))
+}
+
+// Synthetic: a pod with no coverage record (not in the cluster's pod list)
+// gets a null coverage; a workloadRef naming a missing pod resolves to null;
+// a native policy reference with no matching policy is omitted.
+func TestPodNetworkPolicyCoverageAbsent(t *testing.T) {
+	runtime := podNetworkPoliciesRuntime(t)
+	ghost := &mqlK8sPod{
+		MqlRuntime: runtime,
+		Namespace:  plugin.TValue[string]{Data: "team-a", State: plugin.StateIsSet},
+		Name:       plugin.TValue[string]{Data: "ghost", State: plugin.StateIsSet},
+	}
+	coverage := ghost.GetNetworkPolicyCoverage()
+	require.NoError(t, coverage.Error)
+	assert.Nil(t, coverage.Data)
+	assert.True(t, coverage.IsNull())
+
+	stale := &mqlK8sNetworkPolicyCoverage{
+		MqlRuntime:            runtime,
+		WorkloadRef:           plugin.TValue[string]{Data: "Pod:team-a:ghost", State: plugin.StateIsSet},
+		NativeNetworkPolicies: plugin.TValue[[]any]{Data: []any{"NetworkPolicy:team-a:gone", "NetworkPolicy:team-a:default-deny"}, State: plugin.StateIsSet},
+	}
+	pod := stale.GetPod()
+	require.NoError(t, pod.Error)
+	assert.True(t, pod.IsNull())
+	policies := stale.GetNetworkPolicies()
+	require.NoError(t, policies.Error)
+	assert.Equal(t, []string{"team-a/default-deny"}, networkPolicyNames(policies.Data))
 }

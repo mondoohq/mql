@@ -1,0 +1,9 @@
+python3-idna: /usr/lib/python3/dist-packages/idna-3.6.dist-info/METADATA
+python3-urllib3: /usr/lib/python3/dist-packages/urllib3-2.0.7.dist-info/METADATA
+python3-chardet: /usr/lib/python3/dist-packages/chardet-5.2.0.dist-info/METADATA
+python3-certifi: /usr/lib/python3/dist-packages/certifi-2023.11.17.egg-info/PKG-INFO
+python3-requests: /usr/lib/python3/dist-packages/requests-2.31.0.egg-info/PKG-INFO
+ufw: /usr/lib/python3/dist-packages/ufw-0.36.2.egg-info/PKG-INFO
+ufw: /usr/lib/python3/dist-packages/ufw-0.36.2.egg-info
+python3-certifi: /usr/lib/python3/dist-packages/certifi-2023.11.17.egg-info
+python3-requests: /usr/lib/python3/dist-packages/requests-2.31.0.egg-info

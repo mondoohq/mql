@@ -11,6 +11,7 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"sync"
 
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	cpe2 "go.mondoo.com/mql/providers/os/resources/cpe"
@@ -155,20 +156,27 @@ func ParseApkDbPackages(pf *inventory.Platform, input io.Reader) []Package {
 	return pkgs
 }
 
-var APK_UPDATE_REGEX = regexp.MustCompile(`^([a-zA-Z0-9._]+)-([a-zA-Z0-9.\-\+]+)\s+<\s([a-zA-Z0-9.\-\+]+)\s*$`)
-
+// ParseApkUpdates reads the output of `apk version -v -l '<'`, one update per
+// line as "<name>-<version>-r<rel>  < <available>". Package names contain '-'
+// and '+' (busybox-binsh, xz-libs, libstdc++), so the name is what is left of
+// the first column once the version and release are stripped from its end.
 func ParseApkUpdates(input io.Reader) (map[string]PackageUpdate, error) {
 	pkgs := map[string]PackageUpdate{}
 	scanner := bufio.NewScanner(input)
 	for scanner.Scan() {
-		line := scanner.Text()
-		m := APK_UPDATE_REGEX.FindStringSubmatch(line)
-		if m != nil {
-			pkgs[m[1]] = PackageUpdate{
-				Name:      m[1],
-				Version:   m[2],
-				Available: m[3],
-			}
+		fields := strings.Fields(scanner.Text())
+		if len(fields) != 3 || fields[1] != "<" {
+			continue
+		}
+		installed := fields[0]
+		name := apkStripVersion(installed)
+		if name == "" || name == installed {
+			continue
+		}
+		pkgs[name] = PackageUpdate{
+			Name:      name,
+			Version:   installed[len(name)+1:],
+			Available: fields[2],
 		}
 	}
 	return pkgs, nil
@@ -178,6 +186,8 @@ func ParseApkUpdates(input io.Reader) (map[string]PackageUpdate, error) {
 type AlpinePkgManager struct {
 	conn     shared.Connection
 	platform *inventory.Platform
+
+	refreshOnce sync.Once
 }
 
 func (apm *AlpinePkgManager) Name() string {
@@ -254,12 +264,26 @@ func parseApkWorldPins(r io.Reader) map[string]bool {
 	return pins
 }
 
+// refreshIndexes runs `apk update` once per scan, before whichever comes first
+// of the update check and source resolution. Both read the repository indexes
+// in /var/cache/apk, so a refresh between them gave osProvided and source a
+// different answer depending on whether available was read before them.
+//
+// Its exit status is not checked: as non-root it always fails (it cannot open
+// the log), and it exits 2 when a repository is unreachable even though the
+// cached index is still read. Whether apk could read an index is what
+// apkUpdateCheck answers.
+func (apm *AlpinePkgManager) refreshIndexes() {
+	apm.refreshOnce.Do(func() {
+		if !apm.conn.Capabilities().Has(shared.Capability_RunCommand) {
+			return
+		}
+		_, _ = apm.conn.RunCommand("apk update")
+	})
+}
+
 func (apm *AlpinePkgManager) Available() (map[string]PackageUpdate, error) {
-	// Refresh the indexes first. Its exit status is not checked: as non-root
-	// it always fails (it cannot open the log), and it exits 2 when a
-	// repository is unreachable even though the cached index is still read.
-	// Whether apk could read an index is what apkUpdateCheck answers.
-	_, _ = apm.conn.RunCommand("apk update")
+	apm.refreshIndexes()
 
 	// determine package updates
 	cmd, err := apm.conn.RunCommand("apk version -v -l '<'")
