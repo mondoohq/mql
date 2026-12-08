@@ -11692,6 +11692,127 @@ private nftables.set @defaults("family table name") {
   timeout int
 }
 
+// Persistent nftables ruleset
+//
+// The ruleset the nftables service loads at boot, read from its files rather
+// than from the kernel, so it shows whether firewall rules survive a reboot.
+// The entry file is the `-f` file of the nftables.service ExecStart, or the
+// distribution default when no unit names one: /etc/sysconfig/nftables.conf
+// on the Red Hat family, /etc/nftables.nft (or `rules_file` in
+// /etc/conf.d/nftables) on Alpine, and /etc/nftables.conf elsewhere. Pass a
+// path to read another file: `nftables.config("/etc/nftables/main.nft")`.
+// Includes are followed as nft resolves them, globs included, and the
+// commands of every file are applied in load order, so `flush ruleset`,
+// `delete table`, and `insert rule` shape the result. `tables`, `chains`, and
+// `rules` use the same names as the running `nftables` view, so the same
+// predicates check both, for example
+// `nftables.config.chains.where(hook == "input").all(policy == "drop")`. When
+// a file is missing or unbalanced, the files cannot load at boot, and these
+// fields return an error. Rules are the statement text with variables
+// substituted, not the expression tree. Commands that address a rule by
+// handle or position are not applied, variables ignore block scoping, and
+// named sets, maps, and flowtables are not listed.
+nftables.config @defaults("file.path") {
+  init(path? string)
+  // Entry file the nftables service loads
+  file() file
+  // Files that make up the ruleset
+  //
+  // The entry file first, then each included file in the order nft reads
+  // it.
+  files(file) []file
+  // Tables the files declare
+  tables(file) []nftables.config.table
+  // Chains across all tables
+  chains() []nftables.config.chain
+  // Rules across all tables and chains
+  rules() []nftables.config.rule
+}
+
+// nftables table in the persistent ruleset
+private nftables.config.table @defaults("family name") {
+  // Address family (ip, ip6, inet, arp, bridge, netdev)
+  family string
+  // Table name
+  name string
+  // Chains in this table
+  chains []nftables.config.chain
+  // Rules in this table across all chains
+  rules []nftables.config.rule
+  // File that first declares the table
+  file file
+}
+
+// nftables chain in the persistent ruleset
+//
+// A base chain carries a type, hook, priority, and policy; a regular chain is
+// only reached by jump or goto and leaves them empty. Check `isBaseChain` to
+// tell the two apart.
+private nftables.config.chain @defaults("family table name") {
+  // Address family
+  family string
+  // Name of the table this chain belongs to
+  table string
+  // Chain name
+  name string
+  // Chain type (filter, route, nat), only for base chains
+  type string
+  // Hook point (input, output, forward, prerouting, postrouting, ingress, egress), only for base chains
+  hook string
+  // Chain priority, only for base chains
+  //
+  // Named priorities resolve to their numbers: `filter + 20` is 20, `srcnat`
+  // is 100 (300 in the bridge family). Null for a regular chain and for a
+  // priority that does not resolve, such as an undefined variable.
+  prio int
+  // Default policy (accept, drop), only for base chains
+  //
+  // A base chain whose files set no policy reports "accept", the policy nft
+  // gives it.
+  policy string
+  // Whether this is a base chain (has a type and a hook)
+  isBaseChain bool
+  // Rules in this chain, in evaluation order
+  rules []nftables.config.rule
+  // File that first declares the chain
+  file file
+}
+
+// nftables rule in the persistent ruleset
+//
+// One rule as written in the files, with variables substituted, comments
+// removed, and whitespace collapsed, for example `tcp dport 22 accept`.
+// `verdict` and `verdictTarget` give the final action, and `file` and `line`
+// say where the rule is declared.
+private nftables.config.rule @defaults("family table chain text") {
+  // Address family
+  family string
+  // Name of the table this rule belongs to
+  table string
+  // Name of the chain this rule belongs to
+  chain string
+  // Position of the rule in its chain, starting at 0
+  position int
+  // Rule statement text
+  text string
+  // Verdict of the rule
+  //
+  // One of "accept", "drop", "reject", "jump", "goto", "return", "continue",
+  // or "queue". Empty when the rule has no verdict statement, or when its
+  // verdict comes from a verdict map.
+  verdict string
+  // Chain the rule jumps to
+  //
+  // Set when `verdict` is "jump" or "goto", empty otherwise.
+  verdictTarget string
+  // Rule comment
+  comment string
+  // File the rule is declared in
+  file file
+  // Line of the file the rule starts on
+  line int
+}
+
 // UFW (Uncomplicated Firewall) state and rules
 //
 // Uncomplicated Firewall status, default policies, configured rules, and

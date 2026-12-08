@@ -332,6 +332,10 @@ const (
 	ResourceNftablesChain                                  string = "nftables.chain"
 	ResourceNftablesRule                                   string = "nftables.rule"
 	ResourceNftablesSet                                    string = "nftables.set"
+	ResourceNftablesConfig                                 string = "nftables.config"
+	ResourceNftablesConfigTable                            string = "nftables.config.table"
+	ResourceNftablesConfigChain                            string = "nftables.config.chain"
+	ResourceNftablesConfigRule                             string = "nftables.config.rule"
 	ResourceUfw                                            string = "ufw"
 	ResourceUfwRule                                        string = "ufw.rule"
 	ResourceUfwApplication                                 string = "ufw.application"
@@ -2148,6 +2152,22 @@ func init() {
 		"nftables.set": {
 			// to override args, implement: initNftablesSet(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createNftablesSet,
+		},
+		"nftables.config": {
+			Init:   initNftablesConfig,
+			Create: createNftablesConfig,
+		},
+		"nftables.config.table": {
+			// to override args, implement: initNftablesConfigTable(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createNftablesConfigTable,
+		},
+		"nftables.config.chain": {
+			// to override args, implement: initNftablesConfigChain(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createNftablesConfigChain,
+		},
+		"nftables.config.rule": {
+			// to override args, implement: initNftablesConfigRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createNftablesConfigRule,
 		},
 		"ufw": {
 			// to override args, implement: initUfw(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -12984,6 +13004,96 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"nftables.set.timeout": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNftablesSet).GetTimeout()).ToDataRes(types.Int)
+	},
+	"nftables.config.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNftablesConfig).GetFile()).ToDataRes(types.Resource("file"))
+	},
+	"nftables.config.files": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNftablesConfig).GetFiles()).ToDataRes(types.Array(types.Resource("file")))
+	},
+	"nftables.config.tables": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNftablesConfig).GetTables()).ToDataRes(types.Array(types.Resource("nftables.config.table")))
+	},
+	"nftables.config.chains": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNftablesConfig).GetChains()).ToDataRes(types.Array(types.Resource("nftables.config.chain")))
+	},
+	"nftables.config.rules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNftablesConfig).GetRules()).ToDataRes(types.Array(types.Resource("nftables.config.rule")))
+	},
+	"nftables.config.table.family": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNftablesConfigTable).GetFamily()).ToDataRes(types.String)
+	},
+	"nftables.config.table.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNftablesConfigTable).GetName()).ToDataRes(types.String)
+	},
+	"nftables.config.table.chains": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNftablesConfigTable).GetChains()).ToDataRes(types.Array(types.Resource("nftables.config.chain")))
+	},
+	"nftables.config.table.rules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNftablesConfigTable).GetRules()).ToDataRes(types.Array(types.Resource("nftables.config.rule")))
+	},
+	"nftables.config.table.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNftablesConfigTable).GetFile()).ToDataRes(types.Resource("file"))
+	},
+	"nftables.config.chain.family": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNftablesConfigChain).GetFamily()).ToDataRes(types.String)
+	},
+	"nftables.config.chain.table": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNftablesConfigChain).GetTable()).ToDataRes(types.String)
+	},
+	"nftables.config.chain.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNftablesConfigChain).GetName()).ToDataRes(types.String)
+	},
+	"nftables.config.chain.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNftablesConfigChain).GetType()).ToDataRes(types.String)
+	},
+	"nftables.config.chain.hook": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNftablesConfigChain).GetHook()).ToDataRes(types.String)
+	},
+	"nftables.config.chain.prio": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNftablesConfigChain).GetPrio()).ToDataRes(types.Int)
+	},
+	"nftables.config.chain.policy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNftablesConfigChain).GetPolicy()).ToDataRes(types.String)
+	},
+	"nftables.config.chain.isBaseChain": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNftablesConfigChain).GetIsBaseChain()).ToDataRes(types.Bool)
+	},
+	"nftables.config.chain.rules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNftablesConfigChain).GetRules()).ToDataRes(types.Array(types.Resource("nftables.config.rule")))
+	},
+	"nftables.config.chain.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNftablesConfigChain).GetFile()).ToDataRes(types.Resource("file"))
+	},
+	"nftables.config.rule.family": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNftablesConfigRule).GetFamily()).ToDataRes(types.String)
+	},
+	"nftables.config.rule.table": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNftablesConfigRule).GetTable()).ToDataRes(types.String)
+	},
+	"nftables.config.rule.chain": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNftablesConfigRule).GetChain()).ToDataRes(types.String)
+	},
+	"nftables.config.rule.position": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNftablesConfigRule).GetPosition()).ToDataRes(types.Int)
+	},
+	"nftables.config.rule.text": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNftablesConfigRule).GetText()).ToDataRes(types.String)
+	},
+	"nftables.config.rule.verdict": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNftablesConfigRule).GetVerdict()).ToDataRes(types.String)
+	},
+	"nftables.config.rule.verdictTarget": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNftablesConfigRule).GetVerdictTarget()).ToDataRes(types.String)
+	},
+	"nftables.config.rule.comment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNftablesConfigRule).GetComment()).ToDataRes(types.String)
+	},
+	"nftables.config.rule.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNftablesConfigRule).GetFile()).ToDataRes(types.Resource("file"))
+	},
+	"nftables.config.rule.line": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNftablesConfigRule).GetLine()).ToDataRes(types.Int)
 	},
 	"ufw.status": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlUfw).GetStatus()).ToDataRes(types.String)
@@ -38556,6 +38666,142 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"nftables.set.timeout": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlNftablesSet).Timeout, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"nftables.config.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNftablesConfig).__id, ok = v.Value.(string)
+		return
+	},
+	"nftables.config.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNftablesConfig).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"nftables.config.files": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNftablesConfig).Files, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"nftables.config.tables": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNftablesConfig).Tables, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"nftables.config.chains": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNftablesConfig).Chains, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"nftables.config.rules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNftablesConfig).Rules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"nftables.config.table.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNftablesConfigTable).__id, ok = v.Value.(string)
+		return
+	},
+	"nftables.config.table.family": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNftablesConfigTable).Family, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"nftables.config.table.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNftablesConfigTable).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"nftables.config.table.chains": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNftablesConfigTable).Chains, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"nftables.config.table.rules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNftablesConfigTable).Rules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"nftables.config.table.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNftablesConfigTable).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"nftables.config.chain.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNftablesConfigChain).__id, ok = v.Value.(string)
+		return
+	},
+	"nftables.config.chain.family": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNftablesConfigChain).Family, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"nftables.config.chain.table": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNftablesConfigChain).Table, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"nftables.config.chain.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNftablesConfigChain).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"nftables.config.chain.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNftablesConfigChain).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"nftables.config.chain.hook": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNftablesConfigChain).Hook, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"nftables.config.chain.prio": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNftablesConfigChain).Prio, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"nftables.config.chain.policy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNftablesConfigChain).Policy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"nftables.config.chain.isBaseChain": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNftablesConfigChain).IsBaseChain, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"nftables.config.chain.rules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNftablesConfigChain).Rules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"nftables.config.chain.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNftablesConfigChain).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"nftables.config.rule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNftablesConfigRule).__id, ok = v.Value.(string)
+		return
+	},
+	"nftables.config.rule.family": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNftablesConfigRule).Family, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"nftables.config.rule.table": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNftablesConfigRule).Table, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"nftables.config.rule.chain": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNftablesConfigRule).Chain, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"nftables.config.rule.position": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNftablesConfigRule).Position, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"nftables.config.rule.text": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNftablesConfigRule).Text, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"nftables.config.rule.verdict": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNftablesConfigRule).Verdict, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"nftables.config.rule.verdictTarget": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNftablesConfigRule).VerdictTarget, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"nftables.config.rule.comment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNftablesConfigRule).Comment, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"nftables.config.rule.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNftablesConfigRule).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"nftables.config.rule.line": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNftablesConfigRule).Line, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"ufw.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -93126,6 +93372,387 @@ func (c *mqlNftablesSet) GetIsMap() *plugin.TValue[bool] {
 
 func (c *mqlNftablesSet) GetTimeout() *plugin.TValue[int64] {
 	return &c.Timeout
+}
+
+// mqlNftablesConfig for the nftables.config resource
+type mqlNftablesConfig struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlNftablesConfigInternal
+	File   plugin.TValue[*mqlFile]
+	Files  plugin.TValue[[]any]
+	Tables plugin.TValue[[]any]
+	Chains plugin.TValue[[]any]
+	Rules  plugin.TValue[[]any]
+}
+
+// createNftablesConfig creates a new instance of this resource
+func createNftablesConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlNftablesConfig{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("nftables.config", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlNftablesConfig) MqlName() string {
+	return "nftables.config"
+}
+
+func (c *mqlNftablesConfig) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlNftablesConfig) GetFile() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.File, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("nftables.config", c.__id, "file")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.file()
+	})
+}
+
+func (c *mqlNftablesConfig) GetFiles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Files, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("nftables.config", c.__id, "files")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		vargFile := c.GetFile()
+		if vargFile.Error != nil {
+			return nil, vargFile.Error
+		}
+
+		return c.files(vargFile.Data)
+	})
+}
+
+func (c *mqlNftablesConfig) GetTables() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Tables, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("nftables.config", c.__id, "tables")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		vargFile := c.GetFile()
+		if vargFile.Error != nil {
+			return nil, vargFile.Error
+		}
+
+		return c.tables(vargFile.Data)
+	})
+}
+
+func (c *mqlNftablesConfig) GetChains() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Chains, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("nftables.config", c.__id, "chains")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.chains()
+	})
+}
+
+func (c *mqlNftablesConfig) GetRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Rules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("nftables.config", c.__id, "rules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.rules()
+	})
+}
+
+// mqlNftablesConfigTable for the nftables.config.table resource
+type mqlNftablesConfigTable struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlNftablesConfigTableInternal it will be used here
+	Family plugin.TValue[string]
+	Name   plugin.TValue[string]
+	Chains plugin.TValue[[]any]
+	Rules  plugin.TValue[[]any]
+	File   plugin.TValue[*mqlFile]
+}
+
+// createNftablesConfigTable creates a new instance of this resource
+func createNftablesConfigTable(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlNftablesConfigTable{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("nftables.config.table", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlNftablesConfigTable) MqlName() string {
+	return "nftables.config.table"
+}
+
+func (c *mqlNftablesConfigTable) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlNftablesConfigTable) GetFamily() *plugin.TValue[string] {
+	return &c.Family
+}
+
+func (c *mqlNftablesConfigTable) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlNftablesConfigTable) GetChains() *plugin.TValue[[]any] {
+	return &c.Chains
+}
+
+func (c *mqlNftablesConfigTable) GetRules() *plugin.TValue[[]any] {
+	return &c.Rules
+}
+
+func (c *mqlNftablesConfigTable) GetFile() *plugin.TValue[*mqlFile] {
+	return &c.File
+}
+
+// mqlNftablesConfigChain for the nftables.config.chain resource
+type mqlNftablesConfigChain struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlNftablesConfigChainInternal it will be used here
+	Family      plugin.TValue[string]
+	Table       plugin.TValue[string]
+	Name        plugin.TValue[string]
+	Type        plugin.TValue[string]
+	Hook        plugin.TValue[string]
+	Prio        plugin.TValue[int64]
+	Policy      plugin.TValue[string]
+	IsBaseChain plugin.TValue[bool]
+	Rules       plugin.TValue[[]any]
+	File        plugin.TValue[*mqlFile]
+}
+
+// createNftablesConfigChain creates a new instance of this resource
+func createNftablesConfigChain(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlNftablesConfigChain{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("nftables.config.chain", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlNftablesConfigChain) MqlName() string {
+	return "nftables.config.chain"
+}
+
+func (c *mqlNftablesConfigChain) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlNftablesConfigChain) GetFamily() *plugin.TValue[string] {
+	return &c.Family
+}
+
+func (c *mqlNftablesConfigChain) GetTable() *plugin.TValue[string] {
+	return &c.Table
+}
+
+func (c *mqlNftablesConfigChain) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlNftablesConfigChain) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlNftablesConfigChain) GetHook() *plugin.TValue[string] {
+	return &c.Hook
+}
+
+func (c *mqlNftablesConfigChain) GetPrio() *plugin.TValue[int64] {
+	return &c.Prio
+}
+
+func (c *mqlNftablesConfigChain) GetPolicy() *plugin.TValue[string] {
+	return &c.Policy
+}
+
+func (c *mqlNftablesConfigChain) GetIsBaseChain() *plugin.TValue[bool] {
+	return &c.IsBaseChain
+}
+
+func (c *mqlNftablesConfigChain) GetRules() *plugin.TValue[[]any] {
+	return &c.Rules
+}
+
+func (c *mqlNftablesConfigChain) GetFile() *plugin.TValue[*mqlFile] {
+	return &c.File
+}
+
+// mqlNftablesConfigRule for the nftables.config.rule resource
+type mqlNftablesConfigRule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlNftablesConfigRuleInternal it will be used here
+	Family        plugin.TValue[string]
+	Table         plugin.TValue[string]
+	Chain         plugin.TValue[string]
+	Position      plugin.TValue[int64]
+	Text          plugin.TValue[string]
+	Verdict       plugin.TValue[string]
+	VerdictTarget plugin.TValue[string]
+	Comment       plugin.TValue[string]
+	File          plugin.TValue[*mqlFile]
+	Line          plugin.TValue[int64]
+}
+
+// createNftablesConfigRule creates a new instance of this resource
+func createNftablesConfigRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlNftablesConfigRule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("nftables.config.rule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlNftablesConfigRule) MqlName() string {
+	return "nftables.config.rule"
+}
+
+func (c *mqlNftablesConfigRule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlNftablesConfigRule) GetFamily() *plugin.TValue[string] {
+	return &c.Family
+}
+
+func (c *mqlNftablesConfigRule) GetTable() *plugin.TValue[string] {
+	return &c.Table
+}
+
+func (c *mqlNftablesConfigRule) GetChain() *plugin.TValue[string] {
+	return &c.Chain
+}
+
+func (c *mqlNftablesConfigRule) GetPosition() *plugin.TValue[int64] {
+	return &c.Position
+}
+
+func (c *mqlNftablesConfigRule) GetText() *plugin.TValue[string] {
+	return &c.Text
+}
+
+func (c *mqlNftablesConfigRule) GetVerdict() *plugin.TValue[string] {
+	return &c.Verdict
+}
+
+func (c *mqlNftablesConfigRule) GetVerdictTarget() *plugin.TValue[string] {
+	return &c.VerdictTarget
+}
+
+func (c *mqlNftablesConfigRule) GetComment() *plugin.TValue[string] {
+	return &c.Comment
+}
+
+func (c *mqlNftablesConfigRule) GetFile() *plugin.TValue[*mqlFile] {
+	return &c.File
+}
+
+func (c *mqlNftablesConfigRule) GetLine() *plugin.TValue[int64] {
+	return &c.Line
 }
 
 // mqlUfw for the ufw resource
