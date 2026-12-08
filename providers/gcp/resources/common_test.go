@@ -411,3 +411,14 @@ func TestResolveLocationScopedRef(t *testing.T) {
 		func(string) ([]any, error) { return nil, assert.AnError }, nameOf)
 	assert.ErrorIs(t, err, assert.AnError)
 }
+
+func TestCheckEndpointLocation(t *testing.T) {
+	// Synthetic: a region, multi-regions and a dual-region, as GCP names them.
+	for _, l := range []string{"us-central1", "northamerica-northeast2", "us", "eu", "asia", "asia1"} {
+		assert.NoError(t, checkEndpointLocation("test", l), l)
+	}
+	// Synthetic: values that would change the endpoint host, and malformed ones.
+	for _, l := range []string{"", "evil.com/x", "evil.com", "us.attacker", "us-central1:8443", "us-central1@x", "us-central1/", "US-CENTRAL1", "Us", "-", "us-", "-us", "us--central1", "us central1", "us-central1\n"} {
+		assert.Error(t, checkEndpointLocation("test", l), l)
+	}
+}

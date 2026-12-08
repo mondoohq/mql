@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"regexp"
 	"strings"
 	"sync"
 
@@ -71,12 +70,16 @@ var vertexaiRegions = []string{
 // vertexaiMaxConcurrency is the maximum number of regions to query concurrently.
 const vertexaiMaxConcurrency = 10
 
-func vertexaiEndpoint(region string) string {
-	return fmt.Sprintf("%s-aiplatform.googleapis.com:443", region)
+// vertexaiEndpoint is the regional gRPC endpoint of Vertex AI. The region
+// often comes from a resource name returned by the API, so anything that is
+// not a region is refused rather than placed in the host name: a crafted name
+// must never send the scanner's credentials to another host.
+func vertexaiEndpoint(region string) (string, error) {
+	if !gcpRegionPattern.MatchString(region) {
+		return "", fmt.Errorf("invalid Vertex AI region %q", region)
+	}
+	return fmt.Sprintf("%s-aiplatform.googleapis.com:443", region), nil
 }
-
-// gcpRegionPattern is the shape of a GCP region name, e.g. us-central1.
-var gcpRegionPattern = regexp.MustCompile(`^[a-z]+(-[a-z]+)*[0-9]+$`)
 
 // vertexaiRESTEndpoint is the regional base URL of the Vertex AI REST API.
 // The region comes from a resource name, so anything that is not a region is
@@ -140,9 +143,13 @@ func listVertexaiLocations(ctx context.Context, conn *connection.GcpConnection, 
 	if err != nil {
 		return nil, err
 	}
+	endpoint, err := vertexaiEndpoint("us-central1")
+	if err != nil {
+		return nil, err
+	}
 	client, err := aiplatform.NewEndpointClient(ctx,
 		option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-		option.WithEndpoint(vertexaiEndpoint("us-central1")),
+		option.WithEndpoint(endpoint),
 	)
 	if err != nil {
 		return nil, err
@@ -352,9 +359,13 @@ func (g *mqlGcpProjectVertexaiService) models() ([]any, error) {
 	}
 
 	return g.listAcrossRegions("models", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewModelClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -474,9 +485,13 @@ func (g *mqlGcpProjectVertexaiService) endpoints() ([]any, error) {
 	}
 
 	return g.listAcrossRegions("endpoints", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewEndpointClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -640,9 +655,13 @@ func resolveVertexaiEndpointRef(runtime *plugin.Runtime, field *plugin.TValue[*m
 	}
 
 	ctx := context.Background()
+	endpoint, err := vertexaiEndpoint(region)
+	if err != nil {
+		return nil, err
+	}
 	client, err := aiplatform.NewEndpointClient(ctx,
 		option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-		option.WithEndpoint(vertexaiEndpoint(region)),
+		option.WithEndpoint(endpoint),
 	)
 	if err != nil {
 		return nil, err
@@ -725,9 +744,13 @@ func resolveVertexaiModelRef(runtime *plugin.Runtime, field *plugin.TValue[*mqlG
 	}
 
 	ctx := context.Background()
+	endpoint, err := vertexaiEndpoint(region)
+	if err != nil {
+		return nil, err
+	}
 	client, err := aiplatform.NewModelClient(ctx,
 		option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-		option.WithEndpoint(vertexaiEndpoint(region)),
+		option.WithEndpoint(endpoint),
 	)
 	if err != nil {
 		return nil, err
@@ -790,9 +813,13 @@ func (g *mqlGcpProjectVertexaiService) pipelineJobs() ([]any, error) {
 	}
 
 	return g.listAcrossRegions("pipelineJobs", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewPipelineClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -956,9 +983,13 @@ func (g *mqlGcpProjectVertexaiService) datasets() ([]any, error) {
 	}
 
 	return g.listAcrossRegions("datasets", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewDatasetClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -1043,9 +1074,13 @@ func (g *mqlGcpProjectVertexaiService) featureOnlineStores() ([]any, error) {
 	}
 
 	return g.listAcrossRegions("featureOnlineStores", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewFeatureOnlineStoreAdminClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -1147,9 +1182,13 @@ func (g *mqlGcpProjectVertexaiService) tensorboards() ([]any, error) {
 	}
 
 	return g.listAcrossRegions("tensorboards", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewTensorboardClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -1306,9 +1345,13 @@ func initGcpProjectVertexaiServiceCustomJob(runtime *plugin.Runtime, args map[st
 		return nil, nil, err
 	}
 	ctx := context.Background()
+	endpoint, err := vertexaiEndpoint(region)
+	if err != nil {
+		return nil, nil, err
+	}
 	client, err := aiplatform.NewJobClient(ctx,
 		option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-		option.WithEndpoint(vertexaiEndpoint(region)),
+		option.WithEndpoint(endpoint),
 	)
 	if err != nil {
 		return nil, nil, err
@@ -1380,9 +1423,13 @@ func initGcpProjectVertexaiServiceEndpoint(runtime *plugin.Runtime, args map[str
 		return nil, nil, err
 	}
 	ctx := context.Background()
+	endpoint, err := vertexaiEndpoint(region)
+	if err != nil {
+		return nil, nil, err
+	}
 	client, err := aiplatform.NewEndpointClient(ctx,
 		option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-		option.WithEndpoint(vertexaiEndpoint(region)),
+		option.WithEndpoint(endpoint),
 	)
 	if err != nil {
 		return nil, nil, err
@@ -1453,9 +1500,13 @@ func initGcpProjectVertexaiServicePipelineJob(runtime *plugin.Runtime, args map[
 		return nil, nil, err
 	}
 	ctx := context.Background()
+	endpoint, err := vertexaiEndpoint(region)
+	if err != nil {
+		return nil, nil, err
+	}
 	client, err := aiplatform.NewPipelineClient(ctx,
 		option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-		option.WithEndpoint(vertexaiEndpoint(region)),
+		option.WithEndpoint(endpoint),
 	)
 	if err != nil {
 		return nil, nil, err
@@ -1526,9 +1577,13 @@ func initGcpProjectVertexaiServiceNotebookRuntimeTemplate(runtime *plugin.Runtim
 		return nil, nil, err
 	}
 	ctx := context.Background()
+	endpoint, err := vertexaiEndpoint(region)
+	if err != nil {
+		return nil, nil, err
+	}
 	client, err := aiplatform.NewNotebookClient(ctx,
 		option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-		option.WithEndpoint(vertexaiEndpoint(region)),
+		option.WithEndpoint(endpoint),
 	)
 	if err != nil {
 		return nil, nil, err
@@ -1615,9 +1670,13 @@ func (g *mqlGcpProjectVertexaiService) customJobs() ([]any, error) {
 	}
 
 	return g.listAcrossRegions("customJobs", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewJobClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -1683,9 +1742,13 @@ func (g *mqlGcpProjectVertexaiService) indexes() ([]any, error) {
 	}
 
 	return g.listAcrossRegions("indexes", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewIndexClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -1787,9 +1850,13 @@ func (g *mqlGcpProjectVertexaiService) indexEndpoints() ([]any, error) {
 	}
 
 	return g.listAcrossRegions("indexEndpoints", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewIndexEndpointClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -1893,9 +1960,13 @@ func (g *mqlGcpProjectVertexaiService) metadataStores() ([]any, error) {
 	}
 
 	return g.listAcrossRegions("metadataStores", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewMetadataClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -1975,9 +2046,13 @@ func (g *mqlGcpProjectVertexaiService) notebookRuntimes() ([]any, error) {
 	}
 
 	return g.listAcrossRegions("notebookRuntimes", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewNotebookClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -2101,9 +2176,13 @@ func (g *mqlGcpProjectVertexaiService) notebookRuntimeTemplates() ([]any, error)
 	}
 
 	return g.listAcrossRegions("notebookRuntimeTemplates", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewNotebookClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -2234,9 +2313,13 @@ func (g *mqlGcpProjectVertexaiService) notebookExecutionJobs() ([]any, error) {
 	}
 
 	return g.listAcrossRegions("notebookExecutionJobs", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewNotebookClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -2326,9 +2409,13 @@ func (g *mqlGcpProjectVertexaiService) reasoningEngines() ([]any, error) {
 	}
 
 	return g.listAcrossRegions("reasoningEngines", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewReasoningEngineClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -2517,9 +2604,13 @@ func (g *mqlGcpProjectVertexaiService) ragCorpora() ([]any, error) {
 	}
 
 	return g.listAcrossRegions("ragCorpora", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewVertexRagDataClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -2608,9 +2699,13 @@ func (g *mqlGcpProjectVertexaiService) featureGroups() ([]any, error) {
 	}
 
 	return g.listAcrossRegions("featureGroups", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewFeatureRegistryClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -2685,9 +2780,13 @@ func (g *mqlGcpProjectVertexaiService) persistentResources() ([]any, error) {
 	}
 
 	return g.listAcrossRegions("persistentResources", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewPersistentResourceClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -2781,9 +2880,13 @@ func (g *mqlGcpProjectVertexaiService) schedules() ([]any, error) {
 	}
 
 	return g.listAcrossRegions("schedules", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewScheduleClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -2893,9 +2996,13 @@ func initGcpProjectVertexaiServiceSchedule(runtime *plugin.Runtime, args map[str
 		return nil, nil, err
 	}
 	ctx := context.Background()
+	endpoint, err := vertexaiEndpoint(region)
+	if err != nil {
+		return nil, nil, err
+	}
 	client, err := aiplatform.NewScheduleClient(ctx,
 		option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-		option.WithEndpoint(vertexaiEndpoint(region)),
+		option.WithEndpoint(endpoint),
 	)
 	if err != nil {
 		return nil, nil, err
@@ -2935,9 +3042,13 @@ func (g *mqlGcpProjectVertexaiService) deploymentResourcePools() ([]any, error) 
 	}
 
 	return g.listAcrossRegions("deploymentResourcePools", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewDeploymentResourcePoolClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -3018,9 +3129,13 @@ func (g *mqlGcpProjectVertexaiService) cachedContents() ([]any, error) {
 	}
 
 	return g.listAcrossRegions("cachedContents", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewGenAiCacheClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -3101,9 +3216,13 @@ func (g *mqlGcpProjectVertexaiService) batchPredictionJobs() ([]any, error) {
 	}
 
 	return g.listAcrossRegions("batchPredictionJobs", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewJobClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -3198,9 +3317,13 @@ func (g *mqlGcpProjectVertexaiService) tuningJobs() ([]any, error) {
 	}
 
 	return g.listAcrossRegions("tuningJobs", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewGenAiTuningClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -3295,9 +3418,13 @@ func (g *mqlGcpProjectVertexaiService) trainingPipelines() ([]any, error) {
 	}
 
 	return g.listAcrossRegions("trainingPipelines", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewPipelineClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -3386,9 +3513,13 @@ func (g *mqlGcpProjectVertexaiService) hyperparameterTuningJobs() ([]any, error)
 	}
 
 	return g.listAcrossRegions("hyperparameterTuningJobs", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewJobClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -3485,9 +3616,13 @@ func (g *mqlGcpProjectVertexaiService) modelDeploymentMonitoringJobs() ([]any, e
 	}
 
 	return g.listAcrossRegions("modelDeploymentMonitoringJobs", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewJobClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -3573,9 +3708,13 @@ func (a *mqlGcpProjectVertexaiServiceModel) iamPolicy() ([]any, error) {
 		return nil, err
 	}
 	ctx := context.Background()
+	endpoint, err := vertexaiEndpoint(vertexaiRegionFromName(name))
+	if err != nil {
+		return nil, err
+	}
 	client, err := aiplatform.NewModelClient(ctx,
 		option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-		option.WithEndpoint(vertexaiEndpoint(vertexaiRegionFromName(name))),
+		option.WithEndpoint(endpoint),
 	)
 	if err != nil {
 		return nil, err
@@ -3779,9 +3918,13 @@ func (a *mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate) iamPolicy() ([]any
 		return nil, err
 	}
 	ctx := context.Background()
+	endpoint, err := vertexaiEndpoint(vertexaiRegionFromName(name))
+	if err != nil {
+		return nil, err
+	}
 	client, err := aiplatform.NewNotebookClient(ctx,
 		option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-		option.WithEndpoint(vertexaiEndpoint(vertexaiRegionFromName(name))),
+		option.WithEndpoint(endpoint),
 	)
 	if err != nil {
 		return nil, err
@@ -3846,9 +3989,13 @@ func (a *mqlGcpProjectVertexaiServiceEndpoint) iamPolicy() ([]any, error) {
 		return nil, err
 	}
 	ctx := context.Background()
+	endpoint, err := vertexaiEndpoint(vertexaiRegionFromName(name))
+	if err != nil {
+		return nil, err
+	}
 	client, err := aiplatform.NewEndpointClient(ctx,
 		option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-		option.WithEndpoint(vertexaiEndpoint(vertexaiRegionFromName(name))),
+		option.WithEndpoint(endpoint),
 	)
 	if err != nil {
 		return nil, err
@@ -3873,9 +4020,13 @@ func (a *mqlGcpProjectVertexaiServiceReasoningEngine) iamPolicy() ([]any, error)
 		return nil, err
 	}
 	ctx := context.Background()
+	endpoint, err := vertexaiEndpoint(vertexaiRegionFromName(name))
+	if err != nil {
+		return nil, err
+	}
 	client, err := aiplatform.NewReasoningEngineClient(ctx,
 		option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-		option.WithEndpoint(vertexaiEndpoint(vertexaiRegionFromName(name))),
+		option.WithEndpoint(endpoint),
 	)
 	if err != nil {
 		return nil, err
@@ -3900,9 +4051,13 @@ func (a *mqlGcpProjectVertexaiServiceFeatureOnlineStore) iamPolicy() ([]any, err
 		return nil, err
 	}
 	ctx := context.Background()
+	endpoint, err := vertexaiEndpoint(vertexaiRegionFromName(name))
+	if err != nil {
+		return nil, err
+	}
 	client, err := aiplatform.NewFeatureOnlineStoreAdminClient(ctx,
 		option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-		option.WithEndpoint(vertexaiEndpoint(vertexaiRegionFromName(name))),
+		option.WithEndpoint(endpoint),
 	)
 	if err != nil {
 		return nil, err
@@ -3927,9 +4082,13 @@ func (a *mqlGcpProjectVertexaiServiceFeatureGroup) iamPolicy() ([]any, error) {
 		return nil, err
 	}
 	ctx := context.Background()
+	endpoint, err := vertexaiEndpoint(vertexaiRegionFromName(name))
+	if err != nil {
+		return nil, err
+	}
 	client, err := aiplatform.NewFeatureRegistryClient(ctx,
 		option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-		option.WithEndpoint(vertexaiEndpoint(vertexaiRegionFromName(name))),
+		option.WithEndpoint(endpoint),
 	)
 	if err != nil {
 		return nil, err

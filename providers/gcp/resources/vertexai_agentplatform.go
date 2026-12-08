@@ -40,9 +40,13 @@ func vertexaiClientOptions(runtime *plugin.Runtime, name string) ([]option.Clien
 	if err != nil {
 		return nil, err
 	}
+	endpoint, err := vertexaiEndpoint(vertexaiRegionFromName(name))
+	if err != nil {
+		return nil, err
+	}
 	return []option.ClientOption{
 		option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-		option.WithEndpoint(vertexaiEndpoint(vertexaiRegionFromName(name))),
+		option.WithEndpoint(endpoint),
 	}, nil
 }
 
@@ -567,9 +571,13 @@ func (g *mqlGcpProjectVertexaiService) ragEngineConfigs() ([]any, error) {
 	}
 
 	return g.listAcrossRegions("ragEngineConfigs", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewVertexRagDataClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err
@@ -628,9 +636,13 @@ func (g *mqlGcpProjectVertexaiService) specialistPools() ([]any, error) {
 	}
 
 	return g.listAcrossRegions("specialistPools", func(ctx context.Context, region string) ([]any, bool, error) {
+		endpoint, err := vertexaiEndpoint(region)
+		if err != nil {
+			return nil, false, err
+		}
 		client, err := aiplatform.NewSpecialistPoolClient(ctx,
 			option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-			option.WithEndpoint(vertexaiEndpoint(region)),
+			option.WithEndpoint(endpoint),
 		)
 		if err != nil {
 			return nil, false, err

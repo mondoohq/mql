@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -23,6 +24,25 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 	"google.golang.org/protobuf/types/known/wrapperspb"
 )
+
+// gcpRegionPattern is the shape of a GCP region name, e.g. us-central1.
+var gcpRegionPattern = regexp.MustCompile(`^[a-z]+(-[a-z]+)*[0-9]+$`)
+
+// gcpLocationPattern is the shape of a GCP location ID: a region
+// (us-central1), a multi-region (us, eu, asia) or a dual-region (asia1).
+var gcpLocationPattern = regexp.MustCompile(`^[a-z]+(-[a-z]+)*[0-9]*$`)
+
+// checkEndpointLocation returns an error when location is not a location ID.
+// Call it before placing a location in an endpoint host: locations often come
+// from resource names or other API data, and the host is where the scanner's
+// credentials are sent, so anything that could change it ("evil.com/x",
+// "us.attacker", "us:8443") is refused.
+func checkEndpointLocation(service, location string) error {
+	if !gcpLocationPattern.MatchString(location) {
+		return fmt.Errorf("invalid %s location %q", service, location)
+	}
+	return nil
+}
 
 // certExpired reports whether an expiry timestamp is in the past. A nil
 // timestamp (for example a not-yet-provisioned managed certificate) reports

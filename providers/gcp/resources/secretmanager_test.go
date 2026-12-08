@@ -223,8 +223,22 @@ func TestDurationToString(t *testing.T) {
 }
 
 func TestSecretManagerRegionalAddressing(t *testing.T) {
-	assert.Equal(t, "", secretManagerEndpoint(""), "the global endpoint is the client default")
-	assert.Equal(t, "secretmanager.us-central1.rep.googleapis.com:443", secretManagerEndpoint("us-central1"))
+	ep, err := secretManagerEndpoint("")
+	require.NoError(t, err)
+	assert.Equal(t, "", ep, "the global endpoint is the client default")
+	ep, err = secretManagerEndpoint("us-central1")
+	require.NoError(t, err)
+	assert.Equal(t, "secretmanager.us-central1.rep.googleapis.com:443", ep)
+
+	// Synthetic: a location parsed from a crafted secret name must never
+	// reach the host name, nor fall back to the global endpoint.
+	for _, l := range []string{"evil.com/x", "US-CENTRAL1", "us-central1.attacker", "us-central1:8443", "-"} {
+		ep, err := secretManagerEndpoint(l)
+		assert.Error(t, err, l)
+		assert.Empty(t, ep, l)
+	}
+	_, err = secretManagerEndpoint(secretLocationFromName("projects/p/locations/evil.com/x/secrets/s"))
+	assert.Error(t, err)
 
 	assert.Equal(t, "projects/p", secretManagerParent("p", ""))
 	assert.Equal(t, "projects/p/locations/europe-west4", secretManagerParent("p", "europe-west4"))
