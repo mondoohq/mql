@@ -1460,6 +1460,23 @@ var gcpPermissionOverrides = map[string]map[string]string{
 		// GetIamPolicy is the google.iam.v1 mixin on EngineClient; it reads
 		// the app's own policy.
 		"Engine.GetIamPolicy": "discoveryengine.engines.getIamPolicy",
+		// The google.iam.v1 mixin on DataStoreClient and CollectionClient reads
+		// the data store's or the connector collection's own policy.
+		"DataStore.GetIamPolicy":  "discoveryengine.dataStores.getIamPolicy",
+		"Collection.GetIamPolicy": "discoveryengine.collections.getIamPolicy",
+		// Singular-vs-plural derivation for the remaining Get methods.
+		"GetAclConfig":            "discoveryengine.aclConfigs.get",
+		"GetUserStore":            "discoveryengine.userStores.get",
+		"GetIdentityMappingStore": "discoveryengine.identityMappingStores.get",
+		"GetDataConnector":        "discoveryengine.dataConnectors.get",
+		// User licenses and their usage statistics are read through the
+		// parent user store's permission; there is no userLicenses permission.
+		"ListUserLicenses":             "discoveryengine.userStores.listUserLicenses",
+		"ListLicenseConfigsUsageStats": "discoveryengine.userStores.listUserLicenses",
+		// Custom tuning models are listed through the data store.
+		"ListCustomModels": "discoveryengine.dataStores.listCustomModels",
+		// FetchSitemaps does not start with a recognized verb.
+		"FetchSitemaps": "discoveryengine.sitemaps.fetch",
 	},
 	"cloudidentity": {
 		// The Cloud Identity Groups API is not governed by project/org IAM

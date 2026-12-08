@@ -18321,6 +18321,22 @@ private gcp.project.discoveryEngineService {
   dataStores() []gcp.project.discoveryEngineService.dataStore
   // Engines (search, chat, and agent applications)
   engines() []gcp.project.discoveryEngineService.engine
+  // Access control identity provider configuration of each location
+  aclConfigs() []gcp.project.discoveryEngineService.aclConfig
+  // Customer-managed encryption key configurations of each location
+  cmekConfigs() []gcp.project.discoveryEngineService.cmekConfig
+  // Gemini Enterprise license configurations (seat subscriptions) of each location
+  licenseConfigs() []gcp.project.discoveryEngineService.licenseConfig
+  // User stores holding the license assignments of each location
+  userStores() []gcp.project.discoveryEngineService.userStore
+  // Identity mapping stores that map external identities to Google identities
+  identityMappingStores() []gcp.project.discoveryEngineService.identityMappingStore
+  // Connectors that sync third-party and Google sources into data stores
+  //
+  // Each connector lives in its own collection. Collections are found
+  // through the apps they are attached to, plus the default collection, so
+  // a connector attached to no app is not reported.
+  dataConnectors() []gcp.project.discoveryEngineService.dataConnector
 }
 
 // Google Cloud (GCP) Discovery Engine data store
@@ -18380,6 +18396,40 @@ private gcp.project.discoveryEngineService.dataStore @defaults("displayName indu
   sensitiveDataProtectionPolicy() gcp.project.dlpService.contentPolicy
   // Creation time
   createdAt time
+  // Identity mapping store used to map external identities for document access control; null when not set
+  identityMappingStore() gcp.project.discoveryEngineService.identityMappingStore
+  // Connector that syncs content into this data store; null when the data store is not fed by a connector
+  dataConnector() gcp.project.discoveryEngineService.dataConnector
+  // Whether the data store is excluded from serving
+  servingDisabled bool
+  // Whether the data store holds FAQ content for an agent
+  isInfobotFaqDataStore bool
+  // Natural language query understanding mode (DISABLED or ENABLED); empty when not configured
+  naturalLanguageQueryUnderstandingMode string
+  // Whether the initial index of an advanced site search data store is disabled; null when not configured
+  advancedSiteSearchInitialIndexDisabled bool
+  // Whether automatic refresh of an advanced site search data store is disabled; null when not configured
+  advancedSiteSearchAutomaticRefreshDisabled bool
+  // Billing approach (CONFIGURABLE_SUBSCRIPTION_INDEXING_CORE or CONFIGURABLE_CONSUMPTION_EMBEDDING); empty when not set
+  configurableBillingApproach string
+  // Default document parser (digital, ocr or layout); empty when not configured
+  defaultParser string
+  // Whether documents are split into chunks for retrieval
+  chunkingEnabled bool
+  // Serving configurations of the data store
+  servingConfigs() []gcp.project.discoveryEngineService.servingConfig
+  // Serving controls (boost, filter, redirect, synonyms and promote rules) of the data store
+  controls() []gcp.project.discoveryEngineService.control
+  // Websites a website data store indexes or excludes
+  targetSites() []gcp.project.discoveryEngineService.targetSite
+  // Sitemaps a website data store crawls
+  sitemaps() []gcp.project.discoveryEngineService.sitemap
+  // Custom search tuning models trained on the data store
+  customModels() []gcp.project.discoveryEngineService.customModel
+  // Resource-level IAM policy bindings of the data store
+  iamPolicy() []gcp.resourcemanager.binding
+  // Whether the IAM policy grants access to allUsers or allAuthenticatedUsers
+  public() bool
 }
 
 // Google Cloud (GCP) Discovery Engine engine
@@ -18442,6 +18492,36 @@ private gcp.project.discoveryEngineService.engine @defaults("displayName solutio
   widgetConfig() gcp.project.discoveryEngineService.widgetConfig
   // Assistants of the app with their safety and grounding policies
   assistants() []gcp.project.discoveryEngineService.assistant
+  // Company name the app is configured for; empty when not set
+  companyName string
+  // Search tier of a search app (SEARCH_TIER_STANDARD or SEARCH_TIER_ENTERPRISE); empty when not set
+  searchTier string
+  // Search add-ons of a search app, for example SEARCH_ADD_ON_LLM
+  searchAddOns []string
+  // Subscription tier required to use a search app; empty when not set
+  requiredSubscriptionTier string
+  // Dialogflow agent a chat app is backed by, as a full resource name; empty for other apps
+  dialogflowAgent string
+  // Whether the Google Cloud Knowledge Graph is used to answer queries
+  cloudKnowledgeGraphEnabled bool
+  // Whether the private knowledge graph built from the app's data is used
+  privateKnowledgeGraphEnabled bool
+  // Session management policy (NOT_MANAGED or VERTEX_AI_MANAGED); empty when not configured
+  sessionManagementPolicy string
+  // Tenant information of the app's connectors, keyed by connector source
+  connectorTenantInfo map[string]string
+  // Agent gateway that egress traffic of the app's agents goes through, as a full resource name; empty when not set
+  defaultEgressAgentGateway string
+  // Email addresses that receive procurement notifications
+  procurementContactEmails []string
+  // Agent registry associated with the app, as a full resource name; empty when not set
+  associatedAgentRegistry string
+  // Billing approach (CONFIGURABLE_BILLING_APPROACH_ENABLED); empty when not set
+  configurableBillingApproach string
+  // Serving configurations of the app
+  servingConfigs() []gcp.project.discoveryEngineService.servingConfig
+  // Serving controls (boost, filter, redirect, synonyms and promote rules) of the app
+  controls() []gcp.project.discoveryEngineService.control
 }
 
 // Google Cloud (GCP) Discovery Engine widget configuration
@@ -18503,6 +18583,399 @@ private gcp.project.discoveryEngineService.assistant @defaults("displayName webG
   createdAt time
   // Last update time
   updatedAt time
+}
+
+// Google Cloud (GCP) Discovery Engine access control configuration
+//
+// Identity provider of a location that document-level access control
+// resolves users against. `idpType` is GSUITE when users are Google
+// identities and THIRD_PARTY when they sign in through workforce identity
+// federation, in which case `workforcePoolName` names the workforce pool.
+private gcp.project.discoveryEngineService.aclConfig @defaults("location idpType") {
+  // Full resource name
+  name string
+  // Location (global, us, or eu)
+  location string
+  // Identity provider type (GSUITE or THIRD_PARTY); empty when not configured
+  idpType string
+  // Workforce pool of a third-party identity provider, for example locations/global/workforcePools/pool-id; empty otherwise
+  workforcePoolName string
+}
+
+// Google Cloud (GCP) Discovery Engine customer-managed encryption key configuration
+//
+// Cloud KMS key registered for a location. `isDefault` reports whether new
+// data stores and apps in the location use it, `state` whether it is usable
+// (KEY_ISSUE and UNUSABLE mean it is not), and `lastRotatedAt` when it was
+// last rotated.
+private gcp.project.discoveryEngineService.cmekConfig @defaults("name state isDefault") {
+  // Full resource name
+  name string
+  // Location (global, us, or eu)
+  location string
+  // Cloud KMS key of the configuration
+  kmsKey() gcp.project.kmsService.keyring.cryptokey
+  // Single-region Cloud KMS keys used for resources that live in one region
+  singleRegionKeys() []gcp.project.kmsService.keyring.cryptokey
+  // State of the key configuration
+  //
+  // One of CREATING, ACTIVE, KEY_ISSUE, DELETING, DELETE_FAILED, UNUSABLE,
+  // ACTIVE_ROTATING, DELETED, or EXPIRED.
+  state string
+  // Whether this is the default key configuration of the location
+  isDefault bool
+  // Time of the last key rotation; null when the key was never rotated
+  lastRotatedAt time
+  // Whether NotebookLM in the location uses this key (NOTEBOOK_LM_READY, NOTEBOOK_LM_NOT_READY or NOTEBOOK_LM_NOT_ENABLED)
+  notebooklmState string
+}
+
+// Google Cloud (GCP) Discovery Engine license configuration
+//
+// Gemini Enterprise seat subscription of a location. `licenseCount` is the
+// number of purchased seats and `usedLicenseCount` the number assigned,
+// `subscriptionTier` and `subscriptionTerm` the edition and term, `state`
+// whether it is active, and `userLicenses` the users holding a seat.
+private gcp.project.discoveryEngineService.licenseConfig @defaults("subscriptionTier state licenseCount") {
+  // Full resource name
+  name string
+  // Location (global, us, or eu)
+  location string
+  // Number of purchased licenses
+  licenseCount int
+  // Number of licenses assigned to users; null when the usage statistics cannot be read
+  usedLicenseCount() int
+  // Subscription tier, for example SUBSCRIPTION_TIER_ENTERPRISE
+  subscriptionTier string
+  // Subscription term, for example SUBSCRIPTION_TERM_ONE_YEAR
+  subscriptionTerm string
+  // State of the configuration (ACTIVE, EXPIRED, NOT_STARTED, WITHDRAWN or DEACTIVATING)
+  state string
+  // Whether the subscription renews automatically
+  autoRenew bool
+  // Whether this is a free trial
+  freeTrial bool
+  // Whether the license comes bundled with a Gemini subscription
+  geminiBundle bool
+  // Whether the subscription was terminated early
+  earlyTerminated bool
+  // Start date of the subscription
+  startDate time
+  // End date of the subscription; null when open-ended
+  endDate time
+  // Date the subscription was terminated early; null when not terminated
+  earlyTerminationDate time
+  // Last time a user's license under this configuration was updated
+  lastUserUpdateAt time
+  // License assignments under this configuration
+  userLicenses() []gcp.project.discoveryEngineService.userLicense
+}
+
+// Google Cloud (GCP) Discovery Engine user store
+//
+// Store of the users of Gemini Enterprise in a location and their license
+// assignments. `defaultLicenseConfig` is the license given to new users,
+// `licenseAutoRegisterEnabled` whether users get a license on first sign-in,
+// and `userLicenses` who holds a license.
+private gcp.project.discoveryEngineService.userStore @defaults("name licenseAutoRegisterEnabled") {
+  // Full resource name
+  name string
+  // Location (global, us, or eu)
+  location string
+  // Display name
+  displayName string
+  // License configuration assigned to users by default; null when not set
+  defaultLicenseConfig() gcp.project.discoveryEngineService.licenseConfig
+  // Whether a user who signs in gets a license from the default configuration
+  licenseAutoRegisterEnabled bool
+  // Whether a user's expired license is replaced with one from the default configuration
+  expiredLicenseAutoUpdateEnabled bool
+  // License assignments of the users in the store
+  userLicenses() []gcp.project.discoveryEngineService.userLicense
+}
+
+// License assignment of a Gemini Enterprise user
+private gcp.project.discoveryEngineService.userLicense @defaults("userPrincipal licenseAssignmentState") {
+  // User principal, typically the email address
+  userPrincipal string
+  // User profile, typically the full name
+  userProfile string
+  // Assignment state (ASSIGNED, UNASSIGNED, NO_LICENSE, NO_LICENSE_ATTEMPTED_LOGIN or BLOCKED)
+  licenseAssignmentState string
+  // License configuration the user's license comes from; null when the user holds no license
+  licenseConfig() gcp.project.discoveryEngineService.licenseConfig
+  // Time the user was first registered
+  createdAt time
+  // Time the assignment last changed
+  updatedAt time
+  // Time the user last signed in; null when never
+  lastLoginAt time
+}
+
+// Google Cloud (GCP) Discovery Engine identity mapping store
+//
+// Store mapping external identity provider users and groups to Google
+// identities, used to enforce source access control on connector data.
+// Encryption at rest is reported through `kmsKey` and `cmekState`.
+private gcp.project.discoveryEngineService.identityMappingStore @defaults("name") {
+  // Full resource name
+  name string
+  // Location (global, us, or eu)
+  location string
+  // Customer-managed Cloud KMS key that encrypts the store; null when Google-managed encryption is used
+  kmsKey() gcp.project.kmsService.keyring.cryptokey
+  // State of the customer-managed key; empty when Google-managed encryption is used
+  cmekState string
+}
+
+// Google Cloud (GCP) Discovery Engine data connector
+//
+// Connector that syncs a third-party or Google source, such as Jira,
+// Confluence, Salesforce, or ServiceNow, into data stores. `dataSource` names
+// the source and `instanceUri` the source instance. Connection parameters
+// carry credentials, so only their names are reported in `paramKeys`, with
+// `secretManagerParamKeys` naming those read from Secret Manager; values
+// are never reported. Sync schedule, network egress (`egressFqdns`,
+// `destinationHosts`, `staticIpAddresses`), access control (`aclEnabled`),
+// encryption (`kmsKey`), and the connector collection's IAM policy are
+// reported as well.
+private gcp.project.discoveryEngineService.dataConnector @defaults("dataSource state") {
+  // Full resource name
+  name string
+  // Location (global, us, or eu)
+  location string
+  // Data source identifier, for example jira, confluence, or salesforce
+  dataSource string
+  // Display title of the connector source; empty when not set
+  title string
+  // State of the connector (CREATING, ACTIVE, FAILED, RUNNING, WARNING, INITIALIZATION_FAILED or UPDATING)
+  state string
+  // State of the connector's actions; empty when not set
+  actionState string
+  // State of real-time sync; empty when not set
+  realtimeState string
+  // Connector type, for example THIRD_PARTY, GCP_FHIR, or GOOGLE_WORKSPACE
+  connectorType string
+  // Sync mode (PERIODIC, STREAMING, or UNSPECIFIED)
+  syncMode string
+  // Modes the connector is enabled for, for example DATA_INGESTION, ACTIONS, FEDERATED, EUA, or FEDERATED_AND_EUA
+  connectorModes []string
+  // URI of the source instance, without user info, query or fragment; empty when not set or not an http(s) URL
+  instanceUri string
+  // Authentication type the connector uses, for example OAUTH or API_TOKEN; empty when not set
+  authType string
+  // Names of the connection parameters set on the connector
+  paramKeys []string
+  // Names of the connection parameters whose value is read from Secret Manager
+  secretManagerParamKeys []string
+  // Names of the action parameters set on the connector
+  actionParamKeys []string
+  // Whether the connector has the parameters needed for actions
+  actionConfigured bool
+  // Service Directory service the connector reaches the source through when VPC Service Controls are on; empty otherwise
+  actionServiceName string
+  // Actions enabled for the connector
+  enabledActions []string
+  // Interval between full syncs in seconds; null when not set
+  refreshInterval int
+  // Interval between incremental syncs in seconds; null when not set
+  incrementalRefreshInterval int
+  // Whether incremental sync is disabled
+  incrementalSyncDisabled bool
+  // Whether automatic sync runs are disabled
+  autoRunDisabled bool
+  // Whether hybrid ingestion is disabled
+  hybridIngestionDisabled bool
+  // Interval between identity syncs in seconds; null when not set
+  identityRefreshInterval int
+  // Whether source access control is enforced on the synced content
+  aclEnabled bool
+  // Whether the connector runs within VPC Service Controls
+  vpcscEnabled bool
+  // Whether the connector uses static IP addresses for egress
+  staticIpEnabled bool
+  // Static IP addresses the connector connects to the source from
+  staticIpAddresses []string
+  // Static IP addresses used for OAuth flows
+  oauthStaticIpAddresses []string
+  // Fully qualified domain names the connector may send traffic to
+  egressFqdns []string
+  // Destination hosts the connector reaches, as host or host:port
+  destinationHosts []string
+  // Webhook URI the source sends real-time updates to; empty when not set
+  realtimeWebhookUri string
+  // Tenant project used for private connectivity; empty when not set
+  privateConnectivityTenantProject string
+  // Allowlisting the connector waits for (ALLOWLIST_STATIC_IP, ALLOWLIST_IN_SERVICE_ATTACHMENT or ALLOWLIST_SERVICE_ACCOUNT)
+  blockingReasons []string
+  // Messages of the errors the connector reports
+  errors []string
+  // Names of the source entities synced, for example issue or page
+  entityNames []string
+  // Data stores the source entities are synced into
+  dataStores() []gcp.project.discoveryEngineService.dataStore
+  // Customer-managed Cloud KMS key that encrypts the synced data; null when Google-managed encryption is used
+  kmsKey() gcp.project.kmsService.keyring.cryptokey
+  // Sensitive Data Protection content policy applied to the synced content; null when not set
+  sensitiveDataProtectionPolicy() gcp.project.dlpService.contentPolicy
+  // IAM policy bindings of the connector's collection
+  iamPolicy() []gcp.resourcemanager.binding
+  // Whether the collection's IAM policy grants access to allUsers or allAuthenticatedUsers
+  public() bool
+  // Creation time
+  createdAt time
+  // Last update time
+  updatedAt time
+  // Time of the last completed sync; null when never synced
+  lastSyncAt time
+  // Time the connector was last paused; null when never paused
+  latestPauseAt time
+}
+
+// Google Cloud (GCP) Discovery Engine serving configuration
+//
+// Settings applied to search and answer requests of an app or data store:
+// the model, ranking, the `controls` that boost, filter, redirect, or
+// rewrite queries, and the summary safeguards that ignore adversarial and
+// jailbreaking queries.
+private gcp.project.discoveryEngineService.servingConfig @defaults("displayName solutionType") {
+  // Full resource name
+  name string
+  // Display name
+  displayName string
+  // Solution type (SEARCH, CHAT, GENERATIVE_CHAT, RECOMMENDATION)
+  solutionType string
+  // Model ID used for recommendations; empty otherwise
+  modelId string
+  // Diversity level of recommendation results; empty when not set
+  diversityLevel string
+  // Ranking expression applied to search results; empty when not set
+  rankingExpression string
+  // Controls applied by this serving configuration
+  controls() []gcp.project.discoveryEngineService.control
+  // Whether the user-defined classifier screens answer generation
+  userDefinedClassifierEnabled bool
+  // Model the user-defined classifier runs on; empty when not set
+  userDefinedClassifierModelId string
+  // Whether search summaries ignore adversarial queries
+  summaryIgnoreAdversarialQuery bool
+  // Whether search summaries ignore jailbreaking queries
+  summaryIgnoreJailBreakingQuery bool
+  // Whether search summaries ignore queries that do not seek a summary
+  summaryIgnoreNonSummarySeekingQuery bool
+  // Whether search summaries ignore low-relevance content
+  summaryIgnoreLowRelevantContent bool
+  // Whether search summaries include citations
+  summaryIncludeCitations bool
+  // Model version used for search summaries; empty when not set
+  summaryModelVersion string
+  // Creation time
+  createdAt time
+  // Last update time
+  updatedAt time
+}
+
+// Google Cloud (GCP) Discovery Engine serving control
+//
+// Rule that changes how an app or data store serves results. `actionType`
+// is BOOST, FILTER, REDIRECT, SYNONYMS, or PROMOTE. A REDIRECT control sends
+// matching queries to `redirectUri`, a PROMOTE control shows `promotedUri`,
+// and a FILTER or BOOST control applies `filter`.
+private gcp.project.discoveryEngineService.control @defaults("displayName actionType") {
+  // Full resource name
+  name string
+  // Display name
+  displayName string
+  // Solution type the control applies to
+  solutionType string
+  // Search use cases the control applies to
+  useCases []string
+  // Action the control takes (BOOST, FILTER, REDIRECT, SYNONYMS or PROMOTE)
+  actionType string
+  // Filter expression of a BOOST or FILTER control; empty otherwise
+  filter string
+  // Boost strength of a BOOST control with a fixed boost, between -1 and 1; null otherwise
+  boost float
+  // Data store a BOOST, FILTER or PROMOTE control is scoped to; null when not set
+  dataStore() gcp.project.discoveryEngineService.dataStore
+  // URI a REDIRECT control sends matching queries to; empty otherwise
+  redirectUri string
+  // Terms a SYNONYMS control treats as synonyms
+  synonyms []string
+  // URI a PROMOTE control shows; empty otherwise
+  promotedUri string
+  // Whether the promotion of a PROMOTE control is enabled
+  promotionEnabled bool
+  // Query terms that trigger the control
+  conditionQueryTerms []string
+  // Regular expressions matching the queries that trigger the control
+  conditionQueryRegexes []string
+  // Serving configurations the control is attached to
+  servingConfigs() []gcp.project.discoveryEngineService.servingConfig
+}
+
+// Google Cloud (GCP) Discovery Engine target site
+//
+// URL pattern a website data store includes in or excludes from its index.
+// `type` is INCLUDE or EXCLUDE, `siteVerificationState` reports whether
+// domain ownership is verified, and `indexingStatus` whether the site is
+// indexed.
+private gcp.project.discoveryEngineService.targetSite @defaults("providedUriPattern type") {
+  // Full resource name
+  name string
+  // URI pattern as provided
+  providedUriPattern string
+  // Whether the pattern is included in or excluded from the index (INCLUDE or EXCLUDE)
+  type string
+  // Whether the pattern matches only the exact URI
+  exactMatch bool
+  // URI pattern the service generated from the provided pattern
+  generatedUriPattern string
+  // Root domain of the pattern
+  rootDomainUri string
+  // Domain ownership verification state (VERIFIED, UNVERIFIED or EXEMPTED); empty when not reported
+  siteVerificationState string
+  // Time the domain was verified; null when not verified
+  verifiedAt time
+  // Indexing status (PENDING, FAILED, SUCCEEDED, DELETING, CANCELLABLE or CANCELLED)
+  indexingStatus string
+  // Quota required to index the site when indexing failed for lack of quota; null otherwise
+  failureRequiredQuota int
+  // Last update time
+  updatedAt time
+}
+
+// Sitemap a Discovery Engine website data store crawls
+private gcp.project.discoveryEngineService.sitemap @defaults("uri") {
+  // Full resource name
+  name string
+  // URI of the sitemap
+  uri string
+  // Creation time
+  createdAt time
+}
+
+// Google Cloud (GCP) Discovery Engine custom tuning model
+//
+// Search tuning model trained on a data store's content, with its training
+// state, version, and evaluation metrics.
+private gcp.project.discoveryEngineService.customModel @defaults("displayName modelState") {
+  // Full resource name
+  name string
+  // Display name
+  displayName string
+  // Model version
+  modelVersion int
+  // Training state, for example TRAINING, READY_FOR_SERVING, TRAINING_FAILED, or NO_IMPROVEMENT
+  modelState string
+  // Evaluation metrics keyed by metric name
+  metrics map[string]float
+  // Error message of a failed training; empty otherwise
+  errorMessage string
+  // Creation time
+  createdAt time
+  // Time training started
+  trainingStartedAt time
 }
 
 // Google Cloud Document AI
