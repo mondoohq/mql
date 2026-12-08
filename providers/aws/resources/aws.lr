@@ -16925,6 +16925,13 @@ aws.rds.dbcluster @defaults("id region engine engineVersion") {
   //
   // Data groups move only between clusters in the same data group domain.
   dataGroupDomainIdentifier string
+  // IAM roles attached to the cluster for accessing other AWS services
+  //
+  // Each role carries the feature it is attached for, such as s3Import,
+  // s3Export, Lambda, Bedrock, SageMaker, or Comprehend for Aurora machine
+  // learning, and the status of the association. An empty feature name means
+  // the role is attached without a specific feature.
+  associatedRoles() []aws.rds.dbinstance.associatedRole
 }
 
 // Amazon RDS snapshot
@@ -17227,11 +17234,11 @@ aws.rds.dbinstance @defaults("id region engine engineVersion") {
   dbCapacityReservationIdentifier string
 }
 
-// IAM role associated with an RDS DB instance for accessing other AWS services
+// IAM role associated with an RDS DB instance or DB cluster for accessing other AWS services
 private aws.rds.dbinstance.associatedRole @defaults("featureName status") {
-  // IAM role attached to the DB instance
+  // IAM role attached to the DB instance or DB cluster
   iamRole() aws.iam.role
-  // Feature the role is associated with (e.g., s3Import, s3Export, Lambda)
+  // Feature the role is associated with (e.g., s3Import, s3Export, Lambda, Bedrock, SageMaker, Comprehend)
   featureName string
   // Status of the role association (ACTIVE, PENDING, INVALID)
   status string
@@ -17757,6 +17764,11 @@ private aws.elasticache.parameterGroup @defaults("name family") {
   description string
   // Whether the parameter group is associated with a Global datastore
   isGlobal bool
+  // Parameters of the group, keyed by parameter name
+  //
+  // For example `maxmemory-policy`, `notify-keyspace-events`, or the
+  // `search-*` vector search settings of Valkey 8 families.
+  parameters() map[string]string
 
   // Tags for the parameter group
   tags() map[string]string
@@ -25531,6 +25543,8 @@ aws.neptune @defaults("clusters") {
   clusters() []aws.neptune.cluster
   // List of database instances
   instances() []aws.neptune.instance
+  // Cluster parameter groups across all enabled regions, including the default groups
+  clusterParameterGroups() []aws.neptune.clusterParameterGroup
 }
 
 // Amazon Neptune cluster
@@ -25572,7 +25586,9 @@ private aws.neptune.cluster @defaults("arn name status") {
   // Whether the DB cluster can be cloned across accounts
   crossAccountClone bool
   // DB cluster parameter group for the DB cluster
-  clusterParameterGroup string
+  //
+  // Deprecated in favor of parameterGroup.
+  clusterParameterGroup @maturity("deprecated") @replaced_by("aws.neptune.cluster.parameterGroup") string
   // Subnet group associated with the DB cluster
   subnetGroup string
   // Amazon Region-unique, immutable identifier for the DB cluster
@@ -25639,6 +25655,40 @@ private aws.neptune.cluster @defaults("arn name status") {
   //
   // Only replicas in this account resolve.
   readReplicas() []aws.neptune.cluster
+  // Cluster parameter group the cluster runs with
+  parameterGroup() aws.neptune.clusterParameterGroup
+  // IAM role Neptune ML assumes to reach SageMaker and S3
+  //
+  // Read from the `neptune_ml_iam_role` parameter of the cluster's parameter
+  // group. Null when the parameter is unset or names a role in another
+  // account.
+  mlIamRole() aws.iam.role
+}
+
+// Amazon Neptune cluster parameter group
+//
+// A named set of engine parameters that Neptune clusters run with, selected
+// by `arn`. `parameters` maps each parameter name to its value, for example
+// `neptune_enable_audit_log`, `neptune_streams`, or `neptune_ml_iam_role` and
+// `neptune_ml_endpoint` for Neptune ML. `clusters` lists the clusters using
+// the group.
+private aws.neptune.clusterParameterGroup @defaults("name family region") {
+  // ARN of the parameter group
+  arn string
+  // Name of the parameter group
+  name string
+  // Parameter group family, for example neptune1.4
+  family string
+  // Description of the parameter group
+  description string
+  // Region where the parameter group exists
+  region string
+  // Parameters of the group, keyed by parameter name
+  parameters() map[string]string
+  // Tags for the parameter group
+  tags() map[string]string
+  // Clusters that use the parameter group
+  clusters() []aws.neptune.cluster
 }
 
 // Amazon Neptune instance
@@ -29663,6 +29713,12 @@ private aws.kinesis.firehoseDeliveryStream.destination.httpEndpoint @defaults("e
 aws.memorydb @defaults("clusters") {
   // List of MemoryDB clusters
   clusters() []aws.memorydb.cluster
+  // Parameter groups across all enabled regions, including the default groups
+  parameterGroups() []aws.memorydb.parameterGroup
+  // Multi-Region clusters of the account
+  multiRegionClusters() []aws.memorydb.multiRegionCluster
+  // Service updates for each cluster across all enabled regions
+  serviceUpdates() []aws.memorydb.serviceUpdate
   // List of MemoryDB access control lists
   acls() []aws.memorydb.acl
   // List of MemoryDB users
@@ -29704,7 +29760,9 @@ private aws.memorydb.cluster @defaults("name status nodeType region") {
   // Deprecated in favor of acl.
   aclName @maturity("deprecated") @replaced_by("aws.memorydb.cluster.acl") string
   // Name of the parameter group used by the cluster
-  parameterGroupName string
+  //
+  // Deprecated in favor of parameterGroup.
+  parameterGroupName @maturity("deprecated") @replaced_by("aws.memorydb.cluster.parameterGroup") string
   // Name of the subnet group used by the cluster
   //
   // Deprecated in favor of subnetGroup.
@@ -29753,6 +29811,21 @@ private aws.memorydb.cluster @defaults("name status nodeType region") {
   parameterGroupStatus string
   // Name of the multi-Region cluster this cluster belongs to (empty when it is not part of one)
   multiRegionClusterName string
+  // Parameter group the cluster runs with
+  parameterGroup() aws.memorydb.parameterGroup
+  // Whether vector search is enabled
+  //
+  // Read from the `search-enabled` parameter of the cluster's parameter
+  // group: true when it is yes, false when it is set to another value. Null
+  // when the parameter group cannot be read or has no `search-enabled`
+  // parameter.
+  vectorSearchEnabled() bool
+  // Multi-Region cluster the cluster belongs to
+  //
+  // Null when the cluster is not part of a multi-Region cluster.
+  multiRegionCluster() aws.memorydb.multiRegionCluster
+  // Service updates released for the cluster
+  serviceUpdates() []aws.memorydb.serviceUpdate
 }
 
 // Amazon MemoryDB access control list
@@ -29867,6 +29940,94 @@ private aws.memorydb.subnetGroup @defaults("name") {
   region string
   // Tags for the subnet group
   tags() map[string]string
+}
+
+// Amazon MemoryDB parameter group
+//
+// A named set of engine parameters that clusters run with, selected by
+// `arn`. `parameters` maps each parameter name to its value, for example
+// `search-enabled` (yes turns on vector search), `maxmemory-policy`, or
+// `notify-keyspace-events`. `clusters` lists the clusters using the group.
+private aws.memorydb.parameterGroup @defaults("name family region") {
+  // ARN of the parameter group
+  arn string
+  // Name of the parameter group
+  name string
+  // Engine family of the parameter group, for example memorydb_redis7 or memorydb_valkey7
+  family string
+  // Description of the parameter group
+  description string
+  // Region where the parameter group exists
+  region string
+  // Parameters of the group, keyed by parameter name
+  parameters() map[string]string
+  // Tags for the parameter group
+  tags() map[string]string
+  // Clusters that use the parameter group
+  clusters() []aws.memorydb.cluster
+}
+
+// Amazon MemoryDB multi-Region cluster
+//
+// A cluster replicated across AWS Regions, selected by `arn`. Covers its
+// engine, node type, shard count, TLS setting, status, the Regions it spans,
+// and the regional clusters of this account that belong to it.
+private aws.memorydb.multiRegionCluster @defaults("name status") {
+  // ARN of the multi-Region cluster
+  arn string
+  // Name of the multi-Region cluster
+  name string
+  // Description of the multi-Region cluster
+  description string
+  // Status of the multi-Region cluster
+  status string
+  // Engine of the multi-Region cluster
+  engine string
+  // Engine version of the multi-Region cluster
+  engineVersion string
+  // Node type of the multi-Region cluster
+  nodeType string
+  // Number of shards in the multi-Region cluster
+  numberOfShards int
+  // Whether encryption in transit (TLS) is enabled
+  tlsEnabled bool
+  // Name of the multi-Region parameter group of the cluster
+  multiRegionParameterGroupName string
+  // Regions the multi-Region cluster spans
+  regions []string
+  // Regional clusters of this account that belong to the multi-Region cluster
+  clusters() []aws.memorydb.cluster
+}
+
+// Amazon MemoryDB service update for a cluster
+//
+// A service update AWS released for one cluster, such as a security patch,
+// with its status on that cluster. A `security-update` whose `status` is
+// available or scheduled marks a cluster that is not yet patched;
+// `autoUpdateStartDate` is when AWS applies it if nobody does first.
+private aws.memorydb.serviceUpdate @defaults("name type status") {
+  // Name of the service update
+  name string
+  // Region of the service update
+  region string
+  // Description of the service update
+  description string
+  // Type of the service update, for example security-update
+  type string
+  // Status of the update on the cluster: available, in-progress, complete, or scheduled
+  status string
+  // Engine the update applies to
+  engine string
+  // Nodes of the cluster already updated, for example 2/4
+  nodesUpdated string
+  // Time the update was released
+  releaseDate time
+  // Time AWS starts applying the update automatically
+  autoUpdateStartDate time
+  // Cluster the update applies to
+  //
+  // Null when the cluster no longer exists.
+  cluster() aws.memorydb.cluster
 }
 
 // Amazon Timestream for InfluxDB
