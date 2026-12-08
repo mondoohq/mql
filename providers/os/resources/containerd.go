@@ -439,3 +439,26 @@ func resolveContainerdContainer(listed []any, id string, namespace string) (map[
 	}
 	return nil, match, nil
 }
+
+func (c *mqlContainerd) socket() (*mqlFile, error) {
+	if runtimeOSFamily(c.MqlRuntime) == "windows" {
+		return nil, errors.New("containerd.socket is not read on Windows, where containerd listens on a named pipe (see grpcAddress)")
+	}
+	addr := c.GetGrpcAddress()
+	if addr.Error != nil {
+		return nil, addr.Error
+	}
+	if addr.IsNull() || addr.Data == "" {
+		c.Socket.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	f, err := socketFile(c.MqlRuntime, strings.TrimPrefix(addr.Data, "unix://"))
+	if err != nil {
+		return nil, err
+	}
+	if f == nil {
+		c.Socket.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return f, nil
+}

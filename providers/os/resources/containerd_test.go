@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"testing"
 
+	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
@@ -453,4 +454,68 @@ func TestInitContainerdContainerSharesTheListedResource(t *testing.T) {
 	require.NoError(t, list.Error)
 	assert.Len(t, list.Data, 10)
 	assert.Contains(t, list.Data, short)
+}
+
+func TestContainerdSocket(t *testing.T) {
+	linux := &inventory.Platform{Name: "ubuntu", Family: []string{"debian", "linux", "unix"}}
+	containerdWith := func(t *testing.T, mfs afero.Fs, platform *inventory.Platform, addr plugin.TValue[string]) *mqlContainerd {
+		c := &mqlContainerd{MqlRuntime: memFSRuntimeOn(t, mfs, platform)}
+		c.GrpcAddress = addr
+		return c
+	}
+	set := func(s string) plugin.TValue[string] { return plugin.TValue[string]{Data: s, State: plugin.StateIsSet} }
+
+	t.Run("socket at grpcAddress", func(t *testing.T) {
+		// Measured: the containerd dockerd starts (docker-ce 29.9.3, Ubuntu
+		// 24.04.5, 2026-12-08) listened on /var/run/docker/containerd/containerd.sock
+		mfs := afero.NewMemMapFs()
+		writeMemFSFile(t, mfs, "/var/run/docker/containerd/containerd.sock", nil)
+		c := containerdWith(t, mfs, linux, set("/var/run/docker/containerd/containerd.sock"))
+		f, err := c.socket()
+		require.NoError(t, err)
+		require.NotNil(t, f)
+		assert.Equal(t, "/var/run/docker/containerd/containerd.sock", f.Path.Data)
+	})
+
+	t.Run("unix:// address", func(t *testing.T) {
+		// Synthetic
+		mfs := afero.NewMemMapFs()
+		writeMemFSFile(t, mfs, containerdSocket, nil)
+		f, err := containerdWith(t, mfs, linux, set("unix://"+containerdSocket)).socket()
+		require.NoError(t, err)
+		require.NotNil(t, f)
+		assert.Equal(t, containerdSocket, f.Path.Data)
+	})
+
+	t.Run("socket does not exist", func(t *testing.T) {
+		// Synthetic: containerd installed but not running
+		c := containerdWith(t, afero.NewMemMapFs(), linux, set(containerdSocket))
+		f, err := c.socket()
+		require.NoError(t, err)
+		assert.Nil(t, f)
+		assert.True(t, c.Socket.IsNull())
+	})
+
+	t.Run("containerd absent", func(t *testing.T) {
+		// Synthetic: grpcAddress is null when containerd is not on the target
+		c := containerdWith(t, afero.NewMemMapFs(), linux, plugin.TValue[string]{State: plugin.StateIsSet | plugin.StateIsNull})
+		f, err := c.socket()
+		require.NoError(t, err)
+		assert.Nil(t, f)
+		assert.True(t, c.Socket.IsNull())
+	})
+
+	t.Run("socket cannot be checked", func(t *testing.T) {
+		// Synthetic
+		c := containerdWith(t, &denyFs{Fs: afero.NewMemMapFs(), deny: "/run/containerd"}, linux, set(containerdSocket))
+		_, err := c.socket()
+		assert.ErrorIs(t, err, llx.ErrForbidden)
+	})
+
+	t.Run("windows", func(t *testing.T) {
+		// Synthetic
+		c := containerdWith(t, afero.NewMemMapFs(), &inventory.Platform{Name: "windows", Family: []string{"windows"}}, set(`\\.\pipe\containerd-containerd`))
+		_, err := c.socket()
+		assert.ErrorContains(t, err, "Windows")
+	})
 }

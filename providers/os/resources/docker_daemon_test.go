@@ -5,6 +5,7 @@ package resources
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -723,4 +724,161 @@ func TestParseDockerDesktopUser(t *testing.T) {
 			assert.Equal(t, tc.uid, uid)
 		})
 	}
+}
+
+// docker.socket of docker-ce 5:29.9.3-1~ubuntu.24.04~noble, the unit
+// docker.service's `dockerd -H fd://` takes its socket from.
+// Measured: /usr/lib/systemd/system/docker.socket on Ubuntu 24.04.5, 2026-12-08.
+const dockerSocketUnitUbuntu = `[Unit]
+Description=Docker Socket for the API
+
+[Socket]
+# If /var/run is not implemented as a symlink to /run, you may need to
+# specify ListenStream=/var/run/docker.sock instead.
+ListenStream=/run/docker.sock
+SocketMode=0660
+SocketUser=root
+SocketGroup=docker
+
+[Install]
+WantedBy=sockets.target
+`
+
+func TestDockerSocketPaths(t *testing.T) {
+	unit := func() ([]string, error) { return []string{"/run/docker.sock"}, nil }
+	noUnit := func() ([]string, error) { return nil, errors.New("no docker.socket unit") }
+	tests := []struct {
+		name  string
+		hosts []any
+		unit  func() ([]string, error)
+		want  []string
+		err   bool
+	}{
+		// Measured: docker-ce 29.9.3 on Ubuntu 24.04.5, 2026-12-08, no
+		// daemon.json and no -H: dockerd logged "API listen on
+		// /var/run/docker.sock" and `stat` showed a socket 0660 root:docker.
+		// hosts reports the default listener then.
+		{name: "default listener", hosts: []any{"unix:///var/run/docker.sock"}, unit: noUnit, want: []string{"/var/run/docker.sock"}},
+		// Measured: same host, `dockerd -H unix://` logged "API listen on
+		// /var/run/docker.sock".
+		{name: "bare unix://", hosts: []any{"unix://"}, unit: noUnit, want: []string{"/var/run/docker.sock"}},
+		// Measured: same host, `dockerd -H tcp://127.0.0.1:2375` listened on
+		// TCP only and created no /run/docker.sock.
+		{name: "tcp only", hosts: []any{"tcp://127.0.0.1:2375"}, unit: noUnit, want: []string{}},
+		// Synthetic: a socket and a TCP listener; the TCP entry is no file.
+		{name: "unix and tcp", hosts: []any{"unix:///a.sock", "tcp://0.0.0.0:2375"}, unit: noUnit, want: []string{"/a.sock"}},
+		// Synthetic: ssh:// and npipe:// are not files either.
+		{name: "ssh and npipe", hosts: []any{"ssh://me@host", "npipe:////./pipe/docker_engine"}, unit: noUnit, want: []string{}},
+		// Measured: docker.service of docker-ce 29.9.3 runs `dockerd -H fd://`.
+		{name: "socket activation", hosts: []any{"fd://"}, unit: unit, want: []string{"/run/docker.sock"}},
+		// Synthetic: fd:// and the same path named twice list it once.
+		{name: "duplicates", hosts: []any{"fd://", "unix:///run/docker.sock", "fd://3"}, unit: unit, want: []string{"/run/docker.sock"}},
+		// Synthetic: fd:// without its unit is not an empty list.
+		{name: "fd:// without unit", hosts: []any{"fd://"}, unit: noUnit, err: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := dockerSocketPaths(tc.hosts, tc.unit)
+			if tc.err {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
+func TestSystemdListenStreamPaths(t *testing.T) {
+	// Measured: docker-ce 29.9.3 on Ubuntu 24.04.5
+	assert.Equal(t, []string{"/run/docker.sock"}, systemdListenStreamPaths(dockerSocketUnitUbuntu))
+
+	// Synthetic: a drop-in resets the list with an empty assignment and adds
+	// its own; ports, addresses and abstract sockets are no files, %t is /run
+	dropIn := "[Socket]\nListenStream=\nListenStream=%t/docker-a.sock\nListenStream=2375\nListenStream=127.0.0.1:2376\nListenStream=@docker\nListenStream=/var/run/docker-b.sock\n"
+	assert.Equal(t, []string{"/run/docker-a.sock", "/var/run/docker-b.sock"}, systemdListenStreamPaths(dockerSocketUnitUbuntu, dropIn))
+
+	// Synthetic: ListenStream outside [Socket] is not a socket setting
+	assert.Nil(t, systemdListenStreamPaths("[Service]\nListenStream=/x.sock\n"))
+}
+
+func TestDockerDaemonSockets(t *testing.T) {
+	linux := []string{"ubuntu", "debian", "linux", "unix"}
+
+	t.Run("default socket", func(t *testing.T) {
+		// Synthetic layout of the measured default: dockerd installed, no
+		// daemon.json, the socket at /var/run/docker.sock
+		d := newTestDockerDaemon(t, dockerDaemonTestRuntime(t, linux, map[string]string{
+			"/usr/bin/dockerd":     "ELF",
+			"/var/run/docker.sock": "",
+		}))
+		socks := d.GetSockets()
+		require.NoError(t, socks.Error)
+		require.Len(t, socks.Data, 1)
+		assert.Equal(t, "/var/run/docker.sock", socks.Data[0].(*mqlFile).Path.Data)
+	})
+
+	t.Run("socket activation", func(t *testing.T) {
+		// Measured unit and hosts of docker-ce 29.9.3 on Ubuntu 24.04.5,
+		// with a synthetic drop-in that moves the socket
+		d := newTestDockerDaemon(t, dockerDaemonTestRuntime(t, linux, map[string]string{
+			"/usr/bin/dockerd":                           "ELF",
+			"/etc/docker/daemon.json":                    `{"hosts": ["fd://", "tcp://0.0.0.0:2375"]}`,
+			"/usr/lib/systemd/system/docker.socket":      dockerSocketUnitUbuntu,
+			"/etc/systemd/system/docker.socket.d/a.conf": "[Socket]\nListenStream=\nListenStream=/run/docker-moved.sock\n",
+			"/run/docker-moved.sock":                     "",
+			"/run/docker.sock":                           "",
+		}))
+		socks := d.GetSockets()
+		require.NoError(t, socks.Error)
+		require.Len(t, socks.Data, 1)
+		assert.Equal(t, "/run/docker-moved.sock", socks.Data[0].(*mqlFile).Path.Data)
+	})
+
+	t.Run("fd:// without docker.socket", func(t *testing.T) {
+		// Synthetic
+		d := newTestDockerDaemon(t, dockerDaemonTestRuntime(t, linux, map[string]string{
+			"/etc/docker/daemon.json": `{"hosts": ["fd://"]}`,
+		}))
+		assert.Error(t, d.GetSockets().Error)
+	})
+
+	t.Run("installed but not running", func(t *testing.T) {
+		// Measured: docker-ce 29.9.3 on Ubuntu 24.04.5 with dockerd stopped
+		// has no /var/run/docker.sock
+		d := newTestDockerDaemon(t, dockerDaemonTestRuntime(t, linux, map[string]string{
+			"/usr/bin/dockerd": "ELF",
+		}))
+		socks := d.GetSockets()
+		require.NoError(t, socks.Error)
+		assert.False(t, socks.IsNull())
+		assert.Empty(t, socks.Data)
+	})
+
+	t.Run("not installed", func(t *testing.T) {
+		// Synthetic
+		d := newTestDockerDaemon(t, dockerDaemonTestRuntime(t, linux, nil))
+		socks := d.GetSockets()
+		require.NoError(t, socks.Error)
+		assert.True(t, socks.IsNull())
+	})
+
+	t.Run("socket cannot be checked", func(t *testing.T) {
+		// Synthetic: a scan that may not stat the socket gets an error, not
+		// an empty list
+		mfs := afero.NewMemMapFs()
+		writeMemFSFile(t, mfs, "/usr/bin/dockerd", []byte("ELF"))
+		rt := memFSRuntimeOn(t, &denyFs{Fs: mfs, deny: "/var/run/docker.sock"},
+			&inventory.Platform{Name: "ubuntu", Family: linux})
+		socks := newTestDockerDaemon(t, rt).GetSockets()
+		assert.ErrorIs(t, socks.Error, llx.ErrForbidden)
+	})
+
+	t.Run("windows", func(t *testing.T) {
+		// Synthetic
+		d := newTestDockerDaemon(t, dockerDaemonTestRuntime(t, []string{"windows"}, map[string]string{
+			`C:\Program Files\Docker\dockerd.exe`: "MZ",
+		}))
+		assert.ErrorContains(t, d.GetSockets().Error, "Windows")
+	})
 }

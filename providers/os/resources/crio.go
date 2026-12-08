@@ -949,3 +949,32 @@ func (c *mqlCrio) streamTlsEnabled() (bool, error) {
 	}
 	return b, nil
 }
+
+func (c *mqlCrio) socket() (*mqlFile, error) {
+	if runtimeOSFamily(c.MqlRuntime) == "windows" {
+		return nil, errors.New("crio.socket is not read on Windows, which CRI-O does not run on")
+	}
+	cfg := c.GetConfiguration()
+	if cfg.Error != nil {
+		return nil, cfg.Error
+	}
+	data, _ := cfg.Data.(map[string]any)
+	f, err := socketFile(c.MqlRuntime, crioListenPath(data))
+	if err != nil {
+		return nil, err
+	}
+	if f == nil {
+		c.Socket.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return f, nil
+}
+
+// crioListenPath returns the path of the socket CRI-O serves its API on: the
+// `listen` setting of the [crio.api] table, else CRI-O's default.
+func crioListenPath(cfg map[string]any) string {
+	if s, ok := crioConfigValue(cfg, "api", "listen").(string); ok && s != "" {
+		return strings.TrimPrefix(s, "unix://")
+	}
+	return crioSocket
+}
