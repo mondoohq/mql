@@ -23,6 +23,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/providers-sdk/v1/util/jobpool"
 	"go.mondoo.com/mql/providers/aws/connection"
+	"go.mondoo.com/mql/types"
 )
 
 const (
@@ -347,7 +348,7 @@ func (a *mqlAwsLexBot) replicas() ([]any, error) {
 			"region":         llx.StringData(region),
 			"status":         llx.StringData(string(r.BotReplicaStatus)),
 			"createdAt":      llx.TimeDataPtr(r.CreationDateTime),
-			"failureReasons": llx.ArrayData(stringsToArrayData(r.FailureReasons), "string"),
+			"failureReasons": llx.ArrayData(stringsToArrayData(r.FailureReasons), types.String),
 		})
 		if err != nil {
 			return nil, err
@@ -1056,8 +1057,8 @@ func (a *mqlAwsLexBotLocale) intents() ([]any, error) {
 				"displayName":           llx.StringDataPtr(in.IntentDisplayName),
 				"description":           llx.StringDataPtr(in.Description),
 				"parentIntentSignature": llx.StringDataPtr(in.ParentIntentSignature),
-				"inputContexts":         llx.ArrayData(lexInputContextNames(in.InputContexts), "string"),
-				"outputContexts":        llx.ArrayData(lexOutputContextNames(in.OutputContexts), "string"),
+				"inputContexts":         llx.ArrayData(lexInputContextNames(in.InputContexts), types.String),
+				"outputContexts":        llx.ArrayData(lexOutputContextNames(in.OutputContexts), types.String),
 				"updatedAt":             llx.TimeDataPtr(in.LastUpdatedDateTime),
 			})
 			if err != nil {
