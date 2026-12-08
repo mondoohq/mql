@@ -160,6 +160,7 @@ const (
 	ResourceGcpProjectGkeServiceClusterNodepoolNetworkConfig                           string = "gcp.project.gkeService.cluster.nodepool.networkConfig"
 	ResourceGcpProjectGkeServiceClusterNodepoolNetworkConfigPerformanceConfig          string = "gcp.project.gkeService.cluster.nodepool.networkConfig.performanceConfig"
 	ResourceGcpProjectGkeServiceClusterNodepoolConfig                                  string = "gcp.project.gkeService.cluster.nodepool.config"
+	ResourceGcpProjectComputeServiceInstanceAccelerator                                string = "gcp.project.computeService.instance.accelerator"
 	ResourceGcpProjectGkeServiceClusterNodepoolConfigAccelerator                       string = "gcp.project.gkeService.cluster.nodepool.config.accelerator"
 	ResourceGcpProjectGkeServiceClusterNodepoolConfigAcceleratorGpuSharingConfig       string = "gcp.project.gkeService.cluster.nodepool.config.accelerator.gpuSharingConfig"
 	ResourceGcpProjectGkeServiceClusterNodepoolConfigNodeTaint                         string = "gcp.project.gkeService.cluster.nodepool.config.nodeTaint"
@@ -634,6 +635,14 @@ const (
 	ResourceGcpProjectTranslationServiceModel                                          string = "gcp.project.translationService.model"
 	ResourceGcpProjectTranslationServiceAdaptiveMtDataset                              string = "gcp.project.translationService.adaptiveMtDataset"
 	ResourceGcpProjectTranslationServiceAdaptiveMtDatasetFile                          string = "gcp.project.translationService.adaptiveMtDataset.file"
+	ResourceGcpProjectTpuService                                                       string = "gcp.project.tpuService"
+	ResourceGcpProjectTpuServiceNode                                                   string = "gcp.project.tpuService.node"
+	ResourceGcpProjectTpuServiceNodeNetworkConfig                                      string = "gcp.project.tpuService.node.networkConfig"
+	ResourceGcpProjectTpuServiceNodeDataDisk                                           string = "gcp.project.tpuService.node.dataDisk"
+	ResourceGcpProjectTpuServiceQueuedResource                                         string = "gcp.project.tpuService.queuedResource"
+	ResourceGcpProjectTpuServiceQueuedResourceNodeSpec                                 string = "gcp.project.tpuService.queuedResource.nodeSpec"
+	ResourceGcpProjectTpuServiceAcceleratorType                                        string = "gcp.project.tpuService.acceleratorType"
+	ResourceGcpProjectTpuServiceRuntimeVersion                                         string = "gcp.project.tpuService.runtimeVersion"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -1215,6 +1224,10 @@ func init() {
 		"gcp.project.gkeService.cluster.nodepool.config": {
 			// to override args, implement: initGcpProjectGkeServiceClusterNodepoolConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createGcpProjectGkeServiceClusterNodepoolConfig,
+		},
+		"gcp.project.computeService.instance.accelerator": {
+			// to override args, implement: initGcpProjectComputeServiceInstanceAccelerator(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectComputeServiceInstanceAccelerator,
 		},
 		"gcp.project.gkeService.cluster.nodepool.config.accelerator": {
 			// to override args, implement: initGcpProjectGkeServiceClusterNodepoolConfigAccelerator(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -3112,6 +3125,38 @@ func init() {
 			// to override args, implement: initGcpProjectTranslationServiceAdaptiveMtDatasetFile(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createGcpProjectTranslationServiceAdaptiveMtDatasetFile,
 		},
+		"gcp.project.tpuService": {
+			Init:   initGcpProjectTpuService,
+			Create: createGcpProjectTpuService,
+		},
+		"gcp.project.tpuService.node": {
+			// to override args, implement: initGcpProjectTpuServiceNode(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectTpuServiceNode,
+		},
+		"gcp.project.tpuService.node.networkConfig": {
+			// to override args, implement: initGcpProjectTpuServiceNodeNetworkConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectTpuServiceNodeNetworkConfig,
+		},
+		"gcp.project.tpuService.node.dataDisk": {
+			// to override args, implement: initGcpProjectTpuServiceNodeDataDisk(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectTpuServiceNodeDataDisk,
+		},
+		"gcp.project.tpuService.queuedResource": {
+			// to override args, implement: initGcpProjectTpuServiceQueuedResource(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectTpuServiceQueuedResource,
+		},
+		"gcp.project.tpuService.queuedResource.nodeSpec": {
+			// to override args, implement: initGcpProjectTpuServiceQueuedResourceNodeSpec(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectTpuServiceQueuedResourceNodeSpec,
+		},
+		"gcp.project.tpuService.acceleratorType": {
+			// to override args, implement: initGcpProjectTpuServiceAcceleratorType(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectTpuServiceAcceleratorType,
+		},
+		"gcp.project.tpuService.runtimeVersion": {
+			// to override args, implement: initGcpProjectTpuServiceRuntimeVersion(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectTpuServiceRuntimeVersion,
+		},
 	}
 }
 
@@ -4329,6 +4374,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.translation": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProject).GetTranslation()).ToDataRes(types.Resource("gcp.project.translationService"))
 	},
+	"gcp.project.tpu": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProject).GetTpu()).ToDataRes(types.Resource("gcp.project.tpuService"))
+	},
 	"gcp.project.identityPlatform": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProject).GetIdentityPlatform()).ToDataRes(types.Resource("gcp.project.identityPlatformService"))
 	},
@@ -5202,6 +5250,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.computeService.instance.guestAccelerators": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectComputeServiceInstance).GetGuestAccelerators()).ToDataRes(types.Array(types.Dict))
 	},
+	"gcp.project.computeService.instance.accelerators": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceInstance).GetAccelerators()).ToDataRes(types.Array(types.Resource("gcp.project.computeService.instance.accelerator")))
+	},
 	"gcp.project.computeService.instance.fingerprint": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectComputeServiceInstance).GetFingerprint()).ToDataRes(types.String)
 	},
@@ -6017,6 +6068,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.computeService.machineImage.sourceInstance": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectComputeServiceMachineImage).GetSourceInstance()).ToDataRes(types.Resource("gcp.project.computeService.instance"))
+	},
+	"gcp.project.computeService.machineImage.accelerators": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceMachineImage).GetAccelerators()).ToDataRes(types.Array(types.Resource("gcp.project.computeService.instance.accelerator")))
 	},
 	"gcp.project.computeService.machineImage.kmsKey": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectComputeServiceMachineImage).GetKmsKey()).ToDataRes(types.Resource("gcp.project.kmsService.keyring.cryptokey"))
@@ -9257,6 +9311,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.gkeService.cluster.nodepool.config.containerdConfig": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectGkeServiceClusterNodepoolConfig).GetContainerdConfig()).ToDataRes(types.Dict)
+	},
+	"gcp.project.computeService.instance.accelerator.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceInstanceAccelerator).GetType()).ToDataRes(types.String)
+	},
+	"gcp.project.computeService.instance.accelerator.count": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceInstanceAccelerator).GetCount()).ToDataRes(types.Int)
 	},
 	"gcp.project.gkeService.cluster.nodepool.config.accelerator.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectGkeServiceClusterNodepoolConfigAccelerator).GetId()).ToDataRes(types.String)
@@ -16484,6 +16544,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.computeService.instanceTemplate.instanceProperties.networkInterfaces": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties).GetNetworkInterfaces()).ToDataRes(types.Array(types.Dict))
+	},
+	"gcp.project.computeService.instanceTemplate.instanceProperties.accelerators": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties).GetAccelerators()).ToDataRes(types.Array(types.Resource("gcp.project.computeService.instance.accelerator")))
 	},
 	"gcp.project.cloudDeployService.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCloudDeployService).GetProjectId()).ToDataRes(types.String)
@@ -23982,6 +24045,288 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.translationService.adaptiveMtDataset.file.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectTranslationServiceAdaptiveMtDatasetFile).GetUpdatedAt()).ToDataRes(types.Time)
 	},
+	"gcp.project.tpuService.projectId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuService).GetProjectId()).ToDataRes(types.String)
+	},
+	"gcp.project.tpuService.nodes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuService).GetNodes()).ToDataRes(types.Array(types.Resource("gcp.project.tpuService.node")))
+	},
+	"gcp.project.tpuService.queuedResources": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuService).GetQueuedResources()).ToDataRes(types.Array(types.Resource("gcp.project.tpuService.queuedResource")))
+	},
+	"gcp.project.tpuService.acceleratorTypes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuService).GetAcceleratorTypes()).ToDataRes(types.Array(types.Resource("gcp.project.tpuService.acceleratorType")))
+	},
+	"gcp.project.tpuService.runtimeVersions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuService).GetRuntimeVersions()).ToDataRes(types.Array(types.Resource("gcp.project.tpuService.runtimeVersion")))
+	},
+	"gcp.project.tpuService.node.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceNode).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.tpuService.node.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceNode).GetId()).ToDataRes(types.String)
+	},
+	"gcp.project.tpuService.node.projectId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceNode).GetProjectId()).ToDataRes(types.String)
+	},
+	"gcp.project.tpuService.node.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceNode).GetLocation()).ToDataRes(types.String)
+	},
+	"gcp.project.tpuService.node.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceNode).GetDescription()).ToDataRes(types.String)
+	},
+	"gcp.project.tpuService.node.acceleratorType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceNode).GetAcceleratorType()).ToDataRes(types.String)
+	},
+	"gcp.project.tpuService.node.acceleratorConfigType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceNode).GetAcceleratorConfigType()).ToDataRes(types.String)
+	},
+	"gcp.project.tpuService.node.acceleratorConfigTopology": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceNode).GetAcceleratorConfigTopology()).ToDataRes(types.String)
+	},
+	"gcp.project.tpuService.node.apiVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceNode).GetApiVersion()).ToDataRes(types.String)
+	},
+	"gcp.project.tpuService.node.runtimeVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceNode).GetRuntimeVersion()).ToDataRes(types.String)
+	},
+	"gcp.project.tpuService.node.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceNode).GetState()).ToDataRes(types.String)
+	},
+	"gcp.project.tpuService.node.health": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceNode).GetHealth()).ToDataRes(types.String)
+	},
+	"gcp.project.tpuService.node.healthDescription": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceNode).GetHealthDescription()).ToDataRes(types.String)
+	},
+	"gcp.project.tpuService.node.protectionTier": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceNode).GetProtectionTier()).ToDataRes(types.String)
+	},
+	"gcp.project.tpuService.node.cidrBlock": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceNode).GetCidrBlock()).ToDataRes(types.String)
+	},
+	"gcp.project.tpuService.node.networkConfigs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceNode).GetNetworkConfigs()).ToDataRes(types.Array(types.Resource("gcp.project.tpuService.node.networkConfig")))
+	},
+	"gcp.project.tpuService.node.networkEndpoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceNode).GetNetworkEndpoints()).ToDataRes(types.Array(types.Dict))
+	},
+	"gcp.project.tpuService.node.externalIps": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceNode).GetExternalIps()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.tpuService.node.hasPublicIp": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceNode).GetHasPublicIp()).ToDataRes(types.Bool)
+	},
+	"gcp.project.tpuService.node.serviceAccount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceNode).GetServiceAccount()).ToDataRes(types.Resource("gcp.project.iamService.serviceAccount"))
+	},
+	"gcp.project.tpuService.node.serviceAccountScopes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceNode).GetServiceAccountScopes()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.tpuService.node.usesDefaultServiceAccount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceNode).GetUsesDefaultServiceAccount()).ToDataRes(types.Bool)
+	},
+	"gcp.project.tpuService.node.hasFullCloudPlatformScope": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceNode).GetHasFullCloudPlatformScope()).ToDataRes(types.Bool)
+	},
+	"gcp.project.tpuService.node.enableSecureBoot": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceNode).GetEnableSecureBoot()).ToDataRes(types.Bool)
+	},
+	"gcp.project.tpuService.node.preemptible": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceNode).GetPreemptible()).ToDataRes(types.Bool)
+	},
+	"gcp.project.tpuService.node.spot": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceNode).GetSpot()).ToDataRes(types.Bool)
+	},
+	"gcp.project.tpuService.node.reserved": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceNode).GetReserved()).ToDataRes(types.Bool)
+	},
+	"gcp.project.tpuService.node.dataDisks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceNode).GetDataDisks()).ToDataRes(types.Array(types.Resource("gcp.project.tpuService.node.dataDisk")))
+	},
+	"gcp.project.tpuService.node.bootDiskKmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceNode).GetBootDiskKmsKey()).ToDataRes(types.Resource("gcp.project.kmsService.keyring.cryptokey"))
+	},
+	"gcp.project.tpuService.node.labels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceNode).GetLabels()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"gcp.project.tpuService.node.metadata": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceNode).GetMetadata()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"gcp.project.tpuService.node.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceNode).GetTags()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.tpuService.node.multisliceNode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceNode).GetMultisliceNode()).ToDataRes(types.Bool)
+	},
+	"gcp.project.tpuService.node.queuedResource": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceNode).GetQueuedResource()).ToDataRes(types.Resource("gcp.project.tpuService.queuedResource"))
+	},
+	"gcp.project.tpuService.node.symptoms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceNode).GetSymptoms()).ToDataRes(types.Array(types.Dict))
+	},
+	"gcp.project.tpuService.node.upcomingMaintenance": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceNode).GetUpcomingMaintenance()).ToDataRes(types.Dict)
+	},
+	"gcp.project.tpuService.node.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceNode).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.tpuService.node.networkConfig.network": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceNodeNetworkConfig).GetNetwork()).ToDataRes(types.Resource("gcp.project.computeService.network"))
+	},
+	"gcp.project.tpuService.node.networkConfig.subnetwork": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceNodeNetworkConfig).GetSubnetwork()).ToDataRes(types.Resource("gcp.project.computeService.subnetwork"))
+	},
+	"gcp.project.tpuService.node.networkConfig.enableExternalIps": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceNodeNetworkConfig).GetEnableExternalIps()).ToDataRes(types.Bool)
+	},
+	"gcp.project.tpuService.node.networkConfig.canIpForward": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceNodeNetworkConfig).GetCanIpForward()).ToDataRes(types.Bool)
+	},
+	"gcp.project.tpuService.node.networkConfig.queueCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceNodeNetworkConfig).GetQueueCount()).ToDataRes(types.Int)
+	},
+	"gcp.project.tpuService.node.dataDisk.disk": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceNodeDataDisk).GetDisk()).ToDataRes(types.Resource("gcp.project.computeService.disk"))
+	},
+	"gcp.project.tpuService.node.dataDisk.mode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceNodeDataDisk).GetMode()).ToDataRes(types.String)
+	},
+	"gcp.project.tpuService.queuedResource.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceQueuedResource).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.tpuService.queuedResource.projectId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceQueuedResource).GetProjectId()).ToDataRes(types.String)
+	},
+	"gcp.project.tpuService.queuedResource.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceQueuedResource).GetLocation()).ToDataRes(types.String)
+	},
+	"gcp.project.tpuService.queuedResource.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceQueuedResource).GetState()).ToDataRes(types.String)
+	},
+	"gcp.project.tpuService.queuedResource.stateInitiator": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceQueuedResource).GetStateInitiator()).ToDataRes(types.String)
+	},
+	"gcp.project.tpuService.queuedResource.failureMessage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceQueuedResource).GetFailureMessage()).ToDataRes(types.String)
+	},
+	"gcp.project.tpuService.queuedResource.tier": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceQueuedResource).GetTier()).ToDataRes(types.String)
+	},
+	"gcp.project.tpuService.queuedResource.guaranteedMinDuration": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceQueuedResource).GetGuaranteedMinDuration()).ToDataRes(types.String)
+	},
+	"gcp.project.tpuService.queuedResource.reservationName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceQueuedResource).GetReservationName()).ToDataRes(types.String)
+	},
+	"gcp.project.tpuService.queuedResource.validAfterTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceQueuedResource).GetValidAfterTime()).ToDataRes(types.Time)
+	},
+	"gcp.project.tpuService.queuedResource.validAfterDuration": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceQueuedResource).GetValidAfterDuration()).ToDataRes(types.String)
+	},
+	"gcp.project.tpuService.queuedResource.validUntilTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceQueuedResource).GetValidUntilTime()).ToDataRes(types.Time)
+	},
+	"gcp.project.tpuService.queuedResource.validUntilDuration": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceQueuedResource).GetValidUntilDuration()).ToDataRes(types.String)
+	},
+	"gcp.project.tpuService.queuedResource.validIntervalStart": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceQueuedResource).GetValidIntervalStart()).ToDataRes(types.Time)
+	},
+	"gcp.project.tpuService.queuedResource.validIntervalEnd": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceQueuedResource).GetValidIntervalEnd()).ToDataRes(types.Time)
+	},
+	"gcp.project.tpuService.queuedResource.nodeSpecs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceQueuedResource).GetNodeSpecs()).ToDataRes(types.Array(types.Resource("gcp.project.tpuService.queuedResource.nodeSpec")))
+	},
+	"gcp.project.tpuService.queuedResource.nodes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceQueuedResource).GetNodes()).ToDataRes(types.Array(types.Resource("gcp.project.tpuService.node")))
+	},
+	"gcp.project.tpuService.queuedResource.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceQueuedResource).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.tpuService.queuedResource.nodeSpec.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceQueuedResourceNodeSpec).GetLocation()).ToDataRes(types.String)
+	},
+	"gcp.project.tpuService.queuedResource.nodeSpec.nodeId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceQueuedResourceNodeSpec).GetNodeId()).ToDataRes(types.String)
+	},
+	"gcp.project.tpuService.queuedResource.nodeSpec.multisliceNodeCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceQueuedResourceNodeSpec).GetMultisliceNodeCount()).ToDataRes(types.Int)
+	},
+	"gcp.project.tpuService.queuedResource.nodeSpec.multisliceNodeIdPrefix": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceQueuedResourceNodeSpec).GetMultisliceNodeIdPrefix()).ToDataRes(types.String)
+	},
+	"gcp.project.tpuService.queuedResource.nodeSpec.acceleratorType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceQueuedResourceNodeSpec).GetAcceleratorType()).ToDataRes(types.String)
+	},
+	"gcp.project.tpuService.queuedResource.nodeSpec.acceleratorConfigType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceQueuedResourceNodeSpec).GetAcceleratorConfigType()).ToDataRes(types.String)
+	},
+	"gcp.project.tpuService.queuedResource.nodeSpec.acceleratorConfigTopology": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceQueuedResourceNodeSpec).GetAcceleratorConfigTopology()).ToDataRes(types.String)
+	},
+	"gcp.project.tpuService.queuedResource.nodeSpec.runtimeVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceQueuedResourceNodeSpec).GetRuntimeVersion()).ToDataRes(types.String)
+	},
+	"gcp.project.tpuService.queuedResource.nodeSpec.networkConfigs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceQueuedResourceNodeSpec).GetNetworkConfigs()).ToDataRes(types.Array(types.Resource("gcp.project.tpuService.node.networkConfig")))
+	},
+	"gcp.project.tpuService.queuedResource.nodeSpec.hasPublicIp": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceQueuedResourceNodeSpec).GetHasPublicIp()).ToDataRes(types.Bool)
+	},
+	"gcp.project.tpuService.queuedResource.nodeSpec.serviceAccount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceQueuedResourceNodeSpec).GetServiceAccount()).ToDataRes(types.Resource("gcp.project.iamService.serviceAccount"))
+	},
+	"gcp.project.tpuService.queuedResource.nodeSpec.serviceAccountScopes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceQueuedResourceNodeSpec).GetServiceAccountScopes()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.tpuService.queuedResource.nodeSpec.usesDefaultServiceAccount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceQueuedResourceNodeSpec).GetUsesDefaultServiceAccount()).ToDataRes(types.Bool)
+	},
+	"gcp.project.tpuService.queuedResource.nodeSpec.hasFullCloudPlatformScope": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceQueuedResourceNodeSpec).GetHasFullCloudPlatformScope()).ToDataRes(types.Bool)
+	},
+	"gcp.project.tpuService.queuedResource.nodeSpec.enableSecureBoot": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceQueuedResourceNodeSpec).GetEnableSecureBoot()).ToDataRes(types.Bool)
+	},
+	"gcp.project.tpuService.queuedResource.nodeSpec.preemptible": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceQueuedResourceNodeSpec).GetPreemptible()).ToDataRes(types.Bool)
+	},
+	"gcp.project.tpuService.queuedResource.nodeSpec.spot": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceQueuedResourceNodeSpec).GetSpot()).ToDataRes(types.Bool)
+	},
+	"gcp.project.tpuService.queuedResource.nodeSpec.reserved": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceQueuedResourceNodeSpec).GetReserved()).ToDataRes(types.Bool)
+	},
+	"gcp.project.tpuService.queuedResource.nodeSpec.labels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceQueuedResourceNodeSpec).GetLabels()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"gcp.project.tpuService.queuedResource.nodeSpec.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceQueuedResourceNodeSpec).GetTags()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.tpuService.acceleratorType.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceAcceleratorType).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.tpuService.acceleratorType.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceAcceleratorType).GetLocation()).ToDataRes(types.String)
+	},
+	"gcp.project.tpuService.acceleratorType.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceAcceleratorType).GetType()).ToDataRes(types.String)
+	},
+	"gcp.project.tpuService.acceleratorType.acceleratorConfigs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceAcceleratorType).GetAcceleratorConfigs()).ToDataRes(types.Array(types.Dict))
+	},
+	"gcp.project.tpuService.runtimeVersion.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceRuntimeVersion).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.tpuService.runtimeVersion.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceRuntimeVersion).GetLocation()).ToDataRes(types.String)
+	},
+	"gcp.project.tpuService.runtimeVersion.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTpuServiceRuntimeVersion).GetVersion()).ToDataRes(types.String)
+	},
 }
 
 func GetData(resource plugin.Resource, field string, args map[string]*llx.RawData) *plugin.DataRes {
@@ -25630,6 +25975,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProject).Translation, ok = plugin.RawToTValue[*mqlGcpProjectTranslationService](v.Value, v.Error)
 		return
 	},
+	"gcp.project.tpu": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProject).Tpu, ok = plugin.RawToTValue[*mqlGcpProjectTpuService](v.Value, v.Error)
+		return
+	},
 	"gcp.project.identityPlatform": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProject).IdentityPlatform, ok = plugin.RawToTValue[*mqlGcpProjectIdentityPlatformService](v.Value, v.Error)
 		return
@@ -26866,6 +27215,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectComputeServiceInstance).GuestAccelerators, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"gcp.project.computeService.instance.accelerators": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceInstance).Accelerators, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"gcp.project.computeService.instance.fingerprint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectComputeServiceInstance).Fingerprint, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -28016,6 +28369,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.computeService.machineImage.sourceInstance": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectComputeServiceMachineImage).SourceInstance, ok = plugin.RawToTValue[*mqlGcpProjectComputeServiceInstance](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.machineImage.accelerators": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceMachineImage).Accelerators, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"gcp.project.computeService.machineImage.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -32668,6 +33025,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.gkeService.cluster.nodepool.config.containerdConfig": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectGkeServiceClusterNodepoolConfig).ContainerdConfig, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.instance.accelerator.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceInstanceAccelerator).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.computeService.instance.accelerator.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceInstanceAccelerator).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.instance.accelerator.count": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceInstanceAccelerator).Count, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"gcp.project.gkeService.cluster.nodepool.config.accelerator.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -43244,6 +43613,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.computeService.instanceTemplate.instanceProperties.networkInterfaces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties).NetworkInterfaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.instanceTemplate.instanceProperties.accelerators": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties).Accelerators, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"gcp.project.cloudDeployService.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -54198,6 +54571,414 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectTranslationServiceAdaptiveMtDatasetFile).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"gcp.project.tpuService.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuService).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.tpuService.projectId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuService).ProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.nodes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuService).Nodes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.queuedResources": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuService).QueuedResources, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.acceleratorTypes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuService).AcceleratorTypes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.runtimeVersions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuService).RuntimeVersions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.node.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceNode).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.tpuService.node.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceNode).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.node.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceNode).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.node.projectId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceNode).ProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.node.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceNode).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.node.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceNode).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.node.acceleratorType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceNode).AcceleratorType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.node.acceleratorConfigType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceNode).AcceleratorConfigType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.node.acceleratorConfigTopology": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceNode).AcceleratorConfigTopology, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.node.apiVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceNode).ApiVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.node.runtimeVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceNode).RuntimeVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.node.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceNode).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.node.health": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceNode).Health, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.node.healthDescription": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceNode).HealthDescription, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.node.protectionTier": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceNode).ProtectionTier, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.node.cidrBlock": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceNode).CidrBlock, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.node.networkConfigs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceNode).NetworkConfigs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.node.networkEndpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceNode).NetworkEndpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.node.externalIps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceNode).ExternalIps, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.node.hasPublicIp": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceNode).HasPublicIp, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.node.serviceAccount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceNode).ServiceAccount, ok = plugin.RawToTValue[*mqlGcpProjectIamServiceServiceAccount](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.node.serviceAccountScopes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceNode).ServiceAccountScopes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.node.usesDefaultServiceAccount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceNode).UsesDefaultServiceAccount, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.node.hasFullCloudPlatformScope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceNode).HasFullCloudPlatformScope, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.node.enableSecureBoot": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceNode).EnableSecureBoot, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.node.preemptible": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceNode).Preemptible, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.node.spot": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceNode).Spot, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.node.reserved": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceNode).Reserved, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.node.dataDisks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceNode).DataDisks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.node.bootDiskKmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceNode).BootDiskKmsKey, ok = plugin.RawToTValue[*mqlGcpProjectKmsServiceKeyringCryptokey](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.node.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceNode).Labels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.node.metadata": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceNode).Metadata, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.node.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceNode).Tags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.node.multisliceNode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceNode).MultisliceNode, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.node.queuedResource": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceNode).QueuedResource, ok = plugin.RawToTValue[*mqlGcpProjectTpuServiceQueuedResource](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.node.symptoms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceNode).Symptoms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.node.upcomingMaintenance": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceNode).UpcomingMaintenance, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.node.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceNode).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.node.networkConfig.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceNodeNetworkConfig).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.tpuService.node.networkConfig.network": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceNodeNetworkConfig).Network, ok = plugin.RawToTValue[*mqlGcpProjectComputeServiceNetwork](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.node.networkConfig.subnetwork": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceNodeNetworkConfig).Subnetwork, ok = plugin.RawToTValue[*mqlGcpProjectComputeServiceSubnetwork](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.node.networkConfig.enableExternalIps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceNodeNetworkConfig).EnableExternalIps, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.node.networkConfig.canIpForward": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceNodeNetworkConfig).CanIpForward, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.node.networkConfig.queueCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceNodeNetworkConfig).QueueCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.node.dataDisk.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceNodeDataDisk).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.tpuService.node.dataDisk.disk": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceNodeDataDisk).Disk, ok = plugin.RawToTValue[*mqlGcpProjectComputeServiceDisk](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.node.dataDisk.mode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceNodeDataDisk).Mode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.queuedResource.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceQueuedResource).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.tpuService.queuedResource.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceQueuedResource).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.queuedResource.projectId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceQueuedResource).ProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.queuedResource.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceQueuedResource).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.queuedResource.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceQueuedResource).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.queuedResource.stateInitiator": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceQueuedResource).StateInitiator, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.queuedResource.failureMessage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceQueuedResource).FailureMessage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.queuedResource.tier": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceQueuedResource).Tier, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.queuedResource.guaranteedMinDuration": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceQueuedResource).GuaranteedMinDuration, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.queuedResource.reservationName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceQueuedResource).ReservationName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.queuedResource.validAfterTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceQueuedResource).ValidAfterTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.queuedResource.validAfterDuration": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceQueuedResource).ValidAfterDuration, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.queuedResource.validUntilTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceQueuedResource).ValidUntilTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.queuedResource.validUntilDuration": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceQueuedResource).ValidUntilDuration, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.queuedResource.validIntervalStart": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceQueuedResource).ValidIntervalStart, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.queuedResource.validIntervalEnd": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceQueuedResource).ValidIntervalEnd, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.queuedResource.nodeSpecs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceQueuedResource).NodeSpecs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.queuedResource.nodes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceQueuedResource).Nodes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.queuedResource.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceQueuedResource).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.queuedResource.nodeSpec.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceQueuedResourceNodeSpec).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.tpuService.queuedResource.nodeSpec.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceQueuedResourceNodeSpec).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.queuedResource.nodeSpec.nodeId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceQueuedResourceNodeSpec).NodeId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.queuedResource.nodeSpec.multisliceNodeCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceQueuedResourceNodeSpec).MultisliceNodeCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.queuedResource.nodeSpec.multisliceNodeIdPrefix": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceQueuedResourceNodeSpec).MultisliceNodeIdPrefix, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.queuedResource.nodeSpec.acceleratorType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceQueuedResourceNodeSpec).AcceleratorType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.queuedResource.nodeSpec.acceleratorConfigType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceQueuedResourceNodeSpec).AcceleratorConfigType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.queuedResource.nodeSpec.acceleratorConfigTopology": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceQueuedResourceNodeSpec).AcceleratorConfigTopology, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.queuedResource.nodeSpec.runtimeVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceQueuedResourceNodeSpec).RuntimeVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.queuedResource.nodeSpec.networkConfigs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceQueuedResourceNodeSpec).NetworkConfigs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.queuedResource.nodeSpec.hasPublicIp": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceQueuedResourceNodeSpec).HasPublicIp, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.queuedResource.nodeSpec.serviceAccount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceQueuedResourceNodeSpec).ServiceAccount, ok = plugin.RawToTValue[*mqlGcpProjectIamServiceServiceAccount](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.queuedResource.nodeSpec.serviceAccountScopes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceQueuedResourceNodeSpec).ServiceAccountScopes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.queuedResource.nodeSpec.usesDefaultServiceAccount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceQueuedResourceNodeSpec).UsesDefaultServiceAccount, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.queuedResource.nodeSpec.hasFullCloudPlatformScope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceQueuedResourceNodeSpec).HasFullCloudPlatformScope, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.queuedResource.nodeSpec.enableSecureBoot": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceQueuedResourceNodeSpec).EnableSecureBoot, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.queuedResource.nodeSpec.preemptible": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceQueuedResourceNodeSpec).Preemptible, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.queuedResource.nodeSpec.spot": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceQueuedResourceNodeSpec).Spot, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.queuedResource.nodeSpec.reserved": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceQueuedResourceNodeSpec).Reserved, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.queuedResource.nodeSpec.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceQueuedResourceNodeSpec).Labels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.queuedResource.nodeSpec.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceQueuedResourceNodeSpec).Tags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.acceleratorType.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceAcceleratorType).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.tpuService.acceleratorType.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceAcceleratorType).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.acceleratorType.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceAcceleratorType).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.acceleratorType.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceAcceleratorType).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.acceleratorType.acceleratorConfigs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceAcceleratorType).AcceleratorConfigs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.runtimeVersion.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceRuntimeVersion).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.tpuService.runtimeVersion.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceRuntimeVersion).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.runtimeVersion.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceRuntimeVersion).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.tpuService.runtimeVersion.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTpuServiceRuntimeVersion).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 }
 
 func SetData(resource plugin.Resource, field string, val *llx.RawData) error {
@@ -57875,6 +58656,7 @@ type mqlGcpProject struct {
 	AgentRegistry                           plugin.TValue[*mqlGcpProjectAgentRegistryService]
 	AgentIdentity                           plugin.TValue[*mqlGcpProjectAgentIdentityService]
 	Translation                             plugin.TValue[*mqlGcpProjectTranslationService]
+	Tpu                                     plugin.TValue[*mqlGcpProjectTpuService]
 	IdentityPlatform                        plugin.TValue[*mqlGcpProjectIdentityPlatformService]
 	DiscoveryEngine                         plugin.TValue[*mqlGcpProjectDiscoveryEngineService]
 	Documentai                              plugin.TValue[*mqlGcpProjectDocumentaiService]
@@ -58925,6 +59707,22 @@ func (c *mqlGcpProject) GetTranslation() *plugin.TValue[*mqlGcpProjectTranslatio
 		}
 
 		return c.translation()
+	})
+}
+
+func (c *mqlGcpProject) GetTpu() *plugin.TValue[*mqlGcpProjectTpuService] {
+	return plugin.GetOrCompute[*mqlGcpProjectTpuService](&c.Tpu, func() (*mqlGcpProjectTpuService, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project", c.__id, "tpu")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectTpuService), nil
+			}
+		}
+
+		return c.tpu()
 	})
 }
 
@@ -62284,6 +63082,7 @@ type mqlGcpProjectComputeServiceInstance struct {
 	DeletionProtection                plugin.TValue[bool]
 	EnableDisplay                     plugin.TValue[bool]
 	GuestAccelerators                 plugin.TValue[[]any]
+	Accelerators                      plugin.TValue[[]any]
 	Fingerprint                       plugin.TValue[string]
 	SelfLink                          plugin.TValue[string]
 	Hostname                          plugin.TValue[string]
@@ -62429,6 +63228,10 @@ func (c *mqlGcpProjectComputeServiceInstance) GetEnableDisplay() *plugin.TValue[
 
 func (c *mqlGcpProjectComputeServiceInstance) GetGuestAccelerators() *plugin.TValue[[]any] {
 	return &c.GuestAccelerators
+}
+
+func (c *mqlGcpProjectComputeServiceInstance) GetAccelerators() *plugin.TValue[[]any] {
+	return &c.Accelerators
 }
 
 func (c *mqlGcpProjectComputeServiceInstance) GetFingerprint() *plugin.TValue[string] {
@@ -64681,6 +65484,7 @@ type mqlGcpProjectComputeServiceMachineImage struct {
 	SatisfiesPzi           plugin.TValue[bool]
 	SatisfiesPzs           plugin.TValue[bool]
 	SourceInstance         plugin.TValue[*mqlGcpProjectComputeServiceInstance]
+	Accelerators           plugin.TValue[[]any]
 	KmsKey                 plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
 	MachineImageEncryption plugin.TValue[*mqlGcpProjectComputeServiceCustomerEncryptionKey]
 	IamPolicy              plugin.TValue[[]any]
@@ -64787,6 +65591,10 @@ func (c *mqlGcpProjectComputeServiceMachineImage) GetSourceInstance() *plugin.TV
 
 		return c.sourceInstance()
 	})
+}
+
+func (c *mqlGcpProjectComputeServiceMachineImage) GetAccelerators() *plugin.TValue[[]any] {
+	return &c.Accelerators
 }
 
 func (c *mqlGcpProjectComputeServiceMachineImage) GetKmsKey() *plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey] {
@@ -75036,6 +75844,55 @@ func (c *mqlGcpProjectGkeServiceClusterNodepoolConfig) GetGpuDirectConfig() *plu
 
 func (c *mqlGcpProjectGkeServiceClusterNodepoolConfig) GetContainerdConfig() *plugin.TValue[any] {
 	return &c.ContainerdConfig
+}
+
+// mqlGcpProjectComputeServiceInstanceAccelerator for the gcp.project.computeService.instance.accelerator resource
+type mqlGcpProjectComputeServiceInstanceAccelerator struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGcpProjectComputeServiceInstanceAcceleratorInternal it will be used here
+	Type  plugin.TValue[string]
+	Count plugin.TValue[int64]
+}
+
+// createGcpProjectComputeServiceInstanceAccelerator creates a new instance of this resource
+func createGcpProjectComputeServiceInstanceAccelerator(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectComputeServiceInstanceAccelerator{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.computeService.instance.accelerator", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectComputeServiceInstanceAccelerator) MqlName() string {
+	return "gcp.project.computeService.instance.accelerator"
+}
+
+func (c *mqlGcpProjectComputeServiceInstanceAccelerator) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectComputeServiceInstanceAccelerator) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlGcpProjectComputeServiceInstanceAccelerator) GetCount() *plugin.TValue[int64] {
+	return &c.Count
 }
 
 // mqlGcpProjectGkeServiceClusterNodepoolConfigAccelerator for the gcp.project.gkeService.cluster.nodepool.config.accelerator resource
@@ -100595,6 +101452,7 @@ type mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties struct {
 	Labels                      plugin.TValue[map[string]any]
 	Disks                       plugin.TValue[[]any]
 	NetworkInterfaces           plugin.TValue[[]any]
+	Accelerators                plugin.TValue[[]any]
 }
 
 // createGcpProjectComputeServiceInstanceTemplateInstanceProperties creates a new instance of this resource
@@ -100703,6 +101561,10 @@ func (c *mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties) GetDisks
 
 func (c *mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties) GetNetworkInterfaces() *plugin.TValue[[]any] {
 	return &c.NetworkInterfaces
+}
+
+func (c *mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties) GetAccelerators() *plugin.TValue[[]any] {
+	return &c.Accelerators
 }
 
 // mqlGcpProjectCloudDeployService for the gcp.project.cloudDeployService resource
@@ -127949,4 +128811,955 @@ func (c *mqlGcpProjectTranslationServiceAdaptiveMtDatasetFile) GetCreatedAt() *p
 
 func (c *mqlGcpProjectTranslationServiceAdaptiveMtDatasetFile) GetUpdatedAt() *plugin.TValue[*time.Time] {
 	return &c.UpdatedAt
+}
+
+// mqlGcpProjectTpuService for the gcp.project.tpuService resource
+type mqlGcpProjectTpuService struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectTpuServiceInternal
+	ProjectId        plugin.TValue[string]
+	Nodes            plugin.TValue[[]any]
+	QueuedResources  plugin.TValue[[]any]
+	AcceleratorTypes plugin.TValue[[]any]
+	RuntimeVersions  plugin.TValue[[]any]
+}
+
+// createGcpProjectTpuService creates a new instance of this resource
+func createGcpProjectTpuService(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectTpuService{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.tpuService", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectTpuService) MqlName() string {
+	return "gcp.project.tpuService"
+}
+
+func (c *mqlGcpProjectTpuService) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectTpuService) GetProjectId() *plugin.TValue[string] {
+	return &c.ProjectId
+}
+
+func (c *mqlGcpProjectTpuService) GetNodes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Nodes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.tpuService", c.__id, "nodes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.nodes()
+	})
+}
+
+func (c *mqlGcpProjectTpuService) GetQueuedResources() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.QueuedResources, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.tpuService", c.__id, "queuedResources")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.queuedResources()
+	})
+}
+
+func (c *mqlGcpProjectTpuService) GetAcceleratorTypes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AcceleratorTypes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.tpuService", c.__id, "acceleratorTypes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.acceleratorTypes()
+	})
+}
+
+func (c *mqlGcpProjectTpuService) GetRuntimeVersions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RuntimeVersions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.tpuService", c.__id, "runtimeVersions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.runtimeVersions()
+	})
+}
+
+// mqlGcpProjectTpuServiceNode for the gcp.project.tpuService.node resource
+type mqlGcpProjectTpuServiceNode struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectTpuServiceNodeInternal
+	Name                      plugin.TValue[string]
+	Id                        plugin.TValue[string]
+	ProjectId                 plugin.TValue[string]
+	Location                  plugin.TValue[string]
+	Description               plugin.TValue[string]
+	AcceleratorType           plugin.TValue[string]
+	AcceleratorConfigType     plugin.TValue[string]
+	AcceleratorConfigTopology plugin.TValue[string]
+	ApiVersion                plugin.TValue[string]
+	RuntimeVersion            plugin.TValue[string]
+	State                     plugin.TValue[string]
+	Health                    plugin.TValue[string]
+	HealthDescription         plugin.TValue[string]
+	ProtectionTier            plugin.TValue[string]
+	CidrBlock                 plugin.TValue[string]
+	NetworkConfigs            plugin.TValue[[]any]
+	NetworkEndpoints          plugin.TValue[[]any]
+	ExternalIps               plugin.TValue[[]any]
+	HasPublicIp               plugin.TValue[bool]
+	ServiceAccount            plugin.TValue[*mqlGcpProjectIamServiceServiceAccount]
+	ServiceAccountScopes      plugin.TValue[[]any]
+	UsesDefaultServiceAccount plugin.TValue[bool]
+	HasFullCloudPlatformScope plugin.TValue[bool]
+	EnableSecureBoot          plugin.TValue[bool]
+	Preemptible               plugin.TValue[bool]
+	Spot                      plugin.TValue[bool]
+	Reserved                  plugin.TValue[bool]
+	DataDisks                 plugin.TValue[[]any]
+	BootDiskKmsKey            plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
+	Labels                    plugin.TValue[map[string]any]
+	Metadata                  plugin.TValue[map[string]any]
+	Tags                      plugin.TValue[[]any]
+	MultisliceNode            plugin.TValue[bool]
+	QueuedResource            plugin.TValue[*mqlGcpProjectTpuServiceQueuedResource]
+	Symptoms                  plugin.TValue[[]any]
+	UpcomingMaintenance       plugin.TValue[any]
+	CreatedAt                 plugin.TValue[*time.Time]
+}
+
+// createGcpProjectTpuServiceNode creates a new instance of this resource
+func createGcpProjectTpuServiceNode(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectTpuServiceNode{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.tpuService.node", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectTpuServiceNode) MqlName() string {
+	return "gcp.project.tpuService.node"
+}
+
+func (c *mqlGcpProjectTpuServiceNode) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectTpuServiceNode) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectTpuServiceNode) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlGcpProjectTpuServiceNode) GetProjectId() *plugin.TValue[string] {
+	return &c.ProjectId
+}
+
+func (c *mqlGcpProjectTpuServiceNode) GetLocation() *plugin.TValue[string] {
+	return &c.Location
+}
+
+func (c *mqlGcpProjectTpuServiceNode) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlGcpProjectTpuServiceNode) GetAcceleratorType() *plugin.TValue[string] {
+	return &c.AcceleratorType
+}
+
+func (c *mqlGcpProjectTpuServiceNode) GetAcceleratorConfigType() *plugin.TValue[string] {
+	return &c.AcceleratorConfigType
+}
+
+func (c *mqlGcpProjectTpuServiceNode) GetAcceleratorConfigTopology() *plugin.TValue[string] {
+	return &c.AcceleratorConfigTopology
+}
+
+func (c *mqlGcpProjectTpuServiceNode) GetApiVersion() *plugin.TValue[string] {
+	return &c.ApiVersion
+}
+
+func (c *mqlGcpProjectTpuServiceNode) GetRuntimeVersion() *plugin.TValue[string] {
+	return &c.RuntimeVersion
+}
+
+func (c *mqlGcpProjectTpuServiceNode) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlGcpProjectTpuServiceNode) GetHealth() *plugin.TValue[string] {
+	return &c.Health
+}
+
+func (c *mqlGcpProjectTpuServiceNode) GetHealthDescription() *plugin.TValue[string] {
+	return &c.HealthDescription
+}
+
+func (c *mqlGcpProjectTpuServiceNode) GetProtectionTier() *plugin.TValue[string] {
+	return &c.ProtectionTier
+}
+
+func (c *mqlGcpProjectTpuServiceNode) GetCidrBlock() *plugin.TValue[string] {
+	return &c.CidrBlock
+}
+
+func (c *mqlGcpProjectTpuServiceNode) GetNetworkConfigs() *plugin.TValue[[]any] {
+	return &c.NetworkConfigs
+}
+
+func (c *mqlGcpProjectTpuServiceNode) GetNetworkEndpoints() *plugin.TValue[[]any] {
+	return &c.NetworkEndpoints
+}
+
+func (c *mqlGcpProjectTpuServiceNode) GetExternalIps() *plugin.TValue[[]any] {
+	return &c.ExternalIps
+}
+
+func (c *mqlGcpProjectTpuServiceNode) GetHasPublicIp() *plugin.TValue[bool] {
+	return &c.HasPublicIp
+}
+
+func (c *mqlGcpProjectTpuServiceNode) GetServiceAccount() *plugin.TValue[*mqlGcpProjectIamServiceServiceAccount] {
+	return plugin.GetOrCompute[*mqlGcpProjectIamServiceServiceAccount](&c.ServiceAccount, func() (*mqlGcpProjectIamServiceServiceAccount, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.tpuService.node", c.__id, "serviceAccount")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectIamServiceServiceAccount), nil
+			}
+		}
+
+		return c.serviceAccount()
+	})
+}
+
+func (c *mqlGcpProjectTpuServiceNode) GetServiceAccountScopes() *plugin.TValue[[]any] {
+	return &c.ServiceAccountScopes
+}
+
+func (c *mqlGcpProjectTpuServiceNode) GetUsesDefaultServiceAccount() *plugin.TValue[bool] {
+	return &c.UsesDefaultServiceAccount
+}
+
+func (c *mqlGcpProjectTpuServiceNode) GetHasFullCloudPlatformScope() *plugin.TValue[bool] {
+	return &c.HasFullCloudPlatformScope
+}
+
+func (c *mqlGcpProjectTpuServiceNode) GetEnableSecureBoot() *plugin.TValue[bool] {
+	return &c.EnableSecureBoot
+}
+
+func (c *mqlGcpProjectTpuServiceNode) GetPreemptible() *plugin.TValue[bool] {
+	return &c.Preemptible
+}
+
+func (c *mqlGcpProjectTpuServiceNode) GetSpot() *plugin.TValue[bool] {
+	return &c.Spot
+}
+
+func (c *mqlGcpProjectTpuServiceNode) GetReserved() *plugin.TValue[bool] {
+	return &c.Reserved
+}
+
+func (c *mqlGcpProjectTpuServiceNode) GetDataDisks() *plugin.TValue[[]any] {
+	return &c.DataDisks
+}
+
+func (c *mqlGcpProjectTpuServiceNode) GetBootDiskKmsKey() *plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey] {
+	return plugin.GetOrCompute[*mqlGcpProjectKmsServiceKeyringCryptokey](&c.BootDiskKmsKey, func() (*mqlGcpProjectKmsServiceKeyringCryptokey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.tpuService.node", c.__id, "bootDiskKmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectKmsServiceKeyringCryptokey), nil
+			}
+		}
+
+		return c.bootDiskKmsKey()
+	})
+}
+
+func (c *mqlGcpProjectTpuServiceNode) GetLabels() *plugin.TValue[map[string]any] {
+	return &c.Labels
+}
+
+func (c *mqlGcpProjectTpuServiceNode) GetMetadata() *plugin.TValue[map[string]any] {
+	return &c.Metadata
+}
+
+func (c *mqlGcpProjectTpuServiceNode) GetTags() *plugin.TValue[[]any] {
+	return &c.Tags
+}
+
+func (c *mqlGcpProjectTpuServiceNode) GetMultisliceNode() *plugin.TValue[bool] {
+	return &c.MultisliceNode
+}
+
+func (c *mqlGcpProjectTpuServiceNode) GetQueuedResource() *plugin.TValue[*mqlGcpProjectTpuServiceQueuedResource] {
+	return plugin.GetOrCompute[*mqlGcpProjectTpuServiceQueuedResource](&c.QueuedResource, func() (*mqlGcpProjectTpuServiceQueuedResource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.tpuService.node", c.__id, "queuedResource")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectTpuServiceQueuedResource), nil
+			}
+		}
+
+		return c.queuedResource()
+	})
+}
+
+func (c *mqlGcpProjectTpuServiceNode) GetSymptoms() *plugin.TValue[[]any] {
+	return &c.Symptoms
+}
+
+func (c *mqlGcpProjectTpuServiceNode) GetUpcomingMaintenance() *plugin.TValue[any] {
+	return &c.UpcomingMaintenance
+}
+
+func (c *mqlGcpProjectTpuServiceNode) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+// mqlGcpProjectTpuServiceNodeNetworkConfig for the gcp.project.tpuService.node.networkConfig resource
+type mqlGcpProjectTpuServiceNodeNetworkConfig struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectTpuServiceNodeNetworkConfigInternal
+	Network           plugin.TValue[*mqlGcpProjectComputeServiceNetwork]
+	Subnetwork        plugin.TValue[*mqlGcpProjectComputeServiceSubnetwork]
+	EnableExternalIps plugin.TValue[bool]
+	CanIpForward      plugin.TValue[bool]
+	QueueCount        plugin.TValue[int64]
+}
+
+// createGcpProjectTpuServiceNodeNetworkConfig creates a new instance of this resource
+func createGcpProjectTpuServiceNodeNetworkConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectTpuServiceNodeNetworkConfig{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.tpuService.node.networkConfig", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectTpuServiceNodeNetworkConfig) MqlName() string {
+	return "gcp.project.tpuService.node.networkConfig"
+}
+
+func (c *mqlGcpProjectTpuServiceNodeNetworkConfig) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectTpuServiceNodeNetworkConfig) GetNetwork() *plugin.TValue[*mqlGcpProjectComputeServiceNetwork] {
+	return plugin.GetOrCompute[*mqlGcpProjectComputeServiceNetwork](&c.Network, func() (*mqlGcpProjectComputeServiceNetwork, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.tpuService.node.networkConfig", c.__id, "network")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectComputeServiceNetwork), nil
+			}
+		}
+
+		return c.network()
+	})
+}
+
+func (c *mqlGcpProjectTpuServiceNodeNetworkConfig) GetSubnetwork() *plugin.TValue[*mqlGcpProjectComputeServiceSubnetwork] {
+	return plugin.GetOrCompute[*mqlGcpProjectComputeServiceSubnetwork](&c.Subnetwork, func() (*mqlGcpProjectComputeServiceSubnetwork, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.tpuService.node.networkConfig", c.__id, "subnetwork")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectComputeServiceSubnetwork), nil
+			}
+		}
+
+		return c.subnetwork()
+	})
+}
+
+func (c *mqlGcpProjectTpuServiceNodeNetworkConfig) GetEnableExternalIps() *plugin.TValue[bool] {
+	return &c.EnableExternalIps
+}
+
+func (c *mqlGcpProjectTpuServiceNodeNetworkConfig) GetCanIpForward() *plugin.TValue[bool] {
+	return &c.CanIpForward
+}
+
+func (c *mqlGcpProjectTpuServiceNodeNetworkConfig) GetQueueCount() *plugin.TValue[int64] {
+	return &c.QueueCount
+}
+
+// mqlGcpProjectTpuServiceNodeDataDisk for the gcp.project.tpuService.node.dataDisk resource
+type mqlGcpProjectTpuServiceNodeDataDisk struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectTpuServiceNodeDataDiskInternal
+	Disk plugin.TValue[*mqlGcpProjectComputeServiceDisk]
+	Mode plugin.TValue[string]
+}
+
+// createGcpProjectTpuServiceNodeDataDisk creates a new instance of this resource
+func createGcpProjectTpuServiceNodeDataDisk(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectTpuServiceNodeDataDisk{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.tpuService.node.dataDisk", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectTpuServiceNodeDataDisk) MqlName() string {
+	return "gcp.project.tpuService.node.dataDisk"
+}
+
+func (c *mqlGcpProjectTpuServiceNodeDataDisk) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectTpuServiceNodeDataDisk) GetDisk() *plugin.TValue[*mqlGcpProjectComputeServiceDisk] {
+	return plugin.GetOrCompute[*mqlGcpProjectComputeServiceDisk](&c.Disk, func() (*mqlGcpProjectComputeServiceDisk, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.tpuService.node.dataDisk", c.__id, "disk")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectComputeServiceDisk), nil
+			}
+		}
+
+		return c.disk()
+	})
+}
+
+func (c *mqlGcpProjectTpuServiceNodeDataDisk) GetMode() *plugin.TValue[string] {
+	return &c.Mode
+}
+
+// mqlGcpProjectTpuServiceQueuedResource for the gcp.project.tpuService.queuedResource resource
+type mqlGcpProjectTpuServiceQueuedResource struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGcpProjectTpuServiceQueuedResourceInternal it will be used here
+	Name                  plugin.TValue[string]
+	ProjectId             plugin.TValue[string]
+	Location              plugin.TValue[string]
+	State                 plugin.TValue[string]
+	StateInitiator        plugin.TValue[string]
+	FailureMessage        plugin.TValue[string]
+	Tier                  plugin.TValue[string]
+	GuaranteedMinDuration plugin.TValue[string]
+	ReservationName       plugin.TValue[string]
+	ValidAfterTime        plugin.TValue[*time.Time]
+	ValidAfterDuration    plugin.TValue[string]
+	ValidUntilTime        plugin.TValue[*time.Time]
+	ValidUntilDuration    plugin.TValue[string]
+	ValidIntervalStart    plugin.TValue[*time.Time]
+	ValidIntervalEnd      plugin.TValue[*time.Time]
+	NodeSpecs             plugin.TValue[[]any]
+	Nodes                 plugin.TValue[[]any]
+	CreatedAt             plugin.TValue[*time.Time]
+}
+
+// createGcpProjectTpuServiceQueuedResource creates a new instance of this resource
+func createGcpProjectTpuServiceQueuedResource(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectTpuServiceQueuedResource{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.tpuService.queuedResource", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectTpuServiceQueuedResource) MqlName() string {
+	return "gcp.project.tpuService.queuedResource"
+}
+
+func (c *mqlGcpProjectTpuServiceQueuedResource) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectTpuServiceQueuedResource) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectTpuServiceQueuedResource) GetProjectId() *plugin.TValue[string] {
+	return &c.ProjectId
+}
+
+func (c *mqlGcpProjectTpuServiceQueuedResource) GetLocation() *plugin.TValue[string] {
+	return &c.Location
+}
+
+func (c *mqlGcpProjectTpuServiceQueuedResource) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlGcpProjectTpuServiceQueuedResource) GetStateInitiator() *plugin.TValue[string] {
+	return &c.StateInitiator
+}
+
+func (c *mqlGcpProjectTpuServiceQueuedResource) GetFailureMessage() *plugin.TValue[string] {
+	return &c.FailureMessage
+}
+
+func (c *mqlGcpProjectTpuServiceQueuedResource) GetTier() *plugin.TValue[string] {
+	return &c.Tier
+}
+
+func (c *mqlGcpProjectTpuServiceQueuedResource) GetGuaranteedMinDuration() *plugin.TValue[string] {
+	return &c.GuaranteedMinDuration
+}
+
+func (c *mqlGcpProjectTpuServiceQueuedResource) GetReservationName() *plugin.TValue[string] {
+	return &c.ReservationName
+}
+
+func (c *mqlGcpProjectTpuServiceQueuedResource) GetValidAfterTime() *plugin.TValue[*time.Time] {
+	return &c.ValidAfterTime
+}
+
+func (c *mqlGcpProjectTpuServiceQueuedResource) GetValidAfterDuration() *plugin.TValue[string] {
+	return &c.ValidAfterDuration
+}
+
+func (c *mqlGcpProjectTpuServiceQueuedResource) GetValidUntilTime() *plugin.TValue[*time.Time] {
+	return &c.ValidUntilTime
+}
+
+func (c *mqlGcpProjectTpuServiceQueuedResource) GetValidUntilDuration() *plugin.TValue[string] {
+	return &c.ValidUntilDuration
+}
+
+func (c *mqlGcpProjectTpuServiceQueuedResource) GetValidIntervalStart() *plugin.TValue[*time.Time] {
+	return &c.ValidIntervalStart
+}
+
+func (c *mqlGcpProjectTpuServiceQueuedResource) GetValidIntervalEnd() *plugin.TValue[*time.Time] {
+	return &c.ValidIntervalEnd
+}
+
+func (c *mqlGcpProjectTpuServiceQueuedResource) GetNodeSpecs() *plugin.TValue[[]any] {
+	return &c.NodeSpecs
+}
+
+func (c *mqlGcpProjectTpuServiceQueuedResource) GetNodes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Nodes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.tpuService.queuedResource", c.__id, "nodes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.nodes()
+	})
+}
+
+func (c *mqlGcpProjectTpuServiceQueuedResource) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+// mqlGcpProjectTpuServiceQueuedResourceNodeSpec for the gcp.project.tpuService.queuedResource.nodeSpec resource
+type mqlGcpProjectTpuServiceQueuedResourceNodeSpec struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectTpuServiceQueuedResourceNodeSpecInternal
+	Location                  plugin.TValue[string]
+	NodeId                    plugin.TValue[string]
+	MultisliceNodeCount       plugin.TValue[int64]
+	MultisliceNodeIdPrefix    plugin.TValue[string]
+	AcceleratorType           plugin.TValue[string]
+	AcceleratorConfigType     plugin.TValue[string]
+	AcceleratorConfigTopology plugin.TValue[string]
+	RuntimeVersion            plugin.TValue[string]
+	NetworkConfigs            plugin.TValue[[]any]
+	HasPublicIp               plugin.TValue[bool]
+	ServiceAccount            plugin.TValue[*mqlGcpProjectIamServiceServiceAccount]
+	ServiceAccountScopes      plugin.TValue[[]any]
+	UsesDefaultServiceAccount plugin.TValue[bool]
+	HasFullCloudPlatformScope plugin.TValue[bool]
+	EnableSecureBoot          plugin.TValue[bool]
+	Preemptible               plugin.TValue[bool]
+	Spot                      plugin.TValue[bool]
+	Reserved                  plugin.TValue[bool]
+	Labels                    plugin.TValue[map[string]any]
+	Tags                      plugin.TValue[[]any]
+}
+
+// createGcpProjectTpuServiceQueuedResourceNodeSpec creates a new instance of this resource
+func createGcpProjectTpuServiceQueuedResourceNodeSpec(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectTpuServiceQueuedResourceNodeSpec{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.tpuService.queuedResource.nodeSpec", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectTpuServiceQueuedResourceNodeSpec) MqlName() string {
+	return "gcp.project.tpuService.queuedResource.nodeSpec"
+}
+
+func (c *mqlGcpProjectTpuServiceQueuedResourceNodeSpec) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectTpuServiceQueuedResourceNodeSpec) GetLocation() *plugin.TValue[string] {
+	return &c.Location
+}
+
+func (c *mqlGcpProjectTpuServiceQueuedResourceNodeSpec) GetNodeId() *plugin.TValue[string] {
+	return &c.NodeId
+}
+
+func (c *mqlGcpProjectTpuServiceQueuedResourceNodeSpec) GetMultisliceNodeCount() *plugin.TValue[int64] {
+	return &c.MultisliceNodeCount
+}
+
+func (c *mqlGcpProjectTpuServiceQueuedResourceNodeSpec) GetMultisliceNodeIdPrefix() *plugin.TValue[string] {
+	return &c.MultisliceNodeIdPrefix
+}
+
+func (c *mqlGcpProjectTpuServiceQueuedResourceNodeSpec) GetAcceleratorType() *plugin.TValue[string] {
+	return &c.AcceleratorType
+}
+
+func (c *mqlGcpProjectTpuServiceQueuedResourceNodeSpec) GetAcceleratorConfigType() *plugin.TValue[string] {
+	return &c.AcceleratorConfigType
+}
+
+func (c *mqlGcpProjectTpuServiceQueuedResourceNodeSpec) GetAcceleratorConfigTopology() *plugin.TValue[string] {
+	return &c.AcceleratorConfigTopology
+}
+
+func (c *mqlGcpProjectTpuServiceQueuedResourceNodeSpec) GetRuntimeVersion() *plugin.TValue[string] {
+	return &c.RuntimeVersion
+}
+
+func (c *mqlGcpProjectTpuServiceQueuedResourceNodeSpec) GetNetworkConfigs() *plugin.TValue[[]any] {
+	return &c.NetworkConfigs
+}
+
+func (c *mqlGcpProjectTpuServiceQueuedResourceNodeSpec) GetHasPublicIp() *plugin.TValue[bool] {
+	return &c.HasPublicIp
+}
+
+func (c *mqlGcpProjectTpuServiceQueuedResourceNodeSpec) GetServiceAccount() *plugin.TValue[*mqlGcpProjectIamServiceServiceAccount] {
+	return plugin.GetOrCompute[*mqlGcpProjectIamServiceServiceAccount](&c.ServiceAccount, func() (*mqlGcpProjectIamServiceServiceAccount, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.tpuService.queuedResource.nodeSpec", c.__id, "serviceAccount")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectIamServiceServiceAccount), nil
+			}
+		}
+
+		return c.serviceAccount()
+	})
+}
+
+func (c *mqlGcpProjectTpuServiceQueuedResourceNodeSpec) GetServiceAccountScopes() *plugin.TValue[[]any] {
+	return &c.ServiceAccountScopes
+}
+
+func (c *mqlGcpProjectTpuServiceQueuedResourceNodeSpec) GetUsesDefaultServiceAccount() *plugin.TValue[bool] {
+	return &c.UsesDefaultServiceAccount
+}
+
+func (c *mqlGcpProjectTpuServiceQueuedResourceNodeSpec) GetHasFullCloudPlatformScope() *plugin.TValue[bool] {
+	return &c.HasFullCloudPlatformScope
+}
+
+func (c *mqlGcpProjectTpuServiceQueuedResourceNodeSpec) GetEnableSecureBoot() *plugin.TValue[bool] {
+	return &c.EnableSecureBoot
+}
+
+func (c *mqlGcpProjectTpuServiceQueuedResourceNodeSpec) GetPreemptible() *plugin.TValue[bool] {
+	return &c.Preemptible
+}
+
+func (c *mqlGcpProjectTpuServiceQueuedResourceNodeSpec) GetSpot() *plugin.TValue[bool] {
+	return &c.Spot
+}
+
+func (c *mqlGcpProjectTpuServiceQueuedResourceNodeSpec) GetReserved() *plugin.TValue[bool] {
+	return &c.Reserved
+}
+
+func (c *mqlGcpProjectTpuServiceQueuedResourceNodeSpec) GetLabels() *plugin.TValue[map[string]any] {
+	return &c.Labels
+}
+
+func (c *mqlGcpProjectTpuServiceQueuedResourceNodeSpec) GetTags() *plugin.TValue[[]any] {
+	return &c.Tags
+}
+
+// mqlGcpProjectTpuServiceAcceleratorType for the gcp.project.tpuService.acceleratorType resource
+type mqlGcpProjectTpuServiceAcceleratorType struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGcpProjectTpuServiceAcceleratorTypeInternal it will be used here
+	Name               plugin.TValue[string]
+	Location           plugin.TValue[string]
+	Type               plugin.TValue[string]
+	AcceleratorConfigs plugin.TValue[[]any]
+}
+
+// createGcpProjectTpuServiceAcceleratorType creates a new instance of this resource
+func createGcpProjectTpuServiceAcceleratorType(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectTpuServiceAcceleratorType{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.tpuService.acceleratorType", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectTpuServiceAcceleratorType) MqlName() string {
+	return "gcp.project.tpuService.acceleratorType"
+}
+
+func (c *mqlGcpProjectTpuServiceAcceleratorType) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectTpuServiceAcceleratorType) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectTpuServiceAcceleratorType) GetLocation() *plugin.TValue[string] {
+	return &c.Location
+}
+
+func (c *mqlGcpProjectTpuServiceAcceleratorType) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlGcpProjectTpuServiceAcceleratorType) GetAcceleratorConfigs() *plugin.TValue[[]any] {
+	return &c.AcceleratorConfigs
+}
+
+// mqlGcpProjectTpuServiceRuntimeVersion for the gcp.project.tpuService.runtimeVersion resource
+type mqlGcpProjectTpuServiceRuntimeVersion struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGcpProjectTpuServiceRuntimeVersionInternal it will be used here
+	Name     plugin.TValue[string]
+	Location plugin.TValue[string]
+	Version  plugin.TValue[string]
+}
+
+// createGcpProjectTpuServiceRuntimeVersion creates a new instance of this resource
+func createGcpProjectTpuServiceRuntimeVersion(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectTpuServiceRuntimeVersion{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.tpuService.runtimeVersion", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectTpuServiceRuntimeVersion) MqlName() string {
+	return "gcp.project.tpuService.runtimeVersion"
+}
+
+func (c *mqlGcpProjectTpuServiceRuntimeVersion) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectTpuServiceRuntimeVersion) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectTpuServiceRuntimeVersion) GetLocation() *plugin.TValue[string] {
+	return &c.Location
+}
+
+func (c *mqlGcpProjectTpuServiceRuntimeVersion) GetVersion() *plugin.TValue[string] {
+	return &c.Version
 }

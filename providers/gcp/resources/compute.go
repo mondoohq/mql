@@ -790,13 +790,27 @@ func (g *mqlGcpProjectComputeServiceAttachedDisk) id() (string, error) {
 }
 
 func (g *mqlGcpProjectComputeServiceAttachedDisk) source() (*mqlGcpProjectComputeServiceDisk, error) {
-	diskId, err := getDiskIdByUrl(g.attachedDiskSource)
+	disk, err := findComputeDiskByUrl(g.MqlRuntime, g.ProjectId.Data, g.attachedDiskSource)
+	if err != nil {
+		return nil, err
+	}
+	if disk == nil {
+		return nil, errors.New("disk not found")
+	}
+	return disk, nil
+}
+
+// findComputeDiskByUrl finds a disk in the project's disk listing by its
+// self-link or resource path ("projects/p/zones/z/disks/d"). It returns nil
+// when no listed disk matches.
+func findComputeDiskByUrl(runtime *plugin.Runtime, projectId, diskUrl string) (*mqlGcpProjectComputeServiceDisk, error) {
+	diskId, err := getDiskIdByUrl(diskUrl)
 	if err != nil {
 		return nil, err
 	}
 
-	obj, err := CreateResource(g.MqlRuntime, "gcp.project.computeService", map[string]*llx.RawData{
-		"projectId": llx.StringData(g.ProjectId.Data),
+	obj, err := CreateResource(runtime, "gcp.project.computeService", map[string]*llx.RawData{
+		"projectId": llx.StringData(projectId),
 	})
 	if err != nil {
 		return nil, err
@@ -824,7 +838,7 @@ func (g *mqlGcpProjectComputeServiceAttachedDisk) source() (*mqlGcpProjectComput
 			Msg("resolving regional attached disk by name only; result may be ambiguous across regions")
 		return disk, nil
 	}
-	return nil, errors.New("disk not found")
+	return nil, nil
 }
 
 type mqlGcpProjectComputeServiceInstanceInternal struct {
@@ -894,6 +908,10 @@ func newMqlComputeServiceInstance(projectId string, zone *mqlGcpProjectComputeSe
 	}
 
 	guestAccelerators, err := convert.JsonToDictSlice(instance.GuestAccelerators)
+	if err != nil {
+		return nil, err
+	}
+	accelerators, err := newMqlComputeAccelerators(runtime, "gcp.project.computeService.instance/"+strconv.FormatUint(instance.Id, 10), instance.GuestAccelerators)
 	if err != nil {
 		return nil, err
 	}
@@ -1034,6 +1052,7 @@ func newMqlComputeServiceInstance(projectId string, zone *mqlGcpProjectComputeSe
 		"deletionProtection":              llx.BoolData(instance.DeletionProtection),
 		"enableDisplay":                   llx.BoolData(enableDisplay),
 		"guestAccelerators":               llx.ArrayData(guestAccelerators, types.Dict),
+		"accelerators":                    llx.ArrayData(accelerators, types.Resource("gcp.project.computeService.instance.accelerator")),
 		"fingerprint":                     llx.StringData(instance.Fingerprint),
 		"selfLink":                        llx.StringData(instance.SelfLink),
 		"hostname":                        llx.StringData(instance.Hostname),
@@ -1090,6 +1109,40 @@ func newMqlComputeServiceInstance(projectId string, zone *mqlGcpProjectComputeSe
 	mqlR.cacheSubnetworkUrls = subnetworkUrls
 	mqlR.cacheServiceAccountEmails = serviceAccountEmails
 	return mqlR, nil
+}
+
+// acceleratorTypeName returns the accelerator type name from a Compute Engine
+// accelerator type reference. Instances report a zonal URL
+// (https://www.googleapis.com/compute/v1/projects/p/zones/z/acceleratorTypes/nvidia-tesla-t4),
+// instance templates and machine images the bare name.
+func acceleratorTypeName(ref string) string {
+	ref = strings.TrimRight(ref, "/")
+	if i := strings.LastIndex(ref, "/"); i >= 0 {
+		return ref[i+1:]
+	}
+	return ref
+}
+
+// newMqlComputeAccelerators builds the accelerator resources of a VM, an
+// instance template or a machine image. parentId scopes the ids, and the
+// position keeps two entries of one parent apart.
+func newMqlComputeAccelerators(runtime *plugin.Runtime, parentId string, cfgs []*compute.AcceleratorConfig) ([]any, error) {
+	res := make([]any, 0, len(cfgs))
+	for i, c := range cfgs {
+		if c == nil {
+			continue
+		}
+		r, err := CreateResource(runtime, "gcp.project.computeService.instance.accelerator", map[string]*llx.RawData{
+			"__id":  llx.StringData(fmt.Sprintf("%s/accelerator/%d", parentId, i)),
+			"type":  llx.StringData(acceleratorTypeName(c.AcceleratorType)),
+			"count": llx.IntData(c.AcceleratorCount),
+		})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, r)
+	}
+	return res, nil
 }
 
 func (g *mqlGcpProjectComputeServiceInstance) managedBy() (string, error) {

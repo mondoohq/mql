@@ -459,6 +459,10 @@ var validatedGCPPermissions = []string{
 	"storage.buckets.list",
 	"storage.buckets.listEffectiveTags",
 	"storage.hmacKeys.list",
+	"tpu.acceleratortypes.list",
+	"tpu.locations.list",
+	"tpu.nodes.list",
+	"tpu.runtimeversions.list",
 	"workflows.workflows.list",
 }
 

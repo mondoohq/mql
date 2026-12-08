@@ -406,6 +406,10 @@
     "storage.buckets.list",
     "storage.buckets.listEffectiveTags",
     "storage.hmacKeys.list",
+    "tpu.acceleratortypes.list",
+    "tpu.locations.list",
+    "tpu.nodes.list",
+    "tpu.runtimeversions.list",
     "workflows.workflows.list"
   ],
   "details": [
@@ -3038,6 +3042,30 @@
       "service": "storage",
       "action": "HmacKeys.List",
       "source_file": "storage_hmac.go"
+    },
+    {
+      "permission": "tpu.acceleratortypes.list",
+      "service": "tpu",
+      "action": "AcceleratorTypes.List",
+      "source_file": "tpu.go"
+    },
+    {
+      "permission": "tpu.locations.list",
+      "service": "tpu",
+      "action": "Locations.List",
+      "source_file": "tpu.go"
+    },
+    {
+      "permission": "tpu.nodes.list",
+      "service": "tpu",
+      "action": "Nodes.List",
+      "source_file": "tpu.go"
+    },
+    {
+      "permission": "tpu.runtimeversions.list",
+      "service": "tpu",
+      "action": "RuntimeVersions.List",
+      "source_file": "tpu.go"
     },
     {
       "permission": "workflows.workflows.list",

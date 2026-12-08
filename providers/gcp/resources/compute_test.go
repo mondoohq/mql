@@ -305,3 +305,19 @@ func TestParavisorSettings(t *testing.T) {
 		assert.Equal(t, "RESTRICTED", *irq)
 	}
 }
+
+func TestAcceleratorTypeName(t *testing.T) {
+	cases := []struct{ in, want string }{
+		// Synthetic: instances report a zonal self-link.
+		{"https://www.googleapis.com/compute/v1/projects/p/zones/us-central1-a/acceleratorTypes/nvidia-tesla-t4", "nvidia-tesla-t4"},
+		// Synthetic: a partial path.
+		{"projects/p/zones/us-central1-a/acceleratorTypes/nvidia-l4", "nvidia-l4"},
+		// Synthetic: instance templates and machine images report the bare name.
+		{"nvidia-h100-80gb", "nvidia-h100-80gb"},
+		{"zones/z/acceleratorTypes/nvidia-l4/", "nvidia-l4"},
+		{"", ""},
+	}
+	for _, c := range cases {
+		assert.Equal(t, c.want, acceleratorTypeName(c.in), c.in)
+	}
+}

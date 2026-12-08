@@ -1258,6 +1258,8 @@ gcp.project @defaults("name number") {
   agentIdentity() gcp.project.agentIdentityService
   // GCP Cloud Translation resources (glossaries, custom models and their datasets)
   translation() gcp.project.translationService
+  // Cloud TPU resources (TPU VMs, queued resources, accelerator types, runtime versions)
+  tpu() gcp.project.tpuService
   // GCP Identity Platform resources
   identityPlatform() gcp.project.identityPlatformService
   // GCP Discovery Engine (AI Applications / Agentspace) resources
@@ -2170,7 +2172,11 @@ gcp.project.computeService.instance @defaults("name id") {
   // Whether the instance has display enabled
   enableDisplay bool
   // Attached list of accelerator cards
-  guestAccelerators []dict
+  //
+  // Deprecated in favor of accelerators.
+  guestAccelerators @maturity("deprecated") []dict
+  // GPUs attached to the instance, with their type and count
+  accelerators []gcp.project.computeService.instance.accelerator
   // Instance fingerprint
   fingerprint string
   // Server-defined self-link URL for the instance
@@ -3169,6 +3175,8 @@ private gcp.project.computeService.machineImage @defaults("name status") {
   satisfiesPzs bool
   // Instance the machine image was captured from
   sourceInstance() gcp.project.computeService.instance
+  // GPUs a VM restored from the machine image receives, with their type and count
+  accelerators []gcp.project.computeService.instance.accelerator
   // Customer-managed KMS key used for machine image encryption (null when Google-managed or customer-supplied)
   kmsKey() gcp.project.kmsService.keyring.cryptokey
   // Encryption key protecting the machine image
@@ -6990,6 +6998,18 @@ private gcp.project.gkeService.cluster.nodepool.config @defaults("machineType di
   // (HOST_CAPABILITY_PULL, HOST_CAPABILITY_RESOLVE, HOST_CAPABILITY_PUSH),
   // headers, CA and client certificates, and dial timeout.
   containerdConfig dict
+}
+
+// Compute Engine GPU attachment
+//
+// A GPU type and the number of cards of that type attached to a VM, an
+// instance template, or a machine image. `type` is the accelerator type
+// name, such as nvidia-tesla-t4, nvidia-l4, or nvidia-h100-80gb.
+private gcp.project.computeService.instance.accelerator @defaults("type count") {
+  // Accelerator type name, such as nvidia-tesla-t4
+  type string
+  // Number of accelerator cards of this type
+  count int
 }
 
 // Google Kubernetes Engine (GKE) node pool hardware accelerators configuration
@@ -15679,6 +15699,8 @@ private gcp.project.computeService.instanceTemplate.instanceProperties @defaults
   // `nicType`, `queueCount`, `accessConfigs` and `ipv6AccessConfigs` for
   // external addressing, and `aliasIpRanges`.
   networkInterfaces []dict
+  // GPUs attached to each VM, with their type and count
+  accelerators []gcp.project.computeService.instance.accelerator
 }
 
 // Google Cloud (GCP) Cloud Deploy
@@ -24005,4 +24027,302 @@ private gcp.project.translationService.adaptiveMtDataset.file @defaults("display
   createdAt time
   // Last update time
   updatedAt time
+}
+
+// Google Cloud (GCP) Cloud TPU
+//
+// Cloud TPU in the project: the TPU VMs and slices (`nodes`), the requests for
+// TPU capacity (`queuedResources`), and the `acceleratorTypes` and
+// `runtimeVersions` offered in each TPU zone. Listed across every zone the
+// Cloud TPU API reports; the lists are empty when the API is not enabled.
+private gcp.project.tpuService {
+  // Project ID
+  projectId string
+  // TPU VMs and slices
+  nodes() []gcp.project.tpuService.node
+  // Queued requests for TPU capacity
+  queuedResources() []gcp.project.tpuService.queuedResource
+  // TPU accelerator types offered in each zone
+  acceleratorTypes() []gcp.project.tpuService.acceleratorType
+  // TPU software runtime versions offered in each zone
+  runtimeVersions() []gcp.project.tpuService.runtimeVersion
+}
+
+// Google Cloud (GCP) Cloud TPU node
+//
+// A TPU VM or TPU slice. Surfaces the hardware (`acceleratorType`,
+// `acceleratorConfigType`, `acceleratorConfigTopology`), the software
+// `runtimeVersion`, lifecycle `state` and `health`, network placement
+// (`networkConfigs`, `cidrBlock`, `networkEndpoints`), internet exposure
+// (`hasPublicIp`, `externalIps`), the identity the workers run as
+// (`serviceAccount`, `serviceAccountScopes`, `usesDefaultServiceAccount`,
+// `hasFullCloudPlatformScope`), Secure Boot, the scheduling model
+// (`preemptible`, `spot`, `reserved`), attached `dataDisks`, the boot disk
+// encryption key, and the `queuedResource` that requested the node.
+private gcp.project.tpuService.node @defaults("name acceleratorType state") {
+  // Full resource name, such as projects/my-project/locations/us-central2-b/nodes/my-tpu
+  name string
+  // Unique numeric identifier of the node
+  id string
+  // Project ID
+  projectId string
+  // Zone the node runs in
+  location string
+  // User-supplied description
+  description string
+  // Accelerator type, such as v4-8 or v5litepod-16
+  acceleratorType string
+  // TPU generation from the accelerator config
+  //
+  // One of V2, V3, V4, V5LITE_POD, V5P, or V6E. Empty when the node was created
+  // with `acceleratorType` only.
+  acceleratorConfigType string
+  // Chip topology from the accelerator config, such as 2x2x1
+  acceleratorConfigTopology string
+  // API version that created the node
+  //
+  // One of V1_ALPHA1, V1, V2_ALPHA1, or V2.
+  apiVersion string
+  // TPU software runtime version running on the node, such as tpu-ubuntu2204-base
+  runtimeVersion string
+  // Current state of the node
+  //
+  // One of CREATING, READY, RESTARTING, REIMAGING, DELETING, REPAIRING,
+  // STOPPED, STOPPING, STARTING, PREEMPTED, TERMINATED, HIDING, HIDDEN,
+  // UNHIDING, or UNKNOWN.
+  state string
+  // Health of the node
+  //
+  // One of HEALTHY, TIMEOUT, UNHEALTHY_TENSORFLOW, or UNHEALTHY_MAINTENANCE.
+  health string
+  // Why the node is unhealthy, when it is
+  healthDescription string
+  // Protection tier against data center infrastructure failures
+  //
+  // One of STANDARD or CAPACITY_OPTIMIZED.
+  protectionTier string
+  // CIDR block the node selects its IP address from
+  cidrBlock string
+  // Network configurations of the node's network interfaces
+  networkConfigs []gcp.project.tpuService.node.networkConfig
+  // Network endpoints of the TPU workers
+  //
+  // Each entry carries `ipAddress` (internal), `port`, and `externalIp`
+  // (empty when the worker has no external address).
+  networkEndpoints []dict
+  // External IP addresses assigned to the TPU workers
+  externalIps []string
+  // Whether the node is reachable from the internet
+  //
+  // True when a worker has an external IP address or a network configuration
+  // requests external IP addresses.
+  hasPublicIp bool
+  // Service account the TPU workers run as
+  //
+  // Null when the node uses the Compute Engine default service account
+  // without naming it.
+  serviceAccount() gcp.project.iamService.serviceAccount
+  // OAuth scopes granted to the node's service account
+  serviceAccountScopes []string
+  // Whether the node runs as the Compute Engine default service account
+  usesDefaultServiceAccount bool
+  // Whether the node's service account may call every Cloud API
+  //
+  // True when the scopes include cloud-platform, or when no scopes are set,
+  // which Cloud TPU treats as access to all Cloud APIs.
+  hasFullCloudPlatformScope bool
+  // Whether Secure Boot is enabled on the TPU workers
+  enableSecureBoot bool
+  // Whether the node is preemptible
+  preemptible bool
+  // Whether the node is a Spot VM
+  spot bool
+  // Whether the node was created under a reservation
+  reserved bool
+  // Additional data disks attached to the node
+  dataDisks []gcp.project.tpuService.node.dataDisk
+  // Customer-managed KMS key encrypting the boot disk (null when Google-managed)
+  bootDiskKmsKey() gcp.project.kmsService.keyring.cryptokey
+  // Labels
+  labels map[string]string
+  // Custom metadata, including startup-script and shutdown-script
+  metadata map[string]string
+  // Network tags firewall rules select on
+  tags []string
+  // Whether the node belongs to a Multislice group
+  multisliceNode bool
+  // Queued resource that requested this node (null when created directly)
+  queuedResource() gcp.project.tpuService.queuedResource
+  // Symptoms reported for the node
+  //
+  // Each entry carries `symptomType` (LOW_MEMORY, OUT_OF_MEMORY,
+  // EXECUTE_TIMED_OUT, MESH_BUILD_FAIL, HBM_OUT_OF_MEMORY, or PROJECT_ABUSE),
+  // `details`, `workerId`, and `createdAt`.
+  symptoms []dict
+  // Upcoming maintenance on the node
+  //
+  // Carries `type` (SCHEDULED or UNSCHEDULED), `maintenanceStatus` (PENDING or
+  // ONGOING), `canReschedule`, `windowStartTime`, `windowEndTime`, and
+  // `latestWindowStartTime`. Null when no maintenance is planned.
+  upcomingMaintenance dict
+  // Creation time
+  createdAt time
+}
+
+// Google Cloud (GCP) Cloud TPU node network configuration
+private gcp.project.tpuService.node.networkConfig @defaults("enableExternalIps") {
+  // VPC network the interface is attached to
+  //
+  // Null when the network is in another project, such as a Shared VPC host
+  // project.
+  network() gcp.project.computeService.network
+  // Subnetwork the interface is attached to
+  //
+  // Null when the subnetwork is in another project, such as a Shared VPC host
+  // project.
+  subnetwork() gcp.project.computeService.subnetwork
+  // Whether the TPU workers get external IP addresses
+  enableExternalIps bool
+  // Whether the workers may send and receive packets with non-matching source or destination IPs
+  canIpForward bool
+  // Networking queue count of the interface
+  queueCount int
+}
+
+// Google Cloud (GCP) Cloud TPU node data disk
+private gcp.project.tpuService.node.dataDisk @defaults("mode") {
+  // Compute Engine disk attached to the node (null when the disk is in another project)
+  disk() gcp.project.computeService.disk
+  // Attach mode
+  //
+  // One of READ_WRITE or READ_ONLY.
+  mode string
+}
+
+// Google Cloud (GCP) Cloud TPU queued resource
+//
+// A request for TPU capacity that Cloud TPU provisions when it becomes
+// available. Surfaces the request `state` and who initiated it, the failure
+// reason, the capacity tier (`tier`, `guaranteedMinDuration`,
+// `reservationName`), the time window the request is valid in, the
+// `nodeSpecs` it asks for, and the `nodes` it created.
+private gcp.project.tpuService.queuedResource @defaults("name state") {
+  // Full resource name, such as projects/my-project/locations/us-central2-b/queuedResources/my-qr
+  name string
+  // Project ID
+  projectId string
+  // Zone the request targets
+  location string
+  // State of the request
+  //
+  // One of CREATING, ACCEPTED, PROVISIONING, FAILED, DELETING, ACTIVE,
+  // SUSPENDING, SUSPENDED, or WAITING_FOR_RESOURCES.
+  state string
+  // Who initiated the current state
+  //
+  // One of USER or SERVICE.
+  stateInitiator string
+  // Error message explaining why the request entered the FAILED state
+  failureMessage string
+  // Capacity tier the request uses
+  //
+  // One of SPOT, GUARANTEED, or an empty string when neither is set.
+  tier string
+  // Minimum duration the guaranteed capacity must be available for
+  guaranteedMinDuration string
+  // Reservation the request provisions in
+  //
+  // Format: projects/{project}/locations/{zone}/reservations/{reservation}.
+  reservationName string
+  // Time after which the capacity may be provisioned
+  validAfterTime time
+  // Duration after which the capacity may be provisioned
+  validAfterDuration string
+  // Time after which the request fails if it has not been provisioned
+  validUntilTime time
+  // Duration after which the request fails if it has not been provisioned
+  validUntilDuration string
+  // Start of the interval within which the capacity may be provisioned
+  validIntervalStart time
+  // End of the interval within which the capacity may be provisioned
+  validIntervalEnd time
+  // Node specifications the request asks for
+  nodeSpecs []gcp.project.tpuService.queuedResource.nodeSpec
+  // Nodes this request created
+  nodes() []gcp.project.tpuService.node
+  // Creation time
+  createdAt time
+}
+
+// Google Cloud (GCP) Cloud TPU queued resource node specification
+private gcp.project.tpuService.queuedResource.nodeSpec @defaults("nodeId acceleratorType") {
+  // Zone the node is created in
+  location string
+  // Node ID requested for a single node
+  nodeId string
+  // Number of nodes requested for a Multislice request
+  multisliceNodeCount int
+  // Prefix of the node IDs of a Multislice request
+  multisliceNodeIdPrefix string
+  // Accelerator type requested, such as v4-8
+  acceleratorType string
+  // TPU generation requested from the accelerator config
+  acceleratorConfigType string
+  // Chip topology requested from the accelerator config
+  acceleratorConfigTopology string
+  // TPU software runtime version requested
+  runtimeVersion string
+  // Network configurations requested for the nodes
+  networkConfigs []gcp.project.tpuService.node.networkConfig
+  // Whether the requested nodes get external IP addresses
+  hasPublicIp bool
+  // Service account the requested nodes run as
+  serviceAccount() gcp.project.iamService.serviceAccount
+  // OAuth scopes requested for the nodes' service account
+  serviceAccountScopes []string
+  // Whether the requested nodes run as the Compute Engine default service account
+  usesDefaultServiceAccount bool
+  // Whether the requested nodes' service account may call every Cloud API
+  hasFullCloudPlatformScope bool
+  // Whether Secure Boot is requested
+  enableSecureBoot bool
+  // Whether preemptible nodes are requested
+  preemptible bool
+  // Whether Spot nodes are requested
+  spot bool
+  // Whether reserved nodes are requested
+  reserved bool
+  // Labels requested for the nodes
+  labels map[string]string
+  // Network tags requested for the nodes
+  tags []string
+}
+
+// Google Cloud (GCP) Cloud TPU accelerator type
+//
+// A TPU accelerator type offered in a zone, such as v4-8, and the
+// `acceleratorConfigs` (each with `type`, the TPU generation, and
+// `topology`, the chip layout) it can be created with.
+private gcp.project.tpuService.acceleratorType @defaults("type location") {
+  // Full resource name
+  name string
+  // Zone the accelerator type is offered in
+  location string
+  // Accelerator type, such as v4-8
+  type string
+  // Accelerator configurations, each with `type` and `topology`
+  acceleratorConfigs []dict
+}
+
+// Google Cloud (GCP) Cloud TPU runtime version
+//
+// A TPU software runtime version offered in a zone, such as
+// tpu-ubuntu2204-base.
+private gcp.project.tpuService.runtimeVersion @defaults("version location") {
+  // Full resource name
+  name string
+  // Zone the runtime version is offered in
+  location string
+  // Runtime version
+  version string
 }
