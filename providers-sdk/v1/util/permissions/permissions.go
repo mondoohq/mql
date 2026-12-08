@@ -1281,6 +1281,14 @@ var gcpPermissionOverrides = map[string]map[string]string{
 		// cloudtranslate.customModels.*; no cloudtranslate.models.* exists.
 		"Models.List": "cloudtranslate.customModels.list",
 	},
+	"contactcenterinsights": {
+		// Settings and the encryption spec are read through methods on the
+		// location; their permissions are named after the resource read.
+		"Locations.GetSettings":       "contactcenterinsights.settings.get",
+		"Locations.GetEncryptionSpec": "contactcenterinsights.encryptionSpecs.get",
+		// Scorecard revisions are governed by qaScorecardRevisions.*.
+		"Revisions.List": "contactcenterinsights.qaScorecardRevisions.list",
+	},
 	"cloudbilling": {
 		// Reading a project's billing link is gated on the project itself;
 		// no cloudbilling.projects.* permission exists.
