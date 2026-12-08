@@ -41,10 +41,69 @@ func discoveryEngineClientOptions(runtime *plugin.Runtime, location string) ([]o
 	if err != nil {
 		return nil, err
 	}
+	endpoint, err := discoveryEngineEndpoint(location)
+	if err != nil {
+		return nil, err
+	}
 	return []option.ClientOption{
 		option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-		option.WithEndpoint(discoveryEngineEndpoint(location)),
+		option.WithEndpoint(endpoint),
 	}, nil
+}
+
+// discoveryEngineScope is the project a scan reads. Names taken from API
+// data (a widget configuration's collections, a connector's data stores, a
+// control's data store) are fetched only when they name this project, by ID
+// or number, in a scanned location, so a crafted name cannot point the
+// scanner's credentials at another project.
+type discoveryEngineScope struct {
+	projectId     string
+	projectNumber func() string
+}
+
+func newDiscoveryEngineScope(runtime *plugin.Runtime, projectId string) discoveryEngineScope {
+	return discoveryEngineScope{projectId: projectId, projectNumber: projectNumberOf(runtime, projectId)}
+}
+
+// allows reports whether name is in scope, logging the ones that are not.
+func (s discoveryEngineScope) allows(kind, name string) bool {
+	if discoveryEngineNameInScope(name, s.projectId, s.projectNumber) {
+		return true
+	}
+	log.Debug().Str("kind", kind).Str("name", name).Str("project", s.projectId).
+		Msg("skipping discovery engine resource outside the scanned project or locations")
+	return false
+}
+
+// discoveryEngineNameInScope reports whether name has the shape
+// projects/{project}/locations/{location}/{kind}/{id}... with project the scanned
+// project's ID, or its number (read only when the name carries one), and
+// location one of discoveryEngineLocations. Empty, dot and dot-dot segments
+// and characters that change a URL's meaning are refused.
+func discoveryEngineNameInScope(name, projectId string, projectNumber func() string) bool {
+	if projectId == "" {
+		return false
+	}
+	parts := strings.Split(name, "/")
+	if len(parts) < 6 || parts[0] != "projects" || parts[2] != "locations" {
+		return false
+	}
+	for _, p := range parts {
+		if p == "" || p == "." || p == ".." || strings.ContainsAny(p, "?#%\\ \t\r\n") {
+			return false
+		}
+	}
+	if !isDiscoveryEngineLocation(parts[3]) {
+		return false
+	}
+	if parts[1] == projectId {
+		return true
+	}
+	if isProjectNumber(parts[1]) && projectNumber != nil {
+		n := projectNumber()
+		return n != "" && n == parts[1]
+	}
+	return false
 }
 
 // discoveryEngineRefusal classifies a refused call, or returns err unchanged
@@ -562,6 +621,9 @@ func (g *mqlGcpProjectDiscoveryEngineServiceUserStore) userLicenses() ([]any, er
 		return nil, g.Name.Error
 	}
 	storeName := g.Name.Data
+	if !newDiscoveryEngineScope(g.MqlRuntime, g.cacheProjectId).allows("user store", storeName) {
+		return []any{}, nil
+	}
 	ctx := context.Background()
 	opts, err := discoveryEngineClientOptions(g.MqlRuntime, g.Location.Data)
 	if err != nil {
@@ -701,7 +763,7 @@ func (g *mqlGcpProjectDiscoveryEngineServiceIdentityMappingStore) kmsKey() (*mql
 
 func (a *mqlGcpProjectDiscoveryEngineServiceDataStore) identityMappingStore() (*mqlGcpProjectDiscoveryEngineServiceIdentityMappingStore, error) {
 	name := a.cacheIdentityMappingStore
-	if name == "" {
+	if name == "" || !newDiscoveryEngineScope(a.MqlRuntime, a.scopeProjectId).allows("identity mapping store", name) {
 		a.IdentityMappingStore.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
@@ -892,12 +954,14 @@ func discoveryEngineConnectorPostureOf(dc *discoveryenginepb.DataConnector) disc
 }
 
 type mqlGcpProjectDiscoveryEngineServiceDataConnectorInternal struct {
+	// scanned project; every name read from API data is checked against it
+	scopeProjectId     string
 	cacheKmsKey        string
 	cacheContentPolicy string
 	cacheDataStores    []string
 }
 
-func newMqlDiscoveryEngineDataConnector(runtime *plugin.Runtime, dc *discoveryenginepb.DataConnector) (*mqlGcpProjectDiscoveryEngineServiceDataConnector, error) {
+func newMqlDiscoveryEngineDataConnector(runtime *plugin.Runtime, scopeProjectId string, dc *discoveryenginepb.DataConnector) (*mqlGcpProjectDiscoveryEngineServiceDataConnector, error) {
 	p := discoveryEngineConnectorPostureOf(dc)
 	res, err := CreateResource(runtime, "gcp.project.discoveryEngineService.dataConnector", map[string]*llx.RawData{
 		"name":                             llx.StringData(dc.GetName()),
@@ -945,6 +1009,7 @@ func newMqlDiscoveryEngineDataConnector(runtime *plugin.Runtime, dc *discoveryen
 		return nil, err
 	}
 	conn := res.(*mqlGcpProjectDiscoveryEngineServiceDataConnector)
+	conn.scopeProjectId = scopeProjectId
 	conn.cacheKmsKey = dc.GetKmsKeyName()
 	conn.cacheContentPolicy = dc.GetDataProtectionPolicy().GetSensitiveDataProtectionPolicy().GetPolicy()
 	conn.cacheDataStores = p.dataStores
@@ -1010,9 +1075,13 @@ func (g *mqlGcpProjectDiscoveryEngineService) dataConnectors() ([]any, error) {
 	}
 	collections := discoveryEngineConnectorCollections(projectId, discoveryEngineLocations, engineCollections)
 
+	scope := newDiscoveryEngineScope(g.MqlRuntime, projectId)
 	byLocation := map[string][]string{}
 	locations := []string{}
 	for _, c := range collections {
+		if !scope.allows("collection", c) {
+			continue
+		}
 		l := discoveryEngineLocationFromName(c)
 		if _, ok := byLocation[l]; !ok {
 			locations = append(locations, l)
@@ -1041,7 +1110,7 @@ func (g *mqlGcpProjectDiscoveryEngineService) dataConnectors() ([]any, error) {
 				}
 				return nil, discoveryEngineRefusal(err, "discoveryengine.dataConnectors.get")
 			}
-			res, err := newMqlDiscoveryEngineDataConnector(g.MqlRuntime, dc)
+			res, err := newMqlDiscoveryEngineDataConnector(g.MqlRuntime, projectId, dc)
 			if err != nil {
 				return nil, err
 			}
@@ -1076,8 +1145,9 @@ func (g *mqlGcpProjectDiscoveryEngineServiceDataConnector) sensitiveDataProtecti
 
 func (g *mqlGcpProjectDiscoveryEngineServiceDataConnector) dataStores() ([]any, error) {
 	res := []any{}
+	scope := newDiscoveryEngineScope(g.MqlRuntime, g.scopeProjectId)
 	for _, name := range g.cacheDataStores {
-		ds, err := discoveryEngineDataStoreByName(g.MqlRuntime, name)
+		ds, err := discoveryEngineDataStoreByName(g.MqlRuntime, scope, name)
 		if err != nil {
 			return nil, err
 		}
@@ -1093,8 +1163,9 @@ func (g *mqlGcpProjectDiscoveryEngineServiceDataConnector) iamPolicy() ([]any, e
 		return nil, g.Name.Error
 	}
 	collection := discoveryEngineCollectionOf(g.Name.Data)
-	if collection == "" {
-		return nil, fmt.Errorf("cannot derive the collection of data connector %q", g.Name.Data)
+	if collection == "" || !newDiscoveryEngineScope(g.MqlRuntime, g.scopeProjectId).allows("collection", collection) {
+		g.IamPolicy.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
 	}
 	ctx := context.Background()
 	opts, err := discoveryEngineClientOptions(g.MqlRuntime, discoveryEngineLocationFromName(collection))
@@ -1117,10 +1188,16 @@ func (g *mqlGcpProjectDiscoveryEngineServiceDataConnector) iamPolicy() ([]any, e
 	return iampbBindingsToMql(g.MqlRuntime, collection, policy.GetBindings())
 }
 
+// public is null when the IAM policy was not read: an unread policy must not
+// read as "not public".
 func (g *mqlGcpProjectDiscoveryEngineServiceDataConnector) public() (bool, error) {
 	bindings := g.GetIamPolicy()
 	if bindings.Error != nil {
 		return false, bindings.Error
+	}
+	if bindings.Data == nil {
+		g.Public.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
 	}
 	return iamPolicyHasPublicMember(bindings.Data)
 }
@@ -1130,7 +1207,7 @@ func (a *mqlGcpProjectDiscoveryEngineServiceDataStore) dataConnector() (*mqlGcpP
 		return nil, a.Name.Error
 	}
 	collection := discoveryEngineCollectionOf(a.Name.Data)
-	if collection == "" {
+	if collection == "" || !newDiscoveryEngineScope(a.MqlRuntime, a.scopeProjectId).allows("collection", collection) {
 		a.DataConnector.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
@@ -1153,12 +1230,15 @@ func (a *mqlGcpProjectDiscoveryEngineServiceDataStore) dataConnector() (*mqlGcpP
 		}
 		return nil, discoveryEngineRefusal(err, "discoveryengine.dataConnectors.get")
 	}
-	return newMqlDiscoveryEngineDataConnector(a.MqlRuntime, dc)
+	return newMqlDiscoveryEngineDataConnector(a.MqlRuntime, a.scopeProjectId, dc)
 }
 
 // discoveryEngineDataStoreByName fetches a data store by its full name; nil
-// when it does not exist.
-func discoveryEngineDataStoreByName(runtime *plugin.Runtime, name string) (*mqlGcpProjectDiscoveryEngineServiceDataStore, error) {
+// when it does not exist or is outside the scanned project.
+func discoveryEngineDataStoreByName(runtime *plugin.Runtime, scope discoveryEngineScope, name string) (*mqlGcpProjectDiscoveryEngineServiceDataStore, error) {
+	if !scope.allows("data store", name) {
+		return nil, nil
+	}
 	ctx := context.Background()
 	opts, err := discoveryEngineClientOptions(runtime, discoveryEngineLocationFromName(name))
 	if err != nil {
@@ -1177,7 +1257,7 @@ func discoveryEngineDataStoreByName(runtime *plugin.Runtime, name string) (*mqlG
 		}
 		return nil, discoveryEngineRefusal(err, "discoveryengine.dataStores.get")
 	}
-	return newMqlDiscoveryEngineDataStore(runtime, ds)
+	return newMqlDiscoveryEngineDataStore(runtime, scope.projectId, ds)
 }
 
 // ---------------------------------------------------------------------------
@@ -1189,6 +1269,10 @@ func (a *mqlGcpProjectDiscoveryEngineServiceDataStore) iamPolicy() ([]any, error
 		return nil, a.Name.Error
 	}
 	name := a.Name.Data
+	if !a.inScope(name) {
+		a.IamPolicy.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
 	ctx := context.Background()
 	opts, err := discoveryEngineClientOptions(a.MqlRuntime, discoveryEngineLocationFromName(name))
 	if err != nil {
@@ -1210,12 +1294,30 @@ func (a *mqlGcpProjectDiscoveryEngineServiceDataStore) iamPolicy() ([]any, error
 	return iampbBindingsToMql(a.MqlRuntime, name, policy.GetBindings())
 }
 
+// public is null when the IAM policy was not read: an unread policy must not
+// read as "not public".
 func (a *mqlGcpProjectDiscoveryEngineServiceDataStore) public() (bool, error) {
 	bindings := a.GetIamPolicy()
 	if bindings.Error != nil {
 		return false, bindings.Error
 	}
+	if bindings.Data == nil {
+		a.Public.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
 	return iamPolicyHasPublicMember(bindings.Data)
+}
+
+// inScope reports whether the data store's own name is in the scanned
+// project and locations.
+func (a *mqlGcpProjectDiscoveryEngineServiceDataStore) inScope(name string) bool {
+	return newDiscoveryEngineScope(a.MqlRuntime, a.scopeProjectId).allows("data store", name)
+}
+
+// inScope reports whether the app's own name is in the scanned project and
+// locations.
+func (g *mqlGcpProjectDiscoveryEngineServiceEngine) inScope(kind, name string) bool {
+	return newDiscoveryEngineScope(g.MqlRuntime, g.scopeProjectId).allows(kind, name)
 }
 
 // targetSiteFailureRequiredQuota returns the quota a failed indexing needs,
@@ -1234,6 +1336,9 @@ func (a *mqlGcpProjectDiscoveryEngineServiceDataStore) targetSites() ([]any, err
 		return nil, a.Name.Error
 	}
 	name := a.Name.Data
+	if !a.inScope(name) {
+		return []any{}, nil
+	}
 	ctx := context.Background()
 	opts, err := discoveryEngineClientOptions(a.MqlRuntime, discoveryEngineLocationFromName(name))
 	if err != nil {
@@ -1295,6 +1400,9 @@ func (a *mqlGcpProjectDiscoveryEngineServiceDataStore) sitemaps() ([]any, error)
 		return nil, a.Name.Error
 	}
 	name := a.Name.Data
+	if !a.inScope(name) {
+		return []any{}, nil
+	}
 	ctx := context.Background()
 	opts, err := discoveryEngineClientOptions(a.MqlRuntime, discoveryEngineLocationFromName(name))
 	if err != nil {
@@ -1341,6 +1449,9 @@ func (a *mqlGcpProjectDiscoveryEngineServiceDataStore) customModels() ([]any, er
 		return nil, a.Name.Error
 	}
 	name := a.Name.Data
+	if !a.inScope(name) {
+		return []any{}, nil
+	}
 	ctx := context.Background()
 	opts, err := discoveryEngineClientOptions(a.MqlRuntime, discoveryEngineLocationFromName(name))
 	if err != nil {
@@ -1445,7 +1556,10 @@ type mqlGcpProjectDiscoveryEngineServiceServingConfigInternal struct {
 	controlIds []string
 }
 
-func listDiscoveryEngineServingConfigs(runtime *plugin.Runtime, parentName string, parent discoveryEngineServingParent) ([]any, error) {
+func listDiscoveryEngineServingConfigs(runtime *plugin.Runtime, scope discoveryEngineScope, parentName string, parent discoveryEngineServingParent) ([]any, error) {
+	if !scope.allows("serving config parent", parentName) {
+		return []any{}, nil
+	}
 	ctx := context.Background()
 	opts, err := discoveryEngineClientOptions(runtime, discoveryEngineLocationFromName(parentName))
 	if err != nil {
@@ -1595,12 +1709,17 @@ func discoveryEngineControlPostureOf(c *discoveryenginepb.Control) discoveryEngi
 }
 
 type mqlGcpProjectDiscoveryEngineServiceControlInternal struct {
+	// scanned project; every name read from API data is checked against it
+	scopeProjectId   string
 	parent           discoveryEngineServingParent
 	servingConfigIds []string
 	cacheDataStore   string
 }
 
-func listDiscoveryEngineControls(runtime *plugin.Runtime, parentName string, parent discoveryEngineServingParent) ([]any, error) {
+func listDiscoveryEngineControls(runtime *plugin.Runtime, scope discoveryEngineScope, parentName string, parent discoveryEngineServingParent) ([]any, error) {
+	if !scope.allows("control parent", parentName) {
+		return []any{}, nil
+	}
 	ctx := context.Background()
 	opts, err := discoveryEngineClientOptions(runtime, discoveryEngineLocationFromName(parentName))
 	if err != nil {
@@ -1654,6 +1773,7 @@ func listDiscoveryEngineControls(runtime *plugin.Runtime, parentName string, par
 		mqlC.parent = parent
 		mqlC.servingConfigIds = c.GetAssociatedServingConfigIds()
 		mqlC.cacheDataStore = p.dataStore
+		mqlC.scopeProjectId = scope.projectId
 		res = append(res, mqlC)
 	}
 	return res, nil
@@ -1681,7 +1801,7 @@ func (g *mqlGcpProjectDiscoveryEngineServiceControl) dataStore() (*mqlGcpProject
 		g.DataStore.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
-	ds, err := discoveryEngineDataStoreByName(g.MqlRuntime, g.cacheDataStore)
+	ds, err := discoveryEngineDataStoreByName(g.MqlRuntime, newDiscoveryEngineScope(g.MqlRuntime, g.scopeProjectId), g.cacheDataStore)
 	if err != nil {
 		return nil, err
 	}
@@ -1695,26 +1815,26 @@ func (g *mqlGcpProjectDiscoveryEngineServiceEngine) servingConfigs() ([]any, err
 	if g.Name.Error != nil {
 		return nil, g.Name.Error
 	}
-	return listDiscoveryEngineServingConfigs(g.MqlRuntime, g.Name.Data, g)
+	return listDiscoveryEngineServingConfigs(g.MqlRuntime, newDiscoveryEngineScope(g.MqlRuntime, g.scopeProjectId), g.Name.Data, g)
 }
 
 func (g *mqlGcpProjectDiscoveryEngineServiceEngine) controls() ([]any, error) {
 	if g.Name.Error != nil {
 		return nil, g.Name.Error
 	}
-	return listDiscoveryEngineControls(g.MqlRuntime, g.Name.Data, g)
+	return listDiscoveryEngineControls(g.MqlRuntime, newDiscoveryEngineScope(g.MqlRuntime, g.scopeProjectId), g.Name.Data, g)
 }
 
 func (a *mqlGcpProjectDiscoveryEngineServiceDataStore) servingConfigs() ([]any, error) {
 	if a.Name.Error != nil {
 		return nil, a.Name.Error
 	}
-	return listDiscoveryEngineServingConfigs(a.MqlRuntime, a.Name.Data, a)
+	return listDiscoveryEngineServingConfigs(a.MqlRuntime, newDiscoveryEngineScope(a.MqlRuntime, a.scopeProjectId), a.Name.Data, a)
 }
 
 func (a *mqlGcpProjectDiscoveryEngineServiceDataStore) controls() ([]any, error) {
 	if a.Name.Error != nil {
 		return nil, a.Name.Error
 	}
-	return listDiscoveryEngineControls(a.MqlRuntime, a.Name.Data, a)
+	return listDiscoveryEngineControls(a.MqlRuntime, newDiscoveryEngineScope(a.MqlRuntime, a.scopeProjectId), a.Name.Data, a)
 }
