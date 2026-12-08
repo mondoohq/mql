@@ -53,14 +53,16 @@ func runSolarisCommand(runtime *plugin.Runtime, command string) (string, error) 
 	return stdout.Data, nil
 }
 
-// solarisCommandError builds the error of a failed command. Solaris prints
-// EPERM as "Not owner" and EACCES as "Permission denied" (Intro(2)), and
-// the RBAC tools refuse with "insufficient privileges"; those are refusals.
-// Anything else is returned unclassified.
+// solarisCommandError builds the error of a failed command. auditconfig
+// refuses a user without the Audit Configuration rights profile with
+// "insufficient privileges" and ipadm with "Insufficient user
+// authorizations"; Solaris prints EPERM as "Not owner" and EACCES as
+// "Permission denied" (Intro(2)). Those are refusals. Anything else is
+// returned unclassified.
 func solarisCommandError(command string, exit int64, stderr string) error {
 	err := fmt.Errorf("%q exited with %d: %s", command, exit, strings.TrimSpace(stderr))
 	lower := strings.ToLower(stderr)
-	for _, refusal := range []string{"not owner", "permission denied", "insufficient privilege"} {
+	for _, refusal := range []string{"insufficient privilege", "insufficient user authorization", "not owner", "permission denied"} {
 		if strings.Contains(lower, refusal) {
 			return llx.Forbidden(err)
 		}

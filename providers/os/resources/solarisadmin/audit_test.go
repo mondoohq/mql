@@ -11,13 +11,24 @@ import (
 )
 
 func TestParseAuditFlags(t *testing.T) {
+	// Measured: Solaris 11.4.86, OCI, 2026-12-07. auditconfig -getflags and
+	// -getnaflags as root; configured comes first.
+	s, err := ParseAuditFlags("configured user default audit flags = sstore,ua(0x200079000,0x200079000)\nactive user default audit flags = sstore,ua(0x200079000,0x200079000)\n")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"sstore", "ua"}, s.Active)
+	assert.Equal(t, []string{"sstore", "ua"}, s.Configured)
+
+	s, err = ParseAuditFlags("configured non-attributable audit flags = lo(0x1000,0x1000)\nactive non-attributable audit flags = lo(0x1000,0x1000)\n")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"lo"}, s.Active)
+
 	// Synthetic: the auditconfig -getflags example of "Displaying the
 	// Default Class for Events", Managing Auditing in Oracle Solaris 11.4,
 	// with a configured value changed so the two differ; no target showed this.
 	out := `active user default audit flags = lo,ps,-fw(0x101002,0x101002)
 configured user default audit flags = sstore(0x1000,0x1000)
 `
-	s, err := ParseAuditFlags(out)
+	s, err = ParseAuditFlags(out)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"lo", "ps", "-fw"}, s.Active)
 	assert.Equal(t, []string{"sstore"}, s.Configured)
@@ -36,6 +47,11 @@ configured non-attributable audit flags = lo(0x1000,0x1000)
 }
 
 func TestParseAuditPolicy(t *testing.T) {
+	// Measured: Solaris 11.4.86, OCI, 2026-12-07. auditconfig -getpolicy as root.
+	m, err := ParseAuditPolicy("configured audit policies = argv,cnt,group,seq,zonename\nactive audit policies = argv,cnt,group,seq,zonename\n")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"argv", "cnt", "group", "seq", "zonename"}, m.Active)
+
 	// Synthetic: the auditconfig -getpolicy example of "Displaying the
 	// Default Audit Policy", Managing Auditing in Oracle Solaris 11.4, with
 	// the active value changed; no target showed this.
@@ -55,14 +71,34 @@ active audit policies = ahlt,argv,cnt
 }
 
 func TestParseAuditCondition(t *testing.T) {
-	// Synthetic: the auditconfig -getcond example of Managing Auditing in
-	// Oracle Solaris 11.4.
+	// Measured: Solaris 11.4.86, OCI, 2026-12-07. auditconfig -getcond as
+	// root, the same line the Managing Auditing guide shows.
 	c, err := ParseAuditCondition("audit condition = auditing\n")
 	require.NoError(t, err)
 	assert.Equal(t, "auditing", c)
 
 	_, err = ParseAuditCondition("")
 	assert.Error(t, err)
+}
+
+func TestParseAuditPluginsMeasured(t *testing.T) {
+	// Measured: Solaris 11.4.86, OCI, 2026-12-07. auditconfig -getplugin as
+	// root: active plugins carry "(active)", attributes are tab-indented and
+	// have no trailing semicolon, unlike the guide's example.
+	plugins, err := ParseAuditPlugins(readFixture(t, "auditconfig-getplugin.txt"))
+	require.NoError(t, err)
+	require.Len(t, plugins, 4)
+	assert.Equal(t, "audit_binfile", plugins[0].Name)
+	assert.True(t, plugins[0].Active)
+	assert.Equal(t, map[string]string{"p_age": "7d", "p_dir": "/var/audit", "p_flags": "all", "p_fsize": "1G", "p_minfree": "1"}, plugins[0].Attributes)
+	assert.Equal(t, "audit_remote", plugins[1].Name)
+	assert.False(t, plugins[1].Active)
+	assert.Equal(t, "", plugins[1].Attributes["p_hosts"])
+	assert.Equal(t, "audit_sstore", plugins[2].Name)
+	assert.True(t, plugins[2].Active)
+	assert.Equal(t, "audit_syslog", plugins[3].Name)
+	assert.False(t, plugins[3].Active)
+	assert.Equal(t, "1800", plugins[3].Attributes["p_cache_ttl"])
 }
 
 func TestParseAuditPlugins(t *testing.T) {

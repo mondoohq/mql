@@ -58,6 +58,51 @@ DICTIONLIST=/usr/share/lib/dict/words, /etc/dict/site
 	}, d.Map())
 }
 
+func TestParseDefaultsMeasured(t *testing.T) {
+	// Measured: Solaris 11.4.86, OCI, 2026-12-07. The setting lines of the
+	// stock /etc/default/login, with two of its commented defaults.
+	login := ParseDefaults(`# Comment this line out to allow remote login by root.
+CONSOLE=/dev/console
+PASSREQ=YES
+ALTSHELL=YES
+#TIMEOUT=300
+SYSLOG=YES
+#RETRIES=5
+`, false)
+	assert.Equal(t, []string{"CONSOLE", "PASSREQ", "ALTSHELL", "SYSLOG"}, login.Keys)
+	_, ok := login.Get("RETRIES")
+	assert.False(t, ok, "the stock file leaves RETRIES commented")
+
+	// Measured: the same host's /etc/default/passwd sets nothing; every
+	// setting is commented out.
+	passwd := ParseDefaults("#PASSLENGTH=8\n#NAMECHECK=YES\n#HISTORY=0\n#WHITESPACE=YES\n", false)
+	assert.Empty(t, passwd.Keys)
+
+	// Measured: the setting lines of the stock /etc/security/policy.conf.
+	policy := ParseDefaults(`AUTHS_GRANTED=
+PROFS_GRANTED=Basic Solaris User
+AUTH_PROFS_GRANTED=
+CONSOLE_USER=Console User
+#PAM_POLICY=
+CRYPT_ALGORITHMS_ALLOW=2a,5,6
+#CRYPT_ALGORITHMS_DEPRECATE=__unix__,1,md5
+CRYPT_DEFAULT=5
+#LOCK_AFTER_RETRIES=NO
+`, true)
+	v, ok := policy.Get("AUTHS_GRANTED")
+	assert.True(t, ok, "an empty value is still set")
+	assert.Equal(t, "", v)
+	assert.Equal(t, []string{}, SplitList(v))
+	v, _ = policy.Get("PROFS_GRANTED")
+	assert.Equal(t, []string{"Basic Solaris User"}, SplitList(v))
+	v, _ = policy.Get("CRYPT_ALGORITHMS_ALLOW")
+	assert.Equal(t, []string{"2a", "5", "6"}, SplitList(v))
+	v, _ = policy.Get("CRYPT_DEFAULT")
+	assert.Equal(t, "5", v)
+	_, ok = policy.Get("LOCK_AFTER_RETRIES")
+	assert.False(t, ok)
+}
+
 func TestParseDefaultsFoldCase(t *testing.T) {
 	// Synthetic: policy.conf(5) of Oracle Solaris 11.4 says option names
 	// compare case-insensitively; the values are its examples.

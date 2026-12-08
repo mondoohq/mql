@@ -1,0 +1,15 @@
+     global core file pattern: /var/cores/core.%z.%f.%u.%p
+     global core file content: default
+kernel zone core file pattern: /var/cores/kzone.%z.%t
+       init core file pattern: core
+       init core file content: default
+	    global core dumps: disabled
+       kernel zone core dumps: disabled
+       per-process core dumps: enabled
+      global setid core dumps: disabled
+ per-process setid core dumps: disabled
+     global core dump logging: disabled
+	diagnostic core dumps: enabled
+	     retention policy: summary
+	core diagnostic alert: enabled
+    automated service request: enabled

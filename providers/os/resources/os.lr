@@ -24299,7 +24299,7 @@ private solaris.zone.device @defaults("match") {
 // underscore, is read with `solaris.ipadm.property`, for example
 // `solaris.ipadm.property(protocol: "tcp", name: "_conn_req_max_q").current`.
 // Oracle Solaris only.
-solaris.ipadm @maturity("preview") {
+solaris.ipadm {
   // Protocol properties (ipadm show-prop)
   protocolProperties() []solaris.ipadm.property
   // Interface properties (ipadm show-ifprop)
@@ -24314,7 +24314,7 @@ solaris.ipadm @maturity("preview") {
 // and `name` fields select the property, for example
 // `solaris.ipadm.property(protocol: "ipv4", name: "forwarding")`; this reads
 // private properties that the full list leaves out. Oracle Solaris only.
-solaris.ipadm.property @defaults("protocol name current") @maturity("preview") {
+solaris.ipadm.property @defaults("protocol name current") {
   init(protocol string, name string)
   // Protocol, such as ip, ipv4, ipv6, icmp, tcp, udp, or sctp
   protocol string
@@ -24368,7 +24368,7 @@ private solaris.ipadm.interfaceProperty @defaults("interface protocol name curre
 // audit service applies when it next starts or refreshes. Reading them
 // requires the Audit Configuration rights profile; without it each field
 // reports a permission error. Oracle Solaris only.
-solaris.audit @defaults("condition activeFlags activePolicies") @maturity("preview") {
+solaris.audit @defaults("condition activeFlags activePolicies") {
   // Audit condition (auditconfig -getcond)
   //
   // One of auditing (auditing is on), noaudit (the audit service is
@@ -24414,7 +24414,7 @@ private solaris.audit.plugin @defaults("name active") {
 // processes, which can hold credentials, and syslog logging of global core
 // dumps. A field the system does not report, such as the kernel zone
 // settings inside a non-global zone, is null. Oracle Solaris only.
-solaris.coreadm @defaults("globalEnabled globalSetidEnabled processSetidEnabled") @maturity("preview") {
+solaris.coreadm @defaults("globalEnabled globalSetidEnabled processSetidEnabled") {
   // Global core file pattern (global core file pattern)
   //
   // Empty when no global pattern is set.
@@ -24457,10 +24457,10 @@ solaris.coreadm @defaults("globalEnabled globalSetidEnabled processSetidEnabled"
 // check. A field is null when the file does not set it, and the system
 // default applies: passlength 8, mindiff 3, minalpha 2, minnonalpha 1,
 // and no aging, history, or other complexity checks. When the
-// account-policy service (`service("account-policy")`) is online, its
-// SMF properties hold the policy and this file may not reflect it. Oracle
-// Solaris only.
-solaris.security.defaultPasswd @defaults("passlength maxweeks history") @maturity("preview") {
+// account-policy SMF service manages this file (its
+// `config/etc_default_passwd` stencil is enabled), the service's
+// properties hold the policy. Oracle Solaris only.
+solaris.security.defaultPasswd @defaults("passlength maxweeks history") {
   // The /etc/default/passwd file
   file() file
   // Every setting of the file
@@ -24517,10 +24517,10 @@ solaris.security.defaultPasswd @defaults("passlength maxweeks history") @maturit
 // `syslogFailedLogins`), logging of root logins (`syslog`), the session
 // `timeout`, and the initial `umask`, `path` and `supath`. A field is null
 // when the file does not set it. A null `console` lets root log in on any
-// terminal. When the account-policy service (`service("account-policy")`)
-// is online, its SMF properties hold the policy and this file may not
-// reflect it. Oracle Solaris only.
-solaris.security.defaultLogin @defaults("console passreq retries") @maturity("preview") {
+// terminal. When the account-policy SMF service manages this file (its
+// `config/etc_default_login` stencil is enabled), the service's
+// properties hold the policy. Oracle Solaris only.
+solaris.security.defaultLogin @defaults("console passreq retries") {
   // The /etc/default/login file
   file() file
   // Every setting of the file
@@ -24562,10 +24562,10 @@ solaris.security.defaultLogin @defaults("console passreq retries") @maturity("pr
 // (`lockAfterRetries`, `unlockAfter`), and the password hashing
 // algorithms (`cryptDefault`, `cryptAlgorithmsAllow`,
 // `cryptAlgorithmsDeprecate`). Keys compare case-insensitively. A field is
-// null when the file does not set it. When the account-policy service
-// (`service("account-policy")`) is online, its SMF properties hold the
-// policy and this file may not reflect it. Oracle Solaris only.
-solaris.security.policyConf @defaults("cryptDefault lockAfterRetries") @maturity("preview") {
+// null when the file does not set it. When the account-policy SMF
+// service holds these settings as properties, they take precedence over
+// this file. Oracle Solaris only.
+solaris.security.policyConf @defaults("cryptDefault lockAfterRetries") {
   // The /etc/security/policy.conf file
   file() file
   // Every setting of the file, keys in uppercase

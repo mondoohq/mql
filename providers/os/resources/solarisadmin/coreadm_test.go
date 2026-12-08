@@ -10,43 +10,48 @@ import (
 )
 
 func TestParseCoreadm(t *testing.T) {
-	// Synthetic: the example output of coreadm(8), Oracle Solaris 11.4
-	// Reference Manual; no target showed this.
-	out := `    global core file pattern: /var/cores/core.%f.%p
-kernel zone core file pattern: /var/cores/%z/kzcore.%t
-    global core file content: all
-      init core file pattern: core
-      init core file content: default
-           global core dumps: enabled
-      kernel zone core dumps: enabled
-      per-process core dumps: enabled
-     global setid core dumps: enabled
-per-process setid core dumps: disabled
-    global core dump logging: disabled
-            retention policy: summary
-       diagnostic core dumps: enabled
-`
-	s := ParseCoreadm(out)
-	assert.Len(t, s, 13)
-	assert.Equal(t, "/var/cores/core.%f.%p", s["global core file pattern"])
-	assert.Equal(t, "/var/cores/%z/kzcore.%t", s["kernel zone core file pattern"])
-	assert.Equal(t, "all", s["global core file content"])
+	// Measured: Solaris 11.4.86, OCI, 2026-12-07. `coreadm` as root; some
+	// labels are indented with tabs, and the report has lines the man page
+	// example lacks (core diagnostic alert, automated service request).
+	s := ParseCoreadm(readFixture(t, "coreadm.txt"))
+	assert.Len(t, s, 15)
+	assert.Equal(t, "/var/cores/core.%z.%f.%u.%p", s["global core file pattern"])
+	assert.Equal(t, "/var/cores/kzone.%z.%t", s["kernel zone core file pattern"])
+	assert.Equal(t, "default", s["global core file content"])
 	assert.Equal(t, "core", s["init core file pattern"])
-	assert.Equal(t, "enabled", s["global setid core dumps"])
+	assert.Equal(t, "disabled", s["global core dumps"], "a tab-indented label")
+	assert.Equal(t, "enabled", s["per-process core dumps"])
+	assert.Equal(t, "disabled", s["global setid core dumps"])
 	assert.Equal(t, "disabled", s["per-process setid core dumps"])
 	assert.Equal(t, "disabled", s["global core dump logging"])
 	assert.Equal(t, "summary", s["retention policy"])
+	assert.Equal(t, "enabled", s["diagnostic core dumps"])
+	assert.Equal(t, "enabled", s["automated service request"])
+}
+
+func TestParseCoreadmManPage(t *testing.T) {
+	// Synthetic: the example of coreadm(8), Oracle Solaris 11.4 Reference
+	// Manual, which sets every option the measured host leaves off.
+	out := `    global core file pattern: /var/cores/core.%f.%p
+    global core file content: all
+           global core dumps: enabled
+     global setid core dumps: enabled
+per-process setid core dumps: disabled
+    global core dump logging: disabled
+`
+	s := ParseCoreadm(out)
+	assert.Equal(t, "all", s["global core file content"])
+	assert.Equal(t, "enabled", s["global setid core dumps"])
+	_, ok := s["kernel zone core file pattern"]
+	assert.False(t, ok, "a label coreadm does not print is absent")
 }
 
 func TestParseCoreadmUnsetPattern(t *testing.T) {
-	// Synthetic: a system with no global core file pattern, where coreadm
-	// prints the label with nothing after it; no target showed this.
-	s := ParseCoreadm("    global core file pattern: \n           global core dumps: disabled\n")
+	// Synthetic: no global core file pattern, the label with nothing after it.
+	s := ParseCoreadm("    global core file pattern: \n")
 	v, ok := s["global core file pattern"]
 	assert.True(t, ok)
 	assert.Equal(t, "", v)
-	_, ok = s["kernel zone core file pattern"]
-	assert.False(t, ok, "a label coreadm does not print is absent")
 }
 
 func TestCoreadmEnabled(t *testing.T) {
