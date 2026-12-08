@@ -763,3 +763,23 @@ func TestLoadExpandedBudget(t *testing.T) {
 	require.ErrorIs(t, err, ErrLimitExceeded)
 	assert.ErrorContains(t, err, "after substitution")
 }
+
+// Synthetic: braces inside a chain, from a variable and written out, stay
+// part of the rule. nft 1.0.6 on debian:12 accepted this file with
+// `nft -c -f`.
+func TestLoadBracesInChain(t *testing.T) {
+	fs := memFS(t, map[string]string{"/etc/nftables.conf": `define SET = { 22, 80 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $SET accept
+		tcp dport { 443 } accept
+	}
+}
+`})
+	cfg, err := Load(fs, "/etc/nftables.conf", Options{})
+	require.NoError(t, err)
+	input := chainByName(t, cfg, "inet", "f", "input")
+	assert.Equal(t, "drop", input.Policy)
+	assert.Equal(t, []string{"tcp dport { 22, 80 } accept", "tcp dport { 443 } accept"}, ruleTexts(input))
+}

@@ -358,8 +358,7 @@ func (p *parser) scan(file, data string) error {
 			}
 			write(c)
 		case '{':
-			if exprDepth == 0 && p.opensBlock(buf.String()) {
-				header := strings.TrimSpace(buf.String())
+			if header, ok := p.blockHeader(exprDepth, buf.String()); ok {
 				headerLine := startLine
 				buf.Reset()
 				hasText = false
@@ -428,32 +427,41 @@ func isBlockHeader(toks []string) bool {
 	return slices.Contains(blockKeywords, toks[0])
 }
 
-// opensBlock reports whether a brace after header opens a block rather than
-// an anonymous set or map in an expression.
-func (p *parser) opensBlock(header string) bool {
-	toks := fields(p.substitute(header))
+// blockHeader reports whether a brace after raw opens a block rather than
+// an anonymous set or map in an expression, and returns the header with
+// variables substituted. Blocks open only at the top level and inside a
+// table, so nothing is substituted anywhere else.
+func (p *parser) blockHeader(exprDepth int, raw string) (string, bool) {
+	if exprDepth > 0 {
+		return "", false
+	}
+	inTable := len(p.stack) > 0 && p.stack[len(p.stack)-1].kind == frameTable
+	if len(p.stack) > 0 && !inTable {
+		return "", false
+	}
+	header := strings.TrimSpace(p.substitute(raw))
+	toks := fields(header)
 	if len(toks) == 0 {
-		return false
+		return "", false
 	}
-	if len(p.stack) == 0 {
-		if toks[0] == "add" || toks[0] == "create" {
-			toks = toks[1:]
-		}
-		return isBlockHeader(toks)
+	if inTable {
+		return header, isBlockHeader(toks) && toks[0] != "table"
 	}
-	top := p.stack[len(p.stack)-1]
-	return top.kind == frameTable && isBlockHeader(toks) && toks[0] != "table"
+	if toks[0] == "add" || toks[0] == "create" {
+		toks = toks[1:]
+	}
+	return header, isBlockHeader(toks)
 }
 
 func (p *parser) push(kind frameKind, t *Table, c *Chain, file string, line int) {
 	p.stack = append(p.stack, frame{kind: kind, table: t, chain: c, file: file, line: line})
 }
 
+// open applies a block header that blockHeader has already substituted.
 func (p *parser) open(file string, line int, header string) error {
 	if err := p.countStatement(); err != nil {
 		return err
 	}
-	header = p.substitute(header)
 	if err := p.countExpanded(file, line, len(header)); err != nil {
 		return err
 	}
