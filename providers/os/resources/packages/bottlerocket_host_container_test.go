@@ -51,9 +51,13 @@ func TestBottlerocketHostPurlsUnchanged(t *testing.T) {
 	assert.Equal(t, "pkg:rpm/bottlerocket/python3@3.9.25-1.amzn2023.0.11?arch=aarch64&distro=bottlerocket-1.64.0", purl)
 }
 
-// A container distribution detection does not know keeps the host-named purls.
+// A container whose distribution is not recognized keeps the host-named purls.
 func TestBottlerocketUnknownContainerPurlsUnchanged(t *testing.T) {
 	pf, purl := bottlerocketRpmPurl(t, "./testdata/packages_bottlerocket_unknown_container.toml")
 	assert.Equal(t, "bottlerocket", pf.Name)
+	// This pins today's behaviour, not a specification: the distro qualifier
+	// mixes the container's os-release ID ("mystery") with the host's version
+	// ("1.64.0"), because enrichFromBottlerocketRelease overwrites the version
+	// but not the distro-id label.
 	assert.Equal(t, "pkg:rpm/bottlerocket/python3@3.9.25-1.amzn2023.0.11?arch=aarch64&distro=mystery-1.64.0", purl)
 }
