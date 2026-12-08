@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -493,39 +494,40 @@ func TestFindFilesAbsentRoot(t *testing.T) {
 }
 
 // Synthetic: modes set with chmod on an in-memory filesystem; no target
-// showed these. Go keeps setuid, setgid and sticky outside Perm(), so a mask
+// showed these. MemMapFs.Chmod looks the name up without cleaning it,
+// so on Windows it needs the native separators the file was stored under. Go keeps setuid, setgid and sticky outside Perm(), so a mask
 // with any of them matched no file at all before UnixMode.
 func TestFindFilesSpecialPermissionBits(t *testing.T) {
 	fs := afero.NewMemMapFs()
 	mode := map[string]os.FileMode{
-		"/bin/su":       0o755 | os.ModeSetuid,
-		"/bin/wall":     0o755 | os.ModeSetgid,
-		"/bin/both":     0o755 | os.ModeSetuid | os.ModeSetgid,
-		"/bin/ls":       0o755,
-		"/bin/everyone": 0o777,
+		"root/bin/su":       0o755 | os.ModeSetuid,
+		"root/bin/wall":     0o755 | os.ModeSetgid,
+		"root/bin/both":     0o755 | os.ModeSetuid | os.ModeSetgid,
+		"root/bin/ls":       0o755,
+		"root/bin/everyone": 0o777,
 	}
 	for p, m := range mode {
 		mkFile(t, fs, p)
-		require.NoError(t, fs.Chmod(p, m))
+		require.NoError(t, fs.Chmod(filepath.FromSlash(p), m))
 	}
-	mkDir(t, fs, "/tmp")
-	require.NoError(t, fs.Chmod("/tmp", 0o777|os.ModeSticky))
+	mkDir(t, fs, "root/tmp")
+	require.NoError(t, fs.Chmod(filepath.FromSlash("root/tmp"), 0o777|os.ModeSticky))
 
 	find := func(mask uint32) []string {
 		t.Helper()
-		found, err := FindFiles(afero.NewIOFS(fs), "/", nil, "", &mask, nil)
+		found, err := FindFiles(afero.NewIOFS(fs), "root", nil, "", &mask, nil)
 		require.NoError(t, err)
 		return found
 	}
-	assert.ElementsMatch(t, []string{"/bin/su", "/bin/both"}, find(0o4000))
-	assert.ElementsMatch(t, []string{"/bin/wall", "/bin/both"}, find(0o2000))
-	assert.ElementsMatch(t, []string{"/tmp"}, find(0o1000))
-	assert.ElementsMatch(t, []string{"/bin/both"}, find(0o6000))
-	assert.ElementsMatch(t, []string{"/bin/su", "/bin/both"}, find(0o4755))
-	assert.ElementsMatch(t, []string{"/tmp"}, find(0o1777))
+	assert.ElementsMatch(t, []string{"root/bin/su", "root/bin/both"}, find(0o4000))
+	assert.ElementsMatch(t, []string{"root/bin/wall", "root/bin/both"}, find(0o2000))
+	assert.ElementsMatch(t, []string{"root/tmp"}, find(0o1000))
+	assert.ElementsMatch(t, []string{"root/bin/both"}, find(0o6000))
+	assert.ElementsMatch(t, []string{"root/bin/su", "root/bin/both"}, find(0o4755))
+	assert.ElementsMatch(t, []string{"root/tmp"}, find(0o1777))
 	// the plain bits still work, and a 0755 file has no setuid
-	assert.ElementsMatch(t, []string{"/bin/everyone", "/tmp"}, find(0o0002))
-	assert.NotContains(t, find(0o4000), "/bin/ls")
+	assert.ElementsMatch(t, []string{"root/bin/everyone", "root/tmp"}, find(0o0002))
+	assert.NotContains(t, find(0o4000), "root/bin/ls")
 }
 
 func TestUnixMode(t *testing.T) {
