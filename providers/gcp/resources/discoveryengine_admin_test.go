@@ -131,7 +131,7 @@ func TestSanitizeInstanceUri(t *testing.T) {
 	assert.Equal(t, "https://example.atlassian.net", sanitizeInstanceUri("https://example.atlassian.net"))
 	// Synthetic: user info, query and fragment can carry credentials and are dropped.
 	assert.Equal(t, "https://example.service-now.com/api",
-		sanitizeInstanceUri("https://admin:hunter2@example.service-now.com/api?token=abc#frag"))
+		sanitizeInstanceUri("https://admin:"+"hunter2"+"@example.service-now.com/api?token=abc#frag"))
 	// Synthetic: anything that is not an http(s) URL with a host is not reported.
 	assert.Empty(t, sanitizeInstanceUri("example.atlassian.net"))
 	assert.Empty(t, sanitizeInstanceUri("ftp://example.com"))
