@@ -476,6 +476,18 @@ const (
 	ResourceGcpProjectDiscoveryEngineServiceEngine                                     string = "gcp.project.discoveryEngineService.engine"
 	ResourceGcpProjectDiscoveryEngineServiceWidgetConfig                               string = "gcp.project.discoveryEngineService.widgetConfig"
 	ResourceGcpProjectDiscoveryEngineServiceAssistant                                  string = "gcp.project.discoveryEngineService.assistant"
+	ResourceGcpProjectDiscoveryEngineServiceAclConfig                                  string = "gcp.project.discoveryEngineService.aclConfig"
+	ResourceGcpProjectDiscoveryEngineServiceCmekConfig                                 string = "gcp.project.discoveryEngineService.cmekConfig"
+	ResourceGcpProjectDiscoveryEngineServiceLicenseConfig                              string = "gcp.project.discoveryEngineService.licenseConfig"
+	ResourceGcpProjectDiscoveryEngineServiceUserStore                                  string = "gcp.project.discoveryEngineService.userStore"
+	ResourceGcpProjectDiscoveryEngineServiceUserLicense                                string = "gcp.project.discoveryEngineService.userLicense"
+	ResourceGcpProjectDiscoveryEngineServiceIdentityMappingStore                       string = "gcp.project.discoveryEngineService.identityMappingStore"
+	ResourceGcpProjectDiscoveryEngineServiceDataConnector                              string = "gcp.project.discoveryEngineService.dataConnector"
+	ResourceGcpProjectDiscoveryEngineServiceServingConfig                              string = "gcp.project.discoveryEngineService.servingConfig"
+	ResourceGcpProjectDiscoveryEngineServiceControl                                    string = "gcp.project.discoveryEngineService.control"
+	ResourceGcpProjectDiscoveryEngineServiceTargetSite                                 string = "gcp.project.discoveryEngineService.targetSite"
+	ResourceGcpProjectDiscoveryEngineServiceSitemap                                    string = "gcp.project.discoveryEngineService.sitemap"
+	ResourceGcpProjectDiscoveryEngineServiceCustomModel                                string = "gcp.project.discoveryEngineService.customModel"
 	ResourceGcpProjectDocumentaiService                                                string = "gcp.project.documentaiService"
 	ResourceGcpProjectDocumentaiServiceProcessor                                       string = "gcp.project.documentaiService.processor"
 	ResourceGcpProjectDocumentaiServiceProcessorVersion                                string = "gcp.project.documentaiService.processor.version"
@@ -2429,6 +2441,54 @@ func init() {
 		"gcp.project.discoveryEngineService.assistant": {
 			// to override args, implement: initGcpProjectDiscoveryEngineServiceAssistant(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createGcpProjectDiscoveryEngineServiceAssistant,
+		},
+		"gcp.project.discoveryEngineService.aclConfig": {
+			// to override args, implement: initGcpProjectDiscoveryEngineServiceAclConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectDiscoveryEngineServiceAclConfig,
+		},
+		"gcp.project.discoveryEngineService.cmekConfig": {
+			// to override args, implement: initGcpProjectDiscoveryEngineServiceCmekConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectDiscoveryEngineServiceCmekConfig,
+		},
+		"gcp.project.discoveryEngineService.licenseConfig": {
+			// to override args, implement: initGcpProjectDiscoveryEngineServiceLicenseConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectDiscoveryEngineServiceLicenseConfig,
+		},
+		"gcp.project.discoveryEngineService.userStore": {
+			// to override args, implement: initGcpProjectDiscoveryEngineServiceUserStore(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectDiscoveryEngineServiceUserStore,
+		},
+		"gcp.project.discoveryEngineService.userLicense": {
+			// to override args, implement: initGcpProjectDiscoveryEngineServiceUserLicense(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectDiscoveryEngineServiceUserLicense,
+		},
+		"gcp.project.discoveryEngineService.identityMappingStore": {
+			// to override args, implement: initGcpProjectDiscoveryEngineServiceIdentityMappingStore(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectDiscoveryEngineServiceIdentityMappingStore,
+		},
+		"gcp.project.discoveryEngineService.dataConnector": {
+			// to override args, implement: initGcpProjectDiscoveryEngineServiceDataConnector(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectDiscoveryEngineServiceDataConnector,
+		},
+		"gcp.project.discoveryEngineService.servingConfig": {
+			// to override args, implement: initGcpProjectDiscoveryEngineServiceServingConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectDiscoveryEngineServiceServingConfig,
+		},
+		"gcp.project.discoveryEngineService.control": {
+			// to override args, implement: initGcpProjectDiscoveryEngineServiceControl(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectDiscoveryEngineServiceControl,
+		},
+		"gcp.project.discoveryEngineService.targetSite": {
+			// to override args, implement: initGcpProjectDiscoveryEngineServiceTargetSite(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectDiscoveryEngineServiceTargetSite,
+		},
+		"gcp.project.discoveryEngineService.sitemap": {
+			// to override args, implement: initGcpProjectDiscoveryEngineServiceSitemap(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectDiscoveryEngineServiceSitemap,
+		},
+		"gcp.project.discoveryEngineService.customModel": {
+			// to override args, implement: initGcpProjectDiscoveryEngineServiceCustomModel(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectDiscoveryEngineServiceCustomModel,
 		},
 		"gcp.project.documentaiService": {
 			Init:   initGcpProjectDocumentaiService,
@@ -18623,6 +18683,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.discoveryEngineService.engines": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectDiscoveryEngineService).GetEngines()).ToDataRes(types.Array(types.Resource("gcp.project.discoveryEngineService.engine")))
 	},
+	"gcp.project.discoveryEngineService.aclConfigs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineService).GetAclConfigs()).ToDataRes(types.Array(types.Resource("gcp.project.discoveryEngineService.aclConfig")))
+	},
+	"gcp.project.discoveryEngineService.cmekConfigs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineService).GetCmekConfigs()).ToDataRes(types.Array(types.Resource("gcp.project.discoveryEngineService.cmekConfig")))
+	},
+	"gcp.project.discoveryEngineService.licenseConfigs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineService).GetLicenseConfigs()).ToDataRes(types.Array(types.Resource("gcp.project.discoveryEngineService.licenseConfig")))
+	},
+	"gcp.project.discoveryEngineService.userStores": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineService).GetUserStores()).ToDataRes(types.Array(types.Resource("gcp.project.discoveryEngineService.userStore")))
+	},
+	"gcp.project.discoveryEngineService.identityMappingStores": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineService).GetIdentityMappingStores()).ToDataRes(types.Array(types.Resource("gcp.project.discoveryEngineService.identityMappingStore")))
+	},
+	"gcp.project.discoveryEngineService.dataConnectors": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineService).GetDataConnectors()).ToDataRes(types.Array(types.Resource("gcp.project.discoveryEngineService.dataConnector")))
+	},
 	"gcp.project.discoveryEngineService.dataStore.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataStore).GetName()).ToDataRes(types.String)
 	},
@@ -18667,6 +18745,57 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.discoveryEngineService.dataStore.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataStore).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.discoveryEngineService.dataStore.identityMappingStore": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataStore).GetIdentityMappingStore()).ToDataRes(types.Resource("gcp.project.discoveryEngineService.identityMappingStore"))
+	},
+	"gcp.project.discoveryEngineService.dataStore.dataConnector": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataStore).GetDataConnector()).ToDataRes(types.Resource("gcp.project.discoveryEngineService.dataConnector"))
+	},
+	"gcp.project.discoveryEngineService.dataStore.servingDisabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataStore).GetServingDisabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.discoveryEngineService.dataStore.isInfobotFaqDataStore": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataStore).GetIsInfobotFaqDataStore()).ToDataRes(types.Bool)
+	},
+	"gcp.project.discoveryEngineService.dataStore.naturalLanguageQueryUnderstandingMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataStore).GetNaturalLanguageQueryUnderstandingMode()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.dataStore.advancedSiteSearchInitialIndexDisabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataStore).GetAdvancedSiteSearchInitialIndexDisabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.discoveryEngineService.dataStore.advancedSiteSearchAutomaticRefreshDisabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataStore).GetAdvancedSiteSearchAutomaticRefreshDisabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.discoveryEngineService.dataStore.configurableBillingApproach": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataStore).GetConfigurableBillingApproach()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.dataStore.defaultParser": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataStore).GetDefaultParser()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.dataStore.chunkingEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataStore).GetChunkingEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.discoveryEngineService.dataStore.servingConfigs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataStore).GetServingConfigs()).ToDataRes(types.Array(types.Resource("gcp.project.discoveryEngineService.servingConfig")))
+	},
+	"gcp.project.discoveryEngineService.dataStore.controls": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataStore).GetControls()).ToDataRes(types.Array(types.Resource("gcp.project.discoveryEngineService.control")))
+	},
+	"gcp.project.discoveryEngineService.dataStore.targetSites": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataStore).GetTargetSites()).ToDataRes(types.Array(types.Resource("gcp.project.discoveryEngineService.targetSite")))
+	},
+	"gcp.project.discoveryEngineService.dataStore.sitemaps": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataStore).GetSitemaps()).ToDataRes(types.Array(types.Resource("gcp.project.discoveryEngineService.sitemap")))
+	},
+	"gcp.project.discoveryEngineService.dataStore.customModels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataStore).GetCustomModels()).ToDataRes(types.Array(types.Resource("gcp.project.discoveryEngineService.customModel")))
+	},
+	"gcp.project.discoveryEngineService.dataStore.iamPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataStore).GetIamPolicy()).ToDataRes(types.Array(types.Resource("gcp.resourcemanager.binding")))
+	},
+	"gcp.project.discoveryEngineService.dataStore.public": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataStore).GetPublic()).ToDataRes(types.Bool)
 	},
 	"gcp.project.discoveryEngineService.engine.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectDiscoveryEngineServiceEngine).GetName()).ToDataRes(types.String)
@@ -18725,6 +18854,51 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.discoveryEngineService.engine.assistants": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectDiscoveryEngineServiceEngine).GetAssistants()).ToDataRes(types.Array(types.Resource("gcp.project.discoveryEngineService.assistant")))
 	},
+	"gcp.project.discoveryEngineService.engine.companyName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceEngine).GetCompanyName()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.engine.searchTier": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceEngine).GetSearchTier()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.engine.searchAddOns": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceEngine).GetSearchAddOns()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.discoveryEngineService.engine.requiredSubscriptionTier": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceEngine).GetRequiredSubscriptionTier()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.engine.dialogflowAgent": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceEngine).GetDialogflowAgent()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.engine.cloudKnowledgeGraphEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceEngine).GetCloudKnowledgeGraphEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.discoveryEngineService.engine.privateKnowledgeGraphEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceEngine).GetPrivateKnowledgeGraphEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.discoveryEngineService.engine.sessionManagementPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceEngine).GetSessionManagementPolicy()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.engine.connectorTenantInfo": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceEngine).GetConnectorTenantInfo()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"gcp.project.discoveryEngineService.engine.defaultEgressAgentGateway": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceEngine).GetDefaultEgressAgentGateway()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.engine.procurementContactEmails": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceEngine).GetProcurementContactEmails()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.discoveryEngineService.engine.associatedAgentRegistry": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceEngine).GetAssociatedAgentRegistry()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.engine.configurableBillingApproach": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceEngine).GetConfigurableBillingApproach()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.engine.servingConfigs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceEngine).GetServingConfigs()).ToDataRes(types.Array(types.Resource("gcp.project.discoveryEngineService.servingConfig")))
+	},
+	"gcp.project.discoveryEngineService.engine.controls": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceEngine).GetControls()).ToDataRes(types.Array(types.Resource("gcp.project.discoveryEngineService.control")))
+	},
 	"gcp.project.discoveryEngineService.widgetConfig.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectDiscoveryEngineServiceWidgetConfig).GetName()).ToDataRes(types.String)
 	},
@@ -18778,6 +18952,441 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.discoveryEngineService.assistant.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectDiscoveryEngineServiceAssistant).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.discoveryEngineService.aclConfig.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceAclConfig).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.aclConfig.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceAclConfig).GetLocation()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.aclConfig.idpType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceAclConfig).GetIdpType()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.aclConfig.workforcePoolName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceAclConfig).GetWorkforcePoolName()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.cmekConfig.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceCmekConfig).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.cmekConfig.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceCmekConfig).GetLocation()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.cmekConfig.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceCmekConfig).GetKmsKey()).ToDataRes(types.Resource("gcp.project.kmsService.keyring.cryptokey"))
+	},
+	"gcp.project.discoveryEngineService.cmekConfig.singleRegionKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceCmekConfig).GetSingleRegionKeys()).ToDataRes(types.Array(types.Resource("gcp.project.kmsService.keyring.cryptokey")))
+	},
+	"gcp.project.discoveryEngineService.cmekConfig.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceCmekConfig).GetState()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.cmekConfig.isDefault": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceCmekConfig).GetIsDefault()).ToDataRes(types.Bool)
+	},
+	"gcp.project.discoveryEngineService.cmekConfig.lastRotatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceCmekConfig).GetLastRotatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.discoveryEngineService.cmekConfig.notebooklmState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceCmekConfig).GetNotebooklmState()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.licenseConfig.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceLicenseConfig).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.licenseConfig.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceLicenseConfig).GetLocation()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.licenseConfig.licenseCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceLicenseConfig).GetLicenseCount()).ToDataRes(types.Int)
+	},
+	"gcp.project.discoveryEngineService.licenseConfig.usedLicenseCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceLicenseConfig).GetUsedLicenseCount()).ToDataRes(types.Int)
+	},
+	"gcp.project.discoveryEngineService.licenseConfig.subscriptionTier": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceLicenseConfig).GetSubscriptionTier()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.licenseConfig.subscriptionTerm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceLicenseConfig).GetSubscriptionTerm()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.licenseConfig.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceLicenseConfig).GetState()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.licenseConfig.autoRenew": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceLicenseConfig).GetAutoRenew()).ToDataRes(types.Bool)
+	},
+	"gcp.project.discoveryEngineService.licenseConfig.freeTrial": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceLicenseConfig).GetFreeTrial()).ToDataRes(types.Bool)
+	},
+	"gcp.project.discoveryEngineService.licenseConfig.geminiBundle": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceLicenseConfig).GetGeminiBundle()).ToDataRes(types.Bool)
+	},
+	"gcp.project.discoveryEngineService.licenseConfig.earlyTerminated": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceLicenseConfig).GetEarlyTerminated()).ToDataRes(types.Bool)
+	},
+	"gcp.project.discoveryEngineService.licenseConfig.startDate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceLicenseConfig).GetStartDate()).ToDataRes(types.Time)
+	},
+	"gcp.project.discoveryEngineService.licenseConfig.endDate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceLicenseConfig).GetEndDate()).ToDataRes(types.Time)
+	},
+	"gcp.project.discoveryEngineService.licenseConfig.earlyTerminationDate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceLicenseConfig).GetEarlyTerminationDate()).ToDataRes(types.Time)
+	},
+	"gcp.project.discoveryEngineService.licenseConfig.lastUserUpdateAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceLicenseConfig).GetLastUserUpdateAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.discoveryEngineService.licenseConfig.userLicenses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceLicenseConfig).GetUserLicenses()).ToDataRes(types.Array(types.Resource("gcp.project.discoveryEngineService.userLicense")))
+	},
+	"gcp.project.discoveryEngineService.userStore.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceUserStore).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.userStore.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceUserStore).GetLocation()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.userStore.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceUserStore).GetDisplayName()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.userStore.defaultLicenseConfig": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceUserStore).GetDefaultLicenseConfig()).ToDataRes(types.Resource("gcp.project.discoveryEngineService.licenseConfig"))
+	},
+	"gcp.project.discoveryEngineService.userStore.licenseAutoRegisterEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceUserStore).GetLicenseAutoRegisterEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.discoveryEngineService.userStore.expiredLicenseAutoUpdateEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceUserStore).GetExpiredLicenseAutoUpdateEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.discoveryEngineService.userStore.userLicenses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceUserStore).GetUserLicenses()).ToDataRes(types.Array(types.Resource("gcp.project.discoveryEngineService.userLicense")))
+	},
+	"gcp.project.discoveryEngineService.userLicense.userPrincipal": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceUserLicense).GetUserPrincipal()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.userLicense.userProfile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceUserLicense).GetUserProfile()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.userLicense.licenseAssignmentState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceUserLicense).GetLicenseAssignmentState()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.userLicense.licenseConfig": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceUserLicense).GetLicenseConfig()).ToDataRes(types.Resource("gcp.project.discoveryEngineService.licenseConfig"))
+	},
+	"gcp.project.discoveryEngineService.userLicense.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceUserLicense).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.discoveryEngineService.userLicense.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceUserLicense).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.discoveryEngineService.userLicense.lastLoginAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceUserLicense).GetLastLoginAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.discoveryEngineService.identityMappingStore.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceIdentityMappingStore).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.identityMappingStore.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceIdentityMappingStore).GetLocation()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.identityMappingStore.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceIdentityMappingStore).GetKmsKey()).ToDataRes(types.Resource("gcp.project.kmsService.keyring.cryptokey"))
+	},
+	"gcp.project.discoveryEngineService.identityMappingStore.cmekState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceIdentityMappingStore).GetCmekState()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.dataConnector.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.dataConnector.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetLocation()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.dataConnector.dataSource": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetDataSource()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.dataConnector.title": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetTitle()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.dataConnector.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetState()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.dataConnector.actionState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetActionState()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.dataConnector.realtimeState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetRealtimeState()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.dataConnector.connectorType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetConnectorType()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.dataConnector.syncMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetSyncMode()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.dataConnector.connectorModes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetConnectorModes()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.discoveryEngineService.dataConnector.instanceUri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetInstanceUri()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.dataConnector.authType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetAuthType()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.dataConnector.paramKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetParamKeys()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.discoveryEngineService.dataConnector.secretManagerParamKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetSecretManagerParamKeys()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.discoveryEngineService.dataConnector.actionParamKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetActionParamKeys()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.discoveryEngineService.dataConnector.actionConfigured": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetActionConfigured()).ToDataRes(types.Bool)
+	},
+	"gcp.project.discoveryEngineService.dataConnector.actionServiceName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetActionServiceName()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.dataConnector.enabledActions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetEnabledActions()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.discoveryEngineService.dataConnector.refreshInterval": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetRefreshInterval()).ToDataRes(types.Int)
+	},
+	"gcp.project.discoveryEngineService.dataConnector.incrementalRefreshInterval": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetIncrementalRefreshInterval()).ToDataRes(types.Int)
+	},
+	"gcp.project.discoveryEngineService.dataConnector.incrementalSyncDisabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetIncrementalSyncDisabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.discoveryEngineService.dataConnector.autoRunDisabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetAutoRunDisabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.discoveryEngineService.dataConnector.hybridIngestionDisabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetHybridIngestionDisabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.discoveryEngineService.dataConnector.identityRefreshInterval": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetIdentityRefreshInterval()).ToDataRes(types.Int)
+	},
+	"gcp.project.discoveryEngineService.dataConnector.aclEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetAclEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.discoveryEngineService.dataConnector.vpcscEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetVpcscEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.discoveryEngineService.dataConnector.staticIpEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetStaticIpEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.discoveryEngineService.dataConnector.staticIpAddresses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetStaticIpAddresses()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.discoveryEngineService.dataConnector.oauthStaticIpAddresses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetOauthStaticIpAddresses()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.discoveryEngineService.dataConnector.egressFqdns": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetEgressFqdns()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.discoveryEngineService.dataConnector.destinationHosts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetDestinationHosts()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.discoveryEngineService.dataConnector.realtimeWebhookUri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetRealtimeWebhookUri()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.dataConnector.privateConnectivityTenantProject": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetPrivateConnectivityTenantProject()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.dataConnector.blockingReasons": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetBlockingReasons()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.discoveryEngineService.dataConnector.errors": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetErrors()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.discoveryEngineService.dataConnector.entityNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetEntityNames()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.discoveryEngineService.dataConnector.dataStores": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetDataStores()).ToDataRes(types.Array(types.Resource("gcp.project.discoveryEngineService.dataStore")))
+	},
+	"gcp.project.discoveryEngineService.dataConnector.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetKmsKey()).ToDataRes(types.Resource("gcp.project.kmsService.keyring.cryptokey"))
+	},
+	"gcp.project.discoveryEngineService.dataConnector.sensitiveDataProtectionPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetSensitiveDataProtectionPolicy()).ToDataRes(types.Resource("gcp.project.dlpService.contentPolicy"))
+	},
+	"gcp.project.discoveryEngineService.dataConnector.iamPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetIamPolicy()).ToDataRes(types.Array(types.Resource("gcp.resourcemanager.binding")))
+	},
+	"gcp.project.discoveryEngineService.dataConnector.public": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetPublic()).ToDataRes(types.Bool)
+	},
+	"gcp.project.discoveryEngineService.dataConnector.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.discoveryEngineService.dataConnector.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.discoveryEngineService.dataConnector.lastSyncAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetLastSyncAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.discoveryEngineService.dataConnector.latestPauseAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetLatestPauseAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.discoveryEngineService.servingConfig.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceServingConfig).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.servingConfig.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceServingConfig).GetDisplayName()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.servingConfig.solutionType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceServingConfig).GetSolutionType()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.servingConfig.modelId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceServingConfig).GetModelId()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.servingConfig.diversityLevel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceServingConfig).GetDiversityLevel()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.servingConfig.rankingExpression": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceServingConfig).GetRankingExpression()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.servingConfig.controls": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceServingConfig).GetControls()).ToDataRes(types.Array(types.Resource("gcp.project.discoveryEngineService.control")))
+	},
+	"gcp.project.discoveryEngineService.servingConfig.userDefinedClassifierEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceServingConfig).GetUserDefinedClassifierEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.discoveryEngineService.servingConfig.userDefinedClassifierModelId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceServingConfig).GetUserDefinedClassifierModelId()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.servingConfig.summaryIgnoreAdversarialQuery": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceServingConfig).GetSummaryIgnoreAdversarialQuery()).ToDataRes(types.Bool)
+	},
+	"gcp.project.discoveryEngineService.servingConfig.summaryIgnoreJailBreakingQuery": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceServingConfig).GetSummaryIgnoreJailBreakingQuery()).ToDataRes(types.Bool)
+	},
+	"gcp.project.discoveryEngineService.servingConfig.summaryIgnoreNonSummarySeekingQuery": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceServingConfig).GetSummaryIgnoreNonSummarySeekingQuery()).ToDataRes(types.Bool)
+	},
+	"gcp.project.discoveryEngineService.servingConfig.summaryIgnoreLowRelevantContent": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceServingConfig).GetSummaryIgnoreLowRelevantContent()).ToDataRes(types.Bool)
+	},
+	"gcp.project.discoveryEngineService.servingConfig.summaryIncludeCitations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceServingConfig).GetSummaryIncludeCitations()).ToDataRes(types.Bool)
+	},
+	"gcp.project.discoveryEngineService.servingConfig.summaryModelVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceServingConfig).GetSummaryModelVersion()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.servingConfig.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceServingConfig).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.discoveryEngineService.servingConfig.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceServingConfig).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.discoveryEngineService.control.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceControl).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.control.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceControl).GetDisplayName()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.control.solutionType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceControl).GetSolutionType()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.control.useCases": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceControl).GetUseCases()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.discoveryEngineService.control.actionType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceControl).GetActionType()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.control.filter": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceControl).GetFilter()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.control.boost": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceControl).GetBoost()).ToDataRes(types.Float)
+	},
+	"gcp.project.discoveryEngineService.control.dataStore": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceControl).GetDataStore()).ToDataRes(types.Resource("gcp.project.discoveryEngineService.dataStore"))
+	},
+	"gcp.project.discoveryEngineService.control.redirectUri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceControl).GetRedirectUri()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.control.synonyms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceControl).GetSynonyms()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.discoveryEngineService.control.promotedUri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceControl).GetPromotedUri()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.control.promotionEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceControl).GetPromotionEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.discoveryEngineService.control.conditionQueryTerms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceControl).GetConditionQueryTerms()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.discoveryEngineService.control.conditionQueryRegexes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceControl).GetConditionQueryRegexes()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.discoveryEngineService.control.servingConfigs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceControl).GetServingConfigs()).ToDataRes(types.Array(types.Resource("gcp.project.discoveryEngineService.servingConfig")))
+	},
+	"gcp.project.discoveryEngineService.targetSite.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceTargetSite).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.targetSite.providedUriPattern": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceTargetSite).GetProvidedUriPattern()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.targetSite.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceTargetSite).GetType()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.targetSite.exactMatch": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceTargetSite).GetExactMatch()).ToDataRes(types.Bool)
+	},
+	"gcp.project.discoveryEngineService.targetSite.generatedUriPattern": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceTargetSite).GetGeneratedUriPattern()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.targetSite.rootDomainUri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceTargetSite).GetRootDomainUri()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.targetSite.siteVerificationState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceTargetSite).GetSiteVerificationState()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.targetSite.verifiedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceTargetSite).GetVerifiedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.discoveryEngineService.targetSite.indexingStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceTargetSite).GetIndexingStatus()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.targetSite.failureRequiredQuota": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceTargetSite).GetFailureRequiredQuota()).ToDataRes(types.Int)
+	},
+	"gcp.project.discoveryEngineService.targetSite.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceTargetSite).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.discoveryEngineService.sitemap.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceSitemap).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.sitemap.uri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceSitemap).GetUri()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.sitemap.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceSitemap).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.discoveryEngineService.customModel.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceCustomModel).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.customModel.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceCustomModel).GetDisplayName()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.customModel.modelVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceCustomModel).GetModelVersion()).ToDataRes(types.Int)
+	},
+	"gcp.project.discoveryEngineService.customModel.modelState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceCustomModel).GetModelState()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.customModel.metrics": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceCustomModel).GetMetrics()).ToDataRes(types.Map(types.String, types.Float))
+	},
+	"gcp.project.discoveryEngineService.customModel.errorMessage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceCustomModel).GetErrorMessage()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.customModel.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceCustomModel).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.discoveryEngineService.customModel.trainingStartedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceCustomModel).GetTrainingStartedAt()).ToDataRes(types.Time)
 	},
 	"gcp.project.documentaiService.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectDocumentaiService).GetProjectId()).ToDataRes(types.String)
@@ -44292,6 +44901,30 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectDiscoveryEngineService).Engines, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"gcp.project.discoveryEngineService.aclConfigs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineService).AclConfigs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.cmekConfigs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineService).CmekConfigs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.licenseConfigs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineService).LicenseConfigs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.userStores": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineService).UserStores, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.identityMappingStores": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineService).IdentityMappingStores, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnectors": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineService).DataConnectors, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"gcp.project.discoveryEngineService.dataStore.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectDiscoveryEngineServiceDataStore).__id, ok = v.Value.(string)
 		return
@@ -44354,6 +44987,74 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.discoveryEngineService.dataStore.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectDiscoveryEngineServiceDataStore).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataStore.identityMappingStore": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataStore).IdentityMappingStore, ok = plugin.RawToTValue[*mqlGcpProjectDiscoveryEngineServiceIdentityMappingStore](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataStore.dataConnector": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataStore).DataConnector, ok = plugin.RawToTValue[*mqlGcpProjectDiscoveryEngineServiceDataConnector](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataStore.servingDisabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataStore).ServingDisabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataStore.isInfobotFaqDataStore": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataStore).IsInfobotFaqDataStore, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataStore.naturalLanguageQueryUnderstandingMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataStore).NaturalLanguageQueryUnderstandingMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataStore.advancedSiteSearchInitialIndexDisabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataStore).AdvancedSiteSearchInitialIndexDisabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataStore.advancedSiteSearchAutomaticRefreshDisabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataStore).AdvancedSiteSearchAutomaticRefreshDisabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataStore.configurableBillingApproach": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataStore).ConfigurableBillingApproach, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataStore.defaultParser": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataStore).DefaultParser, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataStore.chunkingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataStore).ChunkingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataStore.servingConfigs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataStore).ServingConfigs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataStore.controls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataStore).Controls, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataStore.targetSites": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataStore).TargetSites, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataStore.sitemaps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataStore).Sitemaps, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataStore.customModels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataStore).CustomModels, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataStore.iamPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataStore).IamPolicy, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataStore.public": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataStore).Public, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"gcp.project.discoveryEngineService.engine.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -44436,6 +45137,66 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectDiscoveryEngineServiceEngine).Assistants, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"gcp.project.discoveryEngineService.engine.companyName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceEngine).CompanyName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.engine.searchTier": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceEngine).SearchTier, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.engine.searchAddOns": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceEngine).SearchAddOns, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.engine.requiredSubscriptionTier": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceEngine).RequiredSubscriptionTier, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.engine.dialogflowAgent": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceEngine).DialogflowAgent, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.engine.cloudKnowledgeGraphEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceEngine).CloudKnowledgeGraphEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.engine.privateKnowledgeGraphEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceEngine).PrivateKnowledgeGraphEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.engine.sessionManagementPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceEngine).SessionManagementPolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.engine.connectorTenantInfo": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceEngine).ConnectorTenantInfo, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.engine.defaultEgressAgentGateway": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceEngine).DefaultEgressAgentGateway, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.engine.procurementContactEmails": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceEngine).ProcurementContactEmails, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.engine.associatedAgentRegistry": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceEngine).AssociatedAgentRegistry, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.engine.configurableBillingApproach": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceEngine).ConfigurableBillingApproach, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.engine.servingConfigs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceEngine).ServingConfigs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.engine.controls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceEngine).Controls, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"gcp.project.discoveryEngineService.widgetConfig.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectDiscoveryEngineServiceWidgetConfig).__id, ok = v.Value.(string)
 		return
@@ -44514,6 +45275,634 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.discoveryEngineService.assistant.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectDiscoveryEngineServiceAssistant).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.aclConfig.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceAclConfig).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.discoveryEngineService.aclConfig.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceAclConfig).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.aclConfig.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceAclConfig).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.aclConfig.idpType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceAclConfig).IdpType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.aclConfig.workforcePoolName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceAclConfig).WorkforcePoolName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.cmekConfig.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceCmekConfig).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.discoveryEngineService.cmekConfig.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceCmekConfig).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.cmekConfig.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceCmekConfig).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.cmekConfig.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceCmekConfig).KmsKey, ok = plugin.RawToTValue[*mqlGcpProjectKmsServiceKeyringCryptokey](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.cmekConfig.singleRegionKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceCmekConfig).SingleRegionKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.cmekConfig.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceCmekConfig).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.cmekConfig.isDefault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceCmekConfig).IsDefault, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.cmekConfig.lastRotatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceCmekConfig).LastRotatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.cmekConfig.notebooklmState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceCmekConfig).NotebooklmState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.licenseConfig.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceLicenseConfig).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.discoveryEngineService.licenseConfig.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceLicenseConfig).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.licenseConfig.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceLicenseConfig).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.licenseConfig.licenseCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceLicenseConfig).LicenseCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.licenseConfig.usedLicenseCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceLicenseConfig).UsedLicenseCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.licenseConfig.subscriptionTier": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceLicenseConfig).SubscriptionTier, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.licenseConfig.subscriptionTerm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceLicenseConfig).SubscriptionTerm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.licenseConfig.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceLicenseConfig).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.licenseConfig.autoRenew": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceLicenseConfig).AutoRenew, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.licenseConfig.freeTrial": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceLicenseConfig).FreeTrial, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.licenseConfig.geminiBundle": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceLicenseConfig).GeminiBundle, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.licenseConfig.earlyTerminated": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceLicenseConfig).EarlyTerminated, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.licenseConfig.startDate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceLicenseConfig).StartDate, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.licenseConfig.endDate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceLicenseConfig).EndDate, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.licenseConfig.earlyTerminationDate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceLicenseConfig).EarlyTerminationDate, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.licenseConfig.lastUserUpdateAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceLicenseConfig).LastUserUpdateAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.licenseConfig.userLicenses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceLicenseConfig).UserLicenses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.userStore.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceUserStore).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.discoveryEngineService.userStore.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceUserStore).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.userStore.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceUserStore).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.userStore.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceUserStore).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.userStore.defaultLicenseConfig": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceUserStore).DefaultLicenseConfig, ok = plugin.RawToTValue[*mqlGcpProjectDiscoveryEngineServiceLicenseConfig](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.userStore.licenseAutoRegisterEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceUserStore).LicenseAutoRegisterEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.userStore.expiredLicenseAutoUpdateEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceUserStore).ExpiredLicenseAutoUpdateEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.userStore.userLicenses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceUserStore).UserLicenses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.userLicense.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceUserLicense).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.discoveryEngineService.userLicense.userPrincipal": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceUserLicense).UserPrincipal, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.userLicense.userProfile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceUserLicense).UserProfile, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.userLicense.licenseAssignmentState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceUserLicense).LicenseAssignmentState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.userLicense.licenseConfig": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceUserLicense).LicenseConfig, ok = plugin.RawToTValue[*mqlGcpProjectDiscoveryEngineServiceLicenseConfig](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.userLicense.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceUserLicense).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.userLicense.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceUserLicense).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.userLicense.lastLoginAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceUserLicense).LastLoginAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.identityMappingStore.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceIdentityMappingStore).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.discoveryEngineService.identityMappingStore.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceIdentityMappingStore).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.identityMappingStore.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceIdentityMappingStore).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.identityMappingStore.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceIdentityMappingStore).KmsKey, ok = plugin.RawToTValue[*mqlGcpProjectKmsServiceKeyringCryptokey](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.identityMappingStore.cmekState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceIdentityMappingStore).CmekState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnector.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnector.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnector.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnector.dataSource": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).DataSource, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnector.title": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).Title, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnector.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnector.actionState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).ActionState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnector.realtimeState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).RealtimeState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnector.connectorType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).ConnectorType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnector.syncMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).SyncMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnector.connectorModes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).ConnectorModes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnector.instanceUri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).InstanceUri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnector.authType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).AuthType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnector.paramKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).ParamKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnector.secretManagerParamKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).SecretManagerParamKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnector.actionParamKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).ActionParamKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnector.actionConfigured": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).ActionConfigured, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnector.actionServiceName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).ActionServiceName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnector.enabledActions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).EnabledActions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnector.refreshInterval": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).RefreshInterval, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnector.incrementalRefreshInterval": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).IncrementalRefreshInterval, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnector.incrementalSyncDisabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).IncrementalSyncDisabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnector.autoRunDisabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).AutoRunDisabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnector.hybridIngestionDisabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).HybridIngestionDisabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnector.identityRefreshInterval": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).IdentityRefreshInterval, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnector.aclEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).AclEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnector.vpcscEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).VpcscEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnector.staticIpEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).StaticIpEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnector.staticIpAddresses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).StaticIpAddresses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnector.oauthStaticIpAddresses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).OauthStaticIpAddresses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnector.egressFqdns": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).EgressFqdns, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnector.destinationHosts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).DestinationHosts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnector.realtimeWebhookUri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).RealtimeWebhookUri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnector.privateConnectivityTenantProject": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).PrivateConnectivityTenantProject, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnector.blockingReasons": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).BlockingReasons, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnector.errors": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).Errors, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnector.entityNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).EntityNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnector.dataStores": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).DataStores, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnector.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).KmsKey, ok = plugin.RawToTValue[*mqlGcpProjectKmsServiceKeyringCryptokey](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnector.sensitiveDataProtectionPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).SensitiveDataProtectionPolicy, ok = plugin.RawToTValue[*mqlGcpProjectDlpServiceContentPolicy](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnector.iamPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).IamPolicy, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnector.public": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).Public, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnector.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnector.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnector.lastSyncAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).LastSyncAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnector.latestPauseAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).LatestPauseAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.servingConfig.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceServingConfig).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.discoveryEngineService.servingConfig.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceServingConfig).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.servingConfig.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceServingConfig).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.servingConfig.solutionType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceServingConfig).SolutionType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.servingConfig.modelId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceServingConfig).ModelId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.servingConfig.diversityLevel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceServingConfig).DiversityLevel, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.servingConfig.rankingExpression": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceServingConfig).RankingExpression, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.servingConfig.controls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceServingConfig).Controls, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.servingConfig.userDefinedClassifierEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceServingConfig).UserDefinedClassifierEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.servingConfig.userDefinedClassifierModelId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceServingConfig).UserDefinedClassifierModelId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.servingConfig.summaryIgnoreAdversarialQuery": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceServingConfig).SummaryIgnoreAdversarialQuery, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.servingConfig.summaryIgnoreJailBreakingQuery": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceServingConfig).SummaryIgnoreJailBreakingQuery, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.servingConfig.summaryIgnoreNonSummarySeekingQuery": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceServingConfig).SummaryIgnoreNonSummarySeekingQuery, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.servingConfig.summaryIgnoreLowRelevantContent": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceServingConfig).SummaryIgnoreLowRelevantContent, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.servingConfig.summaryIncludeCitations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceServingConfig).SummaryIncludeCitations, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.servingConfig.summaryModelVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceServingConfig).SummaryModelVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.servingConfig.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceServingConfig).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.servingConfig.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceServingConfig).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.control.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceControl).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.discoveryEngineService.control.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceControl).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.control.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceControl).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.control.solutionType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceControl).SolutionType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.control.useCases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceControl).UseCases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.control.actionType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceControl).ActionType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.control.filter": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceControl).Filter, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.control.boost": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceControl).Boost, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.control.dataStore": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceControl).DataStore, ok = plugin.RawToTValue[*mqlGcpProjectDiscoveryEngineServiceDataStore](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.control.redirectUri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceControl).RedirectUri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.control.synonyms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceControl).Synonyms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.control.promotedUri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceControl).PromotedUri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.control.promotionEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceControl).PromotionEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.control.conditionQueryTerms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceControl).ConditionQueryTerms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.control.conditionQueryRegexes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceControl).ConditionQueryRegexes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.control.servingConfigs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceControl).ServingConfigs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.targetSite.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceTargetSite).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.discoveryEngineService.targetSite.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceTargetSite).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.targetSite.providedUriPattern": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceTargetSite).ProvidedUriPattern, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.targetSite.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceTargetSite).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.targetSite.exactMatch": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceTargetSite).ExactMatch, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.targetSite.generatedUriPattern": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceTargetSite).GeneratedUriPattern, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.targetSite.rootDomainUri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceTargetSite).RootDomainUri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.targetSite.siteVerificationState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceTargetSite).SiteVerificationState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.targetSite.verifiedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceTargetSite).VerifiedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.targetSite.indexingStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceTargetSite).IndexingStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.targetSite.failureRequiredQuota": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceTargetSite).FailureRequiredQuota, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.targetSite.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceTargetSite).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.sitemap.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceSitemap).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.discoveryEngineService.sitemap.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceSitemap).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.sitemap.uri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceSitemap).Uri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.sitemap.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceSitemap).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.customModel.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceCustomModel).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.discoveryEngineService.customModel.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceCustomModel).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.customModel.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceCustomModel).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.customModel.modelVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceCustomModel).ModelVersion, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.customModel.modelState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceCustomModel).ModelState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.customModel.metrics": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceCustomModel).Metrics, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.customModel.errorMessage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceCustomModel).ErrorMessage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.customModel.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceCustomModel).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.customModel.trainingStartedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceCustomModel).TrainingStartedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"gcp.project.documentaiService.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -103733,9 +105122,15 @@ type mqlGcpProjectDiscoveryEngineService struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlGcpProjectDiscoveryEngineServiceInternal
-	ProjectId  plugin.TValue[string]
-	DataStores plugin.TValue[[]any]
-	Engines    plugin.TValue[[]any]
+	ProjectId             plugin.TValue[string]
+	DataStores            plugin.TValue[[]any]
+	Engines               plugin.TValue[[]any]
+	AclConfigs            plugin.TValue[[]any]
+	CmekConfigs           plugin.TValue[[]any]
+	LicenseConfigs        plugin.TValue[[]any]
+	UserStores            plugin.TValue[[]any]
+	IdentityMappingStores plugin.TValue[[]any]
+	DataConnectors        plugin.TValue[[]any]
 }
 
 // createGcpProjectDiscoveryEngineService creates a new instance of this resource
@@ -103811,26 +105206,139 @@ func (c *mqlGcpProjectDiscoveryEngineService) GetEngines() *plugin.TValue[[]any]
 	})
 }
 
+func (c *mqlGcpProjectDiscoveryEngineService) GetAclConfigs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AclConfigs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.discoveryEngineService", c.__id, "aclConfigs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.aclConfigs()
+	})
+}
+
+func (c *mqlGcpProjectDiscoveryEngineService) GetCmekConfigs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CmekConfigs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.discoveryEngineService", c.__id, "cmekConfigs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.cmekConfigs()
+	})
+}
+
+func (c *mqlGcpProjectDiscoveryEngineService) GetLicenseConfigs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.LicenseConfigs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.discoveryEngineService", c.__id, "licenseConfigs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.licenseConfigs()
+	})
+}
+
+func (c *mqlGcpProjectDiscoveryEngineService) GetUserStores() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.UserStores, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.discoveryEngineService", c.__id, "userStores")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.userStores()
+	})
+}
+
+func (c *mqlGcpProjectDiscoveryEngineService) GetIdentityMappingStores() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IdentityMappingStores, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.discoveryEngineService", c.__id, "identityMappingStores")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.identityMappingStores()
+	})
+}
+
+func (c *mqlGcpProjectDiscoveryEngineService) GetDataConnectors() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DataConnectors, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.discoveryEngineService", c.__id, "dataConnectors")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.dataConnectors()
+	})
+}
+
 // mqlGcpProjectDiscoveryEngineServiceDataStore for the gcp.project.discoveryEngineService.dataStore resource
 type mqlGcpProjectDiscoveryEngineServiceDataStore struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlGcpProjectDiscoveryEngineServiceDataStoreInternal
-	Name                              plugin.TValue[string]
-	DisplayName                       plugin.TValue[string]
-	IndustryVertical                  plugin.TValue[string]
-	SolutionTypes                     plugin.TValue[[]any]
-	ContentConfig                     plugin.TValue[string]
-	DefaultSchemaId                   plugin.TValue[string]
-	AclEnabled                        plugin.TValue[bool]
-	KmsKeyName                        plugin.TValue[string]
-	KmsKey                            plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
-	CmekState                         plugin.TValue[string]
-	WorkspaceType                     plugin.TValue[string]
-	WorkspaceSuperAdminServiceAccount plugin.TValue[*mqlGcpProjectIamServiceServiceAccount]
-	WorkspaceSuperAdminEmail          plugin.TValue[string]
-	SensitiveDataProtectionPolicy     plugin.TValue[*mqlGcpProjectDlpServiceContentPolicy]
-	CreatedAt                         plugin.TValue[*time.Time]
+	Name                                       plugin.TValue[string]
+	DisplayName                                plugin.TValue[string]
+	IndustryVertical                           plugin.TValue[string]
+	SolutionTypes                              plugin.TValue[[]any]
+	ContentConfig                              plugin.TValue[string]
+	DefaultSchemaId                            plugin.TValue[string]
+	AclEnabled                                 plugin.TValue[bool]
+	KmsKeyName                                 plugin.TValue[string]
+	KmsKey                                     plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
+	CmekState                                  plugin.TValue[string]
+	WorkspaceType                              plugin.TValue[string]
+	WorkspaceSuperAdminServiceAccount          plugin.TValue[*mqlGcpProjectIamServiceServiceAccount]
+	WorkspaceSuperAdminEmail                   plugin.TValue[string]
+	SensitiveDataProtectionPolicy              plugin.TValue[*mqlGcpProjectDlpServiceContentPolicy]
+	CreatedAt                                  plugin.TValue[*time.Time]
+	IdentityMappingStore                       plugin.TValue[*mqlGcpProjectDiscoveryEngineServiceIdentityMappingStore]
+	DataConnector                              plugin.TValue[*mqlGcpProjectDiscoveryEngineServiceDataConnector]
+	ServingDisabled                            plugin.TValue[bool]
+	IsInfobotFaqDataStore                      plugin.TValue[bool]
+	NaturalLanguageQueryUnderstandingMode      plugin.TValue[string]
+	AdvancedSiteSearchInitialIndexDisabled     plugin.TValue[bool]
+	AdvancedSiteSearchAutomaticRefreshDisabled plugin.TValue[bool]
+	ConfigurableBillingApproach                plugin.TValue[string]
+	DefaultParser                              plugin.TValue[string]
+	ChunkingEnabled                            plugin.TValue[bool]
+	ServingConfigs                             plugin.TValue[[]any]
+	Controls                                   plugin.TValue[[]any]
+	TargetSites                                plugin.TValue[[]any]
+	Sitemaps                                   plugin.TValue[[]any]
+	CustomModels                               plugin.TValue[[]any]
+	IamPolicy                                  plugin.TValue[[]any]
+	Public                                     plugin.TValue[bool]
 }
 
 // createGcpProjectDiscoveryEngineServiceDataStore creates a new instance of this resource
@@ -103966,30 +105474,211 @@ func (c *mqlGcpProjectDiscoveryEngineServiceDataStore) GetCreatedAt() *plugin.TV
 	return &c.CreatedAt
 }
 
+func (c *mqlGcpProjectDiscoveryEngineServiceDataStore) GetIdentityMappingStore() *plugin.TValue[*mqlGcpProjectDiscoveryEngineServiceIdentityMappingStore] {
+	return plugin.GetOrCompute[*mqlGcpProjectDiscoveryEngineServiceIdentityMappingStore](&c.IdentityMappingStore, func() (*mqlGcpProjectDiscoveryEngineServiceIdentityMappingStore, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.discoveryEngineService.dataStore", c.__id, "identityMappingStore")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectDiscoveryEngineServiceIdentityMappingStore), nil
+			}
+		}
+
+		return c.identityMappingStore()
+	})
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataStore) GetDataConnector() *plugin.TValue[*mqlGcpProjectDiscoveryEngineServiceDataConnector] {
+	return plugin.GetOrCompute[*mqlGcpProjectDiscoveryEngineServiceDataConnector](&c.DataConnector, func() (*mqlGcpProjectDiscoveryEngineServiceDataConnector, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.discoveryEngineService.dataStore", c.__id, "dataConnector")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectDiscoveryEngineServiceDataConnector), nil
+			}
+		}
+
+		return c.dataConnector()
+	})
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataStore) GetServingDisabled() *plugin.TValue[bool] {
+	return &c.ServingDisabled
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataStore) GetIsInfobotFaqDataStore() *plugin.TValue[bool] {
+	return &c.IsInfobotFaqDataStore
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataStore) GetNaturalLanguageQueryUnderstandingMode() *plugin.TValue[string] {
+	return &c.NaturalLanguageQueryUnderstandingMode
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataStore) GetAdvancedSiteSearchInitialIndexDisabled() *plugin.TValue[bool] {
+	return &c.AdvancedSiteSearchInitialIndexDisabled
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataStore) GetAdvancedSiteSearchAutomaticRefreshDisabled() *plugin.TValue[bool] {
+	return &c.AdvancedSiteSearchAutomaticRefreshDisabled
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataStore) GetConfigurableBillingApproach() *plugin.TValue[string] {
+	return &c.ConfigurableBillingApproach
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataStore) GetDefaultParser() *plugin.TValue[string] {
+	return &c.DefaultParser
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataStore) GetChunkingEnabled() *plugin.TValue[bool] {
+	return &c.ChunkingEnabled
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataStore) GetServingConfigs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ServingConfigs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.discoveryEngineService.dataStore", c.__id, "servingConfigs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.servingConfigs()
+	})
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataStore) GetControls() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Controls, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.discoveryEngineService.dataStore", c.__id, "controls")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.controls()
+	})
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataStore) GetTargetSites() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TargetSites, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.discoveryEngineService.dataStore", c.__id, "targetSites")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.targetSites()
+	})
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataStore) GetSitemaps() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Sitemaps, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.discoveryEngineService.dataStore", c.__id, "sitemaps")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.sitemaps()
+	})
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataStore) GetCustomModels() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CustomModels, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.discoveryEngineService.dataStore", c.__id, "customModels")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.customModels()
+	})
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataStore) GetIamPolicy() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IamPolicy, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.discoveryEngineService.dataStore", c.__id, "iamPolicy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.iamPolicy()
+	})
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataStore) GetPublic() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Public, func() (bool, error) {
+		return c.public()
+	})
+}
+
 // mqlGcpProjectDiscoveryEngineServiceEngine for the gcp.project.discoveryEngineService.engine resource
 type mqlGcpProjectDiscoveryEngineServiceEngine struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlGcpProjectDiscoveryEngineServiceEngineInternal
-	Name                       plugin.TValue[string]
-	DisplayName                plugin.TValue[string]
-	SolutionType               plugin.TValue[string]
-	IndustryVertical           plugin.TValue[string]
-	DataStores                 plugin.TValue[[]any]
-	DisableAnalytics           plugin.TValue[bool]
-	CreatedAt                  plugin.TValue[*time.Time]
-	UpdatedAt                  plugin.TValue[*time.Time]
-	AppType                    plugin.TValue[string]
-	Features                   plugin.TValue[map[string]any]
-	ModelConfigs               plugin.TValue[map[string]any]
-	ObservabilityEnabled       plugin.TValue[bool]
-	SensitiveLoggingEnabled    plugin.TValue[bool]
-	MarketplaceAgentVisibility plugin.TValue[string]
-	KmsKey                     plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
-	IamPolicy                  plugin.TValue[[]any]
-	Public                     plugin.TValue[bool]
-	WidgetConfig               plugin.TValue[*mqlGcpProjectDiscoveryEngineServiceWidgetConfig]
-	Assistants                 plugin.TValue[[]any]
+	Name                         plugin.TValue[string]
+	DisplayName                  plugin.TValue[string]
+	SolutionType                 plugin.TValue[string]
+	IndustryVertical             plugin.TValue[string]
+	DataStores                   plugin.TValue[[]any]
+	DisableAnalytics             plugin.TValue[bool]
+	CreatedAt                    plugin.TValue[*time.Time]
+	UpdatedAt                    plugin.TValue[*time.Time]
+	AppType                      plugin.TValue[string]
+	Features                     plugin.TValue[map[string]any]
+	ModelConfigs                 plugin.TValue[map[string]any]
+	ObservabilityEnabled         plugin.TValue[bool]
+	SensitiveLoggingEnabled      plugin.TValue[bool]
+	MarketplaceAgentVisibility   plugin.TValue[string]
+	KmsKey                       plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
+	IamPolicy                    plugin.TValue[[]any]
+	Public                       plugin.TValue[bool]
+	WidgetConfig                 plugin.TValue[*mqlGcpProjectDiscoveryEngineServiceWidgetConfig]
+	Assistants                   plugin.TValue[[]any]
+	CompanyName                  plugin.TValue[string]
+	SearchTier                   plugin.TValue[string]
+	SearchAddOns                 plugin.TValue[[]any]
+	RequiredSubscriptionTier     plugin.TValue[string]
+	DialogflowAgent              plugin.TValue[string]
+	CloudKnowledgeGraphEnabled   plugin.TValue[bool]
+	PrivateKnowledgeGraphEnabled plugin.TValue[bool]
+	SessionManagementPolicy      plugin.TValue[string]
+	ConnectorTenantInfo          plugin.TValue[map[string]any]
+	DefaultEgressAgentGateway    plugin.TValue[string]
+	ProcurementContactEmails     plugin.TValue[[]any]
+	AssociatedAgentRegistry      plugin.TValue[string]
+	ConfigurableBillingApproach  plugin.TValue[string]
+	ServingConfigs               plugin.TValue[[]any]
+	Controls                     plugin.TValue[[]any]
 }
 
 // createGcpProjectDiscoveryEngineServiceEngine creates a new instance of this resource
@@ -104164,6 +105853,90 @@ func (c *mqlGcpProjectDiscoveryEngineServiceEngine) GetAssistants() *plugin.TVal
 		}
 
 		return c.assistants()
+	})
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceEngine) GetCompanyName() *plugin.TValue[string] {
+	return &c.CompanyName
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceEngine) GetSearchTier() *plugin.TValue[string] {
+	return &c.SearchTier
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceEngine) GetSearchAddOns() *plugin.TValue[[]any] {
+	return &c.SearchAddOns
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceEngine) GetRequiredSubscriptionTier() *plugin.TValue[string] {
+	return &c.RequiredSubscriptionTier
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceEngine) GetDialogflowAgent() *plugin.TValue[string] {
+	return &c.DialogflowAgent
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceEngine) GetCloudKnowledgeGraphEnabled() *plugin.TValue[bool] {
+	return &c.CloudKnowledgeGraphEnabled
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceEngine) GetPrivateKnowledgeGraphEnabled() *plugin.TValue[bool] {
+	return &c.PrivateKnowledgeGraphEnabled
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceEngine) GetSessionManagementPolicy() *plugin.TValue[string] {
+	return &c.SessionManagementPolicy
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceEngine) GetConnectorTenantInfo() *plugin.TValue[map[string]any] {
+	return &c.ConnectorTenantInfo
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceEngine) GetDefaultEgressAgentGateway() *plugin.TValue[string] {
+	return &c.DefaultEgressAgentGateway
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceEngine) GetProcurementContactEmails() *plugin.TValue[[]any] {
+	return &c.ProcurementContactEmails
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceEngine) GetAssociatedAgentRegistry() *plugin.TValue[string] {
+	return &c.AssociatedAgentRegistry
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceEngine) GetConfigurableBillingApproach() *plugin.TValue[string] {
+	return &c.ConfigurableBillingApproach
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceEngine) GetServingConfigs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ServingConfigs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.discoveryEngineService.engine", c.__id, "servingConfigs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.servingConfigs()
+	})
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceEngine) GetControls() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Controls, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.discoveryEngineService.engine", c.__id, "controls")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.controls()
 	})
 }
 
@@ -104379,6 +106152,1426 @@ func (c *mqlGcpProjectDiscoveryEngineServiceAssistant) GetCreatedAt() *plugin.TV
 
 func (c *mqlGcpProjectDiscoveryEngineServiceAssistant) GetUpdatedAt() *plugin.TValue[*time.Time] {
 	return &c.UpdatedAt
+}
+
+// mqlGcpProjectDiscoveryEngineServiceAclConfig for the gcp.project.discoveryEngineService.aclConfig resource
+type mqlGcpProjectDiscoveryEngineServiceAclConfig struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGcpProjectDiscoveryEngineServiceAclConfigInternal it will be used here
+	Name              plugin.TValue[string]
+	Location          plugin.TValue[string]
+	IdpType           plugin.TValue[string]
+	WorkforcePoolName plugin.TValue[string]
+}
+
+// createGcpProjectDiscoveryEngineServiceAclConfig creates a new instance of this resource
+func createGcpProjectDiscoveryEngineServiceAclConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectDiscoveryEngineServiceAclConfig{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.discoveryEngineService.aclConfig", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceAclConfig) MqlName() string {
+	return "gcp.project.discoveryEngineService.aclConfig"
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceAclConfig) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceAclConfig) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceAclConfig) GetLocation() *plugin.TValue[string] {
+	return &c.Location
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceAclConfig) GetIdpType() *plugin.TValue[string] {
+	return &c.IdpType
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceAclConfig) GetWorkforcePoolName() *plugin.TValue[string] {
+	return &c.WorkforcePoolName
+}
+
+// mqlGcpProjectDiscoveryEngineServiceCmekConfig for the gcp.project.discoveryEngineService.cmekConfig resource
+type mqlGcpProjectDiscoveryEngineServiceCmekConfig struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectDiscoveryEngineServiceCmekConfigInternal
+	Name             plugin.TValue[string]
+	Location         plugin.TValue[string]
+	KmsKey           plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
+	SingleRegionKeys plugin.TValue[[]any]
+	State            plugin.TValue[string]
+	IsDefault        plugin.TValue[bool]
+	LastRotatedAt    plugin.TValue[*time.Time]
+	NotebooklmState  plugin.TValue[string]
+}
+
+// createGcpProjectDiscoveryEngineServiceCmekConfig creates a new instance of this resource
+func createGcpProjectDiscoveryEngineServiceCmekConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectDiscoveryEngineServiceCmekConfig{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.discoveryEngineService.cmekConfig", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceCmekConfig) MqlName() string {
+	return "gcp.project.discoveryEngineService.cmekConfig"
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceCmekConfig) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceCmekConfig) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceCmekConfig) GetLocation() *plugin.TValue[string] {
+	return &c.Location
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceCmekConfig) GetKmsKey() *plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey] {
+	return plugin.GetOrCompute[*mqlGcpProjectKmsServiceKeyringCryptokey](&c.KmsKey, func() (*mqlGcpProjectKmsServiceKeyringCryptokey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.discoveryEngineService.cmekConfig", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectKmsServiceKeyringCryptokey), nil
+			}
+		}
+
+		return c.kmsKey()
+	})
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceCmekConfig) GetSingleRegionKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SingleRegionKeys, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.discoveryEngineService.cmekConfig", c.__id, "singleRegionKeys")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.singleRegionKeys()
+	})
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceCmekConfig) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceCmekConfig) GetIsDefault() *plugin.TValue[bool] {
+	return &c.IsDefault
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceCmekConfig) GetLastRotatedAt() *plugin.TValue[*time.Time] {
+	return &c.LastRotatedAt
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceCmekConfig) GetNotebooklmState() *plugin.TValue[string] {
+	return &c.NotebooklmState
+}
+
+// mqlGcpProjectDiscoveryEngineServiceLicenseConfig for the gcp.project.discoveryEngineService.licenseConfig resource
+type mqlGcpProjectDiscoveryEngineServiceLicenseConfig struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectDiscoveryEngineServiceLicenseConfigInternal
+	Name                 plugin.TValue[string]
+	Location             plugin.TValue[string]
+	LicenseCount         plugin.TValue[int64]
+	UsedLicenseCount     plugin.TValue[int64]
+	SubscriptionTier     plugin.TValue[string]
+	SubscriptionTerm     plugin.TValue[string]
+	State                plugin.TValue[string]
+	AutoRenew            plugin.TValue[bool]
+	FreeTrial            plugin.TValue[bool]
+	GeminiBundle         plugin.TValue[bool]
+	EarlyTerminated      plugin.TValue[bool]
+	StartDate            plugin.TValue[*time.Time]
+	EndDate              plugin.TValue[*time.Time]
+	EarlyTerminationDate plugin.TValue[*time.Time]
+	LastUserUpdateAt     plugin.TValue[*time.Time]
+	UserLicenses         plugin.TValue[[]any]
+}
+
+// createGcpProjectDiscoveryEngineServiceLicenseConfig creates a new instance of this resource
+func createGcpProjectDiscoveryEngineServiceLicenseConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectDiscoveryEngineServiceLicenseConfig{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.discoveryEngineService.licenseConfig", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceLicenseConfig) MqlName() string {
+	return "gcp.project.discoveryEngineService.licenseConfig"
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceLicenseConfig) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceLicenseConfig) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceLicenseConfig) GetLocation() *plugin.TValue[string] {
+	return &c.Location
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceLicenseConfig) GetLicenseCount() *plugin.TValue[int64] {
+	return &c.LicenseCount
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceLicenseConfig) GetUsedLicenseCount() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.UsedLicenseCount, func() (int64, error) {
+		return c.usedLicenseCount()
+	})
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceLicenseConfig) GetSubscriptionTier() *plugin.TValue[string] {
+	return &c.SubscriptionTier
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceLicenseConfig) GetSubscriptionTerm() *plugin.TValue[string] {
+	return &c.SubscriptionTerm
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceLicenseConfig) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceLicenseConfig) GetAutoRenew() *plugin.TValue[bool] {
+	return &c.AutoRenew
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceLicenseConfig) GetFreeTrial() *plugin.TValue[bool] {
+	return &c.FreeTrial
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceLicenseConfig) GetGeminiBundle() *plugin.TValue[bool] {
+	return &c.GeminiBundle
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceLicenseConfig) GetEarlyTerminated() *plugin.TValue[bool] {
+	return &c.EarlyTerminated
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceLicenseConfig) GetStartDate() *plugin.TValue[*time.Time] {
+	return &c.StartDate
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceLicenseConfig) GetEndDate() *plugin.TValue[*time.Time] {
+	return &c.EndDate
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceLicenseConfig) GetEarlyTerminationDate() *plugin.TValue[*time.Time] {
+	return &c.EarlyTerminationDate
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceLicenseConfig) GetLastUserUpdateAt() *plugin.TValue[*time.Time] {
+	return &c.LastUserUpdateAt
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceLicenseConfig) GetUserLicenses() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.UserLicenses, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.discoveryEngineService.licenseConfig", c.__id, "userLicenses")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.userLicenses()
+	})
+}
+
+// mqlGcpProjectDiscoveryEngineServiceUserStore for the gcp.project.discoveryEngineService.userStore resource
+type mqlGcpProjectDiscoveryEngineServiceUserStore struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectDiscoveryEngineServiceUserStoreInternal
+	Name                            plugin.TValue[string]
+	Location                        plugin.TValue[string]
+	DisplayName                     plugin.TValue[string]
+	DefaultLicenseConfig            plugin.TValue[*mqlGcpProjectDiscoveryEngineServiceLicenseConfig]
+	LicenseAutoRegisterEnabled      plugin.TValue[bool]
+	ExpiredLicenseAutoUpdateEnabled plugin.TValue[bool]
+	UserLicenses                    plugin.TValue[[]any]
+}
+
+// createGcpProjectDiscoveryEngineServiceUserStore creates a new instance of this resource
+func createGcpProjectDiscoveryEngineServiceUserStore(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectDiscoveryEngineServiceUserStore{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.discoveryEngineService.userStore", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceUserStore) MqlName() string {
+	return "gcp.project.discoveryEngineService.userStore"
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceUserStore) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceUserStore) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceUserStore) GetLocation() *plugin.TValue[string] {
+	return &c.Location
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceUserStore) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceUserStore) GetDefaultLicenseConfig() *plugin.TValue[*mqlGcpProjectDiscoveryEngineServiceLicenseConfig] {
+	return plugin.GetOrCompute[*mqlGcpProjectDiscoveryEngineServiceLicenseConfig](&c.DefaultLicenseConfig, func() (*mqlGcpProjectDiscoveryEngineServiceLicenseConfig, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.discoveryEngineService.userStore", c.__id, "defaultLicenseConfig")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectDiscoveryEngineServiceLicenseConfig), nil
+			}
+		}
+
+		return c.defaultLicenseConfig()
+	})
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceUserStore) GetLicenseAutoRegisterEnabled() *plugin.TValue[bool] {
+	return &c.LicenseAutoRegisterEnabled
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceUserStore) GetExpiredLicenseAutoUpdateEnabled() *plugin.TValue[bool] {
+	return &c.ExpiredLicenseAutoUpdateEnabled
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceUserStore) GetUserLicenses() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.UserLicenses, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.discoveryEngineService.userStore", c.__id, "userLicenses")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.userLicenses()
+	})
+}
+
+// mqlGcpProjectDiscoveryEngineServiceUserLicense for the gcp.project.discoveryEngineService.userLicense resource
+type mqlGcpProjectDiscoveryEngineServiceUserLicense struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectDiscoveryEngineServiceUserLicenseInternal
+	UserPrincipal          plugin.TValue[string]
+	UserProfile            plugin.TValue[string]
+	LicenseAssignmentState plugin.TValue[string]
+	LicenseConfig          plugin.TValue[*mqlGcpProjectDiscoveryEngineServiceLicenseConfig]
+	CreatedAt              plugin.TValue[*time.Time]
+	UpdatedAt              plugin.TValue[*time.Time]
+	LastLoginAt            plugin.TValue[*time.Time]
+}
+
+// createGcpProjectDiscoveryEngineServiceUserLicense creates a new instance of this resource
+func createGcpProjectDiscoveryEngineServiceUserLicense(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectDiscoveryEngineServiceUserLicense{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.discoveryEngineService.userLicense", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceUserLicense) MqlName() string {
+	return "gcp.project.discoveryEngineService.userLicense"
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceUserLicense) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceUserLicense) GetUserPrincipal() *plugin.TValue[string] {
+	return &c.UserPrincipal
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceUserLicense) GetUserProfile() *plugin.TValue[string] {
+	return &c.UserProfile
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceUserLicense) GetLicenseAssignmentState() *plugin.TValue[string] {
+	return &c.LicenseAssignmentState
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceUserLicense) GetLicenseConfig() *plugin.TValue[*mqlGcpProjectDiscoveryEngineServiceLicenseConfig] {
+	return plugin.GetOrCompute[*mqlGcpProjectDiscoveryEngineServiceLicenseConfig](&c.LicenseConfig, func() (*mqlGcpProjectDiscoveryEngineServiceLicenseConfig, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.discoveryEngineService.userLicense", c.__id, "licenseConfig")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectDiscoveryEngineServiceLicenseConfig), nil
+			}
+		}
+
+		return c.licenseConfig()
+	})
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceUserLicense) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceUserLicense) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceUserLicense) GetLastLoginAt() *plugin.TValue[*time.Time] {
+	return &c.LastLoginAt
+}
+
+// mqlGcpProjectDiscoveryEngineServiceIdentityMappingStore for the gcp.project.discoveryEngineService.identityMappingStore resource
+type mqlGcpProjectDiscoveryEngineServiceIdentityMappingStore struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectDiscoveryEngineServiceIdentityMappingStoreInternal
+	Name      plugin.TValue[string]
+	Location  plugin.TValue[string]
+	KmsKey    plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
+	CmekState plugin.TValue[string]
+}
+
+// createGcpProjectDiscoveryEngineServiceIdentityMappingStore creates a new instance of this resource
+func createGcpProjectDiscoveryEngineServiceIdentityMappingStore(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectDiscoveryEngineServiceIdentityMappingStore{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.discoveryEngineService.identityMappingStore", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceIdentityMappingStore) MqlName() string {
+	return "gcp.project.discoveryEngineService.identityMappingStore"
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceIdentityMappingStore) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceIdentityMappingStore) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceIdentityMappingStore) GetLocation() *plugin.TValue[string] {
+	return &c.Location
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceIdentityMappingStore) GetKmsKey() *plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey] {
+	return plugin.GetOrCompute[*mqlGcpProjectKmsServiceKeyringCryptokey](&c.KmsKey, func() (*mqlGcpProjectKmsServiceKeyringCryptokey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.discoveryEngineService.identityMappingStore", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectKmsServiceKeyringCryptokey), nil
+			}
+		}
+
+		return c.kmsKey()
+	})
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceIdentityMappingStore) GetCmekState() *plugin.TValue[string] {
+	return &c.CmekState
+}
+
+// mqlGcpProjectDiscoveryEngineServiceDataConnector for the gcp.project.discoveryEngineService.dataConnector resource
+type mqlGcpProjectDiscoveryEngineServiceDataConnector struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectDiscoveryEngineServiceDataConnectorInternal
+	Name                             plugin.TValue[string]
+	Location                         plugin.TValue[string]
+	DataSource                       plugin.TValue[string]
+	Title                            plugin.TValue[string]
+	State                            plugin.TValue[string]
+	ActionState                      plugin.TValue[string]
+	RealtimeState                    plugin.TValue[string]
+	ConnectorType                    plugin.TValue[string]
+	SyncMode                         plugin.TValue[string]
+	ConnectorModes                   plugin.TValue[[]any]
+	InstanceUri                      plugin.TValue[string]
+	AuthType                         plugin.TValue[string]
+	ParamKeys                        plugin.TValue[[]any]
+	SecretManagerParamKeys           plugin.TValue[[]any]
+	ActionParamKeys                  plugin.TValue[[]any]
+	ActionConfigured                 plugin.TValue[bool]
+	ActionServiceName                plugin.TValue[string]
+	EnabledActions                   plugin.TValue[[]any]
+	RefreshInterval                  plugin.TValue[int64]
+	IncrementalRefreshInterval       plugin.TValue[int64]
+	IncrementalSyncDisabled          plugin.TValue[bool]
+	AutoRunDisabled                  plugin.TValue[bool]
+	HybridIngestionDisabled          plugin.TValue[bool]
+	IdentityRefreshInterval          plugin.TValue[int64]
+	AclEnabled                       plugin.TValue[bool]
+	VpcscEnabled                     plugin.TValue[bool]
+	StaticIpEnabled                  plugin.TValue[bool]
+	StaticIpAddresses                plugin.TValue[[]any]
+	OauthStaticIpAddresses           plugin.TValue[[]any]
+	EgressFqdns                      plugin.TValue[[]any]
+	DestinationHosts                 plugin.TValue[[]any]
+	RealtimeWebhookUri               plugin.TValue[string]
+	PrivateConnectivityTenantProject plugin.TValue[string]
+	BlockingReasons                  plugin.TValue[[]any]
+	Errors                           plugin.TValue[[]any]
+	EntityNames                      plugin.TValue[[]any]
+	DataStores                       plugin.TValue[[]any]
+	KmsKey                           plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
+	SensitiveDataProtectionPolicy    plugin.TValue[*mqlGcpProjectDlpServiceContentPolicy]
+	IamPolicy                        plugin.TValue[[]any]
+	Public                           plugin.TValue[bool]
+	CreatedAt                        plugin.TValue[*time.Time]
+	UpdatedAt                        plugin.TValue[*time.Time]
+	LastSyncAt                       plugin.TValue[*time.Time]
+	LatestPauseAt                    plugin.TValue[*time.Time]
+}
+
+// createGcpProjectDiscoveryEngineServiceDataConnector creates a new instance of this resource
+func createGcpProjectDiscoveryEngineServiceDataConnector(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectDiscoveryEngineServiceDataConnector{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.discoveryEngineService.dataConnector", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) MqlName() string {
+	return "gcp.project.discoveryEngineService.dataConnector"
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetLocation() *plugin.TValue[string] {
+	return &c.Location
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetDataSource() *plugin.TValue[string] {
+	return &c.DataSource
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetTitle() *plugin.TValue[string] {
+	return &c.Title
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetActionState() *plugin.TValue[string] {
+	return &c.ActionState
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetRealtimeState() *plugin.TValue[string] {
+	return &c.RealtimeState
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetConnectorType() *plugin.TValue[string] {
+	return &c.ConnectorType
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetSyncMode() *plugin.TValue[string] {
+	return &c.SyncMode
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetConnectorModes() *plugin.TValue[[]any] {
+	return &c.ConnectorModes
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetInstanceUri() *plugin.TValue[string] {
+	return &c.InstanceUri
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetAuthType() *plugin.TValue[string] {
+	return &c.AuthType
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetParamKeys() *plugin.TValue[[]any] {
+	return &c.ParamKeys
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetSecretManagerParamKeys() *plugin.TValue[[]any] {
+	return &c.SecretManagerParamKeys
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetActionParamKeys() *plugin.TValue[[]any] {
+	return &c.ActionParamKeys
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetActionConfigured() *plugin.TValue[bool] {
+	return &c.ActionConfigured
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetActionServiceName() *plugin.TValue[string] {
+	return &c.ActionServiceName
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetEnabledActions() *plugin.TValue[[]any] {
+	return &c.EnabledActions
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetRefreshInterval() *plugin.TValue[int64] {
+	return &c.RefreshInterval
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetIncrementalRefreshInterval() *plugin.TValue[int64] {
+	return &c.IncrementalRefreshInterval
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetIncrementalSyncDisabled() *plugin.TValue[bool] {
+	return &c.IncrementalSyncDisabled
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetAutoRunDisabled() *plugin.TValue[bool] {
+	return &c.AutoRunDisabled
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetHybridIngestionDisabled() *plugin.TValue[bool] {
+	return &c.HybridIngestionDisabled
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetIdentityRefreshInterval() *plugin.TValue[int64] {
+	return &c.IdentityRefreshInterval
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetAclEnabled() *plugin.TValue[bool] {
+	return &c.AclEnabled
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetVpcscEnabled() *plugin.TValue[bool] {
+	return &c.VpcscEnabled
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetStaticIpEnabled() *plugin.TValue[bool] {
+	return &c.StaticIpEnabled
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetStaticIpAddresses() *plugin.TValue[[]any] {
+	return &c.StaticIpAddresses
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetOauthStaticIpAddresses() *plugin.TValue[[]any] {
+	return &c.OauthStaticIpAddresses
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetEgressFqdns() *plugin.TValue[[]any] {
+	return &c.EgressFqdns
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetDestinationHosts() *plugin.TValue[[]any] {
+	return &c.DestinationHosts
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetRealtimeWebhookUri() *plugin.TValue[string] {
+	return &c.RealtimeWebhookUri
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetPrivateConnectivityTenantProject() *plugin.TValue[string] {
+	return &c.PrivateConnectivityTenantProject
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetBlockingReasons() *plugin.TValue[[]any] {
+	return &c.BlockingReasons
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetErrors() *plugin.TValue[[]any] {
+	return &c.Errors
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetEntityNames() *plugin.TValue[[]any] {
+	return &c.EntityNames
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetDataStores() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DataStores, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.discoveryEngineService.dataConnector", c.__id, "dataStores")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.dataStores()
+	})
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetKmsKey() *plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey] {
+	return plugin.GetOrCompute[*mqlGcpProjectKmsServiceKeyringCryptokey](&c.KmsKey, func() (*mqlGcpProjectKmsServiceKeyringCryptokey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.discoveryEngineService.dataConnector", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectKmsServiceKeyringCryptokey), nil
+			}
+		}
+
+		return c.kmsKey()
+	})
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetSensitiveDataProtectionPolicy() *plugin.TValue[*mqlGcpProjectDlpServiceContentPolicy] {
+	return plugin.GetOrCompute[*mqlGcpProjectDlpServiceContentPolicy](&c.SensitiveDataProtectionPolicy, func() (*mqlGcpProjectDlpServiceContentPolicy, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.discoveryEngineService.dataConnector", c.__id, "sensitiveDataProtectionPolicy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectDlpServiceContentPolicy), nil
+			}
+		}
+
+		return c.sensitiveDataProtectionPolicy()
+	})
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetIamPolicy() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IamPolicy, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.discoveryEngineService.dataConnector", c.__id, "iamPolicy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.iamPolicy()
+	})
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetPublic() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Public, func() (bool, error) {
+		return c.public()
+	})
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetLastSyncAt() *plugin.TValue[*time.Time] {
+	return &c.LastSyncAt
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetLatestPauseAt() *plugin.TValue[*time.Time] {
+	return &c.LatestPauseAt
+}
+
+// mqlGcpProjectDiscoveryEngineServiceServingConfig for the gcp.project.discoveryEngineService.servingConfig resource
+type mqlGcpProjectDiscoveryEngineServiceServingConfig struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectDiscoveryEngineServiceServingConfigInternal
+	Name                                plugin.TValue[string]
+	DisplayName                         plugin.TValue[string]
+	SolutionType                        plugin.TValue[string]
+	ModelId                             plugin.TValue[string]
+	DiversityLevel                      plugin.TValue[string]
+	RankingExpression                   plugin.TValue[string]
+	Controls                            plugin.TValue[[]any]
+	UserDefinedClassifierEnabled        plugin.TValue[bool]
+	UserDefinedClassifierModelId        plugin.TValue[string]
+	SummaryIgnoreAdversarialQuery       plugin.TValue[bool]
+	SummaryIgnoreJailBreakingQuery      plugin.TValue[bool]
+	SummaryIgnoreNonSummarySeekingQuery plugin.TValue[bool]
+	SummaryIgnoreLowRelevantContent     plugin.TValue[bool]
+	SummaryIncludeCitations             plugin.TValue[bool]
+	SummaryModelVersion                 plugin.TValue[string]
+	CreatedAt                           plugin.TValue[*time.Time]
+	UpdatedAt                           plugin.TValue[*time.Time]
+}
+
+// createGcpProjectDiscoveryEngineServiceServingConfig creates a new instance of this resource
+func createGcpProjectDiscoveryEngineServiceServingConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectDiscoveryEngineServiceServingConfig{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.discoveryEngineService.servingConfig", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceServingConfig) MqlName() string {
+	return "gcp.project.discoveryEngineService.servingConfig"
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceServingConfig) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceServingConfig) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceServingConfig) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceServingConfig) GetSolutionType() *plugin.TValue[string] {
+	return &c.SolutionType
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceServingConfig) GetModelId() *plugin.TValue[string] {
+	return &c.ModelId
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceServingConfig) GetDiversityLevel() *plugin.TValue[string] {
+	return &c.DiversityLevel
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceServingConfig) GetRankingExpression() *plugin.TValue[string] {
+	return &c.RankingExpression
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceServingConfig) GetControls() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Controls, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.discoveryEngineService.servingConfig", c.__id, "controls")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.controls()
+	})
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceServingConfig) GetUserDefinedClassifierEnabled() *plugin.TValue[bool] {
+	return &c.UserDefinedClassifierEnabled
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceServingConfig) GetUserDefinedClassifierModelId() *plugin.TValue[string] {
+	return &c.UserDefinedClassifierModelId
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceServingConfig) GetSummaryIgnoreAdversarialQuery() *plugin.TValue[bool] {
+	return &c.SummaryIgnoreAdversarialQuery
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceServingConfig) GetSummaryIgnoreJailBreakingQuery() *plugin.TValue[bool] {
+	return &c.SummaryIgnoreJailBreakingQuery
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceServingConfig) GetSummaryIgnoreNonSummarySeekingQuery() *plugin.TValue[bool] {
+	return &c.SummaryIgnoreNonSummarySeekingQuery
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceServingConfig) GetSummaryIgnoreLowRelevantContent() *plugin.TValue[bool] {
+	return &c.SummaryIgnoreLowRelevantContent
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceServingConfig) GetSummaryIncludeCitations() *plugin.TValue[bool] {
+	return &c.SummaryIncludeCitations
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceServingConfig) GetSummaryModelVersion() *plugin.TValue[string] {
+	return &c.SummaryModelVersion
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceServingConfig) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceServingConfig) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlGcpProjectDiscoveryEngineServiceControl for the gcp.project.discoveryEngineService.control resource
+type mqlGcpProjectDiscoveryEngineServiceControl struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectDiscoveryEngineServiceControlInternal
+	Name                  plugin.TValue[string]
+	DisplayName           plugin.TValue[string]
+	SolutionType          plugin.TValue[string]
+	UseCases              plugin.TValue[[]any]
+	ActionType            plugin.TValue[string]
+	Filter                plugin.TValue[string]
+	Boost                 plugin.TValue[float64]
+	DataStore             plugin.TValue[*mqlGcpProjectDiscoveryEngineServiceDataStore]
+	RedirectUri           plugin.TValue[string]
+	Synonyms              plugin.TValue[[]any]
+	PromotedUri           plugin.TValue[string]
+	PromotionEnabled      plugin.TValue[bool]
+	ConditionQueryTerms   plugin.TValue[[]any]
+	ConditionQueryRegexes plugin.TValue[[]any]
+	ServingConfigs        plugin.TValue[[]any]
+}
+
+// createGcpProjectDiscoveryEngineServiceControl creates a new instance of this resource
+func createGcpProjectDiscoveryEngineServiceControl(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectDiscoveryEngineServiceControl{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.discoveryEngineService.control", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceControl) MqlName() string {
+	return "gcp.project.discoveryEngineService.control"
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceControl) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceControl) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceControl) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceControl) GetSolutionType() *plugin.TValue[string] {
+	return &c.SolutionType
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceControl) GetUseCases() *plugin.TValue[[]any] {
+	return &c.UseCases
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceControl) GetActionType() *plugin.TValue[string] {
+	return &c.ActionType
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceControl) GetFilter() *plugin.TValue[string] {
+	return &c.Filter
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceControl) GetBoost() *plugin.TValue[float64] {
+	return &c.Boost
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceControl) GetDataStore() *plugin.TValue[*mqlGcpProjectDiscoveryEngineServiceDataStore] {
+	return plugin.GetOrCompute[*mqlGcpProjectDiscoveryEngineServiceDataStore](&c.DataStore, func() (*mqlGcpProjectDiscoveryEngineServiceDataStore, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.discoveryEngineService.control", c.__id, "dataStore")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectDiscoveryEngineServiceDataStore), nil
+			}
+		}
+
+		return c.dataStore()
+	})
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceControl) GetRedirectUri() *plugin.TValue[string] {
+	return &c.RedirectUri
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceControl) GetSynonyms() *plugin.TValue[[]any] {
+	return &c.Synonyms
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceControl) GetPromotedUri() *plugin.TValue[string] {
+	return &c.PromotedUri
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceControl) GetPromotionEnabled() *plugin.TValue[bool] {
+	return &c.PromotionEnabled
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceControl) GetConditionQueryTerms() *plugin.TValue[[]any] {
+	return &c.ConditionQueryTerms
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceControl) GetConditionQueryRegexes() *plugin.TValue[[]any] {
+	return &c.ConditionQueryRegexes
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceControl) GetServingConfigs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ServingConfigs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.discoveryEngineService.control", c.__id, "servingConfigs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.servingConfigs()
+	})
+}
+
+// mqlGcpProjectDiscoveryEngineServiceTargetSite for the gcp.project.discoveryEngineService.targetSite resource
+type mqlGcpProjectDiscoveryEngineServiceTargetSite struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGcpProjectDiscoveryEngineServiceTargetSiteInternal it will be used here
+	Name                  plugin.TValue[string]
+	ProvidedUriPattern    plugin.TValue[string]
+	Type                  plugin.TValue[string]
+	ExactMatch            plugin.TValue[bool]
+	GeneratedUriPattern   plugin.TValue[string]
+	RootDomainUri         plugin.TValue[string]
+	SiteVerificationState plugin.TValue[string]
+	VerifiedAt            plugin.TValue[*time.Time]
+	IndexingStatus        plugin.TValue[string]
+	FailureRequiredQuota  plugin.TValue[int64]
+	UpdatedAt             plugin.TValue[*time.Time]
+}
+
+// createGcpProjectDiscoveryEngineServiceTargetSite creates a new instance of this resource
+func createGcpProjectDiscoveryEngineServiceTargetSite(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectDiscoveryEngineServiceTargetSite{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.discoveryEngineService.targetSite", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceTargetSite) MqlName() string {
+	return "gcp.project.discoveryEngineService.targetSite"
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceTargetSite) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceTargetSite) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceTargetSite) GetProvidedUriPattern() *plugin.TValue[string] {
+	return &c.ProvidedUriPattern
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceTargetSite) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceTargetSite) GetExactMatch() *plugin.TValue[bool] {
+	return &c.ExactMatch
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceTargetSite) GetGeneratedUriPattern() *plugin.TValue[string] {
+	return &c.GeneratedUriPattern
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceTargetSite) GetRootDomainUri() *plugin.TValue[string] {
+	return &c.RootDomainUri
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceTargetSite) GetSiteVerificationState() *plugin.TValue[string] {
+	return &c.SiteVerificationState
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceTargetSite) GetVerifiedAt() *plugin.TValue[*time.Time] {
+	return &c.VerifiedAt
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceTargetSite) GetIndexingStatus() *plugin.TValue[string] {
+	return &c.IndexingStatus
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceTargetSite) GetFailureRequiredQuota() *plugin.TValue[int64] {
+	return &c.FailureRequiredQuota
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceTargetSite) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlGcpProjectDiscoveryEngineServiceSitemap for the gcp.project.discoveryEngineService.sitemap resource
+type mqlGcpProjectDiscoveryEngineServiceSitemap struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGcpProjectDiscoveryEngineServiceSitemapInternal it will be used here
+	Name      plugin.TValue[string]
+	Uri       plugin.TValue[string]
+	CreatedAt plugin.TValue[*time.Time]
+}
+
+// createGcpProjectDiscoveryEngineServiceSitemap creates a new instance of this resource
+func createGcpProjectDiscoveryEngineServiceSitemap(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectDiscoveryEngineServiceSitemap{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.discoveryEngineService.sitemap", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceSitemap) MqlName() string {
+	return "gcp.project.discoveryEngineService.sitemap"
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceSitemap) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceSitemap) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceSitemap) GetUri() *plugin.TValue[string] {
+	return &c.Uri
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceSitemap) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+// mqlGcpProjectDiscoveryEngineServiceCustomModel for the gcp.project.discoveryEngineService.customModel resource
+type mqlGcpProjectDiscoveryEngineServiceCustomModel struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGcpProjectDiscoveryEngineServiceCustomModelInternal it will be used here
+	Name              plugin.TValue[string]
+	DisplayName       plugin.TValue[string]
+	ModelVersion      plugin.TValue[int64]
+	ModelState        plugin.TValue[string]
+	Metrics           plugin.TValue[map[string]any]
+	ErrorMessage      plugin.TValue[string]
+	CreatedAt         plugin.TValue[*time.Time]
+	TrainingStartedAt plugin.TValue[*time.Time]
+}
+
+// createGcpProjectDiscoveryEngineServiceCustomModel creates a new instance of this resource
+func createGcpProjectDiscoveryEngineServiceCustomModel(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectDiscoveryEngineServiceCustomModel{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.discoveryEngineService.customModel", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceCustomModel) MqlName() string {
+	return "gcp.project.discoveryEngineService.customModel"
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceCustomModel) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceCustomModel) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceCustomModel) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceCustomModel) GetModelVersion() *plugin.TValue[int64] {
+	return &c.ModelVersion
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceCustomModel) GetModelState() *plugin.TValue[string] {
+	return &c.ModelState
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceCustomModel) GetMetrics() *plugin.TValue[map[string]any] {
+	return &c.Metrics
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceCustomModel) GetErrorMessage() *plugin.TValue[string] {
+	return &c.ErrorMessage
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceCustomModel) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceCustomModel) GetTrainingStartedAt() *plugin.TValue[*time.Time] {
+	return &c.TrainingStartedAt
 }
 
 // mqlGcpProjectDocumentaiService for the gcp.project.documentaiService resource

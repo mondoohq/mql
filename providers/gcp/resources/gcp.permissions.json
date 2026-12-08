@@ -194,11 +194,26 @@
     "datastream.privateConnections.list",
     "datastream.routes.list",
     "datastream.streams.list",
+    "discoveryengine.aclConfigs.get",
     "discoveryengine.assistants.list",
+    "discoveryengine.cmekConfigs.list",
+    "discoveryengine.collections.getIamPolicy",
+    "discoveryengine.controls.list",
+    "discoveryengine.dataConnectors.get",
     "discoveryengine.dataStores.get",
+    "discoveryengine.dataStores.getIamPolicy",
     "discoveryengine.dataStores.list",
+    "discoveryengine.dataStores.listCustomModels",
     "discoveryengine.engines.getIamPolicy",
     "discoveryengine.engines.list",
+    "discoveryengine.identityMappingStores.get",
+    "discoveryengine.identityMappingStores.list",
+    "discoveryengine.licenseConfigs.list",
+    "discoveryengine.servingConfigs.list",
+    "discoveryengine.sitemaps.fetch",
+    "discoveryengine.targetSites.list",
+    "discoveryengine.userStores.get",
+    "discoveryengine.userStores.listUserLicenses",
     "discoveryengine.widgetConfigs.get",
     "dlp.columnDataProfiles.list",
     "dlp.connections.list",
@@ -1586,10 +1601,40 @@
       "source_file": "datastream.go"
     },
     {
+      "permission": "discoveryengine.aclConfigs.get",
+      "service": "discoveryengine",
+      "action": "GetAclConfig",
+      "source_file": "discoveryengine_admin.go"
+    },
+    {
       "permission": "discoveryengine.assistants.list",
       "service": "discoveryengine",
       "action": "ListAssistants",
       "source_file": "discoveryengine.go"
+    },
+    {
+      "permission": "discoveryengine.cmekConfigs.list",
+      "service": "discoveryengine",
+      "action": "ListCmekConfigs",
+      "source_file": "discoveryengine_admin.go"
+    },
+    {
+      "permission": "discoveryengine.collections.getIamPolicy",
+      "service": "discoveryengine",
+      "action": "GetIamPolicy",
+      "source_file": "discoveryengine_admin.go"
+    },
+    {
+      "permission": "discoveryengine.controls.list",
+      "service": "discoveryengine",
+      "action": "ListControls",
+      "source_file": "discoveryengine_admin.go"
+    },
+    {
+      "permission": "discoveryengine.dataConnectors.get",
+      "service": "discoveryengine",
+      "action": "GetDataConnector",
+      "source_file": "discoveryengine_admin.go"
     },
     {
       "permission": "discoveryengine.dataStores.get",
@@ -1598,10 +1643,28 @@
       "source_file": "discoveryengine.go"
     },
     {
+      "permission": "discoveryengine.dataStores.get",
+      "service": "discoveryengine",
+      "action": "GetDataStore",
+      "source_file": "discoveryengine_admin.go"
+    },
+    {
+      "permission": "discoveryengine.dataStores.getIamPolicy",
+      "service": "discoveryengine",
+      "action": "GetIamPolicy",
+      "source_file": "discoveryengine_admin.go"
+    },
+    {
       "permission": "discoveryengine.dataStores.list",
       "service": "discoveryengine",
       "action": "ListDataStores",
       "source_file": "discoveryengine.go"
+    },
+    {
+      "permission": "discoveryengine.dataStores.listCustomModels",
+      "service": "discoveryengine",
+      "action": "ListCustomModels",
+      "source_file": "discoveryengine_admin.go"
     },
     {
       "permission": "discoveryengine.engines.getIamPolicy",
@@ -1614,6 +1677,54 @@
       "service": "discoveryengine",
       "action": "ListEngines",
       "source_file": "discoveryengine.go"
+    },
+    {
+      "permission": "discoveryengine.identityMappingStores.get",
+      "service": "discoveryengine",
+      "action": "GetIdentityMappingStore",
+      "source_file": "discoveryengine_admin.go"
+    },
+    {
+      "permission": "discoveryengine.identityMappingStores.list",
+      "service": "discoveryengine",
+      "action": "ListIdentityMappingStores",
+      "source_file": "discoveryengine_admin.go"
+    },
+    {
+      "permission": "discoveryengine.licenseConfigs.list",
+      "service": "discoveryengine",
+      "action": "ListLicenseConfigs",
+      "source_file": "discoveryengine_admin.go"
+    },
+    {
+      "permission": "discoveryengine.servingConfigs.list",
+      "service": "discoveryengine",
+      "action": "ListServingConfigs",
+      "source_file": "discoveryengine_admin.go"
+    },
+    {
+      "permission": "discoveryengine.sitemaps.fetch",
+      "service": "discoveryengine",
+      "action": "FetchSitemaps",
+      "source_file": "discoveryengine_admin.go"
+    },
+    {
+      "permission": "discoveryengine.targetSites.list",
+      "service": "discoveryengine",
+      "action": "ListTargetSites",
+      "source_file": "discoveryengine_admin.go"
+    },
+    {
+      "permission": "discoveryengine.userStores.get",
+      "service": "discoveryengine",
+      "action": "GetUserStore",
+      "source_file": "discoveryengine_admin.go"
+    },
+    {
+      "permission": "discoveryengine.userStores.listUserLicenses",
+      "service": "discoveryengine",
+      "action": "ListLicenseConfigsUsageStats",
+      "source_file": "discoveryengine_admin.go"
     },
     {
       "permission": "discoveryengine.widgetConfigs.get",
