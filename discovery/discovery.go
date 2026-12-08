@@ -120,6 +120,28 @@ func discoveredAssetCategory(env *execruntime.RuntimeEnv, rootCategory inventory
 	return inventory.AssetCategory_CATEGORY_CICD
 }
 
+// execEnvironmentLabel is the label execruntime.RuntimeEnv.Labels names the CI
+// platform under.
+const execEnvironmentLabel = "mondoo.com/exec-environment"
+
+// discoveredRuntimeLabels returns the CI runtime labels the assets discovered
+// under root get, or nil outside a CI/CD run.
+//
+// The caller decides whether a run is a CI/CD run and marks the root asset: it
+// puts it in the CI/CD category or, for a run of the default branch whose
+// assets are inventory assets, only gives it the runtime labels. Either mark
+// counts, so discovered assets carry the same labels as their root.
+func discoveredRuntimeLabels(env *execruntime.RuntimeEnv, root *inventory.Asset) map[string]string {
+	if env == nil || !env.IsAutomatedEnv() {
+		return nil
+	}
+	if root.GetCategory() != inventory.AssetCategory_CATEGORY_CICD &&
+		root.GetLabels()[execEnvironmentLabel] != env.Namespace {
+		return nil
+	}
+	return env.Labels()
+}
+
 // prepareAsset prepares the asset for further processing by adding
 // mondoo-specific labels and annotations. A discovered asset that is still in
 // the default category gets category.

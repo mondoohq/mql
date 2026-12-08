@@ -44,6 +44,35 @@ func TestDiscoveredAssetCategory(t *testing.T) {
 	}
 }
 
+func TestDiscoveredRuntimeLabels(t *testing.T) {
+	gitlab := &execruntime.RuntimeEnv{Id: execruntime.GITLAB, Namespace: "gitlab.com"}
+	marked := map[string]string{execEnvironmentLabel: "gitlab.com"}
+
+	tests := []struct {
+		name string
+		env  *execruntime.RuntimeEnv
+		root *inventory.Asset
+		want bool
+	}{
+		{"cicd root", gitlab, &inventory.Asset{Category: inventory.AssetCategory_CATEGORY_CICD}, true},
+		{"inventory root with the runtime labels", gitlab, &inventory.Asset{Labels: marked}, true},
+		{"inventory root without the runtime labels", gitlab, &inventory.Asset{}, false},
+		{"inventory root labelled by another platform", gitlab, &inventory.Asset{Labels: map[string]string{execEnvironmentLabel: "github.com"}}, false},
+		{"not an automated environment", &execruntime.RuntimeEnv{Id: execruntime.CLIENT_ENV}, &inventory.Asset{Category: inventory.AssetCategory_CATEGORY_CICD}, false},
+		{"no environment", nil, &inventory.Asset{Labels: marked}, false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			labels := discoveredRuntimeLabels(tc.env, tc.root)
+			if !tc.want {
+				assert.Nil(t, labels)
+				return
+			}
+			assert.Equal(t, "gitlab.com", labels[execEnvironmentLabel])
+		})
+	}
+}
+
 func TestPrepareAssetCategory(t *testing.T) {
 	root := &inventory.Asset{Category: inventory.AssetCategory_CATEGORY_CICD}
 

@@ -125,12 +125,7 @@ func NewAssetExplorer(ctx context.Context, cfg AssetExplorerConfig) (*AssetExplo
 	}
 
 	runtimeEnv := execruntime.Detect()
-	var runtimeLabels map[string]string
-	if runtimeEnv != nil &&
-		runtimeEnv.IsAutomatedEnv() &&
-		cfg.Inventory.Spec.Assets[0].Category == inventory.AssetCategory_CATEGORY_CICD {
-		runtimeLabels = runtimeEnv.Labels()
-	}
+	runtimeLabels := discoveredRuntimeLabels(runtimeEnv, cfg.Inventory.Spec.Assets[0])
 	discoveredCategory := discoveredAssetCategory(runtimeEnv, cfg.Inventory.Spec.Assets[0].Category)
 
 	e := &AssetExplorer{
