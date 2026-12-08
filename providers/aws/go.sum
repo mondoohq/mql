@@ -261,6 +261,8 @@ github.com/aws/aws-sdk-go-v2/service/redshift v1.73.1 h1:Jeme6Xeexi4DfTrFjmpE8uq
 github.com/aws/aws-sdk-go-v2/service/redshift v1.73.1/go.mod h1:x38j6jYZ+q153zkF8YEl6+SRlMoYLVOtoLovgFwzIoI=
 github.com/aws/aws-sdk-go-v2/service/redshiftserverless v1.48.0 h1:u8pcS91Wz2Nuuoii8OA9F7/9dOhdY52tu4oVix7nBjo=
 github.com/aws/aws-sdk-go-v2/service/redshiftserverless v1.48.0/go.mod h1:HVX0nzEqqpsTnO2WohaKcp0/JIeLVkE7mOPXZnePM48=
+github.com/aws/aws-sdk-go-v2/service/rekognition v1.62.9 h1:MDR5UoCksEfsK8QddC9MFBsiqQrFaCIq56CSwnplGDE=
+github.com/aws/aws-sdk-go-v2/service/rekognition v1.62.9/go.mod h1:qjADkLxp7fqOMqes3tDqTzw7y3wnrafarC6PydXV1j0=
 github.com/aws/aws-sdk-go-v2/service/route53 v1.73.3 h1:Y8qDPkYt9KuytX9ENGOF2aAQWOSkkG+dCUFte3IlVfQ=
 github.com/aws/aws-sdk-go-v2/service/route53 v1.73.3/go.mod h1:T262VnlWvuAhq/HJ4g+1GkfK9hAJmY3bG07Zcq+s6x4=
 github.com/aws/aws-sdk-go-v2/service/route53domains v1.47.3 h1:1bz7Ew5t8iGN121kq0zbu6jeOAjgoypIAUTWemX2Trw=

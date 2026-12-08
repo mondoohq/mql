@@ -797,6 +797,7 @@ func awsConnectionMethodToService(method string) string {
 		"redshiftserverless":       "redshiftserverless",
 		"imagebuilder":             "imagebuilder",
 		"mwaa":                     "mwaa",
+		"rekognition":              "rekognition",
 		"ram":                      "ram",
 		"transfer":                 "transfer",
 	}

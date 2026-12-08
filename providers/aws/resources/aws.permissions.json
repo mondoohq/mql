@@ -1,7 +1,7 @@
 {
   "provider": "aws",
-  "version": "14.23.3",
-  "generated_at": "2026-12-07T23:03:29-08:00",
+  "version": "14.23.4",
+  "generated_at": "2026-12-08T07:30:34-08:00",
   "permissions": [
     "access-analyzer:GetFinding",
     "access-analyzer:ListAnalyzers",
@@ -691,6 +691,7 @@
     "kinesis:ListStreams",
     "kinesis:ListTagsForResource",
     "kinesis:ListTagsForStream",
+    "kinesisvideo:DescribeStream",
     "kinesisvideo:ListStreams",
     "kinesisvideo:ListTagsForStream",
     "kms:DescribeCustomKeyStores",
@@ -869,6 +870,15 @@
     "redshift:DescribeLoggingStatus",
     "redshift:DescribeScheduledActions",
     "redshift:DescribeSnapshotSchedules",
+    "rekognition:DescribeCollection",
+    "rekognition:DescribeDataset",
+    "rekognition:DescribeProjectVersions",
+    "rekognition:DescribeProjects",
+    "rekognition:DescribeStreamProcessor",
+    "rekognition:ListCollections",
+    "rekognition:ListProjectPolicies",
+    "rekognition:ListStreamProcessors",
+    "rekognition:ListTagsForResource",
     "route53:GetDNSSEC",
     "route53:GetHealthCheck",
     "route53:GetHealthCheckStatus",
@@ -5495,6 +5505,12 @@
       "source_file": "aws_kinesis.go"
     },
     {
+      "permission": "kinesisvideo:DescribeStream",
+      "service": "kinesisvideo",
+      "action": "DescribeStream",
+      "source_file": "aws_kinesis.go"
+    },
+    {
       "permission": "kinesisvideo:ListStreams",
       "service": "kinesisvideo",
       "action": "ListStreams",
@@ -6669,6 +6685,60 @@
       "service": "redshift",
       "action": "DescribeSnapshotSchedules",
       "source_file": "aws_redshift.go"
+    },
+    {
+      "permission": "rekognition:DescribeCollection",
+      "service": "rekognition",
+      "action": "DescribeCollection",
+      "source_file": "aws_rekognition.go"
+    },
+    {
+      "permission": "rekognition:DescribeDataset",
+      "service": "rekognition",
+      "action": "DescribeDataset",
+      "source_file": "aws_rekognition.go"
+    },
+    {
+      "permission": "rekognition:DescribeProjectVersions",
+      "service": "rekognition",
+      "action": "DescribeProjectVersions",
+      "source_file": "aws_rekognition.go"
+    },
+    {
+      "permission": "rekognition:DescribeProjects",
+      "service": "rekognition",
+      "action": "DescribeProjects",
+      "source_file": "aws_rekognition.go"
+    },
+    {
+      "permission": "rekognition:DescribeStreamProcessor",
+      "service": "rekognition",
+      "action": "DescribeStreamProcessor",
+      "source_file": "aws_rekognition.go"
+    },
+    {
+      "permission": "rekognition:ListCollections",
+      "service": "rekognition",
+      "action": "ListCollections",
+      "source_file": "aws_rekognition.go"
+    },
+    {
+      "permission": "rekognition:ListProjectPolicies",
+      "service": "rekognition",
+      "action": "ListProjectPolicies",
+      "source_file": "aws_rekognition.go"
+    },
+    {
+      "permission": "rekognition:ListStreamProcessors",
+      "service": "rekognition",
+      "action": "ListStreamProcessors",
+      "source_file": "aws_rekognition.go"
+    },
+    {
+      "permission": "rekognition:ListTagsForResource",
+      "service": "rekognition",
+      "action": "ListTagsForResource",
+      "source_file": "aws_rekognition.go"
     },
     {
       "permission": "route53:GetDNSSEC",
