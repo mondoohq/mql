@@ -92,6 +92,89 @@ func TestAnalyticsEntryID(t *testing.T) {
 	assert.NotEqual(t, base, analyticsEntryID("usage", "organization", start.AddDate(0, 0, 1), "chat", "m", "ws", "agent"))
 }
 
+func TestAnalyticsProjectWindow(t *testing.T) {
+	// Synthetic: seven whole UTC days ending at midnight UTC today, whatever
+	// the time zone.
+	start, end := analyticsProjectWindow(time.Date(2026, 12, 3, 22, 15, 0, 0, time.FixedZone("x", 5*3600)))
+	assert.Equal(t, time.Date(2026, 11, 26, 0, 0, 0, 0, time.UTC), start)
+	assert.Equal(t, time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC), end)
+
+	// Synthetic: 02:00 at UTC+5 is still the previous UTC day.
+	start, end = analyticsProjectWindow(time.Date(2026, 12, 3, 2, 0, 0, 0, time.FixedZone("x", 5*3600)))
+	assert.Equal(t, time.Date(2026, 11, 25, 0, 0, 0, 0, time.UTC), start)
+	assert.Equal(t, time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC), end)
+}
+
+func TestAnalyticsProjectArgs(t *testing.T) {
+	start := time.Date(2026, 11, 26, 0, 0, 0, 0, time.UTC)
+	end := time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC)
+
+	// Synthetic: shaped after the project analytics API reference.
+	item := decodeAPI[anthropic.BetaAnalyticsSessionProjectActivity](t, `{
+		"project_id": "chan_01",
+		"project_name": "Release notes",
+		"project_status": "archived",
+		"product": "claude_code",
+		"created_at": "2026-10-01T09:30:00Z",
+		"created_by": {"type": "user_actor", "user_id": "user_01", "email_address": "a@example.com"},
+		"message_count": 42,
+		"distinct_session_count": 7,
+		"distinct_user_count": 3,
+		"estimated_overage_spend": "1250.5",
+		"attributed_list_price": "1800",
+		"currency": "USD"
+	}`)
+	assert.Equal(t, "user_01", item.CreatedBy.UserID)
+	args := analyticsProjectArgs("organization", start, end, item)
+	assert.Equal(t, "chan_01", args["projectId"].Value)
+	assert.Equal(t, "Release notes", args["name"].Value)
+	assert.Equal(t, "archived", args["status"].Value)
+	assert.Equal(t, "claude_code", args["product"].Value)
+	assert.Equal(t, time.Date(2026, 10, 1, 9, 30, 0, 0, time.UTC), *args["createdAt"].Value.(*time.Time))
+	assert.Equal(t, start, *args["startingAt"].Value.(*time.Time))
+	assert.Equal(t, end, *args["endingAt"].Value.(*time.Time))
+	assert.Equal(t, int64(42), args["messageCount"].Value)
+	assert.Equal(t, int64(7), args["sessionCount"].Value)
+	assert.Equal(t, int64(3), args["userCount"].Value)
+	assert.Equal(t, "1250.5", args["estimatedOverageSpend"].Value)
+	assert.Equal(t, "1800", args["listAmount"].Value)
+	assert.Equal(t, "USD", args["currency"].Value)
+
+	// Synthetic: a deleted, unnamed project with no creation record, no
+	// distinct counts, and spend reporting off.
+	bare := decodeAPI[anthropic.BetaAnalyticsSessionProjectActivity](t, `{
+		"project_id": "chan_02",
+		"project_name": null,
+		"project_status": null,
+		"created_at": null,
+		"created_by": null,
+		"message_count": 0,
+		"distinct_session_count": null,
+		"distinct_user_count": null,
+		"estimated_overage_spend": null,
+		"attributed_list_price": null,
+		"currency": null
+	}`)
+	assert.Empty(t, bare.CreatedBy.UserID)
+	args = analyticsProjectArgs("organization", start, end, bare)
+	assert.Nil(t, args["name"].Value)
+	assert.Nil(t, args["status"].Value)
+	assert.Nil(t, args["product"].Value)
+	assert.Nil(t, args["createdAt"].Value)
+	assert.Nil(t, args["sessionCount"].Value)
+	assert.Nil(t, args["userCount"].Value)
+	assert.Nil(t, args["estimatedOverageSpend"].Value)
+	assert.Nil(t, args["listAmount"].Value)
+	assert.Nil(t, args["currency"].Value)
+	assert.Equal(t, int64(0), args["messageCount"].Value)
+
+	// Synthetic: the scope, the window, and the project each tell rows apart.
+	id := args["__id"].Value
+	assert.NotEqual(t, id, analyticsProjectArgs("rbac_group_01", start, end, bare)["__id"].Value)
+	assert.NotEqual(t, id, analyticsProjectArgs("organization", start.AddDate(0, 0, 1), end, bare)["__id"].Value)
+	assert.NotEqual(t, id, analyticsProjectArgs("organization", start, end, item)["__id"].Value)
+}
+
 func TestClassifyAnalyticsError(t *testing.T) {
 	respond := func(status int, body string) error {
 		client := testAdminClient(t, func(w http.ResponseWriter, r *http.Request) {

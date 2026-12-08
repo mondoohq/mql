@@ -6,6 +6,8 @@ package resources
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"sync"
 
@@ -1052,6 +1054,46 @@ func (r *mqlClaudeUserProfile) enforcementActions() ([]any, error) {
 		res = append(res, mqlAction)
 	}
 	return res, nil
+}
+
+// policyAttestations reads the profile's policy attestations. The profile
+// returns them only when the request sends the attestation beta header;
+// without it the API may answer `{}` whatever the profile holds, so neither
+// the profile list nor the program fetch can be reused.
+func (r *mqlClaudeUserProfile) policyAttestations() ([]any, error) {
+	p, err := conn(r.MqlRuntime).Client().Beta.UserProfiles.Get(context.Background(), r.Id.Data,
+		anthropic.BetaUserProfileGetParams{
+			Betas: []anthropic.AnthropicBeta{anthropic.AnthropicBetaPlatformEFSAttestation2026_11_05},
+		})
+	if err != nil {
+		return nil, fmt.Errorf("retrieving policy attestations of user profile %s: %w", r.Id.Data, err)
+	}
+
+	res := make([]any, 0, len(p.PolicyAttestations))
+	for _, key := range slices.Sorted(maps.Keys(p.PolicyAttestations)) {
+		mqlAttestation, err := CreateResource(r.MqlRuntime, "claude.userProfile.policyAttestation",
+			policyAttestationArgs(r.Id.Data, key, p.PolicyAttestations[key]))
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, mqlAttestation)
+	}
+	return res, nil
+}
+
+// policyAttestationArgs maps one attestation onto resource arguments. Only a
+// list match names an eligibility list version.
+func policyAttestationArgs(profileID, key string, a anthropic.BetaUserProfilePolicyAttestationUnion) map[string]*llx.RawData {
+	listID := llx.NilData
+	if a.Type == "list" && a.EligibilityListID != "" {
+		listID = llx.StringData(a.EligibilityListID)
+	}
+	return map[string]*llx.RawData{
+		"__id":              llx.StringData(profileID + "/policyAttestation/" + key),
+		"key":               llx.StringData(key),
+		"type":              llx.StringDataPtr(nullableString(a.Type)),
+		"eligibilityListId": listID,
+	}
 }
 
 // lookupUserProfile resolves a user profile id against the profile list.
