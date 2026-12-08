@@ -1,7 +1,7 @@
 {
   "provider": "aws",
   "version": "14.23.3",
-  "generated_at": "2026-12-07T22:35:59-08:00",
+  "generated_at": "2026-12-07T23:03:29-08:00",
   "permissions": [
     "access-analyzer:GetFinding",
     "access-analyzer:ListAnalyzers",
@@ -12,6 +12,8 @@
     "account:GetContactInformation",
     "account:ListRegions",
     "acm-pca:ListCertificateAuthorities",
+    "acm-pca:ListCertificateAuthorityAssociations",
+    "acm-pca:ListCertificateAuthorityReplicas",
     "acm:DescribeCertificate",
     "acm:GetCertificate",
     "acm:GetInventoryConfiguration",
@@ -1253,6 +1255,18 @@
       "permission": "acm-pca:ListCertificateAuthorities",
       "service": "acm-pca",
       "action": "ListCertificateAuthorities",
+      "source_file": "aws_privateca.go"
+    },
+    {
+      "permission": "acm-pca:ListCertificateAuthorityAssociations",
+      "service": "acm-pca",
+      "action": "ListCertificateAuthorityAssociations",
+      "source_file": "aws_privateca.go"
+    },
+    {
+      "permission": "acm-pca:ListCertificateAuthorityReplicas",
+      "service": "acm-pca",
+      "action": "ListCertificateAuthorityReplicas",
       "source_file": "aws_privateca.go"
     },
     {

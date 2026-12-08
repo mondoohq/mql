@@ -364,15 +364,16 @@ func (a *mqlAwsWorkspaces) agenticPersonaConfigurations() ([]any, error) {
 func workspacesPersonaArgs(region string, p workspacestypes.AgenticPersonaConfiguration) map[string]*llx.RawData {
 	id := convert.ToValue(p.Id)
 	return map[string]*llx.RawData{
-		"__id":           llx.StringData(workspacesAgenticKey("agenticPersonaConfiguration", region, id)),
-		"id":             llx.StringData(id),
-		"name":           llx.StringDataPtr(p.Name),
-		"region":         llx.StringData(region),
-		"description":    llx.StringDataPtr(p.Description),
-		"createdAt":      llx.TimeDataPtr(p.CreatedAt),
-		"agentRuntimeId": llx.StringDataPtr(p.AgentRuntimeId),
-		"modelIds":       llx.ArrayData(convert.SliceAnyToInterface(p.ModelIds), types.String),
-		"contextIds":     llx.ArrayData(convert.SliceAnyToInterface(p.AgenticContextIds), types.String),
+		"__id":                  llx.StringData(workspacesAgenticKey("agenticPersonaConfiguration", region, id)),
+		"id":                    llx.StringData(id),
+		"name":                  llx.StringDataPtr(p.Name),
+		"region":                llx.StringData(region),
+		"description":           llx.StringDataPtr(p.Description),
+		"createdAt":             llx.TimeDataPtr(p.CreatedAt),
+		"agentRuntimeId":        llx.StringDataPtr(p.AgentRuntimeId),
+		"modelIds":              llx.ArrayData(convert.SliceAnyToInterface(p.ModelIds), types.String),
+		"contextIds":            llx.ArrayData(convert.SliceAnyToInterface(p.AgenticContextIds), types.String),
+		"agenticManagementMode": llx.StringDataPtr(nonEmptyEnum(p.AgenticManagementMode)),
 	}
 }
 
@@ -554,6 +555,7 @@ func workspaceAgenticConfigurationArgs(id string, cfg *workspacestypes.AgenticWo
 		"agentRuntimeName":                  llx.NilData,
 		"modelIds":                          llx.ArrayData(modelIds, types.String),
 		"contextIds":                        llx.ArrayData(contextIds, types.String),
+		"agenticManagementMode":             llx.StringDataPtr(nonEmptyEnum(cfg.AgenticManagementMode)),
 		"runtimeStatus":                     llx.NilData,
 		"runtimeErrorMessage":               llx.NilData,
 		"agentEnforcedPolicySyncStatus":     llx.NilData,

@@ -2123,7 +2123,10 @@ aws.bedrock.knowledgeBase.roleArn 13.26.3
 aws.bedrock.knowledgeBase.status 13.26.3
 aws.bedrock.knowledgeBase.storageConfiguration 13.26.3
 aws.bedrock.knowledgeBase.tags 14.3.3
+aws.bedrock.knowledgeBase.trustedIdentityProviderArns 14.23.4
+aws.bedrock.knowledgeBase.trustedIdentityStoreArns 14.23.4
 aws.bedrock.knowledgeBase.updatedAt 13.26.3
+aws.bedrock.knowledgeBase.userContextModeForRetrieval 14.23.4
 aws.bedrock.knowledgeBase.vectorStore 13.51.1
 aws.bedrock.knowledgeBase.vectorStore.credentialsSecret 13.51.1
 aws.bedrock.knowledgeBase.vectorStore.databaseName 13.51.1
@@ -3926,6 +3929,7 @@ aws.drs.sourceServer.lifeCycleElapsedReplicationDuration 13.21.4
 aws.drs.sourceServer.lifeCycleFirstByteAt 13.21.4
 aws.drs.sourceServer.lifeCycleLastLaunchStatus 13.21.4
 aws.drs.sourceServer.lifeCycleLastSeenAt 13.21.4
+aws.drs.sourceServer.multiAzEnabledType 14.23.4
 aws.drs.sourceServer.recoveryInstance 13.21.4
 aws.drs.sourceServer.replicationConfiguration 11.15.2
 aws.drs.sourceServer.replicationDirection 11.15.2
@@ -4842,6 +4846,8 @@ aws.ec2.volume.iops 11.15.2
 aws.ec2.volume.kmsKey 11.15.2
 aws.ec2.volume.managedBy 13.39.2
 aws.ec2.volume.multiAttachEnabled 11.15.2
+aws.ec2.volume.multiAzConfigurationType 14.23.4
+aws.ec2.volume.multiAzStandbyAvailabilityZones 14.23.4
 aws.ec2.volume.region 11.15.2
 aws.ec2.volume.size 11.15.2
 aws.ec2.volume.snapshot 13.35.2
@@ -4851,6 +4857,7 @@ aws.ec2.volume.sseType 11.16.1
 aws.ec2.volume.state 11.15.2
 aws.ec2.volume.tags 11.15.2
 aws.ec2.volume.throughput 11.15.2
+aws.ec2.volume.trimOnAttach 14.23.4
 aws.ec2.volume.volumeType 11.15.2
 aws.ec2.volumes 11.15.2
 aws.ec2.vpcBlockPublicAccessOptions 13.53.4
@@ -7991,6 +7998,8 @@ aws.lakeformation.dataLakeSettings.allowFullTableExternalDataAccess 13.28.1
 aws.lakeformation.dataLakeSettings.authorizedSessionTagValueList 13.28.1
 aws.lakeformation.dataLakeSettings.createDatabaseDefaultPermissions 13.28.1
 aws.lakeformation.dataLakeSettings.createTableDefaultPermissions 13.28.1
+aws.lakeformation.dataLakeSettings.idpScope 14.23.4
+aws.lakeformation.dataLakeSettings.idpUseIamRoleGrants 14.23.4
 aws.lakeformation.dataLakeSettings.parameters 13.28.1
 aws.lakeformation.dataLakeSettings.readOnlyAdmins 13.28.1
 aws.lakeformation.dataLakeSettings.region 13.28.1
@@ -9480,6 +9489,10 @@ aws.privateca 13.10.0
 aws.privateca.certificateAuthorities 13.10.0
 aws.privateca.certificateAuthority 13.10.0
 aws.privateca.certificateAuthority.arn 13.10.0
+aws.privateca.certificateAuthority.association 14.23.4
+aws.privateca.certificateAuthority.association.createdAt 14.23.4
+aws.privateca.certificateAuthority.association.resourceArn 14.23.4
+aws.privateca.certificateAuthority.associations 14.23.4
 aws.privateca.certificateAuthority.certificate 13.10.0
 aws.privateca.certificateAuthority.certificateChain 13.10.0
 aws.privateca.certificateAuthority.createdAt 13.10.0
@@ -9487,13 +9500,22 @@ aws.privateca.certificateAuthority.failureReason 13.10.0
 aws.privateca.certificateAuthority.keyAlgorithm 13.10.0
 aws.privateca.certificateAuthority.keyStorageSecurityStandard 13.10.0
 aws.privateca.certificateAuthority.lastStateChangeAt 13.10.0
+aws.privateca.certificateAuthority.multiRegionType 14.23.4
 aws.privateca.certificateAuthority.notAfter 13.10.0
 aws.privateca.certificateAuthority.notBefore 13.10.0
 aws.privateca.certificateAuthority.ownerAccount 13.10.0
 aws.privateca.certificateAuthority.policy 13.10.0
 aws.privateca.certificateAuthority.region 13.10.0
+aws.privateca.certificateAuthority.replica 14.23.4
+aws.privateca.certificateAuthority.replica.arn 14.23.4
+aws.privateca.certificateAuthority.replica.certificateAuthority 14.23.4
+aws.privateca.certificateAuthority.replica.failureReason 14.23.4
+aws.privateca.certificateAuthority.replica.region 14.23.4
+aws.privateca.certificateAuthority.replica.status 14.23.4
+aws.privateca.certificateAuthority.replicas 14.23.4
 aws.privateca.certificateAuthority.revocationConfiguration 13.10.0
 aws.privateca.certificateAuthority.serial 13.10.0
+aws.privateca.certificateAuthority.serviceAffiliationCode 14.23.4
 aws.privateca.certificateAuthority.signingAlgorithm 13.10.0
 aws.privateca.certificateAuthority.status 13.10.0
 aws.privateca.certificateAuthority.subject 13.10.0
@@ -9684,8 +9706,12 @@ aws.rds.dbcluster.clusterDbInstanceClass 11.15.2
 aws.rds.dbcluster.copyTagsToSnapshot 11.16.1
 aws.rds.dbcluster.createdAt 11.15.2
 aws.rds.dbcluster.crossAccountClone 13.14.2
+aws.rds.dbcluster.customDataGroupPresent 14.23.4
+aws.rds.dbcluster.dataGroupDomainIdentifier 14.23.4
 aws.rds.dbcluster.databaseInsightsMode 11.15.2
 aws.rds.dbcluster.databaseName 13.14.2
+aws.rds.dbcluster.dbClusterGroupIdentifier 14.23.4
+aws.rds.dbcluster.dbClusterGroupUpgradeWave 14.23.4
 aws.rds.dbcluster.dbClusterParameterGroup 13.14.2
 aws.rds.dbcluster.deletionProtection 11.15.2
 aws.rds.dbcluster.earliestBacktrackTime 13.39.2
@@ -13285,6 +13311,7 @@ aws.workspaces.agenticConnectors 14.16.2
 aws.workspaces.agenticPersonaConfiguration 14.16.2
 aws.workspaces.agenticPersonaConfiguration.agentEnforcedPolicy 14.16.2
 aws.workspaces.agenticPersonaConfiguration.agentRuntimeId 14.16.2
+aws.workspaces.agenticPersonaConfiguration.agenticManagementMode 14.23.4
 aws.workspaces.agenticPersonaConfiguration.connectors 14.16.2
 aws.workspaces.agenticPersonaConfiguration.contextIds 14.16.2
 aws.workspaces.agenticPersonaConfiguration.createdAt 14.16.2
@@ -13361,6 +13388,7 @@ aws.workspaces.workspace.agenticConfiguration.agentEnforcedPolicy 14.16.2
 aws.workspaces.workspace.agenticConfiguration.agentEnforcedPolicySyncStatus 14.16.2
 aws.workspaces.workspace.agenticConfiguration.agentRuntimeId 14.16.2
 aws.workspaces.workspace.agenticConfiguration.agentRuntimeName 14.16.2
+aws.workspaces.workspace.agenticConfiguration.agenticManagementMode 14.23.4
 aws.workspaces.workspace.agenticConfiguration.connectors 14.16.2
 aws.workspaces.workspace.agenticConfiguration.contextIds 14.16.2
 aws.workspaces.workspace.agenticConfiguration.modelIds 14.16.2

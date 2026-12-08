@@ -722,3 +722,27 @@ func TestNetworkAclEntryOpenToInternet(t *testing.T) {
 		assert.Equal(t, got, old, "isPublic must match openToInternet")
 	}
 }
+
+func TestVolumeTrimOnAttach(t *testing.T) {
+	// Synthetic: both enum values and an unreported setting; no target showed these.
+	assert.Equal(t, true, volumeTrimOnAttach(ec2types.TrimOnAttachEnabled).Value)
+	assert.Equal(t, false, volumeTrimOnAttach(ec2types.TrimOnAttachDisabled).Value)
+	assert.Nil(t, volumeTrimOnAttach("").Value)
+}
+
+func TestVolumeMultiAzConfiguration(t *testing.T) {
+	// Synthetic: a volume that is not a Multi-AZ volume; no target showed this.
+	assert.Nil(t, volumeMultiAzConfigurationType(nil))
+	assert.Nil(t, volumeMultiAzStandbyZones(nil).Value)
+
+	// Synthetic: a multi-az-1 volume with one standby zone and an entry without a name.
+	cfg := &ec2types.MultiAvailabilityZoneVolumeConfiguration{
+		ConfigurationType: ec2types.MultiAzConfigurationTypeMultiAz1,
+		StandbyAvailabilityZones: []ec2types.StandbyVolumeAvailabilityZone{
+			{AvailabilityZone: aws.String("us-east-1b"), AvailabilityZoneId: aws.String("use1-az2")},
+			{AvailabilityZoneId: aws.String("use1-az3")},
+		},
+	}
+	assert.Equal(t, "multi-az-1", *volumeMultiAzConfigurationType(cfg))
+	assert.Equal(t, []any{"us-east-1b"}, volumeMultiAzStandbyZones(cfg).Value)
+}
