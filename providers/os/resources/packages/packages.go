@@ -9,6 +9,7 @@ import (
 
 	"github.com/cockroachdb/errors"
 	"go.mondoo.com/mql/providers/os/connection/shared"
+	"go.mondoo.com/mql/providers/os/detector"
 )
 
 type PkgFilesAvailable int
@@ -258,7 +259,12 @@ func ResolveSystemPkgManagers(conn shared.Connection) ([]OperatingSystemPkgManag
 	case asset.Platform.IsFamily("redhat") ||
 		asset.Platform.IsFamily("euler") ||
 		asset.Platform.Name == "mageia": // rhel/euler/mageia based systems
-		pms = append(pms, &RpmPkgManager{conn: conn, platform: asset.Platform})
+		rpmPm := &RpmPkgManager{conn: conn, platform: asset.Platform}
+		if asset.Platform.Name == "bottlerocket" {
+			// inside a host container the rpm database is the container's own
+			rpmPm.purlPlatform = detector.BottlerocketHostContainerPlatform(conn)
+		}
+		pms = append(pms, rpmPm)
 		if asset.Platform.Name == "fedora" {
 			// https: // snapcraft.io/docs/distro-support
 			pms = append(pms, &SnapPkgManager{conn: conn})

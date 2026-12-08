@@ -1109,6 +1109,55 @@ func enrichFromBottlerocketRelease(pf *inventory.Platform, conn shared.Connectio
 	}
 }
 
+// BottlerocketHostContainerPlatform returns the distribution a Bottlerocket
+// host container is built from, or nil when conn is not such a container.
+//
+// Bottlerocket has no package manager on the host. Users reach it through host
+// containers (control, admin), whose image is an ordinary distribution such as
+// Amazon Linux 2023. Bottlerocket's host-ctr bind-mounts the host's os-release
+// at /etc/bottlerocket-release in every host container, so a scan from inside
+// one detects the platform as the host (bottlerocket), while the packages it
+// can read are the container's own. The caller uses the platform returned here
+// to name those packages.
+// https://github.com/bottlerocket-os/bottlerocket-core-kit/blob/develop/sources/host-ctr/cmd/host-ctr/main.go
+//
+// It returns nil on the host itself (its os-release says bottlerocket), when
+// /etc/bottlerocket-release is missing, and when the container's os-release ID
+// maps to no known platform; callers then keep the platform they have.
+func BottlerocketHostContainerPlatform(conn shared.Connection) *inventory.Platform {
+	f, err := conn.FileSystem().Open("/etc/bottlerocket-release")
+	if err != nil {
+		return nil
+	}
+	f.Close()
+
+	osr, err := NewOSReleaseDetector(conn).osrelease()
+	if err != nil || osr["ID"] == "" || osr["ID"] == "bottlerocket" {
+		return nil
+	}
+
+	// Resolve the container's os-release the way a real host of that
+	// distribution is resolved, minus the bottlerocket overlay.
+	children := make([]*PlatformResolver, 0, len(linuxFamily.Children))
+	for _, c := range linuxFamily.Children {
+		if c != bottlerocket {
+			children = append(children, c)
+		}
+	}
+	linux := &PlatformResolver{
+		Name:     linuxFamily.Name,
+		IsFamily: true,
+		Detect:   linuxFamily.Detect,
+		Children: children,
+	}
+	pf, leaf, resolved := linux.resolvePlatform(&inventory.Platform{}, conn)
+	// the generic fallback names no distribution we could attribute packages to
+	if !resolved || leaf == defaultLinux || pf.Name == "" || pf.Name == "bottlerocket" {
+		return nil
+	}
+	return pf
+}
+
 var windriver = &PlatformResolver{
 	Name:     "wrlinux",
 	IsFamily: false,
