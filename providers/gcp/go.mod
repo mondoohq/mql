@@ -24,6 +24,7 @@ require (
 	cloud.google.com/go/containeranalysis v0.21.1
 	cloud.google.com/go/datastream v1.24.1
 	cloud.google.com/go/deploy v1.35.1
+	cloud.google.com/go/dialogflow v1.89.1
 	cloud.google.com/go/discoveryengine v1.39.0
 	cloud.google.com/go/dlp v1.39.1
 	cloud.google.com/go/documentai v1.52.0

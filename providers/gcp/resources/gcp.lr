@@ -31,6 +31,7 @@ alias gcp.vertexai = gcp.project.vertexaiService
 alias gcp.modelarmor = gcp.project.modelArmorService
 alias gcp.identityplatform = gcp.project.identityPlatformService
 alias gcp.discoveryengine = gcp.project.discoveryEngineService
+alias gcp.dialogflowcx = gcp.project.dialogflowCxService
 alias gcp.speech = gcp.project.speechService
 alias gcp.memcache = gcp.project.memcacheService
 alias gcp.datastream = gcp.project.datastreamService
@@ -1266,6 +1267,8 @@ gcp.project @defaults("name number") {
   discoveryEngine() gcp.project.discoveryEngineService
   // GCP Document AI resources
   documentai() gcp.project.documentaiService
+  // GCP Dialogflow CX (Conversational Agents) resources
+  dialogflowCx() gcp.project.dialogflowCxService
   // GCP Speech-to-Text resources
   speech() gcp.project.speechService
   // Security Command Center findings for this project (active findings only)
@@ -20558,6 +20561,463 @@ private gcp.project.speechService.config @defaults("location") {
   kmsKey() gcp.project.kmsService.keyring.cryptokey
   // Last update time
   updatedAt time
+}
+
+// Google Cloud (GCP) Dialogflow CX
+//
+// Conversational agents built with Dialogflow CX (Conversational Agents),
+// and the `securitySettings` profiles that govern how their conversation data
+// is redacted, retained, and exported. Agents and security settings are
+// regional, so every Dialogflow CX location the project can use is scanned.
+private gcp.project.dialogflowCxService {
+  // Project ID
+  projectId string
+  // Conversational agents across all Dialogflow CX locations
+  agents() []gcp.project.dialogflowCxService.agent
+  // Security settings profiles across all Dialogflow CX locations
+  securitySettings() []gcp.project.dialogflowCxService.securitySetting
+}
+
+// Google Cloud (GCP) Dialogflow CX agent
+//
+// A conversational agent and its security posture. `securitySettings`
+// resolves the profile that redacts and retains its conversation data,
+// `stackdriverLoggingEnabled` and `interactionLoggingEnabled` report what is
+// logged, `audioExportBucket` where call audio goes, and `locked` whether
+// the agent can be edited. Generative AI safety settings for the default
+// language are reported by `promptSecurityEnabled`, `bannedPhrases`, and
+// `raiFilterLevels`. Git integration, client certificates for outbound
+// calls, and the Vertex AI Search engine backing the agent are reported
+// without exposing tokens or keys.
+private gcp.project.dialogflowCxService.agent @defaults("displayName location") {
+  // Full resource name
+  name string
+  // Display name
+  displayName string
+  // Location of the agent, for example `global` or `us-central1`
+  location string
+  // Description
+  description string
+  // Default language code, for example `en`
+  defaultLanguageCode string
+  // Additional language codes the agent supports
+  supportedLanguageCodes []string
+  // Time zone, for example `America/New_York`
+  timeZone string
+  // Security settings profile applied to the agent; null when none is set
+  securitySettings() gcp.project.dialogflowCxService.securitySetting
+  // Whether conversations are logged to Cloud Logging
+  stackdriverLoggingEnabled bool
+  // Whether conversation interactions are stored by Dialogflow
+  //
+  // When true, Dialogflow keeps the conversations for analytics and model
+  // improvement, subject to the agent's security settings.
+  interactionLoggingEnabled bool
+  // Whether consent-based redaction is enabled for logged conversations
+  consentBasedRedactionEnabled bool
+  // Cloud Storage URI that audio is exported to; empty when audio export is off
+  audioExportUri string
+  // Cloud Storage bucket that audio is exported to; null when audio export is off or the bucket is not in this project
+  audioExportBucket() gcp.project.storageService.bucket
+  // Whether speech adaptation is enabled for speech recognition
+  speechAdaptationEnabled bool
+  // Whether spell correction is enabled for user input
+  spellCorrectionEnabled bool
+  // Whether training uses data from all supported languages together
+  multiLanguageTrainingEnabled bool
+  // Whether the agent is locked against changes
+  locked bool
+  // Whether users can submit feedback on agent answers
+  answerFeedbackEnabled bool
+  // Flow that starts conversations; null when the agent starts with a playbook
+  startFlow() gcp.project.dialogflowCxService.agent.flow
+  // Playbook that starts conversations; null when the agent starts with a flow
+  startPlaybook() gcp.project.dialogflowCxService.agent.playbook
+  // Git provider the agent is connected to, for example `github`; empty when Git integration is not configured
+  gitIntegrationProvider string
+  // Git repository URI the agent is connected to
+  gitRepositoryUri string
+  // Git branch the agent tracks
+  gitTrackingBranch string
+  // Git branches the agent can push to and pull from
+  gitBranches []string
+  // Keys of the default end-user metadata used to personalize generative responses
+  personalizationMetadataKeys []string
+  // Client certificates the agent presents to webhooks and tools for mutual TLS
+  clientCertificates() []network.certificate
+  // Secret Manager secret holding the private key of the client certificate; null when none is set or it is in another project
+  clientCertificatePrivateKeySecret() gcp.project.secretmanagerService.secret
+  // Secret Manager secret holding the passphrase of the client certificate private key; null when none is set or it is in another project
+  clientCertificatePassphraseSecret() gcp.project.secretmanagerService.secret
+  // Vertex AI Search (Discovery Engine) engine backing the agent's generative features; null when none is set or it is in another project
+  genAppBuilderEngine() gcp.project.discoveryEngineService.engine
+  // Whether the agent satisfies zone separation; null when not reported
+  satisfiesPzs bool
+  // Whether the agent satisfies zone isolation; null when not reported
+  satisfiesPzi bool
+  // Whether prompt security checks are enabled for the default language
+  //
+  // Prompt security screens user input for prompt injection and jailbreak
+  // attempts before it reaches the generative model.
+  promptSecurityEnabled() bool
+  // Phrases the generative model may not produce, for the default language
+  bannedPhrases() []string
+  // How banned phrases are matched, one of PARTIAL_MATCH or WORD_MATCH; empty when not set
+  bannedPhraseMatchStrategy() string
+  // Responsible AI filter level per safety category, for the default language
+  //
+  // Keys are DANGEROUS_CONTENT, HATE_SPEECH, HARASSMENT, and
+  // SEXUALLY_EXPLICIT_CONTENT. Values are BLOCK_NONE, BLOCK_FEW, BLOCK_SOME,
+  // or BLOCK_MOST. A category that is not listed uses the service default.
+  raiFilterLevels() map[string]string
+  // Generative model used by the agent for the default language; empty when the default model is used
+  generativeModel() string
+  // Whether the fallback to data store search results is disabled for the default language
+  dataStoreFallbackDisabled() bool
+  // Webhooks the agent calls
+  webhooks() []gcp.project.dialogflowCxService.agent.webhook
+  // Flows of the agent
+  flows() []gcp.project.dialogflowCxService.agent.flow
+  // Environments the agent is deployed to
+  environments() []gcp.project.dialogflowCxService.agent.environment
+  // Playbooks of the agent
+  playbooks() []gcp.project.dialogflowCxService.agent.playbook
+  // Tools the agent's playbooks can call
+  tools() []gcp.project.dialogflowCxService.agent.tool
+  // Generators that prompt a large language model during conversations
+  generators() []gcp.project.dialogflowCxService.agent.generator
+}
+
+// Google Cloud (GCP) Dialogflow CX security settings
+//
+// A profile that controls how conversation data of the agents using it is
+// handled. `redactionStrategy` and `redactionScope` with the Sensitive Data
+// Protection `inspectTemplate` and `deidentifyTemplate` decide what is
+// redacted, `retentionWindowDays` and `retentionStrategy` how long data is
+// kept, and `audioExportBucket` with `audioRedactionEnabled` where call audio
+// is exported and whether it is redacted first. `agents` lists the agents
+// that use the profile.
+private gcp.project.dialogflowCxService.securitySetting @defaults("displayName location") {
+  // Full resource name
+  name string
+  // Display name
+  displayName string
+  // Location of the security settings, for example `global` or `us-central1`
+  location string
+  // Redaction strategy, REDACT_WITH_SERVICE when Dialogflow redacts sensitive data; REDACTION_STRATEGY_UNSPECIFIED when redaction is off
+  redactionStrategy string
+  // Where redaction applies, REDACT_DISK_STORAGE to redact data written to persistent storage
+  redactionScope string
+  // Sensitive Data Protection inspect template that finds sensitive data; null when the default is used or the template is not in this project
+  inspectTemplate() gcp.project.dlpService.inspectTemplate
+  // Sensitive Data Protection de-identify template that transforms sensitive data; null when the default is used or the template is not in this project
+  deidentifyTemplate() gcp.project.dlpService.deidentifyTemplate
+  // Days conversation data is retained; null when a retention strategy is set instead
+  //
+  // 0 means data is not retained beyond the conversation. Data is kept no
+  // longer than this window, and no longer than 30 days.
+  retentionWindowDays int
+  // Retention strategy, REMOVE_AFTER_CONVERSATION to delete data when the conversation ends; empty when a retention window is set
+  retentionStrategy string
+  // Data types purged when the retention window ends, for example DIALOGFLOW_HISTORY
+  purgeDataTypes []string
+  // Cloud Storage bucket call audio is exported to; null when audio export is off or the bucket is not in this project
+  audioExportBucket() gcp.project.storageService.bucket
+  // Object name pattern of exported audio files
+  audioExportPattern string
+  // Whether exported audio is redacted
+  audioRedactionEnabled bool
+  // Format of exported audio, one of MULAW, MP3, or OGG
+  audioFormat string
+  // Whether text-to-speech audio of agent responses is exported as well
+  storeTtsAudio bool
+  // Whether conversations are exported to Conversational Insights
+  insightsExportEnabled bool
+  // Agents that use this security settings profile
+  agents() []gcp.project.dialogflowCxService.agent
+}
+
+// Google Cloud (GCP) Dialogflow CX webhook
+//
+// An endpoint the agent calls during conversations. `url`,
+// `serviceDirectoryService`, and `caCertificates` say where calls go and
+// which certificate authorities are trusted, and `serviceAgentAuth`,
+// `serviceAccount`, the OAuth fields, `basicAuthConfigured`, and
+// `credentialSecrets` how calls authenticate. `inlineCredential` reports a
+// password or client secret stored in the webhook rather than in Secret
+// Manager. No credential value is exposed.
+private gcp.project.dialogflowCxService.agent.webhook @defaults("displayName url") {
+  // Full resource name
+  name string
+  // Display name
+  displayName string
+  // Whether the webhook is disabled
+  disabled bool
+  // Execution timeout in seconds; 0 when the default is used
+  timeoutSeconds int
+  // Webhook URL
+  url string
+  // Service Directory service the webhook is reached through, for private network access; empty when not set
+  serviceDirectoryService string
+  // Webhook type, STANDARD or FLEXIBLE
+  webhookType string
+  // HTTP method of a flexible webhook, for example POST
+  httpMethod string
+  // Token the Dialogflow service agent sends, one of NONE, ID_TOKEN, or ACCESS_TOKEN; empty when not set
+  serviceAgentAuth string
+  // Service account whose access token authenticates the call; null when not set or the account is not in this project
+  serviceAccount() gcp.project.iamService.serviceAccount
+  // OAuth client ID used to obtain an access token; empty when OAuth is not configured
+  oauthClientId string
+  // OAuth token endpoint
+  oauthTokenEndpoint string
+  // OAuth scopes requested
+  oauthScopes []string
+  // Whether HTTP basic authentication is configured
+  basicAuthConfigured bool
+  // Whether a password or OAuth client secret is stored in the webhook instead of Secret Manager
+  inlineCredential bool
+  // Secret Manager secrets in this project holding the webhook's credentials and secret request headers
+  credentialSecrets() []gcp.project.secretmanagerService.secret
+  // Names of the static request headers sent with each call
+  requestHeaderNames []string
+  // Names of the request headers whose values come from Secret Manager
+  secretRequestHeaderNames []string
+  // Custom certificate authorities trusted for the webhook's TLS certificate
+  //
+  // Empty when the webhook uses Google's default trust store.
+  caCertificates() []network.certificate
+}
+
+// Google Cloud (GCP) Dialogflow CX flow
+//
+// A conversation flow of an agent. `nluModelType` and
+// `nluClassificationThreshold` set how intents are matched, the logging
+// fields report flow-level overrides of the agent's logging, and
+// `knowledgeConnectorEnabled` with `dataStores` the knowledge the flow
+// answers from. `versions` lists the flow's saved versions.
+private gcp.project.dialogflowCxService.agent.flow @defaults("displayName") {
+  // Full resource name
+  name string
+  // Display name
+  displayName string
+  // Description
+  description string
+  // Whether the flow is locked against changes
+  locked bool
+  // Natural language understanding model, MODEL_TYPE_STANDARD or MODEL_TYPE_ADVANCED
+  nluModelType string
+  // Confidence below which no intent is matched
+  nluClassificationThreshold float
+  // How the NLU model is trained, MODEL_TRAINING_MODE_AUTOMATIC or MODEL_TRAINING_MODE_MANUAL
+  nluModelTrainingMode string
+  // Flow override of Cloud Logging; null when the flow uses the agent setting
+  stackdriverLoggingEnabled bool
+  // Flow override of interaction logging; null when the flow uses the agent setting
+  interactionLoggingEnabled bool
+  // Whether the knowledge connector answers from data stores
+  knowledgeConnectorEnabled bool
+  // Vertex AI Search data stores in this project the flow's knowledge connector answers from
+  dataStores() []gcp.project.discoveryEngineService.dataStore
+  // Whether the language of user input is detected automatically
+  multiLanguageDetectionEnabled bool
+  // Languages the flow responds in when multi-language detection is enabled
+  supportedResponseLanguageCodes []string
+  // Saved versions of the flow
+  versions() []gcp.project.dialogflowCxService.agent.flow.version
+}
+
+// Google Cloud (GCP) Dialogflow CX flow version
+//
+// A saved, immutable snapshot of a flow that environments deploy.
+private gcp.project.dialogflowCxService.agent.flow.version @defaults("displayName state") {
+  // Full resource name
+  name string
+  // Display name
+  displayName string
+  // Description
+  description string
+  // State of the version's training, one of RUNNING, SUCCEEDED, or FAILED
+  state string
+  // Natural language understanding model of the version
+  nluModelType string
+  // Creation time
+  createdAt time
+}
+
+// Google Cloud (GCP) Dialogflow CX environment
+//
+// A deployment target of an agent, such as production. `versions` resolves
+// the flow versions it serves, `webhookOverrides` the webhooks that replace
+// the agent's in this environment, and the test-run fields whether test
+// cases gate deployment. `deployments` and `experiments` list the
+// environment's rollout history.
+private gcp.project.dialogflowCxService.agent.environment @defaults("displayName") {
+  // Full resource name
+  name string
+  // Display name
+  displayName string
+  // Description
+  description string
+  // Last update time
+  updatedAt time
+  // Flow versions deployed to the environment
+  versions() []gcp.project.dialogflowCxService.agent.flow.version
+  // Whether test cases run continuously against the environment
+  continuousTestRunEnabled bool
+  // Whether test cases must pass before a deployment
+  predeploymentTestRunEnabled bool
+  // Webhooks that override the agent's webhooks in this environment
+  webhookOverrides() []gcp.project.dialogflowCxService.agent.webhook
+  // Deployments to the environment
+  deployments() []gcp.project.dialogflowCxService.agent.environment.deployment
+  // Experiments run in the environment
+  experiments() []gcp.project.dialogflowCxService.agent.environment.experiment
+}
+
+// Google Cloud (GCP) Dialogflow CX deployment
+//
+// One deployment of a flow version to an environment.
+private gcp.project.dialogflowCxService.agent.environment.deployment @defaults("state startTime") {
+  // Full resource name
+  name string
+  // Flow version that was deployed
+  flowVersion() gcp.project.dialogflowCxService.agent.flow.version
+  // State, one of RUNNING, SUCCEEDED, or FAILED
+  state string
+  // Start time
+  startTime time
+  // End time
+  endTime time
+}
+
+// Google Cloud (GCP) Dialogflow CX experiment
+//
+// An experiment that routes a share of an environment's traffic to other
+// flow versions. `condition` selects the sessions included, and the rollout
+// fields report automatic rollout and its success and failure conditions.
+private gcp.project.dialogflowCxService.agent.environment.experiment @defaults("displayName state") {
+  // Full resource name
+  name string
+  // Display name
+  displayName string
+  // Description
+  description string
+  // State, one of DRAFT, RUNNING, DONE, or ROLLOUT_FAILED
+  state string
+  // Condition selecting the sessions in the experiment; empty when all sessions are eligible
+  condition string
+  // Condition a rollout step must meet to proceed
+  rolloutCondition string
+  // Condition that fails a rollout step
+  rolloutFailureCondition string
+  // Reason the rollout failed; empty unless the state is ROLLOUT_FAILED
+  rolloutFailureReason string
+  // Creation time
+  createdAt time
+  // Start time
+  startTime time
+  // End time
+  endTime time
+  // Last update time
+  updatedAt time
+}
+
+// Google Cloud (GCP) Dialogflow CX playbook
+//
+// A generative playbook that steers a large language model through a task.
+// `generativeModel` names the model, and `referencedTools`,
+// `referencedFlows`, and `referencedPlaybooks` resolve what the playbook can
+// hand off to.
+private gcp.project.dialogflowCxService.agent.playbook @defaults("displayName playbookType") {
+  // Full resource name
+  name string
+  // Display name
+  displayName string
+  // Goal of the playbook
+  goal string
+  // Playbook type, TASK or ROUTINE
+  playbookType string
+  // Generative model the playbook uses; empty when the agent default is used
+  generativeModel string
+  // Estimated number of tokens the playbook adds to a prompt
+  tokenCount int
+  // Creation time
+  createdAt time
+  // Last update time
+  updatedAt time
+  // Tools the playbook can call
+  referencedTools() []gcp.project.dialogflowCxService.agent.tool
+  // Flows the playbook can transition to
+  referencedFlows() []gcp.project.dialogflowCxService.agent.flow
+  // Playbooks the playbook can transition to
+  referencedPlaybooks() []gcp.project.dialogflowCxService.agent.playbook
+}
+
+// Google Cloud (GCP) Dialogflow CX tool
+//
+// An action playbooks can take: an OpenAPI call, a data store search, or a
+// client-side function, named by `specType`. For OpenAPI tools, `authType` and the fields after it say how
+// calls authenticate, `inlineCredential` reports an API key, bearer token,
+// or client secret stored in the tool rather than in Secret Manager, and
+// `caCertificates` the trusted certificate authorities. `dataStores`
+// resolves the data stores a data store tool searches. No credential value
+// is exposed.
+private gcp.project.dialogflowCxService.agent.tool @defaults("displayName specType") {
+  // Full resource name
+  name string
+  // Display name
+  displayName string
+  // Description
+  description string
+  // Tool type, CUSTOMIZED_TOOL or BUILTIN_TOOL
+  toolType string
+  // Kind of tool, one of openApi, dataStore, or function
+  specType string
+  // Authentication of an OpenAPI tool, one of API_KEY, OAUTH, SERVICE_AGENT, BEARER_TOKEN, or SERVICE_ACCOUNT; empty when calls are unauthenticated
+  authType string
+  // Name of the API key parameter
+  apiKeyName string
+  // Where the API key is sent, HEADER or QUERY_STRING
+  apiKeyRequestLocation string
+  // OAuth grant type, for example CLIENT_CREDENTIAL
+  oauthGrantType string
+  // OAuth client ID
+  oauthClientId string
+  // OAuth token endpoint
+  oauthTokenEndpoint string
+  // OAuth scopes requested
+  oauthScopes []string
+  // Token the Dialogflow service agent sends, ID_TOKEN or ACCESS_TOKEN
+  serviceAgentAuth string
+  // Service account whose access token authenticates calls; null when not set or the account is not in this project
+  serviceAccount() gcp.project.iamService.serviceAccount
+  // Whether an API key, bearer token, or client secret is stored in the tool instead of Secret Manager
+  inlineCredential bool
+  // Secret Manager secret holding the tool's credential; null when none is set or it is in another project
+  credentialSecret() gcp.project.secretmanagerService.secret
+  // Service Directory service the tool is reached through, for private network access; empty when not set
+  serviceDirectoryService string
+  // Custom certificate authorities trusted for the API's TLS certificate
+  //
+  // Empty when the tool uses Google's default trust store.
+  caCertificates() []network.certificate
+  // Vertex AI Search data stores in this project a data store tool searches
+  dataStores() []gcp.project.discoveryEngineService.dataStore
+}
+
+// Google Cloud (GCP) Dialogflow CX generator
+//
+// A prompt that calls a large language model during a conversation.
+private gcp.project.dialogflowCxService.agent.generator @defaults("displayName generativeModel") {
+  // Full resource name
+  name string
+  // Display name
+  displayName string
+  // Generative model the generator uses; empty when the agent default is used
+  generativeModel string
+  // Sampling temperature; null when the default is used
+  temperature float
 }
 
 // Google Cloud Document AI

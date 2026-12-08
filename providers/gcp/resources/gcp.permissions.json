@@ -1,7 +1,7 @@
 {
   "provider": "gcp",
   "version": "14.16.2",
-  "generated_at": "2026-12-08T11:56:46-08:00",
+  "generated_at": "2026-12-08T12:04:34-08:00",
   "permissions": [
     "accessapproval.settings.get",
     "agentidentity.authProviders.getIamPolicy",
@@ -230,6 +230,18 @@
     "datastream.privateConnections.list",
     "datastream.routes.list",
     "datastream.streams.list",
+    "dialogflow.agents.get",
+    "dialogflow.agents.list",
+    "dialogflow.deployments.list",
+    "dialogflow.environments.list",
+    "dialogflow.experiments.list",
+    "dialogflow.flows.list",
+    "dialogflow.generators.list",
+    "dialogflow.playbooks.list",
+    "dialogflow.securitySettings.list",
+    "dialogflow.tools.list",
+    "dialogflow.versions.list",
+    "dialogflow.webhooks.list",
     "discoveryengine.aclConfigs.get",
     "discoveryengine.assistants.list",
     "discoveryengine.cmekConfigs.list",
@@ -1860,6 +1872,78 @@
       "service": "datastream",
       "action": "ListStreams",
       "source_file": "datastream.go"
+    },
+    {
+      "permission": "dialogflow.agents.get",
+      "service": "dialogflow",
+      "action": "GetGenerativeSettings",
+      "source_file": "dialogflowcx.go"
+    },
+    {
+      "permission": "dialogflow.agents.list",
+      "service": "dialogflow",
+      "action": "ListAgents",
+      "source_file": "dialogflowcx.go"
+    },
+    {
+      "permission": "dialogflow.deployments.list",
+      "service": "dialogflow",
+      "action": "ListDeployments",
+      "source_file": "dialogflowcx.go"
+    },
+    {
+      "permission": "dialogflow.environments.list",
+      "service": "dialogflow",
+      "action": "ListEnvironments",
+      "source_file": "dialogflowcx.go"
+    },
+    {
+      "permission": "dialogflow.experiments.list",
+      "service": "dialogflow",
+      "action": "ListExperiments",
+      "source_file": "dialogflowcx.go"
+    },
+    {
+      "permission": "dialogflow.flows.list",
+      "service": "dialogflow",
+      "action": "ListFlows",
+      "source_file": "dialogflowcx.go"
+    },
+    {
+      "permission": "dialogflow.generators.list",
+      "service": "dialogflow",
+      "action": "ListGenerators",
+      "source_file": "dialogflowcx.go"
+    },
+    {
+      "permission": "dialogflow.playbooks.list",
+      "service": "dialogflow",
+      "action": "ListPlaybooks",
+      "source_file": "dialogflowcx.go"
+    },
+    {
+      "permission": "dialogflow.securitySettings.list",
+      "service": "dialogflow",
+      "action": "ListSecuritySettings",
+      "source_file": "dialogflowcx.go"
+    },
+    {
+      "permission": "dialogflow.tools.list",
+      "service": "dialogflow",
+      "action": "ListTools",
+      "source_file": "dialogflowcx.go"
+    },
+    {
+      "permission": "dialogflow.versions.list",
+      "service": "dialogflow",
+      "action": "ListVersions",
+      "source_file": "dialogflowcx.go"
+    },
+    {
+      "permission": "dialogflow.webhooks.list",
+      "service": "dialogflow",
+      "action": "ListWebhooks",
+      "source_file": "dialogflowcx.go"
     },
     {
       "permission": "discoveryengine.aclConfigs.get",

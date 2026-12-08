@@ -1503,6 +1503,14 @@ var gcpPermissionOverrides = map[string]map[string]string{
 		// GetIamPolicy is called on a queue; the real permission is queue-scoped.
 		"GetIamPolicy": "cloudtasks.queues.getIamPolicy",
 	},
+	"dialogflow": {
+		// Dialogflow publishes no generativeSettings permission; generative
+		// settings are part of the agent and read with dialogflow.agents.get.
+		"GetGenerativeSettings": "dialogflow.agents.get",
+		// Dialogflow publishes no dialogflow.locations.* permission, so the
+		// Locations mixin needs none.
+		"ListLocations": "",
+	},
 	"discoveryengine": {
 		// GetDataStore → singular "dataStore" by default; the real IAM permission
 		// is the plural form.
