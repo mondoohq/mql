@@ -2639,6 +2639,15 @@ auditd.rules {
 // list the rules, and on a connection that cannot run commands, such as a
 // container image or a mounted disk.
 auditd.loadedRules {
+  // Loaded rules as auditctl prints them, one rule per line
+  //
+  // The output of `auditctl -l` without parsing, in the kernel's order:
+  // `-w /etc/passwd -p wa -k identity` or
+  // `-a always,exit -F arch=b64 -S adjtimex,settimeofday -F key=time-change`.
+  // Empty when the kernel has no rules. For a check that reads a rule's
+  // parts, prefer `syscalls` and `watches`; this is for matching a rule as
+  // text, as an audit procedure that greps `auditctl -l` does.
+  lines() []string
   // File watch rules (-w entries)
   files() []auditd.rule.file
   // Syscall audit rules (-a entries)

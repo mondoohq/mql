@@ -400,6 +400,7 @@ auditd.config.spaceLeftAction 14.0.2
 auditd.loadedRules 14.24.2
 auditd.loadedRules.disablesSyscallAuditing 14.33.5
 auditd.loadedRules.files 14.24.2
+auditd.loadedRules.lines 14.61.7
 auditd.loadedRules.syscalls 14.24.2
 auditd.loadedRules.watches 14.24.2
 auditd.rule 11.4.21
