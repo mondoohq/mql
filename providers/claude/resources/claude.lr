@@ -1067,6 +1067,11 @@ claude.userProfile @defaults("id name accessType enforcementStatus") {
   //
   // Empty when no action is open.
   enforcementActions []claude.userProfile.enforcementAction
+  // Policy attestations recorded on this profile
+  //
+  // One entry per attestation key, with how the platform established it.
+  // Empty when the profile holds none.
+  policyAttestations() []claude.userProfile.policyAttestation
   // Organization workspaces this profile is attached to
   //
   // Every inference request through these workspaces must name this
@@ -1082,6 +1087,31 @@ claude.userProfile @defaults("id name accessType enforcementStatus") {
   // requests naming this profile run on Claude on Google Cloud's Agent
   // Platform. Every profile has one set.
   googleDataControls() claude.googleDataControls
+}
+
+// Policy attestation on a Claude user profile
+//
+// Attestation a platform recorded on a user profile under an attestation
+// `key`, with how the platform established it (`type`) and, for a match
+// against an eligibility list, the version of the list the end customer
+// was found in.
+private claude.userProfile.policyAttestation @defaults("key type") {
+  // Attestation key
+  //
+  // Names the policy attested to, for example `efs_edc_20261119`.
+  key string
+  // How the platform established the attestation
+  //
+  // One of list, policy, or unspecified, and Anthropic may add values.
+  // `list` when the platform found the end customer in a version of the
+  // key's eligibility list, `policy` when the platform applied the key's
+  // policy definition itself, which only platforms Anthropic approved for
+  // it may do, and `unspecified` when the platform did not say.
+  type string
+  // Eligibility list version the end customer was found in
+  //
+  // Identifier prefixed `elst_`. Set when `type` is `list`, null otherwise.
+  eligibilityListId string
 }
 
 // Enforcement action on a Claude user profile
@@ -1389,6 +1419,14 @@ claude.organization @defaults("id name") {
   // since midnight UTC seven days ago. Not available to organizations with
   // HIPAA readiness enabled.
   analyticsCost() []claude.organization.analyticsCostEntry
+  // Activity in Claude projects
+  //
+  // One entry per project with activity in the seven UTC days before
+  // today, summed over those days. Covers projects in the new projects
+  // experience, not classic projects. Available to organizations on a
+  // Claude Enterprise plan, with an admin API key that has the
+  // read:analytics scope.
+  analyticsProjects() []claude.organization.analyticsProjectEntry
   // Compliance review cases Anthropic sent about flagged messages
   //
   // Open and closed cases. Requires an admin API key with the
@@ -1576,6 +1614,83 @@ claude.organization.analyticsCostEntry @defaults("product model amount currency"
   currency string
   // Requests made
   requests int
+}
+
+// Claude organization project activity
+//
+// Activity in one Claude project over one window: messages sent, sessions
+// and users with activity, and the spend attributed to the project, with
+// its `name`, current `status`, `product`, and creator. Read through
+// `claude.organization.analyticsProjects`, or for one RBAC group through
+// `claude.organization.rbacGroup.analyticsProjects`.
+claude.organization.analyticsProjectEntry @defaults("name status messageCount userCount") {
+  // Window start timestamp
+  startingAt time
+  // Window end timestamp
+  endingAt time
+  // Project identifier
+  //
+  // For example `chan_01...`.
+  projectId string
+  // Project name
+  //
+  // Null when the project has no name, is private, is deleted, or cannot be
+  // resolved.
+  name string
+  // Current state of the project
+  //
+  // The state now, not during the window. One of active or archived, and
+  // Anthropic may add values. Null when the project is deleted or cannot be
+  // resolved.
+  status string
+  // Product the project's usage bills under
+  //
+  // Set when the project is created, for example claude_code or
+  // chat_cowork_unified. Null when the product is not known.
+  product string
+  // Project creation timestamp
+  //
+  // Null when no creation was recorded.
+  createdAt time
+  // Organization member who created the project
+  //
+  // Null when no creation was recorded or the creator is no longer a member
+  // of the organization.
+  createdBy() claude.organization.member
+  // RBAC group the activity is attributed to
+  //
+  // Set on entries read through an RBAC group.
+  rbacGroup() claude.organization.rbacGroup
+  // Messages users sent in the project
+  messageCount int
+  // Sessions that made at least one request to Claude
+  //
+  // A session is the project chat or one of its threads. Null when the
+  // count is not available.
+  sessionCount int
+  // Users with activity in the project
+  //
+  // A user has activity if they sent a message, or if a session or routine
+  // they started made a request to Claude. Null when the count is not
+  // available.
+  userCount int
+  // Estimated overage spend attributed to the project
+  //
+  // Decimal string in fractional minor units of `currency`, for example
+  // cents for USD. Each member's metered overage spend after discounts and
+  // before credits, divided across their projects by list price. An
+  // estimate, not a billing figure. Null when spend reporting is not enabled
+  // for the organization or spend data is unavailable.
+  estimatedOverageSpend string
+  // Value of the project's requests at list price, before discounts
+  //
+  // Decimal string in fractional minor units of `currency`. Does not match
+  // billed spend. Null under the same conditions as estimatedOverageSpend.
+  listAmount string
+  // Currency code
+  //
+  // Null when both estimatedOverageSpend and listAmount are null.
+  currency string
 }
 
 // Claude compliance review case
@@ -2565,6 +2680,11 @@ claude.organization.rbacGroup @defaults("id name sourceType") {
   //
   // Same window and breakdown as the organization's analyticsCost.
   analyticsCost() []claude.organization.analyticsCostEntry
+  // Activity of the group's members in Claude projects
+  //
+  // Same window as the organization's analyticsProjects, for activity by
+  // members who belonged to the group on the day it occurred.
+  analyticsProjects() []claude.organization.analyticsProjectEntry
   // Timestamp when the group was created
   createdAt time
   // Timestamp when the group was last updated

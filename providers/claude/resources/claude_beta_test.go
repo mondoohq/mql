@@ -133,6 +133,38 @@ func TestUserProfilePrograms(t *testing.T) {
 	assert.False(t, ok)
 }
 
+// Synthetic: a profile read with the attestation beta header, shaped after
+// the API reference, holding one attestation of each type.
+func TestPolicyAttestationArgs(t *testing.T) {
+	p := decodeAPI[anthropic.BetaUserProfile](t, `{
+		"id": "uprof_01",
+		"policy_attestations": {
+			"efs_edc_20261119": {"type": "list", "eligibility_list_id": "elst_01"},
+			"efs_cyber_20261201": {"type": "policy"},
+			"efs_legacy": {"type": "unspecified"}
+		}
+	}`)
+	require.Len(t, p.PolicyAttestations, 3)
+
+	list := policyAttestationArgs("uprof_01", "efs_edc_20261119", p.PolicyAttestations["efs_edc_20261119"])
+	assert.Equal(t, "efs_edc_20261119", list["key"].Value)
+	assert.Equal(t, "list", list["type"].Value)
+	assert.Equal(t, "elst_01", list["eligibilityListId"].Value)
+
+	policy := policyAttestationArgs("uprof_01", "efs_cyber_20261201", p.PolicyAttestations["efs_cyber_20261201"])
+	assert.Equal(t, "policy", policy["type"].Value)
+	assert.Nil(t, policy["eligibilityListId"].Value)
+
+	unspecified := policyAttestationArgs("uprof_01", "efs_legacy", p.PolicyAttestations["efs_legacy"])
+	assert.Equal(t, "unspecified", unspecified["type"].Value)
+	assert.Nil(t, unspecified["eligibilityListId"].Value)
+
+	// The same key on two profiles is two attestations.
+	assert.NotEqual(t, list["__id"].Value,
+		policyAttestationArgs("uprof_02", "efs_edc_20261119", p.PolicyAttestations["efs_edc_20261119"])["__id"].Value)
+	assert.NotEqual(t, list["__id"].Value, policy["__id"].Value)
+}
+
 // Synthetic: sessions shaped after the API reference. A session with a
 // budget and tracked cost, and one where neither is available yet.
 func TestSessionArgs(t *testing.T) {

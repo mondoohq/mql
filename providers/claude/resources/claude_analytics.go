@@ -320,3 +320,109 @@ func (r *mqlClaudeOrganizationAnalyticsCostEntry) rbacGroup() (*mqlClaudeOrganiz
 	}
 	return group, nil
 }
+
+// claude.organization.analyticsProjectEntry
+
+type mqlClaudeOrganizationAnalyticsProjectEntryInternal struct {
+	cacheCreatorID   string
+	cacheRbacGroupID string
+}
+
+// analyticsProjectWindow is the window project activity is summed over: the
+// same start as the usage and cost entries, up to midnight UTC today. The
+// API takes whole days and treats the end date as exclusive, so the window
+// holds the seven complete days before today; activity for today is
+// typically published a day later.
+func analyticsProjectWindow(now time.Time) (time.Time, time.Time) {
+	d := now.UTC()
+	return analyticsWindowStart(now), time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, time.UTC)
+}
+
+func analyticsProjectArgs(scope string, start, end time.Time, item anthropic.BetaAnalyticsSessionProjectActivity) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"__id":                  llx.StringData("project/" + scope + "/" + start.UTC().Format(time.DateOnly) + "/" + item.ProjectID),
+		"startingAt":            llx.TimeData(start),
+		"endingAt":              llx.TimeData(end),
+		"projectId":             llx.StringData(item.ProjectID),
+		"name":                  llx.StringDataPtr(nullableString(item.ProjectName)),
+		"status":                llx.StringDataPtr(nullableString(string(item.ProjectStatus))),
+		"product":               llx.StringDataPtr(nullableString(item.Product)),
+		"createdAt":             llx.TimeDataPtr(nullableTime(item.CreatedAt)),
+		"messageCount":          llx.IntData(item.MessageCount),
+		"sessionCount":          nullableRequests(item.JSON.DistinctSessionCount.Valid(), item.DistinctSessionCount),
+		"userCount":             nullableRequests(item.JSON.DistinctUserCount.Valid(), item.DistinctUserCount),
+		"estimatedOverageSpend": llx.StringDataPtr(nullableString(item.EstimatedOverageSpend)),
+		"listAmount":            llx.StringDataPtr(nullableString(item.AttributedListPrice)),
+		"currency":              llx.StringDataPtr(nullableString(item.Currency)),
+	}
+}
+
+// listAnalyticsProjects reads the project activity for the organization, or
+// for one RBAC group's members when rbacGroupID is set.
+func listAnalyticsProjects(runtime *plugin.Runtime, rbacGroupID string) ([]any, error) {
+	client, err := adminSDKClient(runtime)
+	if err != nil {
+		return nil, err
+	}
+	start, end := analyticsProjectWindow(time.Now())
+	params := anthropic.BetaOrganizationAnalyticsProjectListParams{
+		StartingDate: anthropic.Time(start),
+		EndingDate:   anthropic.Time(end),
+		Limit:        anthropic.Int(1000),
+	}
+	scope := "organization"
+	if rbacGroupID != "" {
+		params.Filter = []string{"rbac_group_id:" + rbacGroupID}
+		scope = rbacGroupID
+	}
+	items, err := collectCursorPages(client.Beta.Organization.Analytics.Projects.List(context.Background(), params))
+	if err != nil {
+		return nil, classifyAnalyticsError(fmt.Errorf("listing project analytics: %w", err))
+	}
+
+	res := make([]any, 0, len(items))
+	for _, item := range items {
+		mqlEntry, err := CreateResource(runtime, "claude.organization.analyticsProjectEntry", analyticsProjectArgs(scope, start, end, item))
+		if err != nil {
+			return nil, err
+		}
+		entry := mqlEntry.(*mqlClaudeOrganizationAnalyticsProjectEntry)
+		entry.cacheCreatorID = item.CreatedBy.UserID
+		entry.cacheRbacGroupID = rbacGroupID
+		res = append(res, mqlEntry)
+	}
+	return res, nil
+}
+
+func (r *mqlClaudeOrganization) analyticsProjects() ([]any, error) {
+	return listAnalyticsProjects(r.MqlRuntime, "")
+}
+
+func (r *mqlClaudeOrganizationRbacGroup) analyticsProjects() ([]any, error) {
+	return listAnalyticsProjects(r.MqlRuntime, r.Id.Data)
+}
+
+func (r *mqlClaudeOrganizationAnalyticsProjectEntry) createdBy() (*mqlClaudeOrganizationMember, error) {
+	member, ok, err := lookupMember(r.MqlRuntime, r.cacheCreatorID)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		r.CreatedBy.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	return member, nil
+}
+
+func (r *mqlClaudeOrganizationAnalyticsProjectEntry) rbacGroup() (*mqlClaudeOrganizationRbacGroup, error) {
+	group, ok, err := lookupOrganizationChild[*mqlClaudeOrganizationRbacGroup](
+		r.MqlRuntime, r.cacheRbacGroupID, (*mqlClaudeOrganization).GetRbacGroups)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		r.RbacGroup.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	return group, nil
+}
