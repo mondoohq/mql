@@ -306,6 +306,7 @@ func listGoFiles(dir string) []string {
 // where they differ from the Go package name.
 var awsServiceNameOverrides = map[string]string{
 	"bedrockagent":             "bedrock",
+	"qconnect":                 "wisdom",
 	"bedrockagentcorecontrol":  "bedrock-agentcore",
 	"agentregistrycontrol":     "agent-registry",
 	"cloudhsmv2":               "cloudhsm",
@@ -789,6 +790,7 @@ func awsConnectionMethodToService(method string) string {
 		"bedrock":                  "bedrock",
 		"bedrockagent":             "bedrockagent",
 		"qbusiness":                "qbusiness",
+		"qconnect":                 "qconnect",
 		"s3vectors":                "s3vectors",
 		"bedrockagentcorecontrol":  "bedrockagentcorecontrol",
 		"agentregistrycontrol":     "agentregistrycontrol",

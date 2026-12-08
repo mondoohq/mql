@@ -98,6 +98,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/personalize"
 	"github.com/aws/aws-sdk-go-v2/service/pipes"
 	"github.com/aws/aws-sdk-go-v2/service/qbusiness"
+	"github.com/aws/aws-sdk-go-v2/service/qconnect"
 	"github.com/aws/aws-sdk-go-v2/service/ram"
 	"github.com/aws/aws-sdk-go-v2/service/rds"
 	"github.com/aws/aws-sdk-go-v2/service/redshift"
@@ -673,6 +674,10 @@ func (t *AwsConnection) BedrockAgent(region string) *bedrockagent.Client {
 
 func (t *AwsConnection) QBusiness(region string) *qbusiness.Client {
 	return regionalClient(t, "qbusiness", region, qbusiness.NewFromConfig)
+}
+
+func (t *AwsConnection) QConnect(region string) *qconnect.Client {
+	return regionalClient(t, "qconnect", region, qconnect.NewFromConfig)
 }
 
 func (t *AwsConnection) S3Vectors(region string) *s3vectors.Client {

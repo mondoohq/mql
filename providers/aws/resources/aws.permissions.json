@@ -1183,6 +1183,23 @@
     "wafv2:ListRuleGroups",
     "wafv2:ListTagsForResource",
     "wafv2:ListWebACLs",
+    "wisdom:GetAIGuardrail",
+    "wisdom:GetAIPrompt",
+    "wisdom:GetAssistant",
+    "wisdom:GetKnowledgeBase",
+    "wisdom:ListAIAgentVersions",
+    "wisdom:ListAIAgents",
+    "wisdom:ListAIGuardrailVersions",
+    "wisdom:ListAIGuardrails",
+    "wisdom:ListAIPromptVersions",
+    "wisdom:ListAIPrompts",
+    "wisdom:ListAssistantAssociations",
+    "wisdom:ListAssistants",
+    "wisdom:ListContents",
+    "wisdom:ListImportJobs",
+    "wisdom:ListKnowledgeBases",
+    "wisdom:ListMessageTemplates",
+    "wisdom:ListQuickResponses",
     "workdocs:DescribeFolderContents",
     "workdocs:DescribeUsers",
     "workdocs:GetFolder",
@@ -8617,6 +8634,108 @@
       "service": "wafv2",
       "action": "ListWebACLs",
       "source_file": "aws_waf.go"
+    },
+    {
+      "permission": "wisdom:GetAIGuardrail",
+      "service": "wisdom",
+      "action": "GetAIGuardrail",
+      "source_file": "aws_qconnect.go"
+    },
+    {
+      "permission": "wisdom:GetAIPrompt",
+      "service": "wisdom",
+      "action": "GetAIPrompt",
+      "source_file": "aws_qconnect.go"
+    },
+    {
+      "permission": "wisdom:GetAssistant",
+      "service": "wisdom",
+      "action": "GetAssistant",
+      "source_file": "aws_qconnect.go"
+    },
+    {
+      "permission": "wisdom:GetKnowledgeBase",
+      "service": "wisdom",
+      "action": "GetKnowledgeBase",
+      "source_file": "aws_qconnect.go"
+    },
+    {
+      "permission": "wisdom:ListAIAgentVersions",
+      "service": "wisdom",
+      "action": "ListAIAgentVersions",
+      "source_file": "aws_qconnect.go"
+    },
+    {
+      "permission": "wisdom:ListAIAgents",
+      "service": "wisdom",
+      "action": "ListAIAgents",
+      "source_file": "aws_qconnect.go"
+    },
+    {
+      "permission": "wisdom:ListAIGuardrailVersions",
+      "service": "wisdom",
+      "action": "ListAIGuardrailVersions",
+      "source_file": "aws_qconnect.go"
+    },
+    {
+      "permission": "wisdom:ListAIGuardrails",
+      "service": "wisdom",
+      "action": "ListAIGuardrails",
+      "source_file": "aws_qconnect.go"
+    },
+    {
+      "permission": "wisdom:ListAIPromptVersions",
+      "service": "wisdom",
+      "action": "ListAIPromptVersions",
+      "source_file": "aws_qconnect.go"
+    },
+    {
+      "permission": "wisdom:ListAIPrompts",
+      "service": "wisdom",
+      "action": "ListAIPrompts",
+      "source_file": "aws_qconnect.go"
+    },
+    {
+      "permission": "wisdom:ListAssistantAssociations",
+      "service": "wisdom",
+      "action": "ListAssistantAssociations",
+      "source_file": "aws_qconnect.go"
+    },
+    {
+      "permission": "wisdom:ListAssistants",
+      "service": "wisdom",
+      "action": "ListAssistants",
+      "source_file": "aws_qconnect.go"
+    },
+    {
+      "permission": "wisdom:ListContents",
+      "service": "wisdom",
+      "action": "ListContents",
+      "source_file": "aws_qconnect.go"
+    },
+    {
+      "permission": "wisdom:ListImportJobs",
+      "service": "wisdom",
+      "action": "ListImportJobs",
+      "source_file": "aws_qconnect.go"
+    },
+    {
+      "permission": "wisdom:ListKnowledgeBases",
+      "service": "wisdom",
+      "action": "ListKnowledgeBases",
+      "source_file": "aws_qconnect.go"
+    },
+    {
+      "permission": "wisdom:ListMessageTemplates",
+      "service": "wisdom",
+      "action": "ListMessageTemplates",
+      "source_file": "aws_qconnect.go"
+    },
+    {
+      "permission": "wisdom:ListQuickResponses",
+      "service": "wisdom",
+      "action": "ListQuickResponses",
+      "source_file": "aws_qconnect.go"
     },
     {
       "permission": "workdocs:DescribeFolderContents",

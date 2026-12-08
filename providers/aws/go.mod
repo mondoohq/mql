@@ -100,6 +100,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/personalize v1.56.15
 	github.com/aws/aws-sdk-go-v2/service/pipes v1.32.15
 	github.com/aws/aws-sdk-go-v2/service/qbusiness v1.43.8
+	github.com/aws/aws-sdk-go-v2/service/qconnect v1.45.1
 	github.com/aws/aws-sdk-go-v2/service/ram v1.46.4
 	github.com/aws/aws-sdk-go-v2/service/rds v1.136.0
 	github.com/aws/aws-sdk-go-v2/service/redshift v1.73.1

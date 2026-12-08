@@ -38137,6 +38137,639 @@ private aws.qBusiness.webExperience @defaults("id status") {
   tags() map[string]string
 }
 
+// Amazon Q in Connect
+//
+// Generative AI assistants and knowledge bases that Amazon Connect contact
+// center agents and self-service flows use. `assistants` lists the
+// assistants in every enabled region, with their AI agents, AI prompts, and
+// AI guardrails. `knowledgeBases` lists the knowledge bases that supply
+// their content, with the message templates, quick responses, and documents
+// stored in them.
+aws.qConnect {
+  // Assistants in the account
+  assistants() []aws.qConnect.assistant
+  // Knowledge bases in the account
+  knowledgeBases() []aws.qConnect.knowledgeBase
+}
+
+// Amazon Q in Connect assistant
+//
+// Generative AI assistant serving Amazon Connect contacts. `kmsKey` is the
+// customer-managed key encrypting its data and `integrationTopic` the SNS
+// topic it streams chat messages to. `configuredAiAgents` lists the AI agents
+// it runs for each use case, `aiAgents`, `aiPrompts`, and `aiGuardrails` every
+// one defined on it, and `knowledgeBases` the knowledge bases it answers
+// from. The `arn` field selects an assistant.
+private aws.qConnect.assistant @defaults("name status type") {
+  // ARN of the assistant
+  arn string
+  // Unique identifier of the assistant
+  id string
+  // Name of the assistant
+  name string
+  // Region where the assistant exists
+  region string
+  // Description of the assistant
+  description string
+  // Current status of the assistant
+  //
+  // One of CREATE_IN_PROGRESS, CREATE_FAILED, ACTIVE, DELETE_IN_PROGRESS, DELETE_FAILED, or DELETED.
+  status string
+  // Type of the assistant
+  //
+  // For example AGENT.
+  type string
+  // Capability version of the assistant
+  //
+  // V1 or V2. Empty when not reported.
+  capabilityType string
+  // Region in which the assistant was last modified
+  lastModifiedRegion string
+  // Time the assistant was last modified
+  lastModifiedAt time
+  // Tags assigned to the assistant
+  tags map[string]string
+  // Customer-managed KMS key encrypting the assistant's data
+  //
+  // Null when the assistant is encrypted with an AWS owned key.
+  kmsKey() aws.kms.key
+  // Customer-managed KMS keys encrypting the assistant's replicas in other regions
+  replicaKmsKeys() []aws.kms.key
+  // SNS topic the assistant streams chat messages to
+  //
+  // Null when no topic integration is configured.
+  integrationTopic() aws.sns.topic
+  // Global resiliency status of the assistant
+  //
+  // Empty when the assistant is not replicated across regions.
+  globalResiliencyStatus() string
+  // AI agent types whose configured AI agent is turned off
+  //
+  // The agent stays configured but does not run. Empty when every configured agent runs.
+  disabledAiAgentTypes []string
+  // AI agents the assistant runs, one per AI agent type
+  //
+  // A version-qualified configuration resolves to that version. Agents that can no longer be found are left out.
+  configuredAiAgents() []aws.qConnect.aiAgent
+  // Orchestrator use cases configured on the assistant
+  //
+  // For example Connect.SelfService or Connect.AgentAssistance.
+  orchestratorUseCases []string
+  // AI agents that orchestrate the assistant's configured use cases
+  orchestratorAiAgents() []aws.qConnect.aiAgent
+  // Associations that connect knowledge bases to the assistant
+  associations() []aws.qConnect.assistantAssociation
+  // Knowledge bases the assistant answers from
+  knowledgeBases() []aws.qConnect.knowledgeBase
+  // AI agents defined on the assistant, both system defaults and customer-created
+  aiAgents() []aws.qConnect.aiAgent
+  // AI prompts defined on the assistant, both system defaults and customer-created
+  aiPrompts() []aws.qConnect.aiPrompt
+  // AI guardrails defined on the assistant
+  aiGuardrails() []aws.qConnect.aiGuardrail
+}
+
+// Amazon Q in Connect assistant association
+//
+// Link between an assistant and a knowledge base it answers from, either a
+// Q in Connect knowledge base (`knowledgeBase`) or an Amazon Bedrock knowledge
+// base reached with an IAM role (`bedrockKnowledgeBase` and `iamRole`).
+private aws.qConnect.assistantAssociation @defaults("associationType") {
+  // ARN of the association
+  arn string
+  // Unique identifier of the association
+  id string
+  // Region where the association exists
+  region string
+  // Kind of knowledge base the association connects
+  //
+  // KNOWLEDGE_BASE or EXTERNAL_BEDROCK_KNOWLEDGE_BASE.
+  associationType string
+  // Region in which the association was last modified
+  lastModifiedRegion string
+  // Time the association was last modified
+  lastModifiedAt time
+  // Tags assigned to the association
+  tags map[string]string
+  // Q in Connect knowledge base the association connects
+  //
+  // Null unless the association type is KNOWLEDGE_BASE.
+  knowledgeBase() aws.qConnect.knowledgeBase
+  // Amazon Bedrock knowledge base the association connects
+  //
+  // Null unless the association type is EXTERNAL_BEDROCK_KNOWLEDGE_BASE.
+  bedrockKnowledgeBase() aws.bedrock.knowledgeBase
+  // IAM role the assistant assumes to read the Amazon Bedrock knowledge base
+  //
+  // Null unless the association type is EXTERNAL_BEDROCK_KNOWLEDGE_BASE.
+  iamRole() aws.iam.role
+}
+
+// Amazon Q in Connect knowledge base
+//
+// Store of the content an assistant answers from, or of the message
+// templates and quick responses agents send. `knowledgeBaseType` says which.
+// Content is synced from an Amazon AppIntegrations data integration
+// (`appIntegrationArn`, `appIntegrationObjectFields`) or crawled from the web
+// (`webCrawlerSeedUrls`, `webCrawlerScope`, `webCrawlerInclusionFilters`,
+// `webCrawlerExclusionFilters`). `kmsKey` is the customer-managed key
+// encrypting it. The `arn` field selects a knowledge base.
+private aws.qConnect.knowledgeBase @defaults("name knowledgeBaseType status") {
+  // ARN of the knowledge base
+  arn string
+  // Unique identifier of the knowledge base
+  id string
+  // Name of the knowledge base
+  name string
+  // Region where the knowledge base exists
+  region string
+  // Description of the knowledge base
+  description string
+  // Kind of knowledge base
+  //
+  // One of EXTERNAL, CUSTOM, QUICK_RESPONSES, MESSAGE_TEMPLATES, or MANAGED.
+  knowledgeBaseType string
+  // Current status of the knowledge base
+  //
+  // One of CREATE_IN_PROGRESS, CREATE_FAILED, ACTIVE, DELETE_IN_PROGRESS, DELETE_FAILED, or DELETED.
+  status string
+  // Region in which the knowledge base was last modified
+  lastModifiedRegion string
+  // Time the knowledge base was last modified
+  lastModifiedAt time
+  // Tags assigned to the knowledge base
+  tags map[string]string
+  // Where the knowledge base's content comes from
+  //
+  // APP_INTEGRATIONS, WEB_CRAWLER, or empty when content is uploaded directly.
+  sourceType string
+  // ARN of the Amazon AppIntegrations data integration the content is synced from
+  //
+  // Empty unless the source type is APP_INTEGRATIONS.
+  appIntegrationArn string
+  // Fields of the integrated objects that are synced into the knowledge base
+  appIntegrationObjectFields []string
+  // URLs the web crawler starts from
+  webCrawlerSeedUrls []string
+  // How far the web crawler follows links from the seed URLs
+  //
+  // HOST_ONLY or SUBDOMAINS. Empty when the crawler may follow links to any domain, or when the source is not a web crawler.
+  webCrawlerScope string
+  // Regular expressions selecting the URLs the web crawler includes
+  webCrawlerInclusionFilters []string
+  // Regular expressions selecting the URLs the web crawler skips
+  webCrawlerExclusionFilters []string
+  // Maximum rate at which the web crawler fetches URLs, per host per minute
+  //
+  // Null when no limit is set or the source is not a web crawler.
+  webCrawlerRateLimit int
+  // How documents are split into chunks for vector search
+  //
+  // One of FIXED_SIZE, NONE, HIERARCHICAL, or SEMANTIC. Empty when not configured.
+  chunkingStrategy string
+  // How documents are parsed before chunking
+  //
+  // BEDROCK_FOUNDATION_MODEL, or empty when the default parser is used.
+  parsingStrategy string
+  // Foundation model that parses documents
+  //
+  // Null unless the parsing strategy is BEDROCK_FOUNDATION_MODEL.
+  parsingModel() aws.bedrock.foundationModel
+  // URI template that builds links to source documents shown with answers
+  renderingTemplateUri string
+  // Customer-managed KMS key encrypting the knowledge base
+  //
+  // Null when the knowledge base is encrypted with an AWS owned key.
+  kmsKey() aws.kms.key
+  // Customer-managed KMS keys encrypting the knowledge base's replicas in other regions
+  replicaKmsKeys() []aws.kms.key
+  // Status of the latest content ingestion
+  //
+  // For example SYNC_SUCCESS or SYNC_FAILED. Empty when the knowledge base has no ingestion.
+  ingestionStatus() string
+  // Reasons the latest content ingestion failed
+  ingestionFailureReasons() []string
+  // Time the knowledge base's content last changed
+  lastContentModifiedAt() time
+  // Assistants that answer from the knowledge base
+  assistants() []aws.qConnect.assistant
+  // Message templates stored in the knowledge base
+  //
+  // Empty unless the knowledge base type is MESSAGE_TEMPLATES.
+  messageTemplates() []aws.qConnect.messageTemplate
+  // Quick responses stored in the knowledge base
+  //
+  // Empty unless the knowledge base type is QUICK_RESPONSES.
+  quickResponses() []aws.qConnect.quickResponse
+  // Documents stored in the knowledge base
+  //
+  // Empty for MESSAGE_TEMPLATES and QUICK_RESPONSES knowledge bases.
+  contents() []aws.qConnect.content
+  // Jobs that imported quick responses into the knowledge base
+  //
+  // Empty unless the knowledge base type is QUICK_RESPONSES.
+  importJobs() []aws.qConnect.importJob
+}
+
+// Amazon Q in Connect AI agent
+//
+// Configuration of one use case of an assistant, such as answer
+// recommendation or self-service. `guardrail` is the AI guardrail applied to
+// its responses, `aiPrompts` the prompts it sends, `knowledgeBases` the
+// knowledge bases it searches, and `tools` the tools an orchestration agent
+// may call. `versionNumber` is null on the editable draft, and `versions`
+// lists the published versions. The `arn` and `versionNumber` fields select
+// an AI agent.
+private aws.qConnect.aiAgent @defaults("name type origin versionNumber") {
+  // ARN of the AI agent
+  arn string
+  // Unique identifier of the AI agent
+  id string
+  // Name of the AI agent
+  name string
+  // Region where the AI agent exists
+  region string
+  // Identifier of the assistant the AI agent belongs to
+  assistantId string
+  // Description of the AI agent
+  description string
+  // Use case of the AI agent
+  //
+  // One of MANUAL_SEARCH, ANSWER_RECOMMENDATION, SELF_SERVICE, EMAIL_RESPONSE, EMAIL_OVERVIEW, EMAIL_GENERATIVE_ANSWER, ORCHESTRATION, NOTE_TAKING, or CASE_SUMMARIZATION.
+  type string
+  // Who created the AI agent
+  //
+  // SYSTEM for a default AI agent, CUSTOMER for one created in the account.
+  origin string
+  // Whether the AI agent is published or only saved
+  //
+  // PUBLISHED or SAVED.
+  visibilityStatus string
+  // Current status of the AI agent
+  status string
+  // Published version number
+  //
+  // Null on the editable draft.
+  versionNumber int
+  // Locale of the AI agent's responses
+  locale string
+  // ARN of the Amazon Connect instance an orchestration AI agent acts for
+  //
+  // Empty unless the type is ORCHESTRATION.
+  connectInstanceArn string
+  // Time the AI agent was last modified
+  modifiedAt time
+  // Region in which the AI agent was last modified
+  lastModifiedRegion string
+  // Time the AI agent was last modified in its last modified region
+  lastModifiedAt time
+  // Tags assigned to the AI agent
+  tags map[string]string
+  // Assistant the AI agent belongs to
+  assistant() aws.qConnect.assistant
+  // AI guardrail applied to the AI agent's inputs and responses
+  //
+  // Null when the AI agent has no guardrail or the guardrail can no longer be found.
+  guardrail() aws.qConnect.aiGuardrail
+  // AI prompts the AI agent sends
+  aiPrompts() []aws.qConnect.aiPrompt
+  // Knowledge bases the AI agent searches
+  knowledgeBases() []aws.qConnect.knowledgeBase
+  // Tools an orchestration AI agent may call
+  //
+  // Empty unless the type is ORCHESTRATION.
+  tools() []aws.qConnect.aiAgent.tool
+  // Published versions of the AI agent
+  //
+  // Empty on a published version.
+  versions() []aws.qConnect.aiAgent
+}
+
+// Tool an Amazon Q in Connect orchestration AI agent may call
+private aws.qConnect.aiAgent.tool @defaults("name type") {
+  // Name of the tool
+  name string
+  // Identifier of the tool
+  toolId string
+  // Kind of tool
+  //
+  // MODEL_CONTEXT_PROTOCOL, RETURN_TO_CONTROL, or CONSTANT.
+  type string
+  // Display title of the tool
+  title string
+  // Description of the tool
+  description string
+  // Whether the tool is marked as making destructive changes
+  //
+  // Null when the tool carries no such annotation.
+  destructive bool
+  // Whether the end user must confirm before the tool runs
+  //
+  // Null when not configured.
+  userConfirmationRequired bool
+}
+
+// Amazon Q in Connect AI guardrail
+//
+// Safeguards applied to an AI agent's inputs and responses. Content filter
+// strengths are keyed by filter type, for example
+// `contentFilterInputStrengths["PROMPT_ATTACK"] == "HIGH"`, and PII actions by
+// entity type, for example `piiEntityActions["EMAIL"] == "ANONYMIZE"`.
+// `versionNumber` is null on the editable draft, and `versions` lists the
+// published versions. The `arn` and `versionNumber` fields select an AI
+// guardrail.
+private aws.qConnect.aiGuardrail @defaults("name visibilityStatus versionNumber") {
+  // ARN of the AI guardrail
+  arn string
+  // Unique identifier of the AI guardrail
+  id string
+  // Name of the AI guardrail
+  name string
+  // Region where the AI guardrail exists
+  region string
+  // Identifier of the assistant the AI guardrail belongs to
+  assistantId string
+  // Description of the AI guardrail
+  description string
+  // Whether the AI guardrail is published or only saved
+  //
+  // PUBLISHED or SAVED.
+  visibilityStatus string
+  // Current status of the AI guardrail
+  status string
+  // Published version number
+  //
+  // Null on the editable draft.
+  versionNumber int
+  // Time the AI guardrail was last modified
+  modifiedAt time
+  // Region in which the AI guardrail was last modified
+  lastModifiedRegion string
+  // Time the AI guardrail was last modified in its last modified region
+  lastModifiedAt time
+  // Tags assigned to the AI guardrail
+  tags map[string]string
+  // Assistant the AI guardrail belongs to
+  assistant() aws.qConnect.assistant
+  // Message returned when the AI guardrail blocks an input
+  blockedInputMessaging() string
+  // Message returned when the AI guardrail blocks a response
+  blockedOutputsMessaging() string
+  // Strength of each content filter applied to inputs, keyed by filter type
+  //
+  // Filter types are HATE, INSULTS, SEXUAL, VIOLENCE, MISCONDUCT, and PROMPT_ATTACK. Strengths are NONE, LOW, MEDIUM, or HIGH. A missing key means the filter is not configured.
+  contentFilterInputStrengths() map[string]string
+  // Strength of each content filter applied to responses, keyed by filter type
+  //
+  // Filter types are HATE, INSULTS, SEXUAL, VIOLENCE, MISCONDUCT, and PROMPT_ATTACK. Strengths are NONE, LOW, MEDIUM, or HIGH. A missing key means the filter is not configured.
+  contentFilterOutputStrengths() map[string]string
+  // Names of the topics the AI guardrail denies
+  deniedTopics() []string
+  // Custom words and phrases the AI guardrail blocks
+  blockedWords() []string
+  // Managed word lists the AI guardrail blocks
+  //
+  // For example PROFANITY.
+  managedWordLists() []string
+  // Action taken on each PII entity type the AI guardrail detects, keyed by entity type
+  //
+  // Actions are BLOCK or ANONYMIZE.
+  piiEntityActions() map[string]string
+  // Action taken on each custom regular expression the AI guardrail detects, keyed by the expression's name
+  //
+  // Actions are BLOCK or ANONYMIZE.
+  regexActions() map[string]string
+  // Threshold of each contextual grounding check, keyed by check type
+  //
+  // Check types are GROUNDING and RELEVANCE. Responses scoring below the threshold are blocked. A missing key means the check is off.
+  contextualGroundingThresholds() map[string]float
+  // Published versions of the AI guardrail
+  //
+  // Empty on a published version.
+  versions() []aws.qConnect.aiGuardrail
+}
+
+// Amazon Q in Connect AI prompt
+//
+// Prompt template an AI agent sends to a model. `foundationModel` is the
+// model it is sent to. `versionNumber` is null on the editable draft, and
+// `versions` lists the published versions. The `arn` and `versionNumber`
+// fields select an AI prompt.
+private aws.qConnect.aiPrompt @defaults("name type modelId versionNumber") {
+  // ARN of the AI prompt
+  arn string
+  // Unique identifier of the AI prompt
+  id string
+  // Name of the AI prompt
+  name string
+  // Region where the AI prompt exists
+  region string
+  // Identifier of the assistant the AI prompt belongs to
+  assistantId string
+  // Description of the AI prompt
+  description string
+  // Task the AI prompt performs
+  //
+  // For example ANSWER_GENERATION, QUERY_REFORMULATION, SELF_SERVICE_PRE_PROCESSING, or ORCHESTRATION.
+  type string
+  // Format of the prompt template
+  //
+  // For example TEXT.
+  templateType string
+  // API format the prompt is sent in
+  //
+  // One of ANTHROPIC_CLAUDE_MESSAGES, ANTHROPIC_CLAUDE_TEXT_COMPLETIONS, MESSAGES, or TEXT_COMPLETIONS.
+  apiFormat string
+  // Identifier of the model the prompt is sent to
+  //
+  // A foundation model ID, or a cross-region inference profile ID.
+  modelId string
+  // Who created the AI prompt
+  //
+  // SYSTEM for a default AI prompt, CUSTOMER for one created in the account.
+  origin string
+  // Whether the AI prompt is published or only saved
+  //
+  // PUBLISHED or SAVED.
+  visibilityStatus string
+  // Current status of the AI prompt
+  status string
+  // Published version number
+  //
+  // Null on the editable draft.
+  versionNumber int
+  // Time the AI prompt was last modified
+  modifiedAt time
+  // Region in which the AI prompt was last modified
+  lastModifiedRegion string
+  // Time the AI prompt was last modified in its last modified region
+  lastModifiedAt time
+  // Tags assigned to the AI prompt
+  tags map[string]string
+  // Assistant the AI prompt belongs to
+  assistant() aws.qConnect.assistant
+  // Foundation model the prompt is sent to
+  //
+  // Null when the model ID names a cross-region inference profile.
+  foundationModel() aws.bedrock.foundationModel
+  // Sampling temperature
+  //
+  // Null when not set.
+  temperature() float
+  // Nucleus sampling probability
+  //
+  // Null when not set.
+  topP() float
+  // Number of most likely tokens sampled from
+  //
+  // Null when not set.
+  topK() int
+  // Maximum number of tokens generated in a response
+  //
+  // Null when not set.
+  maxTokens() int
+  // Published versions of the AI prompt
+  //
+  // Empty on a published version.
+  versions() []aws.qConnect.aiPrompt
+}
+
+// Amazon Q in Connect message template
+//
+// Reusable email, SMS, or WhatsApp message stored in a MESSAGE_TEMPLATES
+// knowledge base. `activeVersionNumber` is the version agents send, and the
+// WhatsApp fields describe a template sourced from a WhatsApp Business
+// account. The `arn` field selects a message template.
+private aws.qConnect.messageTemplate @defaults("name channelSubtype activeVersionNumber") {
+  // ARN of the message template
+  arn string
+  // Unique identifier of the message template
+  id string
+  // Name of the message template
+  name string
+  // Region where the message template exists
+  region string
+  // Description of the message template
+  description string
+  // Channel the message template is sent on
+  channel string
+  // Channel subtype the message template is sent on
+  //
+  // For example EMAIL, SMS, WHATSAPP, or PUSH.
+  channelSubtype string
+  // Version of the message template agents send
+  //
+  // Null when no version has been activated.
+  activeVersionNumber int
+  // ARN of the IAM principal that last modified the message template
+  lastModifiedBy string
+  // Time the message template was created
+  createdAt time
+  // Time the message template was last modified
+  lastModifiedAt time
+  // Tags assigned to the message template
+  tags map[string]string
+  // ID of the WhatsApp Business account the message template is sourced from
+  //
+  // Empty unless the template is sourced from WhatsApp.
+  whatsAppBusinessAccountId string
+  // ID of the WhatsApp template the message template is sourced from
+  //
+  // Empty unless the template is sourced from WhatsApp.
+  whatsAppTemplateId string
+  // Knowledge base that stores the message template
+  knowledgeBase() aws.qConnect.knowledgeBase
+}
+
+// Amazon Q in Connect quick response
+//
+// Predefined response that agents insert into chats and emails, stored in a
+// QUICK_RESPONSES knowledge base. The `arn` field selects a quick response.
+private aws.qConnect.quickResponse @defaults("name status isActive") {
+  // ARN of the quick response
+  arn string
+  // Unique identifier of the quick response
+  id string
+  // Name of the quick response
+  name string
+  // Region where the quick response exists
+  region string
+  // Description of the quick response
+  description string
+  // Media type of the quick response's content
+  //
+  // For example application/x.quickresponse;format=plain.
+  contentType string
+  // Current status of the quick response
+  status string
+  // Whether agents can use the quick response
+  isActive bool
+  // Channels the quick response is available on
+  //
+  // For example Chat or Email.
+  channels []string
+  // ARN of the IAM principal that last modified the quick response
+  lastModifiedBy string
+  // Region in which the quick response was last modified
+  lastModifiedRegion string
+  // Time the quick response was created
+  createdAt time
+  // Time the quick response was last modified
+  lastModifiedAt time
+  // Tags assigned to the quick response
+  tags map[string]string
+  // Knowledge base that stores the quick response
+  knowledgeBase() aws.qConnect.knowledgeBase
+}
+
+// Amazon Q in Connect knowledge base document
+private aws.qConnect.content @defaults("title status") {
+  // ARN of the document
+  arn string
+  // Unique identifier of the document
+  id string
+  // Name of the document
+  name string
+  // Title of the document
+  title string
+  // Region where the document exists
+  region string
+  // Media type of the document
+  contentType string
+  // Current status of the document
+  status string
+  // Identifier of the document's current revision
+  revisionId string
+  // Region in which the document was last modified
+  lastModifiedRegion string
+  // Time the document was last modified
+  lastModifiedAt time
+  // Tags assigned to the document
+  tags map[string]string
+}
+
+// Amazon Q in Connect knowledge base import job
+private aws.qConnect.importJob @defaults("importJobType status") {
+  // Unique identifier of the import job
+  id string
+  // Region where the import job ran
+  region string
+  // Kind of content the job imports
+  //
+  // For example QUICK_RESPONSES.
+  importJobType string
+  // Current status of the import job
+  status string
+  // External system the content was imported from
+  //
+  // For example AMAZON_CONNECT. Empty when imported from an uploaded file.
+  externalSource string
+  // Time the import job was created
+  createdAt time
+  // Time the import job was last modified
+  lastModifiedAt time
+}
+
 // Amazon Bedrock inference profile
 //
 // An inference profile routes model-invocation requests across one or
