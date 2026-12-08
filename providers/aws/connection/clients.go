@@ -137,6 +137,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/textract"
 	"github.com/aws/aws-sdk-go-v2/service/timestreaminfluxdb"
 	"github.com/aws/aws-sdk-go-v2/service/timestreamwrite"
+	"github.com/aws/aws-sdk-go-v2/service/transcribe"
 	"github.com/aws/aws-sdk-go-v2/service/transfer"
 	"github.com/aws/aws-sdk-go-v2/service/translate"
 	"github.com/aws/aws-sdk-go-v2/service/vpclattice"
@@ -665,6 +666,10 @@ func (t *AwsConnection) Ram(region string) *ram.Client {
 
 func (t *AwsConnection) Transfer(region string) *transfer.Client {
 	return regionalClient(t, "transfer", region, transfer.NewFromConfig)
+}
+
+func (t *AwsConnection) Transcribe(region string) *transcribe.Client {
+	return regionalClient(t, "transcribe", region, transcribe.NewFromConfig)
 }
 
 func (t *AwsConnection) DataSync(region string) *datasync.Client {

@@ -1013,6 +1013,13 @@ const (
 	ResourceAwsStoragegatewayGateway                                            string = "aws.storagegateway.gateway"
 	ResourceAwsStoragegatewayFileShare                                          string = "aws.storagegateway.fileShare"
 	ResourceAwsStoragegatewayVolume                                             string = "aws.storagegateway.volume"
+	ResourceAwsTranscribe                                                       string = "aws.transcribe"
+	ResourceAwsTranscribeVocabulary                                             string = "aws.transcribe.vocabulary"
+	ResourceAwsTranscribeMedicalVocabulary                                      string = "aws.transcribe.medicalVocabulary"
+	ResourceAwsTranscribeVocabularyFilter                                       string = "aws.transcribe.vocabularyFilter"
+	ResourceAwsTranscribeLanguageModel                                          string = "aws.transcribe.languageModel"
+	ResourceAwsTranscribeCallAnalyticsCategory                                  string = "aws.transcribe.callAnalyticsCategory"
+	ResourceAwsTranscribeCallAnalyticsCategoryRule                              string = "aws.transcribe.callAnalyticsCategory.rule"
 	ResourceAwsTransfer                                                         string = "aws.transfer"
 	ResourceAwsTransferConnector                                                string = "aws.transfer.connector"
 	ResourceAwsTransferWebApp                                                   string = "aws.transfer.webApp"
@@ -5260,6 +5267,34 @@ func init() {
 		"aws.storagegateway.volume": {
 			// to override args, implement: initAwsStoragegatewayVolume(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsStoragegatewayVolume,
+		},
+		"aws.transcribe": {
+			// to override args, implement: initAwsTranscribe(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsTranscribe,
+		},
+		"aws.transcribe.vocabulary": {
+			// to override args, implement: initAwsTranscribeVocabulary(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsTranscribeVocabulary,
+		},
+		"aws.transcribe.medicalVocabulary": {
+			// to override args, implement: initAwsTranscribeMedicalVocabulary(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsTranscribeMedicalVocabulary,
+		},
+		"aws.transcribe.vocabularyFilter": {
+			// to override args, implement: initAwsTranscribeVocabularyFilter(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsTranscribeVocabularyFilter,
+		},
+		"aws.transcribe.languageModel": {
+			// to override args, implement: initAwsTranscribeLanguageModel(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsTranscribeLanguageModel,
+		},
+		"aws.transcribe.callAnalyticsCategory": {
+			// to override args, implement: initAwsTranscribeCallAnalyticsCategory(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsTranscribeCallAnalyticsCategory,
+		},
+		"aws.transcribe.callAnalyticsCategory.rule": {
+			// to override args, implement: initAwsTranscribeCallAnalyticsCategoryRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsTranscribeCallAnalyticsCategoryRule,
 		},
 		"aws.transfer": {
 			// to override args, implement: initAwsTransfer(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -39551,6 +39586,210 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.storagegateway.volume.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsStoragegatewayVolume).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.transcribe.vocabularies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribe).GetVocabularies()).ToDataRes(types.Array(types.Resource("aws.transcribe.vocabulary")))
+	},
+	"aws.transcribe.medicalVocabularies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribe).GetMedicalVocabularies()).ToDataRes(types.Array(types.Resource("aws.transcribe.medicalVocabulary")))
+	},
+	"aws.transcribe.vocabularyFilters": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribe).GetVocabularyFilters()).ToDataRes(types.Array(types.Resource("aws.transcribe.vocabularyFilter")))
+	},
+	"aws.transcribe.languageModels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribe).GetLanguageModels()).ToDataRes(types.Array(types.Resource("aws.transcribe.languageModel")))
+	},
+	"aws.transcribe.callAnalyticsCategories": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribe).GetCallAnalyticsCategories()).ToDataRes(types.Array(types.Resource("aws.transcribe.callAnalyticsCategory")))
+	},
+	"aws.transcribe.vocabulary.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeVocabulary).GetArn()).ToDataRes(types.String)
+	},
+	"aws.transcribe.vocabulary.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeVocabulary).GetName()).ToDataRes(types.String)
+	},
+	"aws.transcribe.vocabulary.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeVocabulary).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.transcribe.vocabulary.languageCode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeVocabulary).GetLanguageCode()).ToDataRes(types.String)
+	},
+	"aws.transcribe.vocabulary.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeVocabulary).GetState()).ToDataRes(types.String)
+	},
+	"aws.transcribe.vocabulary.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeVocabulary).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.transcribe.vocabulary.failureReason": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeVocabulary).GetFailureReason()).ToDataRes(types.String)
+	},
+	"aws.transcribe.vocabulary.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeVocabulary).GetKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
+	},
+	"aws.transcribe.vocabulary.kmsEncryptionContext": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeVocabulary).GetKmsEncryptionContext()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.transcribe.vocabulary.iamRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeVocabulary).GetIamRole()).ToDataRes(types.Resource("aws.iam.role"))
+	},
+	"aws.transcribe.vocabulary.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeVocabulary).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.transcribe.medicalVocabulary.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeMedicalVocabulary).GetArn()).ToDataRes(types.String)
+	},
+	"aws.transcribe.medicalVocabulary.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeMedicalVocabulary).GetName()).ToDataRes(types.String)
+	},
+	"aws.transcribe.medicalVocabulary.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeMedicalVocabulary).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.transcribe.medicalVocabulary.languageCode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeMedicalVocabulary).GetLanguageCode()).ToDataRes(types.String)
+	},
+	"aws.transcribe.medicalVocabulary.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeMedicalVocabulary).GetState()).ToDataRes(types.String)
+	},
+	"aws.transcribe.medicalVocabulary.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeMedicalVocabulary).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.transcribe.medicalVocabulary.failureReason": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeMedicalVocabulary).GetFailureReason()).ToDataRes(types.String)
+	},
+	"aws.transcribe.medicalVocabulary.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeMedicalVocabulary).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.transcribe.vocabularyFilter.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeVocabularyFilter).GetArn()).ToDataRes(types.String)
+	},
+	"aws.transcribe.vocabularyFilter.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeVocabularyFilter).GetName()).ToDataRes(types.String)
+	},
+	"aws.transcribe.vocabularyFilter.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeVocabularyFilter).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.transcribe.vocabularyFilter.languageCode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeVocabularyFilter).GetLanguageCode()).ToDataRes(types.String)
+	},
+	"aws.transcribe.vocabularyFilter.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeVocabularyFilter).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.transcribe.vocabularyFilter.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeVocabularyFilter).GetKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
+	},
+	"aws.transcribe.vocabularyFilter.kmsEncryptionContext": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeVocabularyFilter).GetKmsEncryptionContext()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.transcribe.vocabularyFilter.iamRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeVocabularyFilter).GetIamRole()).ToDataRes(types.Resource("aws.iam.role"))
+	},
+	"aws.transcribe.vocabularyFilter.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeVocabularyFilter).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.transcribe.languageModel.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeLanguageModel).GetArn()).ToDataRes(types.String)
+	},
+	"aws.transcribe.languageModel.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeLanguageModel).GetName()).ToDataRes(types.String)
+	},
+	"aws.transcribe.languageModel.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeLanguageModel).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.transcribe.languageModel.languageCode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeLanguageModel).GetLanguageCode()).ToDataRes(types.String)
+	},
+	"aws.transcribe.languageModel.baseModelName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeLanguageModel).GetBaseModelName()).ToDataRes(types.String)
+	},
+	"aws.transcribe.languageModel.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeLanguageModel).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.transcribe.languageModel.failureReason": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeLanguageModel).GetFailureReason()).ToDataRes(types.String)
+	},
+	"aws.transcribe.languageModel.upgradeAvailable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeLanguageModel).GetUpgradeAvailable()).ToDataRes(types.Bool)
+	},
+	"aws.transcribe.languageModel.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeLanguageModel).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.transcribe.languageModel.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeLanguageModel).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.transcribe.languageModel.trainingDataS3Uri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeLanguageModel).GetTrainingDataS3Uri()).ToDataRes(types.String)
+	},
+	"aws.transcribe.languageModel.trainingDataBucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeLanguageModel).GetTrainingDataBucket()).ToDataRes(types.Resource("aws.s3.bucket"))
+	},
+	"aws.transcribe.languageModel.tuningDataS3Uri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeLanguageModel).GetTuningDataS3Uri()).ToDataRes(types.String)
+	},
+	"aws.transcribe.languageModel.tuningDataBucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeLanguageModel).GetTuningDataBucket()).ToDataRes(types.Resource("aws.s3.bucket"))
+	},
+	"aws.transcribe.languageModel.iamRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeLanguageModel).GetIamRole()).ToDataRes(types.Resource("aws.iam.role"))
+	},
+	"aws.transcribe.languageModel.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeLanguageModel).GetKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
+	},
+	"aws.transcribe.languageModel.kmsEncryptionContext": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeLanguageModel).GetKmsEncryptionContext()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.transcribe.languageModel.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeLanguageModel).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.transcribe.callAnalyticsCategory.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeCallAnalyticsCategory).GetArn()).ToDataRes(types.String)
+	},
+	"aws.transcribe.callAnalyticsCategory.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeCallAnalyticsCategory).GetName()).ToDataRes(types.String)
+	},
+	"aws.transcribe.callAnalyticsCategory.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeCallAnalyticsCategory).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.transcribe.callAnalyticsCategory.inputType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeCallAnalyticsCategory).GetInputType()).ToDataRes(types.String)
+	},
+	"aws.transcribe.callAnalyticsCategory.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeCallAnalyticsCategory).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.transcribe.callAnalyticsCategory.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeCallAnalyticsCategory).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.transcribe.callAnalyticsCategory.rules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeCallAnalyticsCategory).GetRules()).ToDataRes(types.Array(types.Resource("aws.transcribe.callAnalyticsCategory.rule")))
+	},
+	"aws.transcribe.callAnalyticsCategory.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeCallAnalyticsCategory).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.transcribe.callAnalyticsCategory.rule.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeCallAnalyticsCategoryRule).GetType()).ToDataRes(types.String)
+	},
+	"aws.transcribe.callAnalyticsCategory.rule.negate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeCallAnalyticsCategoryRule).GetNegate()).ToDataRes(types.Bool)
+	},
+	"aws.transcribe.callAnalyticsCategory.rule.participantRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeCallAnalyticsCategoryRule).GetParticipantRole()).ToDataRes(types.String)
+	},
+	"aws.transcribe.callAnalyticsCategory.rule.thresholdMs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeCallAnalyticsCategoryRule).GetThresholdMs()).ToDataRes(types.Int)
+	},
+	"aws.transcribe.callAnalyticsCategory.rule.sentiments": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeCallAnalyticsCategoryRule).GetSentiments()).ToDataRes(types.Array(types.String))
+	},
+	"aws.transcribe.callAnalyticsCategory.rule.targets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeCallAnalyticsCategoryRule).GetTargets()).ToDataRes(types.Array(types.String))
+	},
+	"aws.transcribe.callAnalyticsCategory.rule.transcriptFilterType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeCallAnalyticsCategoryRule).GetTranscriptFilterType()).ToDataRes(types.String)
+	},
+	"aws.transcribe.callAnalyticsCategory.rule.absoluteTimeRange": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeCallAnalyticsCategoryRule).GetAbsoluteTimeRange()).ToDataRes(types.Dict)
+	},
+	"aws.transcribe.callAnalyticsCategory.rule.relativeTimeRange": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranscribeCallAnalyticsCategoryRule).GetRelativeTimeRange()).ToDataRes(types.Dict)
 	},
 	"aws.transfer.servers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsTransfer).GetServers()).ToDataRes(types.Array(types.Resource("aws.transfer.server")))
@@ -97107,6 +97346,306 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.storagegateway.volume.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsStoragegatewayVolume).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribe).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.transcribe.vocabularies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribe).Vocabularies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.medicalVocabularies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribe).MedicalVocabularies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.vocabularyFilters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribe).VocabularyFilters, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.languageModels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribe).LanguageModels, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.callAnalyticsCategories": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribe).CallAnalyticsCategories, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.vocabulary.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeVocabulary).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.transcribe.vocabulary.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeVocabulary).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.vocabulary.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeVocabulary).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.vocabulary.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeVocabulary).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.vocabulary.languageCode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeVocabulary).LanguageCode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.vocabulary.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeVocabulary).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.vocabulary.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeVocabulary).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.vocabulary.failureReason": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeVocabulary).FailureReason, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.vocabulary.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeVocabulary).KmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.vocabulary.kmsEncryptionContext": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeVocabulary).KmsEncryptionContext, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.vocabulary.iamRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeVocabulary).IamRole, ok = plugin.RawToTValue[*mqlAwsIamRole](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.vocabulary.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeVocabulary).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.medicalVocabulary.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeMedicalVocabulary).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.transcribe.medicalVocabulary.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeMedicalVocabulary).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.medicalVocabulary.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeMedicalVocabulary).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.medicalVocabulary.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeMedicalVocabulary).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.medicalVocabulary.languageCode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeMedicalVocabulary).LanguageCode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.medicalVocabulary.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeMedicalVocabulary).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.medicalVocabulary.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeMedicalVocabulary).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.medicalVocabulary.failureReason": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeMedicalVocabulary).FailureReason, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.medicalVocabulary.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeMedicalVocabulary).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.vocabularyFilter.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeVocabularyFilter).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.transcribe.vocabularyFilter.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeVocabularyFilter).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.vocabularyFilter.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeVocabularyFilter).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.vocabularyFilter.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeVocabularyFilter).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.vocabularyFilter.languageCode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeVocabularyFilter).LanguageCode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.vocabularyFilter.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeVocabularyFilter).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.vocabularyFilter.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeVocabularyFilter).KmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.vocabularyFilter.kmsEncryptionContext": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeVocabularyFilter).KmsEncryptionContext, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.vocabularyFilter.iamRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeVocabularyFilter).IamRole, ok = plugin.RawToTValue[*mqlAwsIamRole](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.vocabularyFilter.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeVocabularyFilter).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.languageModel.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeLanguageModel).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.transcribe.languageModel.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeLanguageModel).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.languageModel.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeLanguageModel).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.languageModel.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeLanguageModel).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.languageModel.languageCode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeLanguageModel).LanguageCode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.languageModel.baseModelName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeLanguageModel).BaseModelName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.languageModel.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeLanguageModel).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.languageModel.failureReason": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeLanguageModel).FailureReason, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.languageModel.upgradeAvailable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeLanguageModel).UpgradeAvailable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.languageModel.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeLanguageModel).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.languageModel.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeLanguageModel).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.languageModel.trainingDataS3Uri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeLanguageModel).TrainingDataS3Uri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.languageModel.trainingDataBucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeLanguageModel).TrainingDataBucket, ok = plugin.RawToTValue[*mqlAwsS3Bucket](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.languageModel.tuningDataS3Uri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeLanguageModel).TuningDataS3Uri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.languageModel.tuningDataBucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeLanguageModel).TuningDataBucket, ok = plugin.RawToTValue[*mqlAwsS3Bucket](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.languageModel.iamRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeLanguageModel).IamRole, ok = plugin.RawToTValue[*mqlAwsIamRole](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.languageModel.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeLanguageModel).KmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.languageModel.kmsEncryptionContext": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeLanguageModel).KmsEncryptionContext, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.languageModel.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeLanguageModel).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.callAnalyticsCategory.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeCallAnalyticsCategory).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.transcribe.callAnalyticsCategory.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeCallAnalyticsCategory).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.callAnalyticsCategory.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeCallAnalyticsCategory).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.callAnalyticsCategory.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeCallAnalyticsCategory).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.callAnalyticsCategory.inputType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeCallAnalyticsCategory).InputType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.callAnalyticsCategory.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeCallAnalyticsCategory).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.callAnalyticsCategory.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeCallAnalyticsCategory).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.callAnalyticsCategory.rules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeCallAnalyticsCategory).Rules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.callAnalyticsCategory.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeCallAnalyticsCategory).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.callAnalyticsCategory.rule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeCallAnalyticsCategoryRule).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.transcribe.callAnalyticsCategory.rule.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeCallAnalyticsCategoryRule).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.callAnalyticsCategory.rule.negate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeCallAnalyticsCategoryRule).Negate, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.callAnalyticsCategory.rule.participantRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeCallAnalyticsCategoryRule).ParticipantRole, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.callAnalyticsCategory.rule.thresholdMs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeCallAnalyticsCategoryRule).ThresholdMs, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.callAnalyticsCategory.rule.sentiments": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeCallAnalyticsCategoryRule).Sentiments, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.callAnalyticsCategory.rule.targets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeCallAnalyticsCategoryRule).Targets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.callAnalyticsCategory.rule.transcriptFilterType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeCallAnalyticsCategoryRule).TranscriptFilterType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.callAnalyticsCategory.rule.absoluteTimeRange": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeCallAnalyticsCategoryRule).AbsoluteTimeRange, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"aws.transcribe.callAnalyticsCategory.rule.relativeTimeRange": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranscribeCallAnalyticsCategoryRule).RelativeTimeRange, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
 	},
 	"aws.transfer.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -234583,6 +235122,823 @@ func (c *mqlAwsStoragegatewayVolume) GetTags() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
 		return c.tags()
 	})
+}
+
+// mqlAwsTranscribe for the aws.transcribe resource
+type mqlAwsTranscribe struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsTranscribeInternal it will be used here
+	Vocabularies            plugin.TValue[[]any]
+	MedicalVocabularies     plugin.TValue[[]any]
+	VocabularyFilters       plugin.TValue[[]any]
+	LanguageModels          plugin.TValue[[]any]
+	CallAnalyticsCategories plugin.TValue[[]any]
+}
+
+// createAwsTranscribe creates a new instance of this resource
+func createAwsTranscribe(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsTranscribe{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.transcribe", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsTranscribe) MqlName() string {
+	return "aws.transcribe"
+}
+
+func (c *mqlAwsTranscribe) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsTranscribe) GetVocabularies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Vocabularies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.transcribe", c.__id, "vocabularies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.vocabularies()
+	})
+}
+
+func (c *mqlAwsTranscribe) GetMedicalVocabularies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.MedicalVocabularies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.transcribe", c.__id, "medicalVocabularies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.medicalVocabularies()
+	})
+}
+
+func (c *mqlAwsTranscribe) GetVocabularyFilters() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.VocabularyFilters, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.transcribe", c.__id, "vocabularyFilters")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.vocabularyFilters()
+	})
+}
+
+func (c *mqlAwsTranscribe) GetLanguageModels() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.LanguageModels, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.transcribe", c.__id, "languageModels")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.languageModels()
+	})
+}
+
+func (c *mqlAwsTranscribe) GetCallAnalyticsCategories() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CallAnalyticsCategories, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.transcribe", c.__id, "callAnalyticsCategories")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.callAnalyticsCategories()
+	})
+}
+
+// mqlAwsTranscribeVocabulary for the aws.transcribe.vocabulary resource
+type mqlAwsTranscribeVocabulary struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsTranscribeVocabularyInternal
+	Arn                  plugin.TValue[string]
+	Name                 plugin.TValue[string]
+	Region               plugin.TValue[string]
+	LanguageCode         plugin.TValue[string]
+	State                plugin.TValue[string]
+	UpdatedAt            plugin.TValue[*time.Time]
+	FailureReason        plugin.TValue[string]
+	KmsKey               plugin.TValue[*mqlAwsKmsKey]
+	KmsEncryptionContext plugin.TValue[map[string]any]
+	IamRole              plugin.TValue[*mqlAwsIamRole]
+	Tags                 plugin.TValue[map[string]any]
+}
+
+// createAwsTranscribeVocabulary creates a new instance of this resource
+func createAwsTranscribeVocabulary(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsTranscribeVocabulary{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.transcribe.vocabulary", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsTranscribeVocabulary) MqlName() string {
+	return "aws.transcribe.vocabulary"
+}
+
+func (c *mqlAwsTranscribeVocabulary) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsTranscribeVocabulary) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsTranscribeVocabulary) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsTranscribeVocabulary) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsTranscribeVocabulary) GetLanguageCode() *plugin.TValue[string] {
+	return &c.LanguageCode
+}
+
+func (c *mqlAwsTranscribeVocabulary) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlAwsTranscribeVocabulary) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAwsTranscribeVocabulary) GetFailureReason() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.FailureReason, func() (string, error) {
+		return c.failureReason()
+	})
+}
+
+func (c *mqlAwsTranscribeVocabulary) GetKmsKey() *plugin.TValue[*mqlAwsKmsKey] {
+	return plugin.GetOrCompute[*mqlAwsKmsKey](&c.KmsKey, func() (*mqlAwsKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.transcribe.vocabulary", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKmsKey), nil
+			}
+		}
+
+		return c.kmsKey()
+	})
+}
+
+func (c *mqlAwsTranscribeVocabulary) GetKmsEncryptionContext() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.KmsEncryptionContext, func() (map[string]any, error) {
+		return c.kmsEncryptionContext()
+	})
+}
+
+func (c *mqlAwsTranscribeVocabulary) GetIamRole() *plugin.TValue[*mqlAwsIamRole] {
+	return plugin.GetOrCompute[*mqlAwsIamRole](&c.IamRole, func() (*mqlAwsIamRole, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.transcribe.vocabulary", c.__id, "iamRole")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsIamRole), nil
+			}
+		}
+
+		return c.iamRole()
+	})
+}
+
+func (c *mqlAwsTranscribeVocabulary) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+// mqlAwsTranscribeMedicalVocabulary for the aws.transcribe.medicalVocabulary resource
+type mqlAwsTranscribeMedicalVocabulary struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsTranscribeMedicalVocabularyInternal it will be used here
+	Arn           plugin.TValue[string]
+	Name          plugin.TValue[string]
+	Region        plugin.TValue[string]
+	LanguageCode  plugin.TValue[string]
+	State         plugin.TValue[string]
+	UpdatedAt     plugin.TValue[*time.Time]
+	FailureReason plugin.TValue[string]
+	Tags          plugin.TValue[map[string]any]
+}
+
+// createAwsTranscribeMedicalVocabulary creates a new instance of this resource
+func createAwsTranscribeMedicalVocabulary(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsTranscribeMedicalVocabulary{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.transcribe.medicalVocabulary", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsTranscribeMedicalVocabulary) MqlName() string {
+	return "aws.transcribe.medicalVocabulary"
+}
+
+func (c *mqlAwsTranscribeMedicalVocabulary) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsTranscribeMedicalVocabulary) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsTranscribeMedicalVocabulary) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsTranscribeMedicalVocabulary) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsTranscribeMedicalVocabulary) GetLanguageCode() *plugin.TValue[string] {
+	return &c.LanguageCode
+}
+
+func (c *mqlAwsTranscribeMedicalVocabulary) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlAwsTranscribeMedicalVocabulary) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAwsTranscribeMedicalVocabulary) GetFailureReason() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.FailureReason, func() (string, error) {
+		return c.failureReason()
+	})
+}
+
+func (c *mqlAwsTranscribeMedicalVocabulary) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+// mqlAwsTranscribeVocabularyFilter for the aws.transcribe.vocabularyFilter resource
+type mqlAwsTranscribeVocabularyFilter struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsTranscribeVocabularyFilterInternal
+	Arn                  plugin.TValue[string]
+	Name                 plugin.TValue[string]
+	Region               plugin.TValue[string]
+	LanguageCode         plugin.TValue[string]
+	UpdatedAt            plugin.TValue[*time.Time]
+	KmsKey               plugin.TValue[*mqlAwsKmsKey]
+	KmsEncryptionContext plugin.TValue[map[string]any]
+	IamRole              plugin.TValue[*mqlAwsIamRole]
+	Tags                 plugin.TValue[map[string]any]
+}
+
+// createAwsTranscribeVocabularyFilter creates a new instance of this resource
+func createAwsTranscribeVocabularyFilter(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsTranscribeVocabularyFilter{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.transcribe.vocabularyFilter", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsTranscribeVocabularyFilter) MqlName() string {
+	return "aws.transcribe.vocabularyFilter"
+}
+
+func (c *mqlAwsTranscribeVocabularyFilter) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsTranscribeVocabularyFilter) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsTranscribeVocabularyFilter) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsTranscribeVocabularyFilter) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsTranscribeVocabularyFilter) GetLanguageCode() *plugin.TValue[string] {
+	return &c.LanguageCode
+}
+
+func (c *mqlAwsTranscribeVocabularyFilter) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAwsTranscribeVocabularyFilter) GetKmsKey() *plugin.TValue[*mqlAwsKmsKey] {
+	return plugin.GetOrCompute[*mqlAwsKmsKey](&c.KmsKey, func() (*mqlAwsKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.transcribe.vocabularyFilter", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKmsKey), nil
+			}
+		}
+
+		return c.kmsKey()
+	})
+}
+
+func (c *mqlAwsTranscribeVocabularyFilter) GetKmsEncryptionContext() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.KmsEncryptionContext, func() (map[string]any, error) {
+		return c.kmsEncryptionContext()
+	})
+}
+
+func (c *mqlAwsTranscribeVocabularyFilter) GetIamRole() *plugin.TValue[*mqlAwsIamRole] {
+	return plugin.GetOrCompute[*mqlAwsIamRole](&c.IamRole, func() (*mqlAwsIamRole, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.transcribe.vocabularyFilter", c.__id, "iamRole")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsIamRole), nil
+			}
+		}
+
+		return c.iamRole()
+	})
+}
+
+func (c *mqlAwsTranscribeVocabularyFilter) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+// mqlAwsTranscribeLanguageModel for the aws.transcribe.languageModel resource
+type mqlAwsTranscribeLanguageModel struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsTranscribeLanguageModelInternal
+	Arn                  plugin.TValue[string]
+	Name                 plugin.TValue[string]
+	Region               plugin.TValue[string]
+	LanguageCode         plugin.TValue[string]
+	BaseModelName        plugin.TValue[string]
+	Status               plugin.TValue[string]
+	FailureReason        plugin.TValue[string]
+	UpgradeAvailable     plugin.TValue[bool]
+	CreatedAt            plugin.TValue[*time.Time]
+	UpdatedAt            plugin.TValue[*time.Time]
+	TrainingDataS3Uri    plugin.TValue[string]
+	TrainingDataBucket   plugin.TValue[*mqlAwsS3Bucket]
+	TuningDataS3Uri      plugin.TValue[string]
+	TuningDataBucket     plugin.TValue[*mqlAwsS3Bucket]
+	IamRole              plugin.TValue[*mqlAwsIamRole]
+	KmsKey               plugin.TValue[*mqlAwsKmsKey]
+	KmsEncryptionContext plugin.TValue[map[string]any]
+	Tags                 plugin.TValue[map[string]any]
+}
+
+// createAwsTranscribeLanguageModel creates a new instance of this resource
+func createAwsTranscribeLanguageModel(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsTranscribeLanguageModel{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.transcribe.languageModel", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsTranscribeLanguageModel) MqlName() string {
+	return "aws.transcribe.languageModel"
+}
+
+func (c *mqlAwsTranscribeLanguageModel) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsTranscribeLanguageModel) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsTranscribeLanguageModel) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsTranscribeLanguageModel) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsTranscribeLanguageModel) GetLanguageCode() *plugin.TValue[string] {
+	return &c.LanguageCode
+}
+
+func (c *mqlAwsTranscribeLanguageModel) GetBaseModelName() *plugin.TValue[string] {
+	return &c.BaseModelName
+}
+
+func (c *mqlAwsTranscribeLanguageModel) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsTranscribeLanguageModel) GetFailureReason() *plugin.TValue[string] {
+	return &c.FailureReason
+}
+
+func (c *mqlAwsTranscribeLanguageModel) GetUpgradeAvailable() *plugin.TValue[bool] {
+	return &c.UpgradeAvailable
+}
+
+func (c *mqlAwsTranscribeLanguageModel) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsTranscribeLanguageModel) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAwsTranscribeLanguageModel) GetTrainingDataS3Uri() *plugin.TValue[string] {
+	return &c.TrainingDataS3Uri
+}
+
+func (c *mqlAwsTranscribeLanguageModel) GetTrainingDataBucket() *plugin.TValue[*mqlAwsS3Bucket] {
+	return plugin.GetOrCompute[*mqlAwsS3Bucket](&c.TrainingDataBucket, func() (*mqlAwsS3Bucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.transcribe.languageModel", c.__id, "trainingDataBucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsS3Bucket), nil
+			}
+		}
+
+		return c.trainingDataBucket()
+	})
+}
+
+func (c *mqlAwsTranscribeLanguageModel) GetTuningDataS3Uri() *plugin.TValue[string] {
+	return &c.TuningDataS3Uri
+}
+
+func (c *mqlAwsTranscribeLanguageModel) GetTuningDataBucket() *plugin.TValue[*mqlAwsS3Bucket] {
+	return plugin.GetOrCompute[*mqlAwsS3Bucket](&c.TuningDataBucket, func() (*mqlAwsS3Bucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.transcribe.languageModel", c.__id, "tuningDataBucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsS3Bucket), nil
+			}
+		}
+
+		return c.tuningDataBucket()
+	})
+}
+
+func (c *mqlAwsTranscribeLanguageModel) GetIamRole() *plugin.TValue[*mqlAwsIamRole] {
+	return plugin.GetOrCompute[*mqlAwsIamRole](&c.IamRole, func() (*mqlAwsIamRole, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.transcribe.languageModel", c.__id, "iamRole")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsIamRole), nil
+			}
+		}
+
+		return c.iamRole()
+	})
+}
+
+func (c *mqlAwsTranscribeLanguageModel) GetKmsKey() *plugin.TValue[*mqlAwsKmsKey] {
+	return plugin.GetOrCompute[*mqlAwsKmsKey](&c.KmsKey, func() (*mqlAwsKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.transcribe.languageModel", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKmsKey), nil
+			}
+		}
+
+		return c.kmsKey()
+	})
+}
+
+func (c *mqlAwsTranscribeLanguageModel) GetKmsEncryptionContext() *plugin.TValue[map[string]any] {
+	return &c.KmsEncryptionContext
+}
+
+func (c *mqlAwsTranscribeLanguageModel) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+// mqlAwsTranscribeCallAnalyticsCategory for the aws.transcribe.callAnalyticsCategory resource
+type mqlAwsTranscribeCallAnalyticsCategory struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsTranscribeCallAnalyticsCategoryInternal it will be used here
+	Arn       plugin.TValue[string]
+	Name      plugin.TValue[string]
+	Region    plugin.TValue[string]
+	InputType plugin.TValue[string]
+	CreatedAt plugin.TValue[*time.Time]
+	UpdatedAt plugin.TValue[*time.Time]
+	Rules     plugin.TValue[[]any]
+	Tags      plugin.TValue[map[string]any]
+}
+
+// createAwsTranscribeCallAnalyticsCategory creates a new instance of this resource
+func createAwsTranscribeCallAnalyticsCategory(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsTranscribeCallAnalyticsCategory{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.transcribe.callAnalyticsCategory", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsTranscribeCallAnalyticsCategory) MqlName() string {
+	return "aws.transcribe.callAnalyticsCategory"
+}
+
+func (c *mqlAwsTranscribeCallAnalyticsCategory) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsTranscribeCallAnalyticsCategory) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsTranscribeCallAnalyticsCategory) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsTranscribeCallAnalyticsCategory) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsTranscribeCallAnalyticsCategory) GetInputType() *plugin.TValue[string] {
+	return &c.InputType
+}
+
+func (c *mqlAwsTranscribeCallAnalyticsCategory) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsTranscribeCallAnalyticsCategory) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAwsTranscribeCallAnalyticsCategory) GetRules() *plugin.TValue[[]any] {
+	return &c.Rules
+}
+
+func (c *mqlAwsTranscribeCallAnalyticsCategory) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+// mqlAwsTranscribeCallAnalyticsCategoryRule for the aws.transcribe.callAnalyticsCategory.rule resource
+type mqlAwsTranscribeCallAnalyticsCategoryRule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsTranscribeCallAnalyticsCategoryRuleInternal it will be used here
+	Type                 plugin.TValue[string]
+	Negate               plugin.TValue[bool]
+	ParticipantRole      plugin.TValue[string]
+	ThresholdMs          plugin.TValue[int64]
+	Sentiments           plugin.TValue[[]any]
+	Targets              plugin.TValue[[]any]
+	TranscriptFilterType plugin.TValue[string]
+	AbsoluteTimeRange    plugin.TValue[any]
+	RelativeTimeRange    plugin.TValue[any]
+}
+
+// createAwsTranscribeCallAnalyticsCategoryRule creates a new instance of this resource
+func createAwsTranscribeCallAnalyticsCategoryRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsTranscribeCallAnalyticsCategoryRule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.transcribe.callAnalyticsCategory.rule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsTranscribeCallAnalyticsCategoryRule) MqlName() string {
+	return "aws.transcribe.callAnalyticsCategory.rule"
+}
+
+func (c *mqlAwsTranscribeCallAnalyticsCategoryRule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsTranscribeCallAnalyticsCategoryRule) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlAwsTranscribeCallAnalyticsCategoryRule) GetNegate() *plugin.TValue[bool] {
+	return &c.Negate
+}
+
+func (c *mqlAwsTranscribeCallAnalyticsCategoryRule) GetParticipantRole() *plugin.TValue[string] {
+	return &c.ParticipantRole
+}
+
+func (c *mqlAwsTranscribeCallAnalyticsCategoryRule) GetThresholdMs() *plugin.TValue[int64] {
+	return &c.ThresholdMs
+}
+
+func (c *mqlAwsTranscribeCallAnalyticsCategoryRule) GetSentiments() *plugin.TValue[[]any] {
+	return &c.Sentiments
+}
+
+func (c *mqlAwsTranscribeCallAnalyticsCategoryRule) GetTargets() *plugin.TValue[[]any] {
+	return &c.Targets
+}
+
+func (c *mqlAwsTranscribeCallAnalyticsCategoryRule) GetTranscriptFilterType() *plugin.TValue[string] {
+	return &c.TranscriptFilterType
+}
+
+func (c *mqlAwsTranscribeCallAnalyticsCategoryRule) GetAbsoluteTimeRange() *plugin.TValue[any] {
+	return &c.AbsoluteTimeRange
+}
+
+func (c *mqlAwsTranscribeCallAnalyticsCategoryRule) GetRelativeTimeRange() *plugin.TValue[any] {
+	return &c.RelativeTimeRange
 }
 
 // mqlAwsTransfer for the aws.transfer resource

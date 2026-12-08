@@ -34707,6 +34707,230 @@ private aws.storagegateway.volume @defaults("id type sizeInBytes region") {
   tags() map[string]string
 }
 
+// Amazon Transcribe
+//
+// Transcribe customizations stored in the account across every enabled
+// region: custom `vocabularies` and `medicalVocabularies` that add domain
+// terms to transcription, `vocabularyFilters` that mask or remove words from
+// transcripts, custom `languageModels` trained on the account's own text, and
+// `callAnalyticsCategories` that tag calls matching a set of rules.
+// Transcription jobs are not listed: they are short-lived, and each job
+// carries its own output encryption settings.
+aws.transcribe @defaults("vocabularies languageModels") {
+  // Custom vocabularies across all enabled regions
+  vocabularies() []aws.transcribe.vocabulary
+  // Custom medical vocabularies across all enabled regions
+  medicalVocabularies() []aws.transcribe.medicalVocabulary
+  // Vocabulary filters across all enabled regions
+  vocabularyFilters() []aws.transcribe.vocabularyFilter
+  // Custom language models across all enabled regions
+  languageModels() []aws.transcribe.languageModel
+  // Call Analytics categories across all enabled regions
+  callAnalyticsCategories() []aws.transcribe.callAnalyticsCategory
+}
+
+// Amazon Transcribe custom vocabulary
+//
+// A list of domain words and phrases Transcribe recognizes in transcription
+// jobs and streams. `kmsKey` reports the key encrypting the vocabulary and
+// `iamRole` the role Transcribe used to read the vocabulary file from S3.
+// The vocabulary content itself is not exposed.
+private aws.transcribe.vocabulary @defaults("name languageCode state region") {
+  // ARN of the vocabulary
+  arn string
+  // Name of the vocabulary
+  name string
+  // Region of the vocabulary
+  region string
+  // Language code of the vocabulary, for example en-US
+  languageCode string
+  // Processing state of the vocabulary: PENDING, READY, or FAILED
+  state string
+  // Time the vocabulary was last modified
+  updatedAt time
+  // Reason processing of the vocabulary failed
+  failureReason() string
+  // KMS key encrypting the vocabulary
+  //
+  // Null when the vocabulary is encrypted with an AWS owned key.
+  kmsKey() aws.kms.key
+  // Encryption context used with the KMS key
+  kmsEncryptionContext() map[string]string
+  // IAM role Transcribe assumed to read the vocabulary file from S3
+  iamRole() aws.iam.role
+  // Tags for the vocabulary
+  tags() map[string]string
+}
+
+// Amazon Transcribe custom medical vocabulary
+//
+// A list of medical terms Transcribe Medical recognizes in transcription
+// jobs and streams. The vocabulary content itself is not exposed.
+private aws.transcribe.medicalVocabulary @defaults("name languageCode state region") {
+  // ARN of the medical vocabulary
+  arn string
+  // Name of the medical vocabulary
+  name string
+  // Region of the medical vocabulary
+  region string
+  // Language code of the medical vocabulary, for example en-US
+  languageCode string
+  // Processing state of the medical vocabulary: PENDING, READY, or FAILED
+  state string
+  // Time the medical vocabulary was last modified
+  updatedAt time
+  // Reason processing of the medical vocabulary failed
+  failureReason() string
+  // Tags for the medical vocabulary
+  tags() map[string]string
+}
+
+// Amazon Transcribe vocabulary filter
+//
+// A list of words Transcribe masks, removes, or tags in transcripts, often
+// used to keep profanity or sensitive terms out of stored output. `kmsKey`
+// reports the key encrypting the filter. The word list itself is not exposed.
+private aws.transcribe.vocabularyFilter @defaults("name languageCode region") {
+  // ARN of the vocabulary filter
+  arn string
+  // Name of the vocabulary filter
+  name string
+  // Region of the vocabulary filter
+  region string
+  // Language code of the vocabulary filter, for example en-US
+  languageCode string
+  // Time the vocabulary filter was last modified
+  updatedAt time
+  // KMS key encrypting the vocabulary filter
+  //
+  // Null when the filter is encrypted with an AWS owned key.
+  kmsKey() aws.kms.key
+  // Encryption context used with the KMS key
+  kmsEncryptionContext() map[string]string
+  // IAM role Transcribe assumed to read the filter file from S3
+  iamRole() aws.iam.role
+  // Tags for the vocabulary filter
+  tags() map[string]string
+}
+
+// Amazon Transcribe custom language model
+//
+// A language model trained on the account's own domain text.
+// `trainingDataBucket` and `tuningDataBucket` report where the training text
+// was read from, `iamRole` the role Transcribe assumed to read it, and
+// `kmsKey` the key encrypting the model.
+private aws.transcribe.languageModel @defaults("name baseModelName status region") {
+  // ARN of the language model
+  arn string
+  // Name of the language model
+  name string
+  // Region of the language model
+  region string
+  // Language code of the language model, for example en-US
+  languageCode string
+  // Base model the custom model was trained on: NarrowBand or WideBand
+  baseModelName string
+  // Status of the language model: IN_PROGRESS, FAILED, or COMPLETED
+  status string
+  // Reason training of the language model failed
+  failureReason string
+  // Whether a newer base model is available to retrain on
+  upgradeAvailable bool
+  // Time the language model was created
+  createdAt time
+  // Time the language model was last modified
+  updatedAt time
+  // S3 location of the training data, as an s3:// URI
+  trainingDataS3Uri string
+  // S3 bucket holding the training data
+  trainingDataBucket() aws.s3.bucket
+  // S3 location of the tuning data, as an s3:// URI
+  tuningDataS3Uri string
+  // S3 bucket holding the tuning data
+  tuningDataBucket() aws.s3.bucket
+  // IAM role Transcribe assumed to read the training and tuning data
+  iamRole() aws.iam.role
+  // KMS key encrypting the language model
+  //
+  // Null when the model is encrypted with an AWS owned key.
+  kmsKey() aws.kms.key
+  // Encryption context used with the KMS key
+  kmsEncryptionContext map[string]string
+  // Tags for the language model
+  tags() map[string]string
+}
+
+// Amazon Transcribe Call Analytics category
+//
+// A set of rules that tags a call when it matches, for example a negative
+// customer sentiment or a long silence. `inputType` reports whether the
+// category applies to post-call or real-time analytics.
+private aws.transcribe.callAnalyticsCategory @defaults("name inputType region") {
+  // ARN of the category
+  arn string
+  // Name of the category
+  name string
+  // Region of the category
+  region string
+  // Analytics the category applies to: POST_CALL or REAL_TIME
+  inputType string
+  // Time the category was created
+  createdAt time
+  // Time the category was last updated
+  updatedAt time
+  // Rules a call must match to be tagged with the category
+  rules []aws.transcribe.callAnalyticsCategory.rule
+  // Tags for the category
+  tags() map[string]string
+}
+
+// Rule of an Amazon Transcribe Call Analytics category
+//
+// One filter a call must match. `type` is `interruptionFilter`,
+// `nonTalkTimeFilter`, `sentimentFilter`, or `transcriptFilter`; a setting
+// that does not apply to the filter type is null.
+private aws.transcribe.callAnalyticsCategory.rule @defaults("type participantRole negate") {
+  // Filter type of the rule
+  //
+  // `interruptionFilter`, `nonTalkTimeFilter`, `sentimentFilter`, or `transcriptFilter`.
+  type string
+  // Whether the rule matches calls that do not meet the filter
+  //
+  // False when the rule does not set it, which matches calls that meet the filter.
+  negate bool
+  // Participant the rule applies to
+  //
+  // `AGENT` or `CUSTOMER`. Null when the rule applies to both, or when the
+  // filter type does not use this setting.
+  participantRole string
+  // Duration in milliseconds an interruption or non-talk time must reach
+  //
+  // Null when the filter type does not use this setting.
+  thresholdMs int
+  // Sentiments a sentiment filter matches
+  //
+  // Any of `POSITIVE`, `NEGATIVE`, `NEUTRAL`, or `MIXED`. Null when the filter type does not use this setting.
+  sentiments []string
+  // Words or phrases a transcript filter matches
+  //
+  // Null when the filter type does not use this setting.
+  targets []string
+  // How a transcript filter matches its targets
+  //
+  // `EXACT` is the only value the API defines today. Null when the filter type does not use this setting.
+  transcriptFilterType string
+  // Part of the call the rule looks at, in milliseconds
+  //
+  // Keys `startTime`, `endTime`, `first`, and `last`, where set. Null when
+  // the rule sets no such range.
+  absoluteTimeRange dict
+  // Part of the call the rule looks at, as percentages of its length
+  //
+  // Keys `startPercentage`, `endPercentage`, `first`, and `last`, where set.
+  // Null when the rule sets no such range.
+  relativeTimeRange dict
+}
+
 // AWS Transfer Family
 //
 // Managed file-transfer service in the account. The servers field lists
