@@ -6,6 +6,7 @@ package resources
 import (
 	"fmt"
 	"maps"
+	"regexp"
 	"strings"
 	"time"
 
@@ -676,12 +677,36 @@ func mapEc2InstanceStateCode(state string) inventory.State {
 	}
 }
 
+// centosStream8 matches the CentOS Stream 8 AMI names, the last CentOS
+// release whose default user is centos.
+var centosStream8 = regexp.MustCompile(`centos[ -]?stream[ -]?8`)
+
+// getProbableUsernameFromImageName guesses the default login user from the
+// AMI name, following AWS's list of default user names for AMIs. Anything not
+// recognized (Amazon Linux, RHEL, SUSE, Oracle Linux, AlmaLinux, FreeBSD)
+// uses ec2-user.
 func getProbableUsernameFromImageName(name string) string {
-	if strings.Contains(name, "centos") {
-		return "centos"
-	}
-	if strings.Contains(name, "ubuntu") {
+	n := strings.ToLower(name)
+	switch {
+	// Bitnami images are built on Debian and say so in their name.
+	case strings.Contains(n, "bitnami"):
+		return "bitnami"
+	case strings.Contains(n, "ubuntu"):
 		return "ubuntu"
+	case strings.Contains(n, "fedora-coreos"), strings.Contains(n, "fedora coreos"):
+		return "core"
+	case strings.Contains(n, "fedora"):
+		return "fedora"
+	case strings.Contains(n, "debian"):
+		return "admin"
+	case strings.Contains(n, "rocky"):
+		return "rocky"
+	case strings.Contains(n, "centos"):
+		// From CentOS Stream 9 on, the default user is ec2-user.
+		if strings.Contains(n, "stream") && !centosStream8.MatchString(n) {
+			return "ec2-user"
+		}
+		return "centos"
 	}
 	return "ec2-user"
 }
