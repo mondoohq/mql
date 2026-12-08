@@ -44,18 +44,42 @@ type PEVersionInfo struct {
 	FileDescription string
 }
 
+// ProcessState says why a process has no package-owned file to name: it
+// runs no file, a file outside the asset's file system, or one that could
+// not be read or is gone from its path.
+type ProcessState int
+
+const (
+	// StateKernel is the kernel itself or one of its threads, which run no
+	// executable file.
+	StateKernel ProcessState = iota + 1
+	// StateFileless is a process started from memory (a memfd on Linux),
+	// with no file at any path.
+	StateFileless
+	// StateForeignRoot is a process whose executable is a file of another
+	// root file system, such as a container's.
+	StateForeignRoot
+	// StateUnreadable is a process whose executable the scan was refused.
+	StateUnreadable
+	// StateReplaced is a process still running a file that was since
+	// deleted or replaced at its path. It is listed under that path, whose
+	// current file is not the one it runs.
+	StateReplaced
+)
+
 // List returns the executables of the asset's running processes, one entry
 // per file. A connection that cannot run commands (a container image, a
 // disk snapshot) reaches no running system, so it has no running binaries.
 func List(conn shared.Connection) ([]Binary, error) {
-	bins, _, err := ListWithKernelThreads(conn)
+	bins, _, err := ListWithProcessStates(conn)
 	return bins, err
 }
 
-// ListWithKernelThreads is List, and also returns the pids of the kernel's
-// own threads, which have no executable and so no entry in the list. They are
-// read in the same pass, on Linux only; elsewhere the list of them is empty.
-func ListWithKernelThreads(conn shared.Connection) ([]Binary, []int64, error) {
+// ListWithProcessStates is List, and also returns the state of every process
+// that the list does not account for with the file it runs, read in the same
+// pass. On Linux a process in neither was not running when the list was read.
+// macOS and Windows report no states.
+func ListWithProcessStates(conn shared.Connection) ([]Binary, map[int64]ProcessState, error) {
 	if !conn.Capabilities().Has(shared.Capability_RunCommand) {
 		return []Binary{}, nil, nil
 	}

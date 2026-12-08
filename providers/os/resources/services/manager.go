@@ -28,6 +28,11 @@ type Service struct {
 	// Pid is the process launchd reports for a running job, 0 when it runs
 	// none. Set by the launchd manager only.
 	Pid int64
+	// ControlGroup is the control group systemd keeps the unit's processes
+	// in, empty when it keeps none. Only systemctl show reports it, which
+	// hasControlGroup records.
+	ControlGroup    string
+	hasControlGroup bool
 
 	// needsIsEnabled is set while systemctl has reported the unit-file state
 	// as "bad" or "generated", which says nothing about whether the service

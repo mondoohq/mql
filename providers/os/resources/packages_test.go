@@ -570,6 +570,19 @@ func TestPackageProcesses(t *testing.T) {
 	assert.Equal(t, int64(1), conn.searches.Load())
 }
 
+// Synthetic (procExeStates): pid 500 still runs a dash that was replaced on
+// disk, and pid 127 the dash the package now installs. Fails if the package
+// lists a process that does not run the file it owns.
+func TestPackageProcessesReplacedBinary(t *testing.T) {
+	conn := &ownersConn{procExe: procExeStates, dpkg: dpkgListsUbuntu2404}
+	rt := newOwnersRuntime(t, conn)
+
+	procs := installedPackage(t, rt, "dash").GetProcesses()
+	require.NoError(t, procs.Error)
+	require.Len(t, procs.Data, 1)
+	assert.Equal(t, int64(127), procs.Data[0].(*mqlProcess).Pid.Data)
+}
+
 // Synthetic: dpkg's file lists cannot be read, so whether the package runs is
 // not known. Fails if that reads as a package running nothing.
 func TestPackageProcessesDatabaseUnreadable(t *testing.T) {

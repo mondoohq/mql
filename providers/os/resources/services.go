@@ -6,6 +6,7 @@ package resources
 import (
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/cockroachdb/errors"
 	"github.com/rs/zerolog/log"
@@ -72,6 +73,12 @@ func initService(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[str
 		}
 	} else {
 		svc, err = osm.Get(name)
+		if err == nil {
+			// systemd named the service's control group with the rest
+			if reader, _ := all.systemdProcesses(); reader != nil {
+				reader.Seed(svc)
+			}
+		}
 	}
 	if err != nil {
 		if errors.Is(err, services.ErrServiceNotFound) {
@@ -165,6 +172,50 @@ type mqlServicesInternal struct {
 	listOnce sync.Once
 	listed   []*services.Service
 	listErr  error
+	// listDone is set once listed holds the services, for a reader that
+	// uses the list when there is one but does not ask for it.
+	listDone atomic.Bool
+
+	systemdProcsOnce sync.Once
+	systemdProcs     *services.SystemdProcesses
+	systemdProcsErr  error
+}
+
+// systemdProcesses returns the connection's reader of the processes of
+// systemd services. It is nil, without an error, where the units are read
+// from their files on a connection that runs no commands: that reaches no
+// running system.
+func (x *mqlServices) systemdProcesses() (*services.SystemdProcesses, error) {
+	x.systemdProcsOnce.Do(func() {
+		osm, err := x.serviceManager()
+		if err != nil {
+			x.systemdProcsErr = err
+			return
+		}
+		switch m := osm.(type) {
+		case *services.SystemDServiceManager:
+			x.systemdProcs = services.NewSystemdProcesses(m)
+		case *services.SystemdFSServiceManager:
+		default:
+			x.systemdProcsErr = errors.New("cannot read the processes of a systemd service through the " + osm.Name())
+		}
+	})
+	return x.systemdProcs, x.systemdProcsErr
+}
+
+// listedSystemdServices returns the names of the systemd services of the
+// list, when it has been read, and nothing otherwise.
+func (x *mqlServices) listedSystemdServices() []string {
+	if !x.listDone.Load() {
+		return nil
+	}
+	var names []string
+	for _, svc := range x.listed {
+		if svc.Type == "systemd" && svc.Installed {
+			names = append(names, svc.Name)
+		}
+	}
+	return names
 }
 
 // serviceManager resolves the connection's service manager once. Resolving
@@ -192,6 +243,9 @@ func (x *mqlServices) allServices() ([]*services.Service, error) {
 			return
 		}
 		x.listed, x.listErr = osm.List()
+		if x.listErr == nil {
+			x.listDone.Store(true)
+		}
 	})
 	return x.listed, x.listErr
 }
@@ -288,28 +342,35 @@ func (x *mqlServices) refreshCache(all []any) error {
 
 // processes returns the processes the service runs. Systemd keeps them in the
 // control group of the service's unit, and launchd reports the process of a
-// job in its listing of the system domain. Other service managers are not
-// read, which is an error rather than an empty list.
+// job in its listing of the system domain. The other service managers are not
+// read, which is not applicable rather than an empty list.
 func (x *mqlService) processes() ([]any, error) {
 	if !x.Installed.Data {
 		// no service by that name: nothing runs it
 		return []any{}, nil
 	}
 
+	all, err := sharedServices(x.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+
 	var pids []int64
 	switch x.Type.Data {
 	case "systemd":
-		conn := x.MqlRuntime.Connection.(shared.Connection)
-		var err error
-		pids, err = services.SystemdServicePids(conn, x.Name.Data, x.Running.Data)
-		if err != nil {
-			return nil, classifyFsError(err)
-		}
-	case "launchd":
-		all, err := sharedServices(x.MqlRuntime)
+		reader, err := all.systemdProcesses()
 		if err != nil {
 			return nil, err
 		}
+		if reader == nil {
+			// a connection that runs no commands reaches no running system
+			return []any{}, nil
+		}
+		pids, err = reader.Pids(x.Name.Data, all.listedSystemdServices())
+		if err != nil {
+			return nil, err
+		}
+	case "launchd":
 		listed, err := all.allServices()
 		if err != nil {
 			return nil, err
@@ -321,7 +382,7 @@ func (x *mqlService) processes() ([]any, error) {
 			}
 		}
 	default:
-		return nil, errors.New("service processes are not read for " + x.Type.Data)
+		return nil, llx.NotApplicable(errors.New("the processes of a service are only read for systemd and launchd, not for " + x.Type.Data))
 	}
 	return listedProcesses(x.MqlRuntime, pids)
 }

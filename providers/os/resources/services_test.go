@@ -188,7 +188,7 @@ func (c *serviceRecordingConnection) RunCommand(command string) (*shared.Command
 
 func TestInitServiceUsesTargetedLookup(t *testing.T) {
 	const versionCmd = "systemctl show --property=Version"
-	const showCmd = "systemctl show --property=Id,Names,LoadState,ActiveState,UnitFileState,Description dbus.service"
+	const showCmd = "systemctl show --property=Id,Names,LoadState,ActiveState,UnitFileState,Description,ControlGroup dbus.service"
 
 	mockConn, err := mock.New(0, &inventory.Asset{
 		Platform: &inventory.Platform{
@@ -333,35 +333,74 @@ func TestServiceProcessesLaunchd(t *testing.T) {
 	assert.Empty(t, procs.Data)
 }
 
-// Synthetic: a systemd service of the system slice on cgroup v2, read through
-// the service resource. Fails if the service's name does not reach the
-// control group path.
+// systemdHostConnection is a host booted with systemd that answers systemctl
+// show with show and the pass over /proc/<pid>/cgroup with procs, recording
+// every command it runs.
+type systemdHostConnection struct {
+	*mock.Connection
+	show     string
+	procs    string
+	commands []string
+}
+
+func (c *systemdHostConnection) RunCommand(command string) (*shared.Command, error) {
+	c.commands = append(c.commands, command)
+	out, exit := "", 127
+	switch {
+	case strings.HasPrefix(command, "systemctl show "):
+		out, exit = c.show, 0
+	case strings.Contains(command, `<"$d/cgroup"`):
+		out, exit = c.procs, 0
+	}
+	return &shared.Command{Command: command, Stdout: bytes.NewBufferString(out), Stderr: bytes.NewBufferString(""), ExitStatus: exit}, nil
+}
+
+// Synthetic: the systemctl show and /proc/<pid>/cgroup shapes measured in
+// services.TestSystemdProcessesPids, for a service that keeps its workers in
+// a group below its own. Fails if the service's name does not reach
+// systemctl, if the processes below the unit's group are missed, or if
+// asking a second service reads /proc again.
 func TestServiceProcessesSystemd(t *testing.T) {
 	base, err := mock.New(0, &inventory.Asset{
 		Platform: &inventory.Platform{Name: "ubuntu", Version: "24.04", Family: []string{"debian", "linux", "unix", "os"}},
-	})
+	}, mock.WithData(&mock.TomlData{Files: map[string]*mock.MockFileData{
+		"/run/systemd/system":      {StatData: mock.FileInfo{Mode: os.ModeDir | 0o755}},
+		"/usr/lib/systemd/systemd": {StatData: mock.FileInfo{Mode: 0o755, Size: 1}},
+	}}))
 	require.NoError(t, err)
-	fs := afero.NewMemMapFs()
-	require.NoError(t, afero.WriteFile(fs, "/sys/fs/cgroup/cgroup.procs", []byte("1\n"), 0o644))
-	require.NoError(t, afero.WriteFile(fs, "/sys/fs/cgroup/system.slice/ssh.service/cgroup.procs", []byte("812\n1407\n"), 0o644))
-	rec := &serviceRecordingConnection{Connection: base}
-	rt := &plugin.Runtime{Connection: &unitTreeConnection{serviceRecordingConnection: rec, fs: fs}, Resources: &syncx.Map[plugin.Resource]{}}
-
-	res, err := createServiceResource(rt, &services.Service{Name: "ssh", Type: "systemd", Installed: true, Running: true})
-	require.NoError(t, err)
-	procs := res.(*mqlService).GetProcesses()
-	require.NoError(t, procs.Error)
-	var pids []int64
-	for _, p := range procs.Data {
-		pids = append(pids, p.(*mqlProcess).Pid.Data)
+	conn := &systemdHostConnection{
+		Connection: base,
+		show:       "ControlGroup=/system.slice/web.service\nId=web.service\nNames=web.service\nLoadState=loaded\nActiveState=active\nUnitFileState=enabled\n",
+		procs:      "1\t0::/init.scope\n812\t0::/system.slice/web.service\n1407\t0::/system.slice/web.service/workers\n1500\t0::/system.slice/db.service\n",
 	}
-	assert.Equal(t, []int64{812, 1407}, pids)
-	assert.Empty(t, rec.commands)
+	rt := &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}
+
+	pidsOf := func(svc *services.Service) []int64 {
+		res, err := createServiceResource(rt, svc)
+		require.NoError(t, err)
+		procs := res.(*mqlService).GetProcesses()
+		require.NoError(t, procs.Error)
+		pids := []int64{}
+		for _, p := range procs.Data {
+			pids = append(pids, p.(*mqlProcess).Pid.Data)
+		}
+		return pids
+	}
+	assert.Equal(t, []int64{812, 1407}, pidsOf(&services.Service{Name: "web", Type: "systemd", Installed: true, Running: true}))
+
+	conn.show = "ControlGroup=/system.slice/db.service\nId=db.service\nNames=db.service\nLoadState=loaded\nActiveState=deactivating\nUnitFileState=enabled\n"
+	// not active, and still running a process
+	assert.Equal(t, []int64{1500}, pidsOf(&services.Service{Name: "db", Type: "systemd", Installed: true}))
+
+	require.Len(t, conn.commands, 3, conn.commands)
+	assert.Equal(t, "systemctl show --property=Id,Names,LoadState,ActiveState,UnitFileState,Description,ControlGroup web.service", conn.commands[0])
+	assert.Equal(t, "systemctl show --property=Id,Names,LoadState,ActiveState,UnitFileState,Description,ControlGroup db.service", conn.commands[2])
 }
 
 // Synthetic: on a service manager whose processes are not read, the field is
-// an error, never an empty list; a service that is not installed runs
-// nothing. Fails if an unread manager reads as a service running nothing.
+// not applicable, never an empty list; a service that is not installed runs
+// nothing. Fails if an unread manager reads as a service running nothing, or
+// its error carries no kind.
 func TestServiceProcessesOtherManagers(t *testing.T) {
 	base, err := mock.New(0, &inventory.Asset{
 		Platform: &inventory.Platform{Name: "alpine", Version: "3.21", Family: []string{"linux", "unix", "os"}},
@@ -369,13 +408,21 @@ func TestServiceProcessesOtherManagers(t *testing.T) {
 	require.NoError(t, err)
 	rt := &plugin.Runtime{Connection: base, Resources: &syncx.Map[plugin.Resource]{}}
 
-	res, err := createServiceResource(rt, &services.Service{Name: "sshd", Type: "openrc", Installed: true, Running: true})
-	require.NoError(t, err)
-	procs := res.(*mqlService).GetProcesses()
-	require.Error(t, procs.Error)
-	assert.Contains(t, procs.Error.Error(), "service processes are not read for openrc")
+	for _, manager := range []string{"openrc", "windows"} {
+		res, err := createServiceResource(rt, &services.Service{Name: "sshd-" + manager, Type: manager, Installed: true, Running: true})
+		require.NoError(t, err)
+		procs := res.(*mqlService).GetProcesses()
+		require.Error(t, procs.Error)
+		assert.Equal(t, llx.ErrorKind_ERROR_KIND_NOT_APPLICABLE, llx.KindOf(procs.Error), manager)
+		assert.Contains(t, procs.Error.Error(), "not for "+manager)
+	}
 
-	procs = missingServiceResource(rt, "nope").(*mqlService).GetProcesses()
+	// a systemd service where systemd cannot be asked is not known to run nothing
+	res, err := createServiceResource(rt, &services.Service{Name: "sshd", Type: "systemd", Installed: true, Running: true})
+	require.NoError(t, err)
+	require.Error(t, res.(*mqlService).GetProcesses().Error)
+
+	procs := missingServiceResource(rt, "nope").(*mqlService).GetProcesses()
 	require.NoError(t, procs.Error)
 	assert.Empty(t, procs.Data)
 }

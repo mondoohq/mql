@@ -11,6 +11,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/mock"
@@ -205,20 +206,54 @@ func TestProcessPackageKernelThread(t *testing.T) {
 	}
 }
 
-// Measured: pid 1 of procExeUbuntu2404, whose executable the listing could
-// not read. Synthetic: pid 4242, in no listing at all, as a process that
-// exited. Neither may read null, which would say no package owns the
-// executable. Fails if the accessor swallows the miss.
-func TestProcessPackageNotListed(t *testing.T) {
-	conn := &ownersConn{procExe: procExeUbuntu2404, dpkg: dpkgListsUbuntu2404}
+// procExeStates is a listing with a process in each state the listing tells
+// apart, in the line shapes measured for runningbinaries.TestParseProcStates.
+// The pids and paths are synthetic, chosen so that dpkgListsUbuntu2404 owns
+// the files: 500 still runs a dash that was replaced on disk, which 127 runs
+// as it is now.
+const procExeStates = "2\t\n" +
+	"1\t\tunreadable\n" +
+	"1006\t\tforeign\n" +
+	"123\t/memfd:collector (deleted)\n" +
+	"127\t/usr/bin/dash\n" +
+	"500\t/usr/bin/dash (deleted)\n"
+
+// Synthetic (procExeStates): null only where no installed package can own
+// the executable, and an error with its kind where the owner is not known.
+// Fails if a container or memfd process reads as an error, if an unreadable
+// executable or a replaced one reads as null, or if a process running a
+// replaced file reads the package that owns the file now on disk.
+func TestProcessPackageStates(t *testing.T) {
+	conn := &ownersConn{procExe: procExeStates, dpkg: dpkgListsUbuntu2404}
 	rt := newOwnersRuntime(t, conn)
 
-	for _, pid := range []int64{1, 4242} {
+	for pid, why := range map[int64]string{2: "kernel thread", 1006: "container", 123: "memfd"} {
+		p := newProcess(t, rt, pid)
+		pkg := p.GetPackage()
+		require.NoError(t, pkg.Error, why)
+		assert.Nil(t, pkg.Data, why)
+		assert.True(t, p.Package.IsNull(), why)
+	}
+
+	for pid, kind := range map[int64]llx.ErrorKind{
+		// the scanning user may not read the executable
+		1: llx.ErrorKind_ERROR_KIND_FORBIDDEN,
+		// replaced on disk since it started
+		500: llx.ErrorKind_ERROR_KIND_NOT_FOUND,
+		// in no listing: exited
+		4242: llx.ErrorKind_ERROR_KIND_NOT_FOUND,
+	} {
 		pkg := newProcess(t, rt, pid).GetPackage()
 		require.Error(t, pkg.Error, pid)
-		assert.Contains(t, pkg.Error.Error(), "is not among runningBinaries")
-		assert.Nil(t, pkg.Data)
+		assert.Equal(t, kind, llx.KindOf(pkg.Error), pkg.Error.Error())
+		assert.Nil(t, pkg.Data, pid)
 	}
+
+	// the process running the file as it is on disk is not affected
+	pkg := newProcess(t, rt, 127).GetPackage()
+	require.NoError(t, pkg.Error)
+	require.NotNil(t, pkg.Data)
+	assert.Equal(t, "dash", pkg.Data.Name.Data)
 }
 
 // Synthetic: dpkg's file lists cannot be read. The error reaches the

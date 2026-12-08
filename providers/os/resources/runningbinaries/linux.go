@@ -18,47 +18,68 @@ import (
 // scanning user can read: the pid and the executable path, tab separated.
 //
 // The executable comes from the /proc/<pid>/exe link, since the process name
-// /proc reports elsewhere is cut to 15 characters and is not a path. Kernel
-// threads have no executable, and another user's processes deny the link to
-// an unprivileged user; neither has a path to print, and the script's own
-// shell is skipped.
+// /proc reports elsewhere is cut to 15 characters and is not a path. The
+// script's own shell is skipped.
 //
 // A process whose root directory is not the scan's runs inside a container:
 // its executable path refers to the container's file system, and the
 // container's package database, not the host's, says what owns it. It is
-// left out, so a containerised binary is not reported as unowned by the
-// host. The root is compared rather than the mount namespace, since systemd
-// gives every service with PrivateTmp=, ProtectSystem= and the like a mount
-// namespace of its own on the host's root.
+// printed as "foreign" instead of with its path, so a containerised binary is
+// not reported as unowned by the host. The root is compared rather than the
+// mount namespace, since systemd gives every service with PrivateTmp=,
+// ProtectSystem= and the like a mount namespace of its own on the host's
+// root. A process that changed its root after it started, as a daemon that
+// confines itself with chroot does, still runs a file of the scan's root:
+// its exe link is the very file at the path it names, and it is listed.
 //
-// A kernel thread is printed with an empty path, so that it is known to have
-// no executable rather than to be one the scan could not read: kthreadd
-// (pid 2) and every thread it started, whose parent pid, the field after the
-// state in /proc/<pid>/stat, is 2. The name before the state is in
-// parentheses and may itself hold spaces and parentheses, so the fields are
-// read after the last ") ".
+// A process whose exe link cannot be read is one of three things, which
+// /proc/<pid>/stat tells apart. The name there is in parentheses and may
+// itself hold spaces and parentheses, so the fields are read after the last
+// ") ": the state, then the flags as the seventh.
+//   - A kernel thread, which has the PF_KTHREAD flag (0x200000) and no
+//     executable: printed with an empty path. The flag is the kernel's own
+//     mark. The pid and the parent pid are not: in a pid namespace, pid 2 is
+//     an ordinary process.
+//   - A process that exited, a zombie (state Z or X) or one whose stat is
+//     gone: not printed.
+//   - Any other process refused the link to the scanning user: printed as
+//     "unreadable".
 //
 // One shell loop rather than reading /proc through the file system: over SSH
 // every file read is a round trip, and a host runs hundreds of processes.
 const linuxProcExeScript = `for d in /proc/[0-9]*; do
-  [ "${d#/proc/}" = "$$" ] && continue
+  p=${d#/proc/}
+  [ "$p" = "$$" ] && continue
   e=$(readlink "$d/exe" 2>/dev/null) || {
     s=; read -r s 2>/dev/null <"$d/stat"
     set -- ${s##*\) }
-    if [ "${d#/proc/}" = 2 ] || [ "$2" = 2 ]; then printf '%s\t\n' "${d#/proc/}"; fi
+    case "$1" in ''|Z|X) continue ;; esac
+    case "$7" in ''|*[!0-9]*) continue ;; esac
+    if [ $(( $7 & 2097152 )) -ne 0 ]; then printf '%s\t\n' "$p"; else printf '%s\t\t` + procUnreadable + `\n' "$p"; fi
     continue
   }
   [ -n "$e" ] || continue
-  [ "$d/root/" -ef / ] || continue
-  printf '%s\t%s\n' "${d#/proc/}" "$e"
+  [ "$d/root/" -ef / ] || [ "$d/exe" -ef "$e" ] || { printf '%s\t\t` + procForeign + `\n' "$p"; continue; }
+  printf '%s\t%s\n' "$p" "$e"
 done; exit 0`
+
+// What linuxProcExeScript prints, after two tabs, for a process it names no
+// path for.
+const (
+	procUnreadable = "unreadable"
+	procForeign    = "foreign"
+)
+
+// memfdPrefix starts the exe link of a process started from memory, which
+// has no file at any path.
+const memfdPrefix = "/memfd:"
 
 // deletedSuffix is what the kernel appends to /proc/<pid>/exe when the file
 // the process was started from no longer exists at its path, typically
 // because a package upgrade replaced it.
 const deletedSuffix = " (deleted)"
 
-func listLinux(conn shared.Connection) ([]Binary, []int64, error) {
+func listLinux(conn shared.Connection) ([]Binary, map[int64]ProcessState, error) {
 	cmd, err := runCommand(conn, linuxProcExeScript)
 	if err != nil {
 		return nil, nil, err
@@ -74,28 +95,44 @@ func listLinux(conn shared.Connection) ([]Binary, []int64, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	kthreads, err := parseKernelThreads(bytes.NewReader(out))
+	states, err := parseProcStates(bytes.NewReader(out))
 	if err != nil {
 		return nil, nil, err
 	}
-	return bins, kthreads, nil
+	return bins, states, nil
 }
 
-// parseKernelThreads reads the pids of the "<pid>\t" lines, with an empty
-// path, that linuxProcExeScript prints for kernel threads.
-func parseKernelThreads(r io.Reader) ([]int64, error) {
-	var res []int64
+// parseProcStates reads, from the lines linuxProcExeScript prints, the state
+// of every process that parseProcExe does not list under the file it runs: a
+// kernel thread ("<pid>\t"), a process of another root or with an unreadable
+// executable ("<pid>\t\t<word>"), a process started from memory, and one
+// whose file was deleted or replaced at its path, which parseProcExe lists
+// under that path all the same.
+func parseProcStates(r io.Reader) (map[int64]ProcessState, error) {
+	res := map[int64]ProcessState{}
 	scanner := bufio.NewScanner(r)
 	for scanner.Scan() {
 		pidField, path, ok := strings.Cut(scanner.Text(), "\t")
-		if !ok || path != "" {
+		if !ok {
 			continue
 		}
 		pid, err := strconv.ParseInt(pidField, 10, 64)
 		if err != nil {
 			continue
 		}
-		res = append(res, pid)
+		path, deleted := strings.CutSuffix(path, deletedSuffix)
+		switch {
+		case path == "" && !deleted:
+			res[pid] = StateKernel
+		case path == "\t"+procUnreadable:
+			res[pid] = StateUnreadable
+		case path == "\t"+procForeign:
+			res[pid] = StateForeignRoot
+		case strings.HasPrefix(path, memfdPrefix):
+			res[pid] = StateFileless
+		case deleted && strings.HasPrefix(path, "/"):
+			res[pid] = StateReplaced
+		}
 	}
 	if err := scanner.Err(); err != nil {
 		return nil, err
@@ -125,7 +162,7 @@ func parseProcExe(r io.Reader, fromProc bool) ([]Binary, error) {
 		path, deleted := strings.CutSuffix(path, deletedSuffix)
 		// An anonymous executable has no path to own or read: a memfd
 		// shows as "/memfd:<name>".
-		if !strings.HasPrefix(path, "/") || strings.HasPrefix(path, "/memfd:") {
+		if !strings.HasPrefix(path, "/") || strings.HasPrefix(path, memfdPrefix) {
 			continue
 		}
 

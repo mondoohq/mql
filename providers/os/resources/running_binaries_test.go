@@ -186,7 +186,6 @@ func TestListedProcessesListingFails(t *testing.T) {
 // /var/lib/dpkg/info/*.list for those paths, and `dpkg -S` names the same
 // packages (dash: /usr/bin/dash, bash: /usr/bin/bash, coreutils: /usr/bin/head,
 // coreutils: /usr/bin/tail; no path found for /opt/env-runner/environment-manager).
-// Pid 1, a sandbox init whose executable cannot be read, is in neither.
 const procExeUbuntu2404 = "2\t\n3\t\n116\t\n" +
 	"127\t/usr/bin/dash\n" +
 	"130\t/opt/env-runner/environment-manager\n" +

@@ -30,10 +30,9 @@ type mqlRunningBinariesInternal struct {
 	hashes     map[string]string
 	hashesErr  error
 
-	// kernelThreads holds the pids of the kernel's own threads, which run no
-	// executable and so are in no binary's processes. Read with the list, on
-	// Linux.
-	kernelThreads map[int64]bool
+	// states holds what the list found about the processes it could not
+	// account for with the file they run. Read with the list.
+	states map[int64]runningbinaries.ProcessState
 
 	// byPid indexes the listed binaries by the pids of their processes, see
 	// binaryOfPid.
@@ -96,27 +95,25 @@ func (r *mqlRunningBinaries) binaryOfPid(pid int64) (*mqlBinary, bool, error) {
 	return bin, ok, nil
 }
 
-// isKernelThread reports whether the list found pid to be a kernel thread.
-func (r *mqlRunningBinaries) isKernelThread(pid int64) (bool, error) {
+// processState returns what the list found about pid, 0 when it is a process
+// listed under the file it runs or was not running when the list was read.
+func (r *mqlRunningBinaries) processState(pid int64) (runningbinaries.ProcessState, error) {
 	if list := r.GetList(); list.Error != nil {
-		return false, list.Error
+		return 0, list.Error
 	}
 	r.lock.Lock()
 	defer r.lock.Unlock()
-	return r.kernelThreads[pid], nil
+	return r.states[pid], nil
 }
 
 func (r *mqlRunningBinaries) list() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(shared.Connection)
-	bins, kthreads, err := runningbinaries.ListWithKernelThreads(conn)
+	bins, states, err := runningbinaries.ListWithProcessStates(conn)
 	if err != nil {
 		return nil, err
 	}
 	r.lock.Lock()
-	r.kernelThreads = make(map[int64]bool, len(kthreads))
-	for _, pid := range kthreads {
-		r.kernelThreads[pid] = true
-	}
+	r.states = states
 	r.lock.Unlock()
 
 	res := make([]any, 0, len(bins))

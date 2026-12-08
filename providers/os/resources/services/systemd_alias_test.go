@@ -74,7 +74,7 @@ func TestParseServiceSystemDShowMaskedWithBadUnitFileState(t *testing.T) {
 }
 
 func TestSystemDServiceManagerGetByAlias(t *testing.T) {
-	const showCmd = "systemctl show --property=Id,Names,LoadState,ActiveState,UnitFileState,Description sshd.service"
+	const showCmd = "systemctl show --property=Id,Names,LoadState,ActiveState,UnitFileState,Description,ControlGroup sshd.service"
 	conn := serviceMock(t, map[string]*mock.Command{
 		showCmd: {Stdout: strings.Join([]string{
 			"Id=ssh.service",
@@ -102,7 +102,7 @@ func TestSystemDServiceManagerGetByAlias(t *testing.T) {
 // Shape of a live Ubuntu 24.04 host (systemd 255): list-unit-files reports the
 // aliases as "alias", list-units reports only the canonical units.
 func TestSystemDServiceManagerListResolvesAliasRows(t *testing.T) {
-	const showCmd = "systemctl show --property=Id,Names,LoadState,ActiveState,UnitFileState,Description chrony-wait.service chronyd.service syslog.service"
+	const showCmd = "systemctl show --property=Id,Names,LoadState,ActiveState,UnitFileState,Description,ControlGroup chrony-wait.service chronyd.service syslog.service"
 	conn := serviceMock(t, map[string]*mock.Command{
 		unitFilesCmd: {Stdout: strings.Join([]string{
 			"UNIT FILE                                      STATE           PRESET",
@@ -182,7 +182,7 @@ func TestSystemDServiceManagerListResolvesAliasRows(t *testing.T) {
 // the unit it points at, so it cannot be told apart from a real unit there.
 // Shape of a live Ubuntu 16.04 host.
 func TestSystemDServiceManagerListResolvesAliasRowsOldSystemd(t *testing.T) {
-	const showCmd = "systemctl show --property=Id,Names,LoadState,ActiveState,UnitFileState,Description dbus-org.freedesktop.login1.service sshd.service"
+	const showCmd = "systemctl show --property=Id,Names,LoadState,ActiveState,UnitFileState,Description,ControlGroup dbus-org.freedesktop.login1.service sshd.service"
 	conn := serviceMock(t, map[string]*mock.Command{
 		unitFilesCmd: {Stdout: strings.Join([]string{
 			"UNIT FILE                                     STATE   ",

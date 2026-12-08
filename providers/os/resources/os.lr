@@ -1701,9 +1701,12 @@ package @defaults("name version") {
 
   // Running processes started from this package's executables
   //
-  // The processes of every `runningBinaries` entry whose `package` is this
-  // one. Empty when none of its executables is running, and on a container
-  // image or a mounted filesystem, where nothing runs.
+  // Processes whose executable file this package owns. Empty when none of its
+  // executables is running, and on a container image or a mounted file system,
+  // where nothing runs. A process still running a file that was since deleted
+  // or replaced, as after an upgrade without a restart, is not included.
+  // Processes inside containers are not included. Where the same package name
+  // is installed for two architectures, only the native one lists processes.
   processes() []process
 
   // Whether the operating system vendor provides this package
@@ -7891,10 +7894,10 @@ service @defaults("name running enabled type") {
   static bool
   // Processes the service runs
   //
-  // On systemd, the processes in the control group of the service's unit. On
-  // macOS, the process launchd reports for the job in the system domain.
-  // Empty when the service is not running. An error on other service
-  // managers, where it is not read.
+  // On systemd, every process in the control group of the service's unit,
+  // including the groups below it. On macOS, the process launchd reports for
+  // the job in the system domain. Empty when the service runs no process.
+  // Not applicable on Windows and on other service managers.
   processes() []process
 }
 
@@ -12872,15 +12875,14 @@ process @defaults("executable pid state") {
   flags() map[string]string
   // Installed package that owns the process's executable
   //
-  // The `package` of the `runningBinaries` entry this process runs: on Linux
-  // from the package manager's file database, on macOS the application bundle
-  // or Homebrew formula, on Windows the installed package whose install
-  // location contains the executable. Null when no package owns the
-  // executable, such as a binary unpacked into /opt, and for a kernel thread,
-  // which has no executable. An error when the package database cannot be
-  // read, and when the process is not among `runningBinaries`: a process
-  // inside a container, one whose executable the scanning user cannot read,
-  // or one that exited.
+  // Null when no installed package owns the executable: a binary unpacked
+  // into `/opt`, a kernel thread, a process started from memory with no file
+  // behind it, and a process inside a container, whose files belong to the
+  // container image. An error when the answer is not known: the scanning user
+  // may not read the executable (forbidden), the process exited (not found),
+  // the executable was deleted or replaced since the process started, as
+  // after an upgrade without a restart (not found), or the package database
+  // cannot be read.
   package() package
 }
 
