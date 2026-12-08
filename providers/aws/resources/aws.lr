@@ -28396,6 +28396,282 @@ private aws.workspacesweb.userAccessLoggingSetting @defaults("userAccessLoggingS
   region string
 }
 
+// Amazon Rekognition
+//
+// Rekognition resources stored in the account across every enabled region:
+// face `collections`, which hold the face vectors of every person indexed
+// into them; Custom Labels and content moderation `projects`, with their
+// datasets, trained model versions, and the project policies that let other
+// accounts copy those models; and video `streamProcessors`, which analyze a
+// Kinesis video stream continuously and deliver results to Kinesis, S3, and SNS.
+aws.rekognition @defaults("collections projects streamProcessors") {
+  // Face collections across all enabled regions
+  collections() []aws.rekognition.collection
+  // Custom Labels and content moderation projects across all enabled regions
+  projects() []aws.rekognition.project
+  // Video stream processors across all enabled regions
+  streamProcessors() []aws.rekognition.streamProcessor
+}
+
+// Amazon Rekognition face collection
+//
+// A server-side container of face vectors and users, the biometric index
+// face search runs against. `faceCount` and `userCount` report how many
+// people are enrolled. The face images themselves are not stored, only their
+// vectors. The `arn` field selects a collection, for example
+// `aws.rekognition.collection(arn: "arn:aws:rekognition:us-east-1:123456789012:collection/employees")`.
+private aws.rekognition.collection @defaults("id faceCount region") {
+  // ARN of the collection
+  arn string
+  // ID of the collection, the name it was created with
+  id string
+  // Region of the collection
+  region string
+  // Version of the face detection model the collection is associated with
+  faceModelVersion string
+  // Number of faces indexed into the collection
+  faceCount int
+  // Number of users created in the collection
+  userCount int
+  // Time the collection was created
+  createdAt time
+  // Tags for the collection
+  tags() map[string]string
+}
+
+// Amazon Rekognition project
+//
+// A Custom Labels project or a content moderation adapter project. `feature`
+// tells the two apart. `datasets` lists the training and test datasets the
+// project's models learn from, `versions` the trained model versions, and
+// `policies` the project policies that grant other accounts permission to
+// copy model versions out of the project. `hasWildcardPolicy` flags a policy
+// that grants this to any principal.
+private aws.rekognition.project @defaults("name feature status region") {
+  // ARN of the project
+  arn string
+  // Name of the project
+  name string
+  // Region of the project
+  region string
+  // Feature the project customizes: CUSTOM_LABELS or CONTENT_MODERATION
+  feature string
+  // Whether new base model versions are trained automatically: ENABLED or DISABLED
+  //
+  // Only set for content moderation projects.
+  autoUpdate string
+  // Status of the project: CREATING, CREATED, or DELETING
+  status string
+  // Time the project was created
+  createdAt time
+  // Training and test datasets of the project
+  datasets []aws.rekognition.project.dataset
+  // Model versions trained in the project
+  versions() []aws.rekognition.project.version
+  // Project policies attached to the project
+  policies() []aws.rekognition.project.policy
+  // Whether any project policy grants access to a wildcard principal
+  //
+  // True when an Allow statement of any project policy grants a wildcard
+  // principal access that is not scoped by a source-restricting condition.
+  hasWildcardPolicy() bool
+  // Tags for the project
+  tags() map[string]string
+}
+
+// Amazon Rekognition project dataset
+//
+// A training or test dataset of a Custom Labels project. The counts come
+// from the dataset's statistics and report how many images it holds, how
+// many are labeled, and how many failed validation.
+private aws.rekognition.project.dataset @defaults("type status") {
+  // ARN of the dataset
+  arn string
+  // Type of the dataset: TRAIN or TEST
+  type string
+  // Status of the dataset, for example CREATE_COMPLETE or UPDATE_FAILED
+  status string
+  // Status message of the dataset
+  statusMessage string
+  // Status message code of the dataset: SUCCESS, SERVICE_ERROR, or CLIENT_ERROR
+  statusMessageCode string
+  // Time the dataset was created
+  createdAt time
+  // Time the dataset was last updated
+  updatedAt() time
+  // Total number of images in the dataset
+  totalEntries() int
+  // Number of labeled images in the dataset
+  labeledEntries() int
+  // Number of distinct labels in the dataset
+  totalLabels() int
+  // Number of images that failed validation
+  errorEntries() int
+  // Tags for the dataset
+  tags() map[string]string
+}
+
+// Amazon Rekognition project version
+//
+// A trained model: a Custom Labels model or a content moderation adapter.
+// `kmsKey` reports the key that encrypts the model and its training images,
+// `outputBucket` where training results are written, and the training and
+// testing manifests where the labeled images were read from.
+// `minInferenceUnits` and `maxInferenceUnits` report the capacity a running
+// model is provisioned with. `sourceProjectVersion` is set when the model was
+// copied from another project, which may belong to another account.
+private aws.rekognition.project.version @defaults("name status region") {
+  // ARN of the model version
+  arn string
+  // Name of the model version
+  name string
+  // Region of the model version
+  region string
+  // Feature of the model version: CUSTOM_LABELS or CONTENT_MODERATION
+  feature string
+  // Description of the model version
+  description string
+  // Status of the model version, for example TRAINING_COMPLETED, RUNNING, or STOPPED
+  status string
+  // Status message of the model version
+  statusMessage string
+  // Version of the base model the adapter was trained on
+  //
+  // Only set for content moderation adapters.
+  baseModelVersion string
+  // Minimum confidence a content moderation adapter reports labels at
+  //
+  // Only set for content moderation adapters.
+  confidenceThreshold float
+  // Time the model version was created
+  createdAt time
+  // Time training of the model version ended
+  trainingEndedAt time
+  // Duration of the training, in seconds, that is billed
+  billableTrainingTimeInSeconds int
+  // Minimum number of inference units the running model uses
+  minInferenceUnits int
+  // Maximum number of inference units the running model scales to
+  maxInferenceUnits int
+  // F1 score of the model on its test dataset
+  f1Score float
+  // S3 location of the evaluation summary, as an s3:// URI
+  evaluationSummaryS3Uri string
+  // S3 location of the manifest summary of the training and test datasets, as an s3:// URI
+  manifestSummaryS3Uri string
+  // KMS key encrypting the model and its copied training and test images
+  //
+  // Null when the model is encrypted with an AWS owned key.
+  kmsKey() aws.kms.key
+  // S3 bucket training results are written to
+  outputBucket() aws.s3.bucket
+  // Key prefix of the training results in the output bucket
+  outputS3KeyPrefix string
+  // Manifests the training images were read from, as s3:// URIs
+  trainingManifestS3Uris []string
+  // S3 buckets holding the training manifests
+  trainingBuckets() []aws.s3.bucket
+  // Manifests the test images were read from, as s3:// URIs
+  testingManifestS3Uris []string
+  // S3 buckets holding the test manifests
+  testingBuckets() []aws.s3.bucket
+  // Whether the test dataset was created by splitting the training dataset
+  testingDataAutoCreated bool
+  // Model version this model was copied from
+  //
+  // Null when the model was trained in this project. The source may be in
+  // another account.
+  sourceProjectVersion() aws.rekognition.project.version
+  // Tags for the model version
+  tags() map[string]string
+}
+
+// Amazon Rekognition project policy
+//
+// A resource-based policy attached to a project that grants principals,
+// usually in other accounts, permission to copy its model versions.
+private aws.rekognition.project.policy @defaults("name") {
+  // Name of the policy
+  name string
+  // Revision ID of the policy
+  revisionId string
+  // Policy document JSON
+  document string
+  // Parsed statements of the policy
+  policyStatements() []aws.iam.policyStatement
+  // Whether the policy grants access to a wildcard principal
+  //
+  // True when an Allow statement grants a wildcard principal access that is
+  // not scoped by a source-restricting condition.
+  hasWildcardPolicy() bool
+  // Time the policy was created
+  createdAt time
+  // Time the policy was last updated
+  updatedAt time
+}
+
+// Amazon Rekognition stream processor
+//
+// Analyzes a Kinesis video stream continuously, for face search against a
+// collection or for connected home label detection. `inputVideoStream` is the
+// stream it reads, `outputDataStream`, `outputBucket`, and `notificationTopic`
+// where it delivers results, `iamRole` the role it reads and writes with, and
+// `kmsKey` the key encrypting what it stores. `dataSharingOptIn` reports
+// whether AWS may store the processed video and use it to improve its
+// services.
+private aws.rekognition.streamProcessor @defaults("name status region") {
+  // ARN of the stream processor
+  arn string
+  // Name of the stream processor
+  name string
+  // Region of the stream processor
+  region string
+  // Status of the stream processor, for example STOPPED, RUNNING, or FAILED
+  status string
+  // Status message of the stream processor
+  statusMessage string
+  // Time the stream processor was created
+  createdAt time
+  // Time the stream processor was last updated
+  updatedAt time
+  // Kinesis video stream the processor reads
+  inputVideoStream() aws.kinesis.videoStream
+  // Kinesis data stream face search results are written to
+  outputDataStream() aws.kinesis.stream
+  // S3 bucket connected home results are written to
+  outputBucket() aws.s3.bucket
+  // Key prefix of the results in the output bucket
+  outputS3KeyPrefix string
+  // SNS topic the processor publishes object detection notifications to
+  notificationTopic() aws.sns.topic
+  // IAM role the processor assumes to read the input and write the output
+  iamRole() aws.iam.role
+  // KMS key encrypting the processor's results and the images it stores
+  //
+  // Null when the results are encrypted with an AWS managed key.
+  kmsKey() aws.kms.key
+  // Whether AWS may store the processed video and use it to improve its services
+  dataSharingOptIn bool
+  // Face collection a face search processor searches
+  //
+  // Null for connected home processors.
+  faceSearchCollection() aws.rekognition.collection
+  // Minimum confidence a face match is reported at, from 0 to 100
+  faceMatchThreshold float
+  // Labels a connected home processor detects: PERSON, PET, PACKAGE, or ALL
+  connectedHomeLabels []string
+  // Minimum confidence a connected home label is reported at, from 0 to 100
+  connectedHomeMinConfidence float
+  // Areas of the frame the processor analyzes
+  //
+  // Each entry has either a `boundingBox` with `left`, `top`, `width`, and
+  // `height`, or a `polygon` list of `x` and `y` points, as ratios of the
+  // frame size. Empty when the whole frame is analyzed.
+  regionsOfInterest []dict
+  // Tags for the stream processor
+  tags() map[string]string
+}
+
 // Amazon Kinesis
 //
 // Streaming-data primitives in the account. The streams field lists

@@ -837,6 +837,13 @@ const (
 	ResourceAwsWorkspacesWorkspaceEnforcedPolicy                                string = "aws.workspaces.workspaceEnforcedPolicy"
 	ResourceAwsWorkspacesWorkspaceAgenticConfiguration                          string = "aws.workspaces.workspace.agenticConfiguration"
 	ResourceAwsWorkspaceswebUserAccessLoggingSetting                            string = "aws.workspacesweb.userAccessLoggingSetting"
+	ResourceAwsRekognition                                                      string = "aws.rekognition"
+	ResourceAwsRekognitionCollection                                            string = "aws.rekognition.collection"
+	ResourceAwsRekognitionProject                                               string = "aws.rekognition.project"
+	ResourceAwsRekognitionProjectDataset                                        string = "aws.rekognition.project.dataset"
+	ResourceAwsRekognitionProjectVersion                                        string = "aws.rekognition.project.version"
+	ResourceAwsRekognitionProjectPolicy                                         string = "aws.rekognition.project.policy"
+	ResourceAwsRekognitionStreamProcessor                                       string = "aws.rekognition.streamProcessor"
 	ResourceAwsKinesis                                                          string = "aws.kinesis"
 	ResourceAwsKinesisStreamModeDetails                                         string = "aws.kinesis.streamModeDetails"
 	ResourceAwsKinesisStream                                                    string = "aws.kinesis.stream"
@@ -4435,6 +4442,34 @@ func init() {
 			Init:   initAwsWorkspaceswebUserAccessLoggingSetting,
 			Create: createAwsWorkspaceswebUserAccessLoggingSetting,
 		},
+		"aws.rekognition": {
+			// to override args, implement: initAwsRekognition(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsRekognition,
+		},
+		"aws.rekognition.collection": {
+			Init:   initAwsRekognitionCollection,
+			Create: createAwsRekognitionCollection,
+		},
+		"aws.rekognition.project": {
+			// to override args, implement: initAwsRekognitionProject(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsRekognitionProject,
+		},
+		"aws.rekognition.project.dataset": {
+			// to override args, implement: initAwsRekognitionProjectDataset(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsRekognitionProjectDataset,
+		},
+		"aws.rekognition.project.version": {
+			Init:   initAwsRekognitionProjectVersion,
+			Create: createAwsRekognitionProjectVersion,
+		},
+		"aws.rekognition.project.policy": {
+			// to override args, implement: initAwsRekognitionProjectPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsRekognitionProjectPolicy,
+		},
+		"aws.rekognition.streamProcessor": {
+			// to override args, implement: initAwsRekognitionStreamProcessor(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsRekognitionStreamProcessor,
+		},
 		"aws.kinesis": {
 			// to override args, implement: initAwsKinesis(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsKinesis,
@@ -4452,7 +4487,7 @@ func init() {
 			Create: createAwsKinesisStreamConsumer,
 		},
 		"aws.kinesis.videoStream": {
-			// to override args, implement: initAwsKinesisVideoStream(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initAwsKinesisVideoStream,
 			Create: createAwsKinesisVideoStream,
 		},
 		"aws.kinesis.channel": {
@@ -32683,6 +32718,276 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.workspacesweb.userAccessLoggingSetting.region": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsWorkspaceswebUserAccessLoggingSetting).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.rekognition.collections": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognition).GetCollections()).ToDataRes(types.Array(types.Resource("aws.rekognition.collection")))
+	},
+	"aws.rekognition.projects": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognition).GetProjects()).ToDataRes(types.Array(types.Resource("aws.rekognition.project")))
+	},
+	"aws.rekognition.streamProcessors": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognition).GetStreamProcessors()).ToDataRes(types.Array(types.Resource("aws.rekognition.streamProcessor")))
+	},
+	"aws.rekognition.collection.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionCollection).GetArn()).ToDataRes(types.String)
+	},
+	"aws.rekognition.collection.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionCollection).GetId()).ToDataRes(types.String)
+	},
+	"aws.rekognition.collection.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionCollection).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.rekognition.collection.faceModelVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionCollection).GetFaceModelVersion()).ToDataRes(types.String)
+	},
+	"aws.rekognition.collection.faceCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionCollection).GetFaceCount()).ToDataRes(types.Int)
+	},
+	"aws.rekognition.collection.userCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionCollection).GetUserCount()).ToDataRes(types.Int)
+	},
+	"aws.rekognition.collection.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionCollection).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.rekognition.collection.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionCollection).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.rekognition.project.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProject).GetArn()).ToDataRes(types.String)
+	},
+	"aws.rekognition.project.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProject).GetName()).ToDataRes(types.String)
+	},
+	"aws.rekognition.project.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProject).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.rekognition.project.feature": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProject).GetFeature()).ToDataRes(types.String)
+	},
+	"aws.rekognition.project.autoUpdate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProject).GetAutoUpdate()).ToDataRes(types.String)
+	},
+	"aws.rekognition.project.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProject).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.rekognition.project.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProject).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.rekognition.project.datasets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProject).GetDatasets()).ToDataRes(types.Array(types.Resource("aws.rekognition.project.dataset")))
+	},
+	"aws.rekognition.project.versions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProject).GetVersions()).ToDataRes(types.Array(types.Resource("aws.rekognition.project.version")))
+	},
+	"aws.rekognition.project.policies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProject).GetPolicies()).ToDataRes(types.Array(types.Resource("aws.rekognition.project.policy")))
+	},
+	"aws.rekognition.project.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProject).GetHasWildcardPolicy()).ToDataRes(types.Bool)
+	},
+	"aws.rekognition.project.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProject).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.rekognition.project.dataset.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProjectDataset).GetArn()).ToDataRes(types.String)
+	},
+	"aws.rekognition.project.dataset.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProjectDataset).GetType()).ToDataRes(types.String)
+	},
+	"aws.rekognition.project.dataset.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProjectDataset).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.rekognition.project.dataset.statusMessage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProjectDataset).GetStatusMessage()).ToDataRes(types.String)
+	},
+	"aws.rekognition.project.dataset.statusMessageCode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProjectDataset).GetStatusMessageCode()).ToDataRes(types.String)
+	},
+	"aws.rekognition.project.dataset.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProjectDataset).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.rekognition.project.dataset.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProjectDataset).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.rekognition.project.dataset.totalEntries": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProjectDataset).GetTotalEntries()).ToDataRes(types.Int)
+	},
+	"aws.rekognition.project.dataset.labeledEntries": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProjectDataset).GetLabeledEntries()).ToDataRes(types.Int)
+	},
+	"aws.rekognition.project.dataset.totalLabels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProjectDataset).GetTotalLabels()).ToDataRes(types.Int)
+	},
+	"aws.rekognition.project.dataset.errorEntries": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProjectDataset).GetErrorEntries()).ToDataRes(types.Int)
+	},
+	"aws.rekognition.project.dataset.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProjectDataset).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.rekognition.project.version.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProjectVersion).GetArn()).ToDataRes(types.String)
+	},
+	"aws.rekognition.project.version.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProjectVersion).GetName()).ToDataRes(types.String)
+	},
+	"aws.rekognition.project.version.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProjectVersion).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.rekognition.project.version.feature": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProjectVersion).GetFeature()).ToDataRes(types.String)
+	},
+	"aws.rekognition.project.version.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProjectVersion).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.rekognition.project.version.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProjectVersion).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.rekognition.project.version.statusMessage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProjectVersion).GetStatusMessage()).ToDataRes(types.String)
+	},
+	"aws.rekognition.project.version.baseModelVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProjectVersion).GetBaseModelVersion()).ToDataRes(types.String)
+	},
+	"aws.rekognition.project.version.confidenceThreshold": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProjectVersion).GetConfidenceThreshold()).ToDataRes(types.Float)
+	},
+	"aws.rekognition.project.version.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProjectVersion).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.rekognition.project.version.trainingEndedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProjectVersion).GetTrainingEndedAt()).ToDataRes(types.Time)
+	},
+	"aws.rekognition.project.version.billableTrainingTimeInSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProjectVersion).GetBillableTrainingTimeInSeconds()).ToDataRes(types.Int)
+	},
+	"aws.rekognition.project.version.minInferenceUnits": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProjectVersion).GetMinInferenceUnits()).ToDataRes(types.Int)
+	},
+	"aws.rekognition.project.version.maxInferenceUnits": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProjectVersion).GetMaxInferenceUnits()).ToDataRes(types.Int)
+	},
+	"aws.rekognition.project.version.f1Score": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProjectVersion).GetF1Score()).ToDataRes(types.Float)
+	},
+	"aws.rekognition.project.version.evaluationSummaryS3Uri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProjectVersion).GetEvaluationSummaryS3Uri()).ToDataRes(types.String)
+	},
+	"aws.rekognition.project.version.manifestSummaryS3Uri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProjectVersion).GetManifestSummaryS3Uri()).ToDataRes(types.String)
+	},
+	"aws.rekognition.project.version.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProjectVersion).GetKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
+	},
+	"aws.rekognition.project.version.outputBucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProjectVersion).GetOutputBucket()).ToDataRes(types.Resource("aws.s3.bucket"))
+	},
+	"aws.rekognition.project.version.outputS3KeyPrefix": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProjectVersion).GetOutputS3KeyPrefix()).ToDataRes(types.String)
+	},
+	"aws.rekognition.project.version.trainingManifestS3Uris": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProjectVersion).GetTrainingManifestS3Uris()).ToDataRes(types.Array(types.String))
+	},
+	"aws.rekognition.project.version.trainingBuckets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProjectVersion).GetTrainingBuckets()).ToDataRes(types.Array(types.Resource("aws.s3.bucket")))
+	},
+	"aws.rekognition.project.version.testingManifestS3Uris": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProjectVersion).GetTestingManifestS3Uris()).ToDataRes(types.Array(types.String))
+	},
+	"aws.rekognition.project.version.testingBuckets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProjectVersion).GetTestingBuckets()).ToDataRes(types.Array(types.Resource("aws.s3.bucket")))
+	},
+	"aws.rekognition.project.version.testingDataAutoCreated": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProjectVersion).GetTestingDataAutoCreated()).ToDataRes(types.Bool)
+	},
+	"aws.rekognition.project.version.sourceProjectVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProjectVersion).GetSourceProjectVersion()).ToDataRes(types.Resource("aws.rekognition.project.version"))
+	},
+	"aws.rekognition.project.version.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProjectVersion).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.rekognition.project.policy.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProjectPolicy).GetName()).ToDataRes(types.String)
+	},
+	"aws.rekognition.project.policy.revisionId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProjectPolicy).GetRevisionId()).ToDataRes(types.String)
+	},
+	"aws.rekognition.project.policy.document": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProjectPolicy).GetDocument()).ToDataRes(types.String)
+	},
+	"aws.rekognition.project.policy.policyStatements": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProjectPolicy).GetPolicyStatements()).ToDataRes(types.Array(types.Resource("aws.iam.policyStatement")))
+	},
+	"aws.rekognition.project.policy.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProjectPolicy).GetHasWildcardPolicy()).ToDataRes(types.Bool)
+	},
+	"aws.rekognition.project.policy.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProjectPolicy).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.rekognition.project.policy.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionProjectPolicy).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.rekognition.streamProcessor.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionStreamProcessor).GetArn()).ToDataRes(types.String)
+	},
+	"aws.rekognition.streamProcessor.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionStreamProcessor).GetName()).ToDataRes(types.String)
+	},
+	"aws.rekognition.streamProcessor.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionStreamProcessor).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.rekognition.streamProcessor.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionStreamProcessor).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.rekognition.streamProcessor.statusMessage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionStreamProcessor).GetStatusMessage()).ToDataRes(types.String)
+	},
+	"aws.rekognition.streamProcessor.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionStreamProcessor).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.rekognition.streamProcessor.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionStreamProcessor).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.rekognition.streamProcessor.inputVideoStream": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionStreamProcessor).GetInputVideoStream()).ToDataRes(types.Resource("aws.kinesis.videoStream"))
+	},
+	"aws.rekognition.streamProcessor.outputDataStream": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionStreamProcessor).GetOutputDataStream()).ToDataRes(types.Resource("aws.kinesis.stream"))
+	},
+	"aws.rekognition.streamProcessor.outputBucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionStreamProcessor).GetOutputBucket()).ToDataRes(types.Resource("aws.s3.bucket"))
+	},
+	"aws.rekognition.streamProcessor.outputS3KeyPrefix": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionStreamProcessor).GetOutputS3KeyPrefix()).ToDataRes(types.String)
+	},
+	"aws.rekognition.streamProcessor.notificationTopic": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionStreamProcessor).GetNotificationTopic()).ToDataRes(types.Resource("aws.sns.topic"))
+	},
+	"aws.rekognition.streamProcessor.iamRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionStreamProcessor).GetIamRole()).ToDataRes(types.Resource("aws.iam.role"))
+	},
+	"aws.rekognition.streamProcessor.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionStreamProcessor).GetKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
+	},
+	"aws.rekognition.streamProcessor.dataSharingOptIn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionStreamProcessor).GetDataSharingOptIn()).ToDataRes(types.Bool)
+	},
+	"aws.rekognition.streamProcessor.faceSearchCollection": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionStreamProcessor).GetFaceSearchCollection()).ToDataRes(types.Resource("aws.rekognition.collection"))
+	},
+	"aws.rekognition.streamProcessor.faceMatchThreshold": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionStreamProcessor).GetFaceMatchThreshold()).ToDataRes(types.Float)
+	},
+	"aws.rekognition.streamProcessor.connectedHomeLabels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionStreamProcessor).GetConnectedHomeLabels()).ToDataRes(types.Array(types.String))
+	},
+	"aws.rekognition.streamProcessor.connectedHomeMinConfidence": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionStreamProcessor).GetConnectedHomeMinConfidence()).ToDataRes(types.Float)
+	},
+	"aws.rekognition.streamProcessor.regionsOfInterest": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionStreamProcessor).GetRegionsOfInterest()).ToDataRes(types.Array(types.Dict))
+	},
+	"aws.rekognition.streamProcessor.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRekognitionStreamProcessor).GetTags()).ToDataRes(types.Map(types.String, types.String))
 	},
 	"aws.kinesis.streams": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsKinesis).GetStreams()).ToDataRes(types.Array(types.Resource("aws.kinesis.stream")))
@@ -82565,6 +82870,394 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.workspacesweb.userAccessLoggingSetting.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsWorkspaceswebUserAccessLoggingSetting).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognition).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.rekognition.collections": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognition).Collections, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.projects": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognition).Projects, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.streamProcessors": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognition).StreamProcessors, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.collection.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionCollection).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.rekognition.collection.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionCollection).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.collection.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionCollection).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.collection.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionCollection).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.collection.faceModelVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionCollection).FaceModelVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.collection.faceCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionCollection).FaceCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.collection.userCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionCollection).UserCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.collection.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionCollection).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.collection.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionCollection).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProject).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.rekognition.project.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProject).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProject).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProject).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.feature": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProject).Feature, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.autoUpdate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProject).AutoUpdate, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProject).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProject).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.datasets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProject).Datasets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.versions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProject).Versions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.policies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProject).Policies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.hasWildcardPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProject).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProject).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.dataset.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProjectDataset).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.rekognition.project.dataset.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProjectDataset).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.dataset.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProjectDataset).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.dataset.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProjectDataset).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.dataset.statusMessage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProjectDataset).StatusMessage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.dataset.statusMessageCode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProjectDataset).StatusMessageCode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.dataset.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProjectDataset).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.dataset.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProjectDataset).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.dataset.totalEntries": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProjectDataset).TotalEntries, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.dataset.labeledEntries": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProjectDataset).LabeledEntries, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.dataset.totalLabels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProjectDataset).TotalLabels, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.dataset.errorEntries": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProjectDataset).ErrorEntries, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.dataset.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProjectDataset).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.version.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProjectVersion).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.rekognition.project.version.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProjectVersion).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.version.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProjectVersion).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.version.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProjectVersion).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.version.feature": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProjectVersion).Feature, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.version.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProjectVersion).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.version.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProjectVersion).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.version.statusMessage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProjectVersion).StatusMessage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.version.baseModelVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProjectVersion).BaseModelVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.version.confidenceThreshold": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProjectVersion).ConfidenceThreshold, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.version.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProjectVersion).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.version.trainingEndedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProjectVersion).TrainingEndedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.version.billableTrainingTimeInSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProjectVersion).BillableTrainingTimeInSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.version.minInferenceUnits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProjectVersion).MinInferenceUnits, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.version.maxInferenceUnits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProjectVersion).MaxInferenceUnits, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.version.f1Score": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProjectVersion).F1Score, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.version.evaluationSummaryS3Uri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProjectVersion).EvaluationSummaryS3Uri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.version.manifestSummaryS3Uri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProjectVersion).ManifestSummaryS3Uri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.version.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProjectVersion).KmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.version.outputBucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProjectVersion).OutputBucket, ok = plugin.RawToTValue[*mqlAwsS3Bucket](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.version.outputS3KeyPrefix": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProjectVersion).OutputS3KeyPrefix, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.version.trainingManifestS3Uris": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProjectVersion).TrainingManifestS3Uris, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.version.trainingBuckets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProjectVersion).TrainingBuckets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.version.testingManifestS3Uris": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProjectVersion).TestingManifestS3Uris, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.version.testingBuckets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProjectVersion).TestingBuckets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.version.testingDataAutoCreated": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProjectVersion).TestingDataAutoCreated, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.version.sourceProjectVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProjectVersion).SourceProjectVersion, ok = plugin.RawToTValue[*mqlAwsRekognitionProjectVersion](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.version.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProjectVersion).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.policy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProjectPolicy).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.rekognition.project.policy.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProjectPolicy).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.policy.revisionId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProjectPolicy).RevisionId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.policy.document": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProjectPolicy).Document, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.policy.policyStatements": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProjectPolicy).PolicyStatements, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.policy.hasWildcardPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProjectPolicy).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.policy.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProjectPolicy).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.project.policy.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionProjectPolicy).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.streamProcessor.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionStreamProcessor).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.rekognition.streamProcessor.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionStreamProcessor).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.streamProcessor.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionStreamProcessor).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.streamProcessor.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionStreamProcessor).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.streamProcessor.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionStreamProcessor).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.streamProcessor.statusMessage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionStreamProcessor).StatusMessage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.streamProcessor.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionStreamProcessor).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.streamProcessor.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionStreamProcessor).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.streamProcessor.inputVideoStream": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionStreamProcessor).InputVideoStream, ok = plugin.RawToTValue[*mqlAwsKinesisVideoStream](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.streamProcessor.outputDataStream": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionStreamProcessor).OutputDataStream, ok = plugin.RawToTValue[*mqlAwsKinesisStream](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.streamProcessor.outputBucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionStreamProcessor).OutputBucket, ok = plugin.RawToTValue[*mqlAwsS3Bucket](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.streamProcessor.outputS3KeyPrefix": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionStreamProcessor).OutputS3KeyPrefix, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.streamProcessor.notificationTopic": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionStreamProcessor).NotificationTopic, ok = plugin.RawToTValue[*mqlAwsSnsTopic](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.streamProcessor.iamRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionStreamProcessor).IamRole, ok = plugin.RawToTValue[*mqlAwsIamRole](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.streamProcessor.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionStreamProcessor).KmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.streamProcessor.dataSharingOptIn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionStreamProcessor).DataSharingOptIn, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.streamProcessor.faceSearchCollection": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionStreamProcessor).FaceSearchCollection, ok = plugin.RawToTValue[*mqlAwsRekognitionCollection](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.streamProcessor.faceMatchThreshold": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionStreamProcessor).FaceMatchThreshold, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.streamProcessor.connectedHomeLabels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionStreamProcessor).ConnectedHomeLabels, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.streamProcessor.connectedHomeMinConfidence": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionStreamProcessor).ConnectedHomeMinConfidence, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.streamProcessor.regionsOfInterest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionStreamProcessor).RegionsOfInterest, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.rekognition.streamProcessor.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRekognitionStreamProcessor).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
 	"aws.kinesis.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -199746,6 +200439,1004 @@ func (c *mqlAwsWorkspaceswebUserAccessLoggingSetting) GetKinesisStream() *plugin
 
 func (c *mqlAwsWorkspaceswebUserAccessLoggingSetting) GetRegion() *plugin.TValue[string] {
 	return &c.Region
+}
+
+// mqlAwsRekognition for the aws.rekognition resource
+type mqlAwsRekognition struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsRekognitionInternal it will be used here
+	Collections      plugin.TValue[[]any]
+	Projects         plugin.TValue[[]any]
+	StreamProcessors plugin.TValue[[]any]
+}
+
+// createAwsRekognition creates a new instance of this resource
+func createAwsRekognition(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsRekognition{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.rekognition", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsRekognition) MqlName() string {
+	return "aws.rekognition"
+}
+
+func (c *mqlAwsRekognition) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsRekognition) GetCollections() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Collections, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.rekognition", c.__id, "collections")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.collections()
+	})
+}
+
+func (c *mqlAwsRekognition) GetProjects() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Projects, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.rekognition", c.__id, "projects")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.projects()
+	})
+}
+
+func (c *mqlAwsRekognition) GetStreamProcessors() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.StreamProcessors, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.rekognition", c.__id, "streamProcessors")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.streamProcessors()
+	})
+}
+
+// mqlAwsRekognitionCollection for the aws.rekognition.collection resource
+type mqlAwsRekognitionCollection struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsRekognitionCollectionInternal it will be used here
+	Arn              plugin.TValue[string]
+	Id               plugin.TValue[string]
+	Region           plugin.TValue[string]
+	FaceModelVersion plugin.TValue[string]
+	FaceCount        plugin.TValue[int64]
+	UserCount        plugin.TValue[int64]
+	CreatedAt        plugin.TValue[*time.Time]
+	Tags             plugin.TValue[map[string]any]
+}
+
+// createAwsRekognitionCollection creates a new instance of this resource
+func createAwsRekognitionCollection(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsRekognitionCollection{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.rekognition.collection", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsRekognitionCollection) MqlName() string {
+	return "aws.rekognition.collection"
+}
+
+func (c *mqlAwsRekognitionCollection) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsRekognitionCollection) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsRekognitionCollection) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsRekognitionCollection) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsRekognitionCollection) GetFaceModelVersion() *plugin.TValue[string] {
+	return &c.FaceModelVersion
+}
+
+func (c *mqlAwsRekognitionCollection) GetFaceCount() *plugin.TValue[int64] {
+	return &c.FaceCount
+}
+
+func (c *mqlAwsRekognitionCollection) GetUserCount() *plugin.TValue[int64] {
+	return &c.UserCount
+}
+
+func (c *mqlAwsRekognitionCollection) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsRekognitionCollection) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+// mqlAwsRekognitionProject for the aws.rekognition.project resource
+type mqlAwsRekognitionProject struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsRekognitionProjectInternal it will be used here
+	Arn               plugin.TValue[string]
+	Name              plugin.TValue[string]
+	Region            plugin.TValue[string]
+	Feature           plugin.TValue[string]
+	AutoUpdate        plugin.TValue[string]
+	Status            plugin.TValue[string]
+	CreatedAt         plugin.TValue[*time.Time]
+	Datasets          plugin.TValue[[]any]
+	Versions          plugin.TValue[[]any]
+	Policies          plugin.TValue[[]any]
+	HasWildcardPolicy plugin.TValue[bool]
+	Tags              plugin.TValue[map[string]any]
+}
+
+// createAwsRekognitionProject creates a new instance of this resource
+func createAwsRekognitionProject(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsRekognitionProject{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.rekognition.project", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsRekognitionProject) MqlName() string {
+	return "aws.rekognition.project"
+}
+
+func (c *mqlAwsRekognitionProject) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsRekognitionProject) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsRekognitionProject) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsRekognitionProject) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsRekognitionProject) GetFeature() *plugin.TValue[string] {
+	return &c.Feature
+}
+
+func (c *mqlAwsRekognitionProject) GetAutoUpdate() *plugin.TValue[string] {
+	return &c.AutoUpdate
+}
+
+func (c *mqlAwsRekognitionProject) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsRekognitionProject) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsRekognitionProject) GetDatasets() *plugin.TValue[[]any] {
+	return &c.Datasets
+}
+
+func (c *mqlAwsRekognitionProject) GetVersions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Versions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.rekognition.project", c.__id, "versions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.versions()
+	})
+}
+
+func (c *mqlAwsRekognitionProject) GetPolicies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Policies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.rekognition.project", c.__id, "policies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.policies()
+	})
+}
+
+func (c *mqlAwsRekognitionProject) GetHasWildcardPolicy() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasWildcardPolicy, func() (bool, error) {
+		return c.hasWildcardPolicy()
+	})
+}
+
+func (c *mqlAwsRekognitionProject) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+// mqlAwsRekognitionProjectDataset for the aws.rekognition.project.dataset resource
+type mqlAwsRekognitionProjectDataset struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsRekognitionProjectDatasetInternal
+	Arn               plugin.TValue[string]
+	Type              plugin.TValue[string]
+	Status            plugin.TValue[string]
+	StatusMessage     plugin.TValue[string]
+	StatusMessageCode plugin.TValue[string]
+	CreatedAt         plugin.TValue[*time.Time]
+	UpdatedAt         plugin.TValue[*time.Time]
+	TotalEntries      plugin.TValue[int64]
+	LabeledEntries    plugin.TValue[int64]
+	TotalLabels       plugin.TValue[int64]
+	ErrorEntries      plugin.TValue[int64]
+	Tags              plugin.TValue[map[string]any]
+}
+
+// createAwsRekognitionProjectDataset creates a new instance of this resource
+func createAwsRekognitionProjectDataset(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsRekognitionProjectDataset{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.rekognition.project.dataset", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsRekognitionProjectDataset) MqlName() string {
+	return "aws.rekognition.project.dataset"
+}
+
+func (c *mqlAwsRekognitionProjectDataset) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsRekognitionProjectDataset) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsRekognitionProjectDataset) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlAwsRekognitionProjectDataset) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsRekognitionProjectDataset) GetStatusMessage() *plugin.TValue[string] {
+	return &c.StatusMessage
+}
+
+func (c *mqlAwsRekognitionProjectDataset) GetStatusMessageCode() *plugin.TValue[string] {
+	return &c.StatusMessageCode
+}
+
+func (c *mqlAwsRekognitionProjectDataset) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsRekognitionProjectDataset) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.UpdatedAt, func() (*time.Time, error) {
+		return c.updatedAt()
+	})
+}
+
+func (c *mqlAwsRekognitionProjectDataset) GetTotalEntries() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.TotalEntries, func() (int64, error) {
+		return c.totalEntries()
+	})
+}
+
+func (c *mqlAwsRekognitionProjectDataset) GetLabeledEntries() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.LabeledEntries, func() (int64, error) {
+		return c.labeledEntries()
+	})
+}
+
+func (c *mqlAwsRekognitionProjectDataset) GetTotalLabels() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.TotalLabels, func() (int64, error) {
+		return c.totalLabels()
+	})
+}
+
+func (c *mqlAwsRekognitionProjectDataset) GetErrorEntries() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.ErrorEntries, func() (int64, error) {
+		return c.errorEntries()
+	})
+}
+
+func (c *mqlAwsRekognitionProjectDataset) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+// mqlAwsRekognitionProjectVersion for the aws.rekognition.project.version resource
+type mqlAwsRekognitionProjectVersion struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsRekognitionProjectVersionInternal
+	Arn                           plugin.TValue[string]
+	Name                          plugin.TValue[string]
+	Region                        plugin.TValue[string]
+	Feature                       plugin.TValue[string]
+	Description                   plugin.TValue[string]
+	Status                        plugin.TValue[string]
+	StatusMessage                 plugin.TValue[string]
+	BaseModelVersion              plugin.TValue[string]
+	ConfidenceThreshold           plugin.TValue[float64]
+	CreatedAt                     plugin.TValue[*time.Time]
+	TrainingEndedAt               plugin.TValue[*time.Time]
+	BillableTrainingTimeInSeconds plugin.TValue[int64]
+	MinInferenceUnits             plugin.TValue[int64]
+	MaxInferenceUnits             plugin.TValue[int64]
+	F1Score                       plugin.TValue[float64]
+	EvaluationSummaryS3Uri        plugin.TValue[string]
+	ManifestSummaryS3Uri          plugin.TValue[string]
+	KmsKey                        plugin.TValue[*mqlAwsKmsKey]
+	OutputBucket                  plugin.TValue[*mqlAwsS3Bucket]
+	OutputS3KeyPrefix             plugin.TValue[string]
+	TrainingManifestS3Uris        plugin.TValue[[]any]
+	TrainingBuckets               plugin.TValue[[]any]
+	TestingManifestS3Uris         plugin.TValue[[]any]
+	TestingBuckets                plugin.TValue[[]any]
+	TestingDataAutoCreated        plugin.TValue[bool]
+	SourceProjectVersion          plugin.TValue[*mqlAwsRekognitionProjectVersion]
+	Tags                          plugin.TValue[map[string]any]
+}
+
+// createAwsRekognitionProjectVersion creates a new instance of this resource
+func createAwsRekognitionProjectVersion(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsRekognitionProjectVersion{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.rekognition.project.version", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsRekognitionProjectVersion) MqlName() string {
+	return "aws.rekognition.project.version"
+}
+
+func (c *mqlAwsRekognitionProjectVersion) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsRekognitionProjectVersion) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsRekognitionProjectVersion) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsRekognitionProjectVersion) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsRekognitionProjectVersion) GetFeature() *plugin.TValue[string] {
+	return &c.Feature
+}
+
+func (c *mqlAwsRekognitionProjectVersion) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsRekognitionProjectVersion) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsRekognitionProjectVersion) GetStatusMessage() *plugin.TValue[string] {
+	return &c.StatusMessage
+}
+
+func (c *mqlAwsRekognitionProjectVersion) GetBaseModelVersion() *plugin.TValue[string] {
+	return &c.BaseModelVersion
+}
+
+func (c *mqlAwsRekognitionProjectVersion) GetConfidenceThreshold() *plugin.TValue[float64] {
+	return &c.ConfidenceThreshold
+}
+
+func (c *mqlAwsRekognitionProjectVersion) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsRekognitionProjectVersion) GetTrainingEndedAt() *plugin.TValue[*time.Time] {
+	return &c.TrainingEndedAt
+}
+
+func (c *mqlAwsRekognitionProjectVersion) GetBillableTrainingTimeInSeconds() *plugin.TValue[int64] {
+	return &c.BillableTrainingTimeInSeconds
+}
+
+func (c *mqlAwsRekognitionProjectVersion) GetMinInferenceUnits() *plugin.TValue[int64] {
+	return &c.MinInferenceUnits
+}
+
+func (c *mqlAwsRekognitionProjectVersion) GetMaxInferenceUnits() *plugin.TValue[int64] {
+	return &c.MaxInferenceUnits
+}
+
+func (c *mqlAwsRekognitionProjectVersion) GetF1Score() *plugin.TValue[float64] {
+	return &c.F1Score
+}
+
+func (c *mqlAwsRekognitionProjectVersion) GetEvaluationSummaryS3Uri() *plugin.TValue[string] {
+	return &c.EvaluationSummaryS3Uri
+}
+
+func (c *mqlAwsRekognitionProjectVersion) GetManifestSummaryS3Uri() *plugin.TValue[string] {
+	return &c.ManifestSummaryS3Uri
+}
+
+func (c *mqlAwsRekognitionProjectVersion) GetKmsKey() *plugin.TValue[*mqlAwsKmsKey] {
+	return plugin.GetOrCompute[*mqlAwsKmsKey](&c.KmsKey, func() (*mqlAwsKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.rekognition.project.version", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKmsKey), nil
+			}
+		}
+
+		return c.kmsKey()
+	})
+}
+
+func (c *mqlAwsRekognitionProjectVersion) GetOutputBucket() *plugin.TValue[*mqlAwsS3Bucket] {
+	return plugin.GetOrCompute[*mqlAwsS3Bucket](&c.OutputBucket, func() (*mqlAwsS3Bucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.rekognition.project.version", c.__id, "outputBucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsS3Bucket), nil
+			}
+		}
+
+		return c.outputBucket()
+	})
+}
+
+func (c *mqlAwsRekognitionProjectVersion) GetOutputS3KeyPrefix() *plugin.TValue[string] {
+	return &c.OutputS3KeyPrefix
+}
+
+func (c *mqlAwsRekognitionProjectVersion) GetTrainingManifestS3Uris() *plugin.TValue[[]any] {
+	return &c.TrainingManifestS3Uris
+}
+
+func (c *mqlAwsRekognitionProjectVersion) GetTrainingBuckets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TrainingBuckets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.rekognition.project.version", c.__id, "trainingBuckets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.trainingBuckets()
+	})
+}
+
+func (c *mqlAwsRekognitionProjectVersion) GetTestingManifestS3Uris() *plugin.TValue[[]any] {
+	return &c.TestingManifestS3Uris
+}
+
+func (c *mqlAwsRekognitionProjectVersion) GetTestingBuckets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TestingBuckets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.rekognition.project.version", c.__id, "testingBuckets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.testingBuckets()
+	})
+}
+
+func (c *mqlAwsRekognitionProjectVersion) GetTestingDataAutoCreated() *plugin.TValue[bool] {
+	return &c.TestingDataAutoCreated
+}
+
+func (c *mqlAwsRekognitionProjectVersion) GetSourceProjectVersion() *plugin.TValue[*mqlAwsRekognitionProjectVersion] {
+	return plugin.GetOrCompute[*mqlAwsRekognitionProjectVersion](&c.SourceProjectVersion, func() (*mqlAwsRekognitionProjectVersion, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.rekognition.project.version", c.__id, "sourceProjectVersion")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsRekognitionProjectVersion), nil
+			}
+		}
+
+		return c.sourceProjectVersion()
+	})
+}
+
+func (c *mqlAwsRekognitionProjectVersion) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+// mqlAwsRekognitionProjectPolicy for the aws.rekognition.project.policy resource
+type mqlAwsRekognitionProjectPolicy struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsRekognitionProjectPolicyInternal it will be used here
+	Name              plugin.TValue[string]
+	RevisionId        plugin.TValue[string]
+	Document          plugin.TValue[string]
+	PolicyStatements  plugin.TValue[[]any]
+	HasWildcardPolicy plugin.TValue[bool]
+	CreatedAt         plugin.TValue[*time.Time]
+	UpdatedAt         plugin.TValue[*time.Time]
+}
+
+// createAwsRekognitionProjectPolicy creates a new instance of this resource
+func createAwsRekognitionProjectPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsRekognitionProjectPolicy{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.rekognition.project.policy", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsRekognitionProjectPolicy) MqlName() string {
+	return "aws.rekognition.project.policy"
+}
+
+func (c *mqlAwsRekognitionProjectPolicy) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsRekognitionProjectPolicy) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsRekognitionProjectPolicy) GetRevisionId() *plugin.TValue[string] {
+	return &c.RevisionId
+}
+
+func (c *mqlAwsRekognitionProjectPolicy) GetDocument() *plugin.TValue[string] {
+	return &c.Document
+}
+
+func (c *mqlAwsRekognitionProjectPolicy) GetPolicyStatements() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PolicyStatements, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.rekognition.project.policy", c.__id, "policyStatements")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.policyStatements()
+	})
+}
+
+func (c *mqlAwsRekognitionProjectPolicy) GetHasWildcardPolicy() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasWildcardPolicy, func() (bool, error) {
+		return c.hasWildcardPolicy()
+	})
+}
+
+func (c *mqlAwsRekognitionProjectPolicy) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsRekognitionProjectPolicy) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlAwsRekognitionStreamProcessor for the aws.rekognition.streamProcessor resource
+type mqlAwsRekognitionStreamProcessor struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsRekognitionStreamProcessorInternal
+	Arn                        plugin.TValue[string]
+	Name                       plugin.TValue[string]
+	Region                     plugin.TValue[string]
+	Status                     plugin.TValue[string]
+	StatusMessage              plugin.TValue[string]
+	CreatedAt                  plugin.TValue[*time.Time]
+	UpdatedAt                  plugin.TValue[*time.Time]
+	InputVideoStream           plugin.TValue[*mqlAwsKinesisVideoStream]
+	OutputDataStream           plugin.TValue[*mqlAwsKinesisStream]
+	OutputBucket               plugin.TValue[*mqlAwsS3Bucket]
+	OutputS3KeyPrefix          plugin.TValue[string]
+	NotificationTopic          plugin.TValue[*mqlAwsSnsTopic]
+	IamRole                    plugin.TValue[*mqlAwsIamRole]
+	KmsKey                     plugin.TValue[*mqlAwsKmsKey]
+	DataSharingOptIn           plugin.TValue[bool]
+	FaceSearchCollection       plugin.TValue[*mqlAwsRekognitionCollection]
+	FaceMatchThreshold         plugin.TValue[float64]
+	ConnectedHomeLabels        plugin.TValue[[]any]
+	ConnectedHomeMinConfidence plugin.TValue[float64]
+	RegionsOfInterest          plugin.TValue[[]any]
+	Tags                       plugin.TValue[map[string]any]
+}
+
+// createAwsRekognitionStreamProcessor creates a new instance of this resource
+func createAwsRekognitionStreamProcessor(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsRekognitionStreamProcessor{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.rekognition.streamProcessor", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsRekognitionStreamProcessor) MqlName() string {
+	return "aws.rekognition.streamProcessor"
+}
+
+func (c *mqlAwsRekognitionStreamProcessor) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsRekognitionStreamProcessor) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsRekognitionStreamProcessor) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsRekognitionStreamProcessor) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsRekognitionStreamProcessor) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsRekognitionStreamProcessor) GetStatusMessage() *plugin.TValue[string] {
+	return &c.StatusMessage
+}
+
+func (c *mqlAwsRekognitionStreamProcessor) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsRekognitionStreamProcessor) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAwsRekognitionStreamProcessor) GetInputVideoStream() *plugin.TValue[*mqlAwsKinesisVideoStream] {
+	return plugin.GetOrCompute[*mqlAwsKinesisVideoStream](&c.InputVideoStream, func() (*mqlAwsKinesisVideoStream, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.rekognition.streamProcessor", c.__id, "inputVideoStream")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKinesisVideoStream), nil
+			}
+		}
+
+		return c.inputVideoStream()
+	})
+}
+
+func (c *mqlAwsRekognitionStreamProcessor) GetOutputDataStream() *plugin.TValue[*mqlAwsKinesisStream] {
+	return plugin.GetOrCompute[*mqlAwsKinesisStream](&c.OutputDataStream, func() (*mqlAwsKinesisStream, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.rekognition.streamProcessor", c.__id, "outputDataStream")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKinesisStream), nil
+			}
+		}
+
+		return c.outputDataStream()
+	})
+}
+
+func (c *mqlAwsRekognitionStreamProcessor) GetOutputBucket() *plugin.TValue[*mqlAwsS3Bucket] {
+	return plugin.GetOrCompute[*mqlAwsS3Bucket](&c.OutputBucket, func() (*mqlAwsS3Bucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.rekognition.streamProcessor", c.__id, "outputBucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsS3Bucket), nil
+			}
+		}
+
+		return c.outputBucket()
+	})
+}
+
+func (c *mqlAwsRekognitionStreamProcessor) GetOutputS3KeyPrefix() *plugin.TValue[string] {
+	return &c.OutputS3KeyPrefix
+}
+
+func (c *mqlAwsRekognitionStreamProcessor) GetNotificationTopic() *plugin.TValue[*mqlAwsSnsTopic] {
+	return plugin.GetOrCompute[*mqlAwsSnsTopic](&c.NotificationTopic, func() (*mqlAwsSnsTopic, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.rekognition.streamProcessor", c.__id, "notificationTopic")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsSnsTopic), nil
+			}
+		}
+
+		return c.notificationTopic()
+	})
+}
+
+func (c *mqlAwsRekognitionStreamProcessor) GetIamRole() *plugin.TValue[*mqlAwsIamRole] {
+	return plugin.GetOrCompute[*mqlAwsIamRole](&c.IamRole, func() (*mqlAwsIamRole, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.rekognition.streamProcessor", c.__id, "iamRole")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsIamRole), nil
+			}
+		}
+
+		return c.iamRole()
+	})
+}
+
+func (c *mqlAwsRekognitionStreamProcessor) GetKmsKey() *plugin.TValue[*mqlAwsKmsKey] {
+	return plugin.GetOrCompute[*mqlAwsKmsKey](&c.KmsKey, func() (*mqlAwsKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.rekognition.streamProcessor", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKmsKey), nil
+			}
+		}
+
+		return c.kmsKey()
+	})
+}
+
+func (c *mqlAwsRekognitionStreamProcessor) GetDataSharingOptIn() *plugin.TValue[bool] {
+	return &c.DataSharingOptIn
+}
+
+func (c *mqlAwsRekognitionStreamProcessor) GetFaceSearchCollection() *plugin.TValue[*mqlAwsRekognitionCollection] {
+	return plugin.GetOrCompute[*mqlAwsRekognitionCollection](&c.FaceSearchCollection, func() (*mqlAwsRekognitionCollection, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.rekognition.streamProcessor", c.__id, "faceSearchCollection")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsRekognitionCollection), nil
+			}
+		}
+
+		return c.faceSearchCollection()
+	})
+}
+
+func (c *mqlAwsRekognitionStreamProcessor) GetFaceMatchThreshold() *plugin.TValue[float64] {
+	return &c.FaceMatchThreshold
+}
+
+func (c *mqlAwsRekognitionStreamProcessor) GetConnectedHomeLabels() *plugin.TValue[[]any] {
+	return &c.ConnectedHomeLabels
+}
+
+func (c *mqlAwsRekognitionStreamProcessor) GetConnectedHomeMinConfidence() *plugin.TValue[float64] {
+	return &c.ConnectedHomeMinConfidence
+}
+
+func (c *mqlAwsRekognitionStreamProcessor) GetRegionsOfInterest() *plugin.TValue[[]any] {
+	return &c.RegionsOfInterest
+}
+
+func (c *mqlAwsRekognitionStreamProcessor) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
 }
 
 // mqlAwsKinesis for the aws.kinesis resource

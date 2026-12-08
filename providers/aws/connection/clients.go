@@ -102,6 +102,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/rds"
 	"github.com/aws/aws-sdk-go-v2/service/redshift"
 	"github.com/aws/aws-sdk-go-v2/service/redshiftserverless"
+	"github.com/aws/aws-sdk-go-v2/service/rekognition"
 	"github.com/aws/aws-sdk-go-v2/service/route53"
 	"github.com/aws/aws-sdk-go-v2/service/route53domains"
 	"github.com/aws/aws-sdk-go-v2/service/route53resolver"
@@ -425,6 +426,10 @@ func (t *AwsConnection) RedshiftServerless(region string) *redshiftserverless.Cl
 
 func (t *AwsConnection) Mwaa(region string) *mwaa.Client {
 	return regionalClient(t, "mwaa", region, mwaa.NewFromConfig)
+}
+
+func (t *AwsConnection) Rekognition(region string) *rekognition.Client {
+	return regionalClient(t, "rekognition", region, rekognition.NewFromConfig)
 }
 
 func (t *AwsConnection) NeptuneGraph(region string) *neptunegraph.Client {
