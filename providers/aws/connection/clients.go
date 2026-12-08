@@ -27,6 +27,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/bedrock"
 	"github.com/aws/aws-sdk-go-v2/service/bedrockagent"
 	"github.com/aws/aws-sdk-go-v2/service/bedrockagentcorecontrol"
+	"github.com/aws/aws-sdk-go-v2/service/bedrockdataautomation"
 	"github.com/aws/aws-sdk-go-v2/service/budgets"
 	"github.com/aws/aws-sdk-go-v2/service/cloudformation"
 	"github.com/aws/aws-sdk-go-v2/service/cloudfront"
@@ -96,6 +97,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/neptune"
 	"github.com/aws/aws-sdk-go-v2/service/neptunegraph"
 	"github.com/aws/aws-sdk-go-v2/service/networkfirewall"
+	"github.com/aws/aws-sdk-go-v2/service/novaact"
 	"github.com/aws/aws-sdk-go-v2/service/opensearch"
 	"github.com/aws/aws-sdk-go-v2/service/opensearchserverless"
 	"github.com/aws/aws-sdk-go-v2/service/organizations"
@@ -731,6 +733,14 @@ func (t *AwsConnection) QuickSight(region string) *quicksight.Client {
 
 func (t *AwsConnection) Connect(region string) *connect.Client {
 	return regionalClient(t, "connect", region, connect.NewFromConfig)
+}
+
+func (t *AwsConnection) BedrockDataAutomation(region string) *bedrockdataautomation.Client {
+	return regionalClient(t, "bedrockdataautomation", region, bedrockdataautomation.NewFromConfig)
+}
+
+func (t *AwsConnection) NovaAct(region string) *novaact.Client {
+	return regionalClient(t, "novaact", region, novaact.NewFromConfig)
 }
 
 func (t *AwsConnection) AgentRegistryControl(region string) *agentregistrycontrol.Client {

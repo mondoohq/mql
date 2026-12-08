@@ -99,6 +99,8 @@ github.com/aws/aws-sdk-go-v2/service/bedrockagent v1.71.0 h1:p4DNd23Vwa2x0ttT8dT
 github.com/aws/aws-sdk-go-v2/service/bedrockagent v1.71.0/go.mod h1:VxAeIiCGfFLaHbeAOR40iyx5CEBxrI49e5GT/RlEhuA=
 github.com/aws/aws-sdk-go-v2/service/bedrockagentcorecontrol v1.86.0 h1:Grd8Wfz4TMt6LRDM3EyU7drbfbV0xcYbZVWLkS1c/nc=
 github.com/aws/aws-sdk-go-v2/service/bedrockagentcorecontrol v1.86.0/go.mod h1:M2HqyxhGFuRkHp2dGaWw/kDKolvBXO5kmCcauE9m1JY=
+github.com/aws/aws-sdk-go-v2/service/bedrockdataautomation v1.25.9 h1:SfV8KF7BBrfrqrtcnnTExKAW6P2Fj3pnz7qQkQJ81rc=
+github.com/aws/aws-sdk-go-v2/service/bedrockdataautomation v1.25.9/go.mod h1:zECTgjCp+f+EatJVuLFCv7UANsc+WMhHauszZZLpf2o=
 github.com/aws/aws-sdk-go-v2/service/budgets v1.54.0 h1:Cmg3KKbj1sfFE/Qi+1BIqh3ma796F8kHNsXLarQo3a0=
 github.com/aws/aws-sdk-go-v2/service/budgets v1.54.0/go.mod h1:kwaOkG7jI9FsbwU8sv6I5yC0N3nGZclORWd7JaSbxsM=
 github.com/aws/aws-sdk-go-v2/service/cloudformation v1.87.1 h1:egGtg9Lpju0gNG9R4mrG0xybp3LUzD85QHVUInuuHFg=
@@ -249,6 +251,8 @@ github.com/aws/aws-sdk-go-v2/service/neptunegraph v1.32.1 h1:Fe68ZK6P+9HDItfQbsA
 github.com/aws/aws-sdk-go-v2/service/neptunegraph v1.32.1/go.mod h1:klGoAhs2c7qF+ucQYCn9Im1/ZAxA+hVrskCQWHUv6Vg=
 github.com/aws/aws-sdk-go-v2/service/networkfirewall v1.82.3 h1:+ZA4RWfgEiWTy6AZ7+JrTuW9rCCIVGVo4xY2P5DeBrs=
 github.com/aws/aws-sdk-go-v2/service/networkfirewall v1.82.3/go.mod h1:aCmu9uJ62bvOrznQVb4F6EMG+EyWc03kmfPef7TFsgk=
+github.com/aws/aws-sdk-go-v2/service/novaact v1.9.8 h1:3JHw/QyaF8fCHMYUmYGohocUFEHLYe1psgQ9WZXIM10=
+github.com/aws/aws-sdk-go-v2/service/novaact v1.9.8/go.mod h1:97lejUtmcC7QBkq9aXd9BPm0jzyGwIkOxvi6n6e0dmM=
 github.com/aws/aws-sdk-go-v2/service/opensearch v1.89.1 h1:tp7vx9sgngi++stbN8j9MZ0rlgWe3FLH2VnQ1AqpChw=
 github.com/aws/aws-sdk-go-v2/service/opensearch v1.89.1/go.mod h1:3LpwvFg71++0f1XEqhywqUix2SKtd5nwtvoTa6uXzuI=
 github.com/aws/aws-sdk-go-v2/service/opensearchserverless v1.41.10 h1:4DgC+SHjN7eQyE/TfA0+aCrPJGMW0oyTB0+LuHbyCLQ=

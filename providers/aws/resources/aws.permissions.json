@@ -1,7 +1,7 @@
 {
   "provider": "aws",
   "version": "14.23.4",
-  "generated_at": "2026-12-08T12:09:41-08:00",
+  "generated_at": "2026-12-08T12:27:24-08:00",
   "permissions": [
     "access-analyzer:GetFinding",
     "access-analyzer:ListAnalyzers",
@@ -169,8 +169,12 @@
     "bedrock:GetAgentActionGroup",
     "bedrock:GetAgentAlias",
     "bedrock:GetAutomatedReasoningPolicy",
+    "bedrock:GetBlueprint",
     "bedrock:GetCustomModel",
     "bedrock:GetCustomModelDeployment",
+    "bedrock:GetDataAutomationLibrary",
+    "bedrock:GetDataAutomationLibraryIngestionJob",
+    "bedrock:GetDataAutomationProject",
     "bedrock:GetDataSource",
     "bedrock:GetEvaluationJob",
     "bedrock:GetFlow",
@@ -191,8 +195,13 @@
     "bedrock:ListAgentKnowledgeBases",
     "bedrock:ListAgents",
     "bedrock:ListAutomatedReasoningPolicies",
+    "bedrock:ListBlueprints",
     "bedrock:ListCustomModelDeployments",
     "bedrock:ListCustomModels",
+    "bedrock:ListDataAutomationLibraries",
+    "bedrock:ListDataAutomationLibraryEntities",
+    "bedrock:ListDataAutomationLibraryIngestionJobs",
+    "bedrock:ListDataAutomationProjects",
     "bedrock:ListDataSources",
     "bedrock:ListEnforcedGuardrailsConfiguration",
     "bedrock:ListEvaluationJobs",
@@ -887,6 +896,11 @@
     "network-firewall:ListFirewalls",
     "network-firewall:ListRuleGroups",
     "network-firewall:ListTLSInspectionConfigurations",
+    "nova-act:GetWorkflowDefinition",
+    "nova-act:GetWorkflowRun",
+    "nova-act:ListActs",
+    "nova-act:ListWorkflowDefinitions",
+    "nova-act:ListWorkflowRuns",
     "organizations:DescribeAccount",
     "organizations:DescribeEffectivePolicy",
     "organizations:DescribeOrganization",
@@ -2430,6 +2444,12 @@
       "source_file": "aws_bedrock_model_access.go"
     },
     {
+      "permission": "bedrock:GetBlueprint",
+      "service": "bedrock",
+      "action": "GetBlueprint",
+      "source_file": "aws_bedrock_data_automation.go"
+    },
+    {
       "permission": "bedrock:GetCustomModel",
       "service": "bedrock",
       "action": "GetCustomModel",
@@ -2440,6 +2460,24 @@
       "service": "bedrock",
       "action": "GetCustomModelDeployment",
       "source_file": "aws_bedrock_model_access.go"
+    },
+    {
+      "permission": "bedrock:GetDataAutomationLibrary",
+      "service": "bedrock",
+      "action": "GetDataAutomationLibrary",
+      "source_file": "aws_bedrock_data_automation.go"
+    },
+    {
+      "permission": "bedrock:GetDataAutomationLibraryIngestionJob",
+      "service": "bedrock",
+      "action": "GetDataAutomationLibraryIngestionJob",
+      "source_file": "aws_bedrock_data_automation.go"
+    },
+    {
+      "permission": "bedrock:GetDataAutomationProject",
+      "service": "bedrock",
+      "action": "GetDataAutomationProject",
+      "source_file": "aws_bedrock_data_automation.go"
     },
     {
       "permission": "bedrock:GetDataSource",
@@ -2574,6 +2612,12 @@
       "source_file": "aws_bedrock_model_access.go"
     },
     {
+      "permission": "bedrock:ListBlueprints",
+      "service": "bedrock",
+      "action": "ListBlueprints",
+      "source_file": "aws_bedrock_data_automation.go"
+    },
+    {
       "permission": "bedrock:ListCustomModelDeployments",
       "service": "bedrock",
       "action": "ListCustomModelDeployments",
@@ -2584,6 +2628,30 @@
       "service": "bedrock",
       "action": "ListCustomModels",
       "source_file": "aws_bedrock.go"
+    },
+    {
+      "permission": "bedrock:ListDataAutomationLibraries",
+      "service": "bedrock",
+      "action": "ListDataAutomationLibraries",
+      "source_file": "aws_bedrock_data_automation.go"
+    },
+    {
+      "permission": "bedrock:ListDataAutomationLibraryEntities",
+      "service": "bedrock",
+      "action": "ListDataAutomationLibraryEntities",
+      "source_file": "aws_bedrock_data_automation.go"
+    },
+    {
+      "permission": "bedrock:ListDataAutomationLibraryIngestionJobs",
+      "service": "bedrock",
+      "action": "ListDataAutomationLibraryIngestionJobs",
+      "source_file": "aws_bedrock_data_automation.go"
+    },
+    {
+      "permission": "bedrock:ListDataAutomationProjects",
+      "service": "bedrock",
+      "action": "ListDataAutomationProjects",
+      "source_file": "aws_bedrock_data_automation.go"
     },
     {
       "permission": "bedrock:ListDataSources",
@@ -2698,6 +2766,12 @@
       "service": "bedrock",
       "action": "ListTagsForResource",
       "source_file": "aws_bedrock.go"
+    },
+    {
+      "permission": "bedrock:ListTagsForResource",
+      "service": "bedrock",
+      "action": "ListTagsForResource",
+      "source_file": "aws_bedrock_data_automation.go"
     },
     {
       "permission": "budgets:ListTagsForResource",
@@ -6868,6 +6942,36 @@
       "service": "network-firewall",
       "action": "ListTLSInspectionConfigurations",
       "source_file": "aws_networkfirewall.go"
+    },
+    {
+      "permission": "nova-act:GetWorkflowDefinition",
+      "service": "nova-act",
+      "action": "GetWorkflowDefinition",
+      "source_file": "aws_novaact.go"
+    },
+    {
+      "permission": "nova-act:GetWorkflowRun",
+      "service": "nova-act",
+      "action": "GetWorkflowRun",
+      "source_file": "aws_novaact.go"
+    },
+    {
+      "permission": "nova-act:ListActs",
+      "service": "nova-act",
+      "action": "ListActs",
+      "source_file": "aws_novaact.go"
+    },
+    {
+      "permission": "nova-act:ListWorkflowDefinitions",
+      "service": "nova-act",
+      "action": "ListWorkflowDefinitions",
+      "source_file": "aws_novaact.go"
+    },
+    {
+      "permission": "nova-act:ListWorkflowRuns",
+      "service": "nova-act",
+      "action": "ListWorkflowRuns",
+      "source_file": "aws_novaact.go"
     },
     {
       "permission": "organizations:DescribeAccount",
