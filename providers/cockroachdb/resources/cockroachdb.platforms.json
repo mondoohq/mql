@@ -1,0 +1,18 @@
+{
+  "provider": "cockroachdb",
+  "platforms": [
+    {
+      "name": "cockroachdb",
+      "title": "CockroachDB",
+      "family": [
+        "cockroachdb"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "cockroachdb"
+      ]
+    }
+  ]
+}

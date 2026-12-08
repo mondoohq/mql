@@ -1,0 +1,57 @@
+{
+  "provider": "ibm",
+  "platforms": [
+    {
+      "name": "ibm-account",
+      "title": "IBM Cloud Account",
+      "family": [
+        "ibm"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "ibm"
+      ]
+    },
+    {
+      "name": "ibm-vpc-instance",
+      "title": "IBM Cloud VPC Virtual Server",
+      "family": [
+        "ibm"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "ibm"
+      ]
+    },
+    {
+      "name": "ibm-vpc-security-group",
+      "title": "IBM Cloud VPC Security Group",
+      "family": [
+        "ibm"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "ibm"
+      ]
+    },
+    {
+      "name": "ibm-power-workspace",
+      "title": "IBM Power Virtual Server Workspace",
+      "family": [
+        "ibm"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "ibm"
+      ]
+    }
+  ]
+}

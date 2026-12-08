@@ -1,0 +1,18 @@
+{
+  "provider": "clickhousedb",
+  "platforms": [
+    {
+      "name": "clickhousedb",
+      "title": "ClickHouse",
+      "family": [
+        "clickhousedb"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "clickhousedb"
+      ]
+    }
+  ]
+}

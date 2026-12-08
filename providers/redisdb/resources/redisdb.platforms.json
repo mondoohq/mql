@@ -1,0 +1,18 @@
+{
+  "provider": "redisdb",
+  "platforms": [
+    {
+      "name": "redisdb",
+      "title": "Redis or Valkey",
+      "family": [
+        "redisdb"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "redisdb"
+      ]
+    }
+  ]
+}

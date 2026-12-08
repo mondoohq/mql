@@ -1,0 +1,31 @@
+{
+  "provider": "nextdns",
+  "platforms": [
+    {
+      "name": "nextdns-account",
+      "title": "NextDNS Account",
+      "family": [
+        "nextdns"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "nextdns"
+      ]
+    },
+    {
+      "name": "nextdns-profile",
+      "title": "NextDNS Profile",
+      "family": [
+        "nextdns"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "nextdns"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "provider": "claude",
+  "platforms": [
+    {
+      "name": "claude-organization",
+      "title": "Claude Organization",
+      "family": [
+        "claude"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "claude"
+      ]
+    },
+    {
+      "name": "claude-workspace",
+      "title": "Claude Workspace",
+      "family": [
+        "claude"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "claude"
+      ]
+    },
+    {
+      "name": "claude",
+      "title": "Claude",
+      "family": [
+        "claude"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "claude"
+      ]
+    }
+  ]
+}

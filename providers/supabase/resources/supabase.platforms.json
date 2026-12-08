@@ -1,0 +1,31 @@
+{
+  "provider": "supabase",
+  "platforms": [
+    {
+      "name": "supabase-organization",
+      "title": "Supabase Organization",
+      "family": [
+        "supabase"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "supabase"
+      ]
+    },
+    {
+      "name": "supabase-project",
+      "title": "Supabase Project",
+      "family": [
+        "supabase"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "supabase"
+      ]
+    }
+  ]
+}

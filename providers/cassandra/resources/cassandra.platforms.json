@@ -1,0 +1,18 @@
+{
+  "provider": "cassandra",
+  "platforms": [
+    {
+      "name": "cassandra",
+      "title": "Apache Cassandra",
+      "family": [
+        "cassandra"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "cassandra"
+      ]
+    }
+  ]
+}

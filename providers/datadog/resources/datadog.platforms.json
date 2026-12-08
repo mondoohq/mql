@@ -1,0 +1,15 @@
+{
+  "provider": "datadog",
+  "platforms": [
+    {
+      "name": "datadog",
+      "title": "Datadog Organization",
+      "family": [
+        "datadog"
+      ],
+      "kind": [
+        "api"
+      ]
+    }
+  ]
+}

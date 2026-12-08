@@ -11,7 +11,8 @@
 #   copyright headers  copywrite when installed, otherwise new/changed .go, .lr, .proto
 #   protolint          changed .proto files, when protolint is installed
 #   go.mod             `go mod tidy -diff` on the root module (what the go-mod job checks)
-#   generated files    SKIP_COMPILE=yes make providers/build/<p> for each changed provider
+#   generated files    SKIP_COMPILE=yes make providers/build/<p> for each changed provider,
+#                      then make providers/platforms
 #   gcp permissions    every manifest entry is in the validated list of permissions_test.go
 #   ADR file names     new docs/adr files are ADR-YYYYMMDDHHMM-*.md or draft-*.md
 #
@@ -164,6 +165,14 @@ if [ -n "$providers" ]; then
         fail "rewritten by codegen, review and commit: $(echo "$regenerated" | tr '\n' ' ')"
       fi
     done
+    # The platform lists of all providers are collected into one file.
+    before=$(snapshot platforms/platforms.json)
+    if ! make providers/platforms >"$log" 2>&1; then
+      tail -n 20 "$log"
+      fail "make providers/platforms failed"
+    elif [ "$before" != "$(snapshot platforms/platforms.json)" ]; then
+      fail "rewritten by codegen, review and commit: platforms/platforms.json"
+    fi
     rm -f "$log"
   fi
 fi

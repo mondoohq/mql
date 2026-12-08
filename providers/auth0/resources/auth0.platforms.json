@@ -1,0 +1,18 @@
+{
+  "provider": "auth0",
+  "platforms": [
+    {
+      "name": "auth0",
+      "title": "Auth0",
+      "family": [
+        "auth0"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "auth0"
+      ]
+    }
+  ]
+}

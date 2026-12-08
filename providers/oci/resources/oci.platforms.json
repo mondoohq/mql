@@ -1,0 +1,148 @@
+{
+  "provider": "oci",
+  "platforms": [
+    {
+      "name": "oci",
+      "title": "Oracle Cloud Infrastructure",
+      "family": [
+        "oci"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "oci"
+      ]
+    },
+    {
+      "name": "oci-network-securitylist",
+      "title": "OCI Network Security List",
+      "family": [
+        "oci"
+      ],
+      "kind": [
+        "oci-object"
+      ],
+      "runtime": [
+        "oci"
+      ]
+    },
+    {
+      "name": "oci-identity-user",
+      "title": "OCI Identity User",
+      "family": [
+        "oci"
+      ],
+      "kind": [
+        "oci-object"
+      ],
+      "runtime": [
+        "oci"
+      ]
+    },
+    {
+      "name": "oci-identity-policy",
+      "title": "OCI Identity Policy",
+      "family": [
+        "oci"
+      ],
+      "kind": [
+        "oci-object"
+      ],
+      "runtime": [
+        "oci"
+      ]
+    },
+    {
+      "name": "oci-objectstorage-bucket",
+      "title": "OCI Object Storage Bucket",
+      "family": [
+        "oci"
+      ],
+      "kind": [
+        "oci-object"
+      ],
+      "runtime": [
+        "oci"
+      ]
+    },
+    {
+      "name": "oci-apigateway-deployment",
+      "title": "OCI API Gateway Deployment",
+      "family": [
+        "oci"
+      ],
+      "kind": [
+        "oci-object"
+      ],
+      "runtime": [
+        "oci"
+      ]
+    },
+    {
+      "name": "oci-loadbalancer",
+      "title": "OCI Load Balancer",
+      "family": [
+        "oci"
+      ],
+      "kind": [
+        "oci-object"
+      ],
+      "runtime": [
+        "oci"
+      ]
+    },
+    {
+      "name": "oci-redis-cluster",
+      "title": "OCI Redis Cluster",
+      "family": [
+        "oci"
+      ],
+      "kind": [
+        "oci-object"
+      ],
+      "runtime": [
+        "oci"
+      ]
+    },
+    {
+      "name": "oci-vault-secret",
+      "title": "OCI Vault Secret",
+      "family": [
+        "oci"
+      ],
+      "kind": [
+        "oci-object"
+      ],
+      "runtime": [
+        "oci"
+      ]
+    },
+    {
+      "name": "oci-oke-cluster",
+      "title": "OCI OKE Cluster",
+      "family": [
+        "oci"
+      ],
+      "kind": [
+        "oci-object"
+      ],
+      "runtime": [
+        "oci"
+      ]
+    },
+    {
+      "name": "oci-ai-generativeai-endpoint",
+      "title": "OCI Generative AI Endpoint",
+      "family": [
+        "oci"
+      ],
+      "kind": [
+        "oci-object"
+      ],
+      "runtime": [
+        "oci"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "provider": "ipmi",
+  "platforms": [
+    {
+      "name": "ipmi",
+      "title": "IPMI",
+      "kind": [
+        "api"
+      ]
+    }
+  ]
+}

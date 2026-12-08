@@ -1,0 +1,31 @@
+{
+  "provider": "cloudflare",
+  "platforms": [
+    {
+      "name": "cloudflare-zone",
+      "title": "Cloudflare Zone",
+      "family": [
+        "cloudflare"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "cloudflare"
+      ]
+    },
+    {
+      "name": "cloudflare-account",
+      "title": "Cloudflare Account",
+      "family": [
+        "cloudflare"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "cloudflare"
+      ]
+    }
+  ]
+}

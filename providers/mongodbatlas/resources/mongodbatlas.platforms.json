@@ -1,0 +1,31 @@
+{
+  "provider": "mongodbatlas",
+  "platforms": [
+    {
+      "name": "mongodbatlas-org",
+      "title": "MongoDB Atlas Organization",
+      "family": [
+        "mongodbatlas"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "mongodbatlas"
+      ]
+    },
+    {
+      "name": "mongodbatlas-project",
+      "title": "MongoDB Atlas Project",
+      "family": [
+        "mongodbatlas"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "mongodbatlas"
+      ]
+    }
+  ]
+}

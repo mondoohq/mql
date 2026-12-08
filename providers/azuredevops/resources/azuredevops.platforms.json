@@ -1,0 +1,31 @@
+{
+  "provider": "azuredevops",
+  "platforms": [
+    {
+      "name": "azuredevops-org",
+      "title": "Azure DevOps Organization",
+      "family": [
+        "azuredevops"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "azuredevops"
+      ]
+    },
+    {
+      "name": "azuredevops-repo",
+      "title": "Azure DevOps Repository",
+      "family": [
+        "azuredevops"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "azuredevops"
+      ]
+    }
+  ]
+}

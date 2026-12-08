@@ -1,0 +1,44 @@
+{
+  "provider": "tailscale",
+  "platforms": [
+    {
+      "name": "tailscale-org",
+      "title": "Tailscale Organization",
+      "family": [
+        "tailscale"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "tailscale"
+      ]
+    },
+    {
+      "name": "tailscale-device",
+      "title": "Tailscale Device",
+      "family": [
+        "tailscale"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "tailscale"
+      ]
+    },
+    {
+      "name": "tailscale-user",
+      "title": "Tailscale User",
+      "family": [
+        "tailscale"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "tailscale"
+      ]
+    }
+  ]
+}

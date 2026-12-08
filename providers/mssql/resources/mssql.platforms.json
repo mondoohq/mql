@@ -1,0 +1,31 @@
+{
+  "provider": "mssql",
+  "platforms": [
+    {
+      "name": "mssql",
+      "title": "Microsoft SQL Server",
+      "family": [
+        "mssql"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "mssql"
+      ]
+    },
+    {
+      "name": "mssql-database",
+      "title": "Microsoft SQL Server Database",
+      "family": [
+        "mssql"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "mssql"
+      ]
+    }
+  ]
+}

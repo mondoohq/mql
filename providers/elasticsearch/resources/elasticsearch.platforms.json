@@ -1,0 +1,18 @@
+{
+  "provider": "elasticsearch",
+  "platforms": [
+    {
+      "name": "elasticsearch",
+      "title": "Elasticsearch",
+      "family": [
+        "elasticsearch"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "elasticsearch"
+      ]
+    }
+  ]
+}

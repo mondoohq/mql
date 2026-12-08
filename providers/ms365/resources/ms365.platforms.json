@@ -1,0 +1,15 @@
+{
+  "provider": "ms365",
+  "platforms": [
+    {
+      "name": "microsoft365",
+      "title": "Microsoft 365",
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "ms-graph"
+      ]
+    }
+  ]
+}

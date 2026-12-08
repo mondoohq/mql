@@ -1,0 +1,18 @@
+{
+  "provider": "ollama",
+  "platforms": [
+    {
+      "name": "ollama",
+      "title": "Ollama",
+      "family": [
+        "ollama"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "ollama"
+      ]
+    }
+  ]
+}

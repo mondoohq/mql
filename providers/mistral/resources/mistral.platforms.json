@@ -1,0 +1,18 @@
+{
+  "provider": "mistral",
+  "platforms": [
+    {
+      "name": "mistral",
+      "title": "Mistral AI",
+      "family": [
+        "mistral"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "mistral"
+      ]
+    }
+  ]
+}

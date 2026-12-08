@@ -1,0 +1,44 @@
+{
+  "provider": "github",
+  "platforms": [
+    {
+      "name": "github-org",
+      "title": "GitHub Organization",
+      "family": [
+        "github"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "github"
+      ]
+    },
+    {
+      "name": "github-user",
+      "title": "GitHub User",
+      "family": [
+        "github"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "github"
+      ]
+    },
+    {
+      "name": "github-repo",
+      "title": "GitHub Repository",
+      "family": [
+        "github"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "github"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "provider": "google-workspace",
+  "platforms": [
+    {
+      "name": "google-workspace",
+      "title": "Google Workspace",
+      "family": [
+        "google"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "google-workspace"
+      ]
+    }
+  ]
+}

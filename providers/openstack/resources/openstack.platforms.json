@@ -1,0 +1,57 @@
+{
+  "provider": "openstack",
+  "platforms": [
+    {
+      "name": "openstack-project",
+      "title": "OpenStack Project",
+      "family": [
+        "openstack"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "openstack"
+      ]
+    },
+    {
+      "name": "openstack-domain",
+      "title": "OpenStack Domain",
+      "family": [
+        "openstack"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "openstack"
+      ]
+    },
+    {
+      "name": "openstack-system",
+      "title": "OpenStack System Scope",
+      "family": [
+        "openstack"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "openstack"
+      ]
+    },
+    {
+      "name": "openstack-security-group",
+      "title": "OpenStack Security Group",
+      "family": [
+        "openstack"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "openstack"
+      ]
+    }
+  ]
+}

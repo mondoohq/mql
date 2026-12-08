@@ -1,0 +1,18 @@
+{
+  "provider": "yugabyte",
+  "platforms": [
+    {
+      "name": "yugabytedb",
+      "title": "YugabyteDB",
+      "family": [
+        "yugabytedb"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "yugabytedb"
+      ]
+    }
+  ]
+}

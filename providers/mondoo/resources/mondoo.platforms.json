@@ -1,0 +1,25 @@
+{
+  "provider": "mondoo",
+  "platforms": [
+    {
+      "name": "mondoo-space",
+      "title": "Mondoo Space",
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "mondoo"
+      ]
+    },
+    {
+      "name": "mondoo-organization",
+      "title": "Mondoo Organization",
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "mondoo"
+      ]
+    }
+  ]
+}

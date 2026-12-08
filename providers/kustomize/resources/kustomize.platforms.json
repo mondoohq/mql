@@ -1,0 +1,18 @@
+{
+  "provider": "kustomize",
+  "platforms": [
+    {
+      "name": "kustomize",
+      "title": "Kustomize",
+      "family": [
+        "kustomize"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "kustomize"
+      ]
+    }
+  ]
+}

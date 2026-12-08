@@ -1,0 +1,61 @@
+{
+  "provider": "redfish",
+  "platforms": [
+    {
+      "name": "bmc-hpe-ilo",
+      "title": "HPE iLO",
+      "family": [
+        "redfish",
+        "bmc"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "redfish"
+      ]
+    },
+    {
+      "name": "bmc-dell-idrac",
+      "title": "Dell iDRAC",
+      "family": [
+        "redfish",
+        "bmc"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "redfish"
+      ]
+    },
+    {
+      "name": "bmc-supermicro",
+      "title": "Supermicro BMC",
+      "family": [
+        "redfish",
+        "bmc"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "redfish"
+      ]
+    },
+    {
+      "name": "bmc-redfish",
+      "title": "Redfish BMC",
+      "family": [
+        "redfish",
+        "bmc"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "redfish"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "provider": "shodan",
+  "platforms": [
+    {
+      "name": "shodan-host",
+      "title": "Shodan Host",
+      "family": [
+        "shodan"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "shodan"
+      ]
+    },
+    {
+      "name": "shodan-domain",
+      "title": "Shodan Domain",
+      "family": [
+        "shodan"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "shodan"
+      ]
+    },
+    {
+      "name": "shodan-org",
+      "title": "Shodan Organization",
+      "family": [
+        "shodan"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "shodan"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,96 @@
+{
+  "provider": "hcp",
+  "platforms": [
+    {
+      "name": "hcp-organization",
+      "title": "HashiCorp Cloud Platform Organization",
+      "family": [
+        "hcp"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "hcp"
+      ]
+    },
+    {
+      "name": "hcp-project",
+      "title": "HashiCorp Cloud Platform Project",
+      "family": [
+        "hcp"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "hcp"
+      ]
+    },
+    {
+      "name": "hcp-vault-cluster",
+      "title": "HashiCorp Cloud Platform Vault Cluster",
+      "family": [
+        "hcp"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "hcp"
+      ]
+    },
+    {
+      "name": "hcp-consul-cluster",
+      "title": "HashiCorp Cloud Platform Consul Cluster",
+      "family": [
+        "hcp"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "hcp"
+      ]
+    },
+    {
+      "name": "hcp-boundary-cluster",
+      "title": "HashiCorp Cloud Platform Boundary Cluster",
+      "family": [
+        "hcp"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "hcp"
+      ]
+    },
+    {
+      "name": "hcp-packer-registry",
+      "title": "HashiCorp Cloud Platform Packer Registry",
+      "family": [
+        "hcp"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "hcp"
+      ]
+    },
+    {
+      "name": "hcp-waypoint-application",
+      "title": "HashiCorp Cloud Platform Waypoint Application",
+      "family": [
+        "hcp"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "hcp"
+      ]
+    }
+  ]
+}

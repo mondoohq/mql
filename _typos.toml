@@ -10,6 +10,8 @@ extend-exclude = [
   "*.ranger.go",
   "*.resources.json",
   "*.permissions.json",
+  "*.platforms.json",
+  "platforms/platforms.json",
   # Test fixtures and recordings often contain captured real-world data.
   "**/testdata/**",
   # The license identifiers that CycloneDX and SPDX publish.

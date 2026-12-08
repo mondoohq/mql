@@ -1,0 +1,18 @@
+{
+  "provider": "mikrotik",
+  "platforms": [
+    {
+      "name": "mikrotik",
+      "title": "MikroTik RouterOS",
+      "family": [
+        "mikrotik"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "mikrotik"
+      ]
+    }
+  ]
+}

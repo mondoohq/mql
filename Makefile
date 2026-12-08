@@ -169,7 +169,7 @@ define testGoModProvider
 endef
 
 .PHONY: providers
-providers: providers/proto providers/config providers/build
+providers: providers/proto providers/config providers/build providers/platforms
 
 .PHONY: providers/proto
 providers/proto:
@@ -196,6 +196,14 @@ providers/config:
 .PHONY: providers/defaults
 providers/defaults:
 	go run ./providers-sdk/v1/util/defaults/defaults.go -o providers/defaults.go
+
+# Collects the generated platform list of each provider
+# (providers/<name>/resources/<name>.platforms.json) into
+# platforms/platforms.json. Run it after the build of a provider changed its
+# list.
+.PHONY: providers/platforms
+providers/platforms:
+	go generate ./platforms
 
 .PHONY: providers/lr
 providers/lr:

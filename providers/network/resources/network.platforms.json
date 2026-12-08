@@ -1,0 +1,15 @@
+{
+  "provider": "network",
+  "platforms": [
+    {
+      "name": "host",
+      "title": "Network Host",
+      "family": [
+        "network"
+      ],
+      "kind": [
+        "network"
+      ]
+    }
+  ]
+}

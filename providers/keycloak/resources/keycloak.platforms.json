@@ -1,0 +1,18 @@
+{
+  "provider": "keycloak",
+  "platforms": [
+    {
+      "name": "keycloak-realm",
+      "title": "Keycloak Realm",
+      "family": [
+        "keycloak"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "keycloak"
+      ]
+    }
+  ]
+}

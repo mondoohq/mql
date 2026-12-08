@@ -1,0 +1,18 @@
+{
+  "provider": "cloudformation",
+  "platforms": [
+    {
+      "name": "cloudformation",
+      "title": "AWS CloudFormation",
+      "family": [
+        "cloudformation"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "cloudformation"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "provider": "depsdev",
+  "platforms": [
+    {
+      "name": "depsdev",
+      "title": "deps.dev",
+      "family": [
+        "depsdev"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "depsdev"
+      ]
+    }
+  ]
+}

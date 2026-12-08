@@ -1,0 +1,18 @@
+{
+  "provider": "proxmox",
+  "platforms": [
+    {
+      "name": "proxmox",
+      "title": "Proxmox VE",
+      "family": [
+        "proxmox"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "proxmox"
+      ]
+    }
+  ]
+}

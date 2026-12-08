@@ -1,0 +1,25 @@
+{
+  "provider": "snowflake",
+  "platforms": [
+    {
+      "name": "snowflake",
+      "title": "Snowflake Account",
+      "family": [
+        "snowflake"
+      ],
+      "kind": [
+        "api"
+      ]
+    },
+    {
+      "name": "snowflake-database",
+      "title": "Snowflake Database",
+      "family": [
+        "snowflake"
+      ],
+      "kind": [
+        "api"
+      ]
+    }
+  ]
+}

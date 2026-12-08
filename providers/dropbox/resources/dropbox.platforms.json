@@ -1,0 +1,18 @@
+{
+  "provider": "dropbox",
+  "platforms": [
+    {
+      "name": "dropbox",
+      "title": "Dropbox Business",
+      "family": [
+        "dropbox"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "dropbox"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "provider": "hetzner",
+  "platforms": [
+    {
+      "name": "hetzner-project",
+      "title": "Hetzner Cloud",
+      "family": [
+        "hetzner"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "hetzner"
+      ]
+    },
+    {
+      "name": "hetzner-firewall",
+      "title": "Hetzner Cloud Firewall",
+      "family": [
+        "hetzner"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "hetzner"
+      ]
+    },
+    {
+      "name": "hetzner-loadbalancer",
+      "title": "Hetzner Cloud Load Balancer",
+      "family": [
+        "hetzner"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "hetzner"
+      ]
+    }
+  ]
+}

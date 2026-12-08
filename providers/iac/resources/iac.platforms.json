@@ -1,0 +1,18 @@
+{
+  "provider": "iac",
+  "platforms": [
+    {
+      "name": "iac",
+      "title": "Infrastructure as Code Project",
+      "family": [
+        "iac"
+      ],
+      "kind": [
+        "code"
+      ],
+      "runtime": [
+        "iac"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "provider": "vsphere",
+  "platforms": [
+    {
+      "name": "vmware-vsphere",
+      "title": "VMware vSphere",
+      "family": [
+        "vmware-vsphere"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "vsphere"
+      ]
+    },
+    {
+      "name": "vmware-esxi",
+      "title": "VMware ESXi",
+      "family": [
+        "vmware-vsphere"
+      ],
+      "kind": [
+        "baremetal"
+      ],
+      "runtime": [
+        "vsphere-host"
+      ]
+    }
+  ]
+}

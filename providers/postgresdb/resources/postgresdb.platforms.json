@@ -1,0 +1,31 @@
+{
+  "provider": "postgresdb",
+  "platforms": [
+    {
+      "name": "postgresdb",
+      "title": "PostgreSQL Server",
+      "family": [
+        "postgresdb"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "postgresdb"
+      ]
+    },
+    {
+      "name": "postgresdb-database",
+      "title": "PostgreSQL Database",
+      "family": [
+        "postgresdb"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "postgresdb"
+      ]
+    }
+  ]
+}

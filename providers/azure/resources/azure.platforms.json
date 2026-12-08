@@ -1,0 +1,295 @@
+{
+  "provider": "azure",
+  "platforms": [
+    {
+      "name": "azure",
+      "title": "Azure Subscription",
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "azure"
+      ]
+    },
+    {
+      "name": "azure-compute-vm",
+      "title": "Azure Compute VM",
+      "kind": [
+        "azure-object"
+      ],
+      "runtime": [
+        "azure"
+      ]
+    },
+    {
+      "name": "azure-compute-vm-api",
+      "title": "Azure Compute VM",
+      "kind": [
+        "azure-object"
+      ],
+      "runtime": [
+        "azure"
+      ]
+    },
+    {
+      "name": "azure-sql-server",
+      "title": "Azure SQL Database Server",
+      "kind": [
+        "azure-object"
+      ],
+      "runtime": [
+        "azure"
+      ]
+    },
+    {
+      "name": "azure-postgresql-flexible-server",
+      "title": "Azure PostgreSQL Flexible Server",
+      "kind": [
+        "azure-object"
+      ],
+      "runtime": [
+        "azure"
+      ]
+    },
+    {
+      "name": "azure-mysql-flexible-server",
+      "title": "Azure MySQL Flexible Server",
+      "kind": [
+        "azure-object"
+      ],
+      "runtime": [
+        "azure"
+      ]
+    },
+    {
+      "name": "azure-aks-cluster",
+      "title": "Azure AKS Cluster",
+      "kind": [
+        "azure-object"
+      ],
+      "runtime": [
+        "azure"
+      ]
+    },
+    {
+      "name": "azure-app-service-webapp",
+      "title": "Azure App Service App",
+      "kind": [
+        "azure-object"
+      ],
+      "runtime": [
+        "azure"
+      ]
+    },
+    {
+      "name": "azure-cache-redis-instance",
+      "title": "Azure Cache for Redis Instance",
+      "kind": [
+        "azure-object"
+      ],
+      "runtime": [
+        "azure"
+      ]
+    },
+    {
+      "name": "azure-batch-account",
+      "title": "Azure Batch Account",
+      "kind": [
+        "azure-object"
+      ],
+      "runtime": [
+        "azure"
+      ]
+    },
+    {
+      "name": "azure-storage-account",
+      "title": "Azure Storage Account",
+      "kind": [
+        "azure-object"
+      ],
+      "runtime": [
+        "azure"
+      ]
+    },
+    {
+      "name": "azure-storage-container",
+      "title": "Azure Storage Account Container",
+      "kind": [
+        "azure-object"
+      ],
+      "runtime": [
+        "azure"
+      ]
+    },
+    {
+      "name": "azure-network-security-group",
+      "title": "Azure Network Security Group",
+      "kind": [
+        "azure-object"
+      ],
+      "runtime": [
+        "azure"
+      ]
+    },
+    {
+      "name": "azure-virtual-network",
+      "title": "Azure Virtual Network",
+      "kind": [
+        "azure-object"
+      ],
+      "runtime": [
+        "azure"
+      ]
+    },
+    {
+      "name": "azure-application-gateway",
+      "title": "Azure Application Gateway",
+      "kind": [
+        "azure-object"
+      ],
+      "runtime": [
+        "azure"
+      ]
+    },
+    {
+      "name": "azure-firewall",
+      "title": "Azure Firewall",
+      "kind": [
+        "azure-object"
+      ],
+      "runtime": [
+        "azure"
+      ]
+    },
+    {
+      "name": "azure-function-app",
+      "title": "Azure Function App",
+      "kind": [
+        "azure-object"
+      ],
+      "runtime": [
+        "azure"
+      ]
+    },
+    {
+      "name": "azure-container-app",
+      "title": "Azure Container App",
+      "kind": [
+        "azure-object"
+      ],
+      "runtime": [
+        "azure"
+      ]
+    },
+    {
+      "name": "azure-keyvault-vault",
+      "title": "Azure Key Vault",
+      "kind": [
+        "azure-object"
+      ],
+      "runtime": [
+        "azure"
+      ]
+    },
+    {
+      "name": "azure-keyvault-managedhsm",
+      "title": "Azure Key Vault Managed HSM",
+      "kind": [
+        "azure-object"
+      ],
+      "runtime": [
+        "azure"
+      ]
+    },
+    {
+      "name": "azure-iot-iothub",
+      "title": "Azure IoT Hub",
+      "kind": [
+        "azure-object"
+      ],
+      "runtime": [
+        "azure"
+      ]
+    },
+    {
+      "name": "azure-cosmosdb",
+      "title": "Azure Cosmos DB Account",
+      "kind": [
+        "azure-object"
+      ],
+      "runtime": [
+        "azure"
+      ]
+    },
+    {
+      "name": "azure-container-registry",
+      "title": "Azure Container Registry",
+      "kind": [
+        "azure-object"
+      ],
+      "runtime": [
+        "azure"
+      ]
+    },
+    {
+      "name": "azure-recovery-services-vault",
+      "title": "Azure Recovery Services Vault",
+      "kind": [
+        "azure-object"
+      ],
+      "runtime": [
+        "azure"
+      ]
+    },
+    {
+      "name": "azure-synapse-workspace",
+      "title": "Azure Synapse Analytics Workspace",
+      "kind": [
+        "azure-object"
+      ],
+      "runtime": [
+        "azure"
+      ]
+    },
+    {
+      "name": "azure-datafactory",
+      "title": "Azure Data Factory",
+      "kind": [
+        "azure-object"
+      ],
+      "runtime": [
+        "azure"
+      ]
+    },
+    {
+      "name": "azure-cognitiveservices-account",
+      "title": "Azure AI Services Account",
+      "kind": [
+        "azure-object"
+      ],
+      "runtime": [
+        "azure"
+      ]
+    },
+    {
+      "name": "azure-machinelearning-workspace",
+      "title": "Azure Machine Learning Workspace",
+      "kind": [
+        "azure-object"
+      ],
+      "runtime": [
+        "azure"
+      ]
+    },
+    {
+      "name": "azure-hybridcompute-machine",
+      "title": "Azure Arc-enabled Server",
+      "kind": [
+        "azure-object"
+      ],
+      "runtime": [
+        "azure"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "provider": "openai",
+  "platforms": [
+    {
+      "name": "openai",
+      "title": "OpenAI",
+      "family": [
+        "openai"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "openai"
+      ]
+    }
+  ]
+}

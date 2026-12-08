@@ -1,0 +1,18 @@
+{
+  "provider": "helm",
+  "platforms": [
+    {
+      "name": "helm",
+      "title": "Helm Chart",
+      "family": [
+        "helm"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "helm"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "provider": "iru",
+  "platforms": [
+    {
+      "name": "iru",
+      "title": "Iru",
+      "family": [
+        "iru"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "iru"
+      ]
+    }
+  ]
+}

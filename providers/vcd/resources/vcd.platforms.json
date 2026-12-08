@@ -1,0 +1,12 @@
+{
+  "provider": "vcd",
+  "platforms": [
+    {
+      "name": "vcd",
+      "title": "VMware Cloud Director",
+      "kind": [
+        "api"
+      ]
+    }
+  ]
+}

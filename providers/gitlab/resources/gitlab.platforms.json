@@ -1,0 +1,44 @@
+{
+  "provider": "gitlab",
+  "platforms": [
+    {
+      "name": "gitlab-group",
+      "title": "GitLab Group",
+      "family": [
+        "gitlab"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "gitlab"
+      ]
+    },
+    {
+      "name": "gitlab-project",
+      "title": "GitLab Project",
+      "family": [
+        "gitlab"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "gitlab"
+      ]
+    },
+    {
+      "name": "gitlab-instance",
+      "title": "GitLab Instance",
+      "family": [
+        "gitlab"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "gitlab"
+      ]
+    }
+  ]
+}

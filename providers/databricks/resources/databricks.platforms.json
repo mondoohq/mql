@@ -1,0 +1,31 @@
+{
+  "provider": "databricks",
+  "platforms": [
+    {
+      "name": "databricks-account",
+      "title": "Databricks Account",
+      "family": [
+        "databricks"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "databricks"
+      ]
+    },
+    {
+      "name": "databricks-workspace",
+      "title": "Databricks Workspace",
+      "family": [
+        "databricks"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "databricks"
+      ]
+    }
+  ]
+}

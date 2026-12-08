@@ -1,0 +1,15 @@
+{
+  "provider": "ipinfo",
+  "platforms": [
+    {
+      "name": "ipinfo",
+      "title": "ipinfo",
+      "family": [
+        "ipinfo"
+      ],
+      "kind": [
+        "api"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "provider": "atlassian",
+  "platforms": [
+    {
+      "name": "atlassian-scim",
+      "title": "Atlassian SCIM",
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "atlassian"
+      ]
+    },
+    {
+      "name": "atlassian-admin",
+      "title": "Atlassian Admin",
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "atlassian"
+      ]
+    },
+    {
+      "name": "atlassian-jira",
+      "title": "Atlassian Jira",
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "atlassian"
+      ]
+    },
+    {
+      "name": "atlassian-confluence",
+      "title": "Atlassian Confluence",
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "atlassian"
+      ]
+    }
+  ]
+}

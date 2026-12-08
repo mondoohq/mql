@@ -1,0 +1,5977 @@
+[
+  {
+    "provider": "activedirectory",
+    "platforms": [
+      {
+        "name": "activedirectory",
+        "title": "Active Directory Domain Services",
+        "family": [
+          "directory-service"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "activedirectory"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "alicloud",
+    "platforms": [
+      {
+        "name": "alicloud-account",
+        "title": "Alibaba Cloud account",
+        "family": [
+          "alicloud"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "alicloud"
+        ]
+      },
+      {
+        "name": "alicloud-ack-cluster",
+        "title": "Alibaba Cloud ACK Cluster",
+        "family": [
+          "alicloud"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "alicloud"
+        ]
+      },
+      {
+        "name": "alicloud-alb-loadbalancer",
+        "title": "Alibaba Cloud Application Load Balancer",
+        "family": [
+          "alicloud"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "alicloud"
+        ]
+      },
+      {
+        "name": "alicloud-nlb-loadbalancer",
+        "title": "Alibaba Cloud Network Load Balancer",
+        "family": [
+          "alicloud"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "alicloud"
+        ]
+      },
+      {
+        "name": "alicloud-vpc",
+        "title": "Alibaba Cloud VPC",
+        "family": [
+          "alicloud"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "alicloud"
+        ]
+      },
+      {
+        "name": "alicloud-waf-instance",
+        "title": "Alibaba Cloud Web Application Firewall",
+        "family": [
+          "alicloud"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "alicloud"
+        ]
+      },
+      {
+        "name": "alicloud-cloud-firewall",
+        "title": "Alibaba Cloud Cloud Firewall",
+        "family": [
+          "alicloud"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "alicloud"
+        ]
+      },
+      {
+        "name": "alicloud-oss-bucket",
+        "title": "Alibaba Cloud OSS Bucket",
+        "family": [
+          "alicloud"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "alicloud"
+        ]
+      },
+      {
+        "name": "alicloud-rds-instance",
+        "title": "Alibaba Cloud RDS Instance",
+        "family": [
+          "alicloud"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "alicloud"
+        ]
+      },
+      {
+        "name": "alicloud-slb-loadbalancer",
+        "title": "Alibaba Cloud Classic Load Balancer",
+        "family": [
+          "alicloud"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "alicloud"
+        ]
+      },
+      {
+        "name": "alicloud-redis-instance",
+        "title": "Alibaba Cloud ApsaraDB for Redis Instance",
+        "family": [
+          "alicloud"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "alicloud"
+        ]
+      },
+      {
+        "name": "alicloud-mongodb-instance",
+        "title": "Alibaba Cloud ApsaraDB for MongoDB Instance",
+        "family": [
+          "alicloud"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "alicloud"
+        ]
+      },
+      {
+        "name": "alicloud-polardb-cluster",
+        "title": "Alibaba Cloud PolarDB Cluster",
+        "family": [
+          "alicloud"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "alicloud"
+        ]
+      },
+      {
+        "name": "alicloud-fc-function",
+        "title": "Alibaba Cloud Function Compute Function",
+        "family": [
+          "alicloud"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "alicloud"
+        ]
+      },
+      {
+        "name": "alicloud-acr-instance",
+        "title": "Alibaba Cloud Container Registry Instance",
+        "family": [
+          "alicloud"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "alicloud"
+        ]
+      },
+      {
+        "name": "alicloud-elasticsearch-instance",
+        "title": "Alibaba Cloud Elasticsearch Cluster",
+        "family": [
+          "alicloud"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "alicloud"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "ansible",
+    "platforms": [
+      {
+        "name": "ansible-project",
+        "title": "Ansible Project",
+        "family": [
+          "ansible"
+        ],
+        "kind": [
+          "api"
+        ]
+      },
+      {
+        "name": "ansible-playbook",
+        "title": "Ansible Playbook",
+        "family": [
+          "ansible"
+        ],
+        "kind": [
+          "api"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "arista",
+    "platforms": [
+      {
+        "name": "arista-eos",
+        "title": "Arista EOS",
+        "family": [
+          "arista"
+        ],
+        "kind": [
+          "network-device"
+        ],
+        "runtime": [
+          "arista"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "artifactory",
+    "platforms": [
+      {
+        "name": "artifactory",
+        "title": "JFrog Artifactory",
+        "family": [
+          "artifactory"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "artifactory"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "atlassian",
+    "platforms": [
+      {
+        "name": "atlassian-scim",
+        "title": "Atlassian SCIM",
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "atlassian"
+        ]
+      },
+      {
+        "name": "atlassian-admin",
+        "title": "Atlassian Admin",
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "atlassian"
+        ]
+      },
+      {
+        "name": "atlassian-jira",
+        "title": "Atlassian Jira",
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "atlassian"
+        ]
+      },
+      {
+        "name": "atlassian-confluence",
+        "title": "Atlassian Confluence",
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "atlassian"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "auth0",
+    "platforms": [
+      {
+        "name": "auth0",
+        "title": "Auth0",
+        "family": [
+          "auth0"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "auth0"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "aws",
+    "platforms": [
+      {
+        "name": "aws",
+        "title": "AWS Account",
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-s3-bucket",
+        "title": "AWS S3 Bucket",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-cloudtrail-trail",
+        "title": "AWS CloudTrail Trail",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-rds-dbinstance",
+        "title": "AWS RDS DB Instance",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-rds-dbcluster",
+        "title": "AWS RDS DB Cluster",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-rds-snapshot",
+        "title": "AWS RDS Snapshot",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-dynamodb-table",
+        "title": "AWS DynamoDB Table",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-dynamodb-globaltable",
+        "title": "AWS DynamoDB Global Table",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-redshift-cluster",
+        "title": "AWS Redshift Cluster",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-vpc",
+        "title": "AWS VPC",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-security-group",
+        "title": "AWS Security Group",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-ebs-volume",
+        "title": "AWS EBS Volume",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-ebs-snapshot",
+        "title": "AWS EBS Snapshot",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-iam-user",
+        "title": "AWS IAM User",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-iam-group",
+        "title": "AWS IAM Group",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-cloudwatch-loggroup",
+        "title": "AWS CloudWatch Log Group",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-lambda-function",
+        "title": "AWS Lambda Function",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-ecs-container",
+        "title": "AWS ECS Container",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-ecs-instance",
+        "title": "AWS ECS Instance",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-efs-filesystem",
+        "title": "AWS EFS Filesystem",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-gateway-restapi",
+        "title": "AWS Gateway REST API",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-elb-loadbalancer",
+        "title": "AWS ELB Load Balancer",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-es-domain",
+        "title": "AWS ES Domain",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-opensearch-domain",
+        "title": "AWS OpenSearch Domain",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-kms-key",
+        "title": "AWS KMS Key",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-sagemaker-notebookinstance",
+        "title": "AWS SageMaker Notebook Instance",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-sagemaker-processingjob",
+        "title": "AWS SageMaker Processing Job",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-sagemaker-trainingjob",
+        "title": "AWS SageMaker Training Job",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-sagemaker-domain",
+        "title": "AWS SageMaker Domain",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-sagemaker-model",
+        "title": "AWS SageMaker Model",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-ec2-instance",
+        "title": "AWS EC2 Instance",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-ssm-instance",
+        "title": "AWS SSM Instance",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-ecr-image",
+        "title": "AWS ECR Image",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-ecr-repository",
+        "title": "AWS ECR Repository",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-ecs-cluster",
+        "title": "AWS ECS Cluster",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-ecs-taskdefinition",
+        "title": "AWS ECS Task Definition",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-route53-hostedzone",
+        "title": "AWS Route 53 Hosted Zone",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-msk-cluster",
+        "title": "AWS MSK Cluster",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-mq-broker",
+        "title": "AWS MQ Broker",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-eks-cluster",
+        "title": "AWS EKS Cluster",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-secretsmanager-secret",
+        "title": "AWS Secrets Manager Secret",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-elasticache-cluster",
+        "title": "AWS ElastiCache Cluster",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-cloudfront-distribution",
+        "title": "AWS CloudFront Distribution",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-neptune-cluster",
+        "title": "AWS Neptune Cluster",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-emr-cluster",
+        "title": "AWS EMR Cluster",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-documentdb-cluster",
+        "title": "AWS DocumentDB Cluster",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-memorydb-cluster",
+        "title": "AWS MemoryDB Cluster",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-codebuild-project",
+        "title": "AWS CodeBuild Project",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-cognito-userpool",
+        "title": "AWS Cognito User Pool",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-transfer-server",
+        "title": "AWS Transfer Family Server",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-apigatewayv2-api",
+        "title": "AWS API Gateway V2 API",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-athena-workgroup",
+        "title": "AWS Athena Workgroup",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-appstream-fleet",
+        "title": "AWS AppStream Fleet",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-batch-jobdefinition",
+        "title": "AWS Batch Job Definition",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-directoryservice-directory",
+        "title": "AWS Directory Service Directory",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-documentdb-instance",
+        "title": "AWS DocumentDB Instance",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-sns-topic",
+        "title": "AWS SNS Topic",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-sqs-queue",
+        "title": "AWS SQS Queue",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-bedrock-agent",
+        "title": "AWS Bedrock Agent",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-bedrock-agentcore-gateway",
+        "title": "AWS Bedrock AgentCore Gateway",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      },
+      {
+        "name": "aws-bedrock-agentcore-runtime",
+        "title": "AWS Bedrock AgentCore Runtime",
+        "kind": [
+          "aws-object"
+        ],
+        "runtime": [
+          "aws"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "azure",
+    "platforms": [
+      {
+        "name": "azure",
+        "title": "Azure Subscription",
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "azure"
+        ]
+      },
+      {
+        "name": "azure-compute-vm",
+        "title": "Azure Compute VM",
+        "kind": [
+          "azure-object"
+        ],
+        "runtime": [
+          "azure"
+        ]
+      },
+      {
+        "name": "azure-compute-vm-api",
+        "title": "Azure Compute VM",
+        "kind": [
+          "azure-object"
+        ],
+        "runtime": [
+          "azure"
+        ]
+      },
+      {
+        "name": "azure-sql-server",
+        "title": "Azure SQL Database Server",
+        "kind": [
+          "azure-object"
+        ],
+        "runtime": [
+          "azure"
+        ]
+      },
+      {
+        "name": "azure-postgresql-flexible-server",
+        "title": "Azure PostgreSQL Flexible Server",
+        "kind": [
+          "azure-object"
+        ],
+        "runtime": [
+          "azure"
+        ]
+      },
+      {
+        "name": "azure-mysql-flexible-server",
+        "title": "Azure MySQL Flexible Server",
+        "kind": [
+          "azure-object"
+        ],
+        "runtime": [
+          "azure"
+        ]
+      },
+      {
+        "name": "azure-aks-cluster",
+        "title": "Azure AKS Cluster",
+        "kind": [
+          "azure-object"
+        ],
+        "runtime": [
+          "azure"
+        ]
+      },
+      {
+        "name": "azure-app-service-webapp",
+        "title": "Azure App Service App",
+        "kind": [
+          "azure-object"
+        ],
+        "runtime": [
+          "azure"
+        ]
+      },
+      {
+        "name": "azure-cache-redis-instance",
+        "title": "Azure Cache for Redis Instance",
+        "kind": [
+          "azure-object"
+        ],
+        "runtime": [
+          "azure"
+        ]
+      },
+      {
+        "name": "azure-batch-account",
+        "title": "Azure Batch Account",
+        "kind": [
+          "azure-object"
+        ],
+        "runtime": [
+          "azure"
+        ]
+      },
+      {
+        "name": "azure-storage-account",
+        "title": "Azure Storage Account",
+        "kind": [
+          "azure-object"
+        ],
+        "runtime": [
+          "azure"
+        ]
+      },
+      {
+        "name": "azure-storage-container",
+        "title": "Azure Storage Account Container",
+        "kind": [
+          "azure-object"
+        ],
+        "runtime": [
+          "azure"
+        ]
+      },
+      {
+        "name": "azure-network-security-group",
+        "title": "Azure Network Security Group",
+        "kind": [
+          "azure-object"
+        ],
+        "runtime": [
+          "azure"
+        ]
+      },
+      {
+        "name": "azure-virtual-network",
+        "title": "Azure Virtual Network",
+        "kind": [
+          "azure-object"
+        ],
+        "runtime": [
+          "azure"
+        ]
+      },
+      {
+        "name": "azure-application-gateway",
+        "title": "Azure Application Gateway",
+        "kind": [
+          "azure-object"
+        ],
+        "runtime": [
+          "azure"
+        ]
+      },
+      {
+        "name": "azure-firewall",
+        "title": "Azure Firewall",
+        "kind": [
+          "azure-object"
+        ],
+        "runtime": [
+          "azure"
+        ]
+      },
+      {
+        "name": "azure-function-app",
+        "title": "Azure Function App",
+        "kind": [
+          "azure-object"
+        ],
+        "runtime": [
+          "azure"
+        ]
+      },
+      {
+        "name": "azure-container-app",
+        "title": "Azure Container App",
+        "kind": [
+          "azure-object"
+        ],
+        "runtime": [
+          "azure"
+        ]
+      },
+      {
+        "name": "azure-keyvault-vault",
+        "title": "Azure Key Vault",
+        "kind": [
+          "azure-object"
+        ],
+        "runtime": [
+          "azure"
+        ]
+      },
+      {
+        "name": "azure-keyvault-managedhsm",
+        "title": "Azure Key Vault Managed HSM",
+        "kind": [
+          "azure-object"
+        ],
+        "runtime": [
+          "azure"
+        ]
+      },
+      {
+        "name": "azure-iot-iothub",
+        "title": "Azure IoT Hub",
+        "kind": [
+          "azure-object"
+        ],
+        "runtime": [
+          "azure"
+        ]
+      },
+      {
+        "name": "azure-cosmosdb",
+        "title": "Azure Cosmos DB Account",
+        "kind": [
+          "azure-object"
+        ],
+        "runtime": [
+          "azure"
+        ]
+      },
+      {
+        "name": "azure-container-registry",
+        "title": "Azure Container Registry",
+        "kind": [
+          "azure-object"
+        ],
+        "runtime": [
+          "azure"
+        ]
+      },
+      {
+        "name": "azure-recovery-services-vault",
+        "title": "Azure Recovery Services Vault",
+        "kind": [
+          "azure-object"
+        ],
+        "runtime": [
+          "azure"
+        ]
+      },
+      {
+        "name": "azure-synapse-workspace",
+        "title": "Azure Synapse Analytics Workspace",
+        "kind": [
+          "azure-object"
+        ],
+        "runtime": [
+          "azure"
+        ]
+      },
+      {
+        "name": "azure-datafactory",
+        "title": "Azure Data Factory",
+        "kind": [
+          "azure-object"
+        ],
+        "runtime": [
+          "azure"
+        ]
+      },
+      {
+        "name": "azure-cognitiveservices-account",
+        "title": "Azure AI Services Account",
+        "kind": [
+          "azure-object"
+        ],
+        "runtime": [
+          "azure"
+        ]
+      },
+      {
+        "name": "azure-machinelearning-workspace",
+        "title": "Azure Machine Learning Workspace",
+        "kind": [
+          "azure-object"
+        ],
+        "runtime": [
+          "azure"
+        ]
+      },
+      {
+        "name": "azure-hybridcompute-machine",
+        "title": "Azure Arc-enabled Server",
+        "kind": [
+          "azure-object"
+        ],
+        "runtime": [
+          "azure"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "azuredevops",
+    "platforms": [
+      {
+        "name": "azuredevops-org",
+        "title": "Azure DevOps Organization",
+        "family": [
+          "azuredevops"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "azuredevops"
+        ]
+      },
+      {
+        "name": "azuredevops-repo",
+        "title": "Azure DevOps Repository",
+        "family": [
+          "azuredevops"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "azuredevops"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "bicep",
+    "platforms": [
+      {
+        "name": "bicep",
+        "title": "Azure Bicep",
+        "family": [
+          "bicep"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "bicep"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "bitwarden",
+    "platforms": [
+      {
+        "name": "bitwarden",
+        "title": "Bitwarden Organization",
+        "family": [
+          "bitwarden"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "bitwarden"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "cassandra",
+    "platforms": [
+      {
+        "name": "cassandra",
+        "title": "Apache Cassandra",
+        "family": [
+          "cassandra"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "cassandra"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "claude",
+    "platforms": [
+      {
+        "name": "claude-organization",
+        "title": "Claude Organization",
+        "family": [
+          "claude"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "claude"
+        ]
+      },
+      {
+        "name": "claude-workspace",
+        "title": "Claude Workspace",
+        "family": [
+          "claude"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "claude"
+        ]
+      },
+      {
+        "name": "claude",
+        "title": "Claude",
+        "family": [
+          "claude"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "claude"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "clickhousecloud",
+    "platforms": [
+      {
+        "name": "clickhousecloud",
+        "title": "ClickHouse Cloud",
+        "family": [
+          "clickhousecloud"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "clickhousecloud"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "clickhousedb",
+    "platforms": [
+      {
+        "name": "clickhousedb",
+        "title": "ClickHouse",
+        "family": [
+          "clickhousedb"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "clickhousedb"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "cloudflare",
+    "platforms": [
+      {
+        "name": "cloudflare-zone",
+        "title": "Cloudflare Zone",
+        "family": [
+          "cloudflare"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "cloudflare"
+        ]
+      },
+      {
+        "name": "cloudflare-account",
+        "title": "Cloudflare Account",
+        "family": [
+          "cloudflare"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "cloudflare"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "cloudformation",
+    "platforms": [
+      {
+        "name": "cloudformation",
+        "title": "AWS CloudFormation",
+        "family": [
+          "cloudformation"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "cloudformation"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "cockroachdb",
+    "platforms": [
+      {
+        "name": "cockroachdb",
+        "title": "CockroachDB",
+        "family": [
+          "cockroachdb"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "cockroachdb"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "codesphere",
+    "platforms": [
+      {
+        "name": "codesphere-installation",
+        "title": "Codesphere Installation",
+        "family": [
+          "codesphere"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "codesphere"
+        ]
+      },
+      {
+        "name": "codesphere-organization",
+        "title": "Codesphere Organization",
+        "family": [
+          "codesphere"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "codesphere"
+        ]
+      },
+      {
+        "name": "codesphere-resource-group",
+        "title": "Codesphere Resource Group",
+        "family": [
+          "codesphere"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "codesphere"
+        ]
+      },
+      {
+        "name": "codesphere-workspace",
+        "title": "Codesphere Workspace",
+        "family": [
+          "codesphere"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "codesphere"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "core"
+  },
+  {
+    "provider": "databricks",
+    "platforms": [
+      {
+        "name": "databricks-account",
+        "title": "Databricks Account",
+        "family": [
+          "databricks"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "databricks"
+        ]
+      },
+      {
+        "name": "databricks-workspace",
+        "title": "Databricks Workspace",
+        "family": [
+          "databricks"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "databricks"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "datadog",
+    "platforms": [
+      {
+        "name": "datadog",
+        "title": "Datadog Organization",
+        "family": [
+          "datadog"
+        ],
+        "kind": [
+          "api"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "depsdev",
+    "platforms": [
+      {
+        "name": "depsdev",
+        "title": "deps.dev",
+        "family": [
+          "depsdev"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "depsdev"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "digitalocean",
+    "platforms": [
+      {
+        "name": "digitalocean",
+        "title": "DigitalOcean",
+        "family": [
+          "digitalocean"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "digitalocean"
+        ]
+      },
+      {
+        "name": "digitalocean-database",
+        "title": "DigitalOcean Database",
+        "family": [
+          "digitalocean"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "digitalocean"
+        ]
+      },
+      {
+        "name": "digitalocean-kubernetes-cluster",
+        "title": "DigitalOcean Kubernetes Cluster",
+        "family": [
+          "digitalocean"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "digitalocean"
+        ]
+      },
+      {
+        "name": "digitalocean-loadbalancer",
+        "title": "DigitalOcean Load Balancer",
+        "family": [
+          "digitalocean"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "digitalocean"
+        ]
+      },
+      {
+        "name": "digitalocean-firewall",
+        "title": "DigitalOcean Cloud Firewall",
+        "family": [
+          "digitalocean"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "digitalocean"
+        ]
+      },
+      {
+        "name": "digitalocean-spaces-bucket",
+        "title": "DigitalOcean Spaces Bucket",
+        "family": [
+          "digitalocean"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "digitalocean"
+        ]
+      },
+      {
+        "name": "digitalocean-gradientai-agent",
+        "title": "DigitalOcean GradientAI Agent",
+        "family": [
+          "digitalocean"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "digitalocean"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "dropbox",
+    "platforms": [
+      {
+        "name": "dropbox",
+        "title": "Dropbox Business",
+        "family": [
+          "dropbox"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "dropbox"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "elasticsearch",
+    "platforms": [
+      {
+        "name": "elasticsearch",
+        "title": "Elasticsearch",
+        "family": [
+          "elasticsearch"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "elasticsearch"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "exoscale",
+    "platforms": [
+      {
+        "name": "exoscale-organization",
+        "title": "Exoscale Organization",
+        "family": [
+          "exoscale"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "exoscale"
+        ]
+      },
+      {
+        "name": "exoscale-compute-instance",
+        "title": "Exoscale Compute Instance",
+        "family": [
+          "exoscale"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "exoscale"
+        ]
+      },
+      {
+        "name": "exoscale-security-group",
+        "title": "Exoscale Security Group",
+        "family": [
+          "exoscale"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "exoscale"
+        ]
+      },
+      {
+        "name": "exoscale-sks-cluster",
+        "title": "Exoscale SKS Cluster",
+        "family": [
+          "exoscale"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "exoscale"
+        ]
+      },
+      {
+        "name": "exoscale-nlb",
+        "title": "Exoscale Network Load Balancer",
+        "family": [
+          "exoscale"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "exoscale"
+        ]
+      },
+      {
+        "name": "exoscale-dbaas-service",
+        "title": "Exoscale DBaaS Service",
+        "family": [
+          "exoscale"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "exoscale"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "fastly",
+    "platforms": [
+      {
+        "name": "fastly",
+        "title": "Fastly Account",
+        "family": [
+          "fastly"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "fastly"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "gcp",
+    "platforms": [
+      {
+        "name": "gcp-org",
+        "title": "GCP Organization",
+        "family": [
+          "google"
+        ],
+        "kind": [
+          "gcp-object"
+        ],
+        "runtime": [
+          "gcp"
+        ]
+      },
+      {
+        "name": "gcp-project",
+        "title": "GCP Project",
+        "family": [
+          "google"
+        ],
+        "kind": [
+          "gcp-object"
+        ],
+        "runtime": [
+          "gcp"
+        ]
+      },
+      {
+        "name": "gcp-folder",
+        "title": "GCP Folder",
+        "family": [
+          "google"
+        ],
+        "kind": [
+          "gcp-object"
+        ],
+        "runtime": [
+          "gcp"
+        ]
+      },
+      {
+        "name": "gcp-compute-image",
+        "title": "GCP Compute Image",
+        "family": [
+          "google"
+        ],
+        "kind": [
+          "gcp-object"
+        ],
+        "runtime": [
+          "gcp"
+        ]
+      },
+      {
+        "name": "gcp-compute-network",
+        "title": "GCP Compute Network",
+        "family": [
+          "google"
+        ],
+        "kind": [
+          "gcp-object"
+        ],
+        "runtime": [
+          "gcp"
+        ]
+      },
+      {
+        "name": "gcp-compute-subnetwork",
+        "title": "GCP Compute Subnetwork",
+        "family": [
+          "google"
+        ],
+        "kind": [
+          "gcp-object"
+        ],
+        "runtime": [
+          "gcp"
+        ]
+      },
+      {
+        "name": "gcp-compute-firewall",
+        "title": "GCP Compute Firewall",
+        "family": [
+          "google"
+        ],
+        "kind": [
+          "gcp-object"
+        ],
+        "runtime": [
+          "gcp"
+        ]
+      },
+      {
+        "name": "gcp-compute-instance",
+        "title": "GCP Compute Instance",
+        "family": [
+          "google"
+        ],
+        "kind": [
+          "gcp-object"
+        ],
+        "runtime": [
+          "gcp"
+        ]
+      },
+      {
+        "name": "gcp-gke-cluster",
+        "title": "GCP GKE Cluster",
+        "family": [
+          "google"
+        ],
+        "kind": [
+          "gcp-object"
+        ],
+        "runtime": [
+          "gcp"
+        ]
+      },
+      {
+        "name": "gcp-storage-bucket",
+        "title": "GCP Storage Bucket",
+        "family": [
+          "google"
+        ],
+        "kind": [
+          "gcp-object"
+        ],
+        "runtime": [
+          "gcp"
+        ]
+      },
+      {
+        "name": "gcp-bigquery-dataset",
+        "title": "GCP BigQuery Dataset",
+        "family": [
+          "google"
+        ],
+        "kind": [
+          "gcp-object"
+        ],
+        "runtime": [
+          "gcp"
+        ]
+      },
+      {
+        "name": "gcp-sql-mysql",
+        "title": "GCP Cloud SQL for MySQL",
+        "family": [
+          "google"
+        ],
+        "kind": [
+          "gcp-object"
+        ],
+        "runtime": [
+          "gcp"
+        ]
+      },
+      {
+        "name": "gcp-sql-postgresql",
+        "title": "GCP Cloud SQL for PostgreSQL",
+        "family": [
+          "google"
+        ],
+        "kind": [
+          "gcp-object"
+        ],
+        "runtime": [
+          "gcp"
+        ]
+      },
+      {
+        "name": "gcp-sql-sqlserver",
+        "title": "GCP Cloud SQL for SQL Server",
+        "family": [
+          "google"
+        ],
+        "kind": [
+          "gcp-object"
+        ],
+        "runtime": [
+          "gcp"
+        ]
+      },
+      {
+        "name": "gcp-dns-zone",
+        "title": "GCP Cloud DNS Zone",
+        "family": [
+          "google"
+        ],
+        "kind": [
+          "gcp-object"
+        ],
+        "runtime": [
+          "gcp"
+        ]
+      },
+      {
+        "name": "gcp-kms-keyring",
+        "title": "GCP Cloud KMS Keyring",
+        "family": [
+          "google"
+        ],
+        "kind": [
+          "gcp-object"
+        ],
+        "runtime": [
+          "gcp"
+        ]
+      },
+      {
+        "name": "gcp-memorystore-redis",
+        "title": "GCP Memorystore for Redis",
+        "family": [
+          "google"
+        ],
+        "kind": [
+          "gcp-object"
+        ],
+        "runtime": [
+          "gcp"
+        ]
+      },
+      {
+        "name": "gcp-memorystore-rediscluster",
+        "title": "GCP Memorystore for Redis Cluster",
+        "family": [
+          "google"
+        ],
+        "kind": [
+          "gcp-object"
+        ],
+        "runtime": [
+          "gcp"
+        ]
+      },
+      {
+        "name": "gcp-memorystore-instance",
+        "title": "GCP Memorystore Instance",
+        "family": [
+          "google"
+        ],
+        "kind": [
+          "gcp-object"
+        ],
+        "runtime": [
+          "gcp"
+        ]
+      },
+      {
+        "name": "gcp-artifactregistry-repository",
+        "title": "GCP Artifact Registry Repository",
+        "family": [
+          "google"
+        ],
+        "kind": [
+          "gcp-object"
+        ],
+        "runtime": [
+          "gcp"
+        ]
+      },
+      {
+        "name": "gcp-memcache-instance",
+        "title": "GCP Memorystore for Memcached Instance",
+        "family": [
+          "google"
+        ],
+        "kind": [
+          "gcp-object"
+        ],
+        "runtime": [
+          "gcp"
+        ]
+      },
+      {
+        "name": "gcp-vertexai-job",
+        "title": "GCP Vertex AI Custom Job",
+        "family": [
+          "google"
+        ],
+        "kind": [
+          "gcp-object"
+        ],
+        "runtime": [
+          "gcp"
+        ]
+      },
+      {
+        "name": "gcp-vertexai-endpoint",
+        "title": "GCP Vertex AI Endpoint",
+        "family": [
+          "google"
+        ],
+        "kind": [
+          "gcp-object"
+        ],
+        "runtime": [
+          "gcp"
+        ]
+      },
+      {
+        "name": "gcp-vertexai-pipelinejob",
+        "title": "GCP Vertex AI Pipeline Job",
+        "family": [
+          "google"
+        ],
+        "kind": [
+          "gcp-object"
+        ],
+        "runtime": [
+          "gcp"
+        ]
+      },
+      {
+        "name": "gcp-vertexai-notebookruntimetemplate",
+        "title": "GCP Vertex AI Notebook Runtime Template",
+        "family": [
+          "google"
+        ],
+        "kind": [
+          "gcp-object"
+        ],
+        "runtime": [
+          "gcp"
+        ]
+      },
+      {
+        "name": "gcp-secretmanager-secret",
+        "title": "GCP Secret Manager Secret",
+        "family": [
+          "google"
+        ],
+        "kind": [
+          "gcp-object"
+        ],
+        "runtime": [
+          "gcp"
+        ]
+      },
+      {
+        "name": "gcp-pubsub-topic",
+        "title": "GCP Pub/Sub Topic",
+        "family": [
+          "google"
+        ],
+        "kind": [
+          "gcp-object"
+        ],
+        "runtime": [
+          "gcp"
+        ]
+      },
+      {
+        "name": "gcp-pubsub-subscription",
+        "title": "GCP Pub/Sub Subscription",
+        "family": [
+          "google"
+        ],
+        "kind": [
+          "gcp-object"
+        ],
+        "runtime": [
+          "gcp"
+        ]
+      },
+      {
+        "name": "gcp-pubsub-snapshot",
+        "title": "GCP Pub/Sub Snapshot",
+        "family": [
+          "google"
+        ],
+        "kind": [
+          "gcp-object"
+        ],
+        "runtime": [
+          "gcp"
+        ]
+      },
+      {
+        "name": "gcp-cloudrun-service",
+        "title": "GCP Cloud Run Service",
+        "family": [
+          "google"
+        ],
+        "kind": [
+          "gcp-object"
+        ],
+        "runtime": [
+          "gcp"
+        ]
+      },
+      {
+        "name": "gcp-cloudrun-job",
+        "title": "GCP Cloud Run Job",
+        "family": [
+          "google"
+        ],
+        "kind": [
+          "gcp-object"
+        ],
+        "runtime": [
+          "gcp"
+        ]
+      },
+      {
+        "name": "gcp-cloud-function",
+        "title": "GCP Cloud Function",
+        "family": [
+          "google"
+        ],
+        "kind": [
+          "gcp-object"
+        ],
+        "runtime": [
+          "gcp"
+        ]
+      },
+      {
+        "name": "gcp-dataproc-cluster",
+        "title": "GCP Dataproc Cluster",
+        "family": [
+          "google"
+        ],
+        "kind": [
+          "gcp-object"
+        ],
+        "runtime": [
+          "gcp"
+        ]
+      },
+      {
+        "name": "gcp-alloydb-cluster",
+        "title": "GCP AlloyDB Cluster",
+        "family": [
+          "google"
+        ],
+        "kind": [
+          "gcp-object"
+        ],
+        "runtime": [
+          "gcp"
+        ]
+      },
+      {
+        "name": "gcp-spanner-instance",
+        "title": "GCP Spanner Instance",
+        "family": [
+          "google"
+        ],
+        "kind": [
+          "gcp-object"
+        ],
+        "runtime": [
+          "gcp"
+        ]
+      },
+      {
+        "name": "gcp-firestore-database",
+        "title": "GCP Firestore Database",
+        "family": [
+          "google"
+        ],
+        "kind": [
+          "gcp-object"
+        ],
+        "runtime": [
+          "gcp"
+        ]
+      },
+      {
+        "name": "gcp-bigtable-instance",
+        "title": "GCP Bigtable Instance",
+        "family": [
+          "google"
+        ],
+        "kind": [
+          "gcp-object"
+        ],
+        "runtime": [
+          "gcp"
+        ]
+      },
+      {
+        "name": "gcp-logging-bucket",
+        "title": "GCP Logging Bucket",
+        "family": [
+          "google"
+        ],
+        "kind": [
+          "gcp-object"
+        ],
+        "runtime": [
+          "gcp"
+        ]
+      },
+      {
+        "name": "gcp-apikey",
+        "title": "GCP API Key",
+        "family": [
+          "google"
+        ],
+        "kind": [
+          "gcp-object"
+        ],
+        "runtime": [
+          "gcp"
+        ]
+      },
+      {
+        "name": "gcp-iam-service-account",
+        "title": "GCP IAM Service Account",
+        "family": [
+          "google"
+        ],
+        "kind": [
+          "gcp-object"
+        ],
+        "runtime": [
+          "gcp"
+        ]
+      },
+      {
+        "name": "gcp-modelarmor-template",
+        "title": "GCP Model Armor Template",
+        "family": [
+          "google"
+        ],
+        "kind": [
+          "gcp-object"
+        ],
+        "runtime": [
+          "gcp"
+        ]
+      },
+      {
+        "name": "gcp-datastream-connectionprofile",
+        "title": "GCP Datastream Connection Profile",
+        "family": [
+          "google"
+        ],
+        "kind": [
+          "gcp-object"
+        ],
+        "runtime": [
+          "gcp"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "github",
+    "platforms": [
+      {
+        "name": "github-org",
+        "title": "GitHub Organization",
+        "family": [
+          "github"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "github"
+        ]
+      },
+      {
+        "name": "github-user",
+        "title": "GitHub User",
+        "family": [
+          "github"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "github"
+        ]
+      },
+      {
+        "name": "github-repo",
+        "title": "GitHub Repository",
+        "family": [
+          "github"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "github"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "gitlab",
+    "platforms": [
+      {
+        "name": "gitlab-group",
+        "title": "GitLab Group",
+        "family": [
+          "gitlab"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "gitlab"
+        ]
+      },
+      {
+        "name": "gitlab-project",
+        "title": "GitLab Project",
+        "family": [
+          "gitlab"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "gitlab"
+        ]
+      },
+      {
+        "name": "gitlab-instance",
+        "title": "GitLab Instance",
+        "family": [
+          "gitlab"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "gitlab"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "google-workspace",
+    "platforms": [
+      {
+        "name": "google-workspace",
+        "title": "Google Workspace",
+        "family": [
+          "google"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "google-workspace"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "grafana",
+    "platforms": [
+      {
+        "name": "grafana-org",
+        "title": "Grafana Organization",
+        "family": [
+          "grafana"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "grafana"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "hcp",
+    "platforms": [
+      {
+        "name": "hcp-organization",
+        "title": "HashiCorp Cloud Platform Organization",
+        "family": [
+          "hcp"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "hcp"
+        ]
+      },
+      {
+        "name": "hcp-project",
+        "title": "HashiCorp Cloud Platform Project",
+        "family": [
+          "hcp"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "hcp"
+        ]
+      },
+      {
+        "name": "hcp-vault-cluster",
+        "title": "HashiCorp Cloud Platform Vault Cluster",
+        "family": [
+          "hcp"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "hcp"
+        ]
+      },
+      {
+        "name": "hcp-consul-cluster",
+        "title": "HashiCorp Cloud Platform Consul Cluster",
+        "family": [
+          "hcp"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "hcp"
+        ]
+      },
+      {
+        "name": "hcp-boundary-cluster",
+        "title": "HashiCorp Cloud Platform Boundary Cluster",
+        "family": [
+          "hcp"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "hcp"
+        ]
+      },
+      {
+        "name": "hcp-packer-registry",
+        "title": "HashiCorp Cloud Platform Packer Registry",
+        "family": [
+          "hcp"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "hcp"
+        ]
+      },
+      {
+        "name": "hcp-waypoint-application",
+        "title": "HashiCorp Cloud Platform Waypoint Application",
+        "family": [
+          "hcp"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "hcp"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "helm",
+    "platforms": [
+      {
+        "name": "helm",
+        "title": "Helm Chart",
+        "family": [
+          "helm"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "helm"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "hetzner",
+    "platforms": [
+      {
+        "name": "hetzner-project",
+        "title": "Hetzner Cloud",
+        "family": [
+          "hetzner"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "hetzner"
+        ]
+      },
+      {
+        "name": "hetzner-firewall",
+        "title": "Hetzner Cloud Firewall",
+        "family": [
+          "hetzner"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "hetzner"
+        ]
+      },
+      {
+        "name": "hetzner-loadbalancer",
+        "title": "Hetzner Cloud Load Balancer",
+        "family": [
+          "hetzner"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "hetzner"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "huggingface",
+    "platforms": [
+      {
+        "name": "huggingface-user",
+        "title": "Hugging Face User",
+        "family": [
+          "huggingface"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "huggingface"
+        ]
+      },
+      {
+        "name": "huggingface-org",
+        "title": "Hugging Face Organization",
+        "family": [
+          "huggingface"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "huggingface"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "iac",
+    "platforms": [
+      {
+        "name": "iac",
+        "title": "Infrastructure as Code Project",
+        "family": [
+          "iac"
+        ],
+        "kind": [
+          "code"
+        ],
+        "runtime": [
+          "iac"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "ibm",
+    "platforms": [
+      {
+        "name": "ibm-account",
+        "title": "IBM Cloud Account",
+        "family": [
+          "ibm"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "ibm"
+        ]
+      },
+      {
+        "name": "ibm-vpc-instance",
+        "title": "IBM Cloud VPC Virtual Server",
+        "family": [
+          "ibm"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "ibm"
+        ]
+      },
+      {
+        "name": "ibm-vpc-security-group",
+        "title": "IBM Cloud VPC Security Group",
+        "family": [
+          "ibm"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "ibm"
+        ]
+      },
+      {
+        "name": "ibm-power-workspace",
+        "title": "IBM Power Virtual Server Workspace",
+        "family": [
+          "ibm"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "ibm"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "ipinfo",
+    "platforms": [
+      {
+        "name": "ipinfo",
+        "title": "ipinfo",
+        "family": [
+          "ipinfo"
+        ],
+        "kind": [
+          "api"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "ipmi",
+    "platforms": [
+      {
+        "name": "ipmi",
+        "title": "IPMI",
+        "kind": [
+          "api"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "iru",
+    "platforms": [
+      {
+        "name": "iru",
+        "title": "Iru",
+        "family": [
+          "iru"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "iru"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "jamf",
+    "platforms": [
+      {
+        "name": "jamf",
+        "title": "Jamf Pro",
+        "family": [
+          "jamf"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "jamf"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "jumpcloud",
+    "platforms": [
+      {
+        "name": "jumpcloud-org",
+        "title": "JumpCloud Organization",
+        "family": [
+          "jumpcloud"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "jumpcloud"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "k8s",
+    "platforms": [
+      {
+        "name": "k8s-cluster",
+        "title": "Kubernetes Cluster",
+        "family": [
+          "k8s"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "k8s-cluster"
+        ]
+      },
+      {
+        "name": "k8s-manifest",
+        "title": "Kubernetes Manifest",
+        "family": [
+          "k8s"
+        ],
+        "kind": [
+          "code"
+        ],
+        "runtime": [
+          "k8s-manifest"
+        ]
+      },
+      {
+        "name": "k8s-admission",
+        "title": "Kubernetes Admission",
+        "family": [
+          "k8s"
+        ],
+        "kind": [
+          "code",
+          "k8s-object"
+        ],
+        "runtime": [
+          "k8s-manifest",
+          "k8s-admission",
+          "k8s-cluster"
+        ]
+      },
+      {
+        "name": "k8s-node",
+        "title": "Kubernetes Node",
+        "family": [
+          "k8s"
+        ],
+        "kind": [
+          "k8s-object"
+        ],
+        "runtime": [
+          "k8s-cluster",
+          "k8s-manifest",
+          "k8s-admission"
+        ]
+      },
+      {
+        "name": "k8s-pod",
+        "title": "Kubernetes Pod",
+        "family": [
+          "k8s",
+          "k8s-workload"
+        ],
+        "kind": [
+          "k8s-object"
+        ],
+        "runtime": [
+          "k8s-cluster",
+          "k8s-manifest",
+          "k8s-admission"
+        ]
+      },
+      {
+        "name": "k8s-cronjob",
+        "title": "Kubernetes CronJob",
+        "family": [
+          "k8s",
+          "k8s-workload"
+        ],
+        "kind": [
+          "k8s-object"
+        ],
+        "runtime": [
+          "k8s-cluster",
+          "k8s-manifest",
+          "k8s-admission"
+        ]
+      },
+      {
+        "name": "k8s-statefulset",
+        "title": "Kubernetes StatefulSet",
+        "family": [
+          "k8s",
+          "k8s-workload"
+        ],
+        "kind": [
+          "k8s-object"
+        ],
+        "runtime": [
+          "k8s-cluster",
+          "k8s-manifest",
+          "k8s-admission"
+        ]
+      },
+      {
+        "name": "k8s-deployment",
+        "title": "Kubernetes Deployment",
+        "family": [
+          "k8s",
+          "k8s-workload"
+        ],
+        "kind": [
+          "k8s-object"
+        ],
+        "runtime": [
+          "k8s-cluster",
+          "k8s-manifest",
+          "k8s-admission"
+        ]
+      },
+      {
+        "name": "k8s-job",
+        "title": "Kubernetes Job",
+        "family": [
+          "k8s",
+          "k8s-workload"
+        ],
+        "kind": [
+          "k8s-object"
+        ],
+        "runtime": [
+          "k8s-cluster",
+          "k8s-manifest",
+          "k8s-admission"
+        ]
+      },
+      {
+        "name": "k8s-replicaset",
+        "title": "Kubernetes ReplicaSet",
+        "family": [
+          "k8s",
+          "k8s-workload"
+        ],
+        "kind": [
+          "k8s-object"
+        ],
+        "runtime": [
+          "k8s-cluster",
+          "k8s-manifest",
+          "k8s-admission"
+        ]
+      },
+      {
+        "name": "k8s-daemonset",
+        "title": "Kubernetes DaemonSet",
+        "family": [
+          "k8s",
+          "k8s-workload"
+        ],
+        "kind": [
+          "k8s-object"
+        ],
+        "runtime": [
+          "k8s-cluster",
+          "k8s-manifest",
+          "k8s-admission"
+        ]
+      },
+      {
+        "name": "k8s-ingress",
+        "title": "Kubernetes Ingress",
+        "family": [
+          "k8s",
+          "k8s-ingress"
+        ],
+        "kind": [
+          "k8s-object"
+        ],
+        "runtime": [
+          "k8s-cluster",
+          "k8s-manifest",
+          "k8s-admission"
+        ]
+      },
+      {
+        "name": "k8s-gateway",
+        "title": "Kubernetes Gateway",
+        "family": [
+          "k8s",
+          "k8s-gateway"
+        ],
+        "kind": [
+          "k8s-object"
+        ],
+        "runtime": [
+          "k8s-cluster",
+          "k8s-manifest",
+          "k8s-admission"
+        ]
+      },
+      {
+        "name": "k8s-service",
+        "title": "Kubernetes Service",
+        "family": [
+          "k8s",
+          "k8s-service"
+        ],
+        "kind": [
+          "k8s-object"
+        ],
+        "runtime": [
+          "k8s-cluster",
+          "k8s-manifest",
+          "k8s-admission"
+        ]
+      },
+      {
+        "name": "k8s-namespace",
+        "title": "Kubernetes Namespace",
+        "family": [
+          "k8s",
+          "k8s-namespace"
+        ],
+        "kind": [
+          "k8s-object"
+        ],
+        "runtime": [
+          "k8s-cluster",
+          "k8s-manifest",
+          "k8s-admission"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "keycloak",
+    "platforms": [
+      {
+        "name": "keycloak-realm",
+        "title": "Keycloak Realm",
+        "family": [
+          "keycloak"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "keycloak"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "kustomize",
+    "platforms": [
+      {
+        "name": "kustomize",
+        "title": "Kustomize",
+        "family": [
+          "kustomize"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "kustomize"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "mikrotik",
+    "platforms": [
+      {
+        "name": "mikrotik",
+        "title": "MikroTik RouterOS",
+        "family": [
+          "mikrotik"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "mikrotik"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "mistral",
+    "platforms": [
+      {
+        "name": "mistral",
+        "title": "Mistral AI",
+        "family": [
+          "mistral"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "mistral"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "mondoo",
+    "platforms": [
+      {
+        "name": "mondoo-space",
+        "title": "Mondoo Space",
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "mondoo"
+        ]
+      },
+      {
+        "name": "mondoo-organization",
+        "title": "Mondoo Organization",
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "mondoo"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "mongo",
+    "platforms": [
+      {
+        "name": "mongo",
+        "title": "MongoDB Server",
+        "family": [
+          "mongo"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "mongo"
+        ]
+      },
+      {
+        "name": "mongo-database",
+        "title": "MongoDB Database",
+        "family": [
+          "mongo"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "mongo"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "mongodbatlas",
+    "platforms": [
+      {
+        "name": "mongodbatlas-org",
+        "title": "MongoDB Atlas Organization",
+        "family": [
+          "mongodbatlas"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "mongodbatlas"
+        ]
+      },
+      {
+        "name": "mongodbatlas-project",
+        "title": "MongoDB Atlas Project",
+        "family": [
+          "mongodbatlas"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "mongodbatlas"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "ms365",
+    "platforms": [
+      {
+        "name": "microsoft365",
+        "title": "Microsoft 365",
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "ms-graph"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "mssql",
+    "platforms": [
+      {
+        "name": "mssql",
+        "title": "Microsoft SQL Server",
+        "family": [
+          "mssql"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "mssql"
+        ]
+      },
+      {
+        "name": "mssql-database",
+        "title": "Microsoft SQL Server Database",
+        "family": [
+          "mssql"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "mssql"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "mysqldb",
+    "platforms": [
+      {
+        "name": "mysqldb",
+        "title": "MySQL Server",
+        "family": [
+          "mysqldb"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "mysqldb"
+        ]
+      },
+      {
+        "name": "mysqldb-database",
+        "title": "MySQL Database",
+        "family": [
+          "mysqldb"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "mysqldb"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "n8n",
+    "platforms": [
+      {
+        "name": "n8n",
+        "title": "n8n Instance",
+        "family": [
+          "n8n"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "n8n"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "neon",
+    "platforms": [
+      {
+        "name": "neon-organization",
+        "title": "Neon Organization",
+        "family": [
+          "neon"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "neon"
+        ]
+      },
+      {
+        "name": "neon-project",
+        "title": "Neon Project",
+        "family": [
+          "neon"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "neon"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "netlify",
+    "platforms": [
+      {
+        "name": "netlify-account",
+        "title": "Netlify Account",
+        "family": [
+          "netlify"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "netlify"
+        ]
+      },
+      {
+        "name": "netlify-site",
+        "title": "Netlify Site",
+        "family": [
+          "netlify"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "netlify"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "network",
+    "platforms": [
+      {
+        "name": "host",
+        "title": "Network Host",
+        "family": [
+          "network"
+        ],
+        "kind": [
+          "network"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "nextdns",
+    "platforms": [
+      {
+        "name": "nextdns-account",
+        "title": "NextDNS Account",
+        "family": [
+          "nextdns"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "nextdns"
+        ]
+      },
+      {
+        "name": "nextdns-profile",
+        "title": "NextDNS Profile",
+        "family": [
+          "nextdns"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "nextdns"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "nmap",
+    "platforms": [
+      {
+        "name": "nmap-host",
+        "title": "Nmap Host",
+        "family": [
+          "nmap"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "nmap"
+        ]
+      },
+      {
+        "name": "nmap-domain",
+        "title": "Nmap Domain",
+        "family": [
+          "nmap"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "nmap"
+        ]
+      },
+      {
+        "name": "nmap-org",
+        "title": "Nmap",
+        "family": [
+          "nmap"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "nmap"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "notion",
+    "platforms": [
+      {
+        "name": "notion",
+        "title": "Notion",
+        "family": [
+          "notion"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "notion"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "nutanix",
+    "platforms": [
+      {
+        "name": "nutanix-prism-central",
+        "title": "Nutanix Prism Central",
+        "family": [
+          "nutanix"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "nutanix"
+        ]
+      },
+      {
+        "name": "nutanix-cluster",
+        "title": "Nutanix Cluster",
+        "family": [
+          "nutanix"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "nutanix"
+        ]
+      },
+      {
+        "name": "nutanix-node",
+        "title": "Nutanix Node",
+        "family": [
+          "nutanix"
+        ],
+        "kind": [
+          "baremetal"
+        ],
+        "runtime": [
+          "nutanix"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "oci",
+    "platforms": [
+      {
+        "name": "oci",
+        "title": "Oracle Cloud Infrastructure",
+        "family": [
+          "oci"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "oci"
+        ]
+      },
+      {
+        "name": "oci-network-securitylist",
+        "title": "OCI Network Security List",
+        "family": [
+          "oci"
+        ],
+        "kind": [
+          "oci-object"
+        ],
+        "runtime": [
+          "oci"
+        ]
+      },
+      {
+        "name": "oci-identity-user",
+        "title": "OCI Identity User",
+        "family": [
+          "oci"
+        ],
+        "kind": [
+          "oci-object"
+        ],
+        "runtime": [
+          "oci"
+        ]
+      },
+      {
+        "name": "oci-identity-policy",
+        "title": "OCI Identity Policy",
+        "family": [
+          "oci"
+        ],
+        "kind": [
+          "oci-object"
+        ],
+        "runtime": [
+          "oci"
+        ]
+      },
+      {
+        "name": "oci-objectstorage-bucket",
+        "title": "OCI Object Storage Bucket",
+        "family": [
+          "oci"
+        ],
+        "kind": [
+          "oci-object"
+        ],
+        "runtime": [
+          "oci"
+        ]
+      },
+      {
+        "name": "oci-apigateway-deployment",
+        "title": "OCI API Gateway Deployment",
+        "family": [
+          "oci"
+        ],
+        "kind": [
+          "oci-object"
+        ],
+        "runtime": [
+          "oci"
+        ]
+      },
+      {
+        "name": "oci-loadbalancer",
+        "title": "OCI Load Balancer",
+        "family": [
+          "oci"
+        ],
+        "kind": [
+          "oci-object"
+        ],
+        "runtime": [
+          "oci"
+        ]
+      },
+      {
+        "name": "oci-redis-cluster",
+        "title": "OCI Redis Cluster",
+        "family": [
+          "oci"
+        ],
+        "kind": [
+          "oci-object"
+        ],
+        "runtime": [
+          "oci"
+        ]
+      },
+      {
+        "name": "oci-vault-secret",
+        "title": "OCI Vault Secret",
+        "family": [
+          "oci"
+        ],
+        "kind": [
+          "oci-object"
+        ],
+        "runtime": [
+          "oci"
+        ]
+      },
+      {
+        "name": "oci-oke-cluster",
+        "title": "OCI OKE Cluster",
+        "family": [
+          "oci"
+        ],
+        "kind": [
+          "oci-object"
+        ],
+        "runtime": [
+          "oci"
+        ]
+      },
+      {
+        "name": "oci-ai-generativeai-endpoint",
+        "title": "OCI Generative AI Endpoint",
+        "family": [
+          "oci"
+        ],
+        "kind": [
+          "oci-object"
+        ],
+        "runtime": [
+          "oci"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "okta",
+    "platforms": [
+      {
+        "name": "okta-org",
+        "title": "Okta Organization",
+        "family": [
+          "okta"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "okta"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "ollama",
+    "platforms": [
+      {
+        "name": "ollama",
+        "title": "Ollama",
+        "family": [
+          "ollama"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "ollama"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "opcua",
+    "platforms": [
+      {
+        "name": "opcua",
+        "title": "OPC UA",
+        "family": [
+          "opcua"
+        ],
+        "kind": [
+          "api"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "openai",
+    "platforms": [
+      {
+        "name": "openai",
+        "title": "OpenAI",
+        "family": [
+          "openai"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "openai"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "opensearch",
+    "platforms": [
+      {
+        "name": "opensearch",
+        "title": "OpenSearch",
+        "family": [
+          "opensearch"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "opensearch"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "openstack",
+    "platforms": [
+      {
+        "name": "openstack-project",
+        "title": "OpenStack Project",
+        "family": [
+          "openstack"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "openstack"
+        ]
+      },
+      {
+        "name": "openstack-domain",
+        "title": "OpenStack Domain",
+        "family": [
+          "openstack"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "openstack"
+        ]
+      },
+      {
+        "name": "openstack-system",
+        "title": "OpenStack System Scope",
+        "family": [
+          "openstack"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "openstack"
+        ]
+      },
+      {
+        "name": "openstack-security-group",
+        "title": "OpenStack Security Group",
+        "family": [
+          "openstack"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "openstack"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "os",
+    "platforms": [
+      {
+        "name": "aix",
+        "family": [
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "alinux",
+        "family": [
+          "redhat",
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "almalinux",
+        "family": [
+          "redhat",
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "alpaquita",
+        "family": [
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "alpine",
+        "family": [
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "altlinux",
+        "family": [
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "amazonlinux",
+        "family": [
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "anolis",
+        "family": [
+          "redhat",
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "arch",
+        "family": [
+          "arch",
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "azurelinux",
+        "family": [
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "bellsoft-hardened-containers",
+        "family": [
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "bottlerocket",
+        "family": [
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "busybox",
+        "family": [
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "cachyos",
+        "family": [
+          "arch",
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "centos",
+        "family": [
+          "redhat",
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "centos-stream",
+        "family": [
+          "redhat",
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "chainguard",
+        "family": [
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "cirros",
+        "family": [
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "cleanstart",
+        "family": [
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "clear-linux-os",
+        "family": [
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "cloudlinux",
+        "family": [
+          "redhat",
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "cos",
+        "family": [
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "cumulus-linux",
+        "family": [
+          "debian",
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "debian",
+        "family": [
+          "debian",
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "debian-like",
+        "family": [
+          "debian",
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "deepin",
+        "family": [
+          "debian",
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "dragonflybsd",
+        "family": [
+          "bsd",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "echo",
+        "family": [
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "elementary",
+        "family": [
+          "debian",
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "elxr",
+        "family": [
+          "debian",
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "endeavouros",
+        "family": [
+          "arch",
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "esxi",
+        "family": [
+          "esx",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "euleros",
+        "family": [
+          "euler",
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "eurolinux",
+        "family": [
+          "redhat",
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "fedora",
+        "family": [
+          "redhat",
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "flatcar",
+        "family": [
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "freebsd",
+        "family": [
+          "bsd",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "gardenlinux",
+        "family": [
+          "debian",
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "generic-linux",
+        "family": [
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "gentoo",
+        "family": [
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "hce",
+        "family": [
+          "euler",
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "kali",
+        "family": [
+          "debian",
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "lede",
+        "family": [
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "linuxmint",
+        "family": [
+          "debian",
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "macos",
+        "family": [
+          "darwin",
+          "bsd",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "mageia",
+        "family": [
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "manjaro",
+        "family": [
+          "arch",
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "mariner",
+        "family": [
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "minimos",
+        "family": [
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "mx",
+        "family": [
+          "debian",
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "neon",
+        "family": [
+          "debian",
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "netbsd",
+        "family": [
+          "bsd",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "nixos",
+        "family": [
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "nobara",
+        "family": [
+          "redhat",
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "openbsd",
+        "family": [
+          "bsd",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "opencloudos",
+        "family": [
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "openeuler",
+        "family": [
+          "euler",
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "openkylin",
+        "family": [
+          "debian",
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "opensuse",
+        "family": [
+          "suse",
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "opensuse-leap",
+        "family": [
+          "suse",
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "opensuse-leap-micro",
+        "family": [
+          "suse",
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "opensuse-microos",
+        "family": [
+          "suse",
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "opensuse-tumbleweed",
+        "family": [
+          "suse",
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "openwrt",
+        "family": [
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "oraclelinux",
+        "family": [
+          "redhat",
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "parrot",
+        "family": [
+          "debian",
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "photon",
+        "family": [
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "plcnext",
+        "family": [
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "pop",
+        "family": [
+          "debian",
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "qubes",
+        "family": [
+          "redhat",
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "raspbian",
+        "family": [
+          "debian",
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "redhat",
+        "family": [
+          "redhat",
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "rhcos",
+        "family": [
+          "redhat",
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "rockylinux",
+        "family": [
+          "redhat",
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "scientific",
+        "family": [
+          "redhat",
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "sles",
+        "family": [
+          "suse",
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "solaris",
+        "family": [
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "steamos",
+        "family": [
+          "arch",
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "suse-microos",
+        "family": [
+          "suse",
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "tails",
+        "family": [
+          "debian",
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "talos",
+        "family": [
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "ubuntu",
+        "family": [
+          "debian",
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "void",
+        "family": [
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "windows",
+        "family": [
+          "windows",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "wizos",
+        "family": [
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "wolfi",
+        "family": [
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "wrlinux",
+        "family": [
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "yocto",
+        "family": [
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "zorin",
+        "family": [
+          "debian",
+          "linux",
+          "unix",
+          "os"
+        ],
+        "kind": [
+          "baremetal",
+          "virtualmachine",
+          "container",
+          "container-image"
+        ]
+      },
+      {
+        "name": "dockerfile",
+        "title": "Dockerfile",
+        "family": [
+          "docker"
+        ],
+        "kind": [
+          "code"
+        ],
+        "runtime": [
+          "docker"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "portainer",
+    "platforms": [
+      {
+        "name": "portainer-server",
+        "title": "Portainer Server",
+        "family": [
+          "portainer"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "portainer"
+        ]
+      },
+      {
+        "name": "portainer-environment",
+        "title": "Portainer Environment",
+        "family": [
+          "portainer"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "portainer"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "postgresdb",
+    "platforms": [
+      {
+        "name": "postgresdb",
+        "title": "PostgreSQL Server",
+        "family": [
+          "postgresdb"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "postgresdb"
+        ]
+      },
+      {
+        "name": "postgresdb-database",
+        "title": "PostgreSQL Database",
+        "family": [
+          "postgresdb"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "postgresdb"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "proxmox",
+    "platforms": [
+      {
+        "name": "proxmox",
+        "title": "Proxmox VE",
+        "family": [
+          "proxmox"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "proxmox"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "redfish",
+    "platforms": [
+      {
+        "name": "bmc-hpe-ilo",
+        "title": "HPE iLO",
+        "family": [
+          "redfish",
+          "bmc"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "redfish"
+        ]
+      },
+      {
+        "name": "bmc-dell-idrac",
+        "title": "Dell iDRAC",
+        "family": [
+          "redfish",
+          "bmc"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "redfish"
+        ]
+      },
+      {
+        "name": "bmc-supermicro",
+        "title": "Supermicro BMC",
+        "family": [
+          "redfish",
+          "bmc"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "redfish"
+        ]
+      },
+      {
+        "name": "bmc-redfish",
+        "title": "Redfish BMC",
+        "family": [
+          "redfish",
+          "bmc"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "redfish"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "redisdb",
+    "platforms": [
+      {
+        "name": "redisdb",
+        "title": "Redis or Valkey",
+        "family": [
+          "redisdb"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "redisdb"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "shodan",
+    "platforms": [
+      {
+        "name": "shodan-host",
+        "title": "Shodan Host",
+        "family": [
+          "shodan"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "shodan"
+        ]
+      },
+      {
+        "name": "shodan-domain",
+        "title": "Shodan Domain",
+        "family": [
+          "shodan"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "shodan"
+        ]
+      },
+      {
+        "name": "shodan-org",
+        "title": "Shodan Organization",
+        "family": [
+          "shodan"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "shodan"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "slack",
+    "platforms": [
+      {
+        "name": "slack-team",
+        "title": "Slack Team",
+        "family": [
+          "slack"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "slack"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "snowflake",
+    "platforms": [
+      {
+        "name": "snowflake",
+        "title": "Snowflake Account",
+        "family": [
+          "snowflake"
+        ],
+        "kind": [
+          "api"
+        ]
+      },
+      {
+        "name": "snowflake-database",
+        "title": "Snowflake Database",
+        "family": [
+          "snowflake"
+        ],
+        "kind": [
+          "api"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "stackit",
+    "platforms": [
+      {
+        "name": "stackit-project",
+        "title": "STACKIT Project",
+        "family": [
+          "stackit"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "stackit"
+        ]
+      },
+      {
+        "name": "stackit-server",
+        "title": "STACKIT Server",
+        "family": [
+          "stackit"
+        ],
+        "kind": [
+          "stackit-object"
+        ],
+        "runtime": [
+          "stackit"
+        ]
+      },
+      {
+        "name": "stackit-ske-cluster",
+        "title": "STACKIT Kubernetes Cluster",
+        "family": [
+          "stackit"
+        ],
+        "kind": [
+          "stackit-object"
+        ],
+        "runtime": [
+          "stackit"
+        ]
+      },
+      {
+        "name": "stackit-object-storage-bucket",
+        "title": "STACKIT Object Storage Bucket",
+        "family": [
+          "stackit"
+        ],
+        "kind": [
+          "stackit-object"
+        ],
+        "runtime": [
+          "stackit"
+        ]
+      },
+      {
+        "name": "stackit-postgres-flex-instance",
+        "title": "STACKIT PostgreSQL Flex Instance",
+        "family": [
+          "stackit"
+        ],
+        "kind": [
+          "stackit-object"
+        ],
+        "runtime": [
+          "stackit"
+        ]
+      },
+      {
+        "name": "stackit-mongodb-flex-instance",
+        "title": "STACKIT MongoDB Flex Instance",
+        "family": [
+          "stackit"
+        ],
+        "kind": [
+          "stackit-object"
+        ],
+        "runtime": [
+          "stackit"
+        ]
+      },
+      {
+        "name": "stackit-sqlserver-flex-instance",
+        "title": "STACKIT SQLServer Flex Instance",
+        "family": [
+          "stackit"
+        ],
+        "kind": [
+          "stackit-object"
+        ],
+        "runtime": [
+          "stackit"
+        ]
+      },
+      {
+        "name": "stackit-opensearch-instance",
+        "title": "STACKIT OpenSearch Instance",
+        "family": [
+          "stackit"
+        ],
+        "kind": [
+          "stackit-object"
+        ],
+        "runtime": [
+          "stackit"
+        ]
+      },
+      {
+        "name": "stackit-mariadb-instance",
+        "title": "STACKIT MariaDB Instance",
+        "family": [
+          "stackit"
+        ],
+        "kind": [
+          "stackit-object"
+        ],
+        "runtime": [
+          "stackit"
+        ]
+      },
+      {
+        "name": "stackit-redis-instance",
+        "title": "STACKIT Redis Instance",
+        "family": [
+          "stackit"
+        ],
+        "kind": [
+          "stackit-object"
+        ],
+        "runtime": [
+          "stackit"
+        ]
+      },
+      {
+        "name": "stackit-rabbitmq-instance",
+        "title": "STACKIT RabbitMQ Instance",
+        "family": [
+          "stackit"
+        ],
+        "kind": [
+          "stackit-object"
+        ],
+        "runtime": [
+          "stackit"
+        ]
+      },
+      {
+        "name": "stackit-logme-instance",
+        "title": "STACKIT LogMe Instance",
+        "family": [
+          "stackit"
+        ],
+        "kind": [
+          "stackit-object"
+        ],
+        "runtime": [
+          "stackit"
+        ]
+      },
+      {
+        "name": "stackit-secrets-manager-instance",
+        "title": "STACKIT Secrets Manager Instance",
+        "family": [
+          "stackit"
+        ],
+        "kind": [
+          "stackit-object"
+        ],
+        "runtime": [
+          "stackit"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "supabase",
+    "platforms": [
+      {
+        "name": "supabase-organization",
+        "title": "Supabase Organization",
+        "family": [
+          "supabase"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "supabase"
+        ]
+      },
+      {
+        "name": "supabase-project",
+        "title": "Supabase Project",
+        "family": [
+          "supabase"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "supabase"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "tailscale",
+    "platforms": [
+      {
+        "name": "tailscale-org",
+        "title": "Tailscale Organization",
+        "family": [
+          "tailscale"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "tailscale"
+        ]
+      },
+      {
+        "name": "tailscale-device",
+        "title": "Tailscale Device",
+        "family": [
+          "tailscale"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "tailscale"
+        ]
+      },
+      {
+        "name": "tailscale-user",
+        "title": "Tailscale User",
+        "family": [
+          "tailscale"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "tailscale"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "talos",
+    "platforms": [
+      {
+        "name": "talos",
+        "title": "Talos Linux",
+        "family": [
+          "talos"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "talos"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "terraform",
+    "platforms": [
+      {
+        "name": "terraform-state",
+        "title": "Terraform State",
+        "family": [
+          "terraform"
+        ],
+        "kind": [
+          "code"
+        ],
+        "runtime": [
+          "terraform"
+        ]
+      },
+      {
+        "name": "terraform-plan",
+        "title": "Terraform Plan",
+        "family": [
+          "terraform"
+        ],
+        "kind": [
+          "code"
+        ],
+        "runtime": [
+          "terraform"
+        ]
+      },
+      {
+        "name": "terraform-hcl",
+        "title": "Terraform HCL",
+        "family": [
+          "terraform"
+        ],
+        "kind": [
+          "code"
+        ],
+        "runtime": [
+          "terraform"
+        ]
+      },
+      {
+        "name": "opentofu-state",
+        "title": "OpenTofu State",
+        "family": [
+          "opentofu",
+          "terraform"
+        ],
+        "kind": [
+          "code"
+        ],
+        "runtime": [
+          "opentofu"
+        ]
+      },
+      {
+        "name": "opentofu-plan",
+        "title": "OpenTofu Plan",
+        "family": [
+          "opentofu",
+          "terraform"
+        ],
+        "kind": [
+          "code"
+        ],
+        "runtime": [
+          "opentofu"
+        ]
+      },
+      {
+        "name": "opentofu-hcl",
+        "title": "OpenTofu HCL",
+        "family": [
+          "opentofu",
+          "terraform"
+        ],
+        "kind": [
+          "code"
+        ],
+        "runtime": [
+          "opentofu"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "together",
+    "platforms": [
+      {
+        "name": "together",
+        "title": "Together AI",
+        "family": [
+          "together"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "together"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "vault",
+    "platforms": [
+      {
+        "name": "vault",
+        "title": "HashiCorp Vault",
+        "family": [
+          "vault"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "vault"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "vcd",
+    "platforms": [
+      {
+        "name": "vcd",
+        "title": "VMware Cloud Director",
+        "kind": [
+          "api"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "vercel",
+    "platforms": [
+      {
+        "name": "vercel-team",
+        "title": "Vercel Team",
+        "family": [
+          "vercel"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "vercel"
+        ]
+      },
+      {
+        "name": "vercel-project",
+        "title": "Vercel Project",
+        "family": [
+          "vercel"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "vercel"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "vllm",
+    "platforms": [
+      {
+        "name": "vllm-server",
+        "title": "vLLM Inference Server",
+        "family": [
+          "vllm"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "vllm"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "vsphere",
+    "platforms": [
+      {
+        "name": "vmware-vsphere",
+        "title": "VMware vSphere",
+        "family": [
+          "vmware-vsphere"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "vsphere"
+        ]
+      },
+      {
+        "name": "vmware-esxi",
+        "title": "VMware ESXi",
+        "family": [
+          "vmware-vsphere"
+        ],
+        "kind": [
+          "baremetal"
+        ],
+        "runtime": [
+          "vsphere-host"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "weaviate",
+    "platforms": [
+      {
+        "name": "weaviate",
+        "title": "Weaviate",
+        "family": [
+          "weaviate"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "weaviate"
+        ]
+      },
+      {
+        "name": "weaviate-collection",
+        "title": "Weaviate Collection",
+        "family": [
+          "weaviate"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "weaviate"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "yugabyte",
+    "platforms": [
+      {
+        "name": "yugabytedb",
+        "title": "YugabyteDB",
+        "family": [
+          "yugabytedb"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "yugabytedb"
+        ]
+      }
+    ]
+  },
+  {
+    "provider": "zoom",
+    "platforms": [
+      {
+        "name": "zoom",
+        "title": "Zoom",
+        "family": [
+          "zoom"
+        ],
+        "kind": [
+          "api"
+        ],
+        "runtime": [
+          "zoom"
+        ]
+      }
+    ]
+  }
+]

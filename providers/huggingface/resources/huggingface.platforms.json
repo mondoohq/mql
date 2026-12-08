@@ -1,0 +1,31 @@
+{
+  "provider": "huggingface",
+  "platforms": [
+    {
+      "name": "huggingface-user",
+      "title": "Hugging Face User",
+      "family": [
+        "huggingface"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "huggingface"
+      ]
+    },
+    {
+      "name": "huggingface-org",
+      "title": "Hugging Face Organization",
+      "family": [
+        "huggingface"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "huggingface"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "provider": "nmap",
+  "platforms": [
+    {
+      "name": "nmap-host",
+      "title": "Nmap Host",
+      "family": [
+        "nmap"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "nmap"
+      ]
+    },
+    {
+      "name": "nmap-domain",
+      "title": "Nmap Domain",
+      "family": [
+        "nmap"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "nmap"
+      ]
+    },
+    {
+      "name": "nmap-org",
+      "title": "Nmap",
+      "family": [
+        "nmap"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "nmap"
+      ]
+    }
+  ]
+}

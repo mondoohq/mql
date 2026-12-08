@@ -1,0 +1,31 @@
+{
+  "provider": "netlify",
+  "platforms": [
+    {
+      "name": "netlify-account",
+      "title": "Netlify Account",
+      "family": [
+        "netlify"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "netlify"
+      ]
+    },
+    {
+      "name": "netlify-site",
+      "title": "Netlify Site",
+      "family": [
+        "netlify"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "netlify"
+      ]
+    }
+  ]
+}

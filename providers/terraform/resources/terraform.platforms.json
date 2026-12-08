@@ -1,0 +1,86 @@
+{
+  "provider": "terraform",
+  "platforms": [
+    {
+      "name": "terraform-state",
+      "title": "Terraform State",
+      "family": [
+        "terraform"
+      ],
+      "kind": [
+        "code"
+      ],
+      "runtime": [
+        "terraform"
+      ]
+    },
+    {
+      "name": "terraform-plan",
+      "title": "Terraform Plan",
+      "family": [
+        "terraform"
+      ],
+      "kind": [
+        "code"
+      ],
+      "runtime": [
+        "terraform"
+      ]
+    },
+    {
+      "name": "terraform-hcl",
+      "title": "Terraform HCL",
+      "family": [
+        "terraform"
+      ],
+      "kind": [
+        "code"
+      ],
+      "runtime": [
+        "terraform"
+      ]
+    },
+    {
+      "name": "opentofu-state",
+      "title": "OpenTofu State",
+      "family": [
+        "opentofu",
+        "terraform"
+      ],
+      "kind": [
+        "code"
+      ],
+      "runtime": [
+        "opentofu"
+      ]
+    },
+    {
+      "name": "opentofu-plan",
+      "title": "OpenTofu Plan",
+      "family": [
+        "opentofu",
+        "terraform"
+      ],
+      "kind": [
+        "code"
+      ],
+      "runtime": [
+        "opentofu"
+      ]
+    },
+    {
+      "name": "opentofu-hcl",
+      "title": "OpenTofu HCL",
+      "family": [
+        "opentofu",
+        "terraform"
+      ],
+      "kind": [
+        "code"
+      ],
+      "runtime": [
+        "opentofu"
+      ]
+    }
+  ]
+}

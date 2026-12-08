@@ -1,0 +1,18 @@
+{
+  "provider": "zoom",
+  "platforms": [
+    {
+      "name": "zoom",
+      "title": "Zoom",
+      "family": [
+        "zoom"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "zoom"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "provider": "weaviate",
+  "platforms": [
+    {
+      "name": "weaviate",
+      "title": "Weaviate",
+      "family": [
+        "weaviate"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "weaviate"
+      ]
+    },
+    {
+      "name": "weaviate-collection",
+      "title": "Weaviate Collection",
+      "family": [
+        "weaviate"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "weaviate"
+      ]
+    }
+  ]
+}

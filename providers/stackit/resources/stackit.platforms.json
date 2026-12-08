@@ -1,0 +1,174 @@
+{
+  "provider": "stackit",
+  "platforms": [
+    {
+      "name": "stackit-project",
+      "title": "STACKIT Project",
+      "family": [
+        "stackit"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "stackit"
+      ]
+    },
+    {
+      "name": "stackit-server",
+      "title": "STACKIT Server",
+      "family": [
+        "stackit"
+      ],
+      "kind": [
+        "stackit-object"
+      ],
+      "runtime": [
+        "stackit"
+      ]
+    },
+    {
+      "name": "stackit-ske-cluster",
+      "title": "STACKIT Kubernetes Cluster",
+      "family": [
+        "stackit"
+      ],
+      "kind": [
+        "stackit-object"
+      ],
+      "runtime": [
+        "stackit"
+      ]
+    },
+    {
+      "name": "stackit-object-storage-bucket",
+      "title": "STACKIT Object Storage Bucket",
+      "family": [
+        "stackit"
+      ],
+      "kind": [
+        "stackit-object"
+      ],
+      "runtime": [
+        "stackit"
+      ]
+    },
+    {
+      "name": "stackit-postgres-flex-instance",
+      "title": "STACKIT PostgreSQL Flex Instance",
+      "family": [
+        "stackit"
+      ],
+      "kind": [
+        "stackit-object"
+      ],
+      "runtime": [
+        "stackit"
+      ]
+    },
+    {
+      "name": "stackit-mongodb-flex-instance",
+      "title": "STACKIT MongoDB Flex Instance",
+      "family": [
+        "stackit"
+      ],
+      "kind": [
+        "stackit-object"
+      ],
+      "runtime": [
+        "stackit"
+      ]
+    },
+    {
+      "name": "stackit-sqlserver-flex-instance",
+      "title": "STACKIT SQLServer Flex Instance",
+      "family": [
+        "stackit"
+      ],
+      "kind": [
+        "stackit-object"
+      ],
+      "runtime": [
+        "stackit"
+      ]
+    },
+    {
+      "name": "stackit-opensearch-instance",
+      "title": "STACKIT OpenSearch Instance",
+      "family": [
+        "stackit"
+      ],
+      "kind": [
+        "stackit-object"
+      ],
+      "runtime": [
+        "stackit"
+      ]
+    },
+    {
+      "name": "stackit-mariadb-instance",
+      "title": "STACKIT MariaDB Instance",
+      "family": [
+        "stackit"
+      ],
+      "kind": [
+        "stackit-object"
+      ],
+      "runtime": [
+        "stackit"
+      ]
+    },
+    {
+      "name": "stackit-redis-instance",
+      "title": "STACKIT Redis Instance",
+      "family": [
+        "stackit"
+      ],
+      "kind": [
+        "stackit-object"
+      ],
+      "runtime": [
+        "stackit"
+      ]
+    },
+    {
+      "name": "stackit-rabbitmq-instance",
+      "title": "STACKIT RabbitMQ Instance",
+      "family": [
+        "stackit"
+      ],
+      "kind": [
+        "stackit-object"
+      ],
+      "runtime": [
+        "stackit"
+      ]
+    },
+    {
+      "name": "stackit-logme-instance",
+      "title": "STACKIT LogMe Instance",
+      "family": [
+        "stackit"
+      ],
+      "kind": [
+        "stackit-object"
+      ],
+      "runtime": [
+        "stackit"
+      ]
+    },
+    {
+      "name": "stackit-secrets-manager-instance",
+      "title": "STACKIT Secrets Manager Instance",
+      "family": [
+        "stackit"
+      ],
+      "kind": [
+        "stackit-object"
+      ],
+      "runtime": [
+        "stackit"
+      ]
+    }
+  ]
+}

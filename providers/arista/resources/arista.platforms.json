@@ -1,0 +1,18 @@
+{
+  "provider": "arista",
+  "platforms": [
+    {
+      "name": "arista-eos",
+      "title": "Arista EOS",
+      "family": [
+        "arista"
+      ],
+      "kind": [
+        "network-device"
+      ],
+      "runtime": [
+        "arista"
+      ]
+    }
+  ]
+}

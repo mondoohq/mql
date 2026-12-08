@@ -1,0 +1,18 @@
+{
+  "provider": "notion",
+  "platforms": [
+    {
+      "name": "notion",
+      "title": "Notion",
+      "family": [
+        "notion"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "notion"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "provider": "neon",
+  "platforms": [
+    {
+      "name": "neon-organization",
+      "title": "Neon Organization",
+      "family": [
+        "neon"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "neon"
+      ]
+    },
+    {
+      "name": "neon-project",
+      "title": "Neon Project",
+      "family": [
+        "neon"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "neon"
+      ]
+    }
+  ]
+}

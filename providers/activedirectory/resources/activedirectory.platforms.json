@@ -1,0 +1,18 @@
+{
+  "provider": "activedirectory",
+  "platforms": [
+    {
+      "name": "activedirectory",
+      "title": "Active Directory Domain Services",
+      "family": [
+        "directory-service"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "activedirectory"
+      ]
+    }
+  ]
+}

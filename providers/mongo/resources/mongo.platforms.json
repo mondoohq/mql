@@ -1,0 +1,31 @@
+{
+  "provider": "mongo",
+  "platforms": [
+    {
+      "name": "mongo",
+      "title": "MongoDB Server",
+      "family": [
+        "mongo"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "mongo"
+      ]
+    },
+    {
+      "name": "mongo-database",
+      "title": "MongoDB Database",
+      "family": [
+        "mongo"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "mongo"
+      ]
+    }
+  ]
+}

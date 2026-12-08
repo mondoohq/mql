@@ -1,0 +1,21 @@
+{
+  "provider": "alpha",
+  "platforms": [
+    {
+      "name": "alpha-org",
+      "title": "Alpha Organization",
+      "family": [
+        "alpha"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "alpha"
+      ]
+    },
+    {
+      "name": "alpha-user"
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "provider": "alicloud",
+  "platforms": [
+    {
+      "name": "alicloud-account",
+      "title": "Alibaba Cloud account",
+      "family": [
+        "alicloud"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "alicloud"
+      ]
+    },
+    {
+      "name": "alicloud-ack-cluster",
+      "title": "Alibaba Cloud ACK Cluster",
+      "family": [
+        "alicloud"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "alicloud"
+      ]
+    },
+    {
+      "name": "alicloud-alb-loadbalancer",
+      "title": "Alibaba Cloud Application Load Balancer",
+      "family": [
+        "alicloud"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "alicloud"
+      ]
+    },
+    {
+      "name": "alicloud-nlb-loadbalancer",
+      "title": "Alibaba Cloud Network Load Balancer",
+      "family": [
+        "alicloud"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "alicloud"
+      ]
+    },
+    {
+      "name": "alicloud-vpc",
+      "title": "Alibaba Cloud VPC",
+      "family": [
+        "alicloud"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "alicloud"
+      ]
+    },
+    {
+      "name": "alicloud-waf-instance",
+      "title": "Alibaba Cloud Web Application Firewall",
+      "family": [
+        "alicloud"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "alicloud"
+      ]
+    },
+    {
+      "name": "alicloud-cloud-firewall",
+      "title": "Alibaba Cloud Cloud Firewall",
+      "family": [
+        "alicloud"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "alicloud"
+      ]
+    },
+    {
+      "name": "alicloud-oss-bucket",
+      "title": "Alibaba Cloud OSS Bucket",
+      "family": [
+        "alicloud"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "alicloud"
+      ]
+    },
+    {
+      "name": "alicloud-rds-instance",
+      "title": "Alibaba Cloud RDS Instance",
+      "family": [
+        "alicloud"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "alicloud"
+      ]
+    },
+    {
+      "name": "alicloud-slb-loadbalancer",
+      "title": "Alibaba Cloud Classic Load Balancer",
+      "family": [
+        "alicloud"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "alicloud"
+      ]
+    },
+    {
+      "name": "alicloud-redis-instance",
+      "title": "Alibaba Cloud ApsaraDB for Redis Instance",
+      "family": [
+        "alicloud"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "alicloud"
+      ]
+    },
+    {
+      "name": "alicloud-mongodb-instance",
+      "title": "Alibaba Cloud ApsaraDB for MongoDB Instance",
+      "family": [
+        "alicloud"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "alicloud"
+      ]
+    },
+    {
+      "name": "alicloud-polardb-cluster",
+      "title": "Alibaba Cloud PolarDB Cluster",
+      "family": [
+        "alicloud"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "alicloud"
+      ]
+    },
+    {
+      "name": "alicloud-fc-function",
+      "title": "Alibaba Cloud Function Compute Function",
+      "family": [
+        "alicloud"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "alicloud"
+      ]
+    },
+    {
+      "name": "alicloud-acr-instance",
+      "title": "Alibaba Cloud Container Registry Instance",
+      "family": [
+        "alicloud"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "alicloud"
+      ]
+    },
+    {
+      "name": "alicloud-elasticsearch-instance",
+      "title": "Alibaba Cloud Elasticsearch Cluster",
+      "family": [
+        "alicloud"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "alicloud"
+      ]
+    }
+  ]
+}

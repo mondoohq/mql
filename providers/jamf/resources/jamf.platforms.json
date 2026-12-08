@@ -1,0 +1,18 @@
+{
+  "provider": "jamf",
+  "platforms": [
+    {
+      "name": "jamf",
+      "title": "Jamf Pro",
+      "family": [
+        "jamf"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "jamf"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,96 @@
+{
+  "provider": "digitalocean",
+  "platforms": [
+    {
+      "name": "digitalocean",
+      "title": "DigitalOcean",
+      "family": [
+        "digitalocean"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "digitalocean"
+      ]
+    },
+    {
+      "name": "digitalocean-database",
+      "title": "DigitalOcean Database",
+      "family": [
+        "digitalocean"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "digitalocean"
+      ]
+    },
+    {
+      "name": "digitalocean-kubernetes-cluster",
+      "title": "DigitalOcean Kubernetes Cluster",
+      "family": [
+        "digitalocean"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "digitalocean"
+      ]
+    },
+    {
+      "name": "digitalocean-loadbalancer",
+      "title": "DigitalOcean Load Balancer",
+      "family": [
+        "digitalocean"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "digitalocean"
+      ]
+    },
+    {
+      "name": "digitalocean-firewall",
+      "title": "DigitalOcean Cloud Firewall",
+      "family": [
+        "digitalocean"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "digitalocean"
+      ]
+    },
+    {
+      "name": "digitalocean-spaces-bucket",
+      "title": "DigitalOcean Spaces Bucket",
+      "family": [
+        "digitalocean"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "digitalocean"
+      ]
+    },
+    {
+      "name": "digitalocean-gradientai-agent",
+      "title": "DigitalOcean GradientAI Agent",
+      "family": [
+        "digitalocean"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "digitalocean"
+      ]
+    }
+  ]
+}

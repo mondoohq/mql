@@ -64,6 +64,26 @@ func CLI(conf *plugin.Provider) {
 		fmt.Fprintln(os.Stderr, "Failed to write JSON to file "+dst+": "+string(data))
 		os.Exit(1)
 	}
+
+	if err = writePlatformList(pluginPath, conf); err != nil {
+		fmt.Fprintln(os.Stderr, err.Error())
+		os.Exit(1)
+	}
+}
+
+// writePlatformList writes the platforms that the provider can set on an
+// asset to resources/<name>.platforms.json. The file is committed. A check on
+// policy content reads it to find a platform name that no provider sets.
+func writePlatformList(pluginPath string, conf *plugin.Provider) error {
+	list := plugin.PlatformList{Provider: conf.Name, Platforms: conf.Platforms}
+	data, err := json.MarshalIndent(list, "", "  ")
+	if err != nil {
+		return errors.New("failed to generate the platform list: " + err.Error())
+	}
+
+	dst := filepath.Join(pluginPath, "resources", conf.Name+".platforms.json")
+	fmt.Println("--> writing platform list to " + dst)
+	return afero.WriteFile(fs, dst, append(data, '\n'), 0o644)
 }
 
 var fs afero.Fs

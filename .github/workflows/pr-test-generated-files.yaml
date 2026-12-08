@@ -113,10 +113,14 @@ jobs:
             done
             SKIP_COMPILE=yes make $targets
           fi
+          # Collect the platform lists that the providers wrote. This step
+          # runs after them, so the changed list of a provider is in the result.
+          make providers/platforms
           git diff --exit-code *.go
           git diff --exit-code providers/**/*.lr.json
           git diff --exit-code providers/**/*.lr.go
           git diff --exit-code providers/**/*.resources.json
+          git diff --exit-code providers/**/*.platforms.json platforms/platforms.json
           # The permission manifests carry the generator's run time and the
           # provider version, neither of which is a code change: -I drops
           # those two lines from the comparison so only permission changes

@@ -1,0 +1,18 @@
+{
+  "provider": "opensearch",
+  "platforms": [
+    {
+      "name": "opensearch",
+      "title": "OpenSearch",
+      "family": [
+        "opensearch"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "opensearch"
+      ]
+    }
+  ]
+}

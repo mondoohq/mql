@@ -1,0 +1,18 @@
+{
+  "provider": "okta",
+  "platforms": [
+    {
+      "name": "okta-org",
+      "title": "Okta Organization",
+      "family": [
+        "okta"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "okta"
+      ]
+    }
+  ]
+}

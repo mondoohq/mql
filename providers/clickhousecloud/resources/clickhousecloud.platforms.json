@@ -1,0 +1,18 @@
+{
+  "provider": "clickhousecloud",
+  "platforms": [
+    {
+      "name": "clickhousecloud",
+      "title": "ClickHouse Cloud",
+      "family": [
+        "clickhousecloud"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "clickhousecloud"
+      ]
+    }
+  ]
+}

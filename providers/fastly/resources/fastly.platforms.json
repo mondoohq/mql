@@ -1,0 +1,18 @@
+{
+  "provider": "fastly",
+  "platforms": [
+    {
+      "name": "fastly",
+      "title": "Fastly Account",
+      "family": [
+        "fastly"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "fastly"
+      ]
+    }
+  ]
+}

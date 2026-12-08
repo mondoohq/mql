@@ -1,0 +1,25 @@
+{
+  "provider": "ansible",
+  "platforms": [
+    {
+      "name": "ansible-project",
+      "title": "Ansible Project",
+      "family": [
+        "ansible"
+      ],
+      "kind": [
+        "api"
+      ]
+    },
+    {
+      "name": "ansible-playbook",
+      "title": "Ansible Playbook",
+      "family": [
+        "ansible"
+      ],
+      "kind": [
+        "api"
+      ]
+    }
+  ]
+}

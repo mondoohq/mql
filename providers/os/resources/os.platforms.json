@@ -1,0 +1,1309 @@
+{
+  "provider": "os",
+  "platforms": [
+    {
+      "name": "aix",
+      "family": [
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "alinux",
+      "family": [
+        "redhat",
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "almalinux",
+      "family": [
+        "redhat",
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "alpaquita",
+      "family": [
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "alpine",
+      "family": [
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "altlinux",
+      "family": [
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "amazonlinux",
+      "family": [
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "anolis",
+      "family": [
+        "redhat",
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "arch",
+      "family": [
+        "arch",
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "azurelinux",
+      "family": [
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "bellsoft-hardened-containers",
+      "family": [
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "bottlerocket",
+      "family": [
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "busybox",
+      "family": [
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "cachyos",
+      "family": [
+        "arch",
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "centos",
+      "family": [
+        "redhat",
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "centos-stream",
+      "family": [
+        "redhat",
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "chainguard",
+      "family": [
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "cirros",
+      "family": [
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "cleanstart",
+      "family": [
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "clear-linux-os",
+      "family": [
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "cloudlinux",
+      "family": [
+        "redhat",
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "cos",
+      "family": [
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "cumulus-linux",
+      "family": [
+        "debian",
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "debian",
+      "family": [
+        "debian",
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "debian-like",
+      "family": [
+        "debian",
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "deepin",
+      "family": [
+        "debian",
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "dragonflybsd",
+      "family": [
+        "bsd",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "echo",
+      "family": [
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "elementary",
+      "family": [
+        "debian",
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "elxr",
+      "family": [
+        "debian",
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "endeavouros",
+      "family": [
+        "arch",
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "esxi",
+      "family": [
+        "esx",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "euleros",
+      "family": [
+        "euler",
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "eurolinux",
+      "family": [
+        "redhat",
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "fedora",
+      "family": [
+        "redhat",
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "flatcar",
+      "family": [
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "freebsd",
+      "family": [
+        "bsd",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "gardenlinux",
+      "family": [
+        "debian",
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "generic-linux",
+      "family": [
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "gentoo",
+      "family": [
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "hce",
+      "family": [
+        "euler",
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "kali",
+      "family": [
+        "debian",
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "lede",
+      "family": [
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "linuxmint",
+      "family": [
+        "debian",
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "macos",
+      "family": [
+        "darwin",
+        "bsd",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "mageia",
+      "family": [
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "manjaro",
+      "family": [
+        "arch",
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "mariner",
+      "family": [
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "minimos",
+      "family": [
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "mx",
+      "family": [
+        "debian",
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "neon",
+      "family": [
+        "debian",
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "netbsd",
+      "family": [
+        "bsd",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "nixos",
+      "family": [
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "nobara",
+      "family": [
+        "redhat",
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "openbsd",
+      "family": [
+        "bsd",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "opencloudos",
+      "family": [
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "openeuler",
+      "family": [
+        "euler",
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "openkylin",
+      "family": [
+        "debian",
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "opensuse",
+      "family": [
+        "suse",
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "opensuse-leap",
+      "family": [
+        "suse",
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "opensuse-leap-micro",
+      "family": [
+        "suse",
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "opensuse-microos",
+      "family": [
+        "suse",
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "opensuse-tumbleweed",
+      "family": [
+        "suse",
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "openwrt",
+      "family": [
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "oraclelinux",
+      "family": [
+        "redhat",
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "parrot",
+      "family": [
+        "debian",
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "photon",
+      "family": [
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "plcnext",
+      "family": [
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "pop",
+      "family": [
+        "debian",
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "qubes",
+      "family": [
+        "redhat",
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "raspbian",
+      "family": [
+        "debian",
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "redhat",
+      "family": [
+        "redhat",
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "rhcos",
+      "family": [
+        "redhat",
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "rockylinux",
+      "family": [
+        "redhat",
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "scientific",
+      "family": [
+        "redhat",
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "sles",
+      "family": [
+        "suse",
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "solaris",
+      "family": [
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "steamos",
+      "family": [
+        "arch",
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "suse-microos",
+      "family": [
+        "suse",
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "tails",
+      "family": [
+        "debian",
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "talos",
+      "family": [
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "ubuntu",
+      "family": [
+        "debian",
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "void",
+      "family": [
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "windows",
+      "family": [
+        "windows",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "wizos",
+      "family": [
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "wolfi",
+      "family": [
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "wrlinux",
+      "family": [
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "yocto",
+      "family": [
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "zorin",
+      "family": [
+        "debian",
+        "linux",
+        "unix",
+        "os"
+      ],
+      "kind": [
+        "baremetal",
+        "virtualmachine",
+        "container",
+        "container-image"
+      ]
+    },
+    {
+      "name": "dockerfile",
+      "title": "Dockerfile",
+      "family": [
+        "docker"
+      ],
+      "kind": [
+        "code"
+      ],
+      "runtime": [
+        "docker"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "provider": "nutanix",
+  "platforms": [
+    {
+      "name": "nutanix-prism-central",
+      "title": "Nutanix Prism Central",
+      "family": [
+        "nutanix"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "nutanix"
+      ]
+    },
+    {
+      "name": "nutanix-cluster",
+      "title": "Nutanix Cluster",
+      "family": [
+        "nutanix"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "nutanix"
+      ]
+    },
+    {
+      "name": "nutanix-node",
+      "title": "Nutanix Node",
+      "family": [
+        "nutanix"
+      ],
+      "kind": [
+        "baremetal"
+      ],
+      "runtime": [
+        "nutanix"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,615 @@
+{
+  "provider": "aws",
+  "platforms": [
+    {
+      "name": "aws",
+      "title": "AWS Account",
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-s3-bucket",
+      "title": "AWS S3 Bucket",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-cloudtrail-trail",
+      "title": "AWS CloudTrail Trail",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-rds-dbinstance",
+      "title": "AWS RDS DB Instance",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-rds-dbcluster",
+      "title": "AWS RDS DB Cluster",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-rds-snapshot",
+      "title": "AWS RDS Snapshot",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-dynamodb-table",
+      "title": "AWS DynamoDB Table",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-dynamodb-globaltable",
+      "title": "AWS DynamoDB Global Table",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-redshift-cluster",
+      "title": "AWS Redshift Cluster",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-vpc",
+      "title": "AWS VPC",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-security-group",
+      "title": "AWS Security Group",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-ebs-volume",
+      "title": "AWS EBS Volume",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-ebs-snapshot",
+      "title": "AWS EBS Snapshot",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-iam-user",
+      "title": "AWS IAM User",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-iam-group",
+      "title": "AWS IAM Group",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-cloudwatch-loggroup",
+      "title": "AWS CloudWatch Log Group",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-lambda-function",
+      "title": "AWS Lambda Function",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-ecs-container",
+      "title": "AWS ECS Container",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-ecs-instance",
+      "title": "AWS ECS Instance",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-efs-filesystem",
+      "title": "AWS EFS Filesystem",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-gateway-restapi",
+      "title": "AWS Gateway REST API",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-elb-loadbalancer",
+      "title": "AWS ELB Load Balancer",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-es-domain",
+      "title": "AWS ES Domain",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-opensearch-domain",
+      "title": "AWS OpenSearch Domain",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-kms-key",
+      "title": "AWS KMS Key",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-sagemaker-notebookinstance",
+      "title": "AWS SageMaker Notebook Instance",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-sagemaker-processingjob",
+      "title": "AWS SageMaker Processing Job",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-sagemaker-trainingjob",
+      "title": "AWS SageMaker Training Job",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-sagemaker-domain",
+      "title": "AWS SageMaker Domain",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-sagemaker-model",
+      "title": "AWS SageMaker Model",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-ec2-instance",
+      "title": "AWS EC2 Instance",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-ssm-instance",
+      "title": "AWS SSM Instance",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-ecr-image",
+      "title": "AWS ECR Image",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-ecr-repository",
+      "title": "AWS ECR Repository",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-ecs-cluster",
+      "title": "AWS ECS Cluster",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-ecs-taskdefinition",
+      "title": "AWS ECS Task Definition",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-route53-hostedzone",
+      "title": "AWS Route 53 Hosted Zone",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-msk-cluster",
+      "title": "AWS MSK Cluster",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-mq-broker",
+      "title": "AWS MQ Broker",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-eks-cluster",
+      "title": "AWS EKS Cluster",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-secretsmanager-secret",
+      "title": "AWS Secrets Manager Secret",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-elasticache-cluster",
+      "title": "AWS ElastiCache Cluster",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-cloudfront-distribution",
+      "title": "AWS CloudFront Distribution",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-neptune-cluster",
+      "title": "AWS Neptune Cluster",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-emr-cluster",
+      "title": "AWS EMR Cluster",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-documentdb-cluster",
+      "title": "AWS DocumentDB Cluster",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-memorydb-cluster",
+      "title": "AWS MemoryDB Cluster",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-codebuild-project",
+      "title": "AWS CodeBuild Project",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-cognito-userpool",
+      "title": "AWS Cognito User Pool",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-transfer-server",
+      "title": "AWS Transfer Family Server",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-apigatewayv2-api",
+      "title": "AWS API Gateway V2 API",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-athena-workgroup",
+      "title": "AWS Athena Workgroup",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-appstream-fleet",
+      "title": "AWS AppStream Fleet",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-batch-jobdefinition",
+      "title": "AWS Batch Job Definition",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-directoryservice-directory",
+      "title": "AWS Directory Service Directory",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-documentdb-instance",
+      "title": "AWS DocumentDB Instance",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-sns-topic",
+      "title": "AWS SNS Topic",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-sqs-queue",
+      "title": "AWS SQS Queue",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-bedrock-agent",
+      "title": "AWS Bedrock Agent",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-bedrock-agentcore-gateway",
+      "title": "AWS Bedrock AgentCore Gateway",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    },
+    {
+      "name": "aws-bedrock-agentcore-runtime",
+      "title": "AWS Bedrock AgentCore Runtime",
+      "kind": [
+        "aws-object"
+      ],
+      "runtime": [
+        "aws"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,238 @@
+{
+  "provider": "k8s",
+  "platforms": [
+    {
+      "name": "k8s-cluster",
+      "title": "Kubernetes Cluster",
+      "family": [
+        "k8s"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "k8s-cluster"
+      ]
+    },
+    {
+      "name": "k8s-manifest",
+      "title": "Kubernetes Manifest",
+      "family": [
+        "k8s"
+      ],
+      "kind": [
+        "code"
+      ],
+      "runtime": [
+        "k8s-manifest"
+      ]
+    },
+    {
+      "name": "k8s-admission",
+      "title": "Kubernetes Admission",
+      "family": [
+        "k8s"
+      ],
+      "kind": [
+        "code",
+        "k8s-object"
+      ],
+      "runtime": [
+        "k8s-manifest",
+        "k8s-admission",
+        "k8s-cluster"
+      ]
+    },
+    {
+      "name": "k8s-node",
+      "title": "Kubernetes Node",
+      "family": [
+        "k8s"
+      ],
+      "kind": [
+        "k8s-object"
+      ],
+      "runtime": [
+        "k8s-cluster",
+        "k8s-manifest",
+        "k8s-admission"
+      ]
+    },
+    {
+      "name": "k8s-pod",
+      "title": "Kubernetes Pod",
+      "family": [
+        "k8s",
+        "k8s-workload"
+      ],
+      "kind": [
+        "k8s-object"
+      ],
+      "runtime": [
+        "k8s-cluster",
+        "k8s-manifest",
+        "k8s-admission"
+      ]
+    },
+    {
+      "name": "k8s-cronjob",
+      "title": "Kubernetes CronJob",
+      "family": [
+        "k8s",
+        "k8s-workload"
+      ],
+      "kind": [
+        "k8s-object"
+      ],
+      "runtime": [
+        "k8s-cluster",
+        "k8s-manifest",
+        "k8s-admission"
+      ]
+    },
+    {
+      "name": "k8s-statefulset",
+      "title": "Kubernetes StatefulSet",
+      "family": [
+        "k8s",
+        "k8s-workload"
+      ],
+      "kind": [
+        "k8s-object"
+      ],
+      "runtime": [
+        "k8s-cluster",
+        "k8s-manifest",
+        "k8s-admission"
+      ]
+    },
+    {
+      "name": "k8s-deployment",
+      "title": "Kubernetes Deployment",
+      "family": [
+        "k8s",
+        "k8s-workload"
+      ],
+      "kind": [
+        "k8s-object"
+      ],
+      "runtime": [
+        "k8s-cluster",
+        "k8s-manifest",
+        "k8s-admission"
+      ]
+    },
+    {
+      "name": "k8s-job",
+      "title": "Kubernetes Job",
+      "family": [
+        "k8s",
+        "k8s-workload"
+      ],
+      "kind": [
+        "k8s-object"
+      ],
+      "runtime": [
+        "k8s-cluster",
+        "k8s-manifest",
+        "k8s-admission"
+      ]
+    },
+    {
+      "name": "k8s-replicaset",
+      "title": "Kubernetes ReplicaSet",
+      "family": [
+        "k8s",
+        "k8s-workload"
+      ],
+      "kind": [
+        "k8s-object"
+      ],
+      "runtime": [
+        "k8s-cluster",
+        "k8s-manifest",
+        "k8s-admission"
+      ]
+    },
+    {
+      "name": "k8s-daemonset",
+      "title": "Kubernetes DaemonSet",
+      "family": [
+        "k8s",
+        "k8s-workload"
+      ],
+      "kind": [
+        "k8s-object"
+      ],
+      "runtime": [
+        "k8s-cluster",
+        "k8s-manifest",
+        "k8s-admission"
+      ]
+    },
+    {
+      "name": "k8s-ingress",
+      "title": "Kubernetes Ingress",
+      "family": [
+        "k8s",
+        "k8s-ingress"
+      ],
+      "kind": [
+        "k8s-object"
+      ],
+      "runtime": [
+        "k8s-cluster",
+        "k8s-manifest",
+        "k8s-admission"
+      ]
+    },
+    {
+      "name": "k8s-gateway",
+      "title": "Kubernetes Gateway",
+      "family": [
+        "k8s",
+        "k8s-gateway"
+      ],
+      "kind": [
+        "k8s-object"
+      ],
+      "runtime": [
+        "k8s-cluster",
+        "k8s-manifest",
+        "k8s-admission"
+      ]
+    },
+    {
+      "name": "k8s-service",
+      "title": "Kubernetes Service",
+      "family": [
+        "k8s",
+        "k8s-service"
+      ],
+      "kind": [
+        "k8s-object"
+      ],
+      "runtime": [
+        "k8s-cluster",
+        "k8s-manifest",
+        "k8s-admission"
+      ]
+    },
+    {
+      "name": "k8s-namespace",
+      "title": "Kubernetes Namespace",
+      "family": [
+        "k8s",
+        "k8s-namespace"
+      ],
+      "kind": [
+        "k8s-object"
+      ],
+      "runtime": [
+        "k8s-cluster",
+        "k8s-manifest",
+        "k8s-admission"
+      ]
+    }
+  ]
+}

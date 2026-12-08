@@ -1,0 +1,31 @@
+{
+  "provider": "vercel",
+  "platforms": [
+    {
+      "name": "vercel-team",
+      "title": "Vercel Team",
+      "family": [
+        "vercel"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "vercel"
+      ]
+    },
+    {
+      "name": "vercel-project",
+      "title": "Vercel Project",
+      "family": [
+        "vercel"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "vercel"
+      ]
+    }
+  ]
+}

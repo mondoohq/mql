@@ -1,0 +1,18 @@
+{
+  "provider": "grafana",
+  "platforms": [
+    {
+      "name": "grafana-org",
+      "title": "Grafana Organization",
+      "family": [
+        "grafana"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "grafana"
+      ]
+    }
+  ]
+}

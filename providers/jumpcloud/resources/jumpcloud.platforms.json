@@ -1,0 +1,18 @@
+{
+  "provider": "jumpcloud",
+  "platforms": [
+    {
+      "name": "jumpcloud-org",
+      "title": "JumpCloud Organization",
+      "family": [
+        "jumpcloud"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "jumpcloud"
+      ]
+    }
+  ]
+}

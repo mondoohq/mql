@@ -1,0 +1,18 @@
+{
+  "provider": "vllm",
+  "platforms": [
+    {
+      "name": "vllm-server",
+      "title": "vLLM Inference Server",
+      "family": [
+        "vllm"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "vllm"
+      ]
+    }
+  ]
+}

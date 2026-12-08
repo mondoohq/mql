@@ -1,0 +1,57 @@
+{
+  "provider": "codesphere",
+  "platforms": [
+    {
+      "name": "codesphere-installation",
+      "title": "Codesphere Installation",
+      "family": [
+        "codesphere"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "codesphere"
+      ]
+    },
+    {
+      "name": "codesphere-organization",
+      "title": "Codesphere Organization",
+      "family": [
+        "codesphere"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "codesphere"
+      ]
+    },
+    {
+      "name": "codesphere-resource-group",
+      "title": "Codesphere Resource Group",
+      "family": [
+        "codesphere"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "codesphere"
+      ]
+    },
+    {
+      "name": "codesphere-workspace",
+      "title": "Codesphere Workspace",
+      "family": [
+        "codesphere"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "codesphere"
+      ]
+    }
+  ]
+}

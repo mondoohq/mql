@@ -1,0 +1,18 @@
+{
+  "provider": "vault",
+  "platforms": [
+    {
+      "name": "vault",
+      "title": "HashiCorp Vault",
+      "family": [
+        "vault"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "vault"
+      ]
+    }
+  ]
+}

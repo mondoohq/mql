@@ -1,0 +1,18 @@
+{
+  "provider": "n8n",
+  "platforms": [
+    {
+      "name": "n8n",
+      "title": "n8n Instance",
+      "family": [
+        "n8n"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "n8n"
+      ]
+    }
+  ]
+}

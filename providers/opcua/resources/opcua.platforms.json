@@ -1,0 +1,15 @@
+{
+  "provider": "opcua",
+  "platforms": [
+    {
+      "name": "opcua",
+      "title": "OPC UA",
+      "family": [
+        "opcua"
+      ],
+      "kind": [
+        "api"
+      ]
+    }
+  ]
+}

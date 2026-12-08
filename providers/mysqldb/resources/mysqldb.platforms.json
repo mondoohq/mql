@@ -1,0 +1,31 @@
+{
+  "provider": "mysqldb",
+  "platforms": [
+    {
+      "name": "mysqldb",
+      "title": "MySQL Server",
+      "family": [
+        "mysqldb"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "mysqldb"
+      ]
+    },
+    {
+      "name": "mysqldb-database",
+      "title": "MySQL Database",
+      "family": [
+        "mysqldb"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "mysqldb"
+      ]
+    }
+  ]
+}

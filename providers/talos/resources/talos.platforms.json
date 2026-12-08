@@ -1,0 +1,18 @@
+{
+  "provider": "talos",
+  "platforms": [
+    {
+      "name": "talos",
+      "title": "Talos Linux",
+      "family": [
+        "talos"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "talos"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "provider": "slack",
+  "platforms": [
+    {
+      "name": "slack-team",
+      "title": "Slack Team",
+      "family": [
+        "slack"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "slack"
+      ]
+    }
+  ]
+}

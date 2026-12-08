@@ -114,6 +114,14 @@ type PlatformInfo struct {
 	Runtime []string `json:"runtime,omitempty"` // set of possible runtimes
 }
 
+// PlatformList is the content of the generated file
+// resources/<provider>.platforms.json: the platforms that one provider can
+// set on an asset.
+type PlatformList struct {
+	Provider  string          `json:"provider"`
+	Platforms []*PlatformInfo `json:"platforms,omitempty"`
+}
+
 type Connector struct {
 	Name      string
 	Use       string   `json:",omitempty"`

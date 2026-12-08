@@ -1,0 +1,18 @@
+{
+  "provider": "artifactory",
+  "platforms": [
+    {
+      "name": "artifactory",
+      "title": "JFrog Artifactory",
+      "family": [
+        "artifactory"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "artifactory"
+      ]
+    }
+  ]
+}

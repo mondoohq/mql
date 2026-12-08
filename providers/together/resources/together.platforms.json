@@ -1,0 +1,18 @@
+{
+  "provider": "together",
+  "platforms": [
+    {
+      "name": "together",
+      "title": "Together AI",
+      "family": [
+        "together"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "together"
+      ]
+    }
+  ]
+}

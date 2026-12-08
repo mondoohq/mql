@@ -1,0 +1,18 @@
+{
+  "provider": "bitwarden",
+  "platforms": [
+    {
+      "name": "bitwarden",
+      "title": "Bitwarden Organization",
+      "family": [
+        "bitwarden"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "bitwarden"
+      ]
+    }
+  ]
+}

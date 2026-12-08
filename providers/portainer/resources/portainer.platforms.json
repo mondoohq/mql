@@ -1,0 +1,31 @@
+{
+  "provider": "portainer",
+  "platforms": [
+    {
+      "name": "portainer-server",
+      "title": "Portainer Server",
+      "family": [
+        "portainer"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "portainer"
+      ]
+    },
+    {
+      "name": "portainer-environment",
+      "title": "Portainer Environment",
+      "family": [
+        "portainer"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "portainer"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,551 @@
+{
+  "provider": "gcp",
+  "platforms": [
+    {
+      "name": "gcp-org",
+      "title": "GCP Organization",
+      "family": [
+        "google"
+      ],
+      "kind": [
+        "gcp-object"
+      ],
+      "runtime": [
+        "gcp"
+      ]
+    },
+    {
+      "name": "gcp-project",
+      "title": "GCP Project",
+      "family": [
+        "google"
+      ],
+      "kind": [
+        "gcp-object"
+      ],
+      "runtime": [
+        "gcp"
+      ]
+    },
+    {
+      "name": "gcp-folder",
+      "title": "GCP Folder",
+      "family": [
+        "google"
+      ],
+      "kind": [
+        "gcp-object"
+      ],
+      "runtime": [
+        "gcp"
+      ]
+    },
+    {
+      "name": "gcp-compute-image",
+      "title": "GCP Compute Image",
+      "family": [
+        "google"
+      ],
+      "kind": [
+        "gcp-object"
+      ],
+      "runtime": [
+        "gcp"
+      ]
+    },
+    {
+      "name": "gcp-compute-network",
+      "title": "GCP Compute Network",
+      "family": [
+        "google"
+      ],
+      "kind": [
+        "gcp-object"
+      ],
+      "runtime": [
+        "gcp"
+      ]
+    },
+    {
+      "name": "gcp-compute-subnetwork",
+      "title": "GCP Compute Subnetwork",
+      "family": [
+        "google"
+      ],
+      "kind": [
+        "gcp-object"
+      ],
+      "runtime": [
+        "gcp"
+      ]
+    },
+    {
+      "name": "gcp-compute-firewall",
+      "title": "GCP Compute Firewall",
+      "family": [
+        "google"
+      ],
+      "kind": [
+        "gcp-object"
+      ],
+      "runtime": [
+        "gcp"
+      ]
+    },
+    {
+      "name": "gcp-compute-instance",
+      "title": "GCP Compute Instance",
+      "family": [
+        "google"
+      ],
+      "kind": [
+        "gcp-object"
+      ],
+      "runtime": [
+        "gcp"
+      ]
+    },
+    {
+      "name": "gcp-gke-cluster",
+      "title": "GCP GKE Cluster",
+      "family": [
+        "google"
+      ],
+      "kind": [
+        "gcp-object"
+      ],
+      "runtime": [
+        "gcp"
+      ]
+    },
+    {
+      "name": "gcp-storage-bucket",
+      "title": "GCP Storage Bucket",
+      "family": [
+        "google"
+      ],
+      "kind": [
+        "gcp-object"
+      ],
+      "runtime": [
+        "gcp"
+      ]
+    },
+    {
+      "name": "gcp-bigquery-dataset",
+      "title": "GCP BigQuery Dataset",
+      "family": [
+        "google"
+      ],
+      "kind": [
+        "gcp-object"
+      ],
+      "runtime": [
+        "gcp"
+      ]
+    },
+    {
+      "name": "gcp-sql-mysql",
+      "title": "GCP Cloud SQL for MySQL",
+      "family": [
+        "google"
+      ],
+      "kind": [
+        "gcp-object"
+      ],
+      "runtime": [
+        "gcp"
+      ]
+    },
+    {
+      "name": "gcp-sql-postgresql",
+      "title": "GCP Cloud SQL for PostgreSQL",
+      "family": [
+        "google"
+      ],
+      "kind": [
+        "gcp-object"
+      ],
+      "runtime": [
+        "gcp"
+      ]
+    },
+    {
+      "name": "gcp-sql-sqlserver",
+      "title": "GCP Cloud SQL for SQL Server",
+      "family": [
+        "google"
+      ],
+      "kind": [
+        "gcp-object"
+      ],
+      "runtime": [
+        "gcp"
+      ]
+    },
+    {
+      "name": "gcp-dns-zone",
+      "title": "GCP Cloud DNS Zone",
+      "family": [
+        "google"
+      ],
+      "kind": [
+        "gcp-object"
+      ],
+      "runtime": [
+        "gcp"
+      ]
+    },
+    {
+      "name": "gcp-kms-keyring",
+      "title": "GCP Cloud KMS Keyring",
+      "family": [
+        "google"
+      ],
+      "kind": [
+        "gcp-object"
+      ],
+      "runtime": [
+        "gcp"
+      ]
+    },
+    {
+      "name": "gcp-memorystore-redis",
+      "title": "GCP Memorystore for Redis",
+      "family": [
+        "google"
+      ],
+      "kind": [
+        "gcp-object"
+      ],
+      "runtime": [
+        "gcp"
+      ]
+    },
+    {
+      "name": "gcp-memorystore-rediscluster",
+      "title": "GCP Memorystore for Redis Cluster",
+      "family": [
+        "google"
+      ],
+      "kind": [
+        "gcp-object"
+      ],
+      "runtime": [
+        "gcp"
+      ]
+    },
+    {
+      "name": "gcp-memorystore-instance",
+      "title": "GCP Memorystore Instance",
+      "family": [
+        "google"
+      ],
+      "kind": [
+        "gcp-object"
+      ],
+      "runtime": [
+        "gcp"
+      ]
+    },
+    {
+      "name": "gcp-artifactregistry-repository",
+      "title": "GCP Artifact Registry Repository",
+      "family": [
+        "google"
+      ],
+      "kind": [
+        "gcp-object"
+      ],
+      "runtime": [
+        "gcp"
+      ]
+    },
+    {
+      "name": "gcp-memcache-instance",
+      "title": "GCP Memorystore for Memcached Instance",
+      "family": [
+        "google"
+      ],
+      "kind": [
+        "gcp-object"
+      ],
+      "runtime": [
+        "gcp"
+      ]
+    },
+    {
+      "name": "gcp-vertexai-job",
+      "title": "GCP Vertex AI Custom Job",
+      "family": [
+        "google"
+      ],
+      "kind": [
+        "gcp-object"
+      ],
+      "runtime": [
+        "gcp"
+      ]
+    },
+    {
+      "name": "gcp-vertexai-endpoint",
+      "title": "GCP Vertex AI Endpoint",
+      "family": [
+        "google"
+      ],
+      "kind": [
+        "gcp-object"
+      ],
+      "runtime": [
+        "gcp"
+      ]
+    },
+    {
+      "name": "gcp-vertexai-pipelinejob",
+      "title": "GCP Vertex AI Pipeline Job",
+      "family": [
+        "google"
+      ],
+      "kind": [
+        "gcp-object"
+      ],
+      "runtime": [
+        "gcp"
+      ]
+    },
+    {
+      "name": "gcp-vertexai-notebookruntimetemplate",
+      "title": "GCP Vertex AI Notebook Runtime Template",
+      "family": [
+        "google"
+      ],
+      "kind": [
+        "gcp-object"
+      ],
+      "runtime": [
+        "gcp"
+      ]
+    },
+    {
+      "name": "gcp-secretmanager-secret",
+      "title": "GCP Secret Manager Secret",
+      "family": [
+        "google"
+      ],
+      "kind": [
+        "gcp-object"
+      ],
+      "runtime": [
+        "gcp"
+      ]
+    },
+    {
+      "name": "gcp-pubsub-topic",
+      "title": "GCP Pub/Sub Topic",
+      "family": [
+        "google"
+      ],
+      "kind": [
+        "gcp-object"
+      ],
+      "runtime": [
+        "gcp"
+      ]
+    },
+    {
+      "name": "gcp-pubsub-subscription",
+      "title": "GCP Pub/Sub Subscription",
+      "family": [
+        "google"
+      ],
+      "kind": [
+        "gcp-object"
+      ],
+      "runtime": [
+        "gcp"
+      ]
+    },
+    {
+      "name": "gcp-pubsub-snapshot",
+      "title": "GCP Pub/Sub Snapshot",
+      "family": [
+        "google"
+      ],
+      "kind": [
+        "gcp-object"
+      ],
+      "runtime": [
+        "gcp"
+      ]
+    },
+    {
+      "name": "gcp-cloudrun-service",
+      "title": "GCP Cloud Run Service",
+      "family": [
+        "google"
+      ],
+      "kind": [
+        "gcp-object"
+      ],
+      "runtime": [
+        "gcp"
+      ]
+    },
+    {
+      "name": "gcp-cloudrun-job",
+      "title": "GCP Cloud Run Job",
+      "family": [
+        "google"
+      ],
+      "kind": [
+        "gcp-object"
+      ],
+      "runtime": [
+        "gcp"
+      ]
+    },
+    {
+      "name": "gcp-cloud-function",
+      "title": "GCP Cloud Function",
+      "family": [
+        "google"
+      ],
+      "kind": [
+        "gcp-object"
+      ],
+      "runtime": [
+        "gcp"
+      ]
+    },
+    {
+      "name": "gcp-dataproc-cluster",
+      "title": "GCP Dataproc Cluster",
+      "family": [
+        "google"
+      ],
+      "kind": [
+        "gcp-object"
+      ],
+      "runtime": [
+        "gcp"
+      ]
+    },
+    {
+      "name": "gcp-alloydb-cluster",
+      "title": "GCP AlloyDB Cluster",
+      "family": [
+        "google"
+      ],
+      "kind": [
+        "gcp-object"
+      ],
+      "runtime": [
+        "gcp"
+      ]
+    },
+    {
+      "name": "gcp-spanner-instance",
+      "title": "GCP Spanner Instance",
+      "family": [
+        "google"
+      ],
+      "kind": [
+        "gcp-object"
+      ],
+      "runtime": [
+        "gcp"
+      ]
+    },
+    {
+      "name": "gcp-firestore-database",
+      "title": "GCP Firestore Database",
+      "family": [
+        "google"
+      ],
+      "kind": [
+        "gcp-object"
+      ],
+      "runtime": [
+        "gcp"
+      ]
+    },
+    {
+      "name": "gcp-bigtable-instance",
+      "title": "GCP Bigtable Instance",
+      "family": [
+        "google"
+      ],
+      "kind": [
+        "gcp-object"
+      ],
+      "runtime": [
+        "gcp"
+      ]
+    },
+    {
+      "name": "gcp-logging-bucket",
+      "title": "GCP Logging Bucket",
+      "family": [
+        "google"
+      ],
+      "kind": [
+        "gcp-object"
+      ],
+      "runtime": [
+        "gcp"
+      ]
+    },
+    {
+      "name": "gcp-apikey",
+      "title": "GCP API Key",
+      "family": [
+        "google"
+      ],
+      "kind": [
+        "gcp-object"
+      ],
+      "runtime": [
+        "gcp"
+      ]
+    },
+    {
+      "name": "gcp-iam-service-account",
+      "title": "GCP IAM Service Account",
+      "family": [
+        "google"
+      ],
+      "kind": [
+        "gcp-object"
+      ],
+      "runtime": [
+        "gcp"
+      ]
+    },
+    {
+      "name": "gcp-modelarmor-template",
+      "title": "GCP Model Armor Template",
+      "family": [
+        "google"
+      ],
+      "kind": [
+        "gcp-object"
+      ],
+      "runtime": [
+        "gcp"
+      ]
+    },
+    {
+      "name": "gcp-datastream-connectionprofile",
+      "title": "GCP Datastream Connection Profile",
+      "family": [
+        "google"
+      ],
+      "kind": [
+        "gcp-object"
+      ],
+      "runtime": [
+        "gcp"
+      ]
+    }
+  ]
+}

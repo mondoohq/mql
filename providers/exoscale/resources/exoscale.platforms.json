@@ -1,0 +1,83 @@
+{
+  "provider": "exoscale",
+  "platforms": [
+    {
+      "name": "exoscale-organization",
+      "title": "Exoscale Organization",
+      "family": [
+        "exoscale"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "exoscale"
+      ]
+    },
+    {
+      "name": "exoscale-compute-instance",
+      "title": "Exoscale Compute Instance",
+      "family": [
+        "exoscale"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "exoscale"
+      ]
+    },
+    {
+      "name": "exoscale-security-group",
+      "title": "Exoscale Security Group",
+      "family": [
+        "exoscale"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "exoscale"
+      ]
+    },
+    {
+      "name": "exoscale-sks-cluster",
+      "title": "Exoscale SKS Cluster",
+      "family": [
+        "exoscale"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "exoscale"
+      ]
+    },
+    {
+      "name": "exoscale-nlb",
+      "title": "Exoscale Network Load Balancer",
+      "family": [
+        "exoscale"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "exoscale"
+      ]
+    },
+    {
+      "name": "exoscale-dbaas-service",
+      "title": "Exoscale DBaaS Service",
+      "family": [
+        "exoscale"
+      ],
+      "kind": [
+        "api"
+      ],
+      "runtime": [
+        "exoscale"
+      ]
+    }
+  ]
+}
