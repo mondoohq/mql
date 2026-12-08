@@ -1,7 +1,7 @@
 {
   "provider": "aws",
-  "version": "14.23.3",
-  "generated_at": "2026-12-07T23:03:29-08:00",
+  "version": "14.23.4",
+  "generated_at": "2026-12-08T07:30:34-08:00",
   "permissions": [
     "access-analyzer:GetFinding",
     "access-analyzer:ListAnalyzers",
@@ -28,12 +28,25 @@
     "airflow:GetEnvironment",
     "airflow:ListEnvironments",
     "aoss:BatchGetCollection",
+    "aoss:BatchGetCollectionGroup",
+    "aoss:BatchGetLifecyclePolicy",
+    "aoss:BatchGetVpcEndpoint",
     "aoss:GetAccessPolicy",
+    "aoss:GetAccountSettings",
+    "aoss:GetIngestionJob",
+    "aoss:GetIngestionStream",
+    "aoss:GetSecurityConfig",
     "aoss:GetSecurityPolicy",
     "aoss:ListAccessPolicies",
+    "aoss:ListCollectionGroups",
     "aoss:ListCollections",
+    "aoss:ListIngestionJobs",
+    "aoss:ListIngestionStreams",
+    "aoss:ListLifecyclePolicies",
+    "aoss:ListSecurityConfigs",
     "aoss:ListSecurityPolicies",
     "aoss:ListTagsForResource",
+    "aoss:ListVpcEndpoints",
     "apigateway:GET",
     "appflow:DescribeConnectorProfiles",
     "appflow:DescribeFlow",
@@ -798,6 +811,11 @@
     "organizations:ListPoliciesForTarget",
     "organizations:ListRoots",
     "organizations:ListTagsForResource",
+    "osis:GetPipeline",
+    "osis:GetResourcePolicy",
+    "osis:ListPipelineEndpointConnections",
+    "osis:ListPipelineEndpoints",
+    "osis:ListPipelines",
     "personalize:DescribeCampaign",
     "personalize:DescribeDataset",
     "personalize:DescribeDatasetGroup",
@@ -1361,10 +1379,52 @@
       "source_file": "aws_opensearchserverless.go"
     },
     {
+      "permission": "aoss:BatchGetCollectionGroup",
+      "service": "aoss",
+      "action": "BatchGetCollectionGroup",
+      "source_file": "aws_opensearchserverless_settings.go"
+    },
+    {
+      "permission": "aoss:BatchGetLifecyclePolicy",
+      "service": "aoss",
+      "action": "BatchGetLifecyclePolicy",
+      "source_file": "aws_opensearchserverless_settings.go"
+    },
+    {
+      "permission": "aoss:BatchGetVpcEndpoint",
+      "service": "aoss",
+      "action": "BatchGetVpcEndpoint",
+      "source_file": "aws_opensearchserverless_settings.go"
+    },
+    {
       "permission": "aoss:GetAccessPolicy",
       "service": "aoss",
       "action": "GetAccessPolicy",
       "source_file": "aws_opensearchserverless.go"
+    },
+    {
+      "permission": "aoss:GetAccountSettings",
+      "service": "aoss",
+      "action": "GetAccountSettings",
+      "source_file": "aws_opensearchserverless_settings.go"
+    },
+    {
+      "permission": "aoss:GetIngestionJob",
+      "service": "aoss",
+      "action": "GetIngestionJob",
+      "source_file": "aws_opensearchserverless_ingestion.go"
+    },
+    {
+      "permission": "aoss:GetIngestionStream",
+      "service": "aoss",
+      "action": "GetIngestionStream",
+      "source_file": "aws_opensearchserverless_ingestion.go"
+    },
+    {
+      "permission": "aoss:GetSecurityConfig",
+      "service": "aoss",
+      "action": "GetSecurityConfig",
+      "source_file": "aws_opensearchserverless_settings.go"
     },
     {
       "permission": "aoss:GetSecurityPolicy",
@@ -1379,10 +1439,40 @@
       "source_file": "aws_opensearchserverless.go"
     },
     {
+      "permission": "aoss:ListCollectionGroups",
+      "service": "aoss",
+      "action": "ListCollectionGroups",
+      "source_file": "aws_opensearchserverless_settings.go"
+    },
+    {
       "permission": "aoss:ListCollections",
       "service": "aoss",
       "action": "ListCollections",
       "source_file": "aws_opensearchserverless.go"
+    },
+    {
+      "permission": "aoss:ListIngestionJobs",
+      "service": "aoss",
+      "action": "ListIngestionJobs",
+      "source_file": "aws_opensearchserverless_ingestion.go"
+    },
+    {
+      "permission": "aoss:ListIngestionStreams",
+      "service": "aoss",
+      "action": "ListIngestionStreams",
+      "source_file": "aws_opensearchserverless_ingestion.go"
+    },
+    {
+      "permission": "aoss:ListLifecyclePolicies",
+      "service": "aoss",
+      "action": "ListLifecyclePolicies",
+      "source_file": "aws_opensearchserverless_settings.go"
+    },
+    {
+      "permission": "aoss:ListSecurityConfigs",
+      "service": "aoss",
+      "action": "ListSecurityConfigs",
+      "source_file": "aws_opensearchserverless_settings.go"
     },
     {
       "permission": "aoss:ListSecurityPolicies",
@@ -1395,6 +1485,12 @@
       "service": "aoss",
       "action": "ListTagsForResource",
       "source_file": "aws_opensearchserverless.go"
+    },
+    {
+      "permission": "aoss:ListVpcEndpoints",
+      "service": "aoss",
+      "action": "ListVpcEndpoints",
+      "source_file": "aws_opensearchserverless_settings.go"
     },
     {
       "permission": "apigateway:GET",
@@ -6165,6 +6261,36 @@
       "service": "organizations",
       "action": "ListTagsForResource",
       "source_file": "aws_organizations_policy.go"
+    },
+    {
+      "permission": "osis:GetPipeline",
+      "service": "osis",
+      "action": "GetPipeline",
+      "source_file": "aws_osis.go"
+    },
+    {
+      "permission": "osis:GetResourcePolicy",
+      "service": "osis",
+      "action": "GetResourcePolicy",
+      "source_file": "aws_osis.go"
+    },
+    {
+      "permission": "osis:ListPipelineEndpointConnections",
+      "service": "osis",
+      "action": "ListPipelineEndpointConnections",
+      "source_file": "aws_osis.go"
+    },
+    {
+      "permission": "osis:ListPipelineEndpoints",
+      "service": "osis",
+      "action": "ListPipelineEndpoints",
+      "source_file": "aws_osis.go"
+    },
+    {
+      "permission": "osis:ListPipelines",
+      "service": "osis",
+      "action": "ListPipelines",
+      "source_file": "aws_osis.go"
     },
     {
       "permission": "personalize:DescribeCampaign",

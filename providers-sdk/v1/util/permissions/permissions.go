@@ -799,6 +799,7 @@ func awsConnectionMethodToService(method string) string {
 		"mwaa":                     "mwaa",
 		"ram":                      "ram",
 		"transfer":                 "transfer",
+		"osis":                     "osis",
 	}
 	if svc, ok := knownMethods[lower]; ok {
 		return svc

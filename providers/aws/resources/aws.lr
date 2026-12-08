@@ -7428,6 +7428,212 @@ private aws.opensearch.domain @defaults("name engineVersion") {
   //
   // Null when the catalog uses no customer-managed key.
   catalogKmsKey() aws.kms.key
+  // Desired state of natural language query generation
+  //
+  // ENABLED or DISABLED. When enabled, OpenSearch Dashboards users can ask
+  // questions in natural language that a generative AI model translates into
+  // queries against the domain's indexes. Null when the domain reports no
+  // natural language query generation setting.
+  naturalLanguageQueryGenerationDesiredState string
+  // Current state of natural language query generation
+  //
+  // One of NOT_ENABLED, ENABLE_COMPLETE, ENABLE_IN_PROGRESS, ENABLE_FAILED,
+  // DISABLE_COMPLETE, DISABLE_IN_PROGRESS, or DISABLE_FAILED. Null when the
+  // domain reports no natural language query generation setting.
+  naturalLanguageQueryGenerationState string
+  // Whether the S3 Vectors engine is enabled
+  //
+  // When true, vector indexes on the domain can keep their vectors in
+  // Amazon S3 Vectors instead of on the data nodes. Null when the domain
+  // reports no S3 Vectors engine setting.
+  s3VectorsEngineEnabled bool
+  // Whether serverless vector acceleration is enabled
+  //
+  // When true, the domain builds vector indexes on GPU-accelerated serverless
+  // capacity. Null when the domain reports no vector acceleration setting.
+  serverlessVectorAccelerationEnabled bool
+}
+
+// Amazon OpenSearch Ingestion
+//
+// OpenSearch Ingestion pipelines across every enabled region, and the
+// pipeline endpoints that connect this account's VPCs to pipelines.
+// `pipelines` lists each pipeline with its capacity, network placement,
+// encryption key, logging, persistent buffer, pipeline role, and resource
+// policy; a pipeline's `isPublic` reports whether its ingestion endpoint is
+// reachable from the internet. `pipelineEndpoints` lists the endpoints this
+// account created in its VPCs to reach pipelines, including pipelines owned
+// by other accounts, and `pipelineEndpointConnections` lists the endpoints
+// other accounts created to reach this account's pipelines.
+aws.osis @defaults("pipelines") {
+  // Ingestion pipelines across all enabled regions
+  pipelines() []aws.osis.pipeline
+  // Pipeline endpoints this account created, across all enabled regions
+  pipelineEndpoints() []aws.osis.pipelineEndpoint
+  // Endpoints other accounts created to reach this account's pipelines, across all enabled regions
+  pipelineEndpointConnections() []aws.osis.pipelineEndpointConnection
+}
+
+// Amazon OpenSearch Ingestion pipeline
+//
+// A managed Data Prepper pipeline that receives, transforms, and writes data
+// to OpenSearch domains and collections. Covers its capacity in OpenSearch
+// Compute Units, the VPC, subnets, and security groups of its ingestion
+// endpoint, the KMS key encrypting its buffer, CloudWatch logging, the
+// persistent buffer, the IAM role the pipeline uses to write to its sinks,
+// the resource policy that decides who may reach it, and the OpenSearch
+// Serverless VPC endpoints it writes through. `isPublic` reports a pipeline
+// whose ingestion endpoint is reachable from the internet.
+private aws.osis.pipeline @defaults("name status region") {
+  // ARN of the pipeline
+  arn string
+  // Name of the pipeline
+  name string
+  // Region of the pipeline
+  region string
+  // Status of the pipeline
+  //
+  // One of CREATING, ACTIVE, UPDATING, DELETING, CREATE_FAILED,
+  // UPDATE_FAILED, STARTING, START_FAILED, STOPPING, or STOPPED.
+  status string
+  // Reason for the current status (empty when the pipeline reports none)
+  statusReason string
+  // Minimum pipeline capacity in Ingestion OpenSearch Compute Units
+  minUnits int
+  // Maximum pipeline capacity in Ingestion OpenSearch Compute Units
+  maxUnits int
+  // Time the pipeline was created
+  createdAt time
+  // Time the pipeline was last updated
+  updatedAt time
+  // Sinks the pipeline writes to
+  //
+  // Each entry has `serviceName` (the sink service, for example OpenSearch or
+  // OpenSearch_Serverless) and `endpoint` (the sink's endpoint).
+  destinations []dict
+  // Tags for the pipeline
+  tags map[string]string
+  // Ingestion endpoint URLs of the pipeline
+  ingestEndpointUrls() []string
+  // IAM role the pipeline assumes to read its sources and write to its sinks
+  //
+  // Null when the pipeline reports no pipeline role.
+  iamRole() aws.iam.role
+  // Customer managed KMS key encrypting the pipeline's buffer
+  //
+  // Null when the pipeline uses an AWS owned key.
+  kmsKey() aws.kms.key
+  // Whether the persistent buffer is enabled
+  //
+  // A persistent buffer keeps data on disk across Availability Zones so it
+  // survives a pipeline failure.
+  persistentBufferEnabled() bool
+  // Whether the pipeline publishes its logs to CloudWatch Logs
+  loggingEnabled() bool
+  // CloudWatch log group receiving the pipeline's logs
+  //
+  // Null when logging is off.
+  logGroup() aws.cloudwatch.loggroup
+  // Whether the ingestion endpoint is reachable from the internet
+  //
+  // True when the pipeline has no VPC endpoint, so its ingestion endpoint is
+  // public. Requests still need SigV4-signed credentials the resource policy
+  // and the caller's IAM policies allow.
+  isPublic() bool
+  // VPC of the pipeline's ingestion endpoint
+  //
+  // Null for a public pipeline.
+  vpc() aws.vpc
+  // Subnets of the pipeline's ingestion endpoint (empty for a public pipeline)
+  subnets() []aws.vpc.subnet
+  // Security groups of the pipeline's ingestion endpoint (empty for a public pipeline)
+  securityGroups() []aws.ec2.securitygroup
+  // Interface VPC endpoint the pipeline is reached through
+  //
+  // Null for a public pipeline and when the endpoint is not visible to the account.
+  vpcEndpoint() aws.vpc.endpoint
+  // Who manages the pipeline's VPC endpoint: SERVICE or CUSTOMER
+  //
+  // Null for a public pipeline.
+  vpcEndpointManagement() string
+  // Name of the VPC endpoint service of the pipeline
+  //
+  // Empty for a public pipeline.
+  vpcEndpointService() string
+  // Whether the pipeline is attached to the VPC
+  //
+  // When true the pipeline can reach sources and sinks inside the VPC
+  // through an attachment in `vpcAttachmentCidrBlock`. Null for a public
+  // pipeline.
+  vpcAttachmentEnabled() bool
+  // CIDR block of the pipeline's VPC attachment
+  //
+  // Empty when the pipeline is not attached to the VPC.
+  vpcAttachmentCidrBlock() string
+  // OpenSearch Serverless VPC endpoints the pipeline writes through
+  serviceVpcEndpoints() []aws.opensearchserverless.vpcEndpoint
+  // Resource policy of the pipeline as a JSON-formatted string
+  //
+  // Decides which accounts may create pipeline endpoints to reach the
+  // pipeline. Empty when the pipeline has no resource policy.
+  resourcePolicy() string
+  // Parsed statements from the pipeline's resource policy
+  policyStatements() []aws.iam.policyStatement
+  // Endpoints other accounts created to reach the pipeline
+  endpointConnections() []aws.osis.pipelineEndpointConnection
+}
+
+// Amazon OpenSearch Ingestion pipeline endpoint
+//
+// An interface endpoint this account created in one of its VPCs to send
+// data to an ingestion pipeline, which may be owned by another account.
+// Covers the endpoint's VPC, subnets, and security groups, its ingestion
+// URL, and the pipeline it reaches.
+private aws.osis.pipelineEndpoint @defaults("id status region") {
+  // Identifier of the endpoint
+  id string
+  // Region of the endpoint
+  region string
+  // Status of the endpoint
+  //
+  // One of CREATING, ACTIVE, CREATE_FAILED, DELETING, REVOKING, or REVOKED.
+  status string
+  // URL to send data to the pipeline through the endpoint
+  ingestEndpointUrl string
+  // ARN of the pipeline the endpoint reaches
+  //
+  // Kept beside `pipeline` because the pipeline can belong to another
+  // account, where it cannot be resolved.
+  pipelineArn string
+  // Pipeline the endpoint reaches
+  //
+  // Null when the pipeline belongs to another account.
+  pipeline() aws.osis.pipeline
+  // VPC the endpoint is placed in
+  vpc() aws.vpc
+  // Subnets the endpoint is placed in
+  subnets() []aws.vpc.subnet
+  // Security groups attached to the endpoint
+  securityGroups() []aws.ec2.securitygroup
+}
+
+// Amazon OpenSearch Ingestion pipeline endpoint connection
+//
+// A pipeline endpoint another account created to reach one of this
+// account's pipelines. `vpcEndpointOwner` names the account that owns it.
+private aws.osis.pipelineEndpointConnection @defaults("endpointId vpcEndpointOwner status") {
+  // Identifier of the endpoint in the other account
+  endpointId string
+  // Region of the connection
+  region string
+  // Status of the connection
+  //
+  // One of CREATING, ACTIVE, CREATE_FAILED, DELETING, REVOKING, or REVOKED.
+  status string
+  // AWS account ID that owns the endpoint
+  vpcEndpointOwner string
+  // Pipeline the endpoint reaches
+  pipeline() aws.osis.pipeline
 }
 
 // AWS Certificate Manager (ACM)
@@ -38994,6 +39200,16 @@ aws.opensearchserverless @defaults("collections") {
   securityPolicies() []aws.opensearchserverless.securityPolicy
   // Data access policies across all enabled regions
   accessPolicies() []aws.opensearchserverless.accessPolicy
+  // SAML, IAM Identity Center, and IAM federation configurations across all enabled regions
+  securityConfigs() []aws.opensearchserverless.securityConfig
+  // Index retention policies across all enabled regions
+  lifecyclePolicies() []aws.opensearchserverless.lifecyclePolicy
+  // OpenSearch Serverless VPC endpoints across all enabled regions
+  vpcEndpoints() []aws.opensearchserverless.vpcEndpoint
+  // Collection groups across all enabled regions
+  collectionGroups() []aws.opensearchserverless.collectionGroup
+  // Account capacity limits, one entry per enabled region
+  accountSettings() []aws.opensearchserverless.accountSetting
 }
 
 // Amazon OpenSearch Serverless collection
@@ -39066,6 +39282,21 @@ private aws.opensearchserverless.collection @defaults("name type status region")
   // that cover the collection with a `collection` rule. Null when a matching
   // policy's document could not be read, since the list would be incomplete.
   sourceVpcEndpointIds() []string
+  // OpenSearch Serverless VPC endpoints allowed access to the collection
+  //
+  // The endpoints `sourceVpcEndpointIds` names that exist in the collection's
+  // region. An ID naming a deleted endpoint appears only in
+  // `sourceVpcEndpointIds`. Null when a matching policy's document could not
+  // be read.
+  sourceVpcEndpoints() []aws.opensearchserverless.vpcEndpoint
+  // Collection group the collection belongs to
+  //
+  // Null when the collection belongs to no collection group.
+  collectionGroup() aws.opensearchserverless.collectionGroup
+  // Ingestion streams that continuously load data from Amazon S3 into the collection
+  ingestionStreams() []aws.opensearchserverless.ingestionStream
+  // Ingestion jobs that load data from Amazon S3 into the collection once
+  ingestionJobs() []aws.opensearchserverless.ingestionJob
 }
 
 // Amazon OpenSearch Serverless security policy
@@ -39110,6 +39341,11 @@ private aws.opensearchserverless.securityPolicy @defaults("name type region") {
   //
   // Null for encryption policies.
   sourceVpcEndpointIds() []string
+  // OpenSearch Serverless VPC endpoints the network policy allows access through
+  //
+  // The endpoints `sourceVpcEndpointIds` names that exist in the policy's
+  // region. Null for encryption policies.
+  sourceVpcEndpoints() []aws.opensearchserverless.vpcEndpoint
   // AWS services the network policy allows private access from, for example bedrock.amazonaws.com
   //
   // Null for encryption policies.
@@ -39160,6 +39396,321 @@ private aws.opensearchserverless.accessPolicy @defaults("name region") {
   permissions() []string
   // Collection and index patterns the policy applies to, for example index/logs-*/*
   resources() []string
+}
+
+// Amazon OpenSearch Serverless security configuration
+//
+// An identity provider configuration that lets users sign in to OpenSearch
+// Serverless collections and dashboards, selected by `id`. `type` is saml
+// for a SAML identity provider, iamidentitycenter for IAM Identity Center,
+// or iamfederation for IAM federation. The SAML fields report the session
+// timeout and the attributes that map users and groups; the Identity Center
+// fields resolve the instance and application; the IAM federation fields
+// report the attributes that map users and groups.
+private aws.opensearchserverless.securityConfig @defaults("id type region") {
+  // Identifier of the configuration, for example saml/123456789012/myprovider
+  id string
+  // Type of the configuration: saml, iamidentitycenter, or iamfederation
+  type string
+  // Region of the configuration
+  region string
+  // Description of the configuration
+  description string
+  // Version of the configuration
+  configVersion string
+  // Time the configuration was created
+  createdAt time
+  // Time the configuration was last modified
+  updatedAt time
+  // Session timeout of the SAML configuration in minutes
+  //
+  // Null for other types and when the configuration sets no timeout.
+  samlSessionTimeout() int
+  // SAML assertion attribute that identifies the user
+  //
+  // Null for other types.
+  samlUserAttribute() string
+  // SAML assertion attribute that lists the user's groups
+  //
+  // Null for other types.
+  samlGroupAttribute() string
+  // Entity ID OpenSearch Serverless presents to the SAML identity provider
+  //
+  // Null for other types and when the configuration uses the default entity ID.
+  samlEntityId() string
+  // IAM Identity Center instance users sign in through
+  //
+  // Null for other types and when the instance is not visible to the account.
+  identityCenterInstance() aws.identitycenter.instance
+  // IAM Identity Center application that integrates OpenSearch Serverless
+  //
+  // Null for other types and when the application is not visible to the account.
+  identityCenterApplication() aws.identitycenter.application
+  // Identity Center attribute that identifies the user: UserId, UserName, or Email
+  //
+  // Null for other types.
+  identityCenterUserAttribute() string
+  // Identity Center attribute that identifies the user's groups: GroupId or GroupName
+  //
+  // Null for other types.
+  identityCenterGroupAttribute() string
+  // Attribute of the federated identity that identifies the user
+  //
+  // Null for other types.
+  iamFederationUserAttribute() string
+  // Attribute of the federated identity that lists the user's groups
+  //
+  // Null for other types.
+  iamFederationGroupAttribute() string
+}
+
+// Amazon OpenSearch Serverless lifecycle policy
+//
+// A retention policy that decides how long OpenSearch Serverless keeps the
+// data of the indexes it matches, selected by `type` and `name`. `resources`
+// lists the index patterns it matches, and `policy` holds each rule's
+// minimum retention (`MinIndexRetention`, for example 30d) or
+// `NoMinIndexRetention`.
+private aws.opensearchserverless.lifecyclePolicy @defaults("name type region") {
+  // Name of the policy
+  name string
+  // Type of the policy: retention
+  type string
+  // Region of the policy
+  region string
+  // Description of the policy
+  description string
+  // Version of the policy
+  policyVersion string
+  // Time the policy was created
+  createdAt time
+  // Time the policy was last modified
+  updatedAt time
+  // Policy document
+  //
+  // `Rules`, a list of entries with `ResourceType` (index), `Resource` (a
+  // list of index patterns), and either `MinIndexRetention` or
+  // `NoMinIndexRetention`.
+  policy() dict
+  // Index patterns the policy matches, for example index/logs/*
+  resources() []string
+}
+
+// Amazon OpenSearch Serverless VPC endpoint
+//
+// An interface endpoint that gives a VPC private access to OpenSearch
+// Serverless collections and dashboards, selected by `id`. Network policies
+// name the endpoints that may reach a collection. Covers the endpoint's VPC,
+// subnets, security groups, and status.
+private aws.opensearchserverless.vpcEndpoint @defaults("id name status region") {
+  // Identifier of the endpoint
+  id string
+  // Name of the endpoint
+  name string
+  // Region of the endpoint
+  region string
+  // Status of the endpoint
+  //
+  // One of PENDING, DELETING, ACTIVE, or FAILED.
+  status string
+  // Time the endpoint was created
+  createdAt time
+  // Failure code when the endpoint could not be created or deleted
+  failureCode string
+  // Failure message when the endpoint could not be created or deleted
+  failureMessage string
+  // VPC the endpoint gives access from
+  vpc() aws.vpc
+  // Subnets the endpoint is placed in
+  subnets() []aws.vpc.subnet
+  // Security groups that decide which traffic may reach the endpoint
+  securityGroups() []aws.ec2.securitygroup
+}
+
+// Amazon OpenSearch Serverless collection group
+//
+// A group of collections that share compute capacity, selected by `arn`.
+// Covers the minimum and maximum indexing and search capacity in OpenSearch
+// Compute Units, the capacity in use, standby replicas, the generation, and
+// the collections in the group.
+private aws.opensearchserverless.collectionGroup @defaults("name region") {
+  // ARN of the collection group
+  arn string
+  // Identifier of the collection group
+  id string
+  // Name of the collection group
+  name string
+  // Region of the collection group
+  region string
+  // Description of the collection group
+  description string
+  // Generation of the collection group: CLASSIC or NEXTGEN
+  generation string
+  // Whether standby replicas keep the collections available across Availability Zones
+  standbyReplicasEnabled bool
+  // Number of collections in the group
+  numberOfCollections int
+  // Minimum indexing capacity in OpenSearch Compute Units (null when not set)
+  minIndexingCapacity float
+  // Maximum indexing capacity in OpenSearch Compute Units (null when not set)
+  maxIndexingCapacity float
+  // Minimum search capacity in OpenSearch Compute Units (null when not set)
+  minSearchCapacity float
+  // Maximum search capacity in OpenSearch Compute Units (null when not set)
+  maxSearchCapacity float
+  // Indexing capacity in use in OpenSearch Compute Units (null when not reported)
+  currentIndexingCapacity float
+  // Search capacity in use in OpenSearch Compute Units (null when not reported)
+  currentSearchCapacity float
+  // Autoscaling status of the indexing capacity
+  //
+  // One of ACTION_SCALING_UP, ACTION_SCALING_DOWN, or NO_ACTION. Null when
+  // not reported.
+  indexingAutoscalingStatus string
+  // Autoscaling status of the search capacity
+  //
+  // One of ACTION_SCALING_UP, ACTION_SCALING_DOWN, or NO_ACTION. Null when
+  // not reported.
+  searchAutoscalingStatus string
+  // Time the collection group was created
+  createdAt time
+  // Tags for the collection group
+  tags map[string]string
+  // Collections in the group
+  collections() []aws.opensearchserverless.collection
+}
+
+// Amazon OpenSearch Serverless account settings in one region
+//
+// The capacity limits that cap how many OpenSearch Compute Units the
+// account's collections in the region can scale to, for indexing and for
+// search.
+private aws.opensearchserverless.accountSetting @defaults("region maxIndexingCapacity maxSearchCapacity") {
+  // Region of the settings
+  region string
+  // Maximum indexing capacity in OpenSearch Compute Units (null when not set)
+  maxIndexingCapacity int
+  // Maximum search capacity in OpenSearch Compute Units (null when not set)
+  maxSearchCapacity int
+}
+
+// Amazon OpenSearch Serverless ingestion stream
+//
+// A stream that continuously loads objects from Amazon S3 into an index of
+// a collection, driven by S3 event notifications delivered to an SQS
+// queue. Covers the source buckets, the queue, the IAM role the stream
+// uses, the target and failure indexes, status, active alerts, failure
+// reasons, and ingestion counts. The `arn` selects a stream.
+private aws.opensearchserverless.ingestionStream @defaults("name status indexName") {
+  // ARN of the ingestion stream
+  arn string
+  // Identifier of the ingestion stream
+  id string
+  // Name of the ingestion stream
+  name string
+  // Region of the ingestion stream
+  region string
+  // Collection the stream loads data into
+  collection() aws.opensearchserverless.collection
+  // Status of the stream
+  //
+  // One of CREATING, ACTIVE, DELETING, DELETED, CREATE_FAILED, or DELETE_FAILED.
+  status string
+  // Processing state of the stream
+  //
+  // One of STARTING, SCANNING, INGESTION_IN_PROGRESS, INGESTION_COMPLETE,
+  // STOPPED, or FAILED.
+  state string
+  // Index the stream writes documents to
+  indexName string
+  // Index the stream writes documents that failed ingestion to
+  failureIndexName string
+  // Revision of the stream configuration
+  revision int
+  // Time the stream was created
+  createdAt time
+  // Time the stream was last updated
+  updatedAt time
+  // IAM role the stream assumes to read its sources
+  iamRole() aws.iam.role
+  // SQS queue receiving the S3 event notifications of the source buckets
+  sqsQueue() aws.sqs.queue
+  // Source buckets of the stream
+  sourceBuckets() []aws.opensearchserverless.ingestionStream.sourceBucket
+  // Active alerts, each with a `code` (for example SOURCE_ACCESS_DENIED) and a `message`
+  activeAlerts []dict
+  // Reasons the stream failed, each with a `code` and a `message`
+  failureReasons []dict
+  // Number of S3 objects discovered for ingestion (null when not reported)
+  objectsDiscovered int
+  // Number of S3 objects ingested (null when not reported)
+  objectsIngested int
+  // Number of S3 objects that failed ingestion (null when not reported)
+  objectsFailed int
+}
+
+// Source bucket of an OpenSearch Serverless ingestion stream
+private aws.opensearchserverless.ingestionStream.sourceBucket @defaults("bucket initialScan") {
+  // S3 bucket the stream reads from
+  bucket() aws.s3.bucket
+  // AWS account ID that owns the bucket (empty when the stream derives it from the queue)
+  bucketOwnerAccountId string
+  // Whether the stream scans the objects already in the bucket first: ENABLED or DISABLED
+  initialScan string
+}
+
+// Amazon OpenSearch Serverless ingestion job
+//
+// A one-time job that loads the objects of an Amazon S3 bucket, optionally
+// limited to a key prefix, into an index of a collection. Covers the source
+// bucket, the target and failure indexes, status, active alerts, failure
+// reasons, and ingestion counts. The `arn` selects a job.
+private aws.opensearchserverless.ingestionJob @defaults("name status indexName") {
+  // ARN of the ingestion job
+  arn string
+  // Identifier of the ingestion job
+  id string
+  // Name of the ingestion job
+  name string
+  // Region of the ingestion job
+  region string
+  // Collection the job loads data into
+  collection() aws.opensearchserverless.collection
+  // Status of the job
+  //
+  // One of CREATING, ACTIVE, COMPLETED, CANCELLING, CANCELLED, or FAILED.
+  status string
+  // Processing state of the job
+  //
+  // One of STARTING, SCANNING, INGESTION_IN_PROGRESS, INGESTION_COMPLETE,
+  // STOPPED, or FAILED.
+  state string
+  // Index the job writes documents to
+  indexName string
+  // Index the job writes documents that failed ingestion to
+  failureIndexName string
+  // Revision of the job configuration
+  revision int
+  // Time the job was created
+  createdAt time
+  // Time the job was last updated
+  updatedAt time
+  // S3 bucket the job reads from
+  sourceBucket() aws.s3.bucket
+  // AWS account ID that owns the source bucket (empty when not reported)
+  sourceBucketOwnerAccountId string
+  // Key prefix limiting which objects the job reads (empty for the whole bucket)
+  sourceKeyPrefix string
+  // Active alerts, each with a `code` (for example SOURCE_ACCESS_DENIED) and a `message`
+  activeAlerts []dict
+  // Reasons the job failed, each with a `code` and a `message`
+  failureReasons []dict
+  // Number of S3 objects discovered for ingestion (null when not reported)
+  objectsDiscovered int
+  // Number of S3 objects ingested (null when not reported)
+  objectsIngested int
+  // Number of S3 objects that failed ingestion (null when not reported)
+  objectsFailed int
 }
 
 // Amazon EC2 Image Builder

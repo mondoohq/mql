@@ -245,6 +245,10 @@ const (
 	ResourceAwsEsDomain                                                         string = "aws.es.domain"
 	ResourceAwsOpensearch                                                       string = "aws.opensearch"
 	ResourceAwsOpensearchDomain                                                 string = "aws.opensearch.domain"
+	ResourceAwsOsis                                                             string = "aws.osis"
+	ResourceAwsOsisPipeline                                                     string = "aws.osis.pipeline"
+	ResourceAwsOsisPipelineEndpoint                                             string = "aws.osis.pipelineEndpoint"
+	ResourceAwsOsisPipelineEndpointConnection                                   string = "aws.osis.pipelineEndpointConnection"
 	ResourceAwsAcm                                                              string = "aws.acm"
 	ResourceAwsAcmCertificate                                                   string = "aws.acm.certificate"
 	ResourceAwsAcmInventoryConfiguration                                        string = "aws.acm.inventoryConfiguration"
@@ -1133,6 +1137,14 @@ const (
 	ResourceAwsOpensearchserverlessCollection                                   string = "aws.opensearchserverless.collection"
 	ResourceAwsOpensearchserverlessSecurityPolicy                               string = "aws.opensearchserverless.securityPolicy"
 	ResourceAwsOpensearchserverlessAccessPolicy                                 string = "aws.opensearchserverless.accessPolicy"
+	ResourceAwsOpensearchserverlessSecurityConfig                               string = "aws.opensearchserverless.securityConfig"
+	ResourceAwsOpensearchserverlessLifecyclePolicy                              string = "aws.opensearchserverless.lifecyclePolicy"
+	ResourceAwsOpensearchserverlessVpcEndpoint                                  string = "aws.opensearchserverless.vpcEndpoint"
+	ResourceAwsOpensearchserverlessCollectionGroup                              string = "aws.opensearchserverless.collectionGroup"
+	ResourceAwsOpensearchserverlessAccountSetting                               string = "aws.opensearchserverless.accountSetting"
+	ResourceAwsOpensearchserverlessIngestionStream                              string = "aws.opensearchserverless.ingestionStream"
+	ResourceAwsOpensearchserverlessIngestionStreamSourceBucket                  string = "aws.opensearchserverless.ingestionStream.sourceBucket"
+	ResourceAwsOpensearchserverlessIngestionJob                                 string = "aws.opensearchserverless.ingestionJob"
 	ResourceAwsImagebuilder                                                     string = "aws.imagebuilder"
 	ResourceAwsImagebuilderImagePipeline                                        string = "aws.imagebuilder.imagePipeline"
 	ResourceAwsImagebuilderImageRecipe                                          string = "aws.imagebuilder.imageRecipe"
@@ -2066,6 +2078,22 @@ func init() {
 		"aws.opensearch.domain": {
 			Init:   initAwsOpensearchDomain,
 			Create: createAwsOpensearchDomain,
+		},
+		"aws.osis": {
+			// to override args, implement: initAwsOsis(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsOsis,
+		},
+		"aws.osis.pipeline": {
+			// to override args, implement: initAwsOsisPipeline(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsOsisPipeline,
+		},
+		"aws.osis.pipelineEndpoint": {
+			// to override args, implement: initAwsOsisPipelineEndpoint(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsOsisPipelineEndpoint,
+		},
+		"aws.osis.pipelineEndpointConnection": {
+			// to override args, implement: initAwsOsisPipelineEndpointConnection(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsOsisPipelineEndpointConnection,
 		},
 		"aws.acm": {
 			// to override args, implement: initAwsAcm(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -5618,6 +5646,38 @@ func init() {
 		"aws.opensearchserverless.accessPolicy": {
 			// to override args, implement: initAwsOpensearchserverlessAccessPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsOpensearchserverlessAccessPolicy,
+		},
+		"aws.opensearchserverless.securityConfig": {
+			// to override args, implement: initAwsOpensearchserverlessSecurityConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsOpensearchserverlessSecurityConfig,
+		},
+		"aws.opensearchserverless.lifecyclePolicy": {
+			// to override args, implement: initAwsOpensearchserverlessLifecyclePolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsOpensearchserverlessLifecyclePolicy,
+		},
+		"aws.opensearchserverless.vpcEndpoint": {
+			// to override args, implement: initAwsOpensearchserverlessVpcEndpoint(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsOpensearchserverlessVpcEndpoint,
+		},
+		"aws.opensearchserverless.collectionGroup": {
+			// to override args, implement: initAwsOpensearchserverlessCollectionGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsOpensearchserverlessCollectionGroup,
+		},
+		"aws.opensearchserverless.accountSetting": {
+			// to override args, implement: initAwsOpensearchserverlessAccountSetting(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsOpensearchserverlessAccountSetting,
+		},
+		"aws.opensearchserverless.ingestionStream": {
+			// to override args, implement: initAwsOpensearchserverlessIngestionStream(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsOpensearchserverlessIngestionStream,
+		},
+		"aws.opensearchserverless.ingestionStream.sourceBucket": {
+			// to override args, implement: initAwsOpensearchserverlessIngestionStreamSourceBucket(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsOpensearchserverlessIngestionStreamSourceBucket,
+		},
+		"aws.opensearchserverless.ingestionJob": {
+			// to override args, implement: initAwsOpensearchserverlessIngestionJob(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsOpensearchserverlessIngestionJob,
 		},
 		"aws.imagebuilder": {
 			// to override args, implement: initAwsImagebuilder(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -12940,6 +13000,159 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.opensearch.domain.catalogKmsKey": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsOpensearchDomain).GetCatalogKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
+	},
+	"aws.opensearch.domain.naturalLanguageQueryGenerationDesiredState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchDomain).GetNaturalLanguageQueryGenerationDesiredState()).ToDataRes(types.String)
+	},
+	"aws.opensearch.domain.naturalLanguageQueryGenerationState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchDomain).GetNaturalLanguageQueryGenerationState()).ToDataRes(types.String)
+	},
+	"aws.opensearch.domain.s3VectorsEngineEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchDomain).GetS3VectorsEngineEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.opensearch.domain.serverlessVectorAccelerationEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchDomain).GetServerlessVectorAccelerationEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.osis.pipelines": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOsis).GetPipelines()).ToDataRes(types.Array(types.Resource("aws.osis.pipeline")))
+	},
+	"aws.osis.pipelineEndpoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOsis).GetPipelineEndpoints()).ToDataRes(types.Array(types.Resource("aws.osis.pipelineEndpoint")))
+	},
+	"aws.osis.pipelineEndpointConnections": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOsis).GetPipelineEndpointConnections()).ToDataRes(types.Array(types.Resource("aws.osis.pipelineEndpointConnection")))
+	},
+	"aws.osis.pipeline.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOsisPipeline).GetArn()).ToDataRes(types.String)
+	},
+	"aws.osis.pipeline.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOsisPipeline).GetName()).ToDataRes(types.String)
+	},
+	"aws.osis.pipeline.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOsisPipeline).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.osis.pipeline.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOsisPipeline).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.osis.pipeline.statusReason": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOsisPipeline).GetStatusReason()).ToDataRes(types.String)
+	},
+	"aws.osis.pipeline.minUnits": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOsisPipeline).GetMinUnits()).ToDataRes(types.Int)
+	},
+	"aws.osis.pipeline.maxUnits": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOsisPipeline).GetMaxUnits()).ToDataRes(types.Int)
+	},
+	"aws.osis.pipeline.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOsisPipeline).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.osis.pipeline.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOsisPipeline).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.osis.pipeline.destinations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOsisPipeline).GetDestinations()).ToDataRes(types.Array(types.Dict))
+	},
+	"aws.osis.pipeline.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOsisPipeline).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.osis.pipeline.ingestEndpointUrls": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOsisPipeline).GetIngestEndpointUrls()).ToDataRes(types.Array(types.String))
+	},
+	"aws.osis.pipeline.iamRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOsisPipeline).GetIamRole()).ToDataRes(types.Resource("aws.iam.role"))
+	},
+	"aws.osis.pipeline.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOsisPipeline).GetKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
+	},
+	"aws.osis.pipeline.persistentBufferEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOsisPipeline).GetPersistentBufferEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.osis.pipeline.loggingEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOsisPipeline).GetLoggingEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.osis.pipeline.logGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOsisPipeline).GetLogGroup()).ToDataRes(types.Resource("aws.cloudwatch.loggroup"))
+	},
+	"aws.osis.pipeline.isPublic": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOsisPipeline).GetIsPublic()).ToDataRes(types.Bool)
+	},
+	"aws.osis.pipeline.vpc": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOsisPipeline).GetVpc()).ToDataRes(types.Resource("aws.vpc"))
+	},
+	"aws.osis.pipeline.subnets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOsisPipeline).GetSubnets()).ToDataRes(types.Array(types.Resource("aws.vpc.subnet")))
+	},
+	"aws.osis.pipeline.securityGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOsisPipeline).GetSecurityGroups()).ToDataRes(types.Array(types.Resource("aws.ec2.securitygroup")))
+	},
+	"aws.osis.pipeline.vpcEndpoint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOsisPipeline).GetVpcEndpoint()).ToDataRes(types.Resource("aws.vpc.endpoint"))
+	},
+	"aws.osis.pipeline.vpcEndpointManagement": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOsisPipeline).GetVpcEndpointManagement()).ToDataRes(types.String)
+	},
+	"aws.osis.pipeline.vpcEndpointService": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOsisPipeline).GetVpcEndpointService()).ToDataRes(types.String)
+	},
+	"aws.osis.pipeline.vpcAttachmentEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOsisPipeline).GetVpcAttachmentEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.osis.pipeline.vpcAttachmentCidrBlock": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOsisPipeline).GetVpcAttachmentCidrBlock()).ToDataRes(types.String)
+	},
+	"aws.osis.pipeline.serviceVpcEndpoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOsisPipeline).GetServiceVpcEndpoints()).ToDataRes(types.Array(types.Resource("aws.opensearchserverless.vpcEndpoint")))
+	},
+	"aws.osis.pipeline.resourcePolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOsisPipeline).GetResourcePolicy()).ToDataRes(types.String)
+	},
+	"aws.osis.pipeline.policyStatements": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOsisPipeline).GetPolicyStatements()).ToDataRes(types.Array(types.Resource("aws.iam.policyStatement")))
+	},
+	"aws.osis.pipeline.endpointConnections": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOsisPipeline).GetEndpointConnections()).ToDataRes(types.Array(types.Resource("aws.osis.pipelineEndpointConnection")))
+	},
+	"aws.osis.pipelineEndpoint.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOsisPipelineEndpoint).GetId()).ToDataRes(types.String)
+	},
+	"aws.osis.pipelineEndpoint.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOsisPipelineEndpoint).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.osis.pipelineEndpoint.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOsisPipelineEndpoint).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.osis.pipelineEndpoint.ingestEndpointUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOsisPipelineEndpoint).GetIngestEndpointUrl()).ToDataRes(types.String)
+	},
+	"aws.osis.pipelineEndpoint.pipelineArn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOsisPipelineEndpoint).GetPipelineArn()).ToDataRes(types.String)
+	},
+	"aws.osis.pipelineEndpoint.pipeline": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOsisPipelineEndpoint).GetPipeline()).ToDataRes(types.Resource("aws.osis.pipeline"))
+	},
+	"aws.osis.pipelineEndpoint.vpc": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOsisPipelineEndpoint).GetVpc()).ToDataRes(types.Resource("aws.vpc"))
+	},
+	"aws.osis.pipelineEndpoint.subnets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOsisPipelineEndpoint).GetSubnets()).ToDataRes(types.Array(types.Resource("aws.vpc.subnet")))
+	},
+	"aws.osis.pipelineEndpoint.securityGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOsisPipelineEndpoint).GetSecurityGroups()).ToDataRes(types.Array(types.Resource("aws.ec2.securitygroup")))
+	},
+	"aws.osis.pipelineEndpointConnection.endpointId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOsisPipelineEndpointConnection).GetEndpointId()).ToDataRes(types.String)
+	},
+	"aws.osis.pipelineEndpointConnection.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOsisPipelineEndpointConnection).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.osis.pipelineEndpointConnection.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOsisPipelineEndpointConnection).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.osis.pipelineEndpointConnection.vpcEndpointOwner": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOsisPipelineEndpointConnection).GetVpcEndpointOwner()).ToDataRes(types.String)
+	},
+	"aws.osis.pipelineEndpointConnection.pipeline": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOsisPipelineEndpointConnection).GetPipeline()).ToDataRes(types.Resource("aws.osis.pipeline"))
 	},
 	"aws.acm.certificates": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsAcm).GetCertificates()).ToDataRes(types.Array(types.Resource("aws.acm.certificate")))
@@ -42707,6 +42920,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.opensearchserverless.accessPolicies": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsOpensearchserverless).GetAccessPolicies()).ToDataRes(types.Array(types.Resource("aws.opensearchserverless.accessPolicy")))
 	},
+	"aws.opensearchserverless.securityConfigs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverless).GetSecurityConfigs()).ToDataRes(types.Array(types.Resource("aws.opensearchserverless.securityConfig")))
+	},
+	"aws.opensearchserverless.lifecyclePolicies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverless).GetLifecyclePolicies()).ToDataRes(types.Array(types.Resource("aws.opensearchserverless.lifecyclePolicy")))
+	},
+	"aws.opensearchserverless.vpcEndpoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverless).GetVpcEndpoints()).ToDataRes(types.Array(types.Resource("aws.opensearchserverless.vpcEndpoint")))
+	},
+	"aws.opensearchserverless.collectionGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverless).GetCollectionGroups()).ToDataRes(types.Array(types.Resource("aws.opensearchserverless.collectionGroup")))
+	},
+	"aws.opensearchserverless.accountSettings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverless).GetAccountSettings()).ToDataRes(types.Array(types.Resource("aws.opensearchserverless.accountSetting")))
+	},
 	"aws.opensearchserverless.collection.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsOpensearchserverlessCollection).GetArn()).ToDataRes(types.String)
 	},
@@ -42767,6 +42995,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.opensearchserverless.collection.sourceVpcEndpointIds": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsOpensearchserverlessCollection).GetSourceVpcEndpointIds()).ToDataRes(types.Array(types.String))
 	},
+	"aws.opensearchserverless.collection.sourceVpcEndpoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessCollection).GetSourceVpcEndpoints()).ToDataRes(types.Array(types.Resource("aws.opensearchserverless.vpcEndpoint")))
+	},
+	"aws.opensearchserverless.collection.collectionGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessCollection).GetCollectionGroup()).ToDataRes(types.Resource("aws.opensearchserverless.collectionGroup"))
+	},
+	"aws.opensearchserverless.collection.ingestionStreams": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessCollection).GetIngestionStreams()).ToDataRes(types.Array(types.Resource("aws.opensearchserverless.ingestionStream")))
+	},
+	"aws.opensearchserverless.collection.ingestionJobs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessCollection).GetIngestionJobs()).ToDataRes(types.Array(types.Resource("aws.opensearchserverless.ingestionJob")))
+	},
 	"aws.opensearchserverless.securityPolicy.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsOpensearchserverlessSecurityPolicy).GetName()).ToDataRes(types.String)
 	},
@@ -42799,6 +43039,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.opensearchserverless.securityPolicy.sourceVpcEndpointIds": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsOpensearchserverlessSecurityPolicy).GetSourceVpcEndpointIds()).ToDataRes(types.Array(types.String))
+	},
+	"aws.opensearchserverless.securityPolicy.sourceVpcEndpoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessSecurityPolicy).GetSourceVpcEndpoints()).ToDataRes(types.Array(types.Resource("aws.opensearchserverless.vpcEndpoint")))
 	},
 	"aws.opensearchserverless.securityPolicy.sourceServices": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsOpensearchserverlessSecurityPolicy).GetSourceServices()).ToDataRes(types.Array(types.String))
@@ -42841,6 +43084,309 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.opensearchserverless.accessPolicy.resources": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsOpensearchserverlessAccessPolicy).GetResources()).ToDataRes(types.Array(types.String))
+	},
+	"aws.opensearchserverless.securityConfig.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessSecurityConfig).GetId()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.securityConfig.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessSecurityConfig).GetType()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.securityConfig.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessSecurityConfig).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.securityConfig.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessSecurityConfig).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.securityConfig.configVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessSecurityConfig).GetConfigVersion()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.securityConfig.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessSecurityConfig).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.opensearchserverless.securityConfig.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessSecurityConfig).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.opensearchserverless.securityConfig.samlSessionTimeout": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessSecurityConfig).GetSamlSessionTimeout()).ToDataRes(types.Int)
+	},
+	"aws.opensearchserverless.securityConfig.samlUserAttribute": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessSecurityConfig).GetSamlUserAttribute()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.securityConfig.samlGroupAttribute": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessSecurityConfig).GetSamlGroupAttribute()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.securityConfig.samlEntityId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessSecurityConfig).GetSamlEntityId()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.securityConfig.identityCenterInstance": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessSecurityConfig).GetIdentityCenterInstance()).ToDataRes(types.Resource("aws.identitycenter.instance"))
+	},
+	"aws.opensearchserverless.securityConfig.identityCenterApplication": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessSecurityConfig).GetIdentityCenterApplication()).ToDataRes(types.Resource("aws.identitycenter.application"))
+	},
+	"aws.opensearchserverless.securityConfig.identityCenterUserAttribute": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessSecurityConfig).GetIdentityCenterUserAttribute()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.securityConfig.identityCenterGroupAttribute": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessSecurityConfig).GetIdentityCenterGroupAttribute()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.securityConfig.iamFederationUserAttribute": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessSecurityConfig).GetIamFederationUserAttribute()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.securityConfig.iamFederationGroupAttribute": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessSecurityConfig).GetIamFederationGroupAttribute()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.lifecyclePolicy.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessLifecyclePolicy).GetName()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.lifecyclePolicy.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessLifecyclePolicy).GetType()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.lifecyclePolicy.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessLifecyclePolicy).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.lifecyclePolicy.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessLifecyclePolicy).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.lifecyclePolicy.policyVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessLifecyclePolicy).GetPolicyVersion()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.lifecyclePolicy.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessLifecyclePolicy).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.opensearchserverless.lifecyclePolicy.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessLifecyclePolicy).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.opensearchserverless.lifecyclePolicy.policy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessLifecyclePolicy).GetPolicy()).ToDataRes(types.Dict)
+	},
+	"aws.opensearchserverless.lifecyclePolicy.resources": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessLifecyclePolicy).GetResources()).ToDataRes(types.Array(types.String))
+	},
+	"aws.opensearchserverless.vpcEndpoint.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessVpcEndpoint).GetId()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.vpcEndpoint.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessVpcEndpoint).GetName()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.vpcEndpoint.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessVpcEndpoint).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.vpcEndpoint.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessVpcEndpoint).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.vpcEndpoint.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessVpcEndpoint).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.opensearchserverless.vpcEndpoint.failureCode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessVpcEndpoint).GetFailureCode()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.vpcEndpoint.failureMessage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessVpcEndpoint).GetFailureMessage()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.vpcEndpoint.vpc": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessVpcEndpoint).GetVpc()).ToDataRes(types.Resource("aws.vpc"))
+	},
+	"aws.opensearchserverless.vpcEndpoint.subnets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessVpcEndpoint).GetSubnets()).ToDataRes(types.Array(types.Resource("aws.vpc.subnet")))
+	},
+	"aws.opensearchserverless.vpcEndpoint.securityGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessVpcEndpoint).GetSecurityGroups()).ToDataRes(types.Array(types.Resource("aws.ec2.securitygroup")))
+	},
+	"aws.opensearchserverless.collectionGroup.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessCollectionGroup).GetArn()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.collectionGroup.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessCollectionGroup).GetId()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.collectionGroup.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessCollectionGroup).GetName()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.collectionGroup.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessCollectionGroup).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.collectionGroup.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessCollectionGroup).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.collectionGroup.generation": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessCollectionGroup).GetGeneration()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.collectionGroup.standbyReplicasEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessCollectionGroup).GetStandbyReplicasEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.opensearchserverless.collectionGroup.numberOfCollections": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessCollectionGroup).GetNumberOfCollections()).ToDataRes(types.Int)
+	},
+	"aws.opensearchserverless.collectionGroup.minIndexingCapacity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessCollectionGroup).GetMinIndexingCapacity()).ToDataRes(types.Float)
+	},
+	"aws.opensearchserverless.collectionGroup.maxIndexingCapacity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessCollectionGroup).GetMaxIndexingCapacity()).ToDataRes(types.Float)
+	},
+	"aws.opensearchserverless.collectionGroup.minSearchCapacity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessCollectionGroup).GetMinSearchCapacity()).ToDataRes(types.Float)
+	},
+	"aws.opensearchserverless.collectionGroup.maxSearchCapacity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessCollectionGroup).GetMaxSearchCapacity()).ToDataRes(types.Float)
+	},
+	"aws.opensearchserverless.collectionGroup.currentIndexingCapacity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessCollectionGroup).GetCurrentIndexingCapacity()).ToDataRes(types.Float)
+	},
+	"aws.opensearchserverless.collectionGroup.currentSearchCapacity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessCollectionGroup).GetCurrentSearchCapacity()).ToDataRes(types.Float)
+	},
+	"aws.opensearchserverless.collectionGroup.indexingAutoscalingStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessCollectionGroup).GetIndexingAutoscalingStatus()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.collectionGroup.searchAutoscalingStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessCollectionGroup).GetSearchAutoscalingStatus()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.collectionGroup.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessCollectionGroup).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.opensearchserverless.collectionGroup.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessCollectionGroup).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.opensearchserverless.collectionGroup.collections": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessCollectionGroup).GetCollections()).ToDataRes(types.Array(types.Resource("aws.opensearchserverless.collection")))
+	},
+	"aws.opensearchserverless.accountSetting.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessAccountSetting).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.accountSetting.maxIndexingCapacity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessAccountSetting).GetMaxIndexingCapacity()).ToDataRes(types.Int)
+	},
+	"aws.opensearchserverless.accountSetting.maxSearchCapacity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessAccountSetting).GetMaxSearchCapacity()).ToDataRes(types.Int)
+	},
+	"aws.opensearchserverless.ingestionStream.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessIngestionStream).GetArn()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.ingestionStream.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessIngestionStream).GetId()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.ingestionStream.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessIngestionStream).GetName()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.ingestionStream.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessIngestionStream).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.ingestionStream.collection": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessIngestionStream).GetCollection()).ToDataRes(types.Resource("aws.opensearchserverless.collection"))
+	},
+	"aws.opensearchserverless.ingestionStream.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessIngestionStream).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.ingestionStream.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessIngestionStream).GetState()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.ingestionStream.indexName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessIngestionStream).GetIndexName()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.ingestionStream.failureIndexName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessIngestionStream).GetFailureIndexName()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.ingestionStream.revision": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessIngestionStream).GetRevision()).ToDataRes(types.Int)
+	},
+	"aws.opensearchserverless.ingestionStream.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessIngestionStream).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.opensearchserverless.ingestionStream.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessIngestionStream).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.opensearchserverless.ingestionStream.iamRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessIngestionStream).GetIamRole()).ToDataRes(types.Resource("aws.iam.role"))
+	},
+	"aws.opensearchserverless.ingestionStream.sqsQueue": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessIngestionStream).GetSqsQueue()).ToDataRes(types.Resource("aws.sqs.queue"))
+	},
+	"aws.opensearchserverless.ingestionStream.sourceBuckets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessIngestionStream).GetSourceBuckets()).ToDataRes(types.Array(types.Resource("aws.opensearchserverless.ingestionStream.sourceBucket")))
+	},
+	"aws.opensearchserverless.ingestionStream.activeAlerts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessIngestionStream).GetActiveAlerts()).ToDataRes(types.Array(types.Dict))
+	},
+	"aws.opensearchserverless.ingestionStream.failureReasons": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessIngestionStream).GetFailureReasons()).ToDataRes(types.Array(types.Dict))
+	},
+	"aws.opensearchserverless.ingestionStream.objectsDiscovered": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessIngestionStream).GetObjectsDiscovered()).ToDataRes(types.Int)
+	},
+	"aws.opensearchserverless.ingestionStream.objectsIngested": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessIngestionStream).GetObjectsIngested()).ToDataRes(types.Int)
+	},
+	"aws.opensearchserverless.ingestionStream.objectsFailed": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessIngestionStream).GetObjectsFailed()).ToDataRes(types.Int)
+	},
+	"aws.opensearchserverless.ingestionStream.sourceBucket.bucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessIngestionStreamSourceBucket).GetBucket()).ToDataRes(types.Resource("aws.s3.bucket"))
+	},
+	"aws.opensearchserverless.ingestionStream.sourceBucket.bucketOwnerAccountId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessIngestionStreamSourceBucket).GetBucketOwnerAccountId()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.ingestionStream.sourceBucket.initialScan": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessIngestionStreamSourceBucket).GetInitialScan()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.ingestionJob.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessIngestionJob).GetArn()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.ingestionJob.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessIngestionJob).GetId()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.ingestionJob.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessIngestionJob).GetName()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.ingestionJob.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessIngestionJob).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.ingestionJob.collection": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessIngestionJob).GetCollection()).ToDataRes(types.Resource("aws.opensearchserverless.collection"))
+	},
+	"aws.opensearchserverless.ingestionJob.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessIngestionJob).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.ingestionJob.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessIngestionJob).GetState()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.ingestionJob.indexName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessIngestionJob).GetIndexName()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.ingestionJob.failureIndexName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessIngestionJob).GetFailureIndexName()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.ingestionJob.revision": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessIngestionJob).GetRevision()).ToDataRes(types.Int)
+	},
+	"aws.opensearchserverless.ingestionJob.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessIngestionJob).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.opensearchserverless.ingestionJob.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessIngestionJob).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.opensearchserverless.ingestionJob.sourceBucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessIngestionJob).GetSourceBucket()).ToDataRes(types.Resource("aws.s3.bucket"))
+	},
+	"aws.opensearchserverless.ingestionJob.sourceBucketOwnerAccountId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessIngestionJob).GetSourceBucketOwnerAccountId()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.ingestionJob.sourceKeyPrefix": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessIngestionJob).GetSourceKeyPrefix()).ToDataRes(types.String)
+	},
+	"aws.opensearchserverless.ingestionJob.activeAlerts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessIngestionJob).GetActiveAlerts()).ToDataRes(types.Array(types.Dict))
+	},
+	"aws.opensearchserverless.ingestionJob.failureReasons": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessIngestionJob).GetFailureReasons()).ToDataRes(types.Array(types.Dict))
+	},
+	"aws.opensearchserverless.ingestionJob.objectsDiscovered": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessIngestionJob).GetObjectsDiscovered()).ToDataRes(types.Int)
+	},
+	"aws.opensearchserverless.ingestionJob.objectsIngested": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessIngestionJob).GetObjectsIngested()).ToDataRes(types.Int)
+	},
+	"aws.opensearchserverless.ingestionJob.objectsFailed": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOpensearchserverlessIngestionJob).GetObjectsFailed()).ToDataRes(types.Int)
 	},
 	"aws.imagebuilder.imagePipelines": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsImagebuilder).GetImagePipelines()).ToDataRes(types.Array(types.Resource("aws.imagebuilder.imagePipeline")))
@@ -53873,6 +54419,226 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.opensearch.domain.catalogKmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsOpensearchDomain).CatalogKmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
+		return
+	},
+	"aws.opensearch.domain.naturalLanguageQueryGenerationDesiredState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchDomain).NaturalLanguageQueryGenerationDesiredState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearch.domain.naturalLanguageQueryGenerationState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchDomain).NaturalLanguageQueryGenerationState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearch.domain.s3VectorsEngineEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchDomain).S3VectorsEngineEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.opensearch.domain.serverlessVectorAccelerationEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchDomain).ServerlessVectorAccelerationEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.osis.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsis).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.osis.pipelines": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsis).Pipelines, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.osis.pipelineEndpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsis).PipelineEndpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.osis.pipelineEndpointConnections": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsis).PipelineEndpointConnections, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.osis.pipeline.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsisPipeline).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.osis.pipeline.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsisPipeline).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.osis.pipeline.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsisPipeline).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.osis.pipeline.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsisPipeline).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.osis.pipeline.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsisPipeline).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.osis.pipeline.statusReason": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsisPipeline).StatusReason, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.osis.pipeline.minUnits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsisPipeline).MinUnits, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.osis.pipeline.maxUnits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsisPipeline).MaxUnits, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.osis.pipeline.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsisPipeline).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.osis.pipeline.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsisPipeline).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.osis.pipeline.destinations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsisPipeline).Destinations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.osis.pipeline.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsisPipeline).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.osis.pipeline.ingestEndpointUrls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsisPipeline).IngestEndpointUrls, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.osis.pipeline.iamRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsisPipeline).IamRole, ok = plugin.RawToTValue[*mqlAwsIamRole](v.Value, v.Error)
+		return
+	},
+	"aws.osis.pipeline.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsisPipeline).KmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
+		return
+	},
+	"aws.osis.pipeline.persistentBufferEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsisPipeline).PersistentBufferEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.osis.pipeline.loggingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsisPipeline).LoggingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.osis.pipeline.logGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsisPipeline).LogGroup, ok = plugin.RawToTValue[*mqlAwsCloudwatchLoggroup](v.Value, v.Error)
+		return
+	},
+	"aws.osis.pipeline.isPublic": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsisPipeline).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.osis.pipeline.vpc": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsisPipeline).Vpc, ok = plugin.RawToTValue[*mqlAwsVpc](v.Value, v.Error)
+		return
+	},
+	"aws.osis.pipeline.subnets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsisPipeline).Subnets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.osis.pipeline.securityGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsisPipeline).SecurityGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.osis.pipeline.vpcEndpoint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsisPipeline).VpcEndpoint, ok = plugin.RawToTValue[*mqlAwsVpcEndpoint](v.Value, v.Error)
+		return
+	},
+	"aws.osis.pipeline.vpcEndpointManagement": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsisPipeline).VpcEndpointManagement, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.osis.pipeline.vpcEndpointService": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsisPipeline).VpcEndpointService, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.osis.pipeline.vpcAttachmentEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsisPipeline).VpcAttachmentEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.osis.pipeline.vpcAttachmentCidrBlock": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsisPipeline).VpcAttachmentCidrBlock, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.osis.pipeline.serviceVpcEndpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsisPipeline).ServiceVpcEndpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.osis.pipeline.resourcePolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsisPipeline).ResourcePolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.osis.pipeline.policyStatements": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsisPipeline).PolicyStatements, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.osis.pipeline.endpointConnections": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsisPipeline).EndpointConnections, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.osis.pipelineEndpoint.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsisPipelineEndpoint).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.osis.pipelineEndpoint.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsisPipelineEndpoint).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.osis.pipelineEndpoint.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsisPipelineEndpoint).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.osis.pipelineEndpoint.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsisPipelineEndpoint).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.osis.pipelineEndpoint.ingestEndpointUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsisPipelineEndpoint).IngestEndpointUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.osis.pipelineEndpoint.pipelineArn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsisPipelineEndpoint).PipelineArn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.osis.pipelineEndpoint.pipeline": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsisPipelineEndpoint).Pipeline, ok = plugin.RawToTValue[*mqlAwsOsisPipeline](v.Value, v.Error)
+		return
+	},
+	"aws.osis.pipelineEndpoint.vpc": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsisPipelineEndpoint).Vpc, ok = plugin.RawToTValue[*mqlAwsVpc](v.Value, v.Error)
+		return
+	},
+	"aws.osis.pipelineEndpoint.subnets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsisPipelineEndpoint).Subnets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.osis.pipelineEndpoint.securityGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsisPipelineEndpoint).SecurityGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.osis.pipelineEndpointConnection.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsisPipelineEndpointConnection).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.osis.pipelineEndpointConnection.endpointId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsisPipelineEndpointConnection).EndpointId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.osis.pipelineEndpointConnection.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsisPipelineEndpointConnection).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.osis.pipelineEndpointConnection.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsisPipelineEndpointConnection).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.osis.pipelineEndpointConnection.vpcEndpointOwner": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsisPipelineEndpointConnection).VpcEndpointOwner, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.osis.pipelineEndpointConnection.pipeline": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOsisPipelineEndpointConnection).Pipeline, ok = plugin.RawToTValue[*mqlAwsOsisPipeline](v.Value, v.Error)
 		return
 	},
 	"aws.acm.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -97103,6 +97869,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsOpensearchserverless).AccessPolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"aws.opensearchserverless.securityConfigs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverless).SecurityConfigs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.lifecyclePolicies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverless).LifecyclePolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.vpcEndpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverless).VpcEndpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.collectionGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverless).CollectionGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.accountSettings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverless).AccountSettings, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"aws.opensearchserverless.collection.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsOpensearchserverlessCollection).__id, ok = v.Value.(string)
 		return
@@ -97187,6 +97973,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsOpensearchserverlessCollection).SourceVpcEndpointIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"aws.opensearchserverless.collection.sourceVpcEndpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessCollection).SourceVpcEndpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.collection.collectionGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessCollection).CollectionGroup, ok = plugin.RawToTValue[*mqlAwsOpensearchserverlessCollectionGroup](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.collection.ingestionStreams": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessCollection).IngestionStreams, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.collection.ingestionJobs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessCollection).IngestionJobs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"aws.opensearchserverless.securityPolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsOpensearchserverlessSecurityPolicy).__id, ok = v.Value.(string)
 		return
@@ -97233,6 +98035,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.opensearchserverless.securityPolicy.sourceVpcEndpointIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsOpensearchserverlessSecurityPolicy).SourceVpcEndpointIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.securityPolicy.sourceVpcEndpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessSecurityPolicy).SourceVpcEndpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"aws.opensearchserverless.securityPolicy.sourceServices": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -97293,6 +98099,442 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.opensearchserverless.accessPolicy.resources": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsOpensearchserverlessAccessPolicy).Resources, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.securityConfig.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessSecurityConfig).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.opensearchserverless.securityConfig.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessSecurityConfig).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.securityConfig.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessSecurityConfig).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.securityConfig.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessSecurityConfig).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.securityConfig.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessSecurityConfig).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.securityConfig.configVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessSecurityConfig).ConfigVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.securityConfig.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessSecurityConfig).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.securityConfig.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessSecurityConfig).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.securityConfig.samlSessionTimeout": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessSecurityConfig).SamlSessionTimeout, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.securityConfig.samlUserAttribute": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessSecurityConfig).SamlUserAttribute, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.securityConfig.samlGroupAttribute": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessSecurityConfig).SamlGroupAttribute, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.securityConfig.samlEntityId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessSecurityConfig).SamlEntityId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.securityConfig.identityCenterInstance": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessSecurityConfig).IdentityCenterInstance, ok = plugin.RawToTValue[*mqlAwsIdentitycenterInstance](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.securityConfig.identityCenterApplication": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessSecurityConfig).IdentityCenterApplication, ok = plugin.RawToTValue[*mqlAwsIdentitycenterApplication](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.securityConfig.identityCenterUserAttribute": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessSecurityConfig).IdentityCenterUserAttribute, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.securityConfig.identityCenterGroupAttribute": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessSecurityConfig).IdentityCenterGroupAttribute, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.securityConfig.iamFederationUserAttribute": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessSecurityConfig).IamFederationUserAttribute, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.securityConfig.iamFederationGroupAttribute": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessSecurityConfig).IamFederationGroupAttribute, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.lifecyclePolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessLifecyclePolicy).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.opensearchserverless.lifecyclePolicy.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessLifecyclePolicy).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.lifecyclePolicy.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessLifecyclePolicy).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.lifecyclePolicy.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessLifecyclePolicy).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.lifecyclePolicy.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessLifecyclePolicy).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.lifecyclePolicy.policyVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessLifecyclePolicy).PolicyVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.lifecyclePolicy.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessLifecyclePolicy).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.lifecyclePolicy.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessLifecyclePolicy).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.lifecyclePolicy.policy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessLifecyclePolicy).Policy, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.lifecyclePolicy.resources": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessLifecyclePolicy).Resources, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.vpcEndpoint.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessVpcEndpoint).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.opensearchserverless.vpcEndpoint.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessVpcEndpoint).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.vpcEndpoint.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessVpcEndpoint).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.vpcEndpoint.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessVpcEndpoint).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.vpcEndpoint.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessVpcEndpoint).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.vpcEndpoint.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessVpcEndpoint).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.vpcEndpoint.failureCode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessVpcEndpoint).FailureCode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.vpcEndpoint.failureMessage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessVpcEndpoint).FailureMessage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.vpcEndpoint.vpc": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessVpcEndpoint).Vpc, ok = plugin.RawToTValue[*mqlAwsVpc](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.vpcEndpoint.subnets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessVpcEndpoint).Subnets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.vpcEndpoint.securityGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessVpcEndpoint).SecurityGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.collectionGroup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessCollectionGroup).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.opensearchserverless.collectionGroup.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessCollectionGroup).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.collectionGroup.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessCollectionGroup).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.collectionGroup.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessCollectionGroup).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.collectionGroup.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessCollectionGroup).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.collectionGroup.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessCollectionGroup).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.collectionGroup.generation": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessCollectionGroup).Generation, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.collectionGroup.standbyReplicasEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessCollectionGroup).StandbyReplicasEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.collectionGroup.numberOfCollections": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessCollectionGroup).NumberOfCollections, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.collectionGroup.minIndexingCapacity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessCollectionGroup).MinIndexingCapacity, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.collectionGroup.maxIndexingCapacity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessCollectionGroup).MaxIndexingCapacity, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.collectionGroup.minSearchCapacity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessCollectionGroup).MinSearchCapacity, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.collectionGroup.maxSearchCapacity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessCollectionGroup).MaxSearchCapacity, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.collectionGroup.currentIndexingCapacity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessCollectionGroup).CurrentIndexingCapacity, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.collectionGroup.currentSearchCapacity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessCollectionGroup).CurrentSearchCapacity, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.collectionGroup.indexingAutoscalingStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessCollectionGroup).IndexingAutoscalingStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.collectionGroup.searchAutoscalingStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessCollectionGroup).SearchAutoscalingStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.collectionGroup.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessCollectionGroup).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.collectionGroup.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessCollectionGroup).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.collectionGroup.collections": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessCollectionGroup).Collections, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.accountSetting.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessAccountSetting).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.opensearchserverless.accountSetting.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessAccountSetting).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.accountSetting.maxIndexingCapacity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessAccountSetting).MaxIndexingCapacity, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.accountSetting.maxSearchCapacity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessAccountSetting).MaxSearchCapacity, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.ingestionStream.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessIngestionStream).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.opensearchserverless.ingestionStream.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessIngestionStream).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.ingestionStream.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessIngestionStream).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.ingestionStream.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessIngestionStream).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.ingestionStream.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessIngestionStream).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.ingestionStream.collection": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessIngestionStream).Collection, ok = plugin.RawToTValue[*mqlAwsOpensearchserverlessCollection](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.ingestionStream.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessIngestionStream).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.ingestionStream.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessIngestionStream).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.ingestionStream.indexName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessIngestionStream).IndexName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.ingestionStream.failureIndexName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessIngestionStream).FailureIndexName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.ingestionStream.revision": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessIngestionStream).Revision, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.ingestionStream.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessIngestionStream).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.ingestionStream.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessIngestionStream).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.ingestionStream.iamRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessIngestionStream).IamRole, ok = plugin.RawToTValue[*mqlAwsIamRole](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.ingestionStream.sqsQueue": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessIngestionStream).SqsQueue, ok = plugin.RawToTValue[*mqlAwsSqsQueue](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.ingestionStream.sourceBuckets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessIngestionStream).SourceBuckets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.ingestionStream.activeAlerts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessIngestionStream).ActiveAlerts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.ingestionStream.failureReasons": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessIngestionStream).FailureReasons, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.ingestionStream.objectsDiscovered": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessIngestionStream).ObjectsDiscovered, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.ingestionStream.objectsIngested": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessIngestionStream).ObjectsIngested, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.ingestionStream.objectsFailed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessIngestionStream).ObjectsFailed, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.ingestionStream.sourceBucket.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessIngestionStreamSourceBucket).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.opensearchserverless.ingestionStream.sourceBucket.bucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessIngestionStreamSourceBucket).Bucket, ok = plugin.RawToTValue[*mqlAwsS3Bucket](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.ingestionStream.sourceBucket.bucketOwnerAccountId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessIngestionStreamSourceBucket).BucketOwnerAccountId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.ingestionStream.sourceBucket.initialScan": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessIngestionStreamSourceBucket).InitialScan, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.ingestionJob.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessIngestionJob).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.opensearchserverless.ingestionJob.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessIngestionJob).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.ingestionJob.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessIngestionJob).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.ingestionJob.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessIngestionJob).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.ingestionJob.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessIngestionJob).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.ingestionJob.collection": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessIngestionJob).Collection, ok = plugin.RawToTValue[*mqlAwsOpensearchserverlessCollection](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.ingestionJob.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessIngestionJob).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.ingestionJob.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessIngestionJob).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.ingestionJob.indexName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessIngestionJob).IndexName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.ingestionJob.failureIndexName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessIngestionJob).FailureIndexName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.ingestionJob.revision": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessIngestionJob).Revision, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.ingestionJob.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessIngestionJob).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.ingestionJob.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessIngestionJob).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.ingestionJob.sourceBucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessIngestionJob).SourceBucket, ok = plugin.RawToTValue[*mqlAwsS3Bucket](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.ingestionJob.sourceBucketOwnerAccountId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessIngestionJob).SourceBucketOwnerAccountId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.ingestionJob.sourceKeyPrefix": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessIngestionJob).SourceKeyPrefix, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.ingestionJob.activeAlerts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessIngestionJob).ActiveAlerts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.ingestionJob.failureReasons": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessIngestionJob).FailureReasons, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.ingestionJob.objectsDiscovered": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessIngestionJob).ObjectsDiscovered, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.ingestionJob.objectsIngested": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessIngestionJob).ObjectsIngested, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.opensearchserverless.ingestionJob.objectsFailed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOpensearchserverlessIngestionJob).ObjectsFailed, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"aws.imagebuilder.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -125930,91 +127172,95 @@ type mqlAwsOpensearchDomain struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAwsOpensearchDomainInternal
-	Arn                                plugin.TValue[string]
-	Name                               plugin.TValue[string]
-	DomainId                           plugin.TValue[string]
-	Region                             plugin.TValue[string]
-	EngineVersion                      plugin.TValue[string]
-	Endpoint                           plugin.TValue[string]
-	EncryptionAtRestEnabled            plugin.TValue[bool]
-	EncryptionAtRestMode               plugin.TValue[string]
-	EncryptionAtRestKmsKey             plugin.TValue[*mqlAwsKmsKey]
-	NodeToNodeEncryptionEnabled        plugin.TValue[bool]
-	DedicatedMasterEnabled             plugin.TValue[bool]
-	DedicatedMasterType                plugin.TValue[string]
-	DedicatedMasterCount               plugin.TValue[int64]
-	InstanceType                       plugin.TValue[string]
-	InstanceCount                      plugin.TValue[int64]
-	ZoneAwarenessEnabled               plugin.TValue[bool]
-	AvailabilityZoneCount              plugin.TValue[int64]
-	WarmEnabled                        plugin.TValue[bool]
-	WarmType                           plugin.TValue[string]
-	WarmCount                          plugin.TValue[int64]
-	ColdStorageEnabled                 plugin.TValue[bool]
-	EbsEnabled                         plugin.TValue[bool]
-	EbsVolumeType                      plugin.TValue[string]
-	EbsVolumeSize                      plugin.TValue[int64]
-	EbsIops                            plugin.TValue[int64]
-	EbsThroughput                      plugin.TValue[int64]
-	Vpc                                plugin.TValue[*mqlAwsVpc]
-	VpcEgressEnabled                   plugin.TValue[bool]
-	EnforceHTTPS                       plugin.TValue[bool]
-	TlsSecurityPolicy                  plugin.TValue[string]
-	AccessPolicies                     plugin.TValue[string]
-	PolicyStatements                   plugin.TValue[[]any]
-	IsPublic                           plugin.TValue[bool]
-	CustomEndpointEnabled              plugin.TValue[bool]
-	CustomEndpoint                     plugin.TValue[string]
-	CustomEndpointCertificate          plugin.TValue[*mqlAwsAcmCertificate]
-	SamlEnabled                        plugin.TValue[bool]
-	JwtEnabled                         plugin.TValue[bool]
-	JwksUrl                            plugin.TValue[string]
-	AnonymousAuthEnabled               plugin.TValue[bool]
-	InternalUserDatabaseEnabled        plugin.TValue[bool]
-	AdvancedSecurityEnabled            plugin.TValue[bool]
-	CognitoEnabled                     plugin.TValue[bool]
-	CognitoUserPool                    plugin.TValue[*mqlAwsCognitoUserPool]
-	CognitoIdentityPool                plugin.TValue[*mqlAwsCognitoIdentityPool]
-	CognitoRole                        plugin.TValue[*mqlAwsIamRole]
-	Processing                         plugin.TValue[bool]
-	UpgradeProcessing                  plugin.TValue[bool]
-	CreatedAt                          plugin.TValue[*time.Time]
-	AutoTuneState                      plugin.TValue[string]
-	AuditLogEnabled                    plugin.TValue[bool]
-	AuditLogGroup                      plugin.TValue[*mqlAwsCloudwatchLoggroup]
-	IndexSlowLogEnabled                plugin.TValue[bool]
-	IndexSlowLogGroup                  plugin.TValue[*mqlAwsCloudwatchLoggroup]
-	SearchSlowLogEnabled               plugin.TValue[bool]
-	SearchSlowLogGroup                 plugin.TValue[*mqlAwsCloudwatchLoggroup]
-	ApplicationLogEnabled              plugin.TValue[bool]
-	ApplicationLogGroup                plugin.TValue[*mqlAwsCloudwatchLoggroup]
-	IpAddressType                      plugin.TValue[string]
-	ServiceSoftwareNewVersion          plugin.TValue[string]
-	ServiceSoftwareCurrentVersion      plugin.TValue[string]
-	ServiceSoftwareUpdateAvailable     plugin.TValue[bool]
-	ServiceSoftwareUpdateStatus        plugin.TValue[string]
-	ServiceSoftwareCancellable         plugin.TValue[bool]
-	ServiceSoftwareAutomatedUpdateDate plugin.TValue[*time.Time]
-	LastConfigChangeId                 plugin.TValue[string]
-	LastConfigChangeInitiatedBy        plugin.TValue[string]
-	LastConfigChangeStatus             plugin.TValue[string]
-	LastConfigChangeStartedAt          plugin.TValue[*time.Time]
-	LastConfigChangeUpdatedAt          plugin.TValue[*time.Time]
-	AutoSoftwareUpdateEnabled          plugin.TValue[bool]
-	OffPeakWindowEnabled               plugin.TValue[bool]
-	AutomatedSnapshotPauseEnabled      plugin.TValue[bool]
-	AutomatedSnapshotPauseState        plugin.TValue[string]
-	AutomatedSnapshotPauseStartTime    plugin.TValue[*time.Time]
-	AutomatedSnapshotPauseEndTime      plugin.TValue[*time.Time]
-	Tags                               plugin.TValue[map[string]any]
-	CloudformationStack                plugin.TValue[*mqlAwsCloudformationStack]
-	ManagedBy                          plugin.TValue[string]
-	SecurityGroups                     plugin.TValue[[]any]
-	Subnets                            plugin.TValue[[]any]
-	CatalogEnabled                     plugin.TValue[bool]
-	CatalogType                        plugin.TValue[string]
-	CatalogEncryptionEnabled           plugin.TValue[bool]
-	CatalogKmsKey                      plugin.TValue[*mqlAwsKmsKey]
+	Arn                                        plugin.TValue[string]
+	Name                                       plugin.TValue[string]
+	DomainId                                   plugin.TValue[string]
+	Region                                     plugin.TValue[string]
+	EngineVersion                              plugin.TValue[string]
+	Endpoint                                   plugin.TValue[string]
+	EncryptionAtRestEnabled                    plugin.TValue[bool]
+	EncryptionAtRestMode                       plugin.TValue[string]
+	EncryptionAtRestKmsKey                     plugin.TValue[*mqlAwsKmsKey]
+	NodeToNodeEncryptionEnabled                plugin.TValue[bool]
+	DedicatedMasterEnabled                     plugin.TValue[bool]
+	DedicatedMasterType                        plugin.TValue[string]
+	DedicatedMasterCount                       plugin.TValue[int64]
+	InstanceType                               plugin.TValue[string]
+	InstanceCount                              plugin.TValue[int64]
+	ZoneAwarenessEnabled                       plugin.TValue[bool]
+	AvailabilityZoneCount                      plugin.TValue[int64]
+	WarmEnabled                                plugin.TValue[bool]
+	WarmType                                   plugin.TValue[string]
+	WarmCount                                  plugin.TValue[int64]
+	ColdStorageEnabled                         plugin.TValue[bool]
+	EbsEnabled                                 plugin.TValue[bool]
+	EbsVolumeType                              plugin.TValue[string]
+	EbsVolumeSize                              plugin.TValue[int64]
+	EbsIops                                    plugin.TValue[int64]
+	EbsThroughput                              plugin.TValue[int64]
+	Vpc                                        plugin.TValue[*mqlAwsVpc]
+	VpcEgressEnabled                           plugin.TValue[bool]
+	EnforceHTTPS                               plugin.TValue[bool]
+	TlsSecurityPolicy                          plugin.TValue[string]
+	AccessPolicies                             plugin.TValue[string]
+	PolicyStatements                           plugin.TValue[[]any]
+	IsPublic                                   plugin.TValue[bool]
+	CustomEndpointEnabled                      plugin.TValue[bool]
+	CustomEndpoint                             plugin.TValue[string]
+	CustomEndpointCertificate                  plugin.TValue[*mqlAwsAcmCertificate]
+	SamlEnabled                                plugin.TValue[bool]
+	JwtEnabled                                 plugin.TValue[bool]
+	JwksUrl                                    plugin.TValue[string]
+	AnonymousAuthEnabled                       plugin.TValue[bool]
+	InternalUserDatabaseEnabled                plugin.TValue[bool]
+	AdvancedSecurityEnabled                    plugin.TValue[bool]
+	CognitoEnabled                             plugin.TValue[bool]
+	CognitoUserPool                            plugin.TValue[*mqlAwsCognitoUserPool]
+	CognitoIdentityPool                        plugin.TValue[*mqlAwsCognitoIdentityPool]
+	CognitoRole                                plugin.TValue[*mqlAwsIamRole]
+	Processing                                 plugin.TValue[bool]
+	UpgradeProcessing                          plugin.TValue[bool]
+	CreatedAt                                  plugin.TValue[*time.Time]
+	AutoTuneState                              plugin.TValue[string]
+	AuditLogEnabled                            plugin.TValue[bool]
+	AuditLogGroup                              plugin.TValue[*mqlAwsCloudwatchLoggroup]
+	IndexSlowLogEnabled                        plugin.TValue[bool]
+	IndexSlowLogGroup                          plugin.TValue[*mqlAwsCloudwatchLoggroup]
+	SearchSlowLogEnabled                       plugin.TValue[bool]
+	SearchSlowLogGroup                         plugin.TValue[*mqlAwsCloudwatchLoggroup]
+	ApplicationLogEnabled                      plugin.TValue[bool]
+	ApplicationLogGroup                        plugin.TValue[*mqlAwsCloudwatchLoggroup]
+	IpAddressType                              plugin.TValue[string]
+	ServiceSoftwareNewVersion                  plugin.TValue[string]
+	ServiceSoftwareCurrentVersion              plugin.TValue[string]
+	ServiceSoftwareUpdateAvailable             plugin.TValue[bool]
+	ServiceSoftwareUpdateStatus                plugin.TValue[string]
+	ServiceSoftwareCancellable                 plugin.TValue[bool]
+	ServiceSoftwareAutomatedUpdateDate         plugin.TValue[*time.Time]
+	LastConfigChangeId                         plugin.TValue[string]
+	LastConfigChangeInitiatedBy                plugin.TValue[string]
+	LastConfigChangeStatus                     plugin.TValue[string]
+	LastConfigChangeStartedAt                  plugin.TValue[*time.Time]
+	LastConfigChangeUpdatedAt                  plugin.TValue[*time.Time]
+	AutoSoftwareUpdateEnabled                  plugin.TValue[bool]
+	OffPeakWindowEnabled                       plugin.TValue[bool]
+	AutomatedSnapshotPauseEnabled              plugin.TValue[bool]
+	AutomatedSnapshotPauseState                plugin.TValue[string]
+	AutomatedSnapshotPauseStartTime            plugin.TValue[*time.Time]
+	AutomatedSnapshotPauseEndTime              plugin.TValue[*time.Time]
+	Tags                                       plugin.TValue[map[string]any]
+	CloudformationStack                        plugin.TValue[*mqlAwsCloudformationStack]
+	ManagedBy                                  plugin.TValue[string]
+	SecurityGroups                             plugin.TValue[[]any]
+	Subnets                                    plugin.TValue[[]any]
+	CatalogEnabled                             plugin.TValue[bool]
+	CatalogType                                plugin.TValue[string]
+	CatalogEncryptionEnabled                   plugin.TValue[bool]
+	CatalogKmsKey                              plugin.TValue[*mqlAwsKmsKey]
+	NaturalLanguageQueryGenerationDesiredState plugin.TValue[string]
+	NaturalLanguageQueryGenerationState        plugin.TValue[string]
+	S3VectorsEngineEnabled                     plugin.TValue[bool]
+	ServerlessVectorAccelerationEnabled        plugin.TValue[bool]
 }
 
 // createAwsOpensearchDomain creates a new instance of this resource
@@ -126577,6 +127823,667 @@ func (c *mqlAwsOpensearchDomain) GetCatalogKmsKey() *plugin.TValue[*mqlAwsKmsKey
 		}
 
 		return c.catalogKmsKey()
+	})
+}
+
+func (c *mqlAwsOpensearchDomain) GetNaturalLanguageQueryGenerationDesiredState() *plugin.TValue[string] {
+	return &c.NaturalLanguageQueryGenerationDesiredState
+}
+
+func (c *mqlAwsOpensearchDomain) GetNaturalLanguageQueryGenerationState() *plugin.TValue[string] {
+	return &c.NaturalLanguageQueryGenerationState
+}
+
+func (c *mqlAwsOpensearchDomain) GetS3VectorsEngineEnabled() *plugin.TValue[bool] {
+	return &c.S3VectorsEngineEnabled
+}
+
+func (c *mqlAwsOpensearchDomain) GetServerlessVectorAccelerationEnabled() *plugin.TValue[bool] {
+	return &c.ServerlessVectorAccelerationEnabled
+}
+
+// mqlAwsOsis for the aws.osis resource
+type mqlAwsOsis struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsOsisInternal it will be used here
+	Pipelines                   plugin.TValue[[]any]
+	PipelineEndpoints           plugin.TValue[[]any]
+	PipelineEndpointConnections plugin.TValue[[]any]
+}
+
+// createAwsOsis creates a new instance of this resource
+func createAwsOsis(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsOsis{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.osis", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsOsis) MqlName() string {
+	return "aws.osis"
+}
+
+func (c *mqlAwsOsis) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsOsis) GetPipelines() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Pipelines, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.osis", c.__id, "pipelines")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.pipelines()
+	})
+}
+
+func (c *mqlAwsOsis) GetPipelineEndpoints() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PipelineEndpoints, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.osis", c.__id, "pipelineEndpoints")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.pipelineEndpoints()
+	})
+}
+
+func (c *mqlAwsOsis) GetPipelineEndpointConnections() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PipelineEndpointConnections, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.osis", c.__id, "pipelineEndpointConnections")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.pipelineEndpointConnections()
+	})
+}
+
+// mqlAwsOsisPipeline for the aws.osis.pipeline resource
+type mqlAwsOsisPipeline struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsOsisPipelineInternal
+	Arn                     plugin.TValue[string]
+	Name                    plugin.TValue[string]
+	Region                  plugin.TValue[string]
+	Status                  plugin.TValue[string]
+	StatusReason            plugin.TValue[string]
+	MinUnits                plugin.TValue[int64]
+	MaxUnits                plugin.TValue[int64]
+	CreatedAt               plugin.TValue[*time.Time]
+	UpdatedAt               plugin.TValue[*time.Time]
+	Destinations            plugin.TValue[[]any]
+	Tags                    plugin.TValue[map[string]any]
+	IngestEndpointUrls      plugin.TValue[[]any]
+	IamRole                 plugin.TValue[*mqlAwsIamRole]
+	KmsKey                  plugin.TValue[*mqlAwsKmsKey]
+	PersistentBufferEnabled plugin.TValue[bool]
+	LoggingEnabled          plugin.TValue[bool]
+	LogGroup                plugin.TValue[*mqlAwsCloudwatchLoggroup]
+	IsPublic                plugin.TValue[bool]
+	Vpc                     plugin.TValue[*mqlAwsVpc]
+	Subnets                 plugin.TValue[[]any]
+	SecurityGroups          plugin.TValue[[]any]
+	VpcEndpoint             plugin.TValue[*mqlAwsVpcEndpoint]
+	VpcEndpointManagement   plugin.TValue[string]
+	VpcEndpointService      plugin.TValue[string]
+	VpcAttachmentEnabled    plugin.TValue[bool]
+	VpcAttachmentCidrBlock  plugin.TValue[string]
+	ServiceVpcEndpoints     plugin.TValue[[]any]
+	ResourcePolicy          plugin.TValue[string]
+	PolicyStatements        plugin.TValue[[]any]
+	EndpointConnections     plugin.TValue[[]any]
+}
+
+// createAwsOsisPipeline creates a new instance of this resource
+func createAwsOsisPipeline(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsOsisPipeline{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.osis.pipeline", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsOsisPipeline) MqlName() string {
+	return "aws.osis.pipeline"
+}
+
+func (c *mqlAwsOsisPipeline) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsOsisPipeline) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsOsisPipeline) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsOsisPipeline) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsOsisPipeline) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsOsisPipeline) GetStatusReason() *plugin.TValue[string] {
+	return &c.StatusReason
+}
+
+func (c *mqlAwsOsisPipeline) GetMinUnits() *plugin.TValue[int64] {
+	return &c.MinUnits
+}
+
+func (c *mqlAwsOsisPipeline) GetMaxUnits() *plugin.TValue[int64] {
+	return &c.MaxUnits
+}
+
+func (c *mqlAwsOsisPipeline) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsOsisPipeline) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAwsOsisPipeline) GetDestinations() *plugin.TValue[[]any] {
+	return &c.Destinations
+}
+
+func (c *mqlAwsOsisPipeline) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+func (c *mqlAwsOsisPipeline) GetIngestEndpointUrls() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IngestEndpointUrls, func() ([]any, error) {
+		return c.ingestEndpointUrls()
+	})
+}
+
+func (c *mqlAwsOsisPipeline) GetIamRole() *plugin.TValue[*mqlAwsIamRole] {
+	return plugin.GetOrCompute[*mqlAwsIamRole](&c.IamRole, func() (*mqlAwsIamRole, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.osis.pipeline", c.__id, "iamRole")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsIamRole), nil
+			}
+		}
+
+		return c.iamRole()
+	})
+}
+
+func (c *mqlAwsOsisPipeline) GetKmsKey() *plugin.TValue[*mqlAwsKmsKey] {
+	return plugin.GetOrCompute[*mqlAwsKmsKey](&c.KmsKey, func() (*mqlAwsKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.osis.pipeline", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKmsKey), nil
+			}
+		}
+
+		return c.kmsKey()
+	})
+}
+
+func (c *mqlAwsOsisPipeline) GetPersistentBufferEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.PersistentBufferEnabled, func() (bool, error) {
+		return c.persistentBufferEnabled()
+	})
+}
+
+func (c *mqlAwsOsisPipeline) GetLoggingEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.LoggingEnabled, func() (bool, error) {
+		return c.loggingEnabled()
+	})
+}
+
+func (c *mqlAwsOsisPipeline) GetLogGroup() *plugin.TValue[*mqlAwsCloudwatchLoggroup] {
+	return plugin.GetOrCompute[*mqlAwsCloudwatchLoggroup](&c.LogGroup, func() (*mqlAwsCloudwatchLoggroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.osis.pipeline", c.__id, "logGroup")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsCloudwatchLoggroup), nil
+			}
+		}
+
+		return c.logGroup()
+	})
+}
+
+func (c *mqlAwsOsisPipeline) GetIsPublic() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.IsPublic, func() (bool, error) {
+		return c.isPublic()
+	})
+}
+
+func (c *mqlAwsOsisPipeline) GetVpc() *plugin.TValue[*mqlAwsVpc] {
+	return plugin.GetOrCompute[*mqlAwsVpc](&c.Vpc, func() (*mqlAwsVpc, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.osis.pipeline", c.__id, "vpc")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsVpc), nil
+			}
+		}
+
+		return c.vpc()
+	})
+}
+
+func (c *mqlAwsOsisPipeline) GetSubnets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Subnets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.osis.pipeline", c.__id, "subnets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.subnets()
+	})
+}
+
+func (c *mqlAwsOsisPipeline) GetSecurityGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SecurityGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.osis.pipeline", c.__id, "securityGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.securityGroups()
+	})
+}
+
+func (c *mqlAwsOsisPipeline) GetVpcEndpoint() *plugin.TValue[*mqlAwsVpcEndpoint] {
+	return plugin.GetOrCompute[*mqlAwsVpcEndpoint](&c.VpcEndpoint, func() (*mqlAwsVpcEndpoint, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.osis.pipeline", c.__id, "vpcEndpoint")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsVpcEndpoint), nil
+			}
+		}
+
+		return c.vpcEndpoint()
+	})
+}
+
+func (c *mqlAwsOsisPipeline) GetVpcEndpointManagement() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.VpcEndpointManagement, func() (string, error) {
+		return c.vpcEndpointManagement()
+	})
+}
+
+func (c *mqlAwsOsisPipeline) GetVpcEndpointService() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.VpcEndpointService, func() (string, error) {
+		return c.vpcEndpointService()
+	})
+}
+
+func (c *mqlAwsOsisPipeline) GetVpcAttachmentEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.VpcAttachmentEnabled, func() (bool, error) {
+		return c.vpcAttachmentEnabled()
+	})
+}
+
+func (c *mqlAwsOsisPipeline) GetVpcAttachmentCidrBlock() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.VpcAttachmentCidrBlock, func() (string, error) {
+		return c.vpcAttachmentCidrBlock()
+	})
+}
+
+func (c *mqlAwsOsisPipeline) GetServiceVpcEndpoints() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ServiceVpcEndpoints, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.osis.pipeline", c.__id, "serviceVpcEndpoints")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.serviceVpcEndpoints()
+	})
+}
+
+func (c *mqlAwsOsisPipeline) GetResourcePolicy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ResourcePolicy, func() (string, error) {
+		return c.resourcePolicy()
+	})
+}
+
+func (c *mqlAwsOsisPipeline) GetPolicyStatements() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PolicyStatements, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.osis.pipeline", c.__id, "policyStatements")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.policyStatements()
+	})
+}
+
+func (c *mqlAwsOsisPipeline) GetEndpointConnections() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.EndpointConnections, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.osis.pipeline", c.__id, "endpointConnections")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.endpointConnections()
+	})
+}
+
+// mqlAwsOsisPipelineEndpoint for the aws.osis.pipelineEndpoint resource
+type mqlAwsOsisPipelineEndpoint struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsOsisPipelineEndpointInternal
+	Id                plugin.TValue[string]
+	Region            plugin.TValue[string]
+	Status            plugin.TValue[string]
+	IngestEndpointUrl plugin.TValue[string]
+	PipelineArn       plugin.TValue[string]
+	Pipeline          plugin.TValue[*mqlAwsOsisPipeline]
+	Vpc               plugin.TValue[*mqlAwsVpc]
+	Subnets           plugin.TValue[[]any]
+	SecurityGroups    plugin.TValue[[]any]
+}
+
+// createAwsOsisPipelineEndpoint creates a new instance of this resource
+func createAwsOsisPipelineEndpoint(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsOsisPipelineEndpoint{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.osis.pipelineEndpoint", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsOsisPipelineEndpoint) MqlName() string {
+	return "aws.osis.pipelineEndpoint"
+}
+
+func (c *mqlAwsOsisPipelineEndpoint) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsOsisPipelineEndpoint) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsOsisPipelineEndpoint) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsOsisPipelineEndpoint) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsOsisPipelineEndpoint) GetIngestEndpointUrl() *plugin.TValue[string] {
+	return &c.IngestEndpointUrl
+}
+
+func (c *mqlAwsOsisPipelineEndpoint) GetPipelineArn() *plugin.TValue[string] {
+	return &c.PipelineArn
+}
+
+func (c *mqlAwsOsisPipelineEndpoint) GetPipeline() *plugin.TValue[*mqlAwsOsisPipeline] {
+	return plugin.GetOrCompute[*mqlAwsOsisPipeline](&c.Pipeline, func() (*mqlAwsOsisPipeline, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.osis.pipelineEndpoint", c.__id, "pipeline")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsOsisPipeline), nil
+			}
+		}
+
+		return c.pipeline()
+	})
+}
+
+func (c *mqlAwsOsisPipelineEndpoint) GetVpc() *plugin.TValue[*mqlAwsVpc] {
+	return plugin.GetOrCompute[*mqlAwsVpc](&c.Vpc, func() (*mqlAwsVpc, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.osis.pipelineEndpoint", c.__id, "vpc")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsVpc), nil
+			}
+		}
+
+		return c.vpc()
+	})
+}
+
+func (c *mqlAwsOsisPipelineEndpoint) GetSubnets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Subnets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.osis.pipelineEndpoint", c.__id, "subnets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.subnets()
+	})
+}
+
+func (c *mqlAwsOsisPipelineEndpoint) GetSecurityGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SecurityGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.osis.pipelineEndpoint", c.__id, "securityGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.securityGroups()
+	})
+}
+
+// mqlAwsOsisPipelineEndpointConnection for the aws.osis.pipelineEndpointConnection resource
+type mqlAwsOsisPipelineEndpointConnection struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsOsisPipelineEndpointConnectionInternal
+	EndpointId       plugin.TValue[string]
+	Region           plugin.TValue[string]
+	Status           plugin.TValue[string]
+	VpcEndpointOwner plugin.TValue[string]
+	Pipeline         plugin.TValue[*mqlAwsOsisPipeline]
+}
+
+// createAwsOsisPipelineEndpointConnection creates a new instance of this resource
+func createAwsOsisPipelineEndpointConnection(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsOsisPipelineEndpointConnection{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.osis.pipelineEndpointConnection", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsOsisPipelineEndpointConnection) MqlName() string {
+	return "aws.osis.pipelineEndpointConnection"
+}
+
+func (c *mqlAwsOsisPipelineEndpointConnection) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsOsisPipelineEndpointConnection) GetEndpointId() *plugin.TValue[string] {
+	return &c.EndpointId
+}
+
+func (c *mqlAwsOsisPipelineEndpointConnection) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsOsisPipelineEndpointConnection) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsOsisPipelineEndpointConnection) GetVpcEndpointOwner() *plugin.TValue[string] {
+	return &c.VpcEndpointOwner
+}
+
+func (c *mqlAwsOsisPipelineEndpointConnection) GetPipeline() *plugin.TValue[*mqlAwsOsisPipeline] {
+	return plugin.GetOrCompute[*mqlAwsOsisPipeline](&c.Pipeline, func() (*mqlAwsOsisPipeline, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.osis.pipelineEndpointConnection", c.__id, "pipeline")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsOsisPipeline), nil
+			}
+		}
+
+		return c.pipeline()
 	})
 }
 
@@ -237055,9 +238962,14 @@ type mqlAwsOpensearchserverless struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlAwsOpensearchserverlessInternal it will be used here
-	Collections      plugin.TValue[[]any]
-	SecurityPolicies plugin.TValue[[]any]
-	AccessPolicies   plugin.TValue[[]any]
+	Collections       plugin.TValue[[]any]
+	SecurityPolicies  plugin.TValue[[]any]
+	AccessPolicies    plugin.TValue[[]any]
+	SecurityConfigs   plugin.TValue[[]any]
+	LifecyclePolicies plugin.TValue[[]any]
+	VpcEndpoints      plugin.TValue[[]any]
+	CollectionGroups  plugin.TValue[[]any]
+	AccountSettings   plugin.TValue[[]any]
 }
 
 // createAwsOpensearchserverless creates a new instance of this resource
@@ -237145,6 +239057,86 @@ func (c *mqlAwsOpensearchserverless) GetAccessPolicies() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlAwsOpensearchserverless) GetSecurityConfigs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SecurityConfigs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.opensearchserverless", c.__id, "securityConfigs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.securityConfigs()
+	})
+}
+
+func (c *mqlAwsOpensearchserverless) GetLifecyclePolicies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.LifecyclePolicies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.opensearchserverless", c.__id, "lifecyclePolicies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.lifecyclePolicies()
+	})
+}
+
+func (c *mqlAwsOpensearchserverless) GetVpcEndpoints() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.VpcEndpoints, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.opensearchserverless", c.__id, "vpcEndpoints")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.vpcEndpoints()
+	})
+}
+
+func (c *mqlAwsOpensearchserverless) GetCollectionGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CollectionGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.opensearchserverless", c.__id, "collectionGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.collectionGroups()
+	})
+}
+
+func (c *mqlAwsOpensearchserverless) GetAccountSettings() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AccountSettings, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.opensearchserverless", c.__id, "accountSettings")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.accountSettings()
+	})
+}
+
 // mqlAwsOpensearchserverlessCollection for the aws.opensearchserverless.collection resource
 type mqlAwsOpensearchserverlessCollection struct {
 	MqlRuntime *plugin.Runtime
@@ -237170,6 +239162,10 @@ type mqlAwsOpensearchserverlessCollection struct {
 	AllowFromPublic           plugin.TValue[bool]
 	SourceServices            plugin.TValue[[]any]
 	SourceVpcEndpointIds      plugin.TValue[[]any]
+	SourceVpcEndpoints        plugin.TValue[[]any]
+	CollectionGroup           plugin.TValue[*mqlAwsOpensearchserverlessCollectionGroup]
+	IngestionStreams          plugin.TValue[[]any]
+	IngestionJobs             plugin.TValue[[]any]
 }
 
 // createAwsOpensearchserverlessCollection creates a new instance of this resource
@@ -237321,6 +239317,70 @@ func (c *mqlAwsOpensearchserverlessCollection) GetSourceVpcEndpointIds() *plugin
 	})
 }
 
+func (c *mqlAwsOpensearchserverlessCollection) GetSourceVpcEndpoints() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SourceVpcEndpoints, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.opensearchserverless.collection", c.__id, "sourceVpcEndpoints")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.sourceVpcEndpoints()
+	})
+}
+
+func (c *mqlAwsOpensearchserverlessCollection) GetCollectionGroup() *plugin.TValue[*mqlAwsOpensearchserverlessCollectionGroup] {
+	return plugin.GetOrCompute[*mqlAwsOpensearchserverlessCollectionGroup](&c.CollectionGroup, func() (*mqlAwsOpensearchserverlessCollectionGroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.opensearchserverless.collection", c.__id, "collectionGroup")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsOpensearchserverlessCollectionGroup), nil
+			}
+		}
+
+		return c.collectionGroup()
+	})
+}
+
+func (c *mqlAwsOpensearchserverlessCollection) GetIngestionStreams() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IngestionStreams, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.opensearchserverless.collection", c.__id, "ingestionStreams")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.ingestionStreams()
+	})
+}
+
+func (c *mqlAwsOpensearchserverlessCollection) GetIngestionJobs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IngestionJobs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.opensearchserverless.collection", c.__id, "ingestionJobs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.ingestionJobs()
+	})
+}
+
 // mqlAwsOpensearchserverlessSecurityPolicy for the aws.opensearchserverless.securityPolicy resource
 type mqlAwsOpensearchserverlessSecurityPolicy struct {
 	MqlRuntime *plugin.Runtime
@@ -237337,6 +239397,7 @@ type mqlAwsOpensearchserverlessSecurityPolicy struct {
 	Resources            plugin.TValue[[]any]
 	AllowFromPublic      plugin.TValue[bool]
 	SourceVpcEndpointIds plugin.TValue[[]any]
+	SourceVpcEndpoints   plugin.TValue[[]any]
 	SourceServices       plugin.TValue[[]any]
 	AwsOwnedKey          plugin.TValue[bool]
 	KmsKey               plugin.TValue[*mqlAwsKmsKey]
@@ -237428,6 +239489,22 @@ func (c *mqlAwsOpensearchserverlessSecurityPolicy) GetAllowFromPublic() *plugin.
 func (c *mqlAwsOpensearchserverlessSecurityPolicy) GetSourceVpcEndpointIds() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.SourceVpcEndpointIds, func() ([]any, error) {
 		return c.sourceVpcEndpointIds()
+	})
+}
+
+func (c *mqlAwsOpensearchserverlessSecurityPolicy) GetSourceVpcEndpoints() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SourceVpcEndpoints, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.opensearchserverless.securityPolicy", c.__id, "sourceVpcEndpoints")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.sourceVpcEndpoints()
 	})
 }
 
@@ -237564,6 +239641,1039 @@ func (c *mqlAwsOpensearchserverlessAccessPolicy) GetResources() *plugin.TValue[[
 	return plugin.GetOrCompute[[]any](&c.Resources, func() ([]any, error) {
 		return c.resources()
 	})
+}
+
+// mqlAwsOpensearchserverlessSecurityConfig for the aws.opensearchserverless.securityConfig resource
+type mqlAwsOpensearchserverlessSecurityConfig struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsOpensearchserverlessSecurityConfigInternal
+	Id                           plugin.TValue[string]
+	Type                         plugin.TValue[string]
+	Region                       plugin.TValue[string]
+	Description                  plugin.TValue[string]
+	ConfigVersion                plugin.TValue[string]
+	CreatedAt                    plugin.TValue[*time.Time]
+	UpdatedAt                    plugin.TValue[*time.Time]
+	SamlSessionTimeout           plugin.TValue[int64]
+	SamlUserAttribute            plugin.TValue[string]
+	SamlGroupAttribute           plugin.TValue[string]
+	SamlEntityId                 plugin.TValue[string]
+	IdentityCenterInstance       plugin.TValue[*mqlAwsIdentitycenterInstance]
+	IdentityCenterApplication    plugin.TValue[*mqlAwsIdentitycenterApplication]
+	IdentityCenterUserAttribute  plugin.TValue[string]
+	IdentityCenterGroupAttribute plugin.TValue[string]
+	IamFederationUserAttribute   plugin.TValue[string]
+	IamFederationGroupAttribute  plugin.TValue[string]
+}
+
+// createAwsOpensearchserverlessSecurityConfig creates a new instance of this resource
+func createAwsOpensearchserverlessSecurityConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsOpensearchserverlessSecurityConfig{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.opensearchserverless.securityConfig", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsOpensearchserverlessSecurityConfig) MqlName() string {
+	return "aws.opensearchserverless.securityConfig"
+}
+
+func (c *mqlAwsOpensearchserverlessSecurityConfig) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsOpensearchserverlessSecurityConfig) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsOpensearchserverlessSecurityConfig) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlAwsOpensearchserverlessSecurityConfig) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsOpensearchserverlessSecurityConfig) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsOpensearchserverlessSecurityConfig) GetConfigVersion() *plugin.TValue[string] {
+	return &c.ConfigVersion
+}
+
+func (c *mqlAwsOpensearchserverlessSecurityConfig) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsOpensearchserverlessSecurityConfig) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAwsOpensearchserverlessSecurityConfig) GetSamlSessionTimeout() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.SamlSessionTimeout, func() (int64, error) {
+		return c.samlSessionTimeout()
+	})
+}
+
+func (c *mqlAwsOpensearchserverlessSecurityConfig) GetSamlUserAttribute() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.SamlUserAttribute, func() (string, error) {
+		return c.samlUserAttribute()
+	})
+}
+
+func (c *mqlAwsOpensearchserverlessSecurityConfig) GetSamlGroupAttribute() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.SamlGroupAttribute, func() (string, error) {
+		return c.samlGroupAttribute()
+	})
+}
+
+func (c *mqlAwsOpensearchserverlessSecurityConfig) GetSamlEntityId() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.SamlEntityId, func() (string, error) {
+		return c.samlEntityId()
+	})
+}
+
+func (c *mqlAwsOpensearchserverlessSecurityConfig) GetIdentityCenterInstance() *plugin.TValue[*mqlAwsIdentitycenterInstance] {
+	return plugin.GetOrCompute[*mqlAwsIdentitycenterInstance](&c.IdentityCenterInstance, func() (*mqlAwsIdentitycenterInstance, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.opensearchserverless.securityConfig", c.__id, "identityCenterInstance")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsIdentitycenterInstance), nil
+			}
+		}
+
+		return c.identityCenterInstance()
+	})
+}
+
+func (c *mqlAwsOpensearchserverlessSecurityConfig) GetIdentityCenterApplication() *plugin.TValue[*mqlAwsIdentitycenterApplication] {
+	return plugin.GetOrCompute[*mqlAwsIdentitycenterApplication](&c.IdentityCenterApplication, func() (*mqlAwsIdentitycenterApplication, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.opensearchserverless.securityConfig", c.__id, "identityCenterApplication")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsIdentitycenterApplication), nil
+			}
+		}
+
+		return c.identityCenterApplication()
+	})
+}
+
+func (c *mqlAwsOpensearchserverlessSecurityConfig) GetIdentityCenterUserAttribute() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.IdentityCenterUserAttribute, func() (string, error) {
+		return c.identityCenterUserAttribute()
+	})
+}
+
+func (c *mqlAwsOpensearchserverlessSecurityConfig) GetIdentityCenterGroupAttribute() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.IdentityCenterGroupAttribute, func() (string, error) {
+		return c.identityCenterGroupAttribute()
+	})
+}
+
+func (c *mqlAwsOpensearchserverlessSecurityConfig) GetIamFederationUserAttribute() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.IamFederationUserAttribute, func() (string, error) {
+		return c.iamFederationUserAttribute()
+	})
+}
+
+func (c *mqlAwsOpensearchserverlessSecurityConfig) GetIamFederationGroupAttribute() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.IamFederationGroupAttribute, func() (string, error) {
+		return c.iamFederationGroupAttribute()
+	})
+}
+
+// mqlAwsOpensearchserverlessLifecyclePolicy for the aws.opensearchserverless.lifecyclePolicy resource
+type mqlAwsOpensearchserverlessLifecyclePolicy struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsOpensearchserverlessLifecyclePolicyInternal
+	Name          plugin.TValue[string]
+	Type          plugin.TValue[string]
+	Region        plugin.TValue[string]
+	Description   plugin.TValue[string]
+	PolicyVersion plugin.TValue[string]
+	CreatedAt     plugin.TValue[*time.Time]
+	UpdatedAt     plugin.TValue[*time.Time]
+	Policy        plugin.TValue[any]
+	Resources     plugin.TValue[[]any]
+}
+
+// createAwsOpensearchserverlessLifecyclePolicy creates a new instance of this resource
+func createAwsOpensearchserverlessLifecyclePolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsOpensearchserverlessLifecyclePolicy{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.opensearchserverless.lifecyclePolicy", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsOpensearchserverlessLifecyclePolicy) MqlName() string {
+	return "aws.opensearchserverless.lifecyclePolicy"
+}
+
+func (c *mqlAwsOpensearchserverlessLifecyclePolicy) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsOpensearchserverlessLifecyclePolicy) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsOpensearchserverlessLifecyclePolicy) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlAwsOpensearchserverlessLifecyclePolicy) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsOpensearchserverlessLifecyclePolicy) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsOpensearchserverlessLifecyclePolicy) GetPolicyVersion() *plugin.TValue[string] {
+	return &c.PolicyVersion
+}
+
+func (c *mqlAwsOpensearchserverlessLifecyclePolicy) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsOpensearchserverlessLifecyclePolicy) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAwsOpensearchserverlessLifecyclePolicy) GetPolicy() *plugin.TValue[any] {
+	return plugin.GetOrCompute[any](&c.Policy, func() (any, error) {
+		return c.policy()
+	})
+}
+
+func (c *mqlAwsOpensearchserverlessLifecyclePolicy) GetResources() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Resources, func() ([]any, error) {
+		return c.resources()
+	})
+}
+
+// mqlAwsOpensearchserverlessVpcEndpoint for the aws.opensearchserverless.vpcEndpoint resource
+type mqlAwsOpensearchserverlessVpcEndpoint struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsOpensearchserverlessVpcEndpointInternal
+	Id             plugin.TValue[string]
+	Name           plugin.TValue[string]
+	Region         plugin.TValue[string]
+	Status         plugin.TValue[string]
+	CreatedAt      plugin.TValue[*time.Time]
+	FailureCode    plugin.TValue[string]
+	FailureMessage plugin.TValue[string]
+	Vpc            plugin.TValue[*mqlAwsVpc]
+	Subnets        plugin.TValue[[]any]
+	SecurityGroups plugin.TValue[[]any]
+}
+
+// createAwsOpensearchserverlessVpcEndpoint creates a new instance of this resource
+func createAwsOpensearchserverlessVpcEndpoint(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsOpensearchserverlessVpcEndpoint{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.opensearchserverless.vpcEndpoint", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsOpensearchserverlessVpcEndpoint) MqlName() string {
+	return "aws.opensearchserverless.vpcEndpoint"
+}
+
+func (c *mqlAwsOpensearchserverlessVpcEndpoint) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsOpensearchserverlessVpcEndpoint) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsOpensearchserverlessVpcEndpoint) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsOpensearchserverlessVpcEndpoint) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsOpensearchserverlessVpcEndpoint) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsOpensearchserverlessVpcEndpoint) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsOpensearchserverlessVpcEndpoint) GetFailureCode() *plugin.TValue[string] {
+	return &c.FailureCode
+}
+
+func (c *mqlAwsOpensearchserverlessVpcEndpoint) GetFailureMessage() *plugin.TValue[string] {
+	return &c.FailureMessage
+}
+
+func (c *mqlAwsOpensearchserverlessVpcEndpoint) GetVpc() *plugin.TValue[*mqlAwsVpc] {
+	return plugin.GetOrCompute[*mqlAwsVpc](&c.Vpc, func() (*mqlAwsVpc, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.opensearchserverless.vpcEndpoint", c.__id, "vpc")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsVpc), nil
+			}
+		}
+
+		return c.vpc()
+	})
+}
+
+func (c *mqlAwsOpensearchserverlessVpcEndpoint) GetSubnets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Subnets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.opensearchserverless.vpcEndpoint", c.__id, "subnets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.subnets()
+	})
+}
+
+func (c *mqlAwsOpensearchserverlessVpcEndpoint) GetSecurityGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SecurityGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.opensearchserverless.vpcEndpoint", c.__id, "securityGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.securityGroups()
+	})
+}
+
+// mqlAwsOpensearchserverlessCollectionGroup for the aws.opensearchserverless.collectionGroup resource
+type mqlAwsOpensearchserverlessCollectionGroup struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsOpensearchserverlessCollectionGroupInternal it will be used here
+	Arn                       plugin.TValue[string]
+	Id                        plugin.TValue[string]
+	Name                      plugin.TValue[string]
+	Region                    plugin.TValue[string]
+	Description               plugin.TValue[string]
+	Generation                plugin.TValue[string]
+	StandbyReplicasEnabled    plugin.TValue[bool]
+	NumberOfCollections       plugin.TValue[int64]
+	MinIndexingCapacity       plugin.TValue[float64]
+	MaxIndexingCapacity       plugin.TValue[float64]
+	MinSearchCapacity         plugin.TValue[float64]
+	MaxSearchCapacity         plugin.TValue[float64]
+	CurrentIndexingCapacity   plugin.TValue[float64]
+	CurrentSearchCapacity     plugin.TValue[float64]
+	IndexingAutoscalingStatus plugin.TValue[string]
+	SearchAutoscalingStatus   plugin.TValue[string]
+	CreatedAt                 plugin.TValue[*time.Time]
+	Tags                      plugin.TValue[map[string]any]
+	Collections               plugin.TValue[[]any]
+}
+
+// createAwsOpensearchserverlessCollectionGroup creates a new instance of this resource
+func createAwsOpensearchserverlessCollectionGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsOpensearchserverlessCollectionGroup{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.opensearchserverless.collectionGroup", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsOpensearchserverlessCollectionGroup) MqlName() string {
+	return "aws.opensearchserverless.collectionGroup"
+}
+
+func (c *mqlAwsOpensearchserverlessCollectionGroup) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsOpensearchserverlessCollectionGroup) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsOpensearchserverlessCollectionGroup) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsOpensearchserverlessCollectionGroup) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsOpensearchserverlessCollectionGroup) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsOpensearchserverlessCollectionGroup) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsOpensearchserverlessCollectionGroup) GetGeneration() *plugin.TValue[string] {
+	return &c.Generation
+}
+
+func (c *mqlAwsOpensearchserverlessCollectionGroup) GetStandbyReplicasEnabled() *plugin.TValue[bool] {
+	return &c.StandbyReplicasEnabled
+}
+
+func (c *mqlAwsOpensearchserverlessCollectionGroup) GetNumberOfCollections() *plugin.TValue[int64] {
+	return &c.NumberOfCollections
+}
+
+func (c *mqlAwsOpensearchserverlessCollectionGroup) GetMinIndexingCapacity() *plugin.TValue[float64] {
+	return &c.MinIndexingCapacity
+}
+
+func (c *mqlAwsOpensearchserverlessCollectionGroup) GetMaxIndexingCapacity() *plugin.TValue[float64] {
+	return &c.MaxIndexingCapacity
+}
+
+func (c *mqlAwsOpensearchserverlessCollectionGroup) GetMinSearchCapacity() *plugin.TValue[float64] {
+	return &c.MinSearchCapacity
+}
+
+func (c *mqlAwsOpensearchserverlessCollectionGroup) GetMaxSearchCapacity() *plugin.TValue[float64] {
+	return &c.MaxSearchCapacity
+}
+
+func (c *mqlAwsOpensearchserverlessCollectionGroup) GetCurrentIndexingCapacity() *plugin.TValue[float64] {
+	return &c.CurrentIndexingCapacity
+}
+
+func (c *mqlAwsOpensearchserverlessCollectionGroup) GetCurrentSearchCapacity() *plugin.TValue[float64] {
+	return &c.CurrentSearchCapacity
+}
+
+func (c *mqlAwsOpensearchserverlessCollectionGroup) GetIndexingAutoscalingStatus() *plugin.TValue[string] {
+	return &c.IndexingAutoscalingStatus
+}
+
+func (c *mqlAwsOpensearchserverlessCollectionGroup) GetSearchAutoscalingStatus() *plugin.TValue[string] {
+	return &c.SearchAutoscalingStatus
+}
+
+func (c *mqlAwsOpensearchserverlessCollectionGroup) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsOpensearchserverlessCollectionGroup) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+func (c *mqlAwsOpensearchserverlessCollectionGroup) GetCollections() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Collections, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.opensearchserverless.collectionGroup", c.__id, "collections")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.collections()
+	})
+}
+
+// mqlAwsOpensearchserverlessAccountSetting for the aws.opensearchserverless.accountSetting resource
+type mqlAwsOpensearchserverlessAccountSetting struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsOpensearchserverlessAccountSettingInternal it will be used here
+	Region              plugin.TValue[string]
+	MaxIndexingCapacity plugin.TValue[int64]
+	MaxSearchCapacity   plugin.TValue[int64]
+}
+
+// createAwsOpensearchserverlessAccountSetting creates a new instance of this resource
+func createAwsOpensearchserverlessAccountSetting(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsOpensearchserverlessAccountSetting{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.opensearchserverless.accountSetting", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsOpensearchserverlessAccountSetting) MqlName() string {
+	return "aws.opensearchserverless.accountSetting"
+}
+
+func (c *mqlAwsOpensearchserverlessAccountSetting) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsOpensearchserverlessAccountSetting) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsOpensearchserverlessAccountSetting) GetMaxIndexingCapacity() *plugin.TValue[int64] {
+	return &c.MaxIndexingCapacity
+}
+
+func (c *mqlAwsOpensearchserverlessAccountSetting) GetMaxSearchCapacity() *plugin.TValue[int64] {
+	return &c.MaxSearchCapacity
+}
+
+// mqlAwsOpensearchserverlessIngestionStream for the aws.opensearchserverless.ingestionStream resource
+type mqlAwsOpensearchserverlessIngestionStream struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsOpensearchserverlessIngestionStreamInternal
+	Arn               plugin.TValue[string]
+	Id                plugin.TValue[string]
+	Name              plugin.TValue[string]
+	Region            plugin.TValue[string]
+	Collection        plugin.TValue[*mqlAwsOpensearchserverlessCollection]
+	Status            plugin.TValue[string]
+	State             plugin.TValue[string]
+	IndexName         plugin.TValue[string]
+	FailureIndexName  plugin.TValue[string]
+	Revision          plugin.TValue[int64]
+	CreatedAt         plugin.TValue[*time.Time]
+	UpdatedAt         plugin.TValue[*time.Time]
+	IamRole           plugin.TValue[*mqlAwsIamRole]
+	SqsQueue          plugin.TValue[*mqlAwsSqsQueue]
+	SourceBuckets     plugin.TValue[[]any]
+	ActiveAlerts      plugin.TValue[[]any]
+	FailureReasons    plugin.TValue[[]any]
+	ObjectsDiscovered plugin.TValue[int64]
+	ObjectsIngested   plugin.TValue[int64]
+	ObjectsFailed     plugin.TValue[int64]
+}
+
+// createAwsOpensearchserverlessIngestionStream creates a new instance of this resource
+func createAwsOpensearchserverlessIngestionStream(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsOpensearchserverlessIngestionStream{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.opensearchserverless.ingestionStream", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsOpensearchserverlessIngestionStream) MqlName() string {
+	return "aws.opensearchserverless.ingestionStream"
+}
+
+func (c *mqlAwsOpensearchserverlessIngestionStream) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsOpensearchserverlessIngestionStream) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsOpensearchserverlessIngestionStream) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsOpensearchserverlessIngestionStream) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsOpensearchserverlessIngestionStream) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsOpensearchserverlessIngestionStream) GetCollection() *plugin.TValue[*mqlAwsOpensearchserverlessCollection] {
+	return plugin.GetOrCompute[*mqlAwsOpensearchserverlessCollection](&c.Collection, func() (*mqlAwsOpensearchserverlessCollection, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.opensearchserverless.ingestionStream", c.__id, "collection")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsOpensearchserverlessCollection), nil
+			}
+		}
+
+		return c.collection()
+	})
+}
+
+func (c *mqlAwsOpensearchserverlessIngestionStream) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsOpensearchserverlessIngestionStream) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlAwsOpensearchserverlessIngestionStream) GetIndexName() *plugin.TValue[string] {
+	return &c.IndexName
+}
+
+func (c *mqlAwsOpensearchserverlessIngestionStream) GetFailureIndexName() *plugin.TValue[string] {
+	return &c.FailureIndexName
+}
+
+func (c *mqlAwsOpensearchserverlessIngestionStream) GetRevision() *plugin.TValue[int64] {
+	return &c.Revision
+}
+
+func (c *mqlAwsOpensearchserverlessIngestionStream) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsOpensearchserverlessIngestionStream) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAwsOpensearchserverlessIngestionStream) GetIamRole() *plugin.TValue[*mqlAwsIamRole] {
+	return plugin.GetOrCompute[*mqlAwsIamRole](&c.IamRole, func() (*mqlAwsIamRole, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.opensearchserverless.ingestionStream", c.__id, "iamRole")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsIamRole), nil
+			}
+		}
+
+		return c.iamRole()
+	})
+}
+
+func (c *mqlAwsOpensearchserverlessIngestionStream) GetSqsQueue() *plugin.TValue[*mqlAwsSqsQueue] {
+	return plugin.GetOrCompute[*mqlAwsSqsQueue](&c.SqsQueue, func() (*mqlAwsSqsQueue, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.opensearchserverless.ingestionStream", c.__id, "sqsQueue")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsSqsQueue), nil
+			}
+		}
+
+		return c.sqsQueue()
+	})
+}
+
+func (c *mqlAwsOpensearchserverlessIngestionStream) GetSourceBuckets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SourceBuckets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.opensearchserverless.ingestionStream", c.__id, "sourceBuckets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.sourceBuckets()
+	})
+}
+
+func (c *mqlAwsOpensearchserverlessIngestionStream) GetActiveAlerts() *plugin.TValue[[]any] {
+	return &c.ActiveAlerts
+}
+
+func (c *mqlAwsOpensearchserverlessIngestionStream) GetFailureReasons() *plugin.TValue[[]any] {
+	return &c.FailureReasons
+}
+
+func (c *mqlAwsOpensearchserverlessIngestionStream) GetObjectsDiscovered() *plugin.TValue[int64] {
+	return &c.ObjectsDiscovered
+}
+
+func (c *mqlAwsOpensearchserverlessIngestionStream) GetObjectsIngested() *plugin.TValue[int64] {
+	return &c.ObjectsIngested
+}
+
+func (c *mqlAwsOpensearchserverlessIngestionStream) GetObjectsFailed() *plugin.TValue[int64] {
+	return &c.ObjectsFailed
+}
+
+// mqlAwsOpensearchserverlessIngestionStreamSourceBucket for the aws.opensearchserverless.ingestionStream.sourceBucket resource
+type mqlAwsOpensearchserverlessIngestionStreamSourceBucket struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsOpensearchserverlessIngestionStreamSourceBucketInternal
+	Bucket               plugin.TValue[*mqlAwsS3Bucket]
+	BucketOwnerAccountId plugin.TValue[string]
+	InitialScan          plugin.TValue[string]
+}
+
+// createAwsOpensearchserverlessIngestionStreamSourceBucket creates a new instance of this resource
+func createAwsOpensearchserverlessIngestionStreamSourceBucket(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsOpensearchserverlessIngestionStreamSourceBucket{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.opensearchserverless.ingestionStream.sourceBucket", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsOpensearchserverlessIngestionStreamSourceBucket) MqlName() string {
+	return "aws.opensearchserverless.ingestionStream.sourceBucket"
+}
+
+func (c *mqlAwsOpensearchserverlessIngestionStreamSourceBucket) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsOpensearchserverlessIngestionStreamSourceBucket) GetBucket() *plugin.TValue[*mqlAwsS3Bucket] {
+	return plugin.GetOrCompute[*mqlAwsS3Bucket](&c.Bucket, func() (*mqlAwsS3Bucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.opensearchserverless.ingestionStream.sourceBucket", c.__id, "bucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsS3Bucket), nil
+			}
+		}
+
+		return c.bucket()
+	})
+}
+
+func (c *mqlAwsOpensearchserverlessIngestionStreamSourceBucket) GetBucketOwnerAccountId() *plugin.TValue[string] {
+	return &c.BucketOwnerAccountId
+}
+
+func (c *mqlAwsOpensearchserverlessIngestionStreamSourceBucket) GetInitialScan() *plugin.TValue[string] {
+	return &c.InitialScan
+}
+
+// mqlAwsOpensearchserverlessIngestionJob for the aws.opensearchserverless.ingestionJob resource
+type mqlAwsOpensearchserverlessIngestionJob struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsOpensearchserverlessIngestionJobInternal
+	Arn                        plugin.TValue[string]
+	Id                         plugin.TValue[string]
+	Name                       plugin.TValue[string]
+	Region                     plugin.TValue[string]
+	Collection                 plugin.TValue[*mqlAwsOpensearchserverlessCollection]
+	Status                     plugin.TValue[string]
+	State                      plugin.TValue[string]
+	IndexName                  plugin.TValue[string]
+	FailureIndexName           plugin.TValue[string]
+	Revision                   plugin.TValue[int64]
+	CreatedAt                  plugin.TValue[*time.Time]
+	UpdatedAt                  plugin.TValue[*time.Time]
+	SourceBucket               plugin.TValue[*mqlAwsS3Bucket]
+	SourceBucketOwnerAccountId plugin.TValue[string]
+	SourceKeyPrefix            plugin.TValue[string]
+	ActiveAlerts               plugin.TValue[[]any]
+	FailureReasons             plugin.TValue[[]any]
+	ObjectsDiscovered          plugin.TValue[int64]
+	ObjectsIngested            plugin.TValue[int64]
+	ObjectsFailed              plugin.TValue[int64]
+}
+
+// createAwsOpensearchserverlessIngestionJob creates a new instance of this resource
+func createAwsOpensearchserverlessIngestionJob(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsOpensearchserverlessIngestionJob{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.opensearchserverless.ingestionJob", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsOpensearchserverlessIngestionJob) MqlName() string {
+	return "aws.opensearchserverless.ingestionJob"
+}
+
+func (c *mqlAwsOpensearchserverlessIngestionJob) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsOpensearchserverlessIngestionJob) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsOpensearchserverlessIngestionJob) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsOpensearchserverlessIngestionJob) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsOpensearchserverlessIngestionJob) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsOpensearchserverlessIngestionJob) GetCollection() *plugin.TValue[*mqlAwsOpensearchserverlessCollection] {
+	return plugin.GetOrCompute[*mqlAwsOpensearchserverlessCollection](&c.Collection, func() (*mqlAwsOpensearchserverlessCollection, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.opensearchserverless.ingestionJob", c.__id, "collection")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsOpensearchserverlessCollection), nil
+			}
+		}
+
+		return c.collection()
+	})
+}
+
+func (c *mqlAwsOpensearchserverlessIngestionJob) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsOpensearchserverlessIngestionJob) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlAwsOpensearchserverlessIngestionJob) GetIndexName() *plugin.TValue[string] {
+	return &c.IndexName
+}
+
+func (c *mqlAwsOpensearchserverlessIngestionJob) GetFailureIndexName() *plugin.TValue[string] {
+	return &c.FailureIndexName
+}
+
+func (c *mqlAwsOpensearchserverlessIngestionJob) GetRevision() *plugin.TValue[int64] {
+	return &c.Revision
+}
+
+func (c *mqlAwsOpensearchserverlessIngestionJob) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsOpensearchserverlessIngestionJob) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAwsOpensearchserverlessIngestionJob) GetSourceBucket() *plugin.TValue[*mqlAwsS3Bucket] {
+	return plugin.GetOrCompute[*mqlAwsS3Bucket](&c.SourceBucket, func() (*mqlAwsS3Bucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.opensearchserverless.ingestionJob", c.__id, "sourceBucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsS3Bucket), nil
+			}
+		}
+
+		return c.sourceBucket()
+	})
+}
+
+func (c *mqlAwsOpensearchserverlessIngestionJob) GetSourceBucketOwnerAccountId() *plugin.TValue[string] {
+	return &c.SourceBucketOwnerAccountId
+}
+
+func (c *mqlAwsOpensearchserverlessIngestionJob) GetSourceKeyPrefix() *plugin.TValue[string] {
+	return &c.SourceKeyPrefix
+}
+
+func (c *mqlAwsOpensearchserverlessIngestionJob) GetActiveAlerts() *plugin.TValue[[]any] {
+	return &c.ActiveAlerts
+}
+
+func (c *mqlAwsOpensearchserverlessIngestionJob) GetFailureReasons() *plugin.TValue[[]any] {
+	return &c.FailureReasons
+}
+
+func (c *mqlAwsOpensearchserverlessIngestionJob) GetObjectsDiscovered() *plugin.TValue[int64] {
+	return &c.ObjectsDiscovered
+}
+
+func (c *mqlAwsOpensearchserverlessIngestionJob) GetObjectsIngested() *plugin.TValue[int64] {
+	return &c.ObjectsIngested
+}
+
+func (c *mqlAwsOpensearchserverlessIngestionJob) GetObjectsFailed() *plugin.TValue[int64] {
+	return &c.ObjectsFailed
 }
 
 // mqlAwsImagebuilder for the aws.imagebuilder resource
