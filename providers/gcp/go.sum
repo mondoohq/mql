@@ -49,6 +49,8 @@ cloud.google.com/go/datastream v1.24.1 h1:eZy4VrxtCEAXdXebauDSSN7SjfuExSQCE/gX2f
 cloud.google.com/go/datastream v1.24.1/go.mod h1:eiVfSxNiB1msfEe99Z4IWppDHazhicwyPN2PwIHJ7mA=
 cloud.google.com/go/deploy v1.35.1 h1:jRHHmZ48IrVSa5iwQg0mOBc/5NHNVN2pasqc+KkqAl8=
 cloud.google.com/go/deploy v1.35.1/go.mod h1:rkzeabPH/tqoFyMOOWlPLB68++p9LK7pRTqunVLipeY=
+cloud.google.com/go/dialogflow v1.89.1 h1:YQA1Vwi04FnuotN3oTvRwXQtlAHJNGXjhLwNfXD2sjk=
+cloud.google.com/go/dialogflow v1.89.1/go.mod h1:81DM80lVZLWD9XnW5XEFvBOJlyFvrQO0VvCtfCmsb5c=
 cloud.google.com/go/discoveryengine v1.39.0 h1:PRi7CkIQlSc7XJvDPgYzFSrBGF10quzoqpqmArwkKTo=
 cloud.google.com/go/discoveryengine v1.39.0/go.mod h1:SgEyOGAkUhAE9kpbJM7DaOGNiKWC4QXYquBeatesKNs=
 cloud.google.com/go/dlp v1.39.1 h1:Ezscw63HHuAO5hCOAnYL6zdFwTHqn97UGgczzgeXhaQ=

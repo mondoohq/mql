@@ -527,6 +527,18 @@ const (
 	ResourceGcpProjectSpeechServiceCustomClass                                         string = "gcp.project.speechService.customClass"
 	ResourceGcpProjectSpeechServicePhraseSet                                           string = "gcp.project.speechService.phraseSet"
 	ResourceGcpProjectSpeechServiceConfig                                              string = "gcp.project.speechService.config"
+	ResourceGcpProjectDialogflowCxService                                              string = "gcp.project.dialogflowCxService"
+	ResourceGcpProjectDialogflowCxServiceAgent                                         string = "gcp.project.dialogflowCxService.agent"
+	ResourceGcpProjectDialogflowCxServiceSecuritySetting                               string = "gcp.project.dialogflowCxService.securitySetting"
+	ResourceGcpProjectDialogflowCxServiceAgentWebhook                                  string = "gcp.project.dialogflowCxService.agent.webhook"
+	ResourceGcpProjectDialogflowCxServiceAgentFlow                                     string = "gcp.project.dialogflowCxService.agent.flow"
+	ResourceGcpProjectDialogflowCxServiceAgentFlowVersion                              string = "gcp.project.dialogflowCxService.agent.flow.version"
+	ResourceGcpProjectDialogflowCxServiceAgentEnvironment                              string = "gcp.project.dialogflowCxService.agent.environment"
+	ResourceGcpProjectDialogflowCxServiceAgentEnvironmentDeployment                    string = "gcp.project.dialogflowCxService.agent.environment.deployment"
+	ResourceGcpProjectDialogflowCxServiceAgentEnvironmentExperiment                    string = "gcp.project.dialogflowCxService.agent.environment.experiment"
+	ResourceGcpProjectDialogflowCxServiceAgentPlaybook                                 string = "gcp.project.dialogflowCxService.agent.playbook"
+	ResourceGcpProjectDialogflowCxServiceAgentTool                                     string = "gcp.project.dialogflowCxService.agent.tool"
+	ResourceGcpProjectDialogflowCxServiceAgentGenerator                                string = "gcp.project.dialogflowCxService.agent.generator"
 	ResourceGcpProjectDocumentaiService                                                string = "gcp.project.documentaiService"
 	ResourceGcpProjectDocumentaiServiceProcessor                                       string = "gcp.project.documentaiService.processor"
 	ResourceGcpProjectDocumentaiServiceProcessorVersion                                string = "gcp.project.documentaiService.processor.version"
@@ -2693,6 +2705,54 @@ func init() {
 			// to override args, implement: initGcpProjectSpeechServiceConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createGcpProjectSpeechServiceConfig,
 		},
+		"gcp.project.dialogflowCxService": {
+			Init:   initGcpProjectDialogflowCxService,
+			Create: createGcpProjectDialogflowCxService,
+		},
+		"gcp.project.dialogflowCxService.agent": {
+			// to override args, implement: initGcpProjectDialogflowCxServiceAgent(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectDialogflowCxServiceAgent,
+		},
+		"gcp.project.dialogflowCxService.securitySetting": {
+			// to override args, implement: initGcpProjectDialogflowCxServiceSecuritySetting(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectDialogflowCxServiceSecuritySetting,
+		},
+		"gcp.project.dialogflowCxService.agent.webhook": {
+			// to override args, implement: initGcpProjectDialogflowCxServiceAgentWebhook(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectDialogflowCxServiceAgentWebhook,
+		},
+		"gcp.project.dialogflowCxService.agent.flow": {
+			// to override args, implement: initGcpProjectDialogflowCxServiceAgentFlow(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectDialogflowCxServiceAgentFlow,
+		},
+		"gcp.project.dialogflowCxService.agent.flow.version": {
+			// to override args, implement: initGcpProjectDialogflowCxServiceAgentFlowVersion(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectDialogflowCxServiceAgentFlowVersion,
+		},
+		"gcp.project.dialogflowCxService.agent.environment": {
+			// to override args, implement: initGcpProjectDialogflowCxServiceAgentEnvironment(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectDialogflowCxServiceAgentEnvironment,
+		},
+		"gcp.project.dialogflowCxService.agent.environment.deployment": {
+			// to override args, implement: initGcpProjectDialogflowCxServiceAgentEnvironmentDeployment(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectDialogflowCxServiceAgentEnvironmentDeployment,
+		},
+		"gcp.project.dialogflowCxService.agent.environment.experiment": {
+			// to override args, implement: initGcpProjectDialogflowCxServiceAgentEnvironmentExperiment(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectDialogflowCxServiceAgentEnvironmentExperiment,
+		},
+		"gcp.project.dialogflowCxService.agent.playbook": {
+			// to override args, implement: initGcpProjectDialogflowCxServiceAgentPlaybook(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectDialogflowCxServiceAgentPlaybook,
+		},
+		"gcp.project.dialogflowCxService.agent.tool": {
+			// to override args, implement: initGcpProjectDialogflowCxServiceAgentTool(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectDialogflowCxServiceAgentTool,
+		},
+		"gcp.project.dialogflowCxService.agent.generator": {
+			// to override args, implement: initGcpProjectDialogflowCxServiceAgentGenerator(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectDialogflowCxServiceAgentGenerator,
+		},
 		"gcp.project.documentaiService": {
 			Init:   initGcpProjectDocumentaiService,
 			Create: createGcpProjectDocumentaiService,
@@ -4385,6 +4445,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.documentai": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProject).GetDocumentai()).ToDataRes(types.Resource("gcp.project.documentaiService"))
+	},
+	"gcp.project.dialogflowCx": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProject).GetDialogflowCx()).ToDataRes(types.Resource("gcp.project.dialogflowCxService"))
 	},
 	"gcp.project.speech": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProject).GetSpeech()).ToDataRes(types.Resource("gcp.project.speechService"))
@@ -21288,6 +21351,495 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.speechService.config.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectSpeechServiceConfig).GetUpdatedAt()).ToDataRes(types.Time)
 	},
+	"gcp.project.dialogflowCxService.projectId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxService).GetProjectId()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agents": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxService).GetAgents()).ToDataRes(types.Array(types.Resource("gcp.project.dialogflowCxService.agent")))
+	},
+	"gcp.project.dialogflowCxService.securitySettings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxService).GetSecuritySettings()).ToDataRes(types.Array(types.Resource("gcp.project.dialogflowCxService.securitySetting")))
+	},
+	"gcp.project.dialogflowCxService.agent.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgent).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgent).GetDisplayName()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgent).GetLocation()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgent).GetDescription()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.defaultLanguageCode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgent).GetDefaultLanguageCode()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.supportedLanguageCodes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgent).GetSupportedLanguageCodes()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.dialogflowCxService.agent.timeZone": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgent).GetTimeZone()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.securitySettings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgent).GetSecuritySettings()).ToDataRes(types.Resource("gcp.project.dialogflowCxService.securitySetting"))
+	},
+	"gcp.project.dialogflowCxService.agent.stackdriverLoggingEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgent).GetStackdriverLoggingEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.dialogflowCxService.agent.interactionLoggingEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgent).GetInteractionLoggingEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.dialogflowCxService.agent.consentBasedRedactionEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgent).GetConsentBasedRedactionEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.dialogflowCxService.agent.audioExportUri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgent).GetAudioExportUri()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.audioExportBucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgent).GetAudioExportBucket()).ToDataRes(types.Resource("gcp.project.storageService.bucket"))
+	},
+	"gcp.project.dialogflowCxService.agent.speechAdaptationEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgent).GetSpeechAdaptationEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.dialogflowCxService.agent.spellCorrectionEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgent).GetSpellCorrectionEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.dialogflowCxService.agent.multiLanguageTrainingEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgent).GetMultiLanguageTrainingEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.dialogflowCxService.agent.locked": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgent).GetLocked()).ToDataRes(types.Bool)
+	},
+	"gcp.project.dialogflowCxService.agent.answerFeedbackEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgent).GetAnswerFeedbackEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.dialogflowCxService.agent.startFlow": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgent).GetStartFlow()).ToDataRes(types.Resource("gcp.project.dialogflowCxService.agent.flow"))
+	},
+	"gcp.project.dialogflowCxService.agent.startPlaybook": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgent).GetStartPlaybook()).ToDataRes(types.Resource("gcp.project.dialogflowCxService.agent.playbook"))
+	},
+	"gcp.project.dialogflowCxService.agent.gitIntegrationProvider": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgent).GetGitIntegrationProvider()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.gitRepositoryUri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgent).GetGitRepositoryUri()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.gitTrackingBranch": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgent).GetGitTrackingBranch()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.gitBranches": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgent).GetGitBranches()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.dialogflowCxService.agent.personalizationMetadataKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgent).GetPersonalizationMetadataKeys()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.dialogflowCxService.agent.clientCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgent).GetClientCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"gcp.project.dialogflowCxService.agent.clientCertificatePrivateKeySecret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgent).GetClientCertificatePrivateKeySecret()).ToDataRes(types.Resource("gcp.project.secretmanagerService.secret"))
+	},
+	"gcp.project.dialogflowCxService.agent.clientCertificatePassphraseSecret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgent).GetClientCertificatePassphraseSecret()).ToDataRes(types.Resource("gcp.project.secretmanagerService.secret"))
+	},
+	"gcp.project.dialogflowCxService.agent.genAppBuilderEngine": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgent).GetGenAppBuilderEngine()).ToDataRes(types.Resource("gcp.project.discoveryEngineService.engine"))
+	},
+	"gcp.project.dialogflowCxService.agent.satisfiesPzs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgent).GetSatisfiesPzs()).ToDataRes(types.Bool)
+	},
+	"gcp.project.dialogflowCxService.agent.satisfiesPzi": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgent).GetSatisfiesPzi()).ToDataRes(types.Bool)
+	},
+	"gcp.project.dialogflowCxService.agent.promptSecurityEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgent).GetPromptSecurityEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.dialogflowCxService.agent.bannedPhrases": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgent).GetBannedPhrases()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.dialogflowCxService.agent.bannedPhraseMatchStrategy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgent).GetBannedPhraseMatchStrategy()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.raiFilterLevels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgent).GetRaiFilterLevels()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"gcp.project.dialogflowCxService.agent.generativeModel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgent).GetGenerativeModel()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.dataStoreFallbackDisabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgent).GetDataStoreFallbackDisabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.dialogflowCxService.agent.webhooks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgent).GetWebhooks()).ToDataRes(types.Array(types.Resource("gcp.project.dialogflowCxService.agent.webhook")))
+	},
+	"gcp.project.dialogflowCxService.agent.flows": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgent).GetFlows()).ToDataRes(types.Array(types.Resource("gcp.project.dialogflowCxService.agent.flow")))
+	},
+	"gcp.project.dialogflowCxService.agent.environments": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgent).GetEnvironments()).ToDataRes(types.Array(types.Resource("gcp.project.dialogflowCxService.agent.environment")))
+	},
+	"gcp.project.dialogflowCxService.agent.playbooks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgent).GetPlaybooks()).ToDataRes(types.Array(types.Resource("gcp.project.dialogflowCxService.agent.playbook")))
+	},
+	"gcp.project.dialogflowCxService.agent.tools": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgent).GetTools()).ToDataRes(types.Array(types.Resource("gcp.project.dialogflowCxService.agent.tool")))
+	},
+	"gcp.project.dialogflowCxService.agent.generators": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgent).GetGenerators()).ToDataRes(types.Array(types.Resource("gcp.project.dialogflowCxService.agent.generator")))
+	},
+	"gcp.project.dialogflowCxService.securitySetting.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceSecuritySetting).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.securitySetting.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceSecuritySetting).GetDisplayName()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.securitySetting.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceSecuritySetting).GetLocation()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.securitySetting.redactionStrategy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceSecuritySetting).GetRedactionStrategy()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.securitySetting.redactionScope": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceSecuritySetting).GetRedactionScope()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.securitySetting.inspectTemplate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceSecuritySetting).GetInspectTemplate()).ToDataRes(types.Resource("gcp.project.dlpService.inspectTemplate"))
+	},
+	"gcp.project.dialogflowCxService.securitySetting.deidentifyTemplate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceSecuritySetting).GetDeidentifyTemplate()).ToDataRes(types.Resource("gcp.project.dlpService.deidentifyTemplate"))
+	},
+	"gcp.project.dialogflowCxService.securitySetting.retentionWindowDays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceSecuritySetting).GetRetentionWindowDays()).ToDataRes(types.Int)
+	},
+	"gcp.project.dialogflowCxService.securitySetting.retentionStrategy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceSecuritySetting).GetRetentionStrategy()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.securitySetting.purgeDataTypes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceSecuritySetting).GetPurgeDataTypes()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.dialogflowCxService.securitySetting.audioExportBucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceSecuritySetting).GetAudioExportBucket()).ToDataRes(types.Resource("gcp.project.storageService.bucket"))
+	},
+	"gcp.project.dialogflowCxService.securitySetting.audioExportPattern": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceSecuritySetting).GetAudioExportPattern()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.securitySetting.audioRedactionEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceSecuritySetting).GetAudioRedactionEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.dialogflowCxService.securitySetting.audioFormat": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceSecuritySetting).GetAudioFormat()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.securitySetting.storeTtsAudio": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceSecuritySetting).GetStoreTtsAudio()).ToDataRes(types.Bool)
+	},
+	"gcp.project.dialogflowCxService.securitySetting.insightsExportEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceSecuritySetting).GetInsightsExportEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.dialogflowCxService.securitySetting.agents": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceSecuritySetting).GetAgents()).ToDataRes(types.Array(types.Resource("gcp.project.dialogflowCxService.agent")))
+	},
+	"gcp.project.dialogflowCxService.agent.webhook.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentWebhook).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.webhook.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentWebhook).GetDisplayName()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.webhook.disabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentWebhook).GetDisabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.dialogflowCxService.agent.webhook.timeoutSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentWebhook).GetTimeoutSeconds()).ToDataRes(types.Int)
+	},
+	"gcp.project.dialogflowCxService.agent.webhook.url": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentWebhook).GetUrl()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.webhook.serviceDirectoryService": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentWebhook).GetServiceDirectoryService()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.webhook.webhookType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentWebhook).GetWebhookType()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.webhook.httpMethod": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentWebhook).GetHttpMethod()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.webhook.serviceAgentAuth": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentWebhook).GetServiceAgentAuth()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.webhook.serviceAccount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentWebhook).GetServiceAccount()).ToDataRes(types.Resource("gcp.project.iamService.serviceAccount"))
+	},
+	"gcp.project.dialogflowCxService.agent.webhook.oauthClientId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentWebhook).GetOauthClientId()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.webhook.oauthTokenEndpoint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentWebhook).GetOauthTokenEndpoint()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.webhook.oauthScopes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentWebhook).GetOauthScopes()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.dialogflowCxService.agent.webhook.basicAuthConfigured": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentWebhook).GetBasicAuthConfigured()).ToDataRes(types.Bool)
+	},
+	"gcp.project.dialogflowCxService.agent.webhook.inlineCredential": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentWebhook).GetInlineCredential()).ToDataRes(types.Bool)
+	},
+	"gcp.project.dialogflowCxService.agent.webhook.credentialSecrets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentWebhook).GetCredentialSecrets()).ToDataRes(types.Array(types.Resource("gcp.project.secretmanagerService.secret")))
+	},
+	"gcp.project.dialogflowCxService.agent.webhook.requestHeaderNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentWebhook).GetRequestHeaderNames()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.dialogflowCxService.agent.webhook.secretRequestHeaderNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentWebhook).GetSecretRequestHeaderNames()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.dialogflowCxService.agent.webhook.caCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentWebhook).GetCaCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"gcp.project.dialogflowCxService.agent.flow.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentFlow).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.flow.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentFlow).GetDisplayName()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.flow.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentFlow).GetDescription()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.flow.locked": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentFlow).GetLocked()).ToDataRes(types.Bool)
+	},
+	"gcp.project.dialogflowCxService.agent.flow.nluModelType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentFlow).GetNluModelType()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.flow.nluClassificationThreshold": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentFlow).GetNluClassificationThreshold()).ToDataRes(types.Float)
+	},
+	"gcp.project.dialogflowCxService.agent.flow.nluModelTrainingMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentFlow).GetNluModelTrainingMode()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.flow.stackdriverLoggingEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentFlow).GetStackdriverLoggingEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.dialogflowCxService.agent.flow.interactionLoggingEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentFlow).GetInteractionLoggingEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.dialogflowCxService.agent.flow.knowledgeConnectorEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentFlow).GetKnowledgeConnectorEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.dialogflowCxService.agent.flow.dataStores": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentFlow).GetDataStores()).ToDataRes(types.Array(types.Resource("gcp.project.discoveryEngineService.dataStore")))
+	},
+	"gcp.project.dialogflowCxService.agent.flow.multiLanguageDetectionEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentFlow).GetMultiLanguageDetectionEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.dialogflowCxService.agent.flow.supportedResponseLanguageCodes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentFlow).GetSupportedResponseLanguageCodes()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.dialogflowCxService.agent.flow.versions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentFlow).GetVersions()).ToDataRes(types.Array(types.Resource("gcp.project.dialogflowCxService.agent.flow.version")))
+	},
+	"gcp.project.dialogflowCxService.agent.flow.version.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentFlowVersion).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.flow.version.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentFlowVersion).GetDisplayName()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.flow.version.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentFlowVersion).GetDescription()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.flow.version.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentFlowVersion).GetState()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.flow.version.nluModelType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentFlowVersion).GetNluModelType()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.flow.version.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentFlowVersion).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.dialogflowCxService.agent.environment.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironment).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.environment.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironment).GetDisplayName()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.environment.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironment).GetDescription()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.environment.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironment).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.dialogflowCxService.agent.environment.versions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironment).GetVersions()).ToDataRes(types.Array(types.Resource("gcp.project.dialogflowCxService.agent.flow.version")))
+	},
+	"gcp.project.dialogflowCxService.agent.environment.continuousTestRunEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironment).GetContinuousTestRunEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.dialogflowCxService.agent.environment.predeploymentTestRunEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironment).GetPredeploymentTestRunEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.dialogflowCxService.agent.environment.webhookOverrides": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironment).GetWebhookOverrides()).ToDataRes(types.Array(types.Resource("gcp.project.dialogflowCxService.agent.webhook")))
+	},
+	"gcp.project.dialogflowCxService.agent.environment.deployments": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironment).GetDeployments()).ToDataRes(types.Array(types.Resource("gcp.project.dialogflowCxService.agent.environment.deployment")))
+	},
+	"gcp.project.dialogflowCxService.agent.environment.experiments": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironment).GetExperiments()).ToDataRes(types.Array(types.Resource("gcp.project.dialogflowCxService.agent.environment.experiment")))
+	},
+	"gcp.project.dialogflowCxService.agent.environment.deployment.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironmentDeployment).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.environment.deployment.flowVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironmentDeployment).GetFlowVersion()).ToDataRes(types.Resource("gcp.project.dialogflowCxService.agent.flow.version"))
+	},
+	"gcp.project.dialogflowCxService.agent.environment.deployment.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironmentDeployment).GetState()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.environment.deployment.startTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironmentDeployment).GetStartTime()).ToDataRes(types.Time)
+	},
+	"gcp.project.dialogflowCxService.agent.environment.deployment.endTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironmentDeployment).GetEndTime()).ToDataRes(types.Time)
+	},
+	"gcp.project.dialogflowCxService.agent.environment.experiment.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironmentExperiment).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.environment.experiment.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironmentExperiment).GetDisplayName()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.environment.experiment.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironmentExperiment).GetDescription()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.environment.experiment.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironmentExperiment).GetState()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.environment.experiment.condition": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironmentExperiment).GetCondition()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.environment.experiment.rolloutCondition": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironmentExperiment).GetRolloutCondition()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.environment.experiment.rolloutFailureCondition": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironmentExperiment).GetRolloutFailureCondition()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.environment.experiment.rolloutFailureReason": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironmentExperiment).GetRolloutFailureReason()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.environment.experiment.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironmentExperiment).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.dialogflowCxService.agent.environment.experiment.startTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironmentExperiment).GetStartTime()).ToDataRes(types.Time)
+	},
+	"gcp.project.dialogflowCxService.agent.environment.experiment.endTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironmentExperiment).GetEndTime()).ToDataRes(types.Time)
+	},
+	"gcp.project.dialogflowCxService.agent.environment.experiment.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironmentExperiment).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.dialogflowCxService.agent.playbook.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentPlaybook).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.playbook.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentPlaybook).GetDisplayName()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.playbook.goal": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentPlaybook).GetGoal()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.playbook.playbookType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentPlaybook).GetPlaybookType()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.playbook.generativeModel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentPlaybook).GetGenerativeModel()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.playbook.tokenCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentPlaybook).GetTokenCount()).ToDataRes(types.Int)
+	},
+	"gcp.project.dialogflowCxService.agent.playbook.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentPlaybook).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.dialogflowCxService.agent.playbook.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentPlaybook).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.dialogflowCxService.agent.playbook.referencedTools": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentPlaybook).GetReferencedTools()).ToDataRes(types.Array(types.Resource("gcp.project.dialogflowCxService.agent.tool")))
+	},
+	"gcp.project.dialogflowCxService.agent.playbook.referencedFlows": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentPlaybook).GetReferencedFlows()).ToDataRes(types.Array(types.Resource("gcp.project.dialogflowCxService.agent.flow")))
+	},
+	"gcp.project.dialogflowCxService.agent.playbook.referencedPlaybooks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentPlaybook).GetReferencedPlaybooks()).ToDataRes(types.Array(types.Resource("gcp.project.dialogflowCxService.agent.playbook")))
+	},
+	"gcp.project.dialogflowCxService.agent.tool.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentTool).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.tool.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentTool).GetDisplayName()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.tool.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentTool).GetDescription()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.tool.toolType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentTool).GetToolType()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.tool.specType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentTool).GetSpecType()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.tool.authType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentTool).GetAuthType()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.tool.apiKeyName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentTool).GetApiKeyName()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.tool.apiKeyRequestLocation": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentTool).GetApiKeyRequestLocation()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.tool.oauthGrantType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentTool).GetOauthGrantType()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.tool.oauthClientId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentTool).GetOauthClientId()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.tool.oauthTokenEndpoint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentTool).GetOauthTokenEndpoint()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.tool.oauthScopes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentTool).GetOauthScopes()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.dialogflowCxService.agent.tool.serviceAgentAuth": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentTool).GetServiceAgentAuth()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.tool.serviceAccount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentTool).GetServiceAccount()).ToDataRes(types.Resource("gcp.project.iamService.serviceAccount"))
+	},
+	"gcp.project.dialogflowCxService.agent.tool.inlineCredential": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentTool).GetInlineCredential()).ToDataRes(types.Bool)
+	},
+	"gcp.project.dialogflowCxService.agent.tool.credentialSecret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentTool).GetCredentialSecret()).ToDataRes(types.Resource("gcp.project.secretmanagerService.secret"))
+	},
+	"gcp.project.dialogflowCxService.agent.tool.serviceDirectoryService": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentTool).GetServiceDirectoryService()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.tool.caCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentTool).GetCaCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"gcp.project.dialogflowCxService.agent.tool.dataStores": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentTool).GetDataStores()).ToDataRes(types.Array(types.Resource("gcp.project.discoveryEngineService.dataStore")))
+	},
+	"gcp.project.dialogflowCxService.agent.generator.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentGenerator).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.generator.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentGenerator).GetDisplayName()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.generator.generativeModel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentGenerator).GetGenerativeModel()).ToDataRes(types.String)
+	},
+	"gcp.project.dialogflowCxService.agent.generator.temperature": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDialogflowCxServiceAgentGenerator).GetTemperature()).ToDataRes(types.Float)
+	},
 	"gcp.project.documentaiService.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectDocumentaiService).GetProjectId()).ToDataRes(types.String)
 	},
@@ -25989,6 +26541,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.documentai": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProject).Documentai, ok = plugin.RawToTValue[*mqlGcpProjectDocumentaiService](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCx": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProject).DialogflowCx, ok = plugin.RawToTValue[*mqlGcpProjectDialogflowCxService](v.Value, v.Error)
 		return
 	},
 	"gcp.project.speech": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -50463,6 +51019,706 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectSpeechServiceConfig).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"gcp.project.dialogflowCxService.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxService).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.dialogflowCxService.projectId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxService).ProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agents": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxService).Agents, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.securitySettings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxService).SecuritySettings, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgent).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgent).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgent).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgent).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgent).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.defaultLanguageCode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgent).DefaultLanguageCode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.supportedLanguageCodes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgent).SupportedLanguageCodes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.timeZone": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgent).TimeZone, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.securitySettings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgent).SecuritySettings, ok = plugin.RawToTValue[*mqlGcpProjectDialogflowCxServiceSecuritySetting](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.stackdriverLoggingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgent).StackdriverLoggingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.interactionLoggingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgent).InteractionLoggingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.consentBasedRedactionEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgent).ConsentBasedRedactionEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.audioExportUri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgent).AudioExportUri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.audioExportBucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgent).AudioExportBucket, ok = plugin.RawToTValue[*mqlGcpProjectStorageServiceBucket](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.speechAdaptationEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgent).SpeechAdaptationEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.spellCorrectionEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgent).SpellCorrectionEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.multiLanguageTrainingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgent).MultiLanguageTrainingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.locked": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgent).Locked, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.answerFeedbackEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgent).AnswerFeedbackEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.startFlow": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgent).StartFlow, ok = plugin.RawToTValue[*mqlGcpProjectDialogflowCxServiceAgentFlow](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.startPlaybook": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgent).StartPlaybook, ok = plugin.RawToTValue[*mqlGcpProjectDialogflowCxServiceAgentPlaybook](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.gitIntegrationProvider": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgent).GitIntegrationProvider, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.gitRepositoryUri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgent).GitRepositoryUri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.gitTrackingBranch": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgent).GitTrackingBranch, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.gitBranches": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgent).GitBranches, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.personalizationMetadataKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgent).PersonalizationMetadataKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.clientCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgent).ClientCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.clientCertificatePrivateKeySecret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgent).ClientCertificatePrivateKeySecret, ok = plugin.RawToTValue[*mqlGcpProjectSecretmanagerServiceSecret](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.clientCertificatePassphraseSecret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgent).ClientCertificatePassphraseSecret, ok = plugin.RawToTValue[*mqlGcpProjectSecretmanagerServiceSecret](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.genAppBuilderEngine": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgent).GenAppBuilderEngine, ok = plugin.RawToTValue[*mqlGcpProjectDiscoveryEngineServiceEngine](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.satisfiesPzs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgent).SatisfiesPzs, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.satisfiesPzi": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgent).SatisfiesPzi, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.promptSecurityEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgent).PromptSecurityEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.bannedPhrases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgent).BannedPhrases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.bannedPhraseMatchStrategy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgent).BannedPhraseMatchStrategy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.raiFilterLevels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgent).RaiFilterLevels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.generativeModel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgent).GenerativeModel, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.dataStoreFallbackDisabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgent).DataStoreFallbackDisabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.webhooks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgent).Webhooks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.flows": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgent).Flows, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.environments": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgent).Environments, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.playbooks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgent).Playbooks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.tools": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgent).Tools, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.generators": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgent).Generators, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.securitySetting.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceSecuritySetting).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.dialogflowCxService.securitySetting.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceSecuritySetting).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.securitySetting.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceSecuritySetting).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.securitySetting.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceSecuritySetting).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.securitySetting.redactionStrategy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceSecuritySetting).RedactionStrategy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.securitySetting.redactionScope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceSecuritySetting).RedactionScope, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.securitySetting.inspectTemplate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceSecuritySetting).InspectTemplate, ok = plugin.RawToTValue[*mqlGcpProjectDlpServiceInspectTemplate](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.securitySetting.deidentifyTemplate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceSecuritySetting).DeidentifyTemplate, ok = plugin.RawToTValue[*mqlGcpProjectDlpServiceDeidentifyTemplate](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.securitySetting.retentionWindowDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceSecuritySetting).RetentionWindowDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.securitySetting.retentionStrategy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceSecuritySetting).RetentionStrategy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.securitySetting.purgeDataTypes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceSecuritySetting).PurgeDataTypes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.securitySetting.audioExportBucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceSecuritySetting).AudioExportBucket, ok = plugin.RawToTValue[*mqlGcpProjectStorageServiceBucket](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.securitySetting.audioExportPattern": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceSecuritySetting).AudioExportPattern, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.securitySetting.audioRedactionEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceSecuritySetting).AudioRedactionEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.securitySetting.audioFormat": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceSecuritySetting).AudioFormat, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.securitySetting.storeTtsAudio": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceSecuritySetting).StoreTtsAudio, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.securitySetting.insightsExportEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceSecuritySetting).InsightsExportEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.securitySetting.agents": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceSecuritySetting).Agents, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.webhook.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentWebhook).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.webhook.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentWebhook).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.webhook.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentWebhook).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.webhook.disabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentWebhook).Disabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.webhook.timeoutSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentWebhook).TimeoutSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.webhook.url": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentWebhook).Url, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.webhook.serviceDirectoryService": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentWebhook).ServiceDirectoryService, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.webhook.webhookType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentWebhook).WebhookType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.webhook.httpMethod": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentWebhook).HttpMethod, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.webhook.serviceAgentAuth": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentWebhook).ServiceAgentAuth, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.webhook.serviceAccount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentWebhook).ServiceAccount, ok = plugin.RawToTValue[*mqlGcpProjectIamServiceServiceAccount](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.webhook.oauthClientId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentWebhook).OauthClientId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.webhook.oauthTokenEndpoint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentWebhook).OauthTokenEndpoint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.webhook.oauthScopes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentWebhook).OauthScopes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.webhook.basicAuthConfigured": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentWebhook).BasicAuthConfigured, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.webhook.inlineCredential": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentWebhook).InlineCredential, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.webhook.credentialSecrets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentWebhook).CredentialSecrets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.webhook.requestHeaderNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentWebhook).RequestHeaderNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.webhook.secretRequestHeaderNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentWebhook).SecretRequestHeaderNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.webhook.caCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentWebhook).CaCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.flow.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentFlow).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.flow.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentFlow).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.flow.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentFlow).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.flow.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentFlow).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.flow.locked": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentFlow).Locked, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.flow.nluModelType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentFlow).NluModelType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.flow.nluClassificationThreshold": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentFlow).NluClassificationThreshold, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.flow.nluModelTrainingMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentFlow).NluModelTrainingMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.flow.stackdriverLoggingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentFlow).StackdriverLoggingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.flow.interactionLoggingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentFlow).InteractionLoggingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.flow.knowledgeConnectorEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentFlow).KnowledgeConnectorEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.flow.dataStores": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentFlow).DataStores, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.flow.multiLanguageDetectionEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentFlow).MultiLanguageDetectionEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.flow.supportedResponseLanguageCodes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentFlow).SupportedResponseLanguageCodes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.flow.versions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentFlow).Versions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.flow.version.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentFlowVersion).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.flow.version.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentFlowVersion).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.flow.version.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentFlowVersion).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.flow.version.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentFlowVersion).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.flow.version.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentFlowVersion).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.flow.version.nluModelType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentFlowVersion).NluModelType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.flow.version.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentFlowVersion).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.environment.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironment).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.environment.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironment).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.environment.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironment).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.environment.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironment).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.environment.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironment).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.environment.versions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironment).Versions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.environment.continuousTestRunEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironment).ContinuousTestRunEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.environment.predeploymentTestRunEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironment).PredeploymentTestRunEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.environment.webhookOverrides": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironment).WebhookOverrides, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.environment.deployments": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironment).Deployments, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.environment.experiments": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironment).Experiments, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.environment.deployment.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironmentDeployment).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.environment.deployment.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironmentDeployment).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.environment.deployment.flowVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironmentDeployment).FlowVersion, ok = plugin.RawToTValue[*mqlGcpProjectDialogflowCxServiceAgentFlowVersion](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.environment.deployment.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironmentDeployment).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.environment.deployment.startTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironmentDeployment).StartTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.environment.deployment.endTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironmentDeployment).EndTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.environment.experiment.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironmentExperiment).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.environment.experiment.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironmentExperiment).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.environment.experiment.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironmentExperiment).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.environment.experiment.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironmentExperiment).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.environment.experiment.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironmentExperiment).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.environment.experiment.condition": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironmentExperiment).Condition, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.environment.experiment.rolloutCondition": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironmentExperiment).RolloutCondition, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.environment.experiment.rolloutFailureCondition": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironmentExperiment).RolloutFailureCondition, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.environment.experiment.rolloutFailureReason": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironmentExperiment).RolloutFailureReason, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.environment.experiment.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironmentExperiment).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.environment.experiment.startTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironmentExperiment).StartTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.environment.experiment.endTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironmentExperiment).EndTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.environment.experiment.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentEnvironmentExperiment).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.playbook.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentPlaybook).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.playbook.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentPlaybook).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.playbook.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentPlaybook).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.playbook.goal": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentPlaybook).Goal, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.playbook.playbookType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentPlaybook).PlaybookType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.playbook.generativeModel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentPlaybook).GenerativeModel, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.playbook.tokenCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentPlaybook).TokenCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.playbook.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentPlaybook).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.playbook.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentPlaybook).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.playbook.referencedTools": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentPlaybook).ReferencedTools, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.playbook.referencedFlows": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentPlaybook).ReferencedFlows, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.playbook.referencedPlaybooks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentPlaybook).ReferencedPlaybooks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.tool.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentTool).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.tool.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentTool).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.tool.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentTool).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.tool.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentTool).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.tool.toolType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentTool).ToolType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.tool.specType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentTool).SpecType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.tool.authType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentTool).AuthType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.tool.apiKeyName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentTool).ApiKeyName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.tool.apiKeyRequestLocation": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentTool).ApiKeyRequestLocation, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.tool.oauthGrantType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentTool).OauthGrantType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.tool.oauthClientId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentTool).OauthClientId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.tool.oauthTokenEndpoint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentTool).OauthTokenEndpoint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.tool.oauthScopes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentTool).OauthScopes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.tool.serviceAgentAuth": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentTool).ServiceAgentAuth, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.tool.serviceAccount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentTool).ServiceAccount, ok = plugin.RawToTValue[*mqlGcpProjectIamServiceServiceAccount](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.tool.inlineCredential": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentTool).InlineCredential, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.tool.credentialSecret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentTool).CredentialSecret, ok = plugin.RawToTValue[*mqlGcpProjectSecretmanagerServiceSecret](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.tool.serviceDirectoryService": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentTool).ServiceDirectoryService, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.tool.caCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentTool).CaCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.tool.dataStores": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentTool).DataStores, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.generator.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentGenerator).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.generator.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentGenerator).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.generator.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentGenerator).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.generator.generativeModel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentGenerator).GenerativeModel, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.dialogflowCxService.agent.generator.temperature": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDialogflowCxServiceAgentGenerator).Temperature, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
 	"gcp.project.documentaiService.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectDocumentaiService).__id, ok = v.Value.(string)
 		return
@@ -58660,6 +59916,7 @@ type mqlGcpProject struct {
 	IdentityPlatform                        plugin.TValue[*mqlGcpProjectIdentityPlatformService]
 	DiscoveryEngine                         plugin.TValue[*mqlGcpProjectDiscoveryEngineService]
 	Documentai                              plugin.TValue[*mqlGcpProjectDocumentaiService]
+	DialogflowCx                            plugin.TValue[*mqlGcpProjectDialogflowCxService]
 	Speech                                  plugin.TValue[*mqlGcpProjectSpeechService]
 	SccFindings                             plugin.TValue[[]any]
 	SccSecurityHealthAnalyticsCustomModules plugin.TValue[[]any]
@@ -59771,6 +61028,22 @@ func (c *mqlGcpProject) GetDocumentai() *plugin.TValue[*mqlGcpProjectDocumentaiS
 		}
 
 		return c.documentai()
+	})
+}
+
+func (c *mqlGcpProject) GetDialogflowCx() *plugin.TValue[*mqlGcpProjectDialogflowCxService] {
+	return plugin.GetOrCompute[*mqlGcpProjectDialogflowCxService](&c.DialogflowCx, func() (*mqlGcpProjectDialogflowCxService, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project", c.__id, "dialogflowCx")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectDialogflowCxService), nil
+			}
+		}
+
+		return c.dialogflowCx()
 	})
 }
 
@@ -118197,6 +119470,1800 @@ func (c *mqlGcpProjectSpeechServiceConfig) GetKmsKey() *plugin.TValue[*mqlGcpPro
 
 func (c *mqlGcpProjectSpeechServiceConfig) GetUpdatedAt() *plugin.TValue[*time.Time] {
 	return &c.UpdatedAt
+}
+
+// mqlGcpProjectDialogflowCxService for the gcp.project.dialogflowCxService resource
+type mqlGcpProjectDialogflowCxService struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectDialogflowCxServiceInternal
+	ProjectId        plugin.TValue[string]
+	Agents           plugin.TValue[[]any]
+	SecuritySettings plugin.TValue[[]any]
+}
+
+// createGcpProjectDialogflowCxService creates a new instance of this resource
+func createGcpProjectDialogflowCxService(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectDialogflowCxService{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.dialogflowCxService", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectDialogflowCxService) MqlName() string {
+	return "gcp.project.dialogflowCxService"
+}
+
+func (c *mqlGcpProjectDialogflowCxService) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectDialogflowCxService) GetProjectId() *plugin.TValue[string] {
+	return &c.ProjectId
+}
+
+func (c *mqlGcpProjectDialogflowCxService) GetAgents() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Agents, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.dialogflowCxService", c.__id, "agents")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.agents()
+	})
+}
+
+func (c *mqlGcpProjectDialogflowCxService) GetSecuritySettings() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SecuritySettings, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.dialogflowCxService", c.__id, "securitySettings")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.securitySettings()
+	})
+}
+
+// mqlGcpProjectDialogflowCxServiceAgent for the gcp.project.dialogflowCxService.agent resource
+type mqlGcpProjectDialogflowCxServiceAgent struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectDialogflowCxServiceAgentInternal
+	Name                              plugin.TValue[string]
+	DisplayName                       plugin.TValue[string]
+	Location                          plugin.TValue[string]
+	Description                       plugin.TValue[string]
+	DefaultLanguageCode               plugin.TValue[string]
+	SupportedLanguageCodes            plugin.TValue[[]any]
+	TimeZone                          plugin.TValue[string]
+	SecuritySettings                  plugin.TValue[*mqlGcpProjectDialogflowCxServiceSecuritySetting]
+	StackdriverLoggingEnabled         plugin.TValue[bool]
+	InteractionLoggingEnabled         plugin.TValue[bool]
+	ConsentBasedRedactionEnabled      plugin.TValue[bool]
+	AudioExportUri                    plugin.TValue[string]
+	AudioExportBucket                 plugin.TValue[*mqlGcpProjectStorageServiceBucket]
+	SpeechAdaptationEnabled           plugin.TValue[bool]
+	SpellCorrectionEnabled            plugin.TValue[bool]
+	MultiLanguageTrainingEnabled      plugin.TValue[bool]
+	Locked                            plugin.TValue[bool]
+	AnswerFeedbackEnabled             plugin.TValue[bool]
+	StartFlow                         plugin.TValue[*mqlGcpProjectDialogflowCxServiceAgentFlow]
+	StartPlaybook                     plugin.TValue[*mqlGcpProjectDialogflowCxServiceAgentPlaybook]
+	GitIntegrationProvider            plugin.TValue[string]
+	GitRepositoryUri                  plugin.TValue[string]
+	GitTrackingBranch                 plugin.TValue[string]
+	GitBranches                       plugin.TValue[[]any]
+	PersonalizationMetadataKeys       plugin.TValue[[]any]
+	ClientCertificates                plugin.TValue[[]any]
+	ClientCertificatePrivateKeySecret plugin.TValue[*mqlGcpProjectSecretmanagerServiceSecret]
+	ClientCertificatePassphraseSecret plugin.TValue[*mqlGcpProjectSecretmanagerServiceSecret]
+	GenAppBuilderEngine               plugin.TValue[*mqlGcpProjectDiscoveryEngineServiceEngine]
+	SatisfiesPzs                      plugin.TValue[bool]
+	SatisfiesPzi                      plugin.TValue[bool]
+	PromptSecurityEnabled             plugin.TValue[bool]
+	BannedPhrases                     plugin.TValue[[]any]
+	BannedPhraseMatchStrategy         plugin.TValue[string]
+	RaiFilterLevels                   plugin.TValue[map[string]any]
+	GenerativeModel                   plugin.TValue[string]
+	DataStoreFallbackDisabled         plugin.TValue[bool]
+	Webhooks                          plugin.TValue[[]any]
+	Flows                             plugin.TValue[[]any]
+	Environments                      plugin.TValue[[]any]
+	Playbooks                         plugin.TValue[[]any]
+	Tools                             plugin.TValue[[]any]
+	Generators                        plugin.TValue[[]any]
+}
+
+// createGcpProjectDialogflowCxServiceAgent creates a new instance of this resource
+func createGcpProjectDialogflowCxServiceAgent(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectDialogflowCxServiceAgent{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.dialogflowCxService.agent", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgent) MqlName() string {
+	return "gcp.project.dialogflowCxService.agent"
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgent) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgent) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgent) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgent) GetLocation() *plugin.TValue[string] {
+	return &c.Location
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgent) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgent) GetDefaultLanguageCode() *plugin.TValue[string] {
+	return &c.DefaultLanguageCode
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgent) GetSupportedLanguageCodes() *plugin.TValue[[]any] {
+	return &c.SupportedLanguageCodes
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgent) GetTimeZone() *plugin.TValue[string] {
+	return &c.TimeZone
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgent) GetSecuritySettings() *plugin.TValue[*mqlGcpProjectDialogflowCxServiceSecuritySetting] {
+	return plugin.GetOrCompute[*mqlGcpProjectDialogflowCxServiceSecuritySetting](&c.SecuritySettings, func() (*mqlGcpProjectDialogflowCxServiceSecuritySetting, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.dialogflowCxService.agent", c.__id, "securitySettings")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectDialogflowCxServiceSecuritySetting), nil
+			}
+		}
+
+		return c.securitySettings()
+	})
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgent) GetStackdriverLoggingEnabled() *plugin.TValue[bool] {
+	return &c.StackdriverLoggingEnabled
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgent) GetInteractionLoggingEnabled() *plugin.TValue[bool] {
+	return &c.InteractionLoggingEnabled
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgent) GetConsentBasedRedactionEnabled() *plugin.TValue[bool] {
+	return &c.ConsentBasedRedactionEnabled
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgent) GetAudioExportUri() *plugin.TValue[string] {
+	return &c.AudioExportUri
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgent) GetAudioExportBucket() *plugin.TValue[*mqlGcpProjectStorageServiceBucket] {
+	return plugin.GetOrCompute[*mqlGcpProjectStorageServiceBucket](&c.AudioExportBucket, func() (*mqlGcpProjectStorageServiceBucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.dialogflowCxService.agent", c.__id, "audioExportBucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectStorageServiceBucket), nil
+			}
+		}
+
+		return c.audioExportBucket()
+	})
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgent) GetSpeechAdaptationEnabled() *plugin.TValue[bool] {
+	return &c.SpeechAdaptationEnabled
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgent) GetSpellCorrectionEnabled() *plugin.TValue[bool] {
+	return &c.SpellCorrectionEnabled
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgent) GetMultiLanguageTrainingEnabled() *plugin.TValue[bool] {
+	return &c.MultiLanguageTrainingEnabled
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgent) GetLocked() *plugin.TValue[bool] {
+	return &c.Locked
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgent) GetAnswerFeedbackEnabled() *plugin.TValue[bool] {
+	return &c.AnswerFeedbackEnabled
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgent) GetStartFlow() *plugin.TValue[*mqlGcpProjectDialogflowCxServiceAgentFlow] {
+	return plugin.GetOrCompute[*mqlGcpProjectDialogflowCxServiceAgentFlow](&c.StartFlow, func() (*mqlGcpProjectDialogflowCxServiceAgentFlow, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.dialogflowCxService.agent", c.__id, "startFlow")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectDialogflowCxServiceAgentFlow), nil
+			}
+		}
+
+		return c.startFlow()
+	})
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgent) GetStartPlaybook() *plugin.TValue[*mqlGcpProjectDialogflowCxServiceAgentPlaybook] {
+	return plugin.GetOrCompute[*mqlGcpProjectDialogflowCxServiceAgentPlaybook](&c.StartPlaybook, func() (*mqlGcpProjectDialogflowCxServiceAgentPlaybook, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.dialogflowCxService.agent", c.__id, "startPlaybook")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectDialogflowCxServiceAgentPlaybook), nil
+			}
+		}
+
+		return c.startPlaybook()
+	})
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgent) GetGitIntegrationProvider() *plugin.TValue[string] {
+	return &c.GitIntegrationProvider
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgent) GetGitRepositoryUri() *plugin.TValue[string] {
+	return &c.GitRepositoryUri
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgent) GetGitTrackingBranch() *plugin.TValue[string] {
+	return &c.GitTrackingBranch
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgent) GetGitBranches() *plugin.TValue[[]any] {
+	return &c.GitBranches
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgent) GetPersonalizationMetadataKeys() *plugin.TValue[[]any] {
+	return &c.PersonalizationMetadataKeys
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgent) GetClientCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ClientCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.dialogflowCxService.agent", c.__id, "clientCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.clientCertificates()
+	})
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgent) GetClientCertificatePrivateKeySecret() *plugin.TValue[*mqlGcpProjectSecretmanagerServiceSecret] {
+	return plugin.GetOrCompute[*mqlGcpProjectSecretmanagerServiceSecret](&c.ClientCertificatePrivateKeySecret, func() (*mqlGcpProjectSecretmanagerServiceSecret, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.dialogflowCxService.agent", c.__id, "clientCertificatePrivateKeySecret")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectSecretmanagerServiceSecret), nil
+			}
+		}
+
+		return c.clientCertificatePrivateKeySecret()
+	})
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgent) GetClientCertificatePassphraseSecret() *plugin.TValue[*mqlGcpProjectSecretmanagerServiceSecret] {
+	return plugin.GetOrCompute[*mqlGcpProjectSecretmanagerServiceSecret](&c.ClientCertificatePassphraseSecret, func() (*mqlGcpProjectSecretmanagerServiceSecret, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.dialogflowCxService.agent", c.__id, "clientCertificatePassphraseSecret")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectSecretmanagerServiceSecret), nil
+			}
+		}
+
+		return c.clientCertificatePassphraseSecret()
+	})
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgent) GetGenAppBuilderEngine() *plugin.TValue[*mqlGcpProjectDiscoveryEngineServiceEngine] {
+	return plugin.GetOrCompute[*mqlGcpProjectDiscoveryEngineServiceEngine](&c.GenAppBuilderEngine, func() (*mqlGcpProjectDiscoveryEngineServiceEngine, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.dialogflowCxService.agent", c.__id, "genAppBuilderEngine")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectDiscoveryEngineServiceEngine), nil
+			}
+		}
+
+		return c.genAppBuilderEngine()
+	})
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgent) GetSatisfiesPzs() *plugin.TValue[bool] {
+	return &c.SatisfiesPzs
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgent) GetSatisfiesPzi() *plugin.TValue[bool] {
+	return &c.SatisfiesPzi
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgent) GetPromptSecurityEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.PromptSecurityEnabled, func() (bool, error) {
+		return c.promptSecurityEnabled()
+	})
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgent) GetBannedPhrases() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.BannedPhrases, func() ([]any, error) {
+		return c.bannedPhrases()
+	})
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgent) GetBannedPhraseMatchStrategy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.BannedPhraseMatchStrategy, func() (string, error) {
+		return c.bannedPhraseMatchStrategy()
+	})
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgent) GetRaiFilterLevels() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.RaiFilterLevels, func() (map[string]any, error) {
+		return c.raiFilterLevels()
+	})
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgent) GetGenerativeModel() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.GenerativeModel, func() (string, error) {
+		return c.generativeModel()
+	})
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgent) GetDataStoreFallbackDisabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.DataStoreFallbackDisabled, func() (bool, error) {
+		return c.dataStoreFallbackDisabled()
+	})
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgent) GetWebhooks() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Webhooks, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.dialogflowCxService.agent", c.__id, "webhooks")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.webhooks()
+	})
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgent) GetFlows() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Flows, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.dialogflowCxService.agent", c.__id, "flows")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.flows()
+	})
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgent) GetEnvironments() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Environments, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.dialogflowCxService.agent", c.__id, "environments")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.environments()
+	})
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgent) GetPlaybooks() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Playbooks, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.dialogflowCxService.agent", c.__id, "playbooks")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.playbooks()
+	})
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgent) GetTools() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Tools, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.dialogflowCxService.agent", c.__id, "tools")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.tools()
+	})
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgent) GetGenerators() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Generators, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.dialogflowCxService.agent", c.__id, "generators")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.generators()
+	})
+}
+
+// mqlGcpProjectDialogflowCxServiceSecuritySetting for the gcp.project.dialogflowCxService.securitySetting resource
+type mqlGcpProjectDialogflowCxServiceSecuritySetting struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectDialogflowCxServiceSecuritySettingInternal
+	Name                  plugin.TValue[string]
+	DisplayName           plugin.TValue[string]
+	Location              plugin.TValue[string]
+	RedactionStrategy     plugin.TValue[string]
+	RedactionScope        plugin.TValue[string]
+	InspectTemplate       plugin.TValue[*mqlGcpProjectDlpServiceInspectTemplate]
+	DeidentifyTemplate    plugin.TValue[*mqlGcpProjectDlpServiceDeidentifyTemplate]
+	RetentionWindowDays   plugin.TValue[int64]
+	RetentionStrategy     plugin.TValue[string]
+	PurgeDataTypes        plugin.TValue[[]any]
+	AudioExportBucket     plugin.TValue[*mqlGcpProjectStorageServiceBucket]
+	AudioExportPattern    plugin.TValue[string]
+	AudioRedactionEnabled plugin.TValue[bool]
+	AudioFormat           plugin.TValue[string]
+	StoreTtsAudio         plugin.TValue[bool]
+	InsightsExportEnabled plugin.TValue[bool]
+	Agents                plugin.TValue[[]any]
+}
+
+// createGcpProjectDialogflowCxServiceSecuritySetting creates a new instance of this resource
+func createGcpProjectDialogflowCxServiceSecuritySetting(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectDialogflowCxServiceSecuritySetting{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.dialogflowCxService.securitySetting", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceSecuritySetting) MqlName() string {
+	return "gcp.project.dialogflowCxService.securitySetting"
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceSecuritySetting) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceSecuritySetting) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceSecuritySetting) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceSecuritySetting) GetLocation() *plugin.TValue[string] {
+	return &c.Location
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceSecuritySetting) GetRedactionStrategy() *plugin.TValue[string] {
+	return &c.RedactionStrategy
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceSecuritySetting) GetRedactionScope() *plugin.TValue[string] {
+	return &c.RedactionScope
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceSecuritySetting) GetInspectTemplate() *plugin.TValue[*mqlGcpProjectDlpServiceInspectTemplate] {
+	return plugin.GetOrCompute[*mqlGcpProjectDlpServiceInspectTemplate](&c.InspectTemplate, func() (*mqlGcpProjectDlpServiceInspectTemplate, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.dialogflowCxService.securitySetting", c.__id, "inspectTemplate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectDlpServiceInspectTemplate), nil
+			}
+		}
+
+		return c.inspectTemplate()
+	})
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceSecuritySetting) GetDeidentifyTemplate() *plugin.TValue[*mqlGcpProjectDlpServiceDeidentifyTemplate] {
+	return plugin.GetOrCompute[*mqlGcpProjectDlpServiceDeidentifyTemplate](&c.DeidentifyTemplate, func() (*mqlGcpProjectDlpServiceDeidentifyTemplate, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.dialogflowCxService.securitySetting", c.__id, "deidentifyTemplate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectDlpServiceDeidentifyTemplate), nil
+			}
+		}
+
+		return c.deidentifyTemplate()
+	})
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceSecuritySetting) GetRetentionWindowDays() *plugin.TValue[int64] {
+	return &c.RetentionWindowDays
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceSecuritySetting) GetRetentionStrategy() *plugin.TValue[string] {
+	return &c.RetentionStrategy
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceSecuritySetting) GetPurgeDataTypes() *plugin.TValue[[]any] {
+	return &c.PurgeDataTypes
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceSecuritySetting) GetAudioExportBucket() *plugin.TValue[*mqlGcpProjectStorageServiceBucket] {
+	return plugin.GetOrCompute[*mqlGcpProjectStorageServiceBucket](&c.AudioExportBucket, func() (*mqlGcpProjectStorageServiceBucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.dialogflowCxService.securitySetting", c.__id, "audioExportBucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectStorageServiceBucket), nil
+			}
+		}
+
+		return c.audioExportBucket()
+	})
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceSecuritySetting) GetAudioExportPattern() *plugin.TValue[string] {
+	return &c.AudioExportPattern
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceSecuritySetting) GetAudioRedactionEnabled() *plugin.TValue[bool] {
+	return &c.AudioRedactionEnabled
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceSecuritySetting) GetAudioFormat() *plugin.TValue[string] {
+	return &c.AudioFormat
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceSecuritySetting) GetStoreTtsAudio() *plugin.TValue[bool] {
+	return &c.StoreTtsAudio
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceSecuritySetting) GetInsightsExportEnabled() *plugin.TValue[bool] {
+	return &c.InsightsExportEnabled
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceSecuritySetting) GetAgents() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Agents, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.dialogflowCxService.securitySetting", c.__id, "agents")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.agents()
+	})
+}
+
+// mqlGcpProjectDialogflowCxServiceAgentWebhook for the gcp.project.dialogflowCxService.agent.webhook resource
+type mqlGcpProjectDialogflowCxServiceAgentWebhook struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectDialogflowCxServiceAgentWebhookInternal
+	Name                     plugin.TValue[string]
+	DisplayName              plugin.TValue[string]
+	Disabled                 plugin.TValue[bool]
+	TimeoutSeconds           plugin.TValue[int64]
+	Url                      plugin.TValue[string]
+	ServiceDirectoryService  plugin.TValue[string]
+	WebhookType              plugin.TValue[string]
+	HttpMethod               plugin.TValue[string]
+	ServiceAgentAuth         plugin.TValue[string]
+	ServiceAccount           plugin.TValue[*mqlGcpProjectIamServiceServiceAccount]
+	OauthClientId            plugin.TValue[string]
+	OauthTokenEndpoint       plugin.TValue[string]
+	OauthScopes              plugin.TValue[[]any]
+	BasicAuthConfigured      plugin.TValue[bool]
+	InlineCredential         plugin.TValue[bool]
+	CredentialSecrets        plugin.TValue[[]any]
+	RequestHeaderNames       plugin.TValue[[]any]
+	SecretRequestHeaderNames plugin.TValue[[]any]
+	CaCertificates           plugin.TValue[[]any]
+}
+
+// createGcpProjectDialogflowCxServiceAgentWebhook creates a new instance of this resource
+func createGcpProjectDialogflowCxServiceAgentWebhook(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectDialogflowCxServiceAgentWebhook{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.dialogflowCxService.agent.webhook", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentWebhook) MqlName() string {
+	return "gcp.project.dialogflowCxService.agent.webhook"
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentWebhook) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentWebhook) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentWebhook) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentWebhook) GetDisabled() *plugin.TValue[bool] {
+	return &c.Disabled
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentWebhook) GetTimeoutSeconds() *plugin.TValue[int64] {
+	return &c.TimeoutSeconds
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentWebhook) GetUrl() *plugin.TValue[string] {
+	return &c.Url
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentWebhook) GetServiceDirectoryService() *plugin.TValue[string] {
+	return &c.ServiceDirectoryService
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentWebhook) GetWebhookType() *plugin.TValue[string] {
+	return &c.WebhookType
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentWebhook) GetHttpMethod() *plugin.TValue[string] {
+	return &c.HttpMethod
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentWebhook) GetServiceAgentAuth() *plugin.TValue[string] {
+	return &c.ServiceAgentAuth
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentWebhook) GetServiceAccount() *plugin.TValue[*mqlGcpProjectIamServiceServiceAccount] {
+	return plugin.GetOrCompute[*mqlGcpProjectIamServiceServiceAccount](&c.ServiceAccount, func() (*mqlGcpProjectIamServiceServiceAccount, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.dialogflowCxService.agent.webhook", c.__id, "serviceAccount")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectIamServiceServiceAccount), nil
+			}
+		}
+
+		return c.serviceAccount()
+	})
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentWebhook) GetOauthClientId() *plugin.TValue[string] {
+	return &c.OauthClientId
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentWebhook) GetOauthTokenEndpoint() *plugin.TValue[string] {
+	return &c.OauthTokenEndpoint
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentWebhook) GetOauthScopes() *plugin.TValue[[]any] {
+	return &c.OauthScopes
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentWebhook) GetBasicAuthConfigured() *plugin.TValue[bool] {
+	return &c.BasicAuthConfigured
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentWebhook) GetInlineCredential() *plugin.TValue[bool] {
+	return &c.InlineCredential
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentWebhook) GetCredentialSecrets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CredentialSecrets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.dialogflowCxService.agent.webhook", c.__id, "credentialSecrets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.credentialSecrets()
+	})
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentWebhook) GetRequestHeaderNames() *plugin.TValue[[]any] {
+	return &c.RequestHeaderNames
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentWebhook) GetSecretRequestHeaderNames() *plugin.TValue[[]any] {
+	return &c.SecretRequestHeaderNames
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentWebhook) GetCaCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CaCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.dialogflowCxService.agent.webhook", c.__id, "caCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.caCertificates()
+	})
+}
+
+// mqlGcpProjectDialogflowCxServiceAgentFlow for the gcp.project.dialogflowCxService.agent.flow resource
+type mqlGcpProjectDialogflowCxServiceAgentFlow struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectDialogflowCxServiceAgentFlowInternal
+	Name                           plugin.TValue[string]
+	DisplayName                    plugin.TValue[string]
+	Description                    plugin.TValue[string]
+	Locked                         plugin.TValue[bool]
+	NluModelType                   plugin.TValue[string]
+	NluClassificationThreshold     plugin.TValue[float64]
+	NluModelTrainingMode           plugin.TValue[string]
+	StackdriverLoggingEnabled      plugin.TValue[bool]
+	InteractionLoggingEnabled      plugin.TValue[bool]
+	KnowledgeConnectorEnabled      plugin.TValue[bool]
+	DataStores                     plugin.TValue[[]any]
+	MultiLanguageDetectionEnabled  plugin.TValue[bool]
+	SupportedResponseLanguageCodes plugin.TValue[[]any]
+	Versions                       plugin.TValue[[]any]
+}
+
+// createGcpProjectDialogflowCxServiceAgentFlow creates a new instance of this resource
+func createGcpProjectDialogflowCxServiceAgentFlow(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectDialogflowCxServiceAgentFlow{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.dialogflowCxService.agent.flow", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentFlow) MqlName() string {
+	return "gcp.project.dialogflowCxService.agent.flow"
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentFlow) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentFlow) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentFlow) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentFlow) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentFlow) GetLocked() *plugin.TValue[bool] {
+	return &c.Locked
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentFlow) GetNluModelType() *plugin.TValue[string] {
+	return &c.NluModelType
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentFlow) GetNluClassificationThreshold() *plugin.TValue[float64] {
+	return &c.NluClassificationThreshold
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentFlow) GetNluModelTrainingMode() *plugin.TValue[string] {
+	return &c.NluModelTrainingMode
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentFlow) GetStackdriverLoggingEnabled() *plugin.TValue[bool] {
+	return &c.StackdriverLoggingEnabled
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentFlow) GetInteractionLoggingEnabled() *plugin.TValue[bool] {
+	return &c.InteractionLoggingEnabled
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentFlow) GetKnowledgeConnectorEnabled() *plugin.TValue[bool] {
+	return &c.KnowledgeConnectorEnabled
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentFlow) GetDataStores() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DataStores, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.dialogflowCxService.agent.flow", c.__id, "dataStores")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.dataStores()
+	})
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentFlow) GetMultiLanguageDetectionEnabled() *plugin.TValue[bool] {
+	return &c.MultiLanguageDetectionEnabled
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentFlow) GetSupportedResponseLanguageCodes() *plugin.TValue[[]any] {
+	return &c.SupportedResponseLanguageCodes
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentFlow) GetVersions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Versions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.dialogflowCxService.agent.flow", c.__id, "versions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.versions()
+	})
+}
+
+// mqlGcpProjectDialogflowCxServiceAgentFlowVersion for the gcp.project.dialogflowCxService.agent.flow.version resource
+type mqlGcpProjectDialogflowCxServiceAgentFlowVersion struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGcpProjectDialogflowCxServiceAgentFlowVersionInternal it will be used here
+	Name         plugin.TValue[string]
+	DisplayName  plugin.TValue[string]
+	Description  plugin.TValue[string]
+	State        plugin.TValue[string]
+	NluModelType plugin.TValue[string]
+	CreatedAt    plugin.TValue[*time.Time]
+}
+
+// createGcpProjectDialogflowCxServiceAgentFlowVersion creates a new instance of this resource
+func createGcpProjectDialogflowCxServiceAgentFlowVersion(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectDialogflowCxServiceAgentFlowVersion{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.dialogflowCxService.agent.flow.version", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentFlowVersion) MqlName() string {
+	return "gcp.project.dialogflowCxService.agent.flow.version"
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentFlowVersion) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentFlowVersion) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentFlowVersion) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentFlowVersion) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentFlowVersion) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentFlowVersion) GetNluModelType() *plugin.TValue[string] {
+	return &c.NluModelType
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentFlowVersion) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+// mqlGcpProjectDialogflowCxServiceAgentEnvironment for the gcp.project.dialogflowCxService.agent.environment resource
+type mqlGcpProjectDialogflowCxServiceAgentEnvironment struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectDialogflowCxServiceAgentEnvironmentInternal
+	Name                        plugin.TValue[string]
+	DisplayName                 plugin.TValue[string]
+	Description                 plugin.TValue[string]
+	UpdatedAt                   plugin.TValue[*time.Time]
+	Versions                    plugin.TValue[[]any]
+	ContinuousTestRunEnabled    plugin.TValue[bool]
+	PredeploymentTestRunEnabled plugin.TValue[bool]
+	WebhookOverrides            plugin.TValue[[]any]
+	Deployments                 plugin.TValue[[]any]
+	Experiments                 plugin.TValue[[]any]
+}
+
+// createGcpProjectDialogflowCxServiceAgentEnvironment creates a new instance of this resource
+func createGcpProjectDialogflowCxServiceAgentEnvironment(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectDialogflowCxServiceAgentEnvironment{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.dialogflowCxService.agent.environment", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentEnvironment) MqlName() string {
+	return "gcp.project.dialogflowCxService.agent.environment"
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentEnvironment) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentEnvironment) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentEnvironment) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentEnvironment) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentEnvironment) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentEnvironment) GetVersions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Versions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.dialogflowCxService.agent.environment", c.__id, "versions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.versions()
+	})
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentEnvironment) GetContinuousTestRunEnabled() *plugin.TValue[bool] {
+	return &c.ContinuousTestRunEnabled
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentEnvironment) GetPredeploymentTestRunEnabled() *plugin.TValue[bool] {
+	return &c.PredeploymentTestRunEnabled
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentEnvironment) GetWebhookOverrides() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.WebhookOverrides, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.dialogflowCxService.agent.environment", c.__id, "webhookOverrides")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.webhookOverrides()
+	})
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentEnvironment) GetDeployments() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Deployments, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.dialogflowCxService.agent.environment", c.__id, "deployments")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.deployments()
+	})
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentEnvironment) GetExperiments() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Experiments, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.dialogflowCxService.agent.environment", c.__id, "experiments")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.experiments()
+	})
+}
+
+// mqlGcpProjectDialogflowCxServiceAgentEnvironmentDeployment for the gcp.project.dialogflowCxService.agent.environment.deployment resource
+type mqlGcpProjectDialogflowCxServiceAgentEnvironmentDeployment struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectDialogflowCxServiceAgentEnvironmentDeploymentInternal
+	Name        plugin.TValue[string]
+	FlowVersion plugin.TValue[*mqlGcpProjectDialogflowCxServiceAgentFlowVersion]
+	State       plugin.TValue[string]
+	StartTime   plugin.TValue[*time.Time]
+	EndTime     plugin.TValue[*time.Time]
+}
+
+// createGcpProjectDialogflowCxServiceAgentEnvironmentDeployment creates a new instance of this resource
+func createGcpProjectDialogflowCxServiceAgentEnvironmentDeployment(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectDialogflowCxServiceAgentEnvironmentDeployment{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.dialogflowCxService.agent.environment.deployment", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentEnvironmentDeployment) MqlName() string {
+	return "gcp.project.dialogflowCxService.agent.environment.deployment"
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentEnvironmentDeployment) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentEnvironmentDeployment) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentEnvironmentDeployment) GetFlowVersion() *plugin.TValue[*mqlGcpProjectDialogflowCxServiceAgentFlowVersion] {
+	return plugin.GetOrCompute[*mqlGcpProjectDialogflowCxServiceAgentFlowVersion](&c.FlowVersion, func() (*mqlGcpProjectDialogflowCxServiceAgentFlowVersion, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.dialogflowCxService.agent.environment.deployment", c.__id, "flowVersion")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectDialogflowCxServiceAgentFlowVersion), nil
+			}
+		}
+
+		return c.flowVersion()
+	})
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentEnvironmentDeployment) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentEnvironmentDeployment) GetStartTime() *plugin.TValue[*time.Time] {
+	return &c.StartTime
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentEnvironmentDeployment) GetEndTime() *plugin.TValue[*time.Time] {
+	return &c.EndTime
+}
+
+// mqlGcpProjectDialogflowCxServiceAgentEnvironmentExperiment for the gcp.project.dialogflowCxService.agent.environment.experiment resource
+type mqlGcpProjectDialogflowCxServiceAgentEnvironmentExperiment struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGcpProjectDialogflowCxServiceAgentEnvironmentExperimentInternal it will be used here
+	Name                    plugin.TValue[string]
+	DisplayName             plugin.TValue[string]
+	Description             plugin.TValue[string]
+	State                   plugin.TValue[string]
+	Condition               plugin.TValue[string]
+	RolloutCondition        plugin.TValue[string]
+	RolloutFailureCondition plugin.TValue[string]
+	RolloutFailureReason    plugin.TValue[string]
+	CreatedAt               plugin.TValue[*time.Time]
+	StartTime               plugin.TValue[*time.Time]
+	EndTime                 plugin.TValue[*time.Time]
+	UpdatedAt               plugin.TValue[*time.Time]
+}
+
+// createGcpProjectDialogflowCxServiceAgentEnvironmentExperiment creates a new instance of this resource
+func createGcpProjectDialogflowCxServiceAgentEnvironmentExperiment(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectDialogflowCxServiceAgentEnvironmentExperiment{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.dialogflowCxService.agent.environment.experiment", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentEnvironmentExperiment) MqlName() string {
+	return "gcp.project.dialogflowCxService.agent.environment.experiment"
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentEnvironmentExperiment) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentEnvironmentExperiment) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentEnvironmentExperiment) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentEnvironmentExperiment) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentEnvironmentExperiment) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentEnvironmentExperiment) GetCondition() *plugin.TValue[string] {
+	return &c.Condition
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentEnvironmentExperiment) GetRolloutCondition() *plugin.TValue[string] {
+	return &c.RolloutCondition
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentEnvironmentExperiment) GetRolloutFailureCondition() *plugin.TValue[string] {
+	return &c.RolloutFailureCondition
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentEnvironmentExperiment) GetRolloutFailureReason() *plugin.TValue[string] {
+	return &c.RolloutFailureReason
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentEnvironmentExperiment) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentEnvironmentExperiment) GetStartTime() *plugin.TValue[*time.Time] {
+	return &c.StartTime
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentEnvironmentExperiment) GetEndTime() *plugin.TValue[*time.Time] {
+	return &c.EndTime
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentEnvironmentExperiment) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlGcpProjectDialogflowCxServiceAgentPlaybook for the gcp.project.dialogflowCxService.agent.playbook resource
+type mqlGcpProjectDialogflowCxServiceAgentPlaybook struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectDialogflowCxServiceAgentPlaybookInternal
+	Name                plugin.TValue[string]
+	DisplayName         plugin.TValue[string]
+	Goal                plugin.TValue[string]
+	PlaybookType        plugin.TValue[string]
+	GenerativeModel     plugin.TValue[string]
+	TokenCount          plugin.TValue[int64]
+	CreatedAt           plugin.TValue[*time.Time]
+	UpdatedAt           plugin.TValue[*time.Time]
+	ReferencedTools     plugin.TValue[[]any]
+	ReferencedFlows     plugin.TValue[[]any]
+	ReferencedPlaybooks plugin.TValue[[]any]
+}
+
+// createGcpProjectDialogflowCxServiceAgentPlaybook creates a new instance of this resource
+func createGcpProjectDialogflowCxServiceAgentPlaybook(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectDialogflowCxServiceAgentPlaybook{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.dialogflowCxService.agent.playbook", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentPlaybook) MqlName() string {
+	return "gcp.project.dialogflowCxService.agent.playbook"
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentPlaybook) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentPlaybook) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentPlaybook) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentPlaybook) GetGoal() *plugin.TValue[string] {
+	return &c.Goal
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentPlaybook) GetPlaybookType() *plugin.TValue[string] {
+	return &c.PlaybookType
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentPlaybook) GetGenerativeModel() *plugin.TValue[string] {
+	return &c.GenerativeModel
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentPlaybook) GetTokenCount() *plugin.TValue[int64] {
+	return &c.TokenCount
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentPlaybook) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentPlaybook) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentPlaybook) GetReferencedTools() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ReferencedTools, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.dialogflowCxService.agent.playbook", c.__id, "referencedTools")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.referencedTools()
+	})
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentPlaybook) GetReferencedFlows() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ReferencedFlows, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.dialogflowCxService.agent.playbook", c.__id, "referencedFlows")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.referencedFlows()
+	})
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentPlaybook) GetReferencedPlaybooks() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ReferencedPlaybooks, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.dialogflowCxService.agent.playbook", c.__id, "referencedPlaybooks")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.referencedPlaybooks()
+	})
+}
+
+// mqlGcpProjectDialogflowCxServiceAgentTool for the gcp.project.dialogflowCxService.agent.tool resource
+type mqlGcpProjectDialogflowCxServiceAgentTool struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectDialogflowCxServiceAgentToolInternal
+	Name                    plugin.TValue[string]
+	DisplayName             plugin.TValue[string]
+	Description             plugin.TValue[string]
+	ToolType                plugin.TValue[string]
+	SpecType                plugin.TValue[string]
+	AuthType                plugin.TValue[string]
+	ApiKeyName              plugin.TValue[string]
+	ApiKeyRequestLocation   plugin.TValue[string]
+	OauthGrantType          plugin.TValue[string]
+	OauthClientId           plugin.TValue[string]
+	OauthTokenEndpoint      plugin.TValue[string]
+	OauthScopes             plugin.TValue[[]any]
+	ServiceAgentAuth        plugin.TValue[string]
+	ServiceAccount          plugin.TValue[*mqlGcpProjectIamServiceServiceAccount]
+	InlineCredential        plugin.TValue[bool]
+	CredentialSecret        plugin.TValue[*mqlGcpProjectSecretmanagerServiceSecret]
+	ServiceDirectoryService plugin.TValue[string]
+	CaCertificates          plugin.TValue[[]any]
+	DataStores              plugin.TValue[[]any]
+}
+
+// createGcpProjectDialogflowCxServiceAgentTool creates a new instance of this resource
+func createGcpProjectDialogflowCxServiceAgentTool(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectDialogflowCxServiceAgentTool{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.dialogflowCxService.agent.tool", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentTool) MqlName() string {
+	return "gcp.project.dialogflowCxService.agent.tool"
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentTool) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentTool) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentTool) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentTool) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentTool) GetToolType() *plugin.TValue[string] {
+	return &c.ToolType
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentTool) GetSpecType() *plugin.TValue[string] {
+	return &c.SpecType
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentTool) GetAuthType() *plugin.TValue[string] {
+	return &c.AuthType
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentTool) GetApiKeyName() *plugin.TValue[string] {
+	return &c.ApiKeyName
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentTool) GetApiKeyRequestLocation() *plugin.TValue[string] {
+	return &c.ApiKeyRequestLocation
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentTool) GetOauthGrantType() *plugin.TValue[string] {
+	return &c.OauthGrantType
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentTool) GetOauthClientId() *plugin.TValue[string] {
+	return &c.OauthClientId
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentTool) GetOauthTokenEndpoint() *plugin.TValue[string] {
+	return &c.OauthTokenEndpoint
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentTool) GetOauthScopes() *plugin.TValue[[]any] {
+	return &c.OauthScopes
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentTool) GetServiceAgentAuth() *plugin.TValue[string] {
+	return &c.ServiceAgentAuth
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentTool) GetServiceAccount() *plugin.TValue[*mqlGcpProjectIamServiceServiceAccount] {
+	return plugin.GetOrCompute[*mqlGcpProjectIamServiceServiceAccount](&c.ServiceAccount, func() (*mqlGcpProjectIamServiceServiceAccount, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.dialogflowCxService.agent.tool", c.__id, "serviceAccount")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectIamServiceServiceAccount), nil
+			}
+		}
+
+		return c.serviceAccount()
+	})
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentTool) GetInlineCredential() *plugin.TValue[bool] {
+	return &c.InlineCredential
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentTool) GetCredentialSecret() *plugin.TValue[*mqlGcpProjectSecretmanagerServiceSecret] {
+	return plugin.GetOrCompute[*mqlGcpProjectSecretmanagerServiceSecret](&c.CredentialSecret, func() (*mqlGcpProjectSecretmanagerServiceSecret, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.dialogflowCxService.agent.tool", c.__id, "credentialSecret")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectSecretmanagerServiceSecret), nil
+			}
+		}
+
+		return c.credentialSecret()
+	})
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentTool) GetServiceDirectoryService() *plugin.TValue[string] {
+	return &c.ServiceDirectoryService
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentTool) GetCaCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CaCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.dialogflowCxService.agent.tool", c.__id, "caCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.caCertificates()
+	})
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentTool) GetDataStores() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DataStores, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.dialogflowCxService.agent.tool", c.__id, "dataStores")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.dataStores()
+	})
+}
+
+// mqlGcpProjectDialogflowCxServiceAgentGenerator for the gcp.project.dialogflowCxService.agent.generator resource
+type mqlGcpProjectDialogflowCxServiceAgentGenerator struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGcpProjectDialogflowCxServiceAgentGeneratorInternal it will be used here
+	Name            plugin.TValue[string]
+	DisplayName     plugin.TValue[string]
+	GenerativeModel plugin.TValue[string]
+	Temperature     plugin.TValue[float64]
+}
+
+// createGcpProjectDialogflowCxServiceAgentGenerator creates a new instance of this resource
+func createGcpProjectDialogflowCxServiceAgentGenerator(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectDialogflowCxServiceAgentGenerator{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.dialogflowCxService.agent.generator", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentGenerator) MqlName() string {
+	return "gcp.project.dialogflowCxService.agent.generator"
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentGenerator) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentGenerator) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentGenerator) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentGenerator) GetGenerativeModel() *plugin.TValue[string] {
+	return &c.GenerativeModel
+}
+
+func (c *mqlGcpProjectDialogflowCxServiceAgentGenerator) GetTemperature() *plugin.TValue[float64] {
+	return &c.Temperature
 }
 
 // mqlGcpProjectDocumentaiService for the gcp.project.documentaiService resource
