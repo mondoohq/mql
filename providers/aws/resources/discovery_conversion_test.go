@@ -208,3 +208,42 @@ func TestEc2InstanceConnections(t *testing.T) {
 		assert.Equal(t, "i-0123456789abcdef0", opts["instance"])
 	})
 }
+
+func TestGetProbableUsernameFromImageName(t *testing.T) {
+	// Expected users follow AWS's "Default user names" list in the EC2 user
+	// guide, centos.org for CentOS Stream and Fedora CoreOS's docs for core.
+	tests := []struct {
+		name  string
+		image string
+		want  string
+	}{
+		// Measured: latest public AMI names in us-east-1 from
+		// `aws ec2 describe-images`, 2026-12-07.
+		{"ubuntu", "ubuntu/images/hvm-ssd-gp3/ubuntu-noble-24.04-amd64-server-20261205", "ubuntu"},
+		{"debian", "debian-12-amd64-20261130-2678", "admin"},
+		{"fedora cloud", "Fedora-Cloud-Base-AmazonEC2.x86_64-ELN-20261207.2", "fedora"},
+		{"fedora coreos", "fedora-coreos-45.20261207.20.1-aarch64", "core"},
+		{"rocky", "Rocky-9-EC2-Base-9.9-20261112.0.x86_64", "rocky"},
+		{"centos stream 9", "CentOS Stream 9 aarch64 20261130", "ec2-user"},
+		{"centos stream 10", "CentOS Stream 10 aarch64 20261130", "ec2-user"},
+		{"almalinux", "AlmaLinux OS 9.9.20261130 x86_64", "ec2-user"},
+		{"suse", "suse-sles-15-sp6-chost-byos-v20261116-hvm-ssd-arm64", "ec2-user"},
+		{"freebsd", "FreeBSD 14.5-STABLE-arm64-20261203 UEFI-PREFERRED cloud-init UFS", "ec2-user"},
+
+		// Synthetic: Bitnami's naming scheme, which names its Debian base; no
+		// Bitnami AMI was listed.
+		{"bitnami on debian", "bitnami-wordpress-6.6.2-r0-debian-12-amd64", "bitnami"},
+		// Synthetic: CentOS 7 and Stream 8 names, both retired; their user is centos.
+		{"centos 7", "CentOS Linux 7 x86_64 HVM EBS ENA 2002_01", "centos"},
+		{"centos stream 8", "CentOS Stream 8 x86_64 20240101", "centos"},
+		{"centos stream 8 lowercase", "centos-stream-8-x86_64", "centos"},
+		// Synthetic: unknown or missing image name.
+		{"amazon linux", "al2023-ami-2023.6.20241010.0-kernel-6.1-x86_64", "ec2-user"},
+		{"empty", "", "ec2-user"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, getProbableUsernameFromImageName(tt.image))
+		})
+	}
+}
