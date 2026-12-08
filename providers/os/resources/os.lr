@@ -17548,6 +17548,151 @@ macos.timemachine {
   preferences() dict
 }
 
+// macOS power management settings
+//
+// Power management settings that `pmset` reports: the system-wide settings
+// and the settings in effect now (from `pmset -g`) as typed fields, and the configured settings of each
+// power source (from `pmset -g custom`) in `sources`, `acPower`,
+// `batteryPower` and `upsPower`. Covers sleep timers, Power Nap, wake for
+// network access, standby, hibernation, and whether FileVault keys are
+// destroyed on standby, for example
+// `macos.power.acPower.wakeOnNetworkAccess == false` or
+// `macos.power.powerNap == false`. A setting that this Mac does not have,
+// such as `standbyDelayLow` on Apple silicon, is null. `wakeOnNetworkAccess`
+// reads the same setting as `macos.systemsetup.wakeOnNetworkAccess`, as a
+// boolean and without needing admin privileges.
+macos.power @defaults("powerNap wakeOnNetworkAccess sleep displaySleep") {
+  // Minutes of idle time before the system sleeps, 0 when it never sleeps
+  sleep() int
+  // Minutes of idle time before the display sleeps, 0 when it never sleeps
+  displaySleep() int
+  // Minutes of idle time before disks spin down, 0 when they never do
+  diskSleep() int
+  // Whether Power Nap is on
+  powerNap() bool
+  // Whether the Mac wakes for network access (Wake on LAN)
+  wakeOnNetworkAccess() bool
+  // Whether the Mac enters standby after sleeping for a while
+  standby() bool
+  // Seconds of sleep before standby when the battery is below highStandbyThreshold
+  standbyDelayLow() int
+  // Seconds of sleep before standby when the battery is at or above highStandbyThreshold
+  standbyDelayHigh() int
+  // Battery percentage that selects between standbyDelayHigh and standbyDelayLow
+  highStandbyThreshold() int
+  // Hibernation mode
+  //
+  // 0 keeps memory powered during sleep and writes no image, 3 writes memory
+  // to disk and keeps it powered, 25 writes memory to disk and removes power.
+  hibernateMode() int
+  // Whether FileVault keys are removed from memory when the Mac enters standby
+  //
+  // With this on, the FileVault password is needed to wake from standby. A
+  // system-wide setting, so it is not part of `sources`.
+  destroyFileVaultKeyOnStandby() bool
+  // Whether the Mac powers off after sleeping for autoPowerOffDelay
+  autoPowerOff() bool
+  // Seconds of sleep before the Mac powers off when autoPowerOff is on
+  autoPowerOffDelay() int
+  // Whether the Mac keeps TCP connections alive while it sleeps
+  tcpKeepAlive() bool
+  // Whether Low Power Mode is on
+  //
+  // Read from the lowpowermode setting, or, on Macs that report an energy
+  // mode instead, true when powerMode is 1.
+  lowPowerMode() bool
+  // Energy mode: 0 automatic, 1 low power, 2 high power
+  powerMode() int
+  // Whether the Mac starts up automatically after a power failure
+  autoRestart() bool
+  // Whether an active remote terminal session keeps the Mac awake
+  ttysKeepAwake() bool
+  // Whether the Mac wakes when its lid opens
+  lidWake() bool
+  // Whether the Mac wakes when the power adapter is connected or removed
+  acWake() bool
+  // Whether the Mac wakes when a device signed in to the same iCloud account is near
+  proximityWake() bool
+  // Whether pressing the power button puts the Mac to sleep
+  sleepOnPowerButton() bool
+  // All settings in effect, keyed by the setting name `pmset` prints
+  settings() map[string]string
+  // Configured settings of each power source
+  sources() []macos.power.source
+  // Configured settings used on AC power, null when the Mac has none
+  acPower() macos.power.source
+  // Configured settings used on battery power, null when the Mac has no battery
+  batteryPower() macos.power.source
+  // Configured settings used on UPS power, null when no UPS is attached
+  upsPower() macos.power.source
+}
+
+// macOS power settings for one power source
+//
+// The settings `pmset -g custom` reports for one power source, selected by
+// `name`: AC Power, Battery Power, or UPS Power. A setting that this Mac
+// does not have is null.
+private macos.power.source @defaults("name powerNap wakeOnNetworkAccess sleep") {
+  // Power source name, for example AC Power, Battery Power, or UPS Power
+  name string
+  // Minutes of idle time before the system sleeps, 0 when it never sleeps
+  sleep int
+  // Minutes of idle time before the display sleeps, 0 when it never sleeps
+  displaySleep int
+  // Minutes of idle time before disks spin down, 0 when they never do
+  diskSleep int
+  // Whether Power Nap is on
+  powerNap bool
+  // Whether the Mac wakes for network access (Wake on LAN)
+  wakeOnNetworkAccess bool
+  // Whether the Mac enters standby after sleeping for a while
+  standby bool
+  // Seconds of sleep before standby when the battery is below highStandbyThreshold
+  standbyDelayLow int
+  // Seconds of sleep before standby when the battery is at or above highStandbyThreshold
+  standbyDelayHigh int
+  // Battery percentage that selects between standbyDelayHigh and standbyDelayLow
+  highStandbyThreshold int
+  // Hibernation mode
+  //
+  // 0 keeps memory powered during sleep and writes no image, 3 writes memory
+  // to disk and keeps it powered, 25 writes memory to disk and removes power.
+  hibernateMode int
+  // Whether the Mac powers off after sleeping for autoPowerOffDelay
+  autoPowerOff bool
+  // Seconds of sleep before the Mac powers off when autoPowerOff is on
+  autoPowerOffDelay int
+  // Whether the Mac keeps TCP connections alive while it sleeps
+  tcpKeepAlive bool
+  // Whether Low Power Mode is on
+  //
+  // Read from the lowpowermode setting, or, on Macs that report an energy
+  // mode instead, true when powerMode is 1.
+  lowPowerMode bool
+  // Energy mode: 0 automatic, 1 low power, 2 high power
+  powerMode int
+  // Whether the Mac starts up automatically after a power failure
+  autoRestart bool
+  // Whether an active remote terminal session keeps the Mac awake
+  ttysKeepAwake bool
+  // Whether the Mac wakes when its lid opens
+  lidWake bool
+  // Whether the Mac wakes when the power adapter is connected or removed
+  acWake bool
+  // Whether the Mac wakes when a device signed in to the same iCloud account is near
+  proximityWake bool
+  // Whether pressing the power button puts the Mac to sleep
+  sleepOnPowerButton bool
+  // Battery percentage at which the Mac shuts down on UPS power, -1 when off
+  haltLevel int
+  // Minutes on UPS power after which the Mac shuts down, -1 when off
+  haltAfter int
+  // Minutes of UPS power remaining at which the Mac shuts down, -1 when off
+  haltRemain int
+  // All configured settings, keyed by the setting name `pmset` prints
+  settings map[string]string
+}
+
 // macOS machine settings via the systemsetup CLI
 //
 // Date/time, sleep and wake, remote login, power, and network-time

@@ -527,6 +527,8 @@ const (
 	ResourceMacosSoftwareupdate                            string = "macos.softwareupdate"
 	ResourceMacosSoftwareupdateEntry                       string = "macos.softwareupdate.entry"
 	ResourceMacosTimemachine                               string = "macos.timemachine"
+	ResourceMacosPower                                     string = "macos.power"
+	ResourceMacosPowerSource                               string = "macos.power.source"
 	ResourceMacosSystemsetup                               string = "macos.systemsetup"
 	ResourceOpenBSMAudit                                   string = "openBSMAudit"
 	ResourceWindows                                        string = "windows"
@@ -2921,6 +2923,14 @@ func init() {
 		"macos.timemachine": {
 			// to override args, implement: initMacosTimemachine(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createMacosTimemachine,
+		},
+		"macos.power": {
+			// to override args, implement: initMacosPower(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createMacosPower,
+		},
+		"macos.power.source": {
+			// to override args, implement: initMacosPowerSource(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createMacosPowerSource,
 		},
 		"macos.systemsetup": {
 			// to override args, implement: initMacosSystemsetup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -16639,6 +16649,165 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"macos.timemachine.preferences": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMacosTimemachine).GetPreferences()).ToDataRes(types.Dict)
+	},
+	"macos.power.sleep": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPower).GetSleep()).ToDataRes(types.Int)
+	},
+	"macos.power.displaySleep": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPower).GetDisplaySleep()).ToDataRes(types.Int)
+	},
+	"macos.power.diskSleep": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPower).GetDiskSleep()).ToDataRes(types.Int)
+	},
+	"macos.power.powerNap": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPower).GetPowerNap()).ToDataRes(types.Bool)
+	},
+	"macos.power.wakeOnNetworkAccess": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPower).GetWakeOnNetworkAccess()).ToDataRes(types.Bool)
+	},
+	"macos.power.standby": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPower).GetStandby()).ToDataRes(types.Bool)
+	},
+	"macos.power.standbyDelayLow": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPower).GetStandbyDelayLow()).ToDataRes(types.Int)
+	},
+	"macos.power.standbyDelayHigh": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPower).GetStandbyDelayHigh()).ToDataRes(types.Int)
+	},
+	"macos.power.highStandbyThreshold": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPower).GetHighStandbyThreshold()).ToDataRes(types.Int)
+	},
+	"macos.power.hibernateMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPower).GetHibernateMode()).ToDataRes(types.Int)
+	},
+	"macos.power.destroyFileVaultKeyOnStandby": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPower).GetDestroyFileVaultKeyOnStandby()).ToDataRes(types.Bool)
+	},
+	"macos.power.autoPowerOff": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPower).GetAutoPowerOff()).ToDataRes(types.Bool)
+	},
+	"macos.power.autoPowerOffDelay": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPower).GetAutoPowerOffDelay()).ToDataRes(types.Int)
+	},
+	"macos.power.tcpKeepAlive": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPower).GetTcpKeepAlive()).ToDataRes(types.Bool)
+	},
+	"macos.power.lowPowerMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPower).GetLowPowerMode()).ToDataRes(types.Bool)
+	},
+	"macos.power.powerMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPower).GetPowerMode()).ToDataRes(types.Int)
+	},
+	"macos.power.autoRestart": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPower).GetAutoRestart()).ToDataRes(types.Bool)
+	},
+	"macos.power.ttysKeepAwake": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPower).GetTtysKeepAwake()).ToDataRes(types.Bool)
+	},
+	"macos.power.lidWake": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPower).GetLidWake()).ToDataRes(types.Bool)
+	},
+	"macos.power.acWake": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPower).GetAcWake()).ToDataRes(types.Bool)
+	},
+	"macos.power.proximityWake": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPower).GetProximityWake()).ToDataRes(types.Bool)
+	},
+	"macos.power.sleepOnPowerButton": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPower).GetSleepOnPowerButton()).ToDataRes(types.Bool)
+	},
+	"macos.power.settings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPower).GetSettings()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"macos.power.sources": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPower).GetSources()).ToDataRes(types.Array(types.Resource("macos.power.source")))
+	},
+	"macos.power.acPower": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPower).GetAcPower()).ToDataRes(types.Resource("macos.power.source"))
+	},
+	"macos.power.batteryPower": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPower).GetBatteryPower()).ToDataRes(types.Resource("macos.power.source"))
+	},
+	"macos.power.upsPower": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPower).GetUpsPower()).ToDataRes(types.Resource("macos.power.source"))
+	},
+	"macos.power.source.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPowerSource).GetName()).ToDataRes(types.String)
+	},
+	"macos.power.source.sleep": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPowerSource).GetSleep()).ToDataRes(types.Int)
+	},
+	"macos.power.source.displaySleep": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPowerSource).GetDisplaySleep()).ToDataRes(types.Int)
+	},
+	"macos.power.source.diskSleep": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPowerSource).GetDiskSleep()).ToDataRes(types.Int)
+	},
+	"macos.power.source.powerNap": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPowerSource).GetPowerNap()).ToDataRes(types.Bool)
+	},
+	"macos.power.source.wakeOnNetworkAccess": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPowerSource).GetWakeOnNetworkAccess()).ToDataRes(types.Bool)
+	},
+	"macos.power.source.standby": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPowerSource).GetStandby()).ToDataRes(types.Bool)
+	},
+	"macos.power.source.standbyDelayLow": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPowerSource).GetStandbyDelayLow()).ToDataRes(types.Int)
+	},
+	"macos.power.source.standbyDelayHigh": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPowerSource).GetStandbyDelayHigh()).ToDataRes(types.Int)
+	},
+	"macos.power.source.highStandbyThreshold": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPowerSource).GetHighStandbyThreshold()).ToDataRes(types.Int)
+	},
+	"macos.power.source.hibernateMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPowerSource).GetHibernateMode()).ToDataRes(types.Int)
+	},
+	"macos.power.source.autoPowerOff": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPowerSource).GetAutoPowerOff()).ToDataRes(types.Bool)
+	},
+	"macos.power.source.autoPowerOffDelay": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPowerSource).GetAutoPowerOffDelay()).ToDataRes(types.Int)
+	},
+	"macos.power.source.tcpKeepAlive": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPowerSource).GetTcpKeepAlive()).ToDataRes(types.Bool)
+	},
+	"macos.power.source.lowPowerMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPowerSource).GetLowPowerMode()).ToDataRes(types.Bool)
+	},
+	"macos.power.source.powerMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPowerSource).GetPowerMode()).ToDataRes(types.Int)
+	},
+	"macos.power.source.autoRestart": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPowerSource).GetAutoRestart()).ToDataRes(types.Bool)
+	},
+	"macos.power.source.ttysKeepAwake": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPowerSource).GetTtysKeepAwake()).ToDataRes(types.Bool)
+	},
+	"macos.power.source.lidWake": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPowerSource).GetLidWake()).ToDataRes(types.Bool)
+	},
+	"macos.power.source.acWake": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPowerSource).GetAcWake()).ToDataRes(types.Bool)
+	},
+	"macos.power.source.proximityWake": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPowerSource).GetProximityWake()).ToDataRes(types.Bool)
+	},
+	"macos.power.source.sleepOnPowerButton": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPowerSource).GetSleepOnPowerButton()).ToDataRes(types.Bool)
+	},
+	"macos.power.source.haltLevel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPowerSource).GetHaltLevel()).ToDataRes(types.Int)
+	},
+	"macos.power.source.haltAfter": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPowerSource).GetHaltAfter()).ToDataRes(types.Int)
+	},
+	"macos.power.source.haltRemain": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPowerSource).GetHaltRemain()).ToDataRes(types.Int)
+	},
+	"macos.power.source.settings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosPowerSource).GetSettings()).ToDataRes(types.Map(types.String, types.String))
 	},
 	"macos.systemsetup.date": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMacosSystemsetup).GetDate()).ToDataRes(types.String)
@@ -43924,6 +44093,226 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"macos.timemachine.preferences": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMacosTimemachine).Preferences, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"macos.power.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPower).__id, ok = v.Value.(string)
+		return
+	},
+	"macos.power.sleep": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPower).Sleep, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"macos.power.displaySleep": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPower).DisplaySleep, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"macos.power.diskSleep": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPower).DiskSleep, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"macos.power.powerNap": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPower).PowerNap, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"macos.power.wakeOnNetworkAccess": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPower).WakeOnNetworkAccess, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"macos.power.standby": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPower).Standby, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"macos.power.standbyDelayLow": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPower).StandbyDelayLow, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"macos.power.standbyDelayHigh": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPower).StandbyDelayHigh, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"macos.power.highStandbyThreshold": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPower).HighStandbyThreshold, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"macos.power.hibernateMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPower).HibernateMode, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"macos.power.destroyFileVaultKeyOnStandby": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPower).DestroyFileVaultKeyOnStandby, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"macos.power.autoPowerOff": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPower).AutoPowerOff, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"macos.power.autoPowerOffDelay": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPower).AutoPowerOffDelay, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"macos.power.tcpKeepAlive": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPower).TcpKeepAlive, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"macos.power.lowPowerMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPower).LowPowerMode, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"macos.power.powerMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPower).PowerMode, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"macos.power.autoRestart": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPower).AutoRestart, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"macos.power.ttysKeepAwake": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPower).TtysKeepAwake, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"macos.power.lidWake": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPower).LidWake, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"macos.power.acWake": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPower).AcWake, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"macos.power.proximityWake": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPower).ProximityWake, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"macos.power.sleepOnPowerButton": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPower).SleepOnPowerButton, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"macos.power.settings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPower).Settings, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"macos.power.sources": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPower).Sources, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"macos.power.acPower": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPower).AcPower, ok = plugin.RawToTValue[*mqlMacosPowerSource](v.Value, v.Error)
+		return
+	},
+	"macos.power.batteryPower": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPower).BatteryPower, ok = plugin.RawToTValue[*mqlMacosPowerSource](v.Value, v.Error)
+		return
+	},
+	"macos.power.upsPower": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPower).UpsPower, ok = plugin.RawToTValue[*mqlMacosPowerSource](v.Value, v.Error)
+		return
+	},
+	"macos.power.source.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPowerSource).__id, ok = v.Value.(string)
+		return
+	},
+	"macos.power.source.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPowerSource).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"macos.power.source.sleep": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPowerSource).Sleep, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"macos.power.source.displaySleep": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPowerSource).DisplaySleep, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"macos.power.source.diskSleep": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPowerSource).DiskSleep, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"macos.power.source.powerNap": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPowerSource).PowerNap, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"macos.power.source.wakeOnNetworkAccess": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPowerSource).WakeOnNetworkAccess, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"macos.power.source.standby": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPowerSource).Standby, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"macos.power.source.standbyDelayLow": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPowerSource).StandbyDelayLow, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"macos.power.source.standbyDelayHigh": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPowerSource).StandbyDelayHigh, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"macos.power.source.highStandbyThreshold": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPowerSource).HighStandbyThreshold, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"macos.power.source.hibernateMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPowerSource).HibernateMode, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"macos.power.source.autoPowerOff": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPowerSource).AutoPowerOff, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"macos.power.source.autoPowerOffDelay": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPowerSource).AutoPowerOffDelay, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"macos.power.source.tcpKeepAlive": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPowerSource).TcpKeepAlive, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"macos.power.source.lowPowerMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPowerSource).LowPowerMode, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"macos.power.source.powerMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPowerSource).PowerMode, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"macos.power.source.autoRestart": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPowerSource).AutoRestart, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"macos.power.source.ttysKeepAwake": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPowerSource).TtysKeepAwake, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"macos.power.source.lidWake": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPowerSource).LidWake, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"macos.power.source.acWake": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPowerSource).AcWake, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"macos.power.source.proximityWake": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPowerSource).ProximityWake, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"macos.power.source.sleepOnPowerButton": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPowerSource).SleepOnPowerButton, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"macos.power.source.haltLevel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPowerSource).HaltLevel, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"macos.power.source.haltAfter": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPowerSource).HaltAfter, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"macos.power.source.haltRemain": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPowerSource).HaltRemain, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"macos.power.source.settings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosPowerSource).Settings, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
 	"macos.systemsetup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -110654,6 +111043,448 @@ func (c *mqlMacosTimemachine) GetPreferences() *plugin.TValue[any] {
 	return plugin.GetOrCompute[any](&c.Preferences, func() (any, error) {
 		return c.preferences()
 	})
+}
+
+// mqlMacosPower for the macos.power resource
+type mqlMacosPower struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlMacosPowerInternal
+	Sleep                        plugin.TValue[int64]
+	DisplaySleep                 plugin.TValue[int64]
+	DiskSleep                    plugin.TValue[int64]
+	PowerNap                     plugin.TValue[bool]
+	WakeOnNetworkAccess          plugin.TValue[bool]
+	Standby                      plugin.TValue[bool]
+	StandbyDelayLow              plugin.TValue[int64]
+	StandbyDelayHigh             plugin.TValue[int64]
+	HighStandbyThreshold         plugin.TValue[int64]
+	HibernateMode                plugin.TValue[int64]
+	DestroyFileVaultKeyOnStandby plugin.TValue[bool]
+	AutoPowerOff                 plugin.TValue[bool]
+	AutoPowerOffDelay            plugin.TValue[int64]
+	TcpKeepAlive                 plugin.TValue[bool]
+	LowPowerMode                 plugin.TValue[bool]
+	PowerMode                    plugin.TValue[int64]
+	AutoRestart                  plugin.TValue[bool]
+	TtysKeepAwake                plugin.TValue[bool]
+	LidWake                      plugin.TValue[bool]
+	AcWake                       plugin.TValue[bool]
+	ProximityWake                plugin.TValue[bool]
+	SleepOnPowerButton           plugin.TValue[bool]
+	Settings                     plugin.TValue[map[string]any]
+	Sources                      plugin.TValue[[]any]
+	AcPower                      plugin.TValue[*mqlMacosPowerSource]
+	BatteryPower                 plugin.TValue[*mqlMacosPowerSource]
+	UpsPower                     plugin.TValue[*mqlMacosPowerSource]
+}
+
+// createMacosPower creates a new instance of this resource
+func createMacosPower(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlMacosPower{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("macos.power", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlMacosPower) MqlName() string {
+	return "macos.power"
+}
+
+func (c *mqlMacosPower) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlMacosPower) GetSleep() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.Sleep, func() (int64, error) {
+		return c.sleep()
+	})
+}
+
+func (c *mqlMacosPower) GetDisplaySleep() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.DisplaySleep, func() (int64, error) {
+		return c.displaySleep()
+	})
+}
+
+func (c *mqlMacosPower) GetDiskSleep() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.DiskSleep, func() (int64, error) {
+		return c.diskSleep()
+	})
+}
+
+func (c *mqlMacosPower) GetPowerNap() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.PowerNap, func() (bool, error) {
+		return c.powerNap()
+	})
+}
+
+func (c *mqlMacosPower) GetWakeOnNetworkAccess() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.WakeOnNetworkAccess, func() (bool, error) {
+		return c.wakeOnNetworkAccess()
+	})
+}
+
+func (c *mqlMacosPower) GetStandby() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Standby, func() (bool, error) {
+		return c.standby()
+	})
+}
+
+func (c *mqlMacosPower) GetStandbyDelayLow() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.StandbyDelayLow, func() (int64, error) {
+		return c.standbyDelayLow()
+	})
+}
+
+func (c *mqlMacosPower) GetStandbyDelayHigh() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.StandbyDelayHigh, func() (int64, error) {
+		return c.standbyDelayHigh()
+	})
+}
+
+func (c *mqlMacosPower) GetHighStandbyThreshold() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.HighStandbyThreshold, func() (int64, error) {
+		return c.highStandbyThreshold()
+	})
+}
+
+func (c *mqlMacosPower) GetHibernateMode() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.HibernateMode, func() (int64, error) {
+		return c.hibernateMode()
+	})
+}
+
+func (c *mqlMacosPower) GetDestroyFileVaultKeyOnStandby() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.DestroyFileVaultKeyOnStandby, func() (bool, error) {
+		return c.destroyFileVaultKeyOnStandby()
+	})
+}
+
+func (c *mqlMacosPower) GetAutoPowerOff() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AutoPowerOff, func() (bool, error) {
+		return c.autoPowerOff()
+	})
+}
+
+func (c *mqlMacosPower) GetAutoPowerOffDelay() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.AutoPowerOffDelay, func() (int64, error) {
+		return c.autoPowerOffDelay()
+	})
+}
+
+func (c *mqlMacosPower) GetTcpKeepAlive() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.TcpKeepAlive, func() (bool, error) {
+		return c.tcpKeepAlive()
+	})
+}
+
+func (c *mqlMacosPower) GetLowPowerMode() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.LowPowerMode, func() (bool, error) {
+		return c.lowPowerMode()
+	})
+}
+
+func (c *mqlMacosPower) GetPowerMode() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.PowerMode, func() (int64, error) {
+		return c.powerMode()
+	})
+}
+
+func (c *mqlMacosPower) GetAutoRestart() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AutoRestart, func() (bool, error) {
+		return c.autoRestart()
+	})
+}
+
+func (c *mqlMacosPower) GetTtysKeepAwake() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.TtysKeepAwake, func() (bool, error) {
+		return c.ttysKeepAwake()
+	})
+}
+
+func (c *mqlMacosPower) GetLidWake() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.LidWake, func() (bool, error) {
+		return c.lidWake()
+	})
+}
+
+func (c *mqlMacosPower) GetAcWake() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AcWake, func() (bool, error) {
+		return c.acWake()
+	})
+}
+
+func (c *mqlMacosPower) GetProximityWake() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ProximityWake, func() (bool, error) {
+		return c.proximityWake()
+	})
+}
+
+func (c *mqlMacosPower) GetSleepOnPowerButton() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.SleepOnPowerButton, func() (bool, error) {
+		return c.sleepOnPowerButton()
+	})
+}
+
+func (c *mqlMacosPower) GetSettings() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Settings, func() (map[string]any, error) {
+		return c.settings()
+	})
+}
+
+func (c *mqlMacosPower) GetSources() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Sources, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("macos.power", c.__id, "sources")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.sources()
+	})
+}
+
+func (c *mqlMacosPower) GetAcPower() *plugin.TValue[*mqlMacosPowerSource] {
+	return plugin.GetOrCompute[*mqlMacosPowerSource](&c.AcPower, func() (*mqlMacosPowerSource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("macos.power", c.__id, "acPower")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlMacosPowerSource), nil
+			}
+		}
+
+		return c.acPower()
+	})
+}
+
+func (c *mqlMacosPower) GetBatteryPower() *plugin.TValue[*mqlMacosPowerSource] {
+	return plugin.GetOrCompute[*mqlMacosPowerSource](&c.BatteryPower, func() (*mqlMacosPowerSource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("macos.power", c.__id, "batteryPower")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlMacosPowerSource), nil
+			}
+		}
+
+		return c.batteryPower()
+	})
+}
+
+func (c *mqlMacosPower) GetUpsPower() *plugin.TValue[*mqlMacosPowerSource] {
+	return plugin.GetOrCompute[*mqlMacosPowerSource](&c.UpsPower, func() (*mqlMacosPowerSource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("macos.power", c.__id, "upsPower")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlMacosPowerSource), nil
+			}
+		}
+
+		return c.upsPower()
+	})
+}
+
+// mqlMacosPowerSource for the macos.power.source resource
+type mqlMacosPowerSource struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlMacosPowerSourceInternal it will be used here
+	Name                 plugin.TValue[string]
+	Sleep                plugin.TValue[int64]
+	DisplaySleep         plugin.TValue[int64]
+	DiskSleep            plugin.TValue[int64]
+	PowerNap             plugin.TValue[bool]
+	WakeOnNetworkAccess  plugin.TValue[bool]
+	Standby              plugin.TValue[bool]
+	StandbyDelayLow      plugin.TValue[int64]
+	StandbyDelayHigh     plugin.TValue[int64]
+	HighStandbyThreshold plugin.TValue[int64]
+	HibernateMode        plugin.TValue[int64]
+	AutoPowerOff         plugin.TValue[bool]
+	AutoPowerOffDelay    plugin.TValue[int64]
+	TcpKeepAlive         plugin.TValue[bool]
+	LowPowerMode         plugin.TValue[bool]
+	PowerMode            plugin.TValue[int64]
+	AutoRestart          plugin.TValue[bool]
+	TtysKeepAwake        plugin.TValue[bool]
+	LidWake              plugin.TValue[bool]
+	AcWake               plugin.TValue[bool]
+	ProximityWake        plugin.TValue[bool]
+	SleepOnPowerButton   plugin.TValue[bool]
+	HaltLevel            plugin.TValue[int64]
+	HaltAfter            plugin.TValue[int64]
+	HaltRemain           plugin.TValue[int64]
+	Settings             plugin.TValue[map[string]any]
+}
+
+// createMacosPowerSource creates a new instance of this resource
+func createMacosPowerSource(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlMacosPowerSource{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("macos.power.source", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlMacosPowerSource) MqlName() string {
+	return "macos.power.source"
+}
+
+func (c *mqlMacosPowerSource) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlMacosPowerSource) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlMacosPowerSource) GetSleep() *plugin.TValue[int64] {
+	return &c.Sleep
+}
+
+func (c *mqlMacosPowerSource) GetDisplaySleep() *plugin.TValue[int64] {
+	return &c.DisplaySleep
+}
+
+func (c *mqlMacosPowerSource) GetDiskSleep() *plugin.TValue[int64] {
+	return &c.DiskSleep
+}
+
+func (c *mqlMacosPowerSource) GetPowerNap() *plugin.TValue[bool] {
+	return &c.PowerNap
+}
+
+func (c *mqlMacosPowerSource) GetWakeOnNetworkAccess() *plugin.TValue[bool] {
+	return &c.WakeOnNetworkAccess
+}
+
+func (c *mqlMacosPowerSource) GetStandby() *plugin.TValue[bool] {
+	return &c.Standby
+}
+
+func (c *mqlMacosPowerSource) GetStandbyDelayLow() *plugin.TValue[int64] {
+	return &c.StandbyDelayLow
+}
+
+func (c *mqlMacosPowerSource) GetStandbyDelayHigh() *plugin.TValue[int64] {
+	return &c.StandbyDelayHigh
+}
+
+func (c *mqlMacosPowerSource) GetHighStandbyThreshold() *plugin.TValue[int64] {
+	return &c.HighStandbyThreshold
+}
+
+func (c *mqlMacosPowerSource) GetHibernateMode() *plugin.TValue[int64] {
+	return &c.HibernateMode
+}
+
+func (c *mqlMacosPowerSource) GetAutoPowerOff() *plugin.TValue[bool] {
+	return &c.AutoPowerOff
+}
+
+func (c *mqlMacosPowerSource) GetAutoPowerOffDelay() *plugin.TValue[int64] {
+	return &c.AutoPowerOffDelay
+}
+
+func (c *mqlMacosPowerSource) GetTcpKeepAlive() *plugin.TValue[bool] {
+	return &c.TcpKeepAlive
+}
+
+func (c *mqlMacosPowerSource) GetLowPowerMode() *plugin.TValue[bool] {
+	return &c.LowPowerMode
+}
+
+func (c *mqlMacosPowerSource) GetPowerMode() *plugin.TValue[int64] {
+	return &c.PowerMode
+}
+
+func (c *mqlMacosPowerSource) GetAutoRestart() *plugin.TValue[bool] {
+	return &c.AutoRestart
+}
+
+func (c *mqlMacosPowerSource) GetTtysKeepAwake() *plugin.TValue[bool] {
+	return &c.TtysKeepAwake
+}
+
+func (c *mqlMacosPowerSource) GetLidWake() *plugin.TValue[bool] {
+	return &c.LidWake
+}
+
+func (c *mqlMacosPowerSource) GetAcWake() *plugin.TValue[bool] {
+	return &c.AcWake
+}
+
+func (c *mqlMacosPowerSource) GetProximityWake() *plugin.TValue[bool] {
+	return &c.ProximityWake
+}
+
+func (c *mqlMacosPowerSource) GetSleepOnPowerButton() *plugin.TValue[bool] {
+	return &c.SleepOnPowerButton
+}
+
+func (c *mqlMacosPowerSource) GetHaltLevel() *plugin.TValue[int64] {
+	return &c.HaltLevel
+}
+
+func (c *mqlMacosPowerSource) GetHaltAfter() *plugin.TValue[int64] {
+	return &c.HaltAfter
+}
+
+func (c *mqlMacosPowerSource) GetHaltRemain() *plugin.TValue[int64] {
+	return &c.HaltRemain
+}
+
+func (c *mqlMacosPowerSource) GetSettings() *plugin.TValue[map[string]any] {
+	return &c.Settings
 }
 
 // mqlMacosSystemsetup for the macos.systemsetup resource
