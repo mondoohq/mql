@@ -86,6 +86,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/kms v1.63.3
 	github.com/aws/aws-sdk-go-v2/service/lakeformation v1.60.0
 	github.com/aws/aws-sdk-go-v2/service/lambda v1.118.3
+	github.com/aws/aws-sdk-go-v2/service/lexmodelsv2 v1.72.10
 	github.com/aws/aws-sdk-go-v2/service/lightsail v1.72.3
 	github.com/aws/aws-sdk-go-v2/service/macie2 v1.60.8
 	github.com/aws/aws-sdk-go-v2/service/memorydb v1.43.3

@@ -84,6 +84,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/kms"
 	"github.com/aws/aws-sdk-go-v2/service/lakeformation"
 	"github.com/aws/aws-sdk-go-v2/service/lambda"
+	"github.com/aws/aws-sdk-go-v2/service/lexmodelsv2"
 	"github.com/aws/aws-sdk-go-v2/service/lightsail"
 	"github.com/aws/aws-sdk-go-v2/service/macie2"
 	"github.com/aws/aws-sdk-go-v2/service/memorydb"
@@ -676,6 +677,10 @@ func (t *AwsConnection) S3Vectors(region string) *s3vectors.Client {
 
 func (t *AwsConnection) BedrockAgentCoreControl(region string) *bedrockagentcorecontrol.Client {
 	return regionalClient(t, "bedrockagentcorecontrol", region, bedrockagentcorecontrol.NewFromConfig)
+}
+
+func (t *AwsConnection) LexModelsV2(region string) *lexmodelsv2.Client {
+	return regionalClient(t, "lexmodelsv2", region, lexmodelsv2.NewFromConfig)
 }
 
 func (t *AwsConnection) AgentRegistryControl(region string) *agentregistrycontrol.Client {
