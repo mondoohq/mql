@@ -44,6 +44,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/cognitoidentityprovider v1.80.3
 	github.com/aws/aws-sdk-go-v2/service/comprehend v1.50.3
 	github.com/aws/aws-sdk-go-v2/service/configservice v1.76.3
+	github.com/aws/aws-sdk-go-v2/service/connect v1.221.0
 	github.com/aws/aws-sdk-go-v2/service/controltower v1.39.3
 	github.com/aws/aws-sdk-go-v2/service/costexplorer v1.76.0
 	github.com/aws/aws-sdk-go-v2/service/databasemigrationservice v1.75.12

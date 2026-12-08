@@ -802,6 +802,7 @@ func awsConnectionMethodToService(method string) string {
 		"kendra":                   "kendra",
 		"comprehend":               "comprehend",
 		"quicksight":               "quicksight",
+		"connect":                  "connect",
 		"personalize":              "personalize",
 		"opensearchserverless":     "opensearchserverless",
 		"redshiftserverless":       "redshiftserverless",

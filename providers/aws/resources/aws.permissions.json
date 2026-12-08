@@ -1,7 +1,7 @@
 {
   "provider": "aws",
   "version": "14.23.4",
-  "generated_at": "2026-12-08T11:46:00-08:00",
+  "generated_at": "2026-12-08T12:09:41-08:00",
   "permissions": [
     "access-analyzer:GetFinding",
     "access-analyzer:ListAnalyzers",
@@ -330,6 +330,34 @@
     "config:GetComplianceDetailsByConfigRule",
     "config:GetConformancePackComplianceSummary",
     "config:ListTagsForResource",
+    "connect:DescribeAuthenticationProfile",
+    "connect:DescribeContactFlow",
+    "connect:DescribeInstance",
+    "connect:DescribeQueue",
+    "connect:DescribeRoutingProfile",
+    "connect:DescribeSecurityProfile",
+    "connect:DescribeTrafficDistributionGroup",
+    "connect:DescribeUser",
+    "connect:DescribeUserHierarchyGroup",
+    "connect:GetTrafficDistribution",
+    "connect:ListApprovedOrigins",
+    "connect:ListAuthenticationProfiles",
+    "connect:ListBots",
+    "connect:ListContactFlows",
+    "connect:ListInstanceAttributes",
+    "connect:ListInstanceStorageConfigs",
+    "connect:ListInstances",
+    "connect:ListIntegrationAssociations",
+    "connect:ListLambdaFunctions",
+    "connect:ListQueues",
+    "connect:ListRoutingProfiles",
+    "connect:ListSecurityKeys",
+    "connect:ListSecurityProfileApplications",
+    "connect:ListSecurityProfilePermissions",
+    "connect:ListSecurityProfiles",
+    "connect:ListTrafficDistributionGroups",
+    "connect:ListUserHierarchyGroups",
+    "connect:ListUsers",
     "controltower:GetLandingZone",
     "controltower:ListEnabledBaselines",
     "controltower:ListLandingZones",
@@ -3384,6 +3412,174 @@
       "service": "config",
       "action": "ListTagsForResource",
       "source_file": "aws_config.go"
+    },
+    {
+      "permission": "connect:DescribeAuthenticationProfile",
+      "service": "connect",
+      "action": "DescribeAuthenticationProfile",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:DescribeContactFlow",
+      "service": "connect",
+      "action": "DescribeContactFlow",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:DescribeInstance",
+      "service": "connect",
+      "action": "DescribeInstance",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:DescribeQueue",
+      "service": "connect",
+      "action": "DescribeQueue",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:DescribeRoutingProfile",
+      "service": "connect",
+      "action": "DescribeRoutingProfile",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:DescribeSecurityProfile",
+      "service": "connect",
+      "action": "DescribeSecurityProfile",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:DescribeTrafficDistributionGroup",
+      "service": "connect",
+      "action": "DescribeTrafficDistributionGroup",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:DescribeUser",
+      "service": "connect",
+      "action": "DescribeUser",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:DescribeUserHierarchyGroup",
+      "service": "connect",
+      "action": "DescribeUserHierarchyGroup",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:GetTrafficDistribution",
+      "service": "connect",
+      "action": "GetTrafficDistribution",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:ListApprovedOrigins",
+      "service": "connect",
+      "action": "ListApprovedOrigins",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:ListAuthenticationProfiles",
+      "service": "connect",
+      "action": "ListAuthenticationProfiles",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:ListBots",
+      "service": "connect",
+      "action": "ListBots",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:ListContactFlows",
+      "service": "connect",
+      "action": "ListContactFlows",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:ListInstanceAttributes",
+      "service": "connect",
+      "action": "ListInstanceAttributes",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:ListInstanceStorageConfigs",
+      "service": "connect",
+      "action": "ListInstanceStorageConfigs",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:ListInstances",
+      "service": "connect",
+      "action": "ListInstances",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:ListIntegrationAssociations",
+      "service": "connect",
+      "action": "ListIntegrationAssociations",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:ListLambdaFunctions",
+      "service": "connect",
+      "action": "ListLambdaFunctions",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:ListQueues",
+      "service": "connect",
+      "action": "ListQueues",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:ListRoutingProfiles",
+      "service": "connect",
+      "action": "ListRoutingProfiles",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:ListSecurityKeys",
+      "service": "connect",
+      "action": "ListSecurityKeys",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:ListSecurityProfileApplications",
+      "service": "connect",
+      "action": "ListSecurityProfileApplications",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:ListSecurityProfilePermissions",
+      "service": "connect",
+      "action": "ListSecurityProfilePermissions",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:ListSecurityProfiles",
+      "service": "connect",
+      "action": "ListSecurityProfiles",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:ListTrafficDistributionGroups",
+      "service": "connect",
+      "action": "ListTrafficDistributionGroups",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:ListUserHierarchyGroups",
+      "service": "connect",
+      "action": "ListUserHierarchyGroups",
+      "source_file": "aws_connect.go"
+    },
+    {
+      "permission": "connect:ListUsers",
+      "service": "connect",
+      "action": "ListUsers",
+      "source_file": "aws_connect.go"
     },
     {
       "permission": "controltower:GetLandingZone",
