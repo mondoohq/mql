@@ -42,6 +42,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/cognitoidentityprovider"
 	"github.com/aws/aws-sdk-go-v2/service/comprehend"
 	"github.com/aws/aws-sdk-go-v2/service/configservice"
+	"github.com/aws/aws-sdk-go-v2/service/connect"
 	"github.com/aws/aws-sdk-go-v2/service/controltower"
 	"github.com/aws/aws-sdk-go-v2/service/costexplorer"
 	"github.com/aws/aws-sdk-go-v2/service/databasemigrationservice"
@@ -726,6 +727,10 @@ func (t *AwsConnection) Comprehend(region string) *comprehend.Client {
 
 func (t *AwsConnection) QuickSight(region string) *quicksight.Client {
 	return regionalClient(t, "quicksight", region, quicksight.NewFromConfig)
+}
+
+func (t *AwsConnection) Connect(region string) *connect.Client {
+	return regionalClient(t, "connect", region, connect.NewFromConfig)
 }
 
 func (t *AwsConnection) AgentRegistryControl(region string) *agentregistrycontrol.Client {

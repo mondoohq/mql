@@ -129,6 +129,8 @@ github.com/aws/aws-sdk-go-v2/service/comprehend v1.50.3 h1:7eqFDKCjf3w2CdgFH3SmT
 github.com/aws/aws-sdk-go-v2/service/comprehend v1.50.3/go.mod h1:/U5vl6h+nUrmRF7ocMz0FdnlXm3j/B4KRqWCeT29Gnw=
 github.com/aws/aws-sdk-go-v2/service/configservice v1.76.3 h1:H3mZcKJtc51f2pEzvsdsvrEK6M5HQZBxu1kfxanNUp0=
 github.com/aws/aws-sdk-go-v2/service/configservice v1.76.3/go.mod h1:24kek8bEat+XQCKo5oODpSqzY1aZuKdTvZBI5y/JEW8=
+github.com/aws/aws-sdk-go-v2/service/connect v1.221.0 h1:Bj0rbSPcZ33Ouv3t937E9EgLAgakckf6wKH/pj729Lw=
+github.com/aws/aws-sdk-go-v2/service/connect v1.221.0/go.mod h1:MR44nrfUhx5ur7D3I5YffKzh1C7RohGsZjShA8iYubI=
 github.com/aws/aws-sdk-go-v2/service/controltower v1.39.3 h1:8ZchhdB6QeX1mxs9H5ClxlbqPSt/JeZGg8bcFJKGs00=
 github.com/aws/aws-sdk-go-v2/service/controltower v1.39.3/go.mod h1:yRdW1xWJm9M3ry/fn1v0jKwN7wIahEJ/MIrd93YtuyE=
 github.com/aws/aws-sdk-go-v2/service/costexplorer v1.76.0 h1:fYUEHbVHIWuCtut1Vp820sKeS/SlMR2FGJVZZmik08w=

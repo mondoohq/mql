@@ -44010,3 +44010,464 @@ private aws.quicksight.topic @defaults("name region") {
   // Tags on the topic
   tags() map[string]string
 }
+
+// Amazon Connect
+//
+// Amazon Connect contact center instances in every enabled region.
+aws.connect {
+  // Amazon Connect instances in the account
+  instances() []aws.connect.instance
+}
+
+// Amazon Connect instance
+//
+// Contact center instance. `identityManagementType` reports where agents
+// sign in from, `inboundCallsEnabled` and `outboundCallsEnabled` report the
+// telephony it accepts, and `attributes`, `contactLensEnabled`, and
+// `contactFlowLogsEnabled` report its feature switches. `storageConfigs`
+// reports where call recordings, chat transcripts, contact trace records, and
+// other contact data are stored and with which KMS keys. `approvedOrigins`
+// lists the domains allowed to embed the contact control panel, and
+// `lambdaFunctions`, `lexBotAliases`, and `integrationAssociations` list what
+// its flows can call. `securityProfiles`, `users`, and `authenticationProfiles`
+// describe who can sign in and what they can do, and `contactFlows`,
+// `queues`, and `routingProfiles` describe how contacts are handled. The `arn`
+// field selects an instance, for example
+// `aws.connect.instance(arn: "arn:aws:connect:us-east-1:111122223333:instance/abc")`.
+aws.connect.instance @defaults("alias status identityManagementType region") {
+  init(arn string)
+  // ARN of the instance
+  arn string
+  // ID of the instance
+  id string
+  // Alias of the instance
+  alias string
+  // Region of the instance
+  region string
+  // Status of the instance
+  //
+  // CREATION_IN_PROGRESS, ACTIVE, or CREATION_FAILED.
+  status string
+  // Reason for the current status
+  statusReason() string
+  // Where agent identities come from
+  //
+  // SAML, CONNECT_MANAGED, EXISTING_DIRECTORY, or AWS_IAM_IDENTITY_CENTER.
+  identityManagementType string
+  // Whether the instance accepts inbound calls
+  inboundCallsEnabled bool
+  // Whether the instance can place outbound calls
+  outboundCallsEnabled bool
+  // URL agents and administrators sign in at
+  accessUrl string
+  // Service-linked role the instance uses
+  serviceRole() aws.iam.role
+  // Time the instance was created
+  createdAt time
+  // Tags on the instance
+  tags() map[string]string
+  // Feature attributes of the instance, mapped to their values
+  //
+  // Keys such as INBOUND_CALLS, OUTBOUND_CALLS, CONTACTFLOW_LOGS, CONTACT_LENS, EARLY_MEDIA, or ENHANCED_CONTACT_MONITORING, with values such as true or false.
+  attributes() map[string]string
+  // Whether Contact Lens conversational analytics is turned on
+  contactLensEnabled() bool
+  // Whether flow logs are written to CloudWatch Logs
+  contactFlowLogsEnabled() bool
+  // Where the instance stores each kind of contact data
+  storageConfigs() []aws.connect.instance.storageConfig
+  // Domains allowed to embed the contact control panel and chat widgets
+  approvedOrigins() []string
+  // Public keys that verify the signed tokens of embedded widgets
+  securityKeys() []aws.connect.instance.securityKey
+  // Applications, Amazon Q in Connect assistants, Voice ID domains, and other integrations associated with the instance
+  integrationAssociations() []aws.connect.integrationAssociation
+  // Lambda functions of the scanned account flows of the instance may invoke
+  lambdaFunctions() []aws.lambda.function
+  // Amazon Lex V2 bot aliases of the scanned account flows of the instance may use
+  lexBotAliases() []aws.lex.botAlias
+  // Names of the Amazon Lex V1 bots flows of the instance may use
+  lexV1Bots() []string
+  // Security profiles of the instance
+  securityProfiles() []aws.connect.securityProfile
+  // Users of the instance
+  users() []aws.connect.user
+  // User hierarchy groups of the instance
+  userHierarchyGroups() []aws.connect.userHierarchyGroup
+  // Authentication profiles that control agent sign-in sessions and allowed IP addresses
+  authenticationProfiles() []aws.connect.authenticationProfile
+  // Traffic distribution groups that replicate the instance to another region
+  trafficDistributionGroups() []aws.connect.trafficDistributionGroup
+  // Flows of the instance
+  contactFlows() []aws.connect.contactFlow
+  // Routing profiles of the instance
+  routingProfiles() []aws.connect.routingProfile
+  // Standard queues of the instance
+  queues() []aws.connect.queue
+}
+
+// Storage location of one kind of Amazon Connect contact data
+//
+// Where the instance stores one kind of contact data, named by `resourceType`.
+// `storageType` selects the destination: an S3 bucket encrypted with `kmsKey`,
+// a Kinesis Video stream prefix encrypted with `kmsKey`, a Kinesis data stream,
+// or a Firehose delivery stream.
+private aws.connect.instance.storageConfig @defaults("resourceType storageType") {
+  // Association ID of the storage configuration
+  associationId string
+  // Kind of contact data stored
+  //
+  // For example CALL_RECORDINGS, CHAT_TRANSCRIPTS, CONTACT_TRACE_RECORDS, AGENT_EVENTS, MEDIA_STREAMS, SCREEN_RECORDINGS, or ATTACHMENTS.
+  resourceType string
+  // Kind of destination
+  //
+  // S3, KINESIS_VIDEO_STREAM, KINESIS_STREAM, or KINESIS_FIREHOSE.
+  storageType string
+  // S3 bucket the data is written to
+  s3Bucket() aws.s3.bucket
+  // Key prefix in the S3 bucket
+  s3BucketPrefix string
+  // Encryption type of the S3 or Kinesis Video destination
+  //
+  // KMS when a KMS key is configured.
+  encryptionType string
+  // KMS key encrypting the S3 or Kinesis Video destination
+  //
+  // Null when no KMS key is configured or the key belongs to another account.
+  kmsKey() aws.kms.key
+  // Prefix of the Kinesis Video streams media is written to
+  kinesisVideoStreamPrefix string
+  // Hours Kinesis Video streams keep media
+  kinesisVideoRetentionHours int
+  // Kinesis data stream the data is written to
+  //
+  // Null when the destination is not a stream of the scanned account.
+  kinesisStream() aws.kinesis.stream
+  // Firehose delivery stream the data is written to
+  //
+  // Null when the destination is not a delivery stream of the scanned account.
+  kinesisFirehose() aws.kinesis.firehoseDeliveryStream
+}
+
+// Public key of an Amazon Connect instance
+private aws.connect.instance.securityKey @defaults("associationId createdAt") {
+  // Association ID of the key
+  associationId string
+  // PEM-encoded public key
+  key string
+  // Time the key was added
+  createdAt time
+}
+
+// Amazon Connect integration association
+//
+// Integration associated with an instance, such as an Amazon Q in Connect
+// assistant, an Amazon AppIntegrations event or application, a Voice ID
+// domain, or Cases. `integrationType` names the kind and `integrationArn` the
+// integrated resource.
+private aws.connect.integrationAssociation @defaults("integrationType integrationArn") {
+  // ARN of the association
+  arn string
+  // ID of the association
+  id string
+  // Kind of integration
+  //
+  // For example EVENT, VOICE_ID, PINPOINT_APP, WISDOM_ASSISTANT, WISDOM_KNOWLEDGE_BASE, WISDOM_QUICK_RESPONSES, Q_MESSAGE_TEMPLATES, CASES_DOMAIN, APPLICATION, FILE_SCANNER, SES_IDENTITY, ANALYTICS_CONNECTOR, CALL_TRANSFER_CONNECTOR, or COGNITO_USER_POOL.
+  integrationType string
+  // ARN of the integrated resource
+  integrationArn string
+  // Name of the source application
+  sourceApplicationName string
+  // URL of the source application
+  sourceApplicationUrl string
+  // Kind of source application
+  //
+  // SALESFORCE or ZENDESK, or empty.
+  sourceType string
+  // Region the association was last changed in
+  lastModifiedRegion string
+  // Time the association was last changed
+  lastModifiedAt time
+  // Amazon Q in Connect assistant the association integrates
+  //
+  // Null when the integration is not an assistant in a scanned region.
+  qConnectAssistant() aws.qConnect.assistant
+  // Amazon Q in Connect knowledge base the association integrates
+  //
+  // Null when the integration is not a knowledge base in a scanned region.
+  qConnectKnowledgeBase() aws.qConnect.knowledgeBase
+}
+
+// Amazon Connect security profile
+//
+// Set of permissions granted to the users the profile is assigned to.
+// `permissions` lists the granted permission names, `applicationPermissions`
+// the permissions granted in third-party applications, and
+// `allowedAccessControlTags` and `tagRestrictedResources` restrict which
+// resources the profile reaches by tag. The `arn` field selects a profile.
+private aws.connect.securityProfile @defaults("name") {
+  // ARN of the security profile
+  arn string
+  // ID of the security profile
+  id string
+  // Name of the security profile
+  name string
+  // Description of the security profile
+  description() string
+  // Type of the security profile
+  type string
+  // Permissions the profile grants
+  //
+  // For example BasicAgentAccess, AccessMetrics, or Users.EnableAndEdit.
+  permissions() []string
+  // Permissions the profile grants in applications, keyed by application namespace
+  applicationPermissions() map[string][]string
+  // Tags that restrict which resources users with the profile can reach
+  allowedAccessControlTags() map[string]string
+  // Resource types access control tags apply to
+  tagRestrictedResources() []string
+  // Resource types the allowed hierarchy group restricts
+  hierarchyRestrictedResources() []string
+  // Hierarchy group users with the profile are restricted to
+  //
+  // Null when the profile is not restricted by hierarchy group.
+  allowedAccessControlHierarchyGroup() aws.connect.userHierarchyGroup
+  // Region the profile was last changed in
+  lastModifiedRegion string
+  // Time the profile was last changed
+  lastModifiedAt time
+  // Tags on the security profile
+  tags() map[string]string
+}
+
+// Amazon Connect user
+//
+// Agent or administrator account of an instance. `securityProfiles` grants
+// its permissions, `hierarchyGroup` places it in the organization, and
+// `phoneType` and `autoAccept` describe how it takes calls. Personal details
+// such as names and email addresses are not read. The `arn` field selects a
+// user.
+private aws.connect.user @defaults("username") {
+  // ARN of the user
+  arn string
+  // ID of the user
+  id string
+  // User name
+  username string
+  // ID of the user in the identity directory
+  directoryUserId() string
+  // Security profiles assigned to the user
+  securityProfiles() []aws.connect.securityProfile
+  // Hierarchy group the user belongs to
+  //
+  // Null when the user is not in a hierarchy group.
+  hierarchyGroup() aws.connect.userHierarchyGroup
+  // Phone type of the user
+  //
+  // SOFT_PHONE or DESK_PHONE.
+  phoneType() string
+  // Whether incoming contacts are accepted automatically
+  autoAccept() bool
+  // Seconds of after-contact work before the user becomes available again
+  afterContactWorkTimeLimit() int
+  // Routing profile that decides which contacts the user receives
+  routingProfile() aws.connect.routingProfile
+  // Region the user was last changed in
+  lastModifiedRegion string
+  // Time the user was last changed
+  lastModifiedAt time
+  // Tags on the user
+  tags() map[string]string
+}
+
+// Amazon Connect user hierarchy group
+private aws.connect.userHierarchyGroup @defaults("name") {
+  // ARN of the hierarchy group
+  arn string
+  // ID of the hierarchy group
+  id string
+  // Name of the hierarchy group
+  name string
+  // ID of the hierarchy level the group is at
+  levelId() string
+  // Groups above this one, from the top level down
+  parentGroups() []aws.connect.userHierarchyGroup
+  // Region the group was last changed in
+  lastModifiedRegion string
+  // Time the group was last changed
+  lastModifiedAt time
+  // Tags on the group
+  tags() map[string]string
+}
+
+// Amazon Connect authentication profile
+//
+// Sign-in policy for the users of an instance: the IP addresses they may sign
+// in from (`allowedIps` and `blockedIps`) and how long their sessions last.
+private aws.connect.authenticationProfile @defaults("name isDefault") {
+  // ARN of the authentication profile
+  arn string
+  // ID of the authentication profile
+  id string
+  // Name of the authentication profile
+  name string
+  // Whether this is the instance's default profile
+  isDefault bool
+  // Description of the authentication profile
+  description() string
+  // IP addresses and CIDR ranges users may sign in from
+  //
+  // Empty when sign-in is allowed from any address.
+  allowedIps() []string
+  // IP addresses and CIDR ranges users may not sign in from
+  blockedIps() []string
+  // Longest a session lasts, in minutes
+  maxSessionDuration() int
+  // Minutes of inactivity after which a session ends
+  sessionInactivityDuration() int
+  // Whether inactive sessions are ended
+  sessionInactivityHandlingEnabled() bool
+  // Time the profile was created
+  createdAt() time
+  // Region the profile was last changed in
+  lastModifiedRegion string
+  // Time the profile was last changed
+  lastModifiedAt time
+}
+
+// Amazon Connect traffic distribution group
+//
+// Group that replicates an instance to a second region and distributes
+// telephony traffic and agent sign-in between the two.
+private aws.connect.trafficDistributionGroup @defaults("name status isDefault") {
+  // ARN of the traffic distribution group
+  arn string
+  // ID of the traffic distribution group
+  id string
+  // Name of the traffic distribution group
+  name string
+  // Description of the traffic distribution group
+  description() string
+  // Status of the traffic distribution group
+  //
+  // For example ACTIVE, CREATION_IN_PROGRESS, PENDING_UPDATE, or UPDATE_FAILED.
+  status string
+  // Whether this is the instance's default group
+  isDefault bool
+  // Percentage of telephony traffic sent to each region
+  telephonyDistribution() map[string]int
+  // Regions agents may sign in to, mapped to whether sign-in is enabled
+  signInDistribution() map[string]bool
+  // Tags on the traffic distribution group
+  tags() map[string]string
+}
+
+// Amazon Connect flow
+//
+// Flow that decides what happens to a contact, such as which prompts play,
+// which Lambda functions and bots run, and which queue the contact reaches.
+// `type` names the kind of flow, `state` reports whether it is active, and
+// `status` whether it is published. The `arn` field selects a flow.
+private aws.connect.contactFlow @defaults("name type state status") {
+  // ARN of the flow
+  arn string
+  // ID of the flow
+  id string
+  // Name of the flow
+  name string
+  // Kind of flow
+  //
+  // For example CONTACT_FLOW, CUSTOMER_QUEUE, CUSTOMER_HOLD, CUSTOMER_WHISPER, AGENT_HOLD, AGENT_WHISPER, OUTBOUND_WHISPER, AGENT_TRANSFER, QUEUE_TRANSFER, or CAMPAIGN.
+  type string
+  // Whether the flow is active
+  //
+  // ACTIVE or ARCHIVED.
+  state string
+  // Whether the flow is published
+  //
+  // PUBLISHED or SAVED.
+  status string
+  // Description of the flow
+  description() string
+  // Region the flow was last changed in
+  lastModifiedRegion() string
+  // Time the flow was last changed
+  lastModifiedAt() time
+  // Tags on the flow
+  tags() map[string]string
+}
+
+// Amazon Connect routing profile
+//
+// Profile that decides which queues and channels an agent takes contacts from.
+// `queues` lists the queues it routes from, `mediaConcurrencies` how many
+// contacts of each channel an agent handles at once, and
+// `defaultOutboundQueue` the queue outbound calls are placed through. The
+// `arn` field selects a routing profile.
+private aws.connect.routingProfile @defaults("name") {
+  // ARN of the routing profile
+  arn string
+  // ID of the routing profile
+  id string
+  // Name of the routing profile
+  name string
+  // Region the routing profile was last changed in
+  lastModifiedRegion string
+  // Time the routing profile was last changed
+  lastModifiedAt time
+  // Description of the routing profile
+  description() string
+  // Whether this is the instance's default routing profile
+  isDefault() bool
+  // Queue outbound calls are placed through
+  defaultOutboundQueue() aws.connect.queue
+  // Queues the routing profile routes contacts from
+  queues() []aws.connect.queue
+  // Number of users assigned the routing profile
+  numberOfAssociatedUsers() int
+  // Contacts of each channel an agent handles at once
+  //
+  // Maps a channel such as VOICE, CHAT, TASK, or EMAIL to the number of contacts.
+  mediaConcurrencies() map[string]int
+  // Whether the agent with the longest idle time receives the next contact
+  //
+  // TIME_SINCE_LAST_ACTIVITY or TIME_SINCE_LAST_INBOUND.
+  agentAvailabilityTimer() string
+  // Tags on the routing profile
+  tags() map[string]string
+}
+
+// Amazon Connect queue
+//
+// Standard queue that holds contacts until an agent is available.
+// `outboundFlow` is the flow run for outbound calls placed through the queue
+// and `outboundCallerIdName` the caller ID name they show. The `arn` field
+// selects a queue.
+private aws.connect.queue @defaults("name status") {
+  // ARN of the queue
+  arn string
+  // ID of the queue
+  id string
+  // Name of the queue
+  name string
+  // Region the queue was last changed in
+  lastModifiedRegion string
+  // Time the queue was last changed
+  lastModifiedAt time
+  // Description of the queue
+  description() string
+  // Whether the queue accepts contacts
+  //
+  // ENABLED or DISABLED.
+  status() string
+  // Most contacts the queue holds before new ones are sent to the at-capacity branch of the flow
+  //
+  // Null when the queue has no limit.
+  maxContacts() int
+  // Caller ID name shown for outbound calls placed through the queue
+  outboundCallerIdName() string
+  // Flow run for outbound calls placed through the queue
+  outboundFlow() aws.connect.contactFlow
+  // Tags on the queue
+  tags() map[string]string
+}

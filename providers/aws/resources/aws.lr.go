@@ -1244,6 +1244,19 @@ const (
 	ResourceAwsQuicksightAnalysis                                               string = "aws.quicksight.analysis"
 	ResourceAwsQuicksightDashboard                                              string = "aws.quicksight.dashboard"
 	ResourceAwsQuicksightTopic                                                  string = "aws.quicksight.topic"
+	ResourceAwsConnect                                                          string = "aws.connect"
+	ResourceAwsConnectInstance                                                  string = "aws.connect.instance"
+	ResourceAwsConnectInstanceStorageConfig                                     string = "aws.connect.instance.storageConfig"
+	ResourceAwsConnectInstanceSecurityKey                                       string = "aws.connect.instance.securityKey"
+	ResourceAwsConnectIntegrationAssociation                                    string = "aws.connect.integrationAssociation"
+	ResourceAwsConnectSecurityProfile                                           string = "aws.connect.securityProfile"
+	ResourceAwsConnectUser                                                      string = "aws.connect.user"
+	ResourceAwsConnectUserHierarchyGroup                                        string = "aws.connect.userHierarchyGroup"
+	ResourceAwsConnectAuthenticationProfile                                     string = "aws.connect.authenticationProfile"
+	ResourceAwsConnectTrafficDistributionGroup                                  string = "aws.connect.trafficDistributionGroup"
+	ResourceAwsConnectContactFlow                                               string = "aws.connect.contactFlow"
+	ResourceAwsConnectRoutingProfile                                            string = "aws.connect.routingProfile"
+	ResourceAwsConnectQueue                                                     string = "aws.connect.queue"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -6161,6 +6174,58 @@ func init() {
 		"aws.quicksight.topic": {
 			// to override args, implement: initAwsQuicksightTopic(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsQuicksightTopic,
+		},
+		"aws.connect": {
+			// to override args, implement: initAwsConnect(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsConnect,
+		},
+		"aws.connect.instance": {
+			Init:   initAwsConnectInstance,
+			Create: createAwsConnectInstance,
+		},
+		"aws.connect.instance.storageConfig": {
+			// to override args, implement: initAwsConnectInstanceStorageConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsConnectInstanceStorageConfig,
+		},
+		"aws.connect.instance.securityKey": {
+			// to override args, implement: initAwsConnectInstanceSecurityKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsConnectInstanceSecurityKey,
+		},
+		"aws.connect.integrationAssociation": {
+			// to override args, implement: initAwsConnectIntegrationAssociation(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsConnectIntegrationAssociation,
+		},
+		"aws.connect.securityProfile": {
+			// to override args, implement: initAwsConnectSecurityProfile(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsConnectSecurityProfile,
+		},
+		"aws.connect.user": {
+			// to override args, implement: initAwsConnectUser(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsConnectUser,
+		},
+		"aws.connect.userHierarchyGroup": {
+			// to override args, implement: initAwsConnectUserHierarchyGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsConnectUserHierarchyGroup,
+		},
+		"aws.connect.authenticationProfile": {
+			// to override args, implement: initAwsConnectAuthenticationProfile(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsConnectAuthenticationProfile,
+		},
+		"aws.connect.trafficDistributionGroup": {
+			// to override args, implement: initAwsConnectTrafficDistributionGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsConnectTrafficDistributionGroup,
+		},
+		"aws.connect.contactFlow": {
+			// to override args, implement: initAwsConnectContactFlow(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsConnectContactFlow,
+		},
+		"aws.connect.routingProfile": {
+			// to override args, implement: initAwsConnectRoutingProfile(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsConnectRoutingProfile,
+		},
+		"aws.connect.queue": {
+			// to override args, implement: initAwsConnectQueue(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsConnectQueue,
 		},
 	}
 }
@@ -47938,6 +48003,450 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.quicksight.topic.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsQuicksightTopic).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.connect.instances": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnect).GetInstances()).ToDataRes(types.Array(types.Resource("aws.connect.instance")))
+	},
+	"aws.connect.instance.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectInstance).GetArn()).ToDataRes(types.String)
+	},
+	"aws.connect.instance.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectInstance).GetId()).ToDataRes(types.String)
+	},
+	"aws.connect.instance.alias": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectInstance).GetAlias()).ToDataRes(types.String)
+	},
+	"aws.connect.instance.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectInstance).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.connect.instance.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectInstance).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.connect.instance.statusReason": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectInstance).GetStatusReason()).ToDataRes(types.String)
+	},
+	"aws.connect.instance.identityManagementType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectInstance).GetIdentityManagementType()).ToDataRes(types.String)
+	},
+	"aws.connect.instance.inboundCallsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectInstance).GetInboundCallsEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.connect.instance.outboundCallsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectInstance).GetOutboundCallsEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.connect.instance.accessUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectInstance).GetAccessUrl()).ToDataRes(types.String)
+	},
+	"aws.connect.instance.serviceRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectInstance).GetServiceRole()).ToDataRes(types.Resource("aws.iam.role"))
+	},
+	"aws.connect.instance.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectInstance).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.connect.instance.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectInstance).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.connect.instance.attributes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectInstance).GetAttributes()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.connect.instance.contactLensEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectInstance).GetContactLensEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.connect.instance.contactFlowLogsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectInstance).GetContactFlowLogsEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.connect.instance.storageConfigs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectInstance).GetStorageConfigs()).ToDataRes(types.Array(types.Resource("aws.connect.instance.storageConfig")))
+	},
+	"aws.connect.instance.approvedOrigins": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectInstance).GetApprovedOrigins()).ToDataRes(types.Array(types.String))
+	},
+	"aws.connect.instance.securityKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectInstance).GetSecurityKeys()).ToDataRes(types.Array(types.Resource("aws.connect.instance.securityKey")))
+	},
+	"aws.connect.instance.integrationAssociations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectInstance).GetIntegrationAssociations()).ToDataRes(types.Array(types.Resource("aws.connect.integrationAssociation")))
+	},
+	"aws.connect.instance.lambdaFunctions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectInstance).GetLambdaFunctions()).ToDataRes(types.Array(types.Resource("aws.lambda.function")))
+	},
+	"aws.connect.instance.lexBotAliases": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectInstance).GetLexBotAliases()).ToDataRes(types.Array(types.Resource("aws.lex.botAlias")))
+	},
+	"aws.connect.instance.lexV1Bots": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectInstance).GetLexV1Bots()).ToDataRes(types.Array(types.String))
+	},
+	"aws.connect.instance.securityProfiles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectInstance).GetSecurityProfiles()).ToDataRes(types.Array(types.Resource("aws.connect.securityProfile")))
+	},
+	"aws.connect.instance.users": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectInstance).GetUsers()).ToDataRes(types.Array(types.Resource("aws.connect.user")))
+	},
+	"aws.connect.instance.userHierarchyGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectInstance).GetUserHierarchyGroups()).ToDataRes(types.Array(types.Resource("aws.connect.userHierarchyGroup")))
+	},
+	"aws.connect.instance.authenticationProfiles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectInstance).GetAuthenticationProfiles()).ToDataRes(types.Array(types.Resource("aws.connect.authenticationProfile")))
+	},
+	"aws.connect.instance.trafficDistributionGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectInstance).GetTrafficDistributionGroups()).ToDataRes(types.Array(types.Resource("aws.connect.trafficDistributionGroup")))
+	},
+	"aws.connect.instance.contactFlows": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectInstance).GetContactFlows()).ToDataRes(types.Array(types.Resource("aws.connect.contactFlow")))
+	},
+	"aws.connect.instance.routingProfiles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectInstance).GetRoutingProfiles()).ToDataRes(types.Array(types.Resource("aws.connect.routingProfile")))
+	},
+	"aws.connect.instance.queues": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectInstance).GetQueues()).ToDataRes(types.Array(types.Resource("aws.connect.queue")))
+	},
+	"aws.connect.instance.storageConfig.associationId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectInstanceStorageConfig).GetAssociationId()).ToDataRes(types.String)
+	},
+	"aws.connect.instance.storageConfig.resourceType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectInstanceStorageConfig).GetResourceType()).ToDataRes(types.String)
+	},
+	"aws.connect.instance.storageConfig.storageType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectInstanceStorageConfig).GetStorageType()).ToDataRes(types.String)
+	},
+	"aws.connect.instance.storageConfig.s3Bucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectInstanceStorageConfig).GetS3Bucket()).ToDataRes(types.Resource("aws.s3.bucket"))
+	},
+	"aws.connect.instance.storageConfig.s3BucketPrefix": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectInstanceStorageConfig).GetS3BucketPrefix()).ToDataRes(types.String)
+	},
+	"aws.connect.instance.storageConfig.encryptionType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectInstanceStorageConfig).GetEncryptionType()).ToDataRes(types.String)
+	},
+	"aws.connect.instance.storageConfig.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectInstanceStorageConfig).GetKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
+	},
+	"aws.connect.instance.storageConfig.kinesisVideoStreamPrefix": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectInstanceStorageConfig).GetKinesisVideoStreamPrefix()).ToDataRes(types.String)
+	},
+	"aws.connect.instance.storageConfig.kinesisVideoRetentionHours": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectInstanceStorageConfig).GetKinesisVideoRetentionHours()).ToDataRes(types.Int)
+	},
+	"aws.connect.instance.storageConfig.kinesisStream": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectInstanceStorageConfig).GetKinesisStream()).ToDataRes(types.Resource("aws.kinesis.stream"))
+	},
+	"aws.connect.instance.storageConfig.kinesisFirehose": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectInstanceStorageConfig).GetKinesisFirehose()).ToDataRes(types.Resource("aws.kinesis.firehoseDeliveryStream"))
+	},
+	"aws.connect.instance.securityKey.associationId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectInstanceSecurityKey).GetAssociationId()).ToDataRes(types.String)
+	},
+	"aws.connect.instance.securityKey.key": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectInstanceSecurityKey).GetKey()).ToDataRes(types.String)
+	},
+	"aws.connect.instance.securityKey.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectInstanceSecurityKey).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.connect.integrationAssociation.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectIntegrationAssociation).GetArn()).ToDataRes(types.String)
+	},
+	"aws.connect.integrationAssociation.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectIntegrationAssociation).GetId()).ToDataRes(types.String)
+	},
+	"aws.connect.integrationAssociation.integrationType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectIntegrationAssociation).GetIntegrationType()).ToDataRes(types.String)
+	},
+	"aws.connect.integrationAssociation.integrationArn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectIntegrationAssociation).GetIntegrationArn()).ToDataRes(types.String)
+	},
+	"aws.connect.integrationAssociation.sourceApplicationName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectIntegrationAssociation).GetSourceApplicationName()).ToDataRes(types.String)
+	},
+	"aws.connect.integrationAssociation.sourceApplicationUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectIntegrationAssociation).GetSourceApplicationUrl()).ToDataRes(types.String)
+	},
+	"aws.connect.integrationAssociation.sourceType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectIntegrationAssociation).GetSourceType()).ToDataRes(types.String)
+	},
+	"aws.connect.integrationAssociation.lastModifiedRegion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectIntegrationAssociation).GetLastModifiedRegion()).ToDataRes(types.String)
+	},
+	"aws.connect.integrationAssociation.lastModifiedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectIntegrationAssociation).GetLastModifiedAt()).ToDataRes(types.Time)
+	},
+	"aws.connect.integrationAssociation.qConnectAssistant": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectIntegrationAssociation).GetQConnectAssistant()).ToDataRes(types.Resource("aws.qConnect.assistant"))
+	},
+	"aws.connect.integrationAssociation.qConnectKnowledgeBase": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectIntegrationAssociation).GetQConnectKnowledgeBase()).ToDataRes(types.Resource("aws.qConnect.knowledgeBase"))
+	},
+	"aws.connect.securityProfile.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectSecurityProfile).GetArn()).ToDataRes(types.String)
+	},
+	"aws.connect.securityProfile.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectSecurityProfile).GetId()).ToDataRes(types.String)
+	},
+	"aws.connect.securityProfile.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectSecurityProfile).GetName()).ToDataRes(types.String)
+	},
+	"aws.connect.securityProfile.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectSecurityProfile).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.connect.securityProfile.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectSecurityProfile).GetType()).ToDataRes(types.String)
+	},
+	"aws.connect.securityProfile.permissions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectSecurityProfile).GetPermissions()).ToDataRes(types.Array(types.String))
+	},
+	"aws.connect.securityProfile.applicationPermissions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectSecurityProfile).GetApplicationPermissions()).ToDataRes(types.Map(types.String, types.Array(types.String)))
+	},
+	"aws.connect.securityProfile.allowedAccessControlTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectSecurityProfile).GetAllowedAccessControlTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.connect.securityProfile.tagRestrictedResources": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectSecurityProfile).GetTagRestrictedResources()).ToDataRes(types.Array(types.String))
+	},
+	"aws.connect.securityProfile.hierarchyRestrictedResources": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectSecurityProfile).GetHierarchyRestrictedResources()).ToDataRes(types.Array(types.String))
+	},
+	"aws.connect.securityProfile.allowedAccessControlHierarchyGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectSecurityProfile).GetAllowedAccessControlHierarchyGroup()).ToDataRes(types.Resource("aws.connect.userHierarchyGroup"))
+	},
+	"aws.connect.securityProfile.lastModifiedRegion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectSecurityProfile).GetLastModifiedRegion()).ToDataRes(types.String)
+	},
+	"aws.connect.securityProfile.lastModifiedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectSecurityProfile).GetLastModifiedAt()).ToDataRes(types.Time)
+	},
+	"aws.connect.securityProfile.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectSecurityProfile).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.connect.user.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectUser).GetArn()).ToDataRes(types.String)
+	},
+	"aws.connect.user.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectUser).GetId()).ToDataRes(types.String)
+	},
+	"aws.connect.user.username": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectUser).GetUsername()).ToDataRes(types.String)
+	},
+	"aws.connect.user.directoryUserId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectUser).GetDirectoryUserId()).ToDataRes(types.String)
+	},
+	"aws.connect.user.securityProfiles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectUser).GetSecurityProfiles()).ToDataRes(types.Array(types.Resource("aws.connect.securityProfile")))
+	},
+	"aws.connect.user.hierarchyGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectUser).GetHierarchyGroup()).ToDataRes(types.Resource("aws.connect.userHierarchyGroup"))
+	},
+	"aws.connect.user.phoneType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectUser).GetPhoneType()).ToDataRes(types.String)
+	},
+	"aws.connect.user.autoAccept": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectUser).GetAutoAccept()).ToDataRes(types.Bool)
+	},
+	"aws.connect.user.afterContactWorkTimeLimit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectUser).GetAfterContactWorkTimeLimit()).ToDataRes(types.Int)
+	},
+	"aws.connect.user.routingProfile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectUser).GetRoutingProfile()).ToDataRes(types.Resource("aws.connect.routingProfile"))
+	},
+	"aws.connect.user.lastModifiedRegion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectUser).GetLastModifiedRegion()).ToDataRes(types.String)
+	},
+	"aws.connect.user.lastModifiedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectUser).GetLastModifiedAt()).ToDataRes(types.Time)
+	},
+	"aws.connect.user.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectUser).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.connect.userHierarchyGroup.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectUserHierarchyGroup).GetArn()).ToDataRes(types.String)
+	},
+	"aws.connect.userHierarchyGroup.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectUserHierarchyGroup).GetId()).ToDataRes(types.String)
+	},
+	"aws.connect.userHierarchyGroup.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectUserHierarchyGroup).GetName()).ToDataRes(types.String)
+	},
+	"aws.connect.userHierarchyGroup.levelId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectUserHierarchyGroup).GetLevelId()).ToDataRes(types.String)
+	},
+	"aws.connect.userHierarchyGroup.parentGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectUserHierarchyGroup).GetParentGroups()).ToDataRes(types.Array(types.Resource("aws.connect.userHierarchyGroup")))
+	},
+	"aws.connect.userHierarchyGroup.lastModifiedRegion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectUserHierarchyGroup).GetLastModifiedRegion()).ToDataRes(types.String)
+	},
+	"aws.connect.userHierarchyGroup.lastModifiedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectUserHierarchyGroup).GetLastModifiedAt()).ToDataRes(types.Time)
+	},
+	"aws.connect.userHierarchyGroup.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectUserHierarchyGroup).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.connect.authenticationProfile.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectAuthenticationProfile).GetArn()).ToDataRes(types.String)
+	},
+	"aws.connect.authenticationProfile.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectAuthenticationProfile).GetId()).ToDataRes(types.String)
+	},
+	"aws.connect.authenticationProfile.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectAuthenticationProfile).GetName()).ToDataRes(types.String)
+	},
+	"aws.connect.authenticationProfile.isDefault": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectAuthenticationProfile).GetIsDefault()).ToDataRes(types.Bool)
+	},
+	"aws.connect.authenticationProfile.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectAuthenticationProfile).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.connect.authenticationProfile.allowedIps": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectAuthenticationProfile).GetAllowedIps()).ToDataRes(types.Array(types.String))
+	},
+	"aws.connect.authenticationProfile.blockedIps": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectAuthenticationProfile).GetBlockedIps()).ToDataRes(types.Array(types.String))
+	},
+	"aws.connect.authenticationProfile.maxSessionDuration": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectAuthenticationProfile).GetMaxSessionDuration()).ToDataRes(types.Int)
+	},
+	"aws.connect.authenticationProfile.sessionInactivityDuration": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectAuthenticationProfile).GetSessionInactivityDuration()).ToDataRes(types.Int)
+	},
+	"aws.connect.authenticationProfile.sessionInactivityHandlingEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectAuthenticationProfile).GetSessionInactivityHandlingEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.connect.authenticationProfile.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectAuthenticationProfile).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.connect.authenticationProfile.lastModifiedRegion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectAuthenticationProfile).GetLastModifiedRegion()).ToDataRes(types.String)
+	},
+	"aws.connect.authenticationProfile.lastModifiedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectAuthenticationProfile).GetLastModifiedAt()).ToDataRes(types.Time)
+	},
+	"aws.connect.trafficDistributionGroup.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectTrafficDistributionGroup).GetArn()).ToDataRes(types.String)
+	},
+	"aws.connect.trafficDistributionGroup.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectTrafficDistributionGroup).GetId()).ToDataRes(types.String)
+	},
+	"aws.connect.trafficDistributionGroup.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectTrafficDistributionGroup).GetName()).ToDataRes(types.String)
+	},
+	"aws.connect.trafficDistributionGroup.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectTrafficDistributionGroup).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.connect.trafficDistributionGroup.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectTrafficDistributionGroup).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.connect.trafficDistributionGroup.isDefault": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectTrafficDistributionGroup).GetIsDefault()).ToDataRes(types.Bool)
+	},
+	"aws.connect.trafficDistributionGroup.telephonyDistribution": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectTrafficDistributionGroup).GetTelephonyDistribution()).ToDataRes(types.Map(types.String, types.Int))
+	},
+	"aws.connect.trafficDistributionGroup.signInDistribution": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectTrafficDistributionGroup).GetSignInDistribution()).ToDataRes(types.Map(types.String, types.Bool))
+	},
+	"aws.connect.trafficDistributionGroup.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectTrafficDistributionGroup).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.connect.contactFlow.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectContactFlow).GetArn()).ToDataRes(types.String)
+	},
+	"aws.connect.contactFlow.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectContactFlow).GetId()).ToDataRes(types.String)
+	},
+	"aws.connect.contactFlow.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectContactFlow).GetName()).ToDataRes(types.String)
+	},
+	"aws.connect.contactFlow.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectContactFlow).GetType()).ToDataRes(types.String)
+	},
+	"aws.connect.contactFlow.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectContactFlow).GetState()).ToDataRes(types.String)
+	},
+	"aws.connect.contactFlow.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectContactFlow).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.connect.contactFlow.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectContactFlow).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.connect.contactFlow.lastModifiedRegion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectContactFlow).GetLastModifiedRegion()).ToDataRes(types.String)
+	},
+	"aws.connect.contactFlow.lastModifiedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectContactFlow).GetLastModifiedAt()).ToDataRes(types.Time)
+	},
+	"aws.connect.contactFlow.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectContactFlow).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.connect.routingProfile.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectRoutingProfile).GetArn()).ToDataRes(types.String)
+	},
+	"aws.connect.routingProfile.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectRoutingProfile).GetId()).ToDataRes(types.String)
+	},
+	"aws.connect.routingProfile.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectRoutingProfile).GetName()).ToDataRes(types.String)
+	},
+	"aws.connect.routingProfile.lastModifiedRegion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectRoutingProfile).GetLastModifiedRegion()).ToDataRes(types.String)
+	},
+	"aws.connect.routingProfile.lastModifiedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectRoutingProfile).GetLastModifiedAt()).ToDataRes(types.Time)
+	},
+	"aws.connect.routingProfile.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectRoutingProfile).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.connect.routingProfile.isDefault": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectRoutingProfile).GetIsDefault()).ToDataRes(types.Bool)
+	},
+	"aws.connect.routingProfile.defaultOutboundQueue": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectRoutingProfile).GetDefaultOutboundQueue()).ToDataRes(types.Resource("aws.connect.queue"))
+	},
+	"aws.connect.routingProfile.queues": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectRoutingProfile).GetQueues()).ToDataRes(types.Array(types.Resource("aws.connect.queue")))
+	},
+	"aws.connect.routingProfile.numberOfAssociatedUsers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectRoutingProfile).GetNumberOfAssociatedUsers()).ToDataRes(types.Int)
+	},
+	"aws.connect.routingProfile.mediaConcurrencies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectRoutingProfile).GetMediaConcurrencies()).ToDataRes(types.Map(types.String, types.Int))
+	},
+	"aws.connect.routingProfile.agentAvailabilityTimer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectRoutingProfile).GetAgentAvailabilityTimer()).ToDataRes(types.String)
+	},
+	"aws.connect.routingProfile.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectRoutingProfile).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.connect.queue.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectQueue).GetArn()).ToDataRes(types.String)
+	},
+	"aws.connect.queue.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectQueue).GetId()).ToDataRes(types.String)
+	},
+	"aws.connect.queue.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectQueue).GetName()).ToDataRes(types.String)
+	},
+	"aws.connect.queue.lastModifiedRegion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectQueue).GetLastModifiedRegion()).ToDataRes(types.String)
+	},
+	"aws.connect.queue.lastModifiedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectQueue).GetLastModifiedAt()).ToDataRes(types.Time)
+	},
+	"aws.connect.queue.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectQueue).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.connect.queue.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectQueue).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.connect.queue.maxContacts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectQueue).GetMaxContacts()).ToDataRes(types.Int)
+	},
+	"aws.connect.queue.outboundCallerIdName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectQueue).GetOutboundCallerIdName()).ToDataRes(types.String)
+	},
+	"aws.connect.queue.outboundFlow": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectQueue).GetOutboundFlow()).ToDataRes(types.Resource("aws.connect.contactFlow"))
+	},
+	"aws.connect.queue.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsConnectQueue).GetTags()).ToDataRes(types.Map(types.String, types.String))
 	},
 }
 
@@ -108469,6 +108978,650 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.quicksight.topic.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsQuicksightTopic).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.connect.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnect).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.connect.instances": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnect).Instances, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.connect.instance.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectInstance).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.connect.instance.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectInstance).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.instance.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectInstance).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.instance.alias": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectInstance).Alias, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.instance.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectInstance).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.instance.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectInstance).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.instance.statusReason": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectInstance).StatusReason, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.instance.identityManagementType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectInstance).IdentityManagementType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.instance.inboundCallsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectInstance).InboundCallsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.connect.instance.outboundCallsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectInstance).OutboundCallsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.connect.instance.accessUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectInstance).AccessUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.instance.serviceRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectInstance).ServiceRole, ok = plugin.RawToTValue[*mqlAwsIamRole](v.Value, v.Error)
+		return
+	},
+	"aws.connect.instance.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectInstance).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.connect.instance.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectInstance).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.connect.instance.attributes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectInstance).Attributes, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.connect.instance.contactLensEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectInstance).ContactLensEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.connect.instance.contactFlowLogsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectInstance).ContactFlowLogsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.connect.instance.storageConfigs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectInstance).StorageConfigs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.connect.instance.approvedOrigins": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectInstance).ApprovedOrigins, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.connect.instance.securityKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectInstance).SecurityKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.connect.instance.integrationAssociations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectInstance).IntegrationAssociations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.connect.instance.lambdaFunctions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectInstance).LambdaFunctions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.connect.instance.lexBotAliases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectInstance).LexBotAliases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.connect.instance.lexV1Bots": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectInstance).LexV1Bots, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.connect.instance.securityProfiles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectInstance).SecurityProfiles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.connect.instance.users": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectInstance).Users, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.connect.instance.userHierarchyGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectInstance).UserHierarchyGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.connect.instance.authenticationProfiles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectInstance).AuthenticationProfiles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.connect.instance.trafficDistributionGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectInstance).TrafficDistributionGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.connect.instance.contactFlows": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectInstance).ContactFlows, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.connect.instance.routingProfiles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectInstance).RoutingProfiles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.connect.instance.queues": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectInstance).Queues, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.connect.instance.storageConfig.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectInstanceStorageConfig).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.connect.instance.storageConfig.associationId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectInstanceStorageConfig).AssociationId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.instance.storageConfig.resourceType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectInstanceStorageConfig).ResourceType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.instance.storageConfig.storageType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectInstanceStorageConfig).StorageType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.instance.storageConfig.s3Bucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectInstanceStorageConfig).S3Bucket, ok = plugin.RawToTValue[*mqlAwsS3Bucket](v.Value, v.Error)
+		return
+	},
+	"aws.connect.instance.storageConfig.s3BucketPrefix": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectInstanceStorageConfig).S3BucketPrefix, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.instance.storageConfig.encryptionType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectInstanceStorageConfig).EncryptionType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.instance.storageConfig.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectInstanceStorageConfig).KmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
+		return
+	},
+	"aws.connect.instance.storageConfig.kinesisVideoStreamPrefix": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectInstanceStorageConfig).KinesisVideoStreamPrefix, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.instance.storageConfig.kinesisVideoRetentionHours": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectInstanceStorageConfig).KinesisVideoRetentionHours, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.connect.instance.storageConfig.kinesisStream": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectInstanceStorageConfig).KinesisStream, ok = plugin.RawToTValue[*mqlAwsKinesisStream](v.Value, v.Error)
+		return
+	},
+	"aws.connect.instance.storageConfig.kinesisFirehose": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectInstanceStorageConfig).KinesisFirehose, ok = plugin.RawToTValue[*mqlAwsKinesisFirehoseDeliveryStream](v.Value, v.Error)
+		return
+	},
+	"aws.connect.instance.securityKey.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectInstanceSecurityKey).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.connect.instance.securityKey.associationId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectInstanceSecurityKey).AssociationId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.instance.securityKey.key": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectInstanceSecurityKey).Key, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.instance.securityKey.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectInstanceSecurityKey).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.connect.integrationAssociation.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectIntegrationAssociation).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.connect.integrationAssociation.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectIntegrationAssociation).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.integrationAssociation.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectIntegrationAssociation).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.integrationAssociation.integrationType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectIntegrationAssociation).IntegrationType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.integrationAssociation.integrationArn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectIntegrationAssociation).IntegrationArn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.integrationAssociation.sourceApplicationName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectIntegrationAssociation).SourceApplicationName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.integrationAssociation.sourceApplicationUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectIntegrationAssociation).SourceApplicationUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.integrationAssociation.sourceType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectIntegrationAssociation).SourceType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.integrationAssociation.lastModifiedRegion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectIntegrationAssociation).LastModifiedRegion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.integrationAssociation.lastModifiedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectIntegrationAssociation).LastModifiedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.connect.integrationAssociation.qConnectAssistant": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectIntegrationAssociation).QConnectAssistant, ok = plugin.RawToTValue[*mqlAwsQConnectAssistant](v.Value, v.Error)
+		return
+	},
+	"aws.connect.integrationAssociation.qConnectKnowledgeBase": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectIntegrationAssociation).QConnectKnowledgeBase, ok = plugin.RawToTValue[*mqlAwsQConnectKnowledgeBase](v.Value, v.Error)
+		return
+	},
+	"aws.connect.securityProfile.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectSecurityProfile).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.connect.securityProfile.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectSecurityProfile).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.securityProfile.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectSecurityProfile).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.securityProfile.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectSecurityProfile).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.securityProfile.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectSecurityProfile).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.securityProfile.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectSecurityProfile).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.securityProfile.permissions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectSecurityProfile).Permissions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.connect.securityProfile.applicationPermissions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectSecurityProfile).ApplicationPermissions, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.connect.securityProfile.allowedAccessControlTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectSecurityProfile).AllowedAccessControlTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.connect.securityProfile.tagRestrictedResources": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectSecurityProfile).TagRestrictedResources, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.connect.securityProfile.hierarchyRestrictedResources": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectSecurityProfile).HierarchyRestrictedResources, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.connect.securityProfile.allowedAccessControlHierarchyGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectSecurityProfile).AllowedAccessControlHierarchyGroup, ok = plugin.RawToTValue[*mqlAwsConnectUserHierarchyGroup](v.Value, v.Error)
+		return
+	},
+	"aws.connect.securityProfile.lastModifiedRegion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectSecurityProfile).LastModifiedRegion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.securityProfile.lastModifiedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectSecurityProfile).LastModifiedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.connect.securityProfile.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectSecurityProfile).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.connect.user.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectUser).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.connect.user.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectUser).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.user.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectUser).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.user.username": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectUser).Username, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.user.directoryUserId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectUser).DirectoryUserId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.user.securityProfiles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectUser).SecurityProfiles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.connect.user.hierarchyGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectUser).HierarchyGroup, ok = plugin.RawToTValue[*mqlAwsConnectUserHierarchyGroup](v.Value, v.Error)
+		return
+	},
+	"aws.connect.user.phoneType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectUser).PhoneType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.user.autoAccept": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectUser).AutoAccept, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.connect.user.afterContactWorkTimeLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectUser).AfterContactWorkTimeLimit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.connect.user.routingProfile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectUser).RoutingProfile, ok = plugin.RawToTValue[*mqlAwsConnectRoutingProfile](v.Value, v.Error)
+		return
+	},
+	"aws.connect.user.lastModifiedRegion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectUser).LastModifiedRegion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.user.lastModifiedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectUser).LastModifiedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.connect.user.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectUser).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.connect.userHierarchyGroup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectUserHierarchyGroup).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.connect.userHierarchyGroup.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectUserHierarchyGroup).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.userHierarchyGroup.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectUserHierarchyGroup).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.userHierarchyGroup.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectUserHierarchyGroup).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.userHierarchyGroup.levelId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectUserHierarchyGroup).LevelId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.userHierarchyGroup.parentGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectUserHierarchyGroup).ParentGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.connect.userHierarchyGroup.lastModifiedRegion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectUserHierarchyGroup).LastModifiedRegion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.userHierarchyGroup.lastModifiedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectUserHierarchyGroup).LastModifiedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.connect.userHierarchyGroup.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectUserHierarchyGroup).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.connect.authenticationProfile.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectAuthenticationProfile).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.connect.authenticationProfile.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectAuthenticationProfile).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.authenticationProfile.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectAuthenticationProfile).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.authenticationProfile.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectAuthenticationProfile).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.authenticationProfile.isDefault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectAuthenticationProfile).IsDefault, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.connect.authenticationProfile.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectAuthenticationProfile).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.authenticationProfile.allowedIps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectAuthenticationProfile).AllowedIps, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.connect.authenticationProfile.blockedIps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectAuthenticationProfile).BlockedIps, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.connect.authenticationProfile.maxSessionDuration": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectAuthenticationProfile).MaxSessionDuration, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.connect.authenticationProfile.sessionInactivityDuration": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectAuthenticationProfile).SessionInactivityDuration, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.connect.authenticationProfile.sessionInactivityHandlingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectAuthenticationProfile).SessionInactivityHandlingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.connect.authenticationProfile.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectAuthenticationProfile).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.connect.authenticationProfile.lastModifiedRegion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectAuthenticationProfile).LastModifiedRegion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.authenticationProfile.lastModifiedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectAuthenticationProfile).LastModifiedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.connect.trafficDistributionGroup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectTrafficDistributionGroup).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.connect.trafficDistributionGroup.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectTrafficDistributionGroup).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.trafficDistributionGroup.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectTrafficDistributionGroup).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.trafficDistributionGroup.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectTrafficDistributionGroup).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.trafficDistributionGroup.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectTrafficDistributionGroup).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.trafficDistributionGroup.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectTrafficDistributionGroup).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.trafficDistributionGroup.isDefault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectTrafficDistributionGroup).IsDefault, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.connect.trafficDistributionGroup.telephonyDistribution": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectTrafficDistributionGroup).TelephonyDistribution, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.connect.trafficDistributionGroup.signInDistribution": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectTrafficDistributionGroup).SignInDistribution, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.connect.trafficDistributionGroup.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectTrafficDistributionGroup).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.connect.contactFlow.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectContactFlow).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.connect.contactFlow.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectContactFlow).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.contactFlow.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectContactFlow).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.contactFlow.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectContactFlow).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.contactFlow.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectContactFlow).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.contactFlow.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectContactFlow).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.contactFlow.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectContactFlow).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.contactFlow.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectContactFlow).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.contactFlow.lastModifiedRegion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectContactFlow).LastModifiedRegion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.contactFlow.lastModifiedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectContactFlow).LastModifiedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.connect.contactFlow.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectContactFlow).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.connect.routingProfile.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectRoutingProfile).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.connect.routingProfile.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectRoutingProfile).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.routingProfile.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectRoutingProfile).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.routingProfile.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectRoutingProfile).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.routingProfile.lastModifiedRegion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectRoutingProfile).LastModifiedRegion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.routingProfile.lastModifiedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectRoutingProfile).LastModifiedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.connect.routingProfile.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectRoutingProfile).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.routingProfile.isDefault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectRoutingProfile).IsDefault, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.connect.routingProfile.defaultOutboundQueue": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectRoutingProfile).DefaultOutboundQueue, ok = plugin.RawToTValue[*mqlAwsConnectQueue](v.Value, v.Error)
+		return
+	},
+	"aws.connect.routingProfile.queues": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectRoutingProfile).Queues, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.connect.routingProfile.numberOfAssociatedUsers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectRoutingProfile).NumberOfAssociatedUsers, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.connect.routingProfile.mediaConcurrencies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectRoutingProfile).MediaConcurrencies, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.connect.routingProfile.agentAvailabilityTimer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectRoutingProfile).AgentAvailabilityTimer, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.routingProfile.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectRoutingProfile).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.connect.queue.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectQueue).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.connect.queue.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectQueue).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.queue.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectQueue).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.queue.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectQueue).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.queue.lastModifiedRegion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectQueue).LastModifiedRegion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.queue.lastModifiedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectQueue).LastModifiedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.connect.queue.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectQueue).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.queue.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectQueue).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.queue.maxContacts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectQueue).MaxContacts, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.connect.queue.outboundCallerIdName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectQueue).OutboundCallerIdName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.connect.queue.outboundFlow": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectQueue).OutboundFlow, ok = plugin.RawToTValue[*mqlAwsConnectContactFlow](v.Value, v.Error)
+		return
+	},
+	"aws.connect.queue.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsConnectQueue).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
 }
@@ -265025,6 +266178,1750 @@ func (c *mqlAwsQuicksightTopic) GetPermissions() *plugin.TValue[[]any] {
 }
 
 func (c *mqlAwsQuicksightTopic) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+// mqlAwsConnect for the aws.connect resource
+type mqlAwsConnect struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsConnectInternal it will be used here
+	Instances plugin.TValue[[]any]
+}
+
+// createAwsConnect creates a new instance of this resource
+func createAwsConnect(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsConnect{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.connect", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsConnect) MqlName() string {
+	return "aws.connect"
+}
+
+func (c *mqlAwsConnect) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsConnect) GetInstances() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Instances, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.connect", c.__id, "instances")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.instances()
+	})
+}
+
+// mqlAwsConnectInstance for the aws.connect.instance resource
+type mqlAwsConnectInstance struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsConnectInstanceInternal
+	Arn                       plugin.TValue[string]
+	Id                        plugin.TValue[string]
+	Alias                     plugin.TValue[string]
+	Region                    plugin.TValue[string]
+	Status                    plugin.TValue[string]
+	StatusReason              plugin.TValue[string]
+	IdentityManagementType    plugin.TValue[string]
+	InboundCallsEnabled       plugin.TValue[bool]
+	OutboundCallsEnabled      plugin.TValue[bool]
+	AccessUrl                 plugin.TValue[string]
+	ServiceRole               plugin.TValue[*mqlAwsIamRole]
+	CreatedAt                 plugin.TValue[*time.Time]
+	Tags                      plugin.TValue[map[string]any]
+	Attributes                plugin.TValue[map[string]any]
+	ContactLensEnabled        plugin.TValue[bool]
+	ContactFlowLogsEnabled    plugin.TValue[bool]
+	StorageConfigs            plugin.TValue[[]any]
+	ApprovedOrigins           plugin.TValue[[]any]
+	SecurityKeys              plugin.TValue[[]any]
+	IntegrationAssociations   plugin.TValue[[]any]
+	LambdaFunctions           plugin.TValue[[]any]
+	LexBotAliases             plugin.TValue[[]any]
+	LexV1Bots                 plugin.TValue[[]any]
+	SecurityProfiles          plugin.TValue[[]any]
+	Users                     plugin.TValue[[]any]
+	UserHierarchyGroups       plugin.TValue[[]any]
+	AuthenticationProfiles    plugin.TValue[[]any]
+	TrafficDistributionGroups plugin.TValue[[]any]
+	ContactFlows              plugin.TValue[[]any]
+	RoutingProfiles           plugin.TValue[[]any]
+	Queues                    plugin.TValue[[]any]
+}
+
+// createAwsConnectInstance creates a new instance of this resource
+func createAwsConnectInstance(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsConnectInstance{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.connect.instance", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsConnectInstance) MqlName() string {
+	return "aws.connect.instance"
+}
+
+func (c *mqlAwsConnectInstance) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsConnectInstance) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsConnectInstance) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsConnectInstance) GetAlias() *plugin.TValue[string] {
+	return &c.Alias
+}
+
+func (c *mqlAwsConnectInstance) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsConnectInstance) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsConnectInstance) GetStatusReason() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.StatusReason, func() (string, error) {
+		return c.statusReason()
+	})
+}
+
+func (c *mqlAwsConnectInstance) GetIdentityManagementType() *plugin.TValue[string] {
+	return &c.IdentityManagementType
+}
+
+func (c *mqlAwsConnectInstance) GetInboundCallsEnabled() *plugin.TValue[bool] {
+	return &c.InboundCallsEnabled
+}
+
+func (c *mqlAwsConnectInstance) GetOutboundCallsEnabled() *plugin.TValue[bool] {
+	return &c.OutboundCallsEnabled
+}
+
+func (c *mqlAwsConnectInstance) GetAccessUrl() *plugin.TValue[string] {
+	return &c.AccessUrl
+}
+
+func (c *mqlAwsConnectInstance) GetServiceRole() *plugin.TValue[*mqlAwsIamRole] {
+	return plugin.GetOrCompute[*mqlAwsIamRole](&c.ServiceRole, func() (*mqlAwsIamRole, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.connect.instance", c.__id, "serviceRole")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsIamRole), nil
+			}
+		}
+
+		return c.serviceRole()
+	})
+}
+
+func (c *mqlAwsConnectInstance) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsConnectInstance) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+func (c *mqlAwsConnectInstance) GetAttributes() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Attributes, func() (map[string]any, error) {
+		return c.attributes()
+	})
+}
+
+func (c *mqlAwsConnectInstance) GetContactLensEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ContactLensEnabled, func() (bool, error) {
+		return c.contactLensEnabled()
+	})
+}
+
+func (c *mqlAwsConnectInstance) GetContactFlowLogsEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ContactFlowLogsEnabled, func() (bool, error) {
+		return c.contactFlowLogsEnabled()
+	})
+}
+
+func (c *mqlAwsConnectInstance) GetStorageConfigs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.StorageConfigs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.connect.instance", c.__id, "storageConfigs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.storageConfigs()
+	})
+}
+
+func (c *mqlAwsConnectInstance) GetApprovedOrigins() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ApprovedOrigins, func() ([]any, error) {
+		return c.approvedOrigins()
+	})
+}
+
+func (c *mqlAwsConnectInstance) GetSecurityKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SecurityKeys, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.connect.instance", c.__id, "securityKeys")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.securityKeys()
+	})
+}
+
+func (c *mqlAwsConnectInstance) GetIntegrationAssociations() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IntegrationAssociations, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.connect.instance", c.__id, "integrationAssociations")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.integrationAssociations()
+	})
+}
+
+func (c *mqlAwsConnectInstance) GetLambdaFunctions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.LambdaFunctions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.connect.instance", c.__id, "lambdaFunctions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.lambdaFunctions()
+	})
+}
+
+func (c *mqlAwsConnectInstance) GetLexBotAliases() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.LexBotAliases, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.connect.instance", c.__id, "lexBotAliases")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.lexBotAliases()
+	})
+}
+
+func (c *mqlAwsConnectInstance) GetLexV1Bots() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.LexV1Bots, func() ([]any, error) {
+		return c.lexV1Bots()
+	})
+}
+
+func (c *mqlAwsConnectInstance) GetSecurityProfiles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SecurityProfiles, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.connect.instance", c.__id, "securityProfiles")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.securityProfiles()
+	})
+}
+
+func (c *mqlAwsConnectInstance) GetUsers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Users, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.connect.instance", c.__id, "users")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.users()
+	})
+}
+
+func (c *mqlAwsConnectInstance) GetUserHierarchyGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.UserHierarchyGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.connect.instance", c.__id, "userHierarchyGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.userHierarchyGroups()
+	})
+}
+
+func (c *mqlAwsConnectInstance) GetAuthenticationProfiles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AuthenticationProfiles, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.connect.instance", c.__id, "authenticationProfiles")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.authenticationProfiles()
+	})
+}
+
+func (c *mqlAwsConnectInstance) GetTrafficDistributionGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TrafficDistributionGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.connect.instance", c.__id, "trafficDistributionGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.trafficDistributionGroups()
+	})
+}
+
+func (c *mqlAwsConnectInstance) GetContactFlows() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ContactFlows, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.connect.instance", c.__id, "contactFlows")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.contactFlows()
+	})
+}
+
+func (c *mqlAwsConnectInstance) GetRoutingProfiles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RoutingProfiles, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.connect.instance", c.__id, "routingProfiles")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.routingProfiles()
+	})
+}
+
+func (c *mqlAwsConnectInstance) GetQueues() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Queues, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.connect.instance", c.__id, "queues")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.queues()
+	})
+}
+
+// mqlAwsConnectInstanceStorageConfig for the aws.connect.instance.storageConfig resource
+type mqlAwsConnectInstanceStorageConfig struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsConnectInstanceStorageConfigInternal
+	AssociationId              plugin.TValue[string]
+	ResourceType               plugin.TValue[string]
+	StorageType                plugin.TValue[string]
+	S3Bucket                   plugin.TValue[*mqlAwsS3Bucket]
+	S3BucketPrefix             plugin.TValue[string]
+	EncryptionType             plugin.TValue[string]
+	KmsKey                     plugin.TValue[*mqlAwsKmsKey]
+	KinesisVideoStreamPrefix   plugin.TValue[string]
+	KinesisVideoRetentionHours plugin.TValue[int64]
+	KinesisStream              plugin.TValue[*mqlAwsKinesisStream]
+	KinesisFirehose            plugin.TValue[*mqlAwsKinesisFirehoseDeliveryStream]
+}
+
+// createAwsConnectInstanceStorageConfig creates a new instance of this resource
+func createAwsConnectInstanceStorageConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsConnectInstanceStorageConfig{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.connect.instance.storageConfig", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsConnectInstanceStorageConfig) MqlName() string {
+	return "aws.connect.instance.storageConfig"
+}
+
+func (c *mqlAwsConnectInstanceStorageConfig) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsConnectInstanceStorageConfig) GetAssociationId() *plugin.TValue[string] {
+	return &c.AssociationId
+}
+
+func (c *mqlAwsConnectInstanceStorageConfig) GetResourceType() *plugin.TValue[string] {
+	return &c.ResourceType
+}
+
+func (c *mqlAwsConnectInstanceStorageConfig) GetStorageType() *plugin.TValue[string] {
+	return &c.StorageType
+}
+
+func (c *mqlAwsConnectInstanceStorageConfig) GetS3Bucket() *plugin.TValue[*mqlAwsS3Bucket] {
+	return plugin.GetOrCompute[*mqlAwsS3Bucket](&c.S3Bucket, func() (*mqlAwsS3Bucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.connect.instance.storageConfig", c.__id, "s3Bucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsS3Bucket), nil
+			}
+		}
+
+		return c.s3Bucket()
+	})
+}
+
+func (c *mqlAwsConnectInstanceStorageConfig) GetS3BucketPrefix() *plugin.TValue[string] {
+	return &c.S3BucketPrefix
+}
+
+func (c *mqlAwsConnectInstanceStorageConfig) GetEncryptionType() *plugin.TValue[string] {
+	return &c.EncryptionType
+}
+
+func (c *mqlAwsConnectInstanceStorageConfig) GetKmsKey() *plugin.TValue[*mqlAwsKmsKey] {
+	return plugin.GetOrCompute[*mqlAwsKmsKey](&c.KmsKey, func() (*mqlAwsKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.connect.instance.storageConfig", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKmsKey), nil
+			}
+		}
+
+		return c.kmsKey()
+	})
+}
+
+func (c *mqlAwsConnectInstanceStorageConfig) GetKinesisVideoStreamPrefix() *plugin.TValue[string] {
+	return &c.KinesisVideoStreamPrefix
+}
+
+func (c *mqlAwsConnectInstanceStorageConfig) GetKinesisVideoRetentionHours() *plugin.TValue[int64] {
+	return &c.KinesisVideoRetentionHours
+}
+
+func (c *mqlAwsConnectInstanceStorageConfig) GetKinesisStream() *plugin.TValue[*mqlAwsKinesisStream] {
+	return plugin.GetOrCompute[*mqlAwsKinesisStream](&c.KinesisStream, func() (*mqlAwsKinesisStream, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.connect.instance.storageConfig", c.__id, "kinesisStream")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKinesisStream), nil
+			}
+		}
+
+		return c.kinesisStream()
+	})
+}
+
+func (c *mqlAwsConnectInstanceStorageConfig) GetKinesisFirehose() *plugin.TValue[*mqlAwsKinesisFirehoseDeliveryStream] {
+	return plugin.GetOrCompute[*mqlAwsKinesisFirehoseDeliveryStream](&c.KinesisFirehose, func() (*mqlAwsKinesisFirehoseDeliveryStream, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.connect.instance.storageConfig", c.__id, "kinesisFirehose")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKinesisFirehoseDeliveryStream), nil
+			}
+		}
+
+		return c.kinesisFirehose()
+	})
+}
+
+// mqlAwsConnectInstanceSecurityKey for the aws.connect.instance.securityKey resource
+type mqlAwsConnectInstanceSecurityKey struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsConnectInstanceSecurityKeyInternal it will be used here
+	AssociationId plugin.TValue[string]
+	Key           plugin.TValue[string]
+	CreatedAt     plugin.TValue[*time.Time]
+}
+
+// createAwsConnectInstanceSecurityKey creates a new instance of this resource
+func createAwsConnectInstanceSecurityKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsConnectInstanceSecurityKey{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.connect.instance.securityKey", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsConnectInstanceSecurityKey) MqlName() string {
+	return "aws.connect.instance.securityKey"
+}
+
+func (c *mqlAwsConnectInstanceSecurityKey) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsConnectInstanceSecurityKey) GetAssociationId() *plugin.TValue[string] {
+	return &c.AssociationId
+}
+
+func (c *mqlAwsConnectInstanceSecurityKey) GetKey() *plugin.TValue[string] {
+	return &c.Key
+}
+
+func (c *mqlAwsConnectInstanceSecurityKey) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+// mqlAwsConnectIntegrationAssociation for the aws.connect.integrationAssociation resource
+type mqlAwsConnectIntegrationAssociation struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsConnectIntegrationAssociationInternal it will be used here
+	Arn                   plugin.TValue[string]
+	Id                    plugin.TValue[string]
+	IntegrationType       plugin.TValue[string]
+	IntegrationArn        plugin.TValue[string]
+	SourceApplicationName plugin.TValue[string]
+	SourceApplicationUrl  plugin.TValue[string]
+	SourceType            plugin.TValue[string]
+	LastModifiedRegion    plugin.TValue[string]
+	LastModifiedAt        plugin.TValue[*time.Time]
+	QConnectAssistant     plugin.TValue[*mqlAwsQConnectAssistant]
+	QConnectKnowledgeBase plugin.TValue[*mqlAwsQConnectKnowledgeBase]
+}
+
+// createAwsConnectIntegrationAssociation creates a new instance of this resource
+func createAwsConnectIntegrationAssociation(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsConnectIntegrationAssociation{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.connect.integrationAssociation", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsConnectIntegrationAssociation) MqlName() string {
+	return "aws.connect.integrationAssociation"
+}
+
+func (c *mqlAwsConnectIntegrationAssociation) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsConnectIntegrationAssociation) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsConnectIntegrationAssociation) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsConnectIntegrationAssociation) GetIntegrationType() *plugin.TValue[string] {
+	return &c.IntegrationType
+}
+
+func (c *mqlAwsConnectIntegrationAssociation) GetIntegrationArn() *plugin.TValue[string] {
+	return &c.IntegrationArn
+}
+
+func (c *mqlAwsConnectIntegrationAssociation) GetSourceApplicationName() *plugin.TValue[string] {
+	return &c.SourceApplicationName
+}
+
+func (c *mqlAwsConnectIntegrationAssociation) GetSourceApplicationUrl() *plugin.TValue[string] {
+	return &c.SourceApplicationUrl
+}
+
+func (c *mqlAwsConnectIntegrationAssociation) GetSourceType() *plugin.TValue[string] {
+	return &c.SourceType
+}
+
+func (c *mqlAwsConnectIntegrationAssociation) GetLastModifiedRegion() *plugin.TValue[string] {
+	return &c.LastModifiedRegion
+}
+
+func (c *mqlAwsConnectIntegrationAssociation) GetLastModifiedAt() *plugin.TValue[*time.Time] {
+	return &c.LastModifiedAt
+}
+
+func (c *mqlAwsConnectIntegrationAssociation) GetQConnectAssistant() *plugin.TValue[*mqlAwsQConnectAssistant] {
+	return plugin.GetOrCompute[*mqlAwsQConnectAssistant](&c.QConnectAssistant, func() (*mqlAwsQConnectAssistant, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.connect.integrationAssociation", c.__id, "qConnectAssistant")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsQConnectAssistant), nil
+			}
+		}
+
+		return c.qConnectAssistant()
+	})
+}
+
+func (c *mqlAwsConnectIntegrationAssociation) GetQConnectKnowledgeBase() *plugin.TValue[*mqlAwsQConnectKnowledgeBase] {
+	return plugin.GetOrCompute[*mqlAwsQConnectKnowledgeBase](&c.QConnectKnowledgeBase, func() (*mqlAwsQConnectKnowledgeBase, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.connect.integrationAssociation", c.__id, "qConnectKnowledgeBase")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsQConnectKnowledgeBase), nil
+			}
+		}
+
+		return c.qConnectKnowledgeBase()
+	})
+}
+
+// mqlAwsConnectSecurityProfile for the aws.connect.securityProfile resource
+type mqlAwsConnectSecurityProfile struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsConnectSecurityProfileInternal
+	Arn                                plugin.TValue[string]
+	Id                                 plugin.TValue[string]
+	Name                               plugin.TValue[string]
+	Description                        plugin.TValue[string]
+	Type                               plugin.TValue[string]
+	Permissions                        plugin.TValue[[]any]
+	ApplicationPermissions             plugin.TValue[map[string]any]
+	AllowedAccessControlTags           plugin.TValue[map[string]any]
+	TagRestrictedResources             plugin.TValue[[]any]
+	HierarchyRestrictedResources       plugin.TValue[[]any]
+	AllowedAccessControlHierarchyGroup plugin.TValue[*mqlAwsConnectUserHierarchyGroup]
+	LastModifiedRegion                 plugin.TValue[string]
+	LastModifiedAt                     plugin.TValue[*time.Time]
+	Tags                               plugin.TValue[map[string]any]
+}
+
+// createAwsConnectSecurityProfile creates a new instance of this resource
+func createAwsConnectSecurityProfile(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsConnectSecurityProfile{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.connect.securityProfile", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsConnectSecurityProfile) MqlName() string {
+	return "aws.connect.securityProfile"
+}
+
+func (c *mqlAwsConnectSecurityProfile) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsConnectSecurityProfile) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsConnectSecurityProfile) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsConnectSecurityProfile) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsConnectSecurityProfile) GetDescription() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Description, func() (string, error) {
+		return c.description()
+	})
+}
+
+func (c *mqlAwsConnectSecurityProfile) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlAwsConnectSecurityProfile) GetPermissions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Permissions, func() ([]any, error) {
+		return c.permissions()
+	})
+}
+
+func (c *mqlAwsConnectSecurityProfile) GetApplicationPermissions() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.ApplicationPermissions, func() (map[string]any, error) {
+		return c.applicationPermissions()
+	})
+}
+
+func (c *mqlAwsConnectSecurityProfile) GetAllowedAccessControlTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.AllowedAccessControlTags, func() (map[string]any, error) {
+		return c.allowedAccessControlTags()
+	})
+}
+
+func (c *mqlAwsConnectSecurityProfile) GetTagRestrictedResources() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TagRestrictedResources, func() ([]any, error) {
+		return c.tagRestrictedResources()
+	})
+}
+
+func (c *mqlAwsConnectSecurityProfile) GetHierarchyRestrictedResources() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.HierarchyRestrictedResources, func() ([]any, error) {
+		return c.hierarchyRestrictedResources()
+	})
+}
+
+func (c *mqlAwsConnectSecurityProfile) GetAllowedAccessControlHierarchyGroup() *plugin.TValue[*mqlAwsConnectUserHierarchyGroup] {
+	return plugin.GetOrCompute[*mqlAwsConnectUserHierarchyGroup](&c.AllowedAccessControlHierarchyGroup, func() (*mqlAwsConnectUserHierarchyGroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.connect.securityProfile", c.__id, "allowedAccessControlHierarchyGroup")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsConnectUserHierarchyGroup), nil
+			}
+		}
+
+		return c.allowedAccessControlHierarchyGroup()
+	})
+}
+
+func (c *mqlAwsConnectSecurityProfile) GetLastModifiedRegion() *plugin.TValue[string] {
+	return &c.LastModifiedRegion
+}
+
+func (c *mqlAwsConnectSecurityProfile) GetLastModifiedAt() *plugin.TValue[*time.Time] {
+	return &c.LastModifiedAt
+}
+
+func (c *mqlAwsConnectSecurityProfile) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+// mqlAwsConnectUser for the aws.connect.user resource
+type mqlAwsConnectUser struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsConnectUserInternal
+	Arn                       plugin.TValue[string]
+	Id                        plugin.TValue[string]
+	Username                  plugin.TValue[string]
+	DirectoryUserId           plugin.TValue[string]
+	SecurityProfiles          plugin.TValue[[]any]
+	HierarchyGroup            plugin.TValue[*mqlAwsConnectUserHierarchyGroup]
+	PhoneType                 plugin.TValue[string]
+	AutoAccept                plugin.TValue[bool]
+	AfterContactWorkTimeLimit plugin.TValue[int64]
+	RoutingProfile            plugin.TValue[*mqlAwsConnectRoutingProfile]
+	LastModifiedRegion        plugin.TValue[string]
+	LastModifiedAt            plugin.TValue[*time.Time]
+	Tags                      plugin.TValue[map[string]any]
+}
+
+// createAwsConnectUser creates a new instance of this resource
+func createAwsConnectUser(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsConnectUser{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.connect.user", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsConnectUser) MqlName() string {
+	return "aws.connect.user"
+}
+
+func (c *mqlAwsConnectUser) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsConnectUser) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsConnectUser) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsConnectUser) GetUsername() *plugin.TValue[string] {
+	return &c.Username
+}
+
+func (c *mqlAwsConnectUser) GetDirectoryUserId() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.DirectoryUserId, func() (string, error) {
+		return c.directoryUserId()
+	})
+}
+
+func (c *mqlAwsConnectUser) GetSecurityProfiles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SecurityProfiles, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.connect.user", c.__id, "securityProfiles")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.securityProfiles()
+	})
+}
+
+func (c *mqlAwsConnectUser) GetHierarchyGroup() *plugin.TValue[*mqlAwsConnectUserHierarchyGroup] {
+	return plugin.GetOrCompute[*mqlAwsConnectUserHierarchyGroup](&c.HierarchyGroup, func() (*mqlAwsConnectUserHierarchyGroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.connect.user", c.__id, "hierarchyGroup")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsConnectUserHierarchyGroup), nil
+			}
+		}
+
+		return c.hierarchyGroup()
+	})
+}
+
+func (c *mqlAwsConnectUser) GetPhoneType() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.PhoneType, func() (string, error) {
+		return c.phoneType()
+	})
+}
+
+func (c *mqlAwsConnectUser) GetAutoAccept() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AutoAccept, func() (bool, error) {
+		return c.autoAccept()
+	})
+}
+
+func (c *mqlAwsConnectUser) GetAfterContactWorkTimeLimit() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.AfterContactWorkTimeLimit, func() (int64, error) {
+		return c.afterContactWorkTimeLimit()
+	})
+}
+
+func (c *mqlAwsConnectUser) GetRoutingProfile() *plugin.TValue[*mqlAwsConnectRoutingProfile] {
+	return plugin.GetOrCompute[*mqlAwsConnectRoutingProfile](&c.RoutingProfile, func() (*mqlAwsConnectRoutingProfile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.connect.user", c.__id, "routingProfile")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsConnectRoutingProfile), nil
+			}
+		}
+
+		return c.routingProfile()
+	})
+}
+
+func (c *mqlAwsConnectUser) GetLastModifiedRegion() *plugin.TValue[string] {
+	return &c.LastModifiedRegion
+}
+
+func (c *mqlAwsConnectUser) GetLastModifiedAt() *plugin.TValue[*time.Time] {
+	return &c.LastModifiedAt
+}
+
+func (c *mqlAwsConnectUser) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+// mqlAwsConnectUserHierarchyGroup for the aws.connect.userHierarchyGroup resource
+type mqlAwsConnectUserHierarchyGroup struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsConnectUserHierarchyGroupInternal
+	Arn                plugin.TValue[string]
+	Id                 plugin.TValue[string]
+	Name               plugin.TValue[string]
+	LevelId            plugin.TValue[string]
+	ParentGroups       plugin.TValue[[]any]
+	LastModifiedRegion plugin.TValue[string]
+	LastModifiedAt     plugin.TValue[*time.Time]
+	Tags               plugin.TValue[map[string]any]
+}
+
+// createAwsConnectUserHierarchyGroup creates a new instance of this resource
+func createAwsConnectUserHierarchyGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsConnectUserHierarchyGroup{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.connect.userHierarchyGroup", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsConnectUserHierarchyGroup) MqlName() string {
+	return "aws.connect.userHierarchyGroup"
+}
+
+func (c *mqlAwsConnectUserHierarchyGroup) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsConnectUserHierarchyGroup) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsConnectUserHierarchyGroup) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsConnectUserHierarchyGroup) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsConnectUserHierarchyGroup) GetLevelId() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.LevelId, func() (string, error) {
+		return c.levelId()
+	})
+}
+
+func (c *mqlAwsConnectUserHierarchyGroup) GetParentGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ParentGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.connect.userHierarchyGroup", c.__id, "parentGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.parentGroups()
+	})
+}
+
+func (c *mqlAwsConnectUserHierarchyGroup) GetLastModifiedRegion() *plugin.TValue[string] {
+	return &c.LastModifiedRegion
+}
+
+func (c *mqlAwsConnectUserHierarchyGroup) GetLastModifiedAt() *plugin.TValue[*time.Time] {
+	return &c.LastModifiedAt
+}
+
+func (c *mqlAwsConnectUserHierarchyGroup) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+// mqlAwsConnectAuthenticationProfile for the aws.connect.authenticationProfile resource
+type mqlAwsConnectAuthenticationProfile struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsConnectAuthenticationProfileInternal
+	Arn                              plugin.TValue[string]
+	Id                               plugin.TValue[string]
+	Name                             plugin.TValue[string]
+	IsDefault                        plugin.TValue[bool]
+	Description                      plugin.TValue[string]
+	AllowedIps                       plugin.TValue[[]any]
+	BlockedIps                       plugin.TValue[[]any]
+	MaxSessionDuration               plugin.TValue[int64]
+	SessionInactivityDuration        plugin.TValue[int64]
+	SessionInactivityHandlingEnabled plugin.TValue[bool]
+	CreatedAt                        plugin.TValue[*time.Time]
+	LastModifiedRegion               plugin.TValue[string]
+	LastModifiedAt                   plugin.TValue[*time.Time]
+}
+
+// createAwsConnectAuthenticationProfile creates a new instance of this resource
+func createAwsConnectAuthenticationProfile(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsConnectAuthenticationProfile{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.connect.authenticationProfile", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsConnectAuthenticationProfile) MqlName() string {
+	return "aws.connect.authenticationProfile"
+}
+
+func (c *mqlAwsConnectAuthenticationProfile) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsConnectAuthenticationProfile) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsConnectAuthenticationProfile) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsConnectAuthenticationProfile) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsConnectAuthenticationProfile) GetIsDefault() *plugin.TValue[bool] {
+	return &c.IsDefault
+}
+
+func (c *mqlAwsConnectAuthenticationProfile) GetDescription() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Description, func() (string, error) {
+		return c.description()
+	})
+}
+
+func (c *mqlAwsConnectAuthenticationProfile) GetAllowedIps() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AllowedIps, func() ([]any, error) {
+		return c.allowedIps()
+	})
+}
+
+func (c *mqlAwsConnectAuthenticationProfile) GetBlockedIps() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.BlockedIps, func() ([]any, error) {
+		return c.blockedIps()
+	})
+}
+
+func (c *mqlAwsConnectAuthenticationProfile) GetMaxSessionDuration() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.MaxSessionDuration, func() (int64, error) {
+		return c.maxSessionDuration()
+	})
+}
+
+func (c *mqlAwsConnectAuthenticationProfile) GetSessionInactivityDuration() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.SessionInactivityDuration, func() (int64, error) {
+		return c.sessionInactivityDuration()
+	})
+}
+
+func (c *mqlAwsConnectAuthenticationProfile) GetSessionInactivityHandlingEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.SessionInactivityHandlingEnabled, func() (bool, error) {
+		return c.sessionInactivityHandlingEnabled()
+	})
+}
+
+func (c *mqlAwsConnectAuthenticationProfile) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.CreatedAt, func() (*time.Time, error) {
+		return c.createdAt()
+	})
+}
+
+func (c *mqlAwsConnectAuthenticationProfile) GetLastModifiedRegion() *plugin.TValue[string] {
+	return &c.LastModifiedRegion
+}
+
+func (c *mqlAwsConnectAuthenticationProfile) GetLastModifiedAt() *plugin.TValue[*time.Time] {
+	return &c.LastModifiedAt
+}
+
+// mqlAwsConnectTrafficDistributionGroup for the aws.connect.trafficDistributionGroup resource
+type mqlAwsConnectTrafficDistributionGroup struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsConnectTrafficDistributionGroupInternal
+	Arn                   plugin.TValue[string]
+	Id                    plugin.TValue[string]
+	Name                  plugin.TValue[string]
+	Description           plugin.TValue[string]
+	Status                plugin.TValue[string]
+	IsDefault             plugin.TValue[bool]
+	TelephonyDistribution plugin.TValue[map[string]any]
+	SignInDistribution    plugin.TValue[map[string]any]
+	Tags                  plugin.TValue[map[string]any]
+}
+
+// createAwsConnectTrafficDistributionGroup creates a new instance of this resource
+func createAwsConnectTrafficDistributionGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsConnectTrafficDistributionGroup{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.connect.trafficDistributionGroup", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsConnectTrafficDistributionGroup) MqlName() string {
+	return "aws.connect.trafficDistributionGroup"
+}
+
+func (c *mqlAwsConnectTrafficDistributionGroup) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsConnectTrafficDistributionGroup) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsConnectTrafficDistributionGroup) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsConnectTrafficDistributionGroup) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsConnectTrafficDistributionGroup) GetDescription() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Description, func() (string, error) {
+		return c.description()
+	})
+}
+
+func (c *mqlAwsConnectTrafficDistributionGroup) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsConnectTrafficDistributionGroup) GetIsDefault() *plugin.TValue[bool] {
+	return &c.IsDefault
+}
+
+func (c *mqlAwsConnectTrafficDistributionGroup) GetTelephonyDistribution() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.TelephonyDistribution, func() (map[string]any, error) {
+		return c.telephonyDistribution()
+	})
+}
+
+func (c *mqlAwsConnectTrafficDistributionGroup) GetSignInDistribution() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.SignInDistribution, func() (map[string]any, error) {
+		return c.signInDistribution()
+	})
+}
+
+func (c *mqlAwsConnectTrafficDistributionGroup) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+// mqlAwsConnectContactFlow for the aws.connect.contactFlow resource
+type mqlAwsConnectContactFlow struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsConnectContactFlowInternal
+	Arn                plugin.TValue[string]
+	Id                 plugin.TValue[string]
+	Name               plugin.TValue[string]
+	Type               plugin.TValue[string]
+	State              plugin.TValue[string]
+	Status             plugin.TValue[string]
+	Description        plugin.TValue[string]
+	LastModifiedRegion plugin.TValue[string]
+	LastModifiedAt     plugin.TValue[*time.Time]
+	Tags               plugin.TValue[map[string]any]
+}
+
+// createAwsConnectContactFlow creates a new instance of this resource
+func createAwsConnectContactFlow(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsConnectContactFlow{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.connect.contactFlow", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsConnectContactFlow) MqlName() string {
+	return "aws.connect.contactFlow"
+}
+
+func (c *mqlAwsConnectContactFlow) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsConnectContactFlow) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsConnectContactFlow) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsConnectContactFlow) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsConnectContactFlow) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlAwsConnectContactFlow) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlAwsConnectContactFlow) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsConnectContactFlow) GetDescription() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Description, func() (string, error) {
+		return c.description()
+	})
+}
+
+func (c *mqlAwsConnectContactFlow) GetLastModifiedRegion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.LastModifiedRegion, func() (string, error) {
+		return c.lastModifiedRegion()
+	})
+}
+
+func (c *mqlAwsConnectContactFlow) GetLastModifiedAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.LastModifiedAt, func() (*time.Time, error) {
+		return c.lastModifiedAt()
+	})
+}
+
+func (c *mqlAwsConnectContactFlow) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+// mqlAwsConnectRoutingProfile for the aws.connect.routingProfile resource
+type mqlAwsConnectRoutingProfile struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsConnectRoutingProfileInternal
+	Arn                     plugin.TValue[string]
+	Id                      plugin.TValue[string]
+	Name                    plugin.TValue[string]
+	LastModifiedRegion      plugin.TValue[string]
+	LastModifiedAt          plugin.TValue[*time.Time]
+	Description             plugin.TValue[string]
+	IsDefault               plugin.TValue[bool]
+	DefaultOutboundQueue    plugin.TValue[*mqlAwsConnectQueue]
+	Queues                  plugin.TValue[[]any]
+	NumberOfAssociatedUsers plugin.TValue[int64]
+	MediaConcurrencies      plugin.TValue[map[string]any]
+	AgentAvailabilityTimer  plugin.TValue[string]
+	Tags                    plugin.TValue[map[string]any]
+}
+
+// createAwsConnectRoutingProfile creates a new instance of this resource
+func createAwsConnectRoutingProfile(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsConnectRoutingProfile{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.connect.routingProfile", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsConnectRoutingProfile) MqlName() string {
+	return "aws.connect.routingProfile"
+}
+
+func (c *mqlAwsConnectRoutingProfile) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsConnectRoutingProfile) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsConnectRoutingProfile) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsConnectRoutingProfile) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsConnectRoutingProfile) GetLastModifiedRegion() *plugin.TValue[string] {
+	return &c.LastModifiedRegion
+}
+
+func (c *mqlAwsConnectRoutingProfile) GetLastModifiedAt() *plugin.TValue[*time.Time] {
+	return &c.LastModifiedAt
+}
+
+func (c *mqlAwsConnectRoutingProfile) GetDescription() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Description, func() (string, error) {
+		return c.description()
+	})
+}
+
+func (c *mqlAwsConnectRoutingProfile) GetIsDefault() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.IsDefault, func() (bool, error) {
+		return c.isDefault()
+	})
+}
+
+func (c *mqlAwsConnectRoutingProfile) GetDefaultOutboundQueue() *plugin.TValue[*mqlAwsConnectQueue] {
+	return plugin.GetOrCompute[*mqlAwsConnectQueue](&c.DefaultOutboundQueue, func() (*mqlAwsConnectQueue, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.connect.routingProfile", c.__id, "defaultOutboundQueue")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsConnectQueue), nil
+			}
+		}
+
+		return c.defaultOutboundQueue()
+	})
+}
+
+func (c *mqlAwsConnectRoutingProfile) GetQueues() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Queues, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.connect.routingProfile", c.__id, "queues")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.queues()
+	})
+}
+
+func (c *mqlAwsConnectRoutingProfile) GetNumberOfAssociatedUsers() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.NumberOfAssociatedUsers, func() (int64, error) {
+		return c.numberOfAssociatedUsers()
+	})
+}
+
+func (c *mqlAwsConnectRoutingProfile) GetMediaConcurrencies() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.MediaConcurrencies, func() (map[string]any, error) {
+		return c.mediaConcurrencies()
+	})
+}
+
+func (c *mqlAwsConnectRoutingProfile) GetAgentAvailabilityTimer() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.AgentAvailabilityTimer, func() (string, error) {
+		return c.agentAvailabilityTimer()
+	})
+}
+
+func (c *mqlAwsConnectRoutingProfile) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+// mqlAwsConnectQueue for the aws.connect.queue resource
+type mqlAwsConnectQueue struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsConnectQueueInternal
+	Arn                  plugin.TValue[string]
+	Id                   plugin.TValue[string]
+	Name                 plugin.TValue[string]
+	LastModifiedRegion   plugin.TValue[string]
+	LastModifiedAt       plugin.TValue[*time.Time]
+	Description          plugin.TValue[string]
+	Status               plugin.TValue[string]
+	MaxContacts          plugin.TValue[int64]
+	OutboundCallerIdName plugin.TValue[string]
+	OutboundFlow         plugin.TValue[*mqlAwsConnectContactFlow]
+	Tags                 plugin.TValue[map[string]any]
+}
+
+// createAwsConnectQueue creates a new instance of this resource
+func createAwsConnectQueue(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsConnectQueue{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.connect.queue", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsConnectQueue) MqlName() string {
+	return "aws.connect.queue"
+}
+
+func (c *mqlAwsConnectQueue) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsConnectQueue) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsConnectQueue) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsConnectQueue) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsConnectQueue) GetLastModifiedRegion() *plugin.TValue[string] {
+	return &c.LastModifiedRegion
+}
+
+func (c *mqlAwsConnectQueue) GetLastModifiedAt() *plugin.TValue[*time.Time] {
+	return &c.LastModifiedAt
+}
+
+func (c *mqlAwsConnectQueue) GetDescription() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Description, func() (string, error) {
+		return c.description()
+	})
+}
+
+func (c *mqlAwsConnectQueue) GetStatus() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Status, func() (string, error) {
+		return c.status()
+	})
+}
+
+func (c *mqlAwsConnectQueue) GetMaxContacts() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.MaxContacts, func() (int64, error) {
+		return c.maxContacts()
+	})
+}
+
+func (c *mqlAwsConnectQueue) GetOutboundCallerIdName() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.OutboundCallerIdName, func() (string, error) {
+		return c.outboundCallerIdName()
+	})
+}
+
+func (c *mqlAwsConnectQueue) GetOutboundFlow() *plugin.TValue[*mqlAwsConnectContactFlow] {
+	return plugin.GetOrCompute[*mqlAwsConnectContactFlow](&c.OutboundFlow, func() (*mqlAwsConnectContactFlow, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.connect.queue", c.__id, "outboundFlow")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsConnectContactFlow), nil
+			}
+		}
+
+		return c.outboundFlow()
+	})
+}
+
+func (c *mqlAwsConnectQueue) GetTags() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
 		return c.tags()
 	})
