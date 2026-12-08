@@ -258,14 +258,23 @@ func (p *parser) loadFile(name string) error {
 
 // readFile reads a regular file of at most maxFileSize bytes. Anything else,
 // such as a FIFO or a device an include points at, is an error rather than
-// a read that could block or never end.
+// a read that could block or never end. The mode is checked before the open,
+// because opening a FIFO blocks until a writer appears, and again on the
+// open file in case the path was swapped in between.
 func (p *parser) readFile(name string) ([]byte, error) {
+	fi, err := p.fs.Stat(name)
+	if err != nil {
+		return nil, fmt.Errorf("could not read nftables file %s: %w", name, err)
+	}
+	if !fi.Mode().IsRegular() {
+		return nil, fmt.Errorf("could not read nftables file %s: not a regular file", name)
+	}
 	f, err := p.fs.Open(name)
 	if err != nil {
 		return nil, fmt.Errorf("could not read nftables file %s: %w", name, err)
 	}
 	defer f.Close()
-	fi, err := f.Stat()
+	fi, err = f.Stat()
 	if err != nil {
 		return nil, fmt.Errorf("could not read nftables file %s: %w", name, err)
 	}
@@ -771,9 +780,14 @@ func (p *parser) include(from string, line int, name string) error {
 
 	if !strings.ContainsAny(name, "*?[") {
 		for _, c := range candidates {
-			if fi, err := p.fs.Stat(c); err == nil && !fi.IsDir() {
-				return p.loadFile(c)
+			fi, err := p.fs.Stat(c)
+			if err != nil || fi.IsDir() {
+				continue
 			}
+			if !fi.Mode().IsRegular() {
+				return fmt.Errorf("%s:%d: include %q: %s is not a regular file", from, line, name, c)
+			}
+			return p.loadFile(c)
 		}
 		return fmt.Errorf("%s:%d: include %q: file not found", from, line, name)
 	}
@@ -798,6 +812,9 @@ func (p *parser) include(from string, line int, name string) error {
 			}
 			if fi.IsDir() {
 				continue
+			}
+			if !fi.Mode().IsRegular() {
+				return fmt.Errorf("%s:%d: include %q: %s is not a regular file", from, line, name, m)
 			}
 			if err := p.loadFile(m); err != nil {
 				return err

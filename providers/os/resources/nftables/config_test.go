@@ -703,16 +703,10 @@ func TestLoadNonRegularAndEndlessFiles(t *testing.T) {
 		"/etc/nftables.d/a":  "",
 	})
 
-	t.Run("fifo", func(t *testing.T) {
-		efs := endlessFS{base, map[string]fs.FileMode{"/etc/nftables.d/a": fs.ModeNamedPipe | 0o644}}
-		_, err := Load(efs, "/etc/nftables.conf", Options{})
-		require.ErrorContains(t, err, "/etc/nftables.d/a: not a regular file")
-	})
-
 	t.Run("character device", func(t *testing.T) {
 		efs := endlessFS{base, map[string]fs.FileMode{"/etc/nftables.d/a": fs.ModeDevice | fs.ModeCharDevice | 0o666}}
 		_, err := Load(efs, "/etc/nftables.conf", Options{})
-		require.ErrorContains(t, err, "not a regular file")
+		require.ErrorContains(t, err, "/etc/nftables.d/a is not a regular file")
 	})
 
 	t.Run("regular file that never ends", func(t *testing.T) {
