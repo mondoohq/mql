@@ -985,6 +985,7 @@ var gcpServiceNameMap = map[string]string{
 	"dataplex":             "dataplex",
 	"orgpolicy":            "orgpolicy",
 	"asset":                "cloudasset",
+	"translate":            "cloudtranslate",
 }
 
 func gcpServiceName(pkg string) string {
@@ -1272,6 +1273,11 @@ var gcpPermissionOverrides = map[string]map[string]string{
 	},
 	"binaryauthorization": {
 		"GetSystemPolicy": "binaryauthorization.policy.get",
+	},
+	"cloudtranslate": {
+		// Custom AutoML translation models are governed by
+		// cloudtranslate.customModels.*; no cloudtranslate.models.* exists.
+		"Models.List": "cloudtranslate.customModels.list",
 	},
 	"cloudbilling": {
 		// Reading a project's billing link is gated on the project itself;

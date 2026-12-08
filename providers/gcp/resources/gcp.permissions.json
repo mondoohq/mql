@@ -1,7 +1,7 @@
 {
   "provider": "gcp",
-  "version": "14.16.1",
-  "generated_at": "2026-12-07T23:01:55-08:00",
+  "version": "14.16.2",
+  "generated_at": "2026-12-08T07:30:34-08:00",
   "permissions": [
     "accessapproval.settings.get",
     "agentidentity.authProviders.getIamPolicy",
@@ -111,6 +111,12 @@
     "cloudtasks.cmekConfig.get",
     "cloudtasks.queues.getIamPolicy",
     "cloudtasks.queues.list",
+    "cloudtranslate.adaptiveMtDatasets.list",
+    "cloudtranslate.adaptiveMtFiles.list",
+    "cloudtranslate.customModels.list",
+    "cloudtranslate.datasets.list",
+    "cloudtranslate.glossaries.list",
+    "cloudtranslate.locations.list",
     "composer.environments.list",
     "compute.addresses.list",
     "compute.backendBuckets.list",
@@ -1020,6 +1026,42 @@
       "service": "cloudtasks",
       "action": "ListQueues",
       "source_file": "cloudtasks.go"
+    },
+    {
+      "permission": "cloudtranslate.adaptiveMtDatasets.list",
+      "service": "cloudtranslate",
+      "action": "AdaptiveMtDatasets.List",
+      "source_file": "translation.go"
+    },
+    {
+      "permission": "cloudtranslate.adaptiveMtFiles.list",
+      "service": "cloudtranslate",
+      "action": "AdaptiveMtFiles.List",
+      "source_file": "translation.go"
+    },
+    {
+      "permission": "cloudtranslate.customModels.list",
+      "service": "cloudtranslate",
+      "action": "Models.List",
+      "source_file": "translation.go"
+    },
+    {
+      "permission": "cloudtranslate.datasets.list",
+      "service": "cloudtranslate",
+      "action": "Datasets.List",
+      "source_file": "translation.go"
+    },
+    {
+      "permission": "cloudtranslate.glossaries.list",
+      "service": "cloudtranslate",
+      "action": "Glossaries.List",
+      "source_file": "translation.go"
+    },
+    {
+      "permission": "cloudtranslate.locations.list",
+      "service": "cloudtranslate",
+      "action": "Locations.List",
+      "source_file": "translation.go"
     },
     {
       "permission": "composer.environments.list",

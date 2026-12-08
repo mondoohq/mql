@@ -578,6 +578,12 @@ const (
 	ResourceGcpOrganizationLoggingServiceSink                                          string = "gcp.organization.loggingService.sink"
 	ResourceGcpFolderLoggingService                                                    string = "gcp.folder.loggingService"
 	ResourceGcpFolderLoggingServiceSink                                                string = "gcp.folder.loggingService.sink"
+	ResourceGcpProjectTranslationService                                               string = "gcp.project.translationService"
+	ResourceGcpProjectTranslationServiceGlossary                                       string = "gcp.project.translationService.glossary"
+	ResourceGcpProjectTranslationServiceDataset                                        string = "gcp.project.translationService.dataset"
+	ResourceGcpProjectTranslationServiceModel                                          string = "gcp.project.translationService.model"
+	ResourceGcpProjectTranslationServiceAdaptiveMtDataset                              string = "gcp.project.translationService.adaptiveMtDataset"
+	ResourceGcpProjectTranslationServiceAdaptiveMtDatasetFile                          string = "gcp.project.translationService.adaptiveMtDataset.file"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -2832,6 +2838,30 @@ func init() {
 			// to override args, implement: initGcpFolderLoggingServiceSink(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createGcpFolderLoggingServiceSink,
 		},
+		"gcp.project.translationService": {
+			Init:   initGcpProjectTranslationService,
+			Create: createGcpProjectTranslationService,
+		},
+		"gcp.project.translationService.glossary": {
+			// to override args, implement: initGcpProjectTranslationServiceGlossary(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectTranslationServiceGlossary,
+		},
+		"gcp.project.translationService.dataset": {
+			// to override args, implement: initGcpProjectTranslationServiceDataset(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectTranslationServiceDataset,
+		},
+		"gcp.project.translationService.model": {
+			// to override args, implement: initGcpProjectTranslationServiceModel(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectTranslationServiceModel,
+		},
+		"gcp.project.translationService.adaptiveMtDataset": {
+			// to override args, implement: initGcpProjectTranslationServiceAdaptiveMtDataset(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectTranslationServiceAdaptiveMtDataset,
+		},
+		"gcp.project.translationService.adaptiveMtDataset.file": {
+			// to override args, implement: initGcpProjectTranslationServiceAdaptiveMtDatasetFile(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectTranslationServiceAdaptiveMtDatasetFile,
+		},
 	}
 }
 
@@ -4039,6 +4069,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.agentIdentity": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProject).GetAgentIdentity()).ToDataRes(types.Resource("gcp.project.agentIdentityService"))
+	},
+	"gcp.project.translation": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProject).GetTranslation()).ToDataRes(types.Resource("gcp.project.translationService"))
 	},
 	"gcp.project.identityPlatform": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProject).GetIdentityPlatform()).ToDataRes(types.Resource("gcp.project.identityPlatformService"))
@@ -21338,6 +21371,171 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.folder.loggingService.sink.updated": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpFolderLoggingServiceSink).GetUpdated()).ToDataRes(types.Time)
 	},
+	"gcp.project.translationService.projectId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationService).GetProjectId()).ToDataRes(types.String)
+	},
+	"gcp.project.translationService.glossaries": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationService).GetGlossaries()).ToDataRes(types.Array(types.Resource("gcp.project.translationService.glossary")))
+	},
+	"gcp.project.translationService.datasets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationService).GetDatasets()).ToDataRes(types.Array(types.Resource("gcp.project.translationService.dataset")))
+	},
+	"gcp.project.translationService.models": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationService).GetModels()).ToDataRes(types.Array(types.Resource("gcp.project.translationService.model")))
+	},
+	"gcp.project.translationService.adaptiveMtDatasets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationService).GetAdaptiveMtDatasets()).ToDataRes(types.Array(types.Resource("gcp.project.translationService.adaptiveMtDataset")))
+	},
+	"gcp.project.translationService.glossary.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationServiceGlossary).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.translationService.glossary.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationServiceGlossary).GetLocation()).ToDataRes(types.String)
+	},
+	"gcp.project.translationService.glossary.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationServiceGlossary).GetDisplayName()).ToDataRes(types.String)
+	},
+	"gcp.project.translationService.glossary.glossaryType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationServiceGlossary).GetGlossaryType()).ToDataRes(types.String)
+	},
+	"gcp.project.translationService.glossary.sourceLanguageCode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationServiceGlossary).GetSourceLanguageCode()).ToDataRes(types.String)
+	},
+	"gcp.project.translationService.glossary.targetLanguageCode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationServiceGlossary).GetTargetLanguageCode()).ToDataRes(types.String)
+	},
+	"gcp.project.translationService.glossary.languageCodes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationServiceGlossary).GetLanguageCodes()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.translationService.glossary.entryCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationServiceGlossary).GetEntryCount()).ToDataRes(types.Int)
+	},
+	"gcp.project.translationService.glossary.inputUri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationServiceGlossary).GetInputUri()).ToDataRes(types.String)
+	},
+	"gcp.project.translationService.glossary.inputBucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationServiceGlossary).GetInputBucket()).ToDataRes(types.Resource("gcp.project.storageService.bucket"))
+	},
+	"gcp.project.translationService.glossary.submittedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationServiceGlossary).GetSubmittedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.translationService.glossary.completedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationServiceGlossary).GetCompletedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.translationService.dataset.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationServiceDataset).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.translationService.dataset.projectId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationServiceDataset).GetProjectId()).ToDataRes(types.String)
+	},
+	"gcp.project.translationService.dataset.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationServiceDataset).GetLocation()).ToDataRes(types.String)
+	},
+	"gcp.project.translationService.dataset.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationServiceDataset).GetDisplayName()).ToDataRes(types.String)
+	},
+	"gcp.project.translationService.dataset.sourceLanguageCode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationServiceDataset).GetSourceLanguageCode()).ToDataRes(types.String)
+	},
+	"gcp.project.translationService.dataset.targetLanguageCode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationServiceDataset).GetTargetLanguageCode()).ToDataRes(types.String)
+	},
+	"gcp.project.translationService.dataset.exampleCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationServiceDataset).GetExampleCount()).ToDataRes(types.Int)
+	},
+	"gcp.project.translationService.dataset.trainExampleCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationServiceDataset).GetTrainExampleCount()).ToDataRes(types.Int)
+	},
+	"gcp.project.translationService.dataset.validateExampleCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationServiceDataset).GetValidateExampleCount()).ToDataRes(types.Int)
+	},
+	"gcp.project.translationService.dataset.testExampleCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationServiceDataset).GetTestExampleCount()).ToDataRes(types.Int)
+	},
+	"gcp.project.translationService.dataset.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationServiceDataset).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.translationService.dataset.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationServiceDataset).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.translationService.dataset.models": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationServiceDataset).GetModels()).ToDataRes(types.Array(types.Resource("gcp.project.translationService.model")))
+	},
+	"gcp.project.translationService.model.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationServiceModel).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.translationService.model.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationServiceModel).GetLocation()).ToDataRes(types.String)
+	},
+	"gcp.project.translationService.model.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationServiceModel).GetDisplayName()).ToDataRes(types.String)
+	},
+	"gcp.project.translationService.model.dataset": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationServiceModel).GetDataset()).ToDataRes(types.Resource("gcp.project.translationService.dataset"))
+	},
+	"gcp.project.translationService.model.sourceLanguageCode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationServiceModel).GetSourceLanguageCode()).ToDataRes(types.String)
+	},
+	"gcp.project.translationService.model.targetLanguageCode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationServiceModel).GetTargetLanguageCode()).ToDataRes(types.String)
+	},
+	"gcp.project.translationService.model.trainExampleCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationServiceModel).GetTrainExampleCount()).ToDataRes(types.Int)
+	},
+	"gcp.project.translationService.model.validateExampleCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationServiceModel).GetValidateExampleCount()).ToDataRes(types.Int)
+	},
+	"gcp.project.translationService.model.testExampleCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationServiceModel).GetTestExampleCount()).ToDataRes(types.Int)
+	},
+	"gcp.project.translationService.model.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationServiceModel).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.translationService.model.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationServiceModel).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.translationService.adaptiveMtDataset.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationServiceAdaptiveMtDataset).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.translationService.adaptiveMtDataset.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationServiceAdaptiveMtDataset).GetLocation()).ToDataRes(types.String)
+	},
+	"gcp.project.translationService.adaptiveMtDataset.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationServiceAdaptiveMtDataset).GetDisplayName()).ToDataRes(types.String)
+	},
+	"gcp.project.translationService.adaptiveMtDataset.sourceLanguageCode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationServiceAdaptiveMtDataset).GetSourceLanguageCode()).ToDataRes(types.String)
+	},
+	"gcp.project.translationService.adaptiveMtDataset.targetLanguageCode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationServiceAdaptiveMtDataset).GetTargetLanguageCode()).ToDataRes(types.String)
+	},
+	"gcp.project.translationService.adaptiveMtDataset.exampleCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationServiceAdaptiveMtDataset).GetExampleCount()).ToDataRes(types.Int)
+	},
+	"gcp.project.translationService.adaptiveMtDataset.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationServiceAdaptiveMtDataset).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.translationService.adaptiveMtDataset.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationServiceAdaptiveMtDataset).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.translationService.adaptiveMtDataset.files": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationServiceAdaptiveMtDataset).GetFiles()).ToDataRes(types.Array(types.Resource("gcp.project.translationService.adaptiveMtDataset.file")))
+	},
+	"gcp.project.translationService.adaptiveMtDataset.file.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationServiceAdaptiveMtDatasetFile).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.translationService.adaptiveMtDataset.file.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationServiceAdaptiveMtDatasetFile).GetDisplayName()).ToDataRes(types.String)
+	},
+	"gcp.project.translationService.adaptiveMtDataset.file.entryCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationServiceAdaptiveMtDatasetFile).GetEntryCount()).ToDataRes(types.Int)
+	},
+	"gcp.project.translationService.adaptiveMtDataset.file.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationServiceAdaptiveMtDatasetFile).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.translationService.adaptiveMtDataset.file.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectTranslationServiceAdaptiveMtDatasetFile).GetUpdatedAt()).ToDataRes(types.Time)
+	},
 }
 
 func GetData(resource plugin.Resource, field string, args map[string]*llx.RawData) *plugin.DataRes {
@@ -22972,6 +23170,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.agentIdentity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProject).AgentIdentity, ok = plugin.RawToTValue[*mqlGcpProjectAgentIdentityService](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translation": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProject).Translation, ok = plugin.RawToTValue[*mqlGcpProjectTranslationService](v.Value, v.Error)
 		return
 	},
 	"gcp.project.identityPlatform": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -48178,6 +48380,250 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpFolderLoggingServiceSink).Updated, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"gcp.project.translationService.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationService).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.translationService.projectId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationService).ProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.glossaries": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationService).Glossaries, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.datasets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationService).Datasets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.models": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationService).Models, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.adaptiveMtDatasets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationService).AdaptiveMtDatasets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.glossary.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceGlossary).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.translationService.glossary.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceGlossary).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.glossary.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceGlossary).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.glossary.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceGlossary).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.glossary.glossaryType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceGlossary).GlossaryType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.glossary.sourceLanguageCode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceGlossary).SourceLanguageCode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.glossary.targetLanguageCode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceGlossary).TargetLanguageCode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.glossary.languageCodes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceGlossary).LanguageCodes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.glossary.entryCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceGlossary).EntryCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.glossary.inputUri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceGlossary).InputUri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.glossary.inputBucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceGlossary).InputBucket, ok = plugin.RawToTValue[*mqlGcpProjectStorageServiceBucket](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.glossary.submittedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceGlossary).SubmittedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.glossary.completedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceGlossary).CompletedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.dataset.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceDataset).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.translationService.dataset.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceDataset).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.dataset.projectId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceDataset).ProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.dataset.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceDataset).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.dataset.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceDataset).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.dataset.sourceLanguageCode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceDataset).SourceLanguageCode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.dataset.targetLanguageCode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceDataset).TargetLanguageCode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.dataset.exampleCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceDataset).ExampleCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.dataset.trainExampleCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceDataset).TrainExampleCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.dataset.validateExampleCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceDataset).ValidateExampleCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.dataset.testExampleCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceDataset).TestExampleCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.dataset.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceDataset).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.dataset.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceDataset).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.dataset.models": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceDataset).Models, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.model.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceModel).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.translationService.model.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceModel).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.model.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceModel).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.model.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceModel).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.model.dataset": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceModel).Dataset, ok = plugin.RawToTValue[*mqlGcpProjectTranslationServiceDataset](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.model.sourceLanguageCode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceModel).SourceLanguageCode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.model.targetLanguageCode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceModel).TargetLanguageCode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.model.trainExampleCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceModel).TrainExampleCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.model.validateExampleCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceModel).ValidateExampleCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.model.testExampleCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceModel).TestExampleCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.model.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceModel).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.model.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceModel).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.adaptiveMtDataset.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceAdaptiveMtDataset).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.translationService.adaptiveMtDataset.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceAdaptiveMtDataset).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.adaptiveMtDataset.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceAdaptiveMtDataset).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.adaptiveMtDataset.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceAdaptiveMtDataset).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.adaptiveMtDataset.sourceLanguageCode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceAdaptiveMtDataset).SourceLanguageCode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.adaptiveMtDataset.targetLanguageCode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceAdaptiveMtDataset).TargetLanguageCode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.adaptiveMtDataset.exampleCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceAdaptiveMtDataset).ExampleCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.adaptiveMtDataset.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceAdaptiveMtDataset).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.adaptiveMtDataset.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceAdaptiveMtDataset).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.adaptiveMtDataset.files": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceAdaptiveMtDataset).Files, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.adaptiveMtDataset.file.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceAdaptiveMtDatasetFile).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.translationService.adaptiveMtDataset.file.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceAdaptiveMtDatasetFile).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.adaptiveMtDataset.file.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceAdaptiveMtDatasetFile).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.adaptiveMtDataset.file.entryCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceAdaptiveMtDatasetFile).EntryCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.adaptiveMtDataset.file.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceAdaptiveMtDatasetFile).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.translationService.adaptiveMtDataset.file.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectTranslationServiceAdaptiveMtDatasetFile).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
 }
 
 func SetData(resource plugin.Resource, field string, val *llx.RawData) error {
@@ -51852,6 +52298,7 @@ type mqlGcpProject struct {
 	ModelArmor                              plugin.TValue[*mqlGcpProjectModelArmorService]
 	AgentRegistry                           plugin.TValue[*mqlGcpProjectAgentRegistryService]
 	AgentIdentity                           plugin.TValue[*mqlGcpProjectAgentIdentityService]
+	Translation                             plugin.TValue[*mqlGcpProjectTranslationService]
 	IdentityPlatform                        plugin.TValue[*mqlGcpProjectIdentityPlatformService]
 	DiscoveryEngine                         plugin.TValue[*mqlGcpProjectDiscoveryEngineService]
 	Documentai                              plugin.TValue[*mqlGcpProjectDocumentaiService]
@@ -52853,6 +53300,22 @@ func (c *mqlGcpProject) GetAgentIdentity() *plugin.TValue[*mqlGcpProjectAgentIde
 		}
 
 		return c.agentIdentity()
+	})
+}
+
+func (c *mqlGcpProject) GetTranslation() *plugin.TValue[*mqlGcpProjectTranslationService] {
+	return plugin.GetOrCompute[*mqlGcpProjectTranslationService](&c.Translation, func() (*mqlGcpProjectTranslationService, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project", c.__id, "translation")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectTranslationService), nil
+			}
+		}
+
+		return c.translation()
 	})
 }
 
@@ -113895,4 +114358,639 @@ func (c *mqlGcpFolderLoggingServiceSink) GetCreated() *plugin.TValue[*time.Time]
 
 func (c *mqlGcpFolderLoggingServiceSink) GetUpdated() *plugin.TValue[*time.Time] {
 	return &c.Updated
+}
+
+// mqlGcpProjectTranslationService for the gcp.project.translationService resource
+type mqlGcpProjectTranslationService struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectTranslationServiceInternal
+	ProjectId          plugin.TValue[string]
+	Glossaries         plugin.TValue[[]any]
+	Datasets           plugin.TValue[[]any]
+	Models             plugin.TValue[[]any]
+	AdaptiveMtDatasets plugin.TValue[[]any]
+}
+
+// createGcpProjectTranslationService creates a new instance of this resource
+func createGcpProjectTranslationService(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectTranslationService{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.translationService", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectTranslationService) MqlName() string {
+	return "gcp.project.translationService"
+}
+
+func (c *mqlGcpProjectTranslationService) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectTranslationService) GetProjectId() *plugin.TValue[string] {
+	return &c.ProjectId
+}
+
+func (c *mqlGcpProjectTranslationService) GetGlossaries() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Glossaries, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.translationService", c.__id, "glossaries")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.glossaries()
+	})
+}
+
+func (c *mqlGcpProjectTranslationService) GetDatasets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Datasets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.translationService", c.__id, "datasets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.datasets()
+	})
+}
+
+func (c *mqlGcpProjectTranslationService) GetModels() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Models, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.translationService", c.__id, "models")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.models()
+	})
+}
+
+func (c *mqlGcpProjectTranslationService) GetAdaptiveMtDatasets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AdaptiveMtDatasets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.translationService", c.__id, "adaptiveMtDatasets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.adaptiveMtDatasets()
+	})
+}
+
+// mqlGcpProjectTranslationServiceGlossary for the gcp.project.translationService.glossary resource
+type mqlGcpProjectTranslationServiceGlossary struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGcpProjectTranslationServiceGlossaryInternal it will be used here
+	Name               plugin.TValue[string]
+	Location           plugin.TValue[string]
+	DisplayName        plugin.TValue[string]
+	GlossaryType       plugin.TValue[string]
+	SourceLanguageCode plugin.TValue[string]
+	TargetLanguageCode plugin.TValue[string]
+	LanguageCodes      plugin.TValue[[]any]
+	EntryCount         plugin.TValue[int64]
+	InputUri           plugin.TValue[string]
+	InputBucket        plugin.TValue[*mqlGcpProjectStorageServiceBucket]
+	SubmittedAt        plugin.TValue[*time.Time]
+	CompletedAt        plugin.TValue[*time.Time]
+}
+
+// createGcpProjectTranslationServiceGlossary creates a new instance of this resource
+func createGcpProjectTranslationServiceGlossary(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectTranslationServiceGlossary{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.translationService.glossary", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectTranslationServiceGlossary) MqlName() string {
+	return "gcp.project.translationService.glossary"
+}
+
+func (c *mqlGcpProjectTranslationServiceGlossary) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectTranslationServiceGlossary) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectTranslationServiceGlossary) GetLocation() *plugin.TValue[string] {
+	return &c.Location
+}
+
+func (c *mqlGcpProjectTranslationServiceGlossary) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGcpProjectTranslationServiceGlossary) GetGlossaryType() *plugin.TValue[string] {
+	return &c.GlossaryType
+}
+
+func (c *mqlGcpProjectTranslationServiceGlossary) GetSourceLanguageCode() *plugin.TValue[string] {
+	return &c.SourceLanguageCode
+}
+
+func (c *mqlGcpProjectTranslationServiceGlossary) GetTargetLanguageCode() *plugin.TValue[string] {
+	return &c.TargetLanguageCode
+}
+
+func (c *mqlGcpProjectTranslationServiceGlossary) GetLanguageCodes() *plugin.TValue[[]any] {
+	return &c.LanguageCodes
+}
+
+func (c *mqlGcpProjectTranslationServiceGlossary) GetEntryCount() *plugin.TValue[int64] {
+	return &c.EntryCount
+}
+
+func (c *mqlGcpProjectTranslationServiceGlossary) GetInputUri() *plugin.TValue[string] {
+	return &c.InputUri
+}
+
+func (c *mqlGcpProjectTranslationServiceGlossary) GetInputBucket() *plugin.TValue[*mqlGcpProjectStorageServiceBucket] {
+	return plugin.GetOrCompute[*mqlGcpProjectStorageServiceBucket](&c.InputBucket, func() (*mqlGcpProjectStorageServiceBucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.translationService.glossary", c.__id, "inputBucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectStorageServiceBucket), nil
+			}
+		}
+
+		return c.inputBucket()
+	})
+}
+
+func (c *mqlGcpProjectTranslationServiceGlossary) GetSubmittedAt() *plugin.TValue[*time.Time] {
+	return &c.SubmittedAt
+}
+
+func (c *mqlGcpProjectTranslationServiceGlossary) GetCompletedAt() *plugin.TValue[*time.Time] {
+	return &c.CompletedAt
+}
+
+// mqlGcpProjectTranslationServiceDataset for the gcp.project.translationService.dataset resource
+type mqlGcpProjectTranslationServiceDataset struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGcpProjectTranslationServiceDatasetInternal it will be used here
+	Name                 plugin.TValue[string]
+	ProjectId            plugin.TValue[string]
+	Location             plugin.TValue[string]
+	DisplayName          plugin.TValue[string]
+	SourceLanguageCode   plugin.TValue[string]
+	TargetLanguageCode   plugin.TValue[string]
+	ExampleCount         plugin.TValue[int64]
+	TrainExampleCount    plugin.TValue[int64]
+	ValidateExampleCount plugin.TValue[int64]
+	TestExampleCount     plugin.TValue[int64]
+	CreatedAt            plugin.TValue[*time.Time]
+	UpdatedAt            plugin.TValue[*time.Time]
+	Models               plugin.TValue[[]any]
+}
+
+// createGcpProjectTranslationServiceDataset creates a new instance of this resource
+func createGcpProjectTranslationServiceDataset(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectTranslationServiceDataset{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.translationService.dataset", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectTranslationServiceDataset) MqlName() string {
+	return "gcp.project.translationService.dataset"
+}
+
+func (c *mqlGcpProjectTranslationServiceDataset) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectTranslationServiceDataset) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectTranslationServiceDataset) GetProjectId() *plugin.TValue[string] {
+	return &c.ProjectId
+}
+
+func (c *mqlGcpProjectTranslationServiceDataset) GetLocation() *plugin.TValue[string] {
+	return &c.Location
+}
+
+func (c *mqlGcpProjectTranslationServiceDataset) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGcpProjectTranslationServiceDataset) GetSourceLanguageCode() *plugin.TValue[string] {
+	return &c.SourceLanguageCode
+}
+
+func (c *mqlGcpProjectTranslationServiceDataset) GetTargetLanguageCode() *plugin.TValue[string] {
+	return &c.TargetLanguageCode
+}
+
+func (c *mqlGcpProjectTranslationServiceDataset) GetExampleCount() *plugin.TValue[int64] {
+	return &c.ExampleCount
+}
+
+func (c *mqlGcpProjectTranslationServiceDataset) GetTrainExampleCount() *plugin.TValue[int64] {
+	return &c.TrainExampleCount
+}
+
+func (c *mqlGcpProjectTranslationServiceDataset) GetValidateExampleCount() *plugin.TValue[int64] {
+	return &c.ValidateExampleCount
+}
+
+func (c *mqlGcpProjectTranslationServiceDataset) GetTestExampleCount() *plugin.TValue[int64] {
+	return &c.TestExampleCount
+}
+
+func (c *mqlGcpProjectTranslationServiceDataset) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGcpProjectTranslationServiceDataset) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlGcpProjectTranslationServiceDataset) GetModels() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Models, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.translationService.dataset", c.__id, "models")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.models()
+	})
+}
+
+// mqlGcpProjectTranslationServiceModel for the gcp.project.translationService.model resource
+type mqlGcpProjectTranslationServiceModel struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectTranslationServiceModelInternal
+	Name                 plugin.TValue[string]
+	Location             plugin.TValue[string]
+	DisplayName          plugin.TValue[string]
+	Dataset              plugin.TValue[*mqlGcpProjectTranslationServiceDataset]
+	SourceLanguageCode   plugin.TValue[string]
+	TargetLanguageCode   plugin.TValue[string]
+	TrainExampleCount    plugin.TValue[int64]
+	ValidateExampleCount plugin.TValue[int64]
+	TestExampleCount     plugin.TValue[int64]
+	CreatedAt            plugin.TValue[*time.Time]
+	UpdatedAt            plugin.TValue[*time.Time]
+}
+
+// createGcpProjectTranslationServiceModel creates a new instance of this resource
+func createGcpProjectTranslationServiceModel(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectTranslationServiceModel{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.translationService.model", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectTranslationServiceModel) MqlName() string {
+	return "gcp.project.translationService.model"
+}
+
+func (c *mqlGcpProjectTranslationServiceModel) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectTranslationServiceModel) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectTranslationServiceModel) GetLocation() *plugin.TValue[string] {
+	return &c.Location
+}
+
+func (c *mqlGcpProjectTranslationServiceModel) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGcpProjectTranslationServiceModel) GetDataset() *plugin.TValue[*mqlGcpProjectTranslationServiceDataset] {
+	return plugin.GetOrCompute[*mqlGcpProjectTranslationServiceDataset](&c.Dataset, func() (*mqlGcpProjectTranslationServiceDataset, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.translationService.model", c.__id, "dataset")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectTranslationServiceDataset), nil
+			}
+		}
+
+		return c.dataset()
+	})
+}
+
+func (c *mqlGcpProjectTranslationServiceModel) GetSourceLanguageCode() *plugin.TValue[string] {
+	return &c.SourceLanguageCode
+}
+
+func (c *mqlGcpProjectTranslationServiceModel) GetTargetLanguageCode() *plugin.TValue[string] {
+	return &c.TargetLanguageCode
+}
+
+func (c *mqlGcpProjectTranslationServiceModel) GetTrainExampleCount() *plugin.TValue[int64] {
+	return &c.TrainExampleCount
+}
+
+func (c *mqlGcpProjectTranslationServiceModel) GetValidateExampleCount() *plugin.TValue[int64] {
+	return &c.ValidateExampleCount
+}
+
+func (c *mqlGcpProjectTranslationServiceModel) GetTestExampleCount() *plugin.TValue[int64] {
+	return &c.TestExampleCount
+}
+
+func (c *mqlGcpProjectTranslationServiceModel) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGcpProjectTranslationServiceModel) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlGcpProjectTranslationServiceAdaptiveMtDataset for the gcp.project.translationService.adaptiveMtDataset resource
+type mqlGcpProjectTranslationServiceAdaptiveMtDataset struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGcpProjectTranslationServiceAdaptiveMtDatasetInternal it will be used here
+	Name               plugin.TValue[string]
+	Location           plugin.TValue[string]
+	DisplayName        plugin.TValue[string]
+	SourceLanguageCode plugin.TValue[string]
+	TargetLanguageCode plugin.TValue[string]
+	ExampleCount       plugin.TValue[int64]
+	CreatedAt          plugin.TValue[*time.Time]
+	UpdatedAt          plugin.TValue[*time.Time]
+	Files              plugin.TValue[[]any]
+}
+
+// createGcpProjectTranslationServiceAdaptiveMtDataset creates a new instance of this resource
+func createGcpProjectTranslationServiceAdaptiveMtDataset(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectTranslationServiceAdaptiveMtDataset{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.translationService.adaptiveMtDataset", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectTranslationServiceAdaptiveMtDataset) MqlName() string {
+	return "gcp.project.translationService.adaptiveMtDataset"
+}
+
+func (c *mqlGcpProjectTranslationServiceAdaptiveMtDataset) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectTranslationServiceAdaptiveMtDataset) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectTranslationServiceAdaptiveMtDataset) GetLocation() *plugin.TValue[string] {
+	return &c.Location
+}
+
+func (c *mqlGcpProjectTranslationServiceAdaptiveMtDataset) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGcpProjectTranslationServiceAdaptiveMtDataset) GetSourceLanguageCode() *plugin.TValue[string] {
+	return &c.SourceLanguageCode
+}
+
+func (c *mqlGcpProjectTranslationServiceAdaptiveMtDataset) GetTargetLanguageCode() *plugin.TValue[string] {
+	return &c.TargetLanguageCode
+}
+
+func (c *mqlGcpProjectTranslationServiceAdaptiveMtDataset) GetExampleCount() *plugin.TValue[int64] {
+	return &c.ExampleCount
+}
+
+func (c *mqlGcpProjectTranslationServiceAdaptiveMtDataset) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGcpProjectTranslationServiceAdaptiveMtDataset) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlGcpProjectTranslationServiceAdaptiveMtDataset) GetFiles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Files, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.translationService.adaptiveMtDataset", c.__id, "files")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.files()
+	})
+}
+
+// mqlGcpProjectTranslationServiceAdaptiveMtDatasetFile for the gcp.project.translationService.adaptiveMtDataset.file resource
+type mqlGcpProjectTranslationServiceAdaptiveMtDatasetFile struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGcpProjectTranslationServiceAdaptiveMtDatasetFileInternal it will be used here
+	Name        plugin.TValue[string]
+	DisplayName plugin.TValue[string]
+	EntryCount  plugin.TValue[int64]
+	CreatedAt   plugin.TValue[*time.Time]
+	UpdatedAt   plugin.TValue[*time.Time]
+}
+
+// createGcpProjectTranslationServiceAdaptiveMtDatasetFile creates a new instance of this resource
+func createGcpProjectTranslationServiceAdaptiveMtDatasetFile(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectTranslationServiceAdaptiveMtDatasetFile{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.translationService.adaptiveMtDataset.file", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectTranslationServiceAdaptiveMtDatasetFile) MqlName() string {
+	return "gcp.project.translationService.adaptiveMtDataset.file"
+}
+
+func (c *mqlGcpProjectTranslationServiceAdaptiveMtDatasetFile) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectTranslationServiceAdaptiveMtDatasetFile) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectTranslationServiceAdaptiveMtDatasetFile) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGcpProjectTranslationServiceAdaptiveMtDatasetFile) GetEntryCount() *plugin.TValue[int64] {
+	return &c.EntryCount
+}
+
+func (c *mqlGcpProjectTranslationServiceAdaptiveMtDatasetFile) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGcpProjectTranslationServiceAdaptiveMtDatasetFile) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
 }
