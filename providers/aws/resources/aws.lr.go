@@ -1166,6 +1166,21 @@ const (
 	ResourceAwsMwaa                                                             string = "aws.mwaa"
 	ResourceAwsMwaaEnvironment                                                  string = "aws.mwaa.environment"
 	ResourceAwsMwaaEnvironmentLogConfiguration                                  string = "aws.mwaa.environment.logConfiguration"
+	ResourceAwsLex                                                              string = "aws.lex"
+	ResourceAwsLexBot                                                           string = "aws.lex.bot"
+	ResourceAwsLexBotMember                                                     string = "aws.lex.botMember"
+	ResourceAwsLexBotVersion                                                    string = "aws.lex.botVersion"
+	ResourceAwsLexBotAlias                                                      string = "aws.lex.botAlias"
+	ResourceAwsLexBotAliasTextLogSetting                                        string = "aws.lex.botAlias.textLogSetting"
+	ResourceAwsLexBotAliasAudioLogSetting                                       string = "aws.lex.botAlias.audioLogSetting"
+	ResourceAwsLexBotAliasLocaleSetting                                         string = "aws.lex.botAlias.localeSetting"
+	ResourceAwsLexBotReplica                                                    string = "aws.lex.botReplica"
+	ResourceAwsLexBotLocale                                                     string = "aws.lex.botLocale"
+	ResourceAwsLexBedrockModel                                                  string = "aws.lex.bedrockModel"
+	ResourceAwsLexIntent                                                        string = "aws.lex.intent"
+	ResourceAwsLexSlot                                                          string = "aws.lex.slot"
+	ResourceAwsLexSlotType                                                      string = "aws.lex.slotType"
+	ResourceAwsLexTestSet                                                       string = "aws.lex.testSet"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -5771,6 +5786,66 @@ func init() {
 		"aws.mwaa.environment.logConfiguration": {
 			// to override args, implement: initAwsMwaaEnvironmentLogConfiguration(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsMwaaEnvironmentLogConfiguration,
+		},
+		"aws.lex": {
+			// to override args, implement: initAwsLex(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsLex,
+		},
+		"aws.lex.bot": {
+			Init:   initAwsLexBot,
+			Create: createAwsLexBot,
+		},
+		"aws.lex.botMember": {
+			// to override args, implement: initAwsLexBotMember(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsLexBotMember,
+		},
+		"aws.lex.botVersion": {
+			// to override args, implement: initAwsLexBotVersion(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsLexBotVersion,
+		},
+		"aws.lex.botAlias": {
+			Init:   initAwsLexBotAlias,
+			Create: createAwsLexBotAlias,
+		},
+		"aws.lex.botAlias.textLogSetting": {
+			// to override args, implement: initAwsLexBotAliasTextLogSetting(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsLexBotAliasTextLogSetting,
+		},
+		"aws.lex.botAlias.audioLogSetting": {
+			// to override args, implement: initAwsLexBotAliasAudioLogSetting(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsLexBotAliasAudioLogSetting,
+		},
+		"aws.lex.botAlias.localeSetting": {
+			// to override args, implement: initAwsLexBotAliasLocaleSetting(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsLexBotAliasLocaleSetting,
+		},
+		"aws.lex.botReplica": {
+			// to override args, implement: initAwsLexBotReplica(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsLexBotReplica,
+		},
+		"aws.lex.botLocale": {
+			// to override args, implement: initAwsLexBotLocale(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsLexBotLocale,
+		},
+		"aws.lex.bedrockModel": {
+			// to override args, implement: initAwsLexBedrockModel(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsLexBedrockModel,
+		},
+		"aws.lex.intent": {
+			// to override args, implement: initAwsLexIntent(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsLexIntent,
+		},
+		"aws.lex.slot": {
+			// to override args, implement: initAwsLexSlot(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsLexSlot,
+		},
+		"aws.lex.slotType": {
+			// to override args, implement: initAwsLexSlotType(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsLexSlotType,
+		},
+		"aws.lex.testSet": {
+			// to override args, implement: initAwsLexTestSet(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsLexTestSet,
 		},
 	}
 }
@@ -44485,6 +44560,480 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.mwaa.environment.logConfiguration.logGroup": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsMwaaEnvironmentLogConfiguration).GetLogGroup()).ToDataRes(types.Resource("aws.cloudwatch.loggroup"))
+	},
+	"aws.lex.bots": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLex).GetBots()).ToDataRes(types.Array(types.Resource("aws.lex.bot")))
+	},
+	"aws.lex.testSets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLex).GetTestSets()).ToDataRes(types.Array(types.Resource("aws.lex.testSet")))
+	},
+	"aws.lex.bot.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBot).GetArn()).ToDataRes(types.String)
+	},
+	"aws.lex.bot.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBot).GetId()).ToDataRes(types.String)
+	},
+	"aws.lex.bot.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBot).GetName()).ToDataRes(types.String)
+	},
+	"aws.lex.bot.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBot).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.lex.bot.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBot).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.lex.bot.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBot).GetType()).ToDataRes(types.String)
+	},
+	"aws.lex.bot.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBot).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.lex.bot.latestVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBot).GetLatestVersion()).ToDataRes(types.String)
+	},
+	"aws.lex.bot.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBot).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.lex.bot.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBot).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.lex.bot.childDirected": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBot).GetChildDirected()).ToDataRes(types.Bool)
+	},
+	"aws.lex.bot.idleSessionTtlInSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBot).GetIdleSessionTtlInSeconds()).ToDataRes(types.Int)
+	},
+	"aws.lex.bot.iamRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBot).GetIamRole()).ToDataRes(types.Resource("aws.iam.role"))
+	},
+	"aws.lex.bot.errorLoggingEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBot).GetErrorLoggingEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.lex.bot.failureReasons": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBot).GetFailureReasons()).ToDataRes(types.Array(types.String))
+	},
+	"aws.lex.bot.members": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBot).GetMembers()).ToDataRes(types.Array(types.Resource("aws.lex.botMember")))
+	},
+	"aws.lex.bot.versions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBot).GetVersions()).ToDataRes(types.Array(types.Resource("aws.lex.botVersion")))
+	},
+	"aws.lex.bot.aliases": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBot).GetAliases()).ToDataRes(types.Array(types.Resource("aws.lex.botAlias")))
+	},
+	"aws.lex.bot.replicas": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBot).GetReplicas()).ToDataRes(types.Array(types.Resource("aws.lex.botReplica")))
+	},
+	"aws.lex.bot.resourcePolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBot).GetResourcePolicy()).ToDataRes(types.String)
+	},
+	"aws.lex.bot.policyStatements": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBot).GetPolicyStatements()).ToDataRes(types.Array(types.Resource("aws.iam.policyStatement")))
+	},
+	"aws.lex.bot.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBot).GetHasWildcardPolicy()).ToDataRes(types.Bool)
+	},
+	"aws.lex.bot.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBot).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.lex.botMember.bot": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotMember).GetBot()).ToDataRes(types.Resource("aws.lex.bot"))
+	},
+	"aws.lex.botMember.alias": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotMember).GetAlias()).ToDataRes(types.Resource("aws.lex.botAlias"))
+	},
+	"aws.lex.botMember.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotMember).GetVersion()).ToDataRes(types.String)
+	},
+	"aws.lex.botVersion.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotVersion).GetVersion()).ToDataRes(types.String)
+	},
+	"aws.lex.botVersion.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotVersion).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.lex.botVersion.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotVersion).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.lex.botVersion.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotVersion).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.lex.botVersion.bot": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotVersion).GetBot()).ToDataRes(types.Resource("aws.lex.bot"))
+	},
+	"aws.lex.botVersion.childDirected": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotVersion).GetChildDirected()).ToDataRes(types.Bool)
+	},
+	"aws.lex.botVersion.idleSessionTtlInSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotVersion).GetIdleSessionTtlInSeconds()).ToDataRes(types.Int)
+	},
+	"aws.lex.botVersion.iamRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotVersion).GetIamRole()).ToDataRes(types.Resource("aws.iam.role"))
+	},
+	"aws.lex.botVersion.failureReasons": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotVersion).GetFailureReasons()).ToDataRes(types.Array(types.String))
+	},
+	"aws.lex.botVersion.members": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotVersion).GetMembers()).ToDataRes(types.Array(types.Resource("aws.lex.botMember")))
+	},
+	"aws.lex.botVersion.locales": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotVersion).GetLocales()).ToDataRes(types.Array(types.Resource("aws.lex.botLocale")))
+	},
+	"aws.lex.botAlias.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotAlias).GetArn()).ToDataRes(types.String)
+	},
+	"aws.lex.botAlias.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotAlias).GetId()).ToDataRes(types.String)
+	},
+	"aws.lex.botAlias.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotAlias).GetName()).ToDataRes(types.String)
+	},
+	"aws.lex.botAlias.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotAlias).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.lex.botAlias.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotAlias).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.lex.botAlias.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotAlias).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.lex.botAlias.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotAlias).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.lex.botAlias.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotAlias).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.lex.botAlias.bot": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotAlias).GetBot()).ToDataRes(types.Resource("aws.lex.bot"))
+	},
+	"aws.lex.botAlias.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotAlias).GetVersion()).ToDataRes(types.Resource("aws.lex.botVersion"))
+	},
+	"aws.lex.botAlias.sentimentAnalysisEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotAlias).GetSentimentAnalysisEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.lex.botAlias.textLogSettings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotAlias).GetTextLogSettings()).ToDataRes(types.Array(types.Resource("aws.lex.botAlias.textLogSetting")))
+	},
+	"aws.lex.botAlias.audioLogSettings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotAlias).GetAudioLogSettings()).ToDataRes(types.Array(types.Resource("aws.lex.botAlias.audioLogSetting")))
+	},
+	"aws.lex.botAlias.localeSettings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotAlias).GetLocaleSettings()).ToDataRes(types.Array(types.Resource("aws.lex.botAlias.localeSetting")))
+	},
+	"aws.lex.botAlias.resourcePolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotAlias).GetResourcePolicy()).ToDataRes(types.String)
+	},
+	"aws.lex.botAlias.policyStatements": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotAlias).GetPolicyStatements()).ToDataRes(types.Array(types.Resource("aws.iam.policyStatement")))
+	},
+	"aws.lex.botAlias.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotAlias).GetHasWildcardPolicy()).ToDataRes(types.Bool)
+	},
+	"aws.lex.botAlias.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotAlias).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.lex.botAlias.textLogSetting.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotAliasTextLogSetting).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.lex.botAlias.textLogSetting.selectiveLoggingEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotAliasTextLogSetting).GetSelectiveLoggingEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.lex.botAlias.textLogSetting.logGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotAliasTextLogSetting).GetLogGroup()).ToDataRes(types.Resource("aws.cloudwatch.loggroup"))
+	},
+	"aws.lex.botAlias.textLogSetting.logPrefix": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotAliasTextLogSetting).GetLogPrefix()).ToDataRes(types.String)
+	},
+	"aws.lex.botAlias.audioLogSetting.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotAliasAudioLogSetting).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.lex.botAlias.audioLogSetting.selectiveLoggingEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotAliasAudioLogSetting).GetSelectiveLoggingEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.lex.botAlias.audioLogSetting.bucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotAliasAudioLogSetting).GetBucket()).ToDataRes(types.Resource("aws.s3.bucket"))
+	},
+	"aws.lex.botAlias.audioLogSetting.logPrefix": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotAliasAudioLogSetting).GetLogPrefix()).ToDataRes(types.String)
+	},
+	"aws.lex.botAlias.audioLogSetting.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotAliasAudioLogSetting).GetKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
+	},
+	"aws.lex.botAlias.localeSetting.localeId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotAliasLocaleSetting).GetLocaleId()).ToDataRes(types.String)
+	},
+	"aws.lex.botAlias.localeSetting.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotAliasLocaleSetting).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.lex.botAlias.localeSetting.lambdaFunction": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotAliasLocaleSetting).GetLambdaFunction()).ToDataRes(types.Resource("aws.lambda.function"))
+	},
+	"aws.lex.botAlias.localeSetting.codeHookInterfaceVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotAliasLocaleSetting).GetCodeHookInterfaceVersion()).ToDataRes(types.String)
+	},
+	"aws.lex.botReplica.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotReplica).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.lex.botReplica.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotReplica).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.lex.botReplica.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotReplica).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.lex.botReplica.failureReasons": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotReplica).GetFailureReasons()).ToDataRes(types.Array(types.String))
+	},
+	"aws.lex.botLocale.localeId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotLocale).GetLocaleId()).ToDataRes(types.String)
+	},
+	"aws.lex.botLocale.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotLocale).GetName()).ToDataRes(types.String)
+	},
+	"aws.lex.botLocale.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotLocale).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.lex.botLocale.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotLocale).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.lex.botLocale.lastBuildSubmittedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotLocale).GetLastBuildSubmittedAt()).ToDataRes(types.Time)
+	},
+	"aws.lex.botLocale.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotLocale).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.lex.botLocale.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotLocale).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.lex.botLocale.failureReasons": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotLocale).GetFailureReasons()).ToDataRes(types.Array(types.String))
+	},
+	"aws.lex.botLocale.intentsCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotLocale).GetIntentsCount()).ToDataRes(types.Int)
+	},
+	"aws.lex.botLocale.slotTypesCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotLocale).GetSlotTypesCount()).ToDataRes(types.Int)
+	},
+	"aws.lex.botLocale.nluIntentConfidenceThreshold": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotLocale).GetNluIntentConfidenceThreshold()).ToDataRes(types.Float)
+	},
+	"aws.lex.botLocale.voiceId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotLocale).GetVoiceId()).ToDataRes(types.String)
+	},
+	"aws.lex.botLocale.voiceEngine": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotLocale).GetVoiceEngine()).ToDataRes(types.String)
+	},
+	"aws.lex.botLocale.speechDetectionSensitivity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotLocale).GetSpeechDetectionSensitivity()).ToDataRes(types.String)
+	},
+	"aws.lex.botLocale.assistedNluEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotLocale).GetAssistedNluEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.lex.botLocale.assistedNluMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotLocale).GetAssistedNluMode()).ToDataRes(types.String)
+	},
+	"aws.lex.botLocale.slotResolutionImprovementEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotLocale).GetSlotResolutionImprovementEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.lex.botLocale.slotResolutionModel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotLocale).GetSlotResolutionModel()).ToDataRes(types.Resource("aws.lex.bedrockModel"))
+	},
+	"aws.lex.botLocale.descriptiveBotBuilderEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotLocale).GetDescriptiveBotBuilderEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.lex.botLocale.descriptiveBotBuilderModel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotLocale).GetDescriptiveBotBuilderModel()).ToDataRes(types.Resource("aws.lex.bedrockModel"))
+	},
+	"aws.lex.botLocale.sampleUtteranceGenerationEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotLocale).GetSampleUtteranceGenerationEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.lex.botLocale.sampleUtteranceGenerationModel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotLocale).GetSampleUtteranceGenerationModel()).ToDataRes(types.Resource("aws.lex.bedrockModel"))
+	},
+	"aws.lex.botLocale.intents": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotLocale).GetIntents()).ToDataRes(types.Array(types.Resource("aws.lex.intent")))
+	},
+	"aws.lex.botLocale.slotTypes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBotLocale).GetSlotTypes()).ToDataRes(types.Array(types.Resource("aws.lex.slotType")))
+	},
+	"aws.lex.bedrockModel.modelArn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBedrockModel).GetModelArn()).ToDataRes(types.String)
+	},
+	"aws.lex.bedrockModel.foundationModel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBedrockModel).GetFoundationModel()).ToDataRes(types.Resource("aws.bedrock.foundationModel"))
+	},
+	"aws.lex.bedrockModel.inferenceProfile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBedrockModel).GetInferenceProfile()).ToDataRes(types.Resource("aws.bedrock.inferenceProfile"))
+	},
+	"aws.lex.bedrockModel.guardrail": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBedrockModel).GetGuardrail()).ToDataRes(types.Resource("aws.bedrock.guardrail"))
+	},
+	"aws.lex.bedrockModel.guardrailVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBedrockModel).GetGuardrailVersion()).ToDataRes(types.String)
+	},
+	"aws.lex.bedrockModel.traceStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexBedrockModel).GetTraceStatus()).ToDataRes(types.String)
+	},
+	"aws.lex.intent.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexIntent).GetId()).ToDataRes(types.String)
+	},
+	"aws.lex.intent.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexIntent).GetName()).ToDataRes(types.String)
+	},
+	"aws.lex.intent.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexIntent).GetDisplayName()).ToDataRes(types.String)
+	},
+	"aws.lex.intent.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexIntent).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.lex.intent.parentIntentSignature": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexIntent).GetParentIntentSignature()).ToDataRes(types.String)
+	},
+	"aws.lex.intent.inputContexts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexIntent).GetInputContexts()).ToDataRes(types.Array(types.String))
+	},
+	"aws.lex.intent.outputContexts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexIntent).GetOutputContexts()).ToDataRes(types.Array(types.String))
+	},
+	"aws.lex.intent.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexIntent).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.lex.intent.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexIntent).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.lex.intent.dialogCodeHookEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexIntent).GetDialogCodeHookEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.lex.intent.fulfillmentCodeHookEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexIntent).GetFulfillmentCodeHookEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.lex.intent.fulfillmentCodeHookActive": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexIntent).GetFulfillmentCodeHookActive()).ToDataRes(types.Bool)
+	},
+	"aws.lex.intent.knowledgeBase": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexIntent).GetKnowledgeBase()).ToDataRes(types.Resource("aws.bedrock.knowledgeBase"))
+	},
+	"aws.lex.intent.qnaOpensearchDomainEndpoint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexIntent).GetQnaOpensearchDomainEndpoint()).ToDataRes(types.String)
+	},
+	"aws.lex.intent.qnaModel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexIntent).GetQnaModel()).ToDataRes(types.Resource("aws.lex.bedrockModel"))
+	},
+	"aws.lex.intent.qnaExactResponse": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexIntent).GetQnaExactResponse()).ToDataRes(types.Bool)
+	},
+	"aws.lex.intent.qInConnectAssistantArn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexIntent).GetQInConnectAssistantArn()).ToDataRes(types.String)
+	},
+	"aws.lex.intent.slots": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexIntent).GetSlots()).ToDataRes(types.Array(types.Resource("aws.lex.slot")))
+	},
+	"aws.lex.slot.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexSlot).GetId()).ToDataRes(types.String)
+	},
+	"aws.lex.slot.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexSlot).GetName()).ToDataRes(types.String)
+	},
+	"aws.lex.slot.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexSlot).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.lex.slot.constraint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexSlot).GetConstraint()).ToDataRes(types.String)
+	},
+	"aws.lex.slot.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexSlot).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.lex.slot.slotType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexSlot).GetSlotType()).ToDataRes(types.Resource("aws.lex.slotType"))
+	},
+	"aws.lex.slot.builtInSlotType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexSlot).GetBuiltInSlotType()).ToDataRes(types.String)
+	},
+	"aws.lex.slot.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexSlot).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.lex.slot.obfuscationSettingType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexSlot).GetObfuscationSettingType()).ToDataRes(types.String)
+	},
+	"aws.lex.slot.allowMultipleValues": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexSlot).GetAllowMultipleValues()).ToDataRes(types.Bool)
+	},
+	"aws.lex.slotType.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexSlotType).GetId()).ToDataRes(types.String)
+	},
+	"aws.lex.slotType.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexSlotType).GetName()).ToDataRes(types.String)
+	},
+	"aws.lex.slotType.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexSlotType).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.lex.slotType.category": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexSlotType).GetCategory()).ToDataRes(types.String)
+	},
+	"aws.lex.slotType.parentSlotTypeSignature": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexSlotType).GetParentSlotTypeSignature()).ToDataRes(types.String)
+	},
+	"aws.lex.slotType.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexSlotType).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.lex.slotType.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexSlotType).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.lex.slotType.resolutionStrategy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexSlotType).GetResolutionStrategy()).ToDataRes(types.String)
+	},
+	"aws.lex.slotType.grammarBucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexSlotType).GetGrammarBucket()).ToDataRes(types.Resource("aws.s3.bucket"))
+	},
+	"aws.lex.slotType.grammarObjectKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexSlotType).GetGrammarObjectKey()).ToDataRes(types.String)
+	},
+	"aws.lex.slotType.grammarKmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexSlotType).GetGrammarKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
+	},
+	"aws.lex.testSet.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexTestSet).GetArn()).ToDataRes(types.String)
+	},
+	"aws.lex.testSet.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexTestSet).GetId()).ToDataRes(types.String)
+	},
+	"aws.lex.testSet.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexTestSet).GetName()).ToDataRes(types.String)
+	},
+	"aws.lex.testSet.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexTestSet).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.lex.testSet.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexTestSet).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.lex.testSet.modality": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexTestSet).GetModality()).ToDataRes(types.String)
+	},
+	"aws.lex.testSet.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexTestSet).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.lex.testSet.numTurns": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexTestSet).GetNumTurns()).ToDataRes(types.Int)
+	},
+	"aws.lex.testSet.iamRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexTestSet).GetIamRole()).ToDataRes(types.Resource("aws.iam.role"))
+	},
+	"aws.lex.testSet.bucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexTestSet).GetBucket()).ToDataRes(types.Resource("aws.s3.bucket"))
+	},
+	"aws.lex.testSet.s3Path": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexTestSet).GetS3Path()).ToDataRes(types.String)
+	},
+	"aws.lex.testSet.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexTestSet).GetKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
+	},
+	"aws.lex.testSet.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexTestSet).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.lex.testSet.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexTestSet).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.lex.testSet.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLexTestSet).GetTags()).ToDataRes(types.Map(types.String, types.String))
 	},
 }
 
@@ -100620,6 +101169,698 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.mwaa.environment.logConfiguration.logGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsMwaaEnvironmentLogConfiguration).LogGroup, ok = plugin.RawToTValue[*mqlAwsCloudwatchLoggroup](v.Value, v.Error)
+		return
+	},
+	"aws.lex.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLex).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.lex.bots": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLex).Bots, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.lex.testSets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLex).TestSets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.lex.bot.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBot).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.lex.bot.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBot).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.bot.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBot).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.bot.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBot).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.bot.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBot).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.bot.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBot).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.bot.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBot).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.bot.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBot).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.bot.latestVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBot).LatestVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.bot.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBot).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.lex.bot.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBot).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.lex.bot.childDirected": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBot).ChildDirected, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.lex.bot.idleSessionTtlInSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBot).IdleSessionTtlInSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.lex.bot.iamRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBot).IamRole, ok = plugin.RawToTValue[*mqlAwsIamRole](v.Value, v.Error)
+		return
+	},
+	"aws.lex.bot.errorLoggingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBot).ErrorLoggingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.lex.bot.failureReasons": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBot).FailureReasons, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.lex.bot.members": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBot).Members, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.lex.bot.versions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBot).Versions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.lex.bot.aliases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBot).Aliases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.lex.bot.replicas": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBot).Replicas, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.lex.bot.resourcePolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBot).ResourcePolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.bot.policyStatements": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBot).PolicyStatements, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.lex.bot.hasWildcardPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBot).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.lex.bot.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBot).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botMember.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotMember).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.lex.botMember.bot": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotMember).Bot, ok = plugin.RawToTValue[*mqlAwsLexBot](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botMember.alias": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotMember).Alias, ok = plugin.RawToTValue[*mqlAwsLexBotAlias](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botMember.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotMember).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botVersion.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotVersion).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.lex.botVersion.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotVersion).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botVersion.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotVersion).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botVersion.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotVersion).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botVersion.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotVersion).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botVersion.bot": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotVersion).Bot, ok = plugin.RawToTValue[*mqlAwsLexBot](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botVersion.childDirected": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotVersion).ChildDirected, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botVersion.idleSessionTtlInSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotVersion).IdleSessionTtlInSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botVersion.iamRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotVersion).IamRole, ok = plugin.RawToTValue[*mqlAwsIamRole](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botVersion.failureReasons": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotVersion).FailureReasons, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botVersion.members": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotVersion).Members, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botVersion.locales": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotVersion).Locales, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botAlias.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotAlias).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.lex.botAlias.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotAlias).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botAlias.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotAlias).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botAlias.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotAlias).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botAlias.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotAlias).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botAlias.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotAlias).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botAlias.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotAlias).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botAlias.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotAlias).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botAlias.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotAlias).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botAlias.bot": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotAlias).Bot, ok = plugin.RawToTValue[*mqlAwsLexBot](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botAlias.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotAlias).Version, ok = plugin.RawToTValue[*mqlAwsLexBotVersion](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botAlias.sentimentAnalysisEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotAlias).SentimentAnalysisEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botAlias.textLogSettings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotAlias).TextLogSettings, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botAlias.audioLogSettings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotAlias).AudioLogSettings, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botAlias.localeSettings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotAlias).LocaleSettings, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botAlias.resourcePolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotAlias).ResourcePolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botAlias.policyStatements": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotAlias).PolicyStatements, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botAlias.hasWildcardPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotAlias).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botAlias.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotAlias).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botAlias.textLogSetting.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotAliasTextLogSetting).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.lex.botAlias.textLogSetting.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotAliasTextLogSetting).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botAlias.textLogSetting.selectiveLoggingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotAliasTextLogSetting).SelectiveLoggingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botAlias.textLogSetting.logGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotAliasTextLogSetting).LogGroup, ok = plugin.RawToTValue[*mqlAwsCloudwatchLoggroup](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botAlias.textLogSetting.logPrefix": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotAliasTextLogSetting).LogPrefix, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botAlias.audioLogSetting.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotAliasAudioLogSetting).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.lex.botAlias.audioLogSetting.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotAliasAudioLogSetting).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botAlias.audioLogSetting.selectiveLoggingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotAliasAudioLogSetting).SelectiveLoggingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botAlias.audioLogSetting.bucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotAliasAudioLogSetting).Bucket, ok = plugin.RawToTValue[*mqlAwsS3Bucket](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botAlias.audioLogSetting.logPrefix": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotAliasAudioLogSetting).LogPrefix, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botAlias.audioLogSetting.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotAliasAudioLogSetting).KmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botAlias.localeSetting.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotAliasLocaleSetting).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.lex.botAlias.localeSetting.localeId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotAliasLocaleSetting).LocaleId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botAlias.localeSetting.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotAliasLocaleSetting).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botAlias.localeSetting.lambdaFunction": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotAliasLocaleSetting).LambdaFunction, ok = plugin.RawToTValue[*mqlAwsLambdaFunction](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botAlias.localeSetting.codeHookInterfaceVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotAliasLocaleSetting).CodeHookInterfaceVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botReplica.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotReplica).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.lex.botReplica.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotReplica).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botReplica.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotReplica).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botReplica.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotReplica).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botReplica.failureReasons": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotReplica).FailureReasons, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botLocale.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotLocale).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.lex.botLocale.localeId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotLocale).LocaleId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botLocale.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotLocale).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botLocale.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotLocale).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botLocale.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotLocale).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botLocale.lastBuildSubmittedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotLocale).LastBuildSubmittedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botLocale.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotLocale).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botLocale.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotLocale).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botLocale.failureReasons": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotLocale).FailureReasons, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botLocale.intentsCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotLocale).IntentsCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botLocale.slotTypesCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotLocale).SlotTypesCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botLocale.nluIntentConfidenceThreshold": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotLocale).NluIntentConfidenceThreshold, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botLocale.voiceId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotLocale).VoiceId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botLocale.voiceEngine": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotLocale).VoiceEngine, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botLocale.speechDetectionSensitivity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotLocale).SpeechDetectionSensitivity, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botLocale.assistedNluEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotLocale).AssistedNluEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botLocale.assistedNluMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotLocale).AssistedNluMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botLocale.slotResolutionImprovementEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotLocale).SlotResolutionImprovementEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botLocale.slotResolutionModel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotLocale).SlotResolutionModel, ok = plugin.RawToTValue[*mqlAwsLexBedrockModel](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botLocale.descriptiveBotBuilderEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotLocale).DescriptiveBotBuilderEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botLocale.descriptiveBotBuilderModel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotLocale).DescriptiveBotBuilderModel, ok = plugin.RawToTValue[*mqlAwsLexBedrockModel](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botLocale.sampleUtteranceGenerationEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotLocale).SampleUtteranceGenerationEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botLocale.sampleUtteranceGenerationModel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotLocale).SampleUtteranceGenerationModel, ok = plugin.RawToTValue[*mqlAwsLexBedrockModel](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botLocale.intents": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotLocale).Intents, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.lex.botLocale.slotTypes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBotLocale).SlotTypes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.lex.bedrockModel.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBedrockModel).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.lex.bedrockModel.modelArn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBedrockModel).ModelArn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.bedrockModel.foundationModel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBedrockModel).FoundationModel, ok = plugin.RawToTValue[*mqlAwsBedrockFoundationModel](v.Value, v.Error)
+		return
+	},
+	"aws.lex.bedrockModel.inferenceProfile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBedrockModel).InferenceProfile, ok = plugin.RawToTValue[*mqlAwsBedrockInferenceProfile](v.Value, v.Error)
+		return
+	},
+	"aws.lex.bedrockModel.guardrail": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBedrockModel).Guardrail, ok = plugin.RawToTValue[*mqlAwsBedrockGuardrail](v.Value, v.Error)
+		return
+	},
+	"aws.lex.bedrockModel.guardrailVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBedrockModel).GuardrailVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.bedrockModel.traceStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexBedrockModel).TraceStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.intent.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexIntent).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.lex.intent.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexIntent).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.intent.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexIntent).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.intent.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexIntent).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.intent.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexIntent).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.intent.parentIntentSignature": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexIntent).ParentIntentSignature, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.intent.inputContexts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexIntent).InputContexts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.lex.intent.outputContexts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexIntent).OutputContexts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.lex.intent.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexIntent).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.lex.intent.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexIntent).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.lex.intent.dialogCodeHookEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexIntent).DialogCodeHookEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.lex.intent.fulfillmentCodeHookEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexIntent).FulfillmentCodeHookEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.lex.intent.fulfillmentCodeHookActive": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexIntent).FulfillmentCodeHookActive, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.lex.intent.knowledgeBase": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexIntent).KnowledgeBase, ok = plugin.RawToTValue[*mqlAwsBedrockKnowledgeBase](v.Value, v.Error)
+		return
+	},
+	"aws.lex.intent.qnaOpensearchDomainEndpoint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexIntent).QnaOpensearchDomainEndpoint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.intent.qnaModel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexIntent).QnaModel, ok = plugin.RawToTValue[*mqlAwsLexBedrockModel](v.Value, v.Error)
+		return
+	},
+	"aws.lex.intent.qnaExactResponse": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexIntent).QnaExactResponse, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.lex.intent.qInConnectAssistantArn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexIntent).QInConnectAssistantArn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.intent.slots": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexIntent).Slots, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.lex.slot.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexSlot).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.lex.slot.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexSlot).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.slot.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexSlot).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.slot.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexSlot).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.slot.constraint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexSlot).Constraint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.slot.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexSlot).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.lex.slot.slotType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexSlot).SlotType, ok = plugin.RawToTValue[*mqlAwsLexSlotType](v.Value, v.Error)
+		return
+	},
+	"aws.lex.slot.builtInSlotType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexSlot).BuiltInSlotType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.slot.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexSlot).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.lex.slot.obfuscationSettingType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexSlot).ObfuscationSettingType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.slot.allowMultipleValues": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexSlot).AllowMultipleValues, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.lex.slotType.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexSlotType).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.lex.slotType.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexSlotType).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.slotType.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexSlotType).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.slotType.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexSlotType).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.slotType.category": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexSlotType).Category, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.slotType.parentSlotTypeSignature": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexSlotType).ParentSlotTypeSignature, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.slotType.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexSlotType).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.lex.slotType.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexSlotType).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.lex.slotType.resolutionStrategy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexSlotType).ResolutionStrategy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.slotType.grammarBucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexSlotType).GrammarBucket, ok = plugin.RawToTValue[*mqlAwsS3Bucket](v.Value, v.Error)
+		return
+	},
+	"aws.lex.slotType.grammarObjectKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexSlotType).GrammarObjectKey, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.slotType.grammarKmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexSlotType).GrammarKmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
+		return
+	},
+	"aws.lex.testSet.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexTestSet).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.lex.testSet.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexTestSet).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.testSet.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexTestSet).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.testSet.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexTestSet).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.testSet.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexTestSet).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.testSet.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexTestSet).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.testSet.modality": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexTestSet).Modality, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.testSet.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexTestSet).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.testSet.numTurns": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexTestSet).NumTurns, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.lex.testSet.iamRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexTestSet).IamRole, ok = plugin.RawToTValue[*mqlAwsIamRole](v.Value, v.Error)
+		return
+	},
+	"aws.lex.testSet.bucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexTestSet).Bucket, ok = plugin.RawToTValue[*mqlAwsS3Bucket](v.Value, v.Error)
+		return
+	},
+	"aws.lex.testSet.s3Path": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexTestSet).S3Path, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.lex.testSet.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexTestSet).KmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
+		return
+	},
+	"aws.lex.testSet.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexTestSet).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.lex.testSet.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexTestSet).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.lex.testSet.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLexTestSet).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
 }
@@ -245383,5 +246624,1961 @@ func (c *mqlAwsMwaaEnvironmentLogConfiguration) GetLogGroup() *plugin.TValue[*mq
 		}
 
 		return c.logGroup()
+	})
+}
+
+// mqlAwsLex for the aws.lex resource
+type mqlAwsLex struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsLexInternal it will be used here
+	Bots     plugin.TValue[[]any]
+	TestSets plugin.TValue[[]any]
+}
+
+// createAwsLex creates a new instance of this resource
+func createAwsLex(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsLex{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.lex", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsLex) MqlName() string {
+	return "aws.lex"
+}
+
+func (c *mqlAwsLex) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsLex) GetBots() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Bots, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.lex", c.__id, "bots")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.bots()
+	})
+}
+
+func (c *mqlAwsLex) GetTestSets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TestSets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.lex", c.__id, "testSets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.testSets()
+	})
+}
+
+// mqlAwsLexBot for the aws.lex.bot resource
+type mqlAwsLexBot struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsLexBotInternal
+	Arn                     plugin.TValue[string]
+	Id                      plugin.TValue[string]
+	Name                    plugin.TValue[string]
+	Region                  plugin.TValue[string]
+	Description             plugin.TValue[string]
+	Type                    plugin.TValue[string]
+	Status                  plugin.TValue[string]
+	LatestVersion           plugin.TValue[string]
+	UpdatedAt               plugin.TValue[*time.Time]
+	CreatedAt               plugin.TValue[*time.Time]
+	ChildDirected           plugin.TValue[bool]
+	IdleSessionTtlInSeconds plugin.TValue[int64]
+	IamRole                 plugin.TValue[*mqlAwsIamRole]
+	ErrorLoggingEnabled     plugin.TValue[bool]
+	FailureReasons          plugin.TValue[[]any]
+	Members                 plugin.TValue[[]any]
+	Versions                plugin.TValue[[]any]
+	Aliases                 plugin.TValue[[]any]
+	Replicas                plugin.TValue[[]any]
+	ResourcePolicy          plugin.TValue[string]
+	PolicyStatements        plugin.TValue[[]any]
+	HasWildcardPolicy       plugin.TValue[bool]
+	Tags                    plugin.TValue[map[string]any]
+}
+
+// createAwsLexBot creates a new instance of this resource
+func createAwsLexBot(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsLexBot{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.lex.bot", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsLexBot) MqlName() string {
+	return "aws.lex.bot"
+}
+
+func (c *mqlAwsLexBot) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsLexBot) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsLexBot) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsLexBot) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsLexBot) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsLexBot) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsLexBot) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlAwsLexBot) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsLexBot) GetLatestVersion() *plugin.TValue[string] {
+	return &c.LatestVersion
+}
+
+func (c *mqlAwsLexBot) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAwsLexBot) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.CreatedAt, func() (*time.Time, error) {
+		return c.createdAt()
+	})
+}
+
+func (c *mqlAwsLexBot) GetChildDirected() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ChildDirected, func() (bool, error) {
+		return c.childDirected()
+	})
+}
+
+func (c *mqlAwsLexBot) GetIdleSessionTtlInSeconds() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.IdleSessionTtlInSeconds, func() (int64, error) {
+		return c.idleSessionTtlInSeconds()
+	})
+}
+
+func (c *mqlAwsLexBot) GetIamRole() *plugin.TValue[*mqlAwsIamRole] {
+	return plugin.GetOrCompute[*mqlAwsIamRole](&c.IamRole, func() (*mqlAwsIamRole, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.lex.bot", c.__id, "iamRole")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsIamRole), nil
+			}
+		}
+
+		return c.iamRole()
+	})
+}
+
+func (c *mqlAwsLexBot) GetErrorLoggingEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ErrorLoggingEnabled, func() (bool, error) {
+		return c.errorLoggingEnabled()
+	})
+}
+
+func (c *mqlAwsLexBot) GetFailureReasons() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.FailureReasons, func() ([]any, error) {
+		return c.failureReasons()
+	})
+}
+
+func (c *mqlAwsLexBot) GetMembers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Members, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.lex.bot", c.__id, "members")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.members()
+	})
+}
+
+func (c *mqlAwsLexBot) GetVersions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Versions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.lex.bot", c.__id, "versions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.versions()
+	})
+}
+
+func (c *mqlAwsLexBot) GetAliases() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Aliases, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.lex.bot", c.__id, "aliases")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.aliases()
+	})
+}
+
+func (c *mqlAwsLexBot) GetReplicas() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Replicas, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.lex.bot", c.__id, "replicas")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.replicas()
+	})
+}
+
+func (c *mqlAwsLexBot) GetResourcePolicy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ResourcePolicy, func() (string, error) {
+		return c.resourcePolicy()
+	})
+}
+
+func (c *mqlAwsLexBot) GetPolicyStatements() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PolicyStatements, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.lex.bot", c.__id, "policyStatements")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.policyStatements()
+	})
+}
+
+func (c *mqlAwsLexBot) GetHasWildcardPolicy() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasWildcardPolicy, func() (bool, error) {
+		return c.hasWildcardPolicy()
+	})
+}
+
+func (c *mqlAwsLexBot) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+// mqlAwsLexBotMember for the aws.lex.botMember resource
+type mqlAwsLexBotMember struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsLexBotMemberInternal
+	Bot     plugin.TValue[*mqlAwsLexBot]
+	Alias   plugin.TValue[*mqlAwsLexBotAlias]
+	Version plugin.TValue[string]
+}
+
+// createAwsLexBotMember creates a new instance of this resource
+func createAwsLexBotMember(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsLexBotMember{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.lex.botMember", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsLexBotMember) MqlName() string {
+	return "aws.lex.botMember"
+}
+
+func (c *mqlAwsLexBotMember) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsLexBotMember) GetBot() *plugin.TValue[*mqlAwsLexBot] {
+	return plugin.GetOrCompute[*mqlAwsLexBot](&c.Bot, func() (*mqlAwsLexBot, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.lex.botMember", c.__id, "bot")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsLexBot), nil
+			}
+		}
+
+		return c.bot()
+	})
+}
+
+func (c *mqlAwsLexBotMember) GetAlias() *plugin.TValue[*mqlAwsLexBotAlias] {
+	return plugin.GetOrCompute[*mqlAwsLexBotAlias](&c.Alias, func() (*mqlAwsLexBotAlias, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.lex.botMember", c.__id, "alias")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsLexBotAlias), nil
+			}
+		}
+
+		return c.alias()
+	})
+}
+
+func (c *mqlAwsLexBotMember) GetVersion() *plugin.TValue[string] {
+	return &c.Version
+}
+
+// mqlAwsLexBotVersion for the aws.lex.botVersion resource
+type mqlAwsLexBotVersion struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsLexBotVersionInternal
+	Version                 plugin.TValue[string]
+	Status                  plugin.TValue[string]
+	Description             plugin.TValue[string]
+	CreatedAt               plugin.TValue[*time.Time]
+	Bot                     plugin.TValue[*mqlAwsLexBot]
+	ChildDirected           plugin.TValue[bool]
+	IdleSessionTtlInSeconds plugin.TValue[int64]
+	IamRole                 plugin.TValue[*mqlAwsIamRole]
+	FailureReasons          plugin.TValue[[]any]
+	Members                 plugin.TValue[[]any]
+	Locales                 plugin.TValue[[]any]
+}
+
+// createAwsLexBotVersion creates a new instance of this resource
+func createAwsLexBotVersion(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsLexBotVersion{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.lex.botVersion", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsLexBotVersion) MqlName() string {
+	return "aws.lex.botVersion"
+}
+
+func (c *mqlAwsLexBotVersion) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsLexBotVersion) GetVersion() *plugin.TValue[string] {
+	return &c.Version
+}
+
+func (c *mqlAwsLexBotVersion) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsLexBotVersion) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsLexBotVersion) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsLexBotVersion) GetBot() *plugin.TValue[*mqlAwsLexBot] {
+	return plugin.GetOrCompute[*mqlAwsLexBot](&c.Bot, func() (*mqlAwsLexBot, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.lex.botVersion", c.__id, "bot")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsLexBot), nil
+			}
+		}
+
+		return c.bot()
+	})
+}
+
+func (c *mqlAwsLexBotVersion) GetChildDirected() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ChildDirected, func() (bool, error) {
+		return c.childDirected()
+	})
+}
+
+func (c *mqlAwsLexBotVersion) GetIdleSessionTtlInSeconds() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.IdleSessionTtlInSeconds, func() (int64, error) {
+		return c.idleSessionTtlInSeconds()
+	})
+}
+
+func (c *mqlAwsLexBotVersion) GetIamRole() *plugin.TValue[*mqlAwsIamRole] {
+	return plugin.GetOrCompute[*mqlAwsIamRole](&c.IamRole, func() (*mqlAwsIamRole, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.lex.botVersion", c.__id, "iamRole")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsIamRole), nil
+			}
+		}
+
+		return c.iamRole()
+	})
+}
+
+func (c *mqlAwsLexBotVersion) GetFailureReasons() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.FailureReasons, func() ([]any, error) {
+		return c.failureReasons()
+	})
+}
+
+func (c *mqlAwsLexBotVersion) GetMembers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Members, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.lex.botVersion", c.__id, "members")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.members()
+	})
+}
+
+func (c *mqlAwsLexBotVersion) GetLocales() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Locales, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.lex.botVersion", c.__id, "locales")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.locales()
+	})
+}
+
+// mqlAwsLexBotAlias for the aws.lex.botAlias resource
+type mqlAwsLexBotAlias struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsLexBotAliasInternal
+	Arn                      plugin.TValue[string]
+	Id                       plugin.TValue[string]
+	Name                     plugin.TValue[string]
+	Region                   plugin.TValue[string]
+	Description              plugin.TValue[string]
+	Status                   plugin.TValue[string]
+	CreatedAt                plugin.TValue[*time.Time]
+	UpdatedAt                plugin.TValue[*time.Time]
+	Bot                      plugin.TValue[*mqlAwsLexBot]
+	Version                  plugin.TValue[*mqlAwsLexBotVersion]
+	SentimentAnalysisEnabled plugin.TValue[bool]
+	TextLogSettings          plugin.TValue[[]any]
+	AudioLogSettings         plugin.TValue[[]any]
+	LocaleSettings           plugin.TValue[[]any]
+	ResourcePolicy           plugin.TValue[string]
+	PolicyStatements         plugin.TValue[[]any]
+	HasWildcardPolicy        plugin.TValue[bool]
+	Tags                     plugin.TValue[map[string]any]
+}
+
+// createAwsLexBotAlias creates a new instance of this resource
+func createAwsLexBotAlias(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsLexBotAlias{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.lex.botAlias", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsLexBotAlias) MqlName() string {
+	return "aws.lex.botAlias"
+}
+
+func (c *mqlAwsLexBotAlias) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsLexBotAlias) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsLexBotAlias) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsLexBotAlias) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsLexBotAlias) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsLexBotAlias) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsLexBotAlias) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsLexBotAlias) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsLexBotAlias) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAwsLexBotAlias) GetBot() *plugin.TValue[*mqlAwsLexBot] {
+	return plugin.GetOrCompute[*mqlAwsLexBot](&c.Bot, func() (*mqlAwsLexBot, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.lex.botAlias", c.__id, "bot")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsLexBot), nil
+			}
+		}
+
+		return c.bot()
+	})
+}
+
+func (c *mqlAwsLexBotAlias) GetVersion() *plugin.TValue[*mqlAwsLexBotVersion] {
+	return plugin.GetOrCompute[*mqlAwsLexBotVersion](&c.Version, func() (*mqlAwsLexBotVersion, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.lex.botAlias", c.__id, "version")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsLexBotVersion), nil
+			}
+		}
+
+		return c.version()
+	})
+}
+
+func (c *mqlAwsLexBotAlias) GetSentimentAnalysisEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.SentimentAnalysisEnabled, func() (bool, error) {
+		return c.sentimentAnalysisEnabled()
+	})
+}
+
+func (c *mqlAwsLexBotAlias) GetTextLogSettings() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TextLogSettings, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.lex.botAlias", c.__id, "textLogSettings")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.textLogSettings()
+	})
+}
+
+func (c *mqlAwsLexBotAlias) GetAudioLogSettings() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AudioLogSettings, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.lex.botAlias", c.__id, "audioLogSettings")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.audioLogSettings()
+	})
+}
+
+func (c *mqlAwsLexBotAlias) GetLocaleSettings() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.LocaleSettings, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.lex.botAlias", c.__id, "localeSettings")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.localeSettings()
+	})
+}
+
+func (c *mqlAwsLexBotAlias) GetResourcePolicy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ResourcePolicy, func() (string, error) {
+		return c.resourcePolicy()
+	})
+}
+
+func (c *mqlAwsLexBotAlias) GetPolicyStatements() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PolicyStatements, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.lex.botAlias", c.__id, "policyStatements")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.policyStatements()
+	})
+}
+
+func (c *mqlAwsLexBotAlias) GetHasWildcardPolicy() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasWildcardPolicy, func() (bool, error) {
+		return c.hasWildcardPolicy()
+	})
+}
+
+func (c *mqlAwsLexBotAlias) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+// mqlAwsLexBotAliasTextLogSetting for the aws.lex.botAlias.textLogSetting resource
+type mqlAwsLexBotAliasTextLogSetting struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsLexBotAliasTextLogSettingInternal
+	Enabled                 plugin.TValue[bool]
+	SelectiveLoggingEnabled plugin.TValue[bool]
+	LogGroup                plugin.TValue[*mqlAwsCloudwatchLoggroup]
+	LogPrefix               plugin.TValue[string]
+}
+
+// createAwsLexBotAliasTextLogSetting creates a new instance of this resource
+func createAwsLexBotAliasTextLogSetting(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsLexBotAliasTextLogSetting{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.lex.botAlias.textLogSetting", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsLexBotAliasTextLogSetting) MqlName() string {
+	return "aws.lex.botAlias.textLogSetting"
+}
+
+func (c *mqlAwsLexBotAliasTextLogSetting) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsLexBotAliasTextLogSetting) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlAwsLexBotAliasTextLogSetting) GetSelectiveLoggingEnabled() *plugin.TValue[bool] {
+	return &c.SelectiveLoggingEnabled
+}
+
+func (c *mqlAwsLexBotAliasTextLogSetting) GetLogGroup() *plugin.TValue[*mqlAwsCloudwatchLoggroup] {
+	return plugin.GetOrCompute[*mqlAwsCloudwatchLoggroup](&c.LogGroup, func() (*mqlAwsCloudwatchLoggroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.lex.botAlias.textLogSetting", c.__id, "logGroup")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsCloudwatchLoggroup), nil
+			}
+		}
+
+		return c.logGroup()
+	})
+}
+
+func (c *mqlAwsLexBotAliasTextLogSetting) GetLogPrefix() *plugin.TValue[string] {
+	return &c.LogPrefix
+}
+
+// mqlAwsLexBotAliasAudioLogSetting for the aws.lex.botAlias.audioLogSetting resource
+type mqlAwsLexBotAliasAudioLogSetting struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsLexBotAliasAudioLogSettingInternal
+	Enabled                 plugin.TValue[bool]
+	SelectiveLoggingEnabled plugin.TValue[bool]
+	Bucket                  plugin.TValue[*mqlAwsS3Bucket]
+	LogPrefix               plugin.TValue[string]
+	KmsKey                  plugin.TValue[*mqlAwsKmsKey]
+}
+
+// createAwsLexBotAliasAudioLogSetting creates a new instance of this resource
+func createAwsLexBotAliasAudioLogSetting(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsLexBotAliasAudioLogSetting{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.lex.botAlias.audioLogSetting", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsLexBotAliasAudioLogSetting) MqlName() string {
+	return "aws.lex.botAlias.audioLogSetting"
+}
+
+func (c *mqlAwsLexBotAliasAudioLogSetting) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsLexBotAliasAudioLogSetting) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlAwsLexBotAliasAudioLogSetting) GetSelectiveLoggingEnabled() *plugin.TValue[bool] {
+	return &c.SelectiveLoggingEnabled
+}
+
+func (c *mqlAwsLexBotAliasAudioLogSetting) GetBucket() *plugin.TValue[*mqlAwsS3Bucket] {
+	return plugin.GetOrCompute[*mqlAwsS3Bucket](&c.Bucket, func() (*mqlAwsS3Bucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.lex.botAlias.audioLogSetting", c.__id, "bucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsS3Bucket), nil
+			}
+		}
+
+		return c.bucket()
+	})
+}
+
+func (c *mqlAwsLexBotAliasAudioLogSetting) GetLogPrefix() *plugin.TValue[string] {
+	return &c.LogPrefix
+}
+
+func (c *mqlAwsLexBotAliasAudioLogSetting) GetKmsKey() *plugin.TValue[*mqlAwsKmsKey] {
+	return plugin.GetOrCompute[*mqlAwsKmsKey](&c.KmsKey, func() (*mqlAwsKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.lex.botAlias.audioLogSetting", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKmsKey), nil
+			}
+		}
+
+		return c.kmsKey()
+	})
+}
+
+// mqlAwsLexBotAliasLocaleSetting for the aws.lex.botAlias.localeSetting resource
+type mqlAwsLexBotAliasLocaleSetting struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsLexBotAliasLocaleSettingInternal
+	LocaleId                 plugin.TValue[string]
+	Enabled                  plugin.TValue[bool]
+	LambdaFunction           plugin.TValue[*mqlAwsLambdaFunction]
+	CodeHookInterfaceVersion plugin.TValue[string]
+}
+
+// createAwsLexBotAliasLocaleSetting creates a new instance of this resource
+func createAwsLexBotAliasLocaleSetting(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsLexBotAliasLocaleSetting{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.lex.botAlias.localeSetting", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsLexBotAliasLocaleSetting) MqlName() string {
+	return "aws.lex.botAlias.localeSetting"
+}
+
+func (c *mqlAwsLexBotAliasLocaleSetting) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsLexBotAliasLocaleSetting) GetLocaleId() *plugin.TValue[string] {
+	return &c.LocaleId
+}
+
+func (c *mqlAwsLexBotAliasLocaleSetting) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlAwsLexBotAliasLocaleSetting) GetLambdaFunction() *plugin.TValue[*mqlAwsLambdaFunction] {
+	return plugin.GetOrCompute[*mqlAwsLambdaFunction](&c.LambdaFunction, func() (*mqlAwsLambdaFunction, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.lex.botAlias.localeSetting", c.__id, "lambdaFunction")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsLambdaFunction), nil
+			}
+		}
+
+		return c.lambdaFunction()
+	})
+}
+
+func (c *mqlAwsLexBotAliasLocaleSetting) GetCodeHookInterfaceVersion() *plugin.TValue[string] {
+	return &c.CodeHookInterfaceVersion
+}
+
+// mqlAwsLexBotReplica for the aws.lex.botReplica resource
+type mqlAwsLexBotReplica struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsLexBotReplicaInternal it will be used here
+	Region         plugin.TValue[string]
+	Status         plugin.TValue[string]
+	CreatedAt      plugin.TValue[*time.Time]
+	FailureReasons plugin.TValue[[]any]
+}
+
+// createAwsLexBotReplica creates a new instance of this resource
+func createAwsLexBotReplica(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsLexBotReplica{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.lex.botReplica", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsLexBotReplica) MqlName() string {
+	return "aws.lex.botReplica"
+}
+
+func (c *mqlAwsLexBotReplica) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsLexBotReplica) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsLexBotReplica) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsLexBotReplica) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsLexBotReplica) GetFailureReasons() *plugin.TValue[[]any] {
+	return &c.FailureReasons
+}
+
+// mqlAwsLexBotLocale for the aws.lex.botLocale resource
+type mqlAwsLexBotLocale struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsLexBotLocaleInternal
+	LocaleId                         plugin.TValue[string]
+	Name                             plugin.TValue[string]
+	Description                      plugin.TValue[string]
+	Status                           plugin.TValue[string]
+	LastBuildSubmittedAt             plugin.TValue[*time.Time]
+	UpdatedAt                        plugin.TValue[*time.Time]
+	CreatedAt                        plugin.TValue[*time.Time]
+	FailureReasons                   plugin.TValue[[]any]
+	IntentsCount                     plugin.TValue[int64]
+	SlotTypesCount                   plugin.TValue[int64]
+	NluIntentConfidenceThreshold     plugin.TValue[float64]
+	VoiceId                          plugin.TValue[string]
+	VoiceEngine                      plugin.TValue[string]
+	SpeechDetectionSensitivity       plugin.TValue[string]
+	AssistedNluEnabled               plugin.TValue[bool]
+	AssistedNluMode                  plugin.TValue[string]
+	SlotResolutionImprovementEnabled plugin.TValue[bool]
+	SlotResolutionModel              plugin.TValue[*mqlAwsLexBedrockModel]
+	DescriptiveBotBuilderEnabled     plugin.TValue[bool]
+	DescriptiveBotBuilderModel       plugin.TValue[*mqlAwsLexBedrockModel]
+	SampleUtteranceGenerationEnabled plugin.TValue[bool]
+	SampleUtteranceGenerationModel   plugin.TValue[*mqlAwsLexBedrockModel]
+	Intents                          plugin.TValue[[]any]
+	SlotTypes                        plugin.TValue[[]any]
+}
+
+// createAwsLexBotLocale creates a new instance of this resource
+func createAwsLexBotLocale(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsLexBotLocale{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.lex.botLocale", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsLexBotLocale) MqlName() string {
+	return "aws.lex.botLocale"
+}
+
+func (c *mqlAwsLexBotLocale) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsLexBotLocale) GetLocaleId() *plugin.TValue[string] {
+	return &c.LocaleId
+}
+
+func (c *mqlAwsLexBotLocale) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsLexBotLocale) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsLexBotLocale) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsLexBotLocale) GetLastBuildSubmittedAt() *plugin.TValue[*time.Time] {
+	return &c.LastBuildSubmittedAt
+}
+
+func (c *mqlAwsLexBotLocale) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAwsLexBotLocale) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.CreatedAt, func() (*time.Time, error) {
+		return c.createdAt()
+	})
+}
+
+func (c *mqlAwsLexBotLocale) GetFailureReasons() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.FailureReasons, func() ([]any, error) {
+		return c.failureReasons()
+	})
+}
+
+func (c *mqlAwsLexBotLocale) GetIntentsCount() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.IntentsCount, func() (int64, error) {
+		return c.intentsCount()
+	})
+}
+
+func (c *mqlAwsLexBotLocale) GetSlotTypesCount() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.SlotTypesCount, func() (int64, error) {
+		return c.slotTypesCount()
+	})
+}
+
+func (c *mqlAwsLexBotLocale) GetNluIntentConfidenceThreshold() *plugin.TValue[float64] {
+	return plugin.GetOrCompute[float64](&c.NluIntentConfidenceThreshold, func() (float64, error) {
+		return c.nluIntentConfidenceThreshold()
+	})
+}
+
+func (c *mqlAwsLexBotLocale) GetVoiceId() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.VoiceId, func() (string, error) {
+		return c.voiceId()
+	})
+}
+
+func (c *mqlAwsLexBotLocale) GetVoiceEngine() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.VoiceEngine, func() (string, error) {
+		return c.voiceEngine()
+	})
+}
+
+func (c *mqlAwsLexBotLocale) GetSpeechDetectionSensitivity() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.SpeechDetectionSensitivity, func() (string, error) {
+		return c.speechDetectionSensitivity()
+	})
+}
+
+func (c *mqlAwsLexBotLocale) GetAssistedNluEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AssistedNluEnabled, func() (bool, error) {
+		return c.assistedNluEnabled()
+	})
+}
+
+func (c *mqlAwsLexBotLocale) GetAssistedNluMode() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.AssistedNluMode, func() (string, error) {
+		return c.assistedNluMode()
+	})
+}
+
+func (c *mqlAwsLexBotLocale) GetSlotResolutionImprovementEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.SlotResolutionImprovementEnabled, func() (bool, error) {
+		return c.slotResolutionImprovementEnabled()
+	})
+}
+
+func (c *mqlAwsLexBotLocale) GetSlotResolutionModel() *plugin.TValue[*mqlAwsLexBedrockModel] {
+	return plugin.GetOrCompute[*mqlAwsLexBedrockModel](&c.SlotResolutionModel, func() (*mqlAwsLexBedrockModel, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.lex.botLocale", c.__id, "slotResolutionModel")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsLexBedrockModel), nil
+			}
+		}
+
+		return c.slotResolutionModel()
+	})
+}
+
+func (c *mqlAwsLexBotLocale) GetDescriptiveBotBuilderEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.DescriptiveBotBuilderEnabled, func() (bool, error) {
+		return c.descriptiveBotBuilderEnabled()
+	})
+}
+
+func (c *mqlAwsLexBotLocale) GetDescriptiveBotBuilderModel() *plugin.TValue[*mqlAwsLexBedrockModel] {
+	return plugin.GetOrCompute[*mqlAwsLexBedrockModel](&c.DescriptiveBotBuilderModel, func() (*mqlAwsLexBedrockModel, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.lex.botLocale", c.__id, "descriptiveBotBuilderModel")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsLexBedrockModel), nil
+			}
+		}
+
+		return c.descriptiveBotBuilderModel()
+	})
+}
+
+func (c *mqlAwsLexBotLocale) GetSampleUtteranceGenerationEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.SampleUtteranceGenerationEnabled, func() (bool, error) {
+		return c.sampleUtteranceGenerationEnabled()
+	})
+}
+
+func (c *mqlAwsLexBotLocale) GetSampleUtteranceGenerationModel() *plugin.TValue[*mqlAwsLexBedrockModel] {
+	return plugin.GetOrCompute[*mqlAwsLexBedrockModel](&c.SampleUtteranceGenerationModel, func() (*mqlAwsLexBedrockModel, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.lex.botLocale", c.__id, "sampleUtteranceGenerationModel")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsLexBedrockModel), nil
+			}
+		}
+
+		return c.sampleUtteranceGenerationModel()
+	})
+}
+
+func (c *mqlAwsLexBotLocale) GetIntents() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Intents, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.lex.botLocale", c.__id, "intents")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.intents()
+	})
+}
+
+func (c *mqlAwsLexBotLocale) GetSlotTypes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SlotTypes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.lex.botLocale", c.__id, "slotTypes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.slotTypes()
+	})
+}
+
+// mqlAwsLexBedrockModel for the aws.lex.bedrockModel resource
+type mqlAwsLexBedrockModel struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsLexBedrockModelInternal
+	ModelArn         plugin.TValue[string]
+	FoundationModel  plugin.TValue[*mqlAwsBedrockFoundationModel]
+	InferenceProfile plugin.TValue[*mqlAwsBedrockInferenceProfile]
+	Guardrail        plugin.TValue[*mqlAwsBedrockGuardrail]
+	GuardrailVersion plugin.TValue[string]
+	TraceStatus      plugin.TValue[string]
+}
+
+// createAwsLexBedrockModel creates a new instance of this resource
+func createAwsLexBedrockModel(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsLexBedrockModel{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.lex.bedrockModel", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsLexBedrockModel) MqlName() string {
+	return "aws.lex.bedrockModel"
+}
+
+func (c *mqlAwsLexBedrockModel) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsLexBedrockModel) GetModelArn() *plugin.TValue[string] {
+	return &c.ModelArn
+}
+
+func (c *mqlAwsLexBedrockModel) GetFoundationModel() *plugin.TValue[*mqlAwsBedrockFoundationModel] {
+	return plugin.GetOrCompute[*mqlAwsBedrockFoundationModel](&c.FoundationModel, func() (*mqlAwsBedrockFoundationModel, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.lex.bedrockModel", c.__id, "foundationModel")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsBedrockFoundationModel), nil
+			}
+		}
+
+		return c.foundationModel()
+	})
+}
+
+func (c *mqlAwsLexBedrockModel) GetInferenceProfile() *plugin.TValue[*mqlAwsBedrockInferenceProfile] {
+	return plugin.GetOrCompute[*mqlAwsBedrockInferenceProfile](&c.InferenceProfile, func() (*mqlAwsBedrockInferenceProfile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.lex.bedrockModel", c.__id, "inferenceProfile")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsBedrockInferenceProfile), nil
+			}
+		}
+
+		return c.inferenceProfile()
+	})
+}
+
+func (c *mqlAwsLexBedrockModel) GetGuardrail() *plugin.TValue[*mqlAwsBedrockGuardrail] {
+	return plugin.GetOrCompute[*mqlAwsBedrockGuardrail](&c.Guardrail, func() (*mqlAwsBedrockGuardrail, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.lex.bedrockModel", c.__id, "guardrail")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsBedrockGuardrail), nil
+			}
+		}
+
+		return c.guardrail()
+	})
+}
+
+func (c *mqlAwsLexBedrockModel) GetGuardrailVersion() *plugin.TValue[string] {
+	return &c.GuardrailVersion
+}
+
+func (c *mqlAwsLexBedrockModel) GetTraceStatus() *plugin.TValue[string] {
+	return &c.TraceStatus
+}
+
+// mqlAwsLexIntent for the aws.lex.intent resource
+type mqlAwsLexIntent struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsLexIntentInternal
+	Id                          plugin.TValue[string]
+	Name                        plugin.TValue[string]
+	DisplayName                 plugin.TValue[string]
+	Description                 plugin.TValue[string]
+	ParentIntentSignature       plugin.TValue[string]
+	InputContexts               plugin.TValue[[]any]
+	OutputContexts              plugin.TValue[[]any]
+	UpdatedAt                   plugin.TValue[*time.Time]
+	CreatedAt                   plugin.TValue[*time.Time]
+	DialogCodeHookEnabled       plugin.TValue[bool]
+	FulfillmentCodeHookEnabled  plugin.TValue[bool]
+	FulfillmentCodeHookActive   plugin.TValue[bool]
+	KnowledgeBase               plugin.TValue[*mqlAwsBedrockKnowledgeBase]
+	QnaOpensearchDomainEndpoint plugin.TValue[string]
+	QnaModel                    plugin.TValue[*mqlAwsLexBedrockModel]
+	QnaExactResponse            plugin.TValue[bool]
+	QInConnectAssistantArn      plugin.TValue[string]
+	Slots                       plugin.TValue[[]any]
+}
+
+// createAwsLexIntent creates a new instance of this resource
+func createAwsLexIntent(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsLexIntent{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.lex.intent", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsLexIntent) MqlName() string {
+	return "aws.lex.intent"
+}
+
+func (c *mqlAwsLexIntent) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsLexIntent) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsLexIntent) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsLexIntent) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlAwsLexIntent) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsLexIntent) GetParentIntentSignature() *plugin.TValue[string] {
+	return &c.ParentIntentSignature
+}
+
+func (c *mqlAwsLexIntent) GetInputContexts() *plugin.TValue[[]any] {
+	return &c.InputContexts
+}
+
+func (c *mqlAwsLexIntent) GetOutputContexts() *plugin.TValue[[]any] {
+	return &c.OutputContexts
+}
+
+func (c *mqlAwsLexIntent) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAwsLexIntent) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.CreatedAt, func() (*time.Time, error) {
+		return c.createdAt()
+	})
+}
+
+func (c *mqlAwsLexIntent) GetDialogCodeHookEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.DialogCodeHookEnabled, func() (bool, error) {
+		return c.dialogCodeHookEnabled()
+	})
+}
+
+func (c *mqlAwsLexIntent) GetFulfillmentCodeHookEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.FulfillmentCodeHookEnabled, func() (bool, error) {
+		return c.fulfillmentCodeHookEnabled()
+	})
+}
+
+func (c *mqlAwsLexIntent) GetFulfillmentCodeHookActive() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.FulfillmentCodeHookActive, func() (bool, error) {
+		return c.fulfillmentCodeHookActive()
+	})
+}
+
+func (c *mqlAwsLexIntent) GetKnowledgeBase() *plugin.TValue[*mqlAwsBedrockKnowledgeBase] {
+	return plugin.GetOrCompute[*mqlAwsBedrockKnowledgeBase](&c.KnowledgeBase, func() (*mqlAwsBedrockKnowledgeBase, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.lex.intent", c.__id, "knowledgeBase")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsBedrockKnowledgeBase), nil
+			}
+		}
+
+		return c.knowledgeBase()
+	})
+}
+
+func (c *mqlAwsLexIntent) GetQnaOpensearchDomainEndpoint() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.QnaOpensearchDomainEndpoint, func() (string, error) {
+		return c.qnaOpensearchDomainEndpoint()
+	})
+}
+
+func (c *mqlAwsLexIntent) GetQnaModel() *plugin.TValue[*mqlAwsLexBedrockModel] {
+	return plugin.GetOrCompute[*mqlAwsLexBedrockModel](&c.QnaModel, func() (*mqlAwsLexBedrockModel, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.lex.intent", c.__id, "qnaModel")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsLexBedrockModel), nil
+			}
+		}
+
+		return c.qnaModel()
+	})
+}
+
+func (c *mqlAwsLexIntent) GetQnaExactResponse() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.QnaExactResponse, func() (bool, error) {
+		return c.qnaExactResponse()
+	})
+}
+
+func (c *mqlAwsLexIntent) GetQInConnectAssistantArn() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.QInConnectAssistantArn, func() (string, error) {
+		return c.qInConnectAssistantArn()
+	})
+}
+
+func (c *mqlAwsLexIntent) GetSlots() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Slots, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.lex.intent", c.__id, "slots")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.slots()
+	})
+}
+
+// mqlAwsLexSlot for the aws.lex.slot resource
+type mqlAwsLexSlot struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsLexSlotInternal
+	Id                     plugin.TValue[string]
+	Name                   plugin.TValue[string]
+	Description            plugin.TValue[string]
+	Constraint             plugin.TValue[string]
+	UpdatedAt              plugin.TValue[*time.Time]
+	SlotType               plugin.TValue[*mqlAwsLexSlotType]
+	BuiltInSlotType        plugin.TValue[string]
+	CreatedAt              plugin.TValue[*time.Time]
+	ObfuscationSettingType plugin.TValue[string]
+	AllowMultipleValues    plugin.TValue[bool]
+}
+
+// createAwsLexSlot creates a new instance of this resource
+func createAwsLexSlot(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsLexSlot{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.lex.slot", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsLexSlot) MqlName() string {
+	return "aws.lex.slot"
+}
+
+func (c *mqlAwsLexSlot) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsLexSlot) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsLexSlot) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsLexSlot) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsLexSlot) GetConstraint() *plugin.TValue[string] {
+	return &c.Constraint
+}
+
+func (c *mqlAwsLexSlot) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAwsLexSlot) GetSlotType() *plugin.TValue[*mqlAwsLexSlotType] {
+	return plugin.GetOrCompute[*mqlAwsLexSlotType](&c.SlotType, func() (*mqlAwsLexSlotType, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.lex.slot", c.__id, "slotType")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsLexSlotType), nil
+			}
+		}
+
+		return c.slotType()
+	})
+}
+
+func (c *mqlAwsLexSlot) GetBuiltInSlotType() *plugin.TValue[string] {
+	return &c.BuiltInSlotType
+}
+
+func (c *mqlAwsLexSlot) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.CreatedAt, func() (*time.Time, error) {
+		return c.createdAt()
+	})
+}
+
+func (c *mqlAwsLexSlot) GetObfuscationSettingType() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ObfuscationSettingType, func() (string, error) {
+		return c.obfuscationSettingType()
+	})
+}
+
+func (c *mqlAwsLexSlot) GetAllowMultipleValues() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AllowMultipleValues, func() (bool, error) {
+		return c.allowMultipleValues()
+	})
+}
+
+// mqlAwsLexSlotType for the aws.lex.slotType resource
+type mqlAwsLexSlotType struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsLexSlotTypeInternal
+	Id                      plugin.TValue[string]
+	Name                    plugin.TValue[string]
+	Description             plugin.TValue[string]
+	Category                plugin.TValue[string]
+	ParentSlotTypeSignature plugin.TValue[string]
+	UpdatedAt               plugin.TValue[*time.Time]
+	CreatedAt               plugin.TValue[*time.Time]
+	ResolutionStrategy      plugin.TValue[string]
+	GrammarBucket           plugin.TValue[*mqlAwsS3Bucket]
+	GrammarObjectKey        plugin.TValue[string]
+	GrammarKmsKey           plugin.TValue[*mqlAwsKmsKey]
+}
+
+// createAwsLexSlotType creates a new instance of this resource
+func createAwsLexSlotType(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsLexSlotType{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.lex.slotType", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsLexSlotType) MqlName() string {
+	return "aws.lex.slotType"
+}
+
+func (c *mqlAwsLexSlotType) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsLexSlotType) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsLexSlotType) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsLexSlotType) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsLexSlotType) GetCategory() *plugin.TValue[string] {
+	return &c.Category
+}
+
+func (c *mqlAwsLexSlotType) GetParentSlotTypeSignature() *plugin.TValue[string] {
+	return &c.ParentSlotTypeSignature
+}
+
+func (c *mqlAwsLexSlotType) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAwsLexSlotType) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.CreatedAt, func() (*time.Time, error) {
+		return c.createdAt()
+	})
+}
+
+func (c *mqlAwsLexSlotType) GetResolutionStrategy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ResolutionStrategy, func() (string, error) {
+		return c.resolutionStrategy()
+	})
+}
+
+func (c *mqlAwsLexSlotType) GetGrammarBucket() *plugin.TValue[*mqlAwsS3Bucket] {
+	return plugin.GetOrCompute[*mqlAwsS3Bucket](&c.GrammarBucket, func() (*mqlAwsS3Bucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.lex.slotType", c.__id, "grammarBucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsS3Bucket), nil
+			}
+		}
+
+		return c.grammarBucket()
+	})
+}
+
+func (c *mqlAwsLexSlotType) GetGrammarObjectKey() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.GrammarObjectKey, func() (string, error) {
+		return c.grammarObjectKey()
+	})
+}
+
+func (c *mqlAwsLexSlotType) GetGrammarKmsKey() *plugin.TValue[*mqlAwsKmsKey] {
+	return plugin.GetOrCompute[*mqlAwsKmsKey](&c.GrammarKmsKey, func() (*mqlAwsKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.lex.slotType", c.__id, "grammarKmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKmsKey), nil
+			}
+		}
+
+		return c.grammarKmsKey()
+	})
+}
+
+// mqlAwsLexTestSet for the aws.lex.testSet resource
+type mqlAwsLexTestSet struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsLexTestSetInternal
+	Arn         plugin.TValue[string]
+	Id          plugin.TValue[string]
+	Name        plugin.TValue[string]
+	Region      plugin.TValue[string]
+	Description plugin.TValue[string]
+	Modality    plugin.TValue[string]
+	Status      plugin.TValue[string]
+	NumTurns    plugin.TValue[int64]
+	IamRole     plugin.TValue[*mqlAwsIamRole]
+	Bucket      plugin.TValue[*mqlAwsS3Bucket]
+	S3Path      plugin.TValue[string]
+	KmsKey      plugin.TValue[*mqlAwsKmsKey]
+	CreatedAt   plugin.TValue[*time.Time]
+	UpdatedAt   plugin.TValue[*time.Time]
+	Tags        plugin.TValue[map[string]any]
+}
+
+// createAwsLexTestSet creates a new instance of this resource
+func createAwsLexTestSet(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsLexTestSet{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.lex.testSet", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsLexTestSet) MqlName() string {
+	return "aws.lex.testSet"
+}
+
+func (c *mqlAwsLexTestSet) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsLexTestSet) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsLexTestSet) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsLexTestSet) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsLexTestSet) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsLexTestSet) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsLexTestSet) GetModality() *plugin.TValue[string] {
+	return &c.Modality
+}
+
+func (c *mqlAwsLexTestSet) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsLexTestSet) GetNumTurns() *plugin.TValue[int64] {
+	return &c.NumTurns
+}
+
+func (c *mqlAwsLexTestSet) GetIamRole() *plugin.TValue[*mqlAwsIamRole] {
+	return plugin.GetOrCompute[*mqlAwsIamRole](&c.IamRole, func() (*mqlAwsIamRole, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.lex.testSet", c.__id, "iamRole")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsIamRole), nil
+			}
+		}
+
+		return c.iamRole()
+	})
+}
+
+func (c *mqlAwsLexTestSet) GetBucket() *plugin.TValue[*mqlAwsS3Bucket] {
+	return plugin.GetOrCompute[*mqlAwsS3Bucket](&c.Bucket, func() (*mqlAwsS3Bucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.lex.testSet", c.__id, "bucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsS3Bucket), nil
+			}
+		}
+
+		return c.bucket()
+	})
+}
+
+func (c *mqlAwsLexTestSet) GetS3Path() *plugin.TValue[string] {
+	return &c.S3Path
+}
+
+func (c *mqlAwsLexTestSet) GetKmsKey() *plugin.TValue[*mqlAwsKmsKey] {
+	return plugin.GetOrCompute[*mqlAwsKmsKey](&c.KmsKey, func() (*mqlAwsKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.lex.testSet", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKmsKey), nil
+			}
+		}
+
+		return c.kmsKey()
+	})
+}
+
+func (c *mqlAwsLexTestSet) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsLexTestSet) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAwsLexTestSet) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
 	})
 }

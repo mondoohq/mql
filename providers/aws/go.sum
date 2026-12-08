@@ -225,6 +225,8 @@ github.com/aws/aws-sdk-go-v2/service/lakeformation v1.60.0 h1:Qg1gafox3EUGZ3oBNV
 github.com/aws/aws-sdk-go-v2/service/lakeformation v1.60.0/go.mod h1:oqeCtOP5/kIlOZ3ODUTefUeT11ZOXV3EXat/xZWw0D4=
 github.com/aws/aws-sdk-go-v2/service/lambda v1.118.3 h1:fM3LkWj64odqajWXgUhusQwr/g3yQRYMMwmo0PZ4r48=
 github.com/aws/aws-sdk-go-v2/service/lambda v1.118.3/go.mod h1:xSb89mhkz1Rm9ryvDfjiAwHE1xZENyiGLWY1wJLXxaY=
+github.com/aws/aws-sdk-go-v2/service/lexmodelsv2 v1.72.10 h1:wTQtq44e46/wFUMWGZg8u2XiyWieoqMLZrLdWg+eWn0=
+github.com/aws/aws-sdk-go-v2/service/lexmodelsv2 v1.72.10/go.mod h1:G5vwwW7ef1X/E0CC8gEEfTjZt957jsmkfOphm4rOmoo=
 github.com/aws/aws-sdk-go-v2/service/lightsail v1.72.3 h1:T8be0pztUq72Hi/DE4gA1v8Xg2XzLsGT+H0fyUOYgeI=
 github.com/aws/aws-sdk-go-v2/service/lightsail v1.72.3/go.mod h1:vpHBIvcrmDms/Ig+VNpF22RotOmilRyRewSI/DBDWlI=
 github.com/aws/aws-sdk-go-v2/service/macie2 v1.60.8 h1:ciKXWgMTSF1VzvwRF8l13bYNO3fGOmCDYKyWwc3UeAo=

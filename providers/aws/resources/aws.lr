@@ -40793,3 +40793,535 @@ private aws.mwaa.environment.logConfiguration @defaults("module enabled logLevel
   // CloudWatch log group receiving the logs
   logGroup() aws.cloudwatch.loggroup
 }
+
+// Amazon Lex V2
+//
+// Conversational bots built with Amazon Lex V2 and the test sets used to
+// evaluate them, in every enabled region. `bots` lists the bots and bot
+// networks, and `testSets` lists the test sets with their S3 storage and
+// encryption.
+aws.lex {
+  // Bots and bot networks in the account
+  bots() []aws.lex.bot
+  // Test sets used to evaluate bot performance
+  testSets() []aws.lex.testSet
+}
+
+// Amazon Lex V2 bot
+//
+// A conversational bot, or a network of bots that routes each conversation to
+// a member bot. `childDirected` reports whether the bot is subject to COPPA,
+// `iamRole` is the role Lex assumes to call other services, and
+// `idleSessionTtlInSeconds` is how long a conversation's session data is kept
+// without user input. `aliases` lists the deployments with their conversation
+// log, sentiment analysis, and Lambda code hook settings, `versions` lists the
+// draft and numbered versions with their locales, and `hasWildcardPolicy`
+// reads the resource-based policy. The `arn` field selects a bot.
+private aws.lex.bot @defaults("name type status") {
+  // ARN of the bot
+  arn string
+  // Unique identifier of the bot
+  id string
+  // Name of the bot
+  name string
+  // Region where the bot exists
+  region string
+  // Description of the bot
+  description string
+  // Kind of bot
+  //
+  // Bot for a single bot, or BotNetwork for a network of bots.
+  type string
+  // Current status of the bot
+  //
+  // For example Available, Creating, Versioning, Failed, Inactive, Importing, Updating, or Deleting.
+  status string
+  // Latest numbered version of the bot
+  //
+  // Empty when the bot has only the DRAFT version.
+  latestVersion string
+  // Time the bot was last updated
+  updatedAt time
+  // Time the bot was created
+  createdAt() time
+  // Whether the bot is directed at children under 13 and subject to COPPA
+  childDirected() bool
+  // Seconds a session's conversation data is kept without user input
+  idleSessionTtlInSeconds() int
+  // IAM role Lex assumes to call other services for the bot
+  iamRole() aws.iam.role
+  // Whether Lex logs errors that occur during conversations with the bot
+  errorLoggingEnabled() bool
+  // Reasons the bot failed to build or update
+  failureReasons() []string
+  // Member bots of a bot network
+  //
+  // Empty for a single bot.
+  members() []aws.lex.botMember
+  // Draft and numbered versions of the bot
+  versions() []aws.lex.botVersion
+  // Aliases that deploy a version of the bot
+  aliases() []aws.lex.botAlias
+  // Regions the bot is replicated to with Global Resiliency
+  replicas() []aws.lex.botReplica
+  // Resource-based policy document controlling access to the bot
+  //
+  // Null when no policy is attached.
+  resourcePolicy() string
+  // Parsed statements of the resource-based policy
+  //
+  // Empty when no policy is attached.
+  policyStatements() []aws.iam.policyStatement
+  // Whether the resource-based policy grants access to a wildcard principal
+  //
+  // True when an Allow statement grants a wildcard principal access that is
+  // not scoped by a source-restricting condition.
+  hasWildcardPolicy() bool
+  // Tags on the bot
+  tags() map[string]string
+}
+
+// Amazon Lex V2 bot network member
+private aws.lex.botMember @defaults("version") {
+  // Member bot
+  bot() aws.lex.bot
+  // Alias of the member bot that the network routes to
+  alias() aws.lex.botAlias
+  // Version of the member bot
+  version string
+}
+
+// Amazon Lex V2 bot version
+//
+// A draft or numbered snapshot of a bot's configuration. `version` is DRAFT
+// for the editable version. `childDirected`, `iamRole`, and
+// `idleSessionTtlInSeconds` report the settings captured in the version, and
+// `locales` lists the languages it supports.
+private aws.lex.botVersion @defaults("version status") {
+  // Version label
+  //
+  // DRAFT or a version number.
+  version string
+  // Status of the version
+  status string
+  // Description of the version
+  description string
+  // Time the version was created
+  createdAt time
+  // Bot the version belongs to
+  bot() aws.lex.bot
+  // Whether the version is directed at children under 13 and subject to COPPA
+  childDirected() bool
+  // Seconds a session's conversation data is kept without user input
+  idleSessionTtlInSeconds() int
+  // IAM role Lex assumes to call other services for the version
+  iamRole() aws.iam.role
+  // Reasons the version failed to build
+  failureReasons() []string
+  // Member bots of a bot network version
+  //
+  // Empty for a single bot.
+  members() []aws.lex.botMember
+  // Languages and locales the version supports
+  locales() []aws.lex.botLocale
+}
+
+// Amazon Lex V2 bot alias
+//
+// A deployment that points clients at one version of a bot.
+// `textLogSettings` and `audioLogSettings` report where conversation
+// transcripts and audio are logged and how they are encrypted,
+// `sentimentAnalysisEnabled` reports whether user utterances are sent to
+// Amazon Comprehend, and `localeSettings` lists the Lambda functions that run
+// as code hooks. The `arn` field selects an alias.
+private aws.lex.botAlias @defaults("name status") {
+  // ARN of the alias
+  arn string
+  // Unique identifier of the alias
+  id string
+  // Name of the alias
+  name string
+  // Region where the alias exists
+  region string
+  // Description of the alias
+  description string
+  // Current status of the alias
+  //
+  // One of Creating, Available, Deleting, or Failed.
+  status string
+  // Time the alias was created
+  createdAt time
+  // Time the alias was last updated
+  updatedAt time
+  // Bot the alias belongs to
+  bot() aws.lex.bot
+  // Bot version the alias deploys
+  version() aws.lex.botVersion
+  // Whether user utterances are analyzed for sentiment with Amazon Comprehend
+  sentimentAnalysisEnabled() bool
+  // Where text transcripts of conversations are logged
+  //
+  // Empty when text conversation logs are not configured.
+  textLogSettings() []aws.lex.botAlias.textLogSetting
+  // Where audio of conversations is logged
+  //
+  // Empty when audio conversation logs are not configured.
+  audioLogSettings() []aws.lex.botAlias.audioLogSetting
+  // Per-locale settings, including the Lambda code hook
+  localeSettings() []aws.lex.botAlias.localeSetting
+  // Resource-based policy document controlling access to the alias
+  //
+  // Null when no policy is attached.
+  resourcePolicy() string
+  // Parsed statements of the resource-based policy
+  //
+  // Empty when no policy is attached.
+  policyStatements() []aws.iam.policyStatement
+  // Whether the resource-based policy grants access to a wildcard principal
+  //
+  // True when an Allow statement grants a wildcard principal access that is
+  // not scoped by a source-restricting condition.
+  hasWildcardPolicy() bool
+  // Tags on the alias
+  tags() map[string]string
+}
+
+// Amazon Lex V2 text conversation log setting
+private aws.lex.botAlias.textLogSetting @defaults("enabled logPrefix") {
+  // Whether text conversation logs are delivered
+  enabled bool
+  // Whether only conversations selected by the bot's logging rules are logged
+  selectiveLoggingEnabled bool
+  // CloudWatch log group receiving the transcripts
+  logGroup() aws.cloudwatch.loggroup
+  // Prefix of the log streams in the log group
+  logPrefix string
+}
+
+// Amazon Lex V2 audio conversation log setting
+private aws.lex.botAlias.audioLogSetting @defaults("enabled logPrefix") {
+  // Whether audio conversation logs are delivered
+  enabled bool
+  // Whether only conversations selected by the bot's logging rules are logged
+  selectiveLoggingEnabled bool
+  // S3 bucket receiving the audio
+  bucket() aws.s3.bucket
+  // Prefix of the audio objects in the bucket
+  logPrefix string
+  // Customer-managed KMS key encrypting the audio
+  //
+  // Null when the audio is encrypted with the bucket's default encryption.
+  kmsKey() aws.kms.key
+}
+
+// Amazon Lex V2 bot alias locale setting
+private aws.lex.botAlias.localeSetting @defaults("localeId enabled") {
+  // Language and locale, for example en_US
+  localeId string
+  // Whether the locale is enabled for the alias
+  enabled bool
+  // Lambda function invoked as the code hook for the locale
+  //
+  // Null when no code hook is configured.
+  lambdaFunction() aws.lambda.function
+  // Version of the request and response format the code hook uses
+  codeHookInterfaceVersion string
+}
+
+// Amazon Lex V2 bot replica
+private aws.lex.botReplica @defaults("region status") {
+  // Region the bot is replicated to
+  region string
+  // Status of the replica
+  //
+  // One of Enabling, Enabled, Deleting, or Failed.
+  status string
+  // Time the replica was created
+  createdAt time
+  // Reasons replication failed
+  failureReasons []string
+}
+
+// Amazon Lex V2 bot locale
+//
+// A language a bot version supports, with its intents and slot types.
+// `voiceId` and `voiceEngine` report the Amazon Polly voice,
+// `nluIntentConfidenceThreshold` the confidence below which the fallback
+// intent is chosen, and the generative AI fields report which Amazon Bedrock
+// features the locale uses and with which model and guardrail.
+private aws.lex.botLocale @defaults("localeId status") {
+  // Language and locale, for example en_US
+  localeId string
+  // Name of the locale
+  name string
+  // Description of the locale
+  description string
+  // Current status of the locale
+  //
+  // For example Built, NotBuilt, ReadyExpressTesting, Building, or Failed.
+  status string
+  // Time the locale was last built
+  lastBuildSubmittedAt time
+  // Time the locale was last updated
+  updatedAt time
+  // Time the locale was created
+  createdAt() time
+  // Reasons the locale failed to build
+  failureReasons() []string
+  // Number of intents in the locale
+  intentsCount() int
+  // Number of slot types in the locale
+  slotTypesCount() int
+  // Confidence score below which the fallback intent is chosen
+  nluIntentConfidenceThreshold() float
+  // Amazon Polly voice used for spoken responses
+  voiceId() string
+  // Amazon Polly engine used for spoken responses
+  //
+  // One of standard, neural, long-form, or generative.
+  voiceEngine() string
+  // Sensitivity of speech detection to background noise
+  //
+  // One of Default, HighNoiseTolerance, or MaximumNoiseTolerance.
+  speechDetectionSensitivity() string
+  // Whether Assisted NLU uses a large language model to improve intent recognition
+  assistedNluEnabled() bool
+  // How Assisted NLU is used
+  //
+  // One of Primary, Fallback, or DialogManager. Empty when Assisted NLU is not enabled.
+  assistedNluMode() string
+  // Whether assisted slot resolution uses an Amazon Bedrock model
+  slotResolutionImprovementEnabled() bool
+  // Amazon Bedrock model used for assisted slot resolution
+  //
+  // Null when no model is configured.
+  slotResolutionModel() aws.lex.bedrockModel
+  // Whether descriptive bot building uses an Amazon Bedrock model
+  descriptiveBotBuilderEnabled() bool
+  // Amazon Bedrock model used for descriptive bot building
+  //
+  // Null when no model is configured.
+  descriptiveBotBuilderModel() aws.lex.bedrockModel
+  // Whether sample utterances are generated with an Amazon Bedrock model
+  sampleUtteranceGenerationEnabled() bool
+  // Amazon Bedrock model used to generate sample utterances
+  //
+  // Null when no model is configured.
+  sampleUtteranceGenerationModel() aws.lex.bedrockModel
+  // Intents defined in the locale
+  intents() []aws.lex.intent
+  // Custom slot types defined in the locale
+  slotTypes() []aws.lex.slotType
+}
+
+// Amazon Bedrock model used by an Amazon Lex V2 feature
+private aws.lex.bedrockModel @defaults("modelArn guardrailVersion") {
+  // ARN of the model
+  //
+  // A foundation model or inference profile ARN.
+  modelArn string
+  // Foundation model
+  //
+  // Null when the model is not a foundation model.
+  foundationModel() aws.bedrock.foundationModel
+  // Inference profile
+  //
+  // Null when the model is not an inference profile.
+  inferenceProfile() aws.bedrock.inferenceProfile
+  // Guardrail applied to the model's input and output
+  //
+  // Null when no guardrail is configured.
+  guardrail() aws.bedrock.guardrail
+  // Version of the guardrail
+  //
+  // Empty when no guardrail is configured.
+  guardrailVersion string
+  // Whether Amazon Bedrock traces are enabled
+  //
+  // ENABLED or DISABLED.
+  traceStatus string
+}
+
+// Amazon Lex V2 intent
+//
+// An action a user wants to perform, with the code hooks that handle it.
+// `parentIntentSignature` names the built-in intent the intent extends, such as
+// AMAZON.QnAIntent or AMAZON.FallbackIntent. `fulfillmentCodeHookEnabled` and
+// `dialogCodeHookEnabled` report whether the alias's Lambda function runs for
+// the intent, and `knowledgeBase` and `qnaModel` report the data source and
+// model an AMAZON.QnAIntent answers from.
+private aws.lex.intent @defaults("name parentIntentSignature") {
+  // Unique identifier of the intent
+  id string
+  // Name of the intent
+  name string
+  // Display name of the intent
+  displayName string
+  // Description of the intent
+  description string
+  // Built-in intent the intent extends
+  //
+  // Empty for a custom intent.
+  parentIntentSignature string
+  // Contexts that must be active for the intent to be recognized
+  inputContexts []string
+  // Contexts activated when the intent is fulfilled
+  outputContexts []string
+  // Time the intent was last updated
+  updatedAt time
+  // Time the intent was created
+  createdAt() time
+  // Whether the Lambda code hook runs at each turn of the conversation
+  dialogCodeHookEnabled() bool
+  // Whether a Lambda function fulfills the intent
+  fulfillmentCodeHookEnabled() bool
+  // Whether the fulfillment code hook is active
+  //
+  // Null when no fulfillment code hook is configured.
+  fulfillmentCodeHookActive() bool
+  // Amazon Bedrock knowledge base an AMAZON.QnAIntent answers from
+  //
+  // Null when the intent does not use a knowledge base.
+  knowledgeBase() aws.bedrock.knowledgeBase
+  // Endpoint of the Amazon OpenSearch Service domain an AMAZON.QnAIntent answers from
+  //
+  // Empty when the intent does not use OpenSearch Service.
+  qnaOpensearchDomainEndpoint() string
+  // Amazon Bedrock model an AMAZON.QnAIntent uses to generate answers
+  //
+  // Null when the intent is not an AMAZON.QnAIntent.
+  qnaModel() aws.lex.bedrockModel
+  // Whether an AMAZON.QnAIntent returns stored answers verbatim instead of generated ones
+  qnaExactResponse() bool
+  // ARN of the Amazon Q in Connect assistant an AMAZON.QInConnectIntent uses
+  //
+  // Empty when the intent is not an AMAZON.QInConnectIntent.
+  qInConnectAssistantArn() string
+  // Slots the intent collects
+  slots() []aws.lex.slot
+}
+
+// Amazon Lex V2 slot
+//
+// A value an intent collects from the user. `obfuscationSettingType` reports
+// whether the value is masked in conversation logs, and `slotType` is the
+// custom slot type that defines the values. The `builtInSlotType` field names
+// the built-in slot type for a slot that uses one.
+private aws.lex.slot @defaults("name constraint") {
+  // Unique identifier of the slot
+  id string
+  // Name of the slot
+  name string
+  // Description of the slot
+  description string
+  // Whether the slot must be filled
+  //
+  // Required or Optional.
+  constraint string
+  // Time the slot was last updated
+  updatedAt time
+  // Custom slot type that defines the slot's values
+  //
+  // Null when the slot uses a built-in slot type.
+  slotType() aws.lex.slotType
+  // Built-in slot type the slot uses, for example AMAZON.Number
+  //
+  // Empty when the slot uses a custom slot type.
+  builtInSlotType string
+  // Time the slot was created
+  createdAt() time
+  // Whether the slot value is masked in conversation logs
+  //
+  // DefaultObfuscation or None.
+  obfuscationSettingType() string
+  // Whether the slot accepts more than one value
+  allowMultipleValues() bool
+}
+
+// Amazon Lex V2 slot type
+//
+// A custom set of values a slot accepts. `category` reports whether the values
+// are listed, extend a built-in type, or come from a grammar file, and
+// `grammarBucket` and `grammarKmsKey` report where an ExternalGrammar slot
+// type's grammar is stored and how it is encrypted.
+private aws.lex.slotType @defaults("name category") {
+  // Unique identifier of the slot type
+  id string
+  // Name of the slot type
+  name string
+  // Description of the slot type
+  description string
+  // Kind of slot type
+  //
+  // One of Custom, Extended, ExternalGrammar, or Composite.
+  category string
+  // Built-in slot type the slot type extends
+  //
+  // Empty when the slot type does not extend a built-in type.
+  parentSlotTypeSignature string
+  // Time the slot type was last updated
+  updatedAt time
+  // Time the slot type was created
+  createdAt() time
+  // How a slot value is resolved against the slot type's values
+  //
+  // One of OriginalValue, TopResolution, or Concatenation. Empty when not set.
+  resolutionStrategy() string
+  // S3 bucket storing an ExternalGrammar slot type's grammar
+  //
+  // Null when the slot type does not use a grammar file.
+  grammarBucket() aws.s3.bucket
+  // Key of the grammar file in the bucket
+  //
+  // Empty when the slot type does not use a grammar file.
+  grammarObjectKey() string
+  // KMS key that decrypts the grammar file
+  //
+  // Null when the grammar file is not encrypted with a customer-managed key.
+  grammarKmsKey() aws.kms.key
+}
+
+// Amazon Lex V2 test set
+//
+// Recorded or written conversations used to measure a bot's accuracy. `bucket`
+// and `kmsKey` report where the conversations are stored and how they are
+// encrypted, and `iamRole` is the role Lex assumes to read them. The `arn`
+// field selects a test set.
+private aws.lex.testSet @defaults("name modality status") {
+  // ARN of the test set
+  arn string
+  // Unique identifier of the test set
+  id string
+  // Name of the test set
+  name string
+  // Region where the test set exists
+  region string
+  // Description of the test set
+  description string
+  // Whether the test set holds written or spoken conversations
+  //
+  // Text or Audio.
+  modality string
+  // Current status of the test set
+  //
+  // One of Importing, PendingAnnotation, Deleting, ValidationError, or Ready.
+  status string
+  // Number of conversation turns in the test set
+  numTurns int
+  // IAM role Lex assumes to read the test set
+  iamRole() aws.iam.role
+  // S3 bucket storing the test set
+  bucket() aws.s3.bucket
+  // Path of the test set in the bucket
+  s3Path string
+  // KMS key encrypting the test set
+  //
+  // Null when no customer-managed key is configured.
+  kmsKey() aws.kms.key
+  // Time the test set was created
+  createdAt time
+  // Time the test set was last updated
+  updatedAt time
+  // Tags on the test set
+  tags() map[string]string
+}

@@ -737,6 +737,24 @@
     "lambda:ListProvisionedConcurrencyConfigs",
     "lambda:ListTags",
     "lambda:ListVersionsByFunction",
+    "lex:DescribeBot",
+    "lex:DescribeBotAlias",
+    "lex:DescribeBotLocale",
+    "lex:DescribeBotVersion",
+    "lex:DescribeIntent",
+    "lex:DescribeResourcePolicy",
+    "lex:DescribeSlot",
+    "lex:DescribeSlotType",
+    "lex:ListBotAliases",
+    "lex:ListBotLocales",
+    "lex:ListBotReplicas",
+    "lex:ListBotVersions",
+    "lex:ListBots",
+    "lex:ListIntents",
+    "lex:ListSlotTypes",
+    "lex:ListSlots",
+    "lex:ListTagsForResource",
+    "lex:ListTestSets",
     "lightsail:GetBuckets",
     "lightsail:GetDisks",
     "lightsail:GetDistributions",
@@ -5803,6 +5821,114 @@
       "service": "lambda",
       "action": "ListVersionsByFunction",
       "source_file": "aws_lambda.go"
+    },
+    {
+      "permission": "lex:DescribeBot",
+      "service": "lex",
+      "action": "DescribeBot",
+      "source_file": "aws_lex.go"
+    },
+    {
+      "permission": "lex:DescribeBotAlias",
+      "service": "lex",
+      "action": "DescribeBotAlias",
+      "source_file": "aws_lex.go"
+    },
+    {
+      "permission": "lex:DescribeBotLocale",
+      "service": "lex",
+      "action": "DescribeBotLocale",
+      "source_file": "aws_lex.go"
+    },
+    {
+      "permission": "lex:DescribeBotVersion",
+      "service": "lex",
+      "action": "DescribeBotVersion",
+      "source_file": "aws_lex.go"
+    },
+    {
+      "permission": "lex:DescribeIntent",
+      "service": "lex",
+      "action": "DescribeIntent",
+      "source_file": "aws_lex.go"
+    },
+    {
+      "permission": "lex:DescribeResourcePolicy",
+      "service": "lex",
+      "action": "DescribeResourcePolicy",
+      "source_file": "aws_lex.go"
+    },
+    {
+      "permission": "lex:DescribeSlot",
+      "service": "lex",
+      "action": "DescribeSlot",
+      "source_file": "aws_lex.go"
+    },
+    {
+      "permission": "lex:DescribeSlotType",
+      "service": "lex",
+      "action": "DescribeSlotType",
+      "source_file": "aws_lex.go"
+    },
+    {
+      "permission": "lex:ListBotAliases",
+      "service": "lex",
+      "action": "ListBotAliases",
+      "source_file": "aws_lex.go"
+    },
+    {
+      "permission": "lex:ListBotLocales",
+      "service": "lex",
+      "action": "ListBotLocales",
+      "source_file": "aws_lex.go"
+    },
+    {
+      "permission": "lex:ListBotReplicas",
+      "service": "lex",
+      "action": "ListBotReplicas",
+      "source_file": "aws_lex.go"
+    },
+    {
+      "permission": "lex:ListBotVersions",
+      "service": "lex",
+      "action": "ListBotVersions",
+      "source_file": "aws_lex.go"
+    },
+    {
+      "permission": "lex:ListBots",
+      "service": "lex",
+      "action": "ListBots",
+      "source_file": "aws_lex.go"
+    },
+    {
+      "permission": "lex:ListIntents",
+      "service": "lex",
+      "action": "ListIntents",
+      "source_file": "aws_lex.go"
+    },
+    {
+      "permission": "lex:ListSlotTypes",
+      "service": "lex",
+      "action": "ListSlotTypes",
+      "source_file": "aws_lex.go"
+    },
+    {
+      "permission": "lex:ListSlots",
+      "service": "lex",
+      "action": "ListSlots",
+      "source_file": "aws_lex.go"
+    },
+    {
+      "permission": "lex:ListTagsForResource",
+      "service": "lex",
+      "action": "ListTagsForResource",
+      "source_file": "aws_lex.go"
+    },
+    {
+      "permission": "lex:ListTestSets",
+      "service": "lex",
+      "action": "ListTestSets",
+      "source_file": "aws_lex.go"
     },
     {
       "permission": "lightsail:GetBuckets",
