@@ -31,6 +31,7 @@ alias gcp.vertexai = gcp.project.vertexaiService
 alias gcp.modelarmor = gcp.project.modelArmorService
 alias gcp.identityplatform = gcp.project.identityPlatformService
 alias gcp.discoveryengine = gcp.project.discoveryEngineService
+alias gcp.speech = gcp.project.speechService
 alias gcp.memcache = gcp.project.memcacheService
 alias gcp.datastream = gcp.project.datastreamService
 alias gcp.memorystore = gcp.project.memorystoreService
@@ -1263,6 +1264,8 @@ gcp.project @defaults("name number") {
   discoveryEngine() gcp.project.discoveryEngineService
   // GCP Document AI resources
   documentai() gcp.project.documentaiService
+  // GCP Speech-to-Text resources
+  speech() gcp.project.speechService
   // Security Command Center findings for this project (active findings only)
   sccFindings() []gcp.scc.finding
   // Security Health Analytics custom modules in effect on the project, including inherited ones
@@ -20067,6 +20070,184 @@ private gcp.project.discoveryEngineService.customModel @defaults("displayName mo
   createdAt time
   // Time training started
   trainingStartedAt time
+}
+
+// Google Cloud (GCP) Speech-to-Text
+//
+// Speech-to-Text v2 resources across every location the project can use:
+// `recognizers` with their models, recognition features, and encryption,
+// the `customClasses` and `phraseSets` that adapt recognition, and the
+// per-location `configs` that set the default customer-managed encryption
+// key for new resources.
+private gcp.project.speechService {
+  // Project ID
+  projectId string
+  // Recognizers across all Speech-to-Text locations
+  recognizers() []gcp.project.speechService.recognizer
+  // Custom classes across all Speech-to-Text locations
+  customClasses() []gcp.project.speechService.customClass
+  // Phrase sets across all Speech-to-Text locations
+  phraseSets() []gcp.project.speechService.phraseSet
+  // Location configurations, one per Speech-to-Text location
+  configs() []gcp.project.speechService.config
+}
+
+// Google Cloud (GCP) Speech-to-Text recognizer
+//
+// A reusable recognition configuration. `model` and `languageCodes` say how
+// audio is transcribed, the feature fields what the transcript contains,
+// `phraseSets` and `customClasses` the adaptation applied, and `kmsKey` with
+// `kmsKeyVersion` the customer-managed key that encrypts the recognizer.
+private gcp.project.speechService.recognizer @defaults("displayName model location") {
+  // Full resource name
+  name string
+  // System-assigned unique identifier
+  uid string
+  // Display name
+  displayName string
+  // Location of the recognizer, for example `global` or `us-central1`
+  location string
+  // Model used for recognition, for example `chirp_2` or `long`
+  model string
+  // Language codes recognized, for example `en-US`
+  languageCodes []string
+  // State, ACTIVE or DELETED
+  state string
+  // Whether the recognizer is being updated
+  reconciling bool
+  // Creation time
+  createdAt time
+  // Last update time
+  updatedAt time
+  // Time the recognizer was deleted; null unless it is deleted
+  deletedAt time
+  // Time a deleted recognizer is purged; null unless it is deleted
+  expiresAt time
+  // Customer-managed Cloud KMS key that encrypts the recognizer; null when Google-managed encryption is used
+  kmsKey() gcp.project.kmsService.keyring.cryptokey
+  // Cloud KMS key version that encrypted the recognizer; null when Google-managed encryption is used
+  kmsKeyVersion() gcp.project.kmsService.keyring.cryptokey.version
+  // Whether profanity is masked in transcripts
+  profanityFilterEnabled bool
+  // Whether transcripts carry the start and end time of each word
+  wordTimeOffsetsEnabled bool
+  // Whether transcripts carry a confidence for each word
+  wordConfidenceEnabled bool
+  // Whether punctuation is added to transcripts
+  automaticPunctuationEnabled bool
+  // Whether spoken punctuation is transcribed as punctuation
+  spokenPunctuationEnabled bool
+  // Whether spoken emoji names are transcribed as emoji
+  spokenEmojisEnabled bool
+  // How multi-channel audio is recognized, SEPARATE_RECOGNITION_PER_CHANNEL when each channel is transcribed on its own; empty when not set
+  multiChannelMode string
+  // Whether speaker diarization labels which speaker said each word
+  diarizationEnabled bool
+  // Maximum number of alternative transcripts returned
+  maxAlternatives int
+  // Language transcripts are translated into; empty when translation is off
+  translationTargetLanguage string
+  // Whether background noise is removed before recognition
+  denoiseAudioEnabled bool
+  // Phrase sets the recognizer uses for adaptation
+  phraseSets() []gcp.project.speechService.phraseSet
+  // Number of phrase sets defined inline in the recognizer for adaptation
+  inlinePhraseSetCount int
+  // Number of custom classes defined inline in the recognizer for adaptation
+  inlineCustomClassCount int
+  // User-defined annotations
+  annotations map[string]string
+}
+
+// Google Cloud (GCP) Speech-to-Text custom class
+//
+// A named group of words or phrases that phrase sets refer to, such as a
+// list of product names. `itemCount` reports its size, and `kmsKey` with
+// `kmsKeyVersion` the customer-managed key that encrypts it.
+private gcp.project.speechService.customClass @defaults("displayName location") {
+  // Full resource name
+  name string
+  // System-assigned unique identifier
+  uid string
+  // Display name
+  displayName string
+  // Location of the custom class
+  location string
+  // State, ACTIVE or DELETED
+  state string
+  // Whether the custom class is being updated
+  reconciling bool
+  // Number of items in the class
+  itemCount int
+  // User-defined annotations
+  annotations map[string]string
+  // Creation time
+  createdAt time
+  // Last update time
+  updatedAt time
+  // Time the custom class was deleted; null unless it is deleted
+  deletedAt time
+  // Time a deleted custom class is purged; null unless it is deleted
+  expiresAt time
+  // Customer-managed Cloud KMS key that encrypts the custom class; null when Google-managed encryption is used
+  kmsKey() gcp.project.kmsService.keyring.cryptokey
+  // Cloud KMS key version that encrypted the custom class; null when Google-managed encryption is used
+  kmsKeyVersion() gcp.project.kmsService.keyring.cryptokey.version
+}
+
+// Google Cloud (GCP) Speech-to-Text phrase set
+//
+// Words and phrases that recognition is biased towards. `phraseCount` and
+// `boost` report its size and weight, and `kmsKey` with `kmsKeyVersion` the
+// customer-managed key that encrypts it.
+private gcp.project.speechService.phraseSet @defaults("displayName location") {
+  // Full resource name
+  name string
+  // System-assigned unique identifier
+  uid string
+  // Display name
+  displayName string
+  // Location of the phrase set
+  location string
+  // State, ACTIVE or DELETED
+  state string
+  // Whether the phrase set is being updated
+  reconciling bool
+  // Number of phrases in the set
+  phraseCount int
+  // Boost applied to every phrase without its own boost; 0 when not set
+  boost float
+  // User-defined annotations
+  annotations map[string]string
+  // Creation time
+  createdAt time
+  // Last update time
+  updatedAt time
+  // Time the phrase set was deleted; null unless it is deleted
+  deletedAt time
+  // Time a deleted phrase set is purged; null unless it is deleted
+  expiresAt time
+  // Customer-managed Cloud KMS key that encrypts the phrase set; null when Google-managed encryption is used
+  kmsKey() gcp.project.kmsService.keyring.cryptokey
+  // Cloud KMS key version that encrypted the phrase set; null when Google-managed encryption is used
+  kmsKeyVersion() gcp.project.kmsService.keyring.cryptokey.version
+}
+
+// Google Cloud (GCP) Speech-to-Text location configuration
+//
+// The configuration of one Speech-to-Text location. `kmsKey` is the
+// customer-managed key that encrypts new recognizers, custom classes, phrase
+// sets, and stored transcription results in the location by default; null
+// means Google-managed encryption is the default.
+private gcp.project.speechService.config @defaults("location") {
+  // Full resource name
+  name string
+  // Location the configuration applies to
+  location string
+  // Default customer-managed Cloud KMS key for the location; null when Google-managed encryption is the default
+  kmsKey() gcp.project.kmsService.keyring.cryptokey
+  // Last update time
+  updatedAt time
 }
 
 // Google Cloud Document AI

@@ -518,6 +518,11 @@ const (
 	ResourceGcpProjectDiscoveryEngineServiceTargetSite                                 string = "gcp.project.discoveryEngineService.targetSite"
 	ResourceGcpProjectDiscoveryEngineServiceSitemap                                    string = "gcp.project.discoveryEngineService.sitemap"
 	ResourceGcpProjectDiscoveryEngineServiceCustomModel                                string = "gcp.project.discoveryEngineService.customModel"
+	ResourceGcpProjectSpeechService                                                    string = "gcp.project.speechService"
+	ResourceGcpProjectSpeechServiceRecognizer                                          string = "gcp.project.speechService.recognizer"
+	ResourceGcpProjectSpeechServiceCustomClass                                         string = "gcp.project.speechService.customClass"
+	ResourceGcpProjectSpeechServicePhraseSet                                           string = "gcp.project.speechService.phraseSet"
+	ResourceGcpProjectSpeechServiceConfig                                              string = "gcp.project.speechService.config"
 	ResourceGcpProjectDocumentaiService                                                string = "gcp.project.documentaiService"
 	ResourceGcpProjectDocumentaiServiceProcessor                                       string = "gcp.project.documentaiService.processor"
 	ResourceGcpProjectDocumentaiServiceProcessorVersion                                string = "gcp.project.documentaiService.processor.version"
@@ -2640,6 +2645,26 @@ func init() {
 			// to override args, implement: initGcpProjectDiscoveryEngineServiceCustomModel(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createGcpProjectDiscoveryEngineServiceCustomModel,
 		},
+		"gcp.project.speechService": {
+			Init:   initGcpProjectSpeechService,
+			Create: createGcpProjectSpeechService,
+		},
+		"gcp.project.speechService.recognizer": {
+			// to override args, implement: initGcpProjectSpeechServiceRecognizer(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectSpeechServiceRecognizer,
+		},
+		"gcp.project.speechService.customClass": {
+			// to override args, implement: initGcpProjectSpeechServiceCustomClass(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectSpeechServiceCustomClass,
+		},
+		"gcp.project.speechService.phraseSet": {
+			// to override args, implement: initGcpProjectSpeechServicePhraseSet(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectSpeechServicePhraseSet,
+		},
+		"gcp.project.speechService.config": {
+			// to override args, implement: initGcpProjectSpeechServiceConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectSpeechServiceConfig,
+		},
 		"gcp.project.documentaiService": {
 			Init:   initGcpProjectDocumentaiService,
 			Create: createGcpProjectDocumentaiService,
@@ -4297,6 +4322,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.documentai": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProject).GetDocumentai()).ToDataRes(types.Resource("gcp.project.documentaiService"))
+	},
+	"gcp.project.speech": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProject).GetSpeech()).ToDataRes(types.Resource("gcp.project.speechService"))
 	},
 	"gcp.project.sccFindings": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProject).GetSccFindings()).ToDataRes(types.Array(types.Resource("gcp.scc.finding")))
@@ -20714,6 +20742,207 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.discoveryEngineService.customModel.trainingStartedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectDiscoveryEngineServiceCustomModel).GetTrainingStartedAt()).ToDataRes(types.Time)
 	},
+	"gcp.project.speechService.projectId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechService).GetProjectId()).ToDataRes(types.String)
+	},
+	"gcp.project.speechService.recognizers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechService).GetRecognizers()).ToDataRes(types.Array(types.Resource("gcp.project.speechService.recognizer")))
+	},
+	"gcp.project.speechService.customClasses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechService).GetCustomClasses()).ToDataRes(types.Array(types.Resource("gcp.project.speechService.customClass")))
+	},
+	"gcp.project.speechService.phraseSets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechService).GetPhraseSets()).ToDataRes(types.Array(types.Resource("gcp.project.speechService.phraseSet")))
+	},
+	"gcp.project.speechService.configs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechService).GetConfigs()).ToDataRes(types.Array(types.Resource("gcp.project.speechService.config")))
+	},
+	"gcp.project.speechService.recognizer.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServiceRecognizer).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.speechService.recognizer.uid": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServiceRecognizer).GetUid()).ToDataRes(types.String)
+	},
+	"gcp.project.speechService.recognizer.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServiceRecognizer).GetDisplayName()).ToDataRes(types.String)
+	},
+	"gcp.project.speechService.recognizer.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServiceRecognizer).GetLocation()).ToDataRes(types.String)
+	},
+	"gcp.project.speechService.recognizer.model": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServiceRecognizer).GetModel()).ToDataRes(types.String)
+	},
+	"gcp.project.speechService.recognizer.languageCodes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServiceRecognizer).GetLanguageCodes()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.speechService.recognizer.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServiceRecognizer).GetState()).ToDataRes(types.String)
+	},
+	"gcp.project.speechService.recognizer.reconciling": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServiceRecognizer).GetReconciling()).ToDataRes(types.Bool)
+	},
+	"gcp.project.speechService.recognizer.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServiceRecognizer).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.speechService.recognizer.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServiceRecognizer).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.speechService.recognizer.deletedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServiceRecognizer).GetDeletedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.speechService.recognizer.expiresAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServiceRecognizer).GetExpiresAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.speechService.recognizer.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServiceRecognizer).GetKmsKey()).ToDataRes(types.Resource("gcp.project.kmsService.keyring.cryptokey"))
+	},
+	"gcp.project.speechService.recognizer.kmsKeyVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServiceRecognizer).GetKmsKeyVersion()).ToDataRes(types.Resource("gcp.project.kmsService.keyring.cryptokey.version"))
+	},
+	"gcp.project.speechService.recognizer.profanityFilterEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServiceRecognizer).GetProfanityFilterEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.speechService.recognizer.wordTimeOffsetsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServiceRecognizer).GetWordTimeOffsetsEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.speechService.recognizer.wordConfidenceEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServiceRecognizer).GetWordConfidenceEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.speechService.recognizer.automaticPunctuationEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServiceRecognizer).GetAutomaticPunctuationEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.speechService.recognizer.spokenPunctuationEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServiceRecognizer).GetSpokenPunctuationEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.speechService.recognizer.spokenEmojisEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServiceRecognizer).GetSpokenEmojisEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.speechService.recognizer.multiChannelMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServiceRecognizer).GetMultiChannelMode()).ToDataRes(types.String)
+	},
+	"gcp.project.speechService.recognizer.diarizationEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServiceRecognizer).GetDiarizationEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.speechService.recognizer.maxAlternatives": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServiceRecognizer).GetMaxAlternatives()).ToDataRes(types.Int)
+	},
+	"gcp.project.speechService.recognizer.translationTargetLanguage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServiceRecognizer).GetTranslationTargetLanguage()).ToDataRes(types.String)
+	},
+	"gcp.project.speechService.recognizer.denoiseAudioEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServiceRecognizer).GetDenoiseAudioEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.speechService.recognizer.phraseSets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServiceRecognizer).GetPhraseSets()).ToDataRes(types.Array(types.Resource("gcp.project.speechService.phraseSet")))
+	},
+	"gcp.project.speechService.recognizer.inlinePhraseSetCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServiceRecognizer).GetInlinePhraseSetCount()).ToDataRes(types.Int)
+	},
+	"gcp.project.speechService.recognizer.inlineCustomClassCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServiceRecognizer).GetInlineCustomClassCount()).ToDataRes(types.Int)
+	},
+	"gcp.project.speechService.recognizer.annotations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServiceRecognizer).GetAnnotations()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"gcp.project.speechService.customClass.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServiceCustomClass).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.speechService.customClass.uid": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServiceCustomClass).GetUid()).ToDataRes(types.String)
+	},
+	"gcp.project.speechService.customClass.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServiceCustomClass).GetDisplayName()).ToDataRes(types.String)
+	},
+	"gcp.project.speechService.customClass.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServiceCustomClass).GetLocation()).ToDataRes(types.String)
+	},
+	"gcp.project.speechService.customClass.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServiceCustomClass).GetState()).ToDataRes(types.String)
+	},
+	"gcp.project.speechService.customClass.reconciling": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServiceCustomClass).GetReconciling()).ToDataRes(types.Bool)
+	},
+	"gcp.project.speechService.customClass.itemCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServiceCustomClass).GetItemCount()).ToDataRes(types.Int)
+	},
+	"gcp.project.speechService.customClass.annotations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServiceCustomClass).GetAnnotations()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"gcp.project.speechService.customClass.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServiceCustomClass).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.speechService.customClass.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServiceCustomClass).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.speechService.customClass.deletedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServiceCustomClass).GetDeletedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.speechService.customClass.expiresAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServiceCustomClass).GetExpiresAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.speechService.customClass.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServiceCustomClass).GetKmsKey()).ToDataRes(types.Resource("gcp.project.kmsService.keyring.cryptokey"))
+	},
+	"gcp.project.speechService.customClass.kmsKeyVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServiceCustomClass).GetKmsKeyVersion()).ToDataRes(types.Resource("gcp.project.kmsService.keyring.cryptokey.version"))
+	},
+	"gcp.project.speechService.phraseSet.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServicePhraseSet).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.speechService.phraseSet.uid": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServicePhraseSet).GetUid()).ToDataRes(types.String)
+	},
+	"gcp.project.speechService.phraseSet.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServicePhraseSet).GetDisplayName()).ToDataRes(types.String)
+	},
+	"gcp.project.speechService.phraseSet.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServicePhraseSet).GetLocation()).ToDataRes(types.String)
+	},
+	"gcp.project.speechService.phraseSet.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServicePhraseSet).GetState()).ToDataRes(types.String)
+	},
+	"gcp.project.speechService.phraseSet.reconciling": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServicePhraseSet).GetReconciling()).ToDataRes(types.Bool)
+	},
+	"gcp.project.speechService.phraseSet.phraseCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServicePhraseSet).GetPhraseCount()).ToDataRes(types.Int)
+	},
+	"gcp.project.speechService.phraseSet.boost": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServicePhraseSet).GetBoost()).ToDataRes(types.Float)
+	},
+	"gcp.project.speechService.phraseSet.annotations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServicePhraseSet).GetAnnotations()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"gcp.project.speechService.phraseSet.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServicePhraseSet).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.speechService.phraseSet.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServicePhraseSet).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.speechService.phraseSet.deletedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServicePhraseSet).GetDeletedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.speechService.phraseSet.expiresAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServicePhraseSet).GetExpiresAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.speechService.phraseSet.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServicePhraseSet).GetKmsKey()).ToDataRes(types.Resource("gcp.project.kmsService.keyring.cryptokey"))
+	},
+	"gcp.project.speechService.phraseSet.kmsKeyVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServicePhraseSet).GetKmsKeyVersion()).ToDataRes(types.Resource("gcp.project.kmsService.keyring.cryptokey.version"))
+	},
+	"gcp.project.speechService.config.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServiceConfig).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.speechService.config.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServiceConfig).GetLocation()).ToDataRes(types.String)
+	},
+	"gcp.project.speechService.config.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServiceConfig).GetKmsKey()).ToDataRes(types.Resource("gcp.project.kmsService.keyring.cryptokey"))
+	},
+	"gcp.project.speechService.config.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSpeechServiceConfig).GetUpdatedAt()).ToDataRes(types.Time)
+	},
 	"gcp.project.documentaiService.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectDocumentaiService).GetProjectId()).ToDataRes(types.String)
 	},
@@ -25129,6 +25358,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.documentai": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProject).Documentai, ok = plugin.RawToTValue[*mqlGcpProjectDocumentaiService](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speech": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProject).Speech, ok = plugin.RawToTValue[*mqlGcpProjectSpeechService](v.Value, v.Error)
 		return
 	},
 	"gcp.project.sccFindings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -48919,6 +49152,294 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectDiscoveryEngineServiceCustomModel).TrainingStartedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"gcp.project.speechService.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechService).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.speechService.projectId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechService).ProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.recognizers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechService).Recognizers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.customClasses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechService).CustomClasses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.phraseSets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechService).PhraseSets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.configs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechService).Configs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.recognizer.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServiceRecognizer).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.speechService.recognizer.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServiceRecognizer).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.recognizer.uid": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServiceRecognizer).Uid, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.recognizer.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServiceRecognizer).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.recognizer.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServiceRecognizer).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.recognizer.model": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServiceRecognizer).Model, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.recognizer.languageCodes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServiceRecognizer).LanguageCodes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.recognizer.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServiceRecognizer).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.recognizer.reconciling": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServiceRecognizer).Reconciling, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.recognizer.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServiceRecognizer).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.recognizer.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServiceRecognizer).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.recognizer.deletedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServiceRecognizer).DeletedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.recognizer.expiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServiceRecognizer).ExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.recognizer.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServiceRecognizer).KmsKey, ok = plugin.RawToTValue[*mqlGcpProjectKmsServiceKeyringCryptokey](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.recognizer.kmsKeyVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServiceRecognizer).KmsKeyVersion, ok = plugin.RawToTValue[*mqlGcpProjectKmsServiceKeyringCryptokeyVersion](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.recognizer.profanityFilterEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServiceRecognizer).ProfanityFilterEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.recognizer.wordTimeOffsetsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServiceRecognizer).WordTimeOffsetsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.recognizer.wordConfidenceEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServiceRecognizer).WordConfidenceEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.recognizer.automaticPunctuationEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServiceRecognizer).AutomaticPunctuationEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.recognizer.spokenPunctuationEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServiceRecognizer).SpokenPunctuationEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.recognizer.spokenEmojisEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServiceRecognizer).SpokenEmojisEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.recognizer.multiChannelMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServiceRecognizer).MultiChannelMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.recognizer.diarizationEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServiceRecognizer).DiarizationEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.recognizer.maxAlternatives": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServiceRecognizer).MaxAlternatives, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.recognizer.translationTargetLanguage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServiceRecognizer).TranslationTargetLanguage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.recognizer.denoiseAudioEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServiceRecognizer).DenoiseAudioEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.recognizer.phraseSets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServiceRecognizer).PhraseSets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.recognizer.inlinePhraseSetCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServiceRecognizer).InlinePhraseSetCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.recognizer.inlineCustomClassCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServiceRecognizer).InlineCustomClassCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.recognizer.annotations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServiceRecognizer).Annotations, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.customClass.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServiceCustomClass).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.speechService.customClass.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServiceCustomClass).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.customClass.uid": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServiceCustomClass).Uid, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.customClass.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServiceCustomClass).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.customClass.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServiceCustomClass).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.customClass.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServiceCustomClass).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.customClass.reconciling": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServiceCustomClass).Reconciling, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.customClass.itemCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServiceCustomClass).ItemCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.customClass.annotations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServiceCustomClass).Annotations, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.customClass.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServiceCustomClass).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.customClass.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServiceCustomClass).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.customClass.deletedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServiceCustomClass).DeletedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.customClass.expiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServiceCustomClass).ExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.customClass.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServiceCustomClass).KmsKey, ok = plugin.RawToTValue[*mqlGcpProjectKmsServiceKeyringCryptokey](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.customClass.kmsKeyVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServiceCustomClass).KmsKeyVersion, ok = plugin.RawToTValue[*mqlGcpProjectKmsServiceKeyringCryptokeyVersion](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.phraseSet.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServicePhraseSet).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.speechService.phraseSet.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServicePhraseSet).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.phraseSet.uid": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServicePhraseSet).Uid, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.phraseSet.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServicePhraseSet).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.phraseSet.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServicePhraseSet).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.phraseSet.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServicePhraseSet).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.phraseSet.reconciling": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServicePhraseSet).Reconciling, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.phraseSet.phraseCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServicePhraseSet).PhraseCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.phraseSet.boost": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServicePhraseSet).Boost, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.phraseSet.annotations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServicePhraseSet).Annotations, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.phraseSet.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServicePhraseSet).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.phraseSet.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServicePhraseSet).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.phraseSet.deletedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServicePhraseSet).DeletedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.phraseSet.expiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServicePhraseSet).ExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.phraseSet.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServicePhraseSet).KmsKey, ok = plugin.RawToTValue[*mqlGcpProjectKmsServiceKeyringCryptokey](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.phraseSet.kmsKeyVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServicePhraseSet).KmsKeyVersion, ok = plugin.RawToTValue[*mqlGcpProjectKmsServiceKeyringCryptokeyVersion](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.config.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServiceConfig).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.speechService.config.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServiceConfig).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.config.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServiceConfig).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.config.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServiceConfig).KmsKey, ok = plugin.RawToTValue[*mqlGcpProjectKmsServiceKeyringCryptokey](v.Value, v.Error)
+		return
+	},
+	"gcp.project.speechService.config.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSpeechServiceConfig).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
 	"gcp.project.documentaiService.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectDocumentaiService).__id, ok = v.Value.(string)
 		return
@@ -56707,6 +57228,7 @@ type mqlGcpProject struct {
 	IdentityPlatform                        plugin.TValue[*mqlGcpProjectIdentityPlatformService]
 	DiscoveryEngine                         plugin.TValue[*mqlGcpProjectDiscoveryEngineService]
 	Documentai                              plugin.TValue[*mqlGcpProjectDocumentaiService]
+	Speech                                  plugin.TValue[*mqlGcpProjectSpeechService]
 	SccFindings                             plugin.TValue[[]any]
 	SccSecurityHealthAnalyticsCustomModules plugin.TValue[[]any]
 	SccEventThreatDetectionCustomModules    plugin.TValue[[]any]
@@ -57801,6 +58323,22 @@ func (c *mqlGcpProject) GetDocumentai() *plugin.TValue[*mqlGcpProjectDocumentaiS
 		}
 
 		return c.documentai()
+	})
+}
+
+func (c *mqlGcpProject) GetSpeech() *plugin.TValue[*mqlGcpProjectSpeechService] {
+	return plugin.GetOrCompute[*mqlGcpProjectSpeechService](&c.Speech, func() (*mqlGcpProjectSpeechService, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project", c.__id, "speech")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectSpeechService), nil
+			}
+		}
+
+		return c.speech()
 	})
 }
 
@@ -114677,6 +115215,705 @@ func (c *mqlGcpProjectDiscoveryEngineServiceCustomModel) GetCreatedAt() *plugin.
 
 func (c *mqlGcpProjectDiscoveryEngineServiceCustomModel) GetTrainingStartedAt() *plugin.TValue[*time.Time] {
 	return &c.TrainingStartedAt
+}
+
+// mqlGcpProjectSpeechService for the gcp.project.speechService resource
+type mqlGcpProjectSpeechService struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectSpeechServiceInternal
+	ProjectId     plugin.TValue[string]
+	Recognizers   plugin.TValue[[]any]
+	CustomClasses plugin.TValue[[]any]
+	PhraseSets    plugin.TValue[[]any]
+	Configs       plugin.TValue[[]any]
+}
+
+// createGcpProjectSpeechService creates a new instance of this resource
+func createGcpProjectSpeechService(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectSpeechService{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.speechService", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectSpeechService) MqlName() string {
+	return "gcp.project.speechService"
+}
+
+func (c *mqlGcpProjectSpeechService) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectSpeechService) GetProjectId() *plugin.TValue[string] {
+	return &c.ProjectId
+}
+
+func (c *mqlGcpProjectSpeechService) GetRecognizers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Recognizers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.speechService", c.__id, "recognizers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.recognizers()
+	})
+}
+
+func (c *mqlGcpProjectSpeechService) GetCustomClasses() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CustomClasses, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.speechService", c.__id, "customClasses")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.customClasses()
+	})
+}
+
+func (c *mqlGcpProjectSpeechService) GetPhraseSets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PhraseSets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.speechService", c.__id, "phraseSets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.phraseSets()
+	})
+}
+
+func (c *mqlGcpProjectSpeechService) GetConfigs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Configs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.speechService", c.__id, "configs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.configs()
+	})
+}
+
+// mqlGcpProjectSpeechServiceRecognizer for the gcp.project.speechService.recognizer resource
+type mqlGcpProjectSpeechServiceRecognizer struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectSpeechServiceRecognizerInternal
+	Name                        plugin.TValue[string]
+	Uid                         plugin.TValue[string]
+	DisplayName                 plugin.TValue[string]
+	Location                    plugin.TValue[string]
+	Model                       plugin.TValue[string]
+	LanguageCodes               plugin.TValue[[]any]
+	State                       plugin.TValue[string]
+	Reconciling                 plugin.TValue[bool]
+	CreatedAt                   plugin.TValue[*time.Time]
+	UpdatedAt                   plugin.TValue[*time.Time]
+	DeletedAt                   plugin.TValue[*time.Time]
+	ExpiresAt                   plugin.TValue[*time.Time]
+	KmsKey                      plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
+	KmsKeyVersion               plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokeyVersion]
+	ProfanityFilterEnabled      plugin.TValue[bool]
+	WordTimeOffsetsEnabled      plugin.TValue[bool]
+	WordConfidenceEnabled       plugin.TValue[bool]
+	AutomaticPunctuationEnabled plugin.TValue[bool]
+	SpokenPunctuationEnabled    plugin.TValue[bool]
+	SpokenEmojisEnabled         plugin.TValue[bool]
+	MultiChannelMode            plugin.TValue[string]
+	DiarizationEnabled          plugin.TValue[bool]
+	MaxAlternatives             plugin.TValue[int64]
+	TranslationTargetLanguage   plugin.TValue[string]
+	DenoiseAudioEnabled         plugin.TValue[bool]
+	PhraseSets                  plugin.TValue[[]any]
+	InlinePhraseSetCount        plugin.TValue[int64]
+	InlineCustomClassCount      plugin.TValue[int64]
+	Annotations                 plugin.TValue[map[string]any]
+}
+
+// createGcpProjectSpeechServiceRecognizer creates a new instance of this resource
+func createGcpProjectSpeechServiceRecognizer(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectSpeechServiceRecognizer{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.speechService.recognizer", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectSpeechServiceRecognizer) MqlName() string {
+	return "gcp.project.speechService.recognizer"
+}
+
+func (c *mqlGcpProjectSpeechServiceRecognizer) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectSpeechServiceRecognizer) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectSpeechServiceRecognizer) GetUid() *plugin.TValue[string] {
+	return &c.Uid
+}
+
+func (c *mqlGcpProjectSpeechServiceRecognizer) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGcpProjectSpeechServiceRecognizer) GetLocation() *plugin.TValue[string] {
+	return &c.Location
+}
+
+func (c *mqlGcpProjectSpeechServiceRecognizer) GetModel() *plugin.TValue[string] {
+	return &c.Model
+}
+
+func (c *mqlGcpProjectSpeechServiceRecognizer) GetLanguageCodes() *plugin.TValue[[]any] {
+	return &c.LanguageCodes
+}
+
+func (c *mqlGcpProjectSpeechServiceRecognizer) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlGcpProjectSpeechServiceRecognizer) GetReconciling() *plugin.TValue[bool] {
+	return &c.Reconciling
+}
+
+func (c *mqlGcpProjectSpeechServiceRecognizer) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGcpProjectSpeechServiceRecognizer) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlGcpProjectSpeechServiceRecognizer) GetDeletedAt() *plugin.TValue[*time.Time] {
+	return &c.DeletedAt
+}
+
+func (c *mqlGcpProjectSpeechServiceRecognizer) GetExpiresAt() *plugin.TValue[*time.Time] {
+	return &c.ExpiresAt
+}
+
+func (c *mqlGcpProjectSpeechServiceRecognizer) GetKmsKey() *plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey] {
+	return plugin.GetOrCompute[*mqlGcpProjectKmsServiceKeyringCryptokey](&c.KmsKey, func() (*mqlGcpProjectKmsServiceKeyringCryptokey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.speechService.recognizer", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectKmsServiceKeyringCryptokey), nil
+			}
+		}
+
+		return c.kmsKey()
+	})
+}
+
+func (c *mqlGcpProjectSpeechServiceRecognizer) GetKmsKeyVersion() *plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokeyVersion] {
+	return plugin.GetOrCompute[*mqlGcpProjectKmsServiceKeyringCryptokeyVersion](&c.KmsKeyVersion, func() (*mqlGcpProjectKmsServiceKeyringCryptokeyVersion, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.speechService.recognizer", c.__id, "kmsKeyVersion")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectKmsServiceKeyringCryptokeyVersion), nil
+			}
+		}
+
+		return c.kmsKeyVersion()
+	})
+}
+
+func (c *mqlGcpProjectSpeechServiceRecognizer) GetProfanityFilterEnabled() *plugin.TValue[bool] {
+	return &c.ProfanityFilterEnabled
+}
+
+func (c *mqlGcpProjectSpeechServiceRecognizer) GetWordTimeOffsetsEnabled() *plugin.TValue[bool] {
+	return &c.WordTimeOffsetsEnabled
+}
+
+func (c *mqlGcpProjectSpeechServiceRecognizer) GetWordConfidenceEnabled() *plugin.TValue[bool] {
+	return &c.WordConfidenceEnabled
+}
+
+func (c *mqlGcpProjectSpeechServiceRecognizer) GetAutomaticPunctuationEnabled() *plugin.TValue[bool] {
+	return &c.AutomaticPunctuationEnabled
+}
+
+func (c *mqlGcpProjectSpeechServiceRecognizer) GetSpokenPunctuationEnabled() *plugin.TValue[bool] {
+	return &c.SpokenPunctuationEnabled
+}
+
+func (c *mqlGcpProjectSpeechServiceRecognizer) GetSpokenEmojisEnabled() *plugin.TValue[bool] {
+	return &c.SpokenEmojisEnabled
+}
+
+func (c *mqlGcpProjectSpeechServiceRecognizer) GetMultiChannelMode() *plugin.TValue[string] {
+	return &c.MultiChannelMode
+}
+
+func (c *mqlGcpProjectSpeechServiceRecognizer) GetDiarizationEnabled() *plugin.TValue[bool] {
+	return &c.DiarizationEnabled
+}
+
+func (c *mqlGcpProjectSpeechServiceRecognizer) GetMaxAlternatives() *plugin.TValue[int64] {
+	return &c.MaxAlternatives
+}
+
+func (c *mqlGcpProjectSpeechServiceRecognizer) GetTranslationTargetLanguage() *plugin.TValue[string] {
+	return &c.TranslationTargetLanguage
+}
+
+func (c *mqlGcpProjectSpeechServiceRecognizer) GetDenoiseAudioEnabled() *plugin.TValue[bool] {
+	return &c.DenoiseAudioEnabled
+}
+
+func (c *mqlGcpProjectSpeechServiceRecognizer) GetPhraseSets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PhraseSets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.speechService.recognizer", c.__id, "phraseSets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.phraseSets()
+	})
+}
+
+func (c *mqlGcpProjectSpeechServiceRecognizer) GetInlinePhraseSetCount() *plugin.TValue[int64] {
+	return &c.InlinePhraseSetCount
+}
+
+func (c *mqlGcpProjectSpeechServiceRecognizer) GetInlineCustomClassCount() *plugin.TValue[int64] {
+	return &c.InlineCustomClassCount
+}
+
+func (c *mqlGcpProjectSpeechServiceRecognizer) GetAnnotations() *plugin.TValue[map[string]any] {
+	return &c.Annotations
+}
+
+// mqlGcpProjectSpeechServiceCustomClass for the gcp.project.speechService.customClass resource
+type mqlGcpProjectSpeechServiceCustomClass struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectSpeechServiceCustomClassInternal
+	Name          plugin.TValue[string]
+	Uid           plugin.TValue[string]
+	DisplayName   plugin.TValue[string]
+	Location      plugin.TValue[string]
+	State         plugin.TValue[string]
+	Reconciling   plugin.TValue[bool]
+	ItemCount     plugin.TValue[int64]
+	Annotations   plugin.TValue[map[string]any]
+	CreatedAt     plugin.TValue[*time.Time]
+	UpdatedAt     plugin.TValue[*time.Time]
+	DeletedAt     plugin.TValue[*time.Time]
+	ExpiresAt     plugin.TValue[*time.Time]
+	KmsKey        plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
+	KmsKeyVersion plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokeyVersion]
+}
+
+// createGcpProjectSpeechServiceCustomClass creates a new instance of this resource
+func createGcpProjectSpeechServiceCustomClass(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectSpeechServiceCustomClass{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.speechService.customClass", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectSpeechServiceCustomClass) MqlName() string {
+	return "gcp.project.speechService.customClass"
+}
+
+func (c *mqlGcpProjectSpeechServiceCustomClass) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectSpeechServiceCustomClass) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectSpeechServiceCustomClass) GetUid() *plugin.TValue[string] {
+	return &c.Uid
+}
+
+func (c *mqlGcpProjectSpeechServiceCustomClass) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGcpProjectSpeechServiceCustomClass) GetLocation() *plugin.TValue[string] {
+	return &c.Location
+}
+
+func (c *mqlGcpProjectSpeechServiceCustomClass) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlGcpProjectSpeechServiceCustomClass) GetReconciling() *plugin.TValue[bool] {
+	return &c.Reconciling
+}
+
+func (c *mqlGcpProjectSpeechServiceCustomClass) GetItemCount() *plugin.TValue[int64] {
+	return &c.ItemCount
+}
+
+func (c *mqlGcpProjectSpeechServiceCustomClass) GetAnnotations() *plugin.TValue[map[string]any] {
+	return &c.Annotations
+}
+
+func (c *mqlGcpProjectSpeechServiceCustomClass) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGcpProjectSpeechServiceCustomClass) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlGcpProjectSpeechServiceCustomClass) GetDeletedAt() *plugin.TValue[*time.Time] {
+	return &c.DeletedAt
+}
+
+func (c *mqlGcpProjectSpeechServiceCustomClass) GetExpiresAt() *plugin.TValue[*time.Time] {
+	return &c.ExpiresAt
+}
+
+func (c *mqlGcpProjectSpeechServiceCustomClass) GetKmsKey() *plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey] {
+	return plugin.GetOrCompute[*mqlGcpProjectKmsServiceKeyringCryptokey](&c.KmsKey, func() (*mqlGcpProjectKmsServiceKeyringCryptokey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.speechService.customClass", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectKmsServiceKeyringCryptokey), nil
+			}
+		}
+
+		return c.kmsKey()
+	})
+}
+
+func (c *mqlGcpProjectSpeechServiceCustomClass) GetKmsKeyVersion() *plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokeyVersion] {
+	return plugin.GetOrCompute[*mqlGcpProjectKmsServiceKeyringCryptokeyVersion](&c.KmsKeyVersion, func() (*mqlGcpProjectKmsServiceKeyringCryptokeyVersion, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.speechService.customClass", c.__id, "kmsKeyVersion")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectKmsServiceKeyringCryptokeyVersion), nil
+			}
+		}
+
+		return c.kmsKeyVersion()
+	})
+}
+
+// mqlGcpProjectSpeechServicePhraseSet for the gcp.project.speechService.phraseSet resource
+type mqlGcpProjectSpeechServicePhraseSet struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectSpeechServicePhraseSetInternal
+	Name          plugin.TValue[string]
+	Uid           plugin.TValue[string]
+	DisplayName   plugin.TValue[string]
+	Location      plugin.TValue[string]
+	State         plugin.TValue[string]
+	Reconciling   plugin.TValue[bool]
+	PhraseCount   plugin.TValue[int64]
+	Boost         plugin.TValue[float64]
+	Annotations   plugin.TValue[map[string]any]
+	CreatedAt     plugin.TValue[*time.Time]
+	UpdatedAt     plugin.TValue[*time.Time]
+	DeletedAt     plugin.TValue[*time.Time]
+	ExpiresAt     plugin.TValue[*time.Time]
+	KmsKey        plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
+	KmsKeyVersion plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokeyVersion]
+}
+
+// createGcpProjectSpeechServicePhraseSet creates a new instance of this resource
+func createGcpProjectSpeechServicePhraseSet(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectSpeechServicePhraseSet{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.speechService.phraseSet", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectSpeechServicePhraseSet) MqlName() string {
+	return "gcp.project.speechService.phraseSet"
+}
+
+func (c *mqlGcpProjectSpeechServicePhraseSet) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectSpeechServicePhraseSet) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectSpeechServicePhraseSet) GetUid() *plugin.TValue[string] {
+	return &c.Uid
+}
+
+func (c *mqlGcpProjectSpeechServicePhraseSet) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGcpProjectSpeechServicePhraseSet) GetLocation() *plugin.TValue[string] {
+	return &c.Location
+}
+
+func (c *mqlGcpProjectSpeechServicePhraseSet) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlGcpProjectSpeechServicePhraseSet) GetReconciling() *plugin.TValue[bool] {
+	return &c.Reconciling
+}
+
+func (c *mqlGcpProjectSpeechServicePhraseSet) GetPhraseCount() *plugin.TValue[int64] {
+	return &c.PhraseCount
+}
+
+func (c *mqlGcpProjectSpeechServicePhraseSet) GetBoost() *plugin.TValue[float64] {
+	return &c.Boost
+}
+
+func (c *mqlGcpProjectSpeechServicePhraseSet) GetAnnotations() *plugin.TValue[map[string]any] {
+	return &c.Annotations
+}
+
+func (c *mqlGcpProjectSpeechServicePhraseSet) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGcpProjectSpeechServicePhraseSet) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlGcpProjectSpeechServicePhraseSet) GetDeletedAt() *plugin.TValue[*time.Time] {
+	return &c.DeletedAt
+}
+
+func (c *mqlGcpProjectSpeechServicePhraseSet) GetExpiresAt() *plugin.TValue[*time.Time] {
+	return &c.ExpiresAt
+}
+
+func (c *mqlGcpProjectSpeechServicePhraseSet) GetKmsKey() *plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey] {
+	return plugin.GetOrCompute[*mqlGcpProjectKmsServiceKeyringCryptokey](&c.KmsKey, func() (*mqlGcpProjectKmsServiceKeyringCryptokey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.speechService.phraseSet", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectKmsServiceKeyringCryptokey), nil
+			}
+		}
+
+		return c.kmsKey()
+	})
+}
+
+func (c *mqlGcpProjectSpeechServicePhraseSet) GetKmsKeyVersion() *plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokeyVersion] {
+	return plugin.GetOrCompute[*mqlGcpProjectKmsServiceKeyringCryptokeyVersion](&c.KmsKeyVersion, func() (*mqlGcpProjectKmsServiceKeyringCryptokeyVersion, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.speechService.phraseSet", c.__id, "kmsKeyVersion")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectKmsServiceKeyringCryptokeyVersion), nil
+			}
+		}
+
+		return c.kmsKeyVersion()
+	})
+}
+
+// mqlGcpProjectSpeechServiceConfig for the gcp.project.speechService.config resource
+type mqlGcpProjectSpeechServiceConfig struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectSpeechServiceConfigInternal
+	Name      plugin.TValue[string]
+	Location  plugin.TValue[string]
+	KmsKey    plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
+	UpdatedAt plugin.TValue[*time.Time]
+}
+
+// createGcpProjectSpeechServiceConfig creates a new instance of this resource
+func createGcpProjectSpeechServiceConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectSpeechServiceConfig{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.speechService.config", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectSpeechServiceConfig) MqlName() string {
+	return "gcp.project.speechService.config"
+}
+
+func (c *mqlGcpProjectSpeechServiceConfig) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectSpeechServiceConfig) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectSpeechServiceConfig) GetLocation() *plugin.TValue[string] {
+	return &c.Location
+}
+
+func (c *mqlGcpProjectSpeechServiceConfig) GetKmsKey() *plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey] {
+	return plugin.GetOrCompute[*mqlGcpProjectKmsServiceKeyringCryptokey](&c.KmsKey, func() (*mqlGcpProjectKmsServiceKeyringCryptokey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.speechService.config", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectKmsServiceKeyringCryptokey), nil
+			}
+		}
+
+		return c.kmsKey()
+	})
+}
+
+func (c *mqlGcpProjectSpeechServiceConfig) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
 }
 
 // mqlGcpProjectDocumentaiService for the gcp.project.documentaiService resource

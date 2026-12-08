@@ -55,6 +55,7 @@ require (
 	cloud.google.com/go/securitycenter v1.49.1
 	cloud.google.com/go/serviceusage v1.16.1
 	cloud.google.com/go/spanner v1.96.2
+	cloud.google.com/go/speech v1.38.1
 	github.com/cockroachdb/errors v1.14.0
 	github.com/google/go-containerregistry v0.22.1
 	github.com/googleapis/gax-go/v2 v2.27.1
