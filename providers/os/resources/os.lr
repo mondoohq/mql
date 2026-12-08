@@ -1063,6 +1063,35 @@ file @defaults("path size permissions.string") {
   // example `files.find(from: "C:\\inetpub", type: "directory") { acl { ... } }`.
   // On POSIX systems read `permissions` instead.
   acl(path) windows.acl
+  // Users other than root who can change this file's content
+  //
+  // Every user who can write the file in place or replace it: by the permission
+  // bits, by ownership (an owner can change the mode), by POSIX ACL entries limited
+  // by the mask, and by write and search permission on the parent directory, subject
+  // to its sticky bit, and on every ancestor directory up to `/`, since renaming an
+  // ancestor replaces the path. Symbolic links are followed, and a user who can
+  // replace a link is counted too. For a path that does not exist, the users who
+  // can create it. Group grants count for the group's members and for users whose
+  // primary group it is. Users are those of `users`, so accounts known only to a
+  // directory service are not included. Capabilities, immutable attributes,
+  // read-only mounts, SELinux and AppArmor are not considered; each can only remove
+  // access. An error when a POSIX ACL may be present and cannot be read, when the
+  // asset cannot run commands, and on Windows, where `acl` answers this.
+  writableBy() []user
+  // Groups whose members can change this file's content
+  //
+  // The groups whose group permission bits or POSIX ACL group entries give the
+  // write that writableBy counts, on the file or on a directory that decides it,
+  // to a member that has no other grant. Computed like writableBy, with the same
+  // errors.
+  writableByGroups() []group
+  // Users other than root who can read this file's content
+  //
+  // Every user with read permission on the file, by permission bits, ownership or
+  // POSIX ACL entries, and search permission on every ancestor directory. Symbolic
+  // links are followed. Empty for a path that does not exist. Computed like
+  // writableBy, with the same errors.
+  readableBy() []user
 }
 
 // File context is a range of lines/columns in a file
