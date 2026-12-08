@@ -1793,21 +1793,19 @@ func TestCompiler_ResourceFieldGlob(t *testing.T) {
 			Type:    string(types.Array(types.Resource("pam.module"))),
 			Binding: (2 << 32) | 1,
 		}, res.CodeV2.Blocks[1].Chunks[5])
-		assertFunction(t, "services", &llx.Function{
-			Type:    string(types.Map(types.String, types.Array(types.String))),
-			Binding: (2 << 32) | 1,
-		}, res.CodeV2.Blocks[1].Chunks[6])
+		// services is deprecated in favor of entries, so the glob leaves it out.
 		assertFunction(t, "{}", &llx.Function{
 			Type:    string(types.Array(types.Block)),
 			Binding: (2 << 32) | 5,
 			Args:    []*llx.Primitive{llx.FunctionPrimitive(3 << 32)},
-		}, res.CodeV2.Blocks[1].Chunks[7])
+		}, res.CodeV2.Blocks[1].Chunks[6])
 		assertFunction(t, "{}", &llx.Function{
 			Type:    string(types.Array(types.Block)),
 			Binding: (2 << 32) | 6,
 			Args:    []*llx.Primitive{llx.FunctionPrimitive(4 << 32)},
-		}, res.CodeV2.Blocks[1].Chunks[8])
-		assert.Equal(t, []uint64{(2 << 32) | 2, (2 << 32) | 3, (2 << 32) | 4, (2 << 32) | 8, (2 << 32) | 9, (2 << 32) | 7},
+		}, res.CodeV2.Blocks[1].Chunks[7])
+		assert.Len(t, res.CodeV2.Blocks[1].Chunks, 8)
+		assert.Equal(t, []uint64{(2 << 32) | 2, (2 << 32) | 3, (2 << 32) | 4, (2 << 32) | 7, (2 << 32) | 8},
 			res.CodeV2.Blocks[1].Entrypoints)
 	})
 }

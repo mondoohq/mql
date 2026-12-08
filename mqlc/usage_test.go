@@ -135,6 +135,33 @@ func TestAnalyzeQuery_DeprecatedFieldEffectiveMaturity(t *testing.T) {
 	assert.Equal(t, resources.MaturityDeprecated, path.EffectiveMaturity)
 }
 
+func TestAnalyzeQuery_GlobSkipsDeprecatedField(t *testing.T) {
+	// privatekey.path is deprecated in favor of privatekey.file. A glob expands
+	// to file and leaves path out, so it reads no deprecated field.
+	usage, _, err := mqlc.AnalyzeQuery("users { sshkeys { * } }", nil, conf)
+	require.NoError(t, err)
+
+	os := usage.Providers[osProviderID]
+	require.NotNil(t, os)
+	pk, ok := os.Resources["privatekey"]
+	require.True(t, ok, "privatekey resource should appear in usage stats")
+	assert.Contains(t, pk.Fields, "file")
+	assert.NotContains(t, pk.Fields, "path")
+}
+
+func TestAnalyzeQuery_GlobOnDeprecatedResourceKeepsFields(t *testing.T) {
+	// os is deprecated, and so is each of its fields, such as os.hostname. A
+	// glob over a deprecated resource keeps the fields it always expanded to.
+	usage, _, err := mqlc.AnalyzeQuery("os { * }", nil, conf)
+	require.NoError(t, err)
+
+	os := usage.Providers[osProviderID]
+	require.NotNil(t, os)
+	res, ok := os.Resources["os"]
+	require.True(t, ok, "os resource should appear in usage stats")
+	assert.Contains(t, res.Fields, "hostname")
+}
+
 func TestAnalyzeQuery_MultiBlock(t *testing.T) {
 	// `if` produces extra blocks; ensure both branches are walked.
 	usage, _, err := mqlc.AnalyzeQuery(
