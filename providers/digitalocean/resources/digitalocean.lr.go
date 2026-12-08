@@ -29,6 +29,9 @@ const (
 	ResourceDigitaloceanActionGatewayProviderCredential                 string = "digitalocean.actionGatewayProviderCredential"
 	ResourceDigitaloceanActionGatewayMcpServer                          string = "digitalocean.actionGatewayMcpServer"
 	ResourceDigitaloceanInsightsAlertRule                               string = "digitalocean.insights.alertRule"
+	ResourceDigitaloceanInsightsLogExportPolicy                         string = "digitalocean.insights.logExportPolicy"
+	ResourceDigitaloceanInsightsLogExportDestination                    string = "digitalocean.insights.logExportDestination"
+	ResourceDigitaloceanInsightsLogExportDestinationRegionStatus        string = "digitalocean.insights.logExportDestination.regionStatus"
 	ResourceDigitaloceanInsightsNotificationChannel                     string = "digitalocean.insights.notificationChannel"
 	ResourceDigitaloceanAgentDataWorkspace                              string = "digitalocean.agentData.workspace"
 	ResourceDigitaloceanAgentDataToken                                  string = "digitalocean.agentData.token"
@@ -180,6 +183,18 @@ func init() {
 		"digitalocean.insights.alertRule": {
 			// to override args, implement: initDigitaloceanInsightsAlertRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createDigitaloceanInsightsAlertRule,
+		},
+		"digitalocean.insights.logExportPolicy": {
+			// to override args, implement: initDigitaloceanInsightsLogExportPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDigitaloceanInsightsLogExportPolicy,
+		},
+		"digitalocean.insights.logExportDestination": {
+			// to override args, implement: initDigitaloceanInsightsLogExportDestination(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDigitaloceanInsightsLogExportDestination,
+		},
+		"digitalocean.insights.logExportDestination.regionStatus": {
+			// to override args, implement: initDigitaloceanInsightsLogExportDestinationRegionStatus(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDigitaloceanInsightsLogExportDestinationRegionStatus,
 		},
 		"digitalocean.insights.notificationChannel": {
 			// to override args, implement: initDigitaloceanInsightsNotificationChannel(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -660,6 +675,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"digitalocean.insightsNotificationChannels": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitalocean).GetInsightsNotificationChannels()).ToDataRes(types.Array(types.Resource("digitalocean.insights.notificationChannel")))
+	},
+	"digitalocean.insightsLogExportPolicies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitalocean).GetInsightsLogExportPolicies()).ToDataRes(types.Array(types.Resource("digitalocean.insights.logExportPolicy")))
+	},
+	"digitalocean.insightsLogExportDestinations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitalocean).GetInsightsLogExportDestinations()).ToDataRes(types.Array(types.Resource("digitalocean.insights.logExportDestination")))
 	},
 	"digitalocean.agentDataWorkspaces": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitalocean).GetAgentDataWorkspaces()).ToDataRes(types.Array(types.Resource("digitalocean.agentData.workspace")))
@@ -1320,6 +1341,93 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"digitalocean.insights.alertRule.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanInsightsAlertRule).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"digitalocean.insights.logExportPolicy.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsLogExportPolicy).GetId()).ToDataRes(types.String)
+	},
+	"digitalocean.insights.logExportPolicy.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsLogExportPolicy).GetName()).ToDataRes(types.String)
+	},
+	"digitalocean.insights.logExportPolicy.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsLogExportPolicy).GetRegion()).ToDataRes(types.String)
+	},
+	"digitalocean.insights.logExportPolicy.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsLogExportPolicy).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"digitalocean.insights.logExportPolicy.resourceUrns": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsLogExportPolicy).GetResourceUrns()).ToDataRes(types.Array(types.String))
+	},
+	"digitalocean.insights.logExportPolicy.droplets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsLogExportPolicy).GetDroplets()).ToDataRes(types.Array(types.Resource("digitalocean.droplet")))
+	},
+	"digitalocean.insights.logExportPolicy.databases": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsLogExportPolicy).GetDatabases()).ToDataRes(types.Array(types.Resource("digitalocean.database")))
+	},
+	"digitalocean.insights.logExportPolicy.kubernetesClusters": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsLogExportPolicy).GetKubernetesClusters()).ToDataRes(types.Array(types.Resource("digitalocean.kubernetes.cluster")))
+	},
+	"digitalocean.insights.logExportPolicy.destination": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsLogExportPolicy).GetDestination()).ToDataRes(types.Resource("digitalocean.insights.logExportDestination"))
+	},
+	"digitalocean.insights.logExportPolicy.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsLogExportPolicy).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"digitalocean.insights.logExportPolicy.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsLogExportPolicy).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"digitalocean.insights.logExportDestination.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsLogExportDestination).GetId()).ToDataRes(types.String)
+	},
+	"digitalocean.insights.logExportDestination.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsLogExportDestination).GetName()).ToDataRes(types.String)
+	},
+	"digitalocean.insights.logExportDestination.endpointScheme": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsLogExportDestination).GetEndpointScheme()).ToDataRes(types.String)
+	},
+	"digitalocean.insights.logExportDestination.endpointHost": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsLogExportDestination).GetEndpointHost()).ToDataRes(types.String)
+	},
+	"digitalocean.insights.logExportDestination.headerNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsLogExportDestination).GetHeaderNames()).ToDataRes(types.Array(types.String))
+	},
+	"digitalocean.insights.logExportDestination.secretHeaderNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsLogExportDestination).GetSecretHeaderNames()).ToDataRes(types.Array(types.String))
+	},
+	"digitalocean.insights.logExportDestination.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsLogExportDestination).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"digitalocean.insights.logExportDestination.deliveryStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsLogExportDestination).GetDeliveryStatus()).ToDataRes(types.String)
+	},
+	"digitalocean.insights.logExportDestination.regionStatuses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsLogExportDestination).GetRegionStatuses()).ToDataRes(types.Array(types.Resource("digitalocean.insights.logExportDestination.regionStatus")))
+	},
+	"digitalocean.insights.logExportDestination.policies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsLogExportDestination).GetPolicies()).ToDataRes(types.Array(types.Resource("digitalocean.insights.logExportPolicy")))
+	},
+	"digitalocean.insights.logExportDestination.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsLogExportDestination).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"digitalocean.insights.logExportDestination.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsLogExportDestination).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"digitalocean.insights.logExportDestination.regionStatus.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsLogExportDestinationRegionStatus).GetRegion()).ToDataRes(types.String)
+	},
+	"digitalocean.insights.logExportDestination.regionStatus.deliveryStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsLogExportDestinationRegionStatus).GetDeliveryStatus()).ToDataRes(types.String)
+	},
+	"digitalocean.insights.logExportDestination.regionStatus.errorCode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsLogExportDestinationRegionStatus).GetErrorCode()).ToDataRes(types.String)
+	},
+	"digitalocean.insights.logExportDestination.regionStatus.errorHttpStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsLogExportDestinationRegionStatus).GetErrorHttpStatus()).ToDataRes(types.Int)
+	},
+	"digitalocean.insights.logExportDestination.regionStatus.lastSuccessAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsLogExportDestinationRegionStatus).GetLastSuccessAt()).ToDataRes(types.Time)
+	},
+	"digitalocean.insights.logExportDestination.regionStatus.lastReportAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanInsightsLogExportDestinationRegionStatus).GetLastReportAt()).ToDataRes(types.Time)
 	},
 	"digitalocean.insights.notificationChannel.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanInsightsNotificationChannel).GetId()).ToDataRes(types.String)
@@ -4606,6 +4714,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDigitalocean).InsightsNotificationChannels, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"digitalocean.insightsLogExportPolicies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitalocean).InsightsLogExportPolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insightsLogExportDestinations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitalocean).InsightsLogExportDestinations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"digitalocean.agentDataWorkspaces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDigitalocean).AgentDataWorkspaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -5532,6 +5648,134 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"digitalocean.insights.alertRule.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDigitaloceanInsightsAlertRule).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.logExportPolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsLogExportPolicy).__id, ok = v.Value.(string)
+		return
+	},
+	"digitalocean.insights.logExportPolicy.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsLogExportPolicy).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.logExportPolicy.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsLogExportPolicy).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.logExportPolicy.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsLogExportPolicy).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.logExportPolicy.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsLogExportPolicy).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.logExportPolicy.resourceUrns": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsLogExportPolicy).ResourceUrns, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.logExportPolicy.droplets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsLogExportPolicy).Droplets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.logExportPolicy.databases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsLogExportPolicy).Databases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.logExportPolicy.kubernetesClusters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsLogExportPolicy).KubernetesClusters, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.logExportPolicy.destination": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsLogExportPolicy).Destination, ok = plugin.RawToTValue[*mqlDigitaloceanInsightsLogExportDestination](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.logExportPolicy.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsLogExportPolicy).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.logExportPolicy.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsLogExportPolicy).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.logExportDestination.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsLogExportDestination).__id, ok = v.Value.(string)
+		return
+	},
+	"digitalocean.insights.logExportDestination.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsLogExportDestination).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.logExportDestination.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsLogExportDestination).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.logExportDestination.endpointScheme": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsLogExportDestination).EndpointScheme, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.logExportDestination.endpointHost": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsLogExportDestination).EndpointHost, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.logExportDestination.headerNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsLogExportDestination).HeaderNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.logExportDestination.secretHeaderNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsLogExportDestination).SecretHeaderNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.logExportDestination.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsLogExportDestination).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.logExportDestination.deliveryStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsLogExportDestination).DeliveryStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.logExportDestination.regionStatuses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsLogExportDestination).RegionStatuses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.logExportDestination.policies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsLogExportDestination).Policies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.logExportDestination.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsLogExportDestination).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.logExportDestination.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsLogExportDestination).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.logExportDestination.regionStatus.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsLogExportDestinationRegionStatus).__id, ok = v.Value.(string)
+		return
+	},
+	"digitalocean.insights.logExportDestination.regionStatus.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsLogExportDestinationRegionStatus).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.logExportDestination.regionStatus.deliveryStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsLogExportDestinationRegionStatus).DeliveryStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.logExportDestination.regionStatus.errorCode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsLogExportDestinationRegionStatus).ErrorCode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.logExportDestination.regionStatus.errorHttpStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsLogExportDestinationRegionStatus).ErrorHttpStatus, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.logExportDestination.regionStatus.lastSuccessAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsLogExportDestinationRegionStatus).LastSuccessAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"digitalocean.insights.logExportDestination.regionStatus.lastReportAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanInsightsLogExportDestinationRegionStatus).LastReportAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"digitalocean.insights.notificationChannel.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -10250,6 +10494,8 @@ type mqlDigitalocean struct {
 	ActionGatewayMcpServers          plugin.TValue[[]any]
 	InsightsAlertRules               plugin.TValue[[]any]
 	InsightsNotificationChannels     plugin.TValue[[]any]
+	InsightsLogExportPolicies        plugin.TValue[[]any]
+	InsightsLogExportDestinations    plugin.TValue[[]any]
 	AgentDataWorkspaces              plugin.TValue[[]any]
 	AgentDataTokens                  plugin.TValue[[]any]
 	InferenceSignalsConsentEnabled   plugin.TValue[bool]
@@ -10504,6 +10750,38 @@ func (c *mqlDigitalocean) GetInsightsNotificationChannels() *plugin.TValue[[]any
 		}
 
 		return c.insightsNotificationChannels()
+	})
+}
+
+func (c *mqlDigitalocean) GetInsightsLogExportPolicies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.InsightsLogExportPolicies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean", c.__id, "insightsLogExportPolicies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.insightsLogExportPolicies()
+	})
+}
+
+func (c *mqlDigitalocean) GetInsightsLogExportDestinations() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.InsightsLogExportDestinations, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean", c.__id, "insightsLogExportDestinations")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.insightsLogExportDestinations()
 	})
 }
 
@@ -12785,6 +13063,350 @@ func (c *mqlDigitaloceanInsightsAlertRule) GetCreatedAt() *plugin.TValue[*time.T
 
 func (c *mqlDigitaloceanInsightsAlertRule) GetUpdatedAt() *plugin.TValue[*time.Time] {
 	return &c.UpdatedAt
+}
+
+// mqlDigitaloceanInsightsLogExportPolicy for the digitalocean.insights.logExportPolicy resource
+type mqlDigitaloceanInsightsLogExportPolicy struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlDigitaloceanInsightsLogExportPolicyInternal
+	Id                 plugin.TValue[string]
+	Name               plugin.TValue[string]
+	Region             plugin.TValue[string]
+	Enabled            plugin.TValue[bool]
+	ResourceUrns       plugin.TValue[[]any]
+	Droplets           plugin.TValue[[]any]
+	Databases          plugin.TValue[[]any]
+	KubernetesClusters plugin.TValue[[]any]
+	Destination        plugin.TValue[*mqlDigitaloceanInsightsLogExportDestination]
+	CreatedAt          plugin.TValue[*time.Time]
+	UpdatedAt          plugin.TValue[*time.Time]
+}
+
+// createDigitaloceanInsightsLogExportPolicy creates a new instance of this resource
+func createDigitaloceanInsightsLogExportPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDigitaloceanInsightsLogExportPolicy{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("digitalocean.insights.logExportPolicy", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDigitaloceanInsightsLogExportPolicy) MqlName() string {
+	return "digitalocean.insights.logExportPolicy"
+}
+
+func (c *mqlDigitaloceanInsightsLogExportPolicy) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDigitaloceanInsightsLogExportPolicy) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlDigitaloceanInsightsLogExportPolicy) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlDigitaloceanInsightsLogExportPolicy) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlDigitaloceanInsightsLogExportPolicy) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlDigitaloceanInsightsLogExportPolicy) GetResourceUrns() *plugin.TValue[[]any] {
+	return &c.ResourceUrns
+}
+
+func (c *mqlDigitaloceanInsightsLogExportPolicy) GetDroplets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Droplets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.insights.logExportPolicy", c.__id, "droplets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.droplets()
+	})
+}
+
+func (c *mqlDigitaloceanInsightsLogExportPolicy) GetDatabases() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Databases, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.insights.logExportPolicy", c.__id, "databases")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.databases()
+	})
+}
+
+func (c *mqlDigitaloceanInsightsLogExportPolicy) GetKubernetesClusters() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.KubernetesClusters, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.insights.logExportPolicy", c.__id, "kubernetesClusters")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.kubernetesClusters()
+	})
+}
+
+func (c *mqlDigitaloceanInsightsLogExportPolicy) GetDestination() *plugin.TValue[*mqlDigitaloceanInsightsLogExportDestination] {
+	return plugin.GetOrCompute[*mqlDigitaloceanInsightsLogExportDestination](&c.Destination, func() (*mqlDigitaloceanInsightsLogExportDestination, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.insights.logExportPolicy", c.__id, "destination")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDigitaloceanInsightsLogExportDestination), nil
+			}
+		}
+
+		return c.destination()
+	})
+}
+
+func (c *mqlDigitaloceanInsightsLogExportPolicy) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlDigitaloceanInsightsLogExportPolicy) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlDigitaloceanInsightsLogExportDestination for the digitalocean.insights.logExportDestination resource
+type mqlDigitaloceanInsightsLogExportDestination struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlDigitaloceanInsightsLogExportDestinationInternal
+	Id                plugin.TValue[string]
+	Name              plugin.TValue[string]
+	EndpointScheme    plugin.TValue[string]
+	EndpointHost      plugin.TValue[string]
+	HeaderNames       plugin.TValue[[]any]
+	SecretHeaderNames plugin.TValue[[]any]
+	Enabled           plugin.TValue[bool]
+	DeliveryStatus    plugin.TValue[string]
+	RegionStatuses    plugin.TValue[[]any]
+	Policies          plugin.TValue[[]any]
+	CreatedAt         plugin.TValue[*time.Time]
+	UpdatedAt         plugin.TValue[*time.Time]
+}
+
+// createDigitaloceanInsightsLogExportDestination creates a new instance of this resource
+func createDigitaloceanInsightsLogExportDestination(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDigitaloceanInsightsLogExportDestination{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("digitalocean.insights.logExportDestination", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDigitaloceanInsightsLogExportDestination) MqlName() string {
+	return "digitalocean.insights.logExportDestination"
+}
+
+func (c *mqlDigitaloceanInsightsLogExportDestination) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDigitaloceanInsightsLogExportDestination) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlDigitaloceanInsightsLogExportDestination) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlDigitaloceanInsightsLogExportDestination) GetEndpointScheme() *plugin.TValue[string] {
+	return &c.EndpointScheme
+}
+
+func (c *mqlDigitaloceanInsightsLogExportDestination) GetEndpointHost() *plugin.TValue[string] {
+	return &c.EndpointHost
+}
+
+func (c *mqlDigitaloceanInsightsLogExportDestination) GetHeaderNames() *plugin.TValue[[]any] {
+	return &c.HeaderNames
+}
+
+func (c *mqlDigitaloceanInsightsLogExportDestination) GetSecretHeaderNames() *plugin.TValue[[]any] {
+	return &c.SecretHeaderNames
+}
+
+func (c *mqlDigitaloceanInsightsLogExportDestination) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlDigitaloceanInsightsLogExportDestination) GetDeliveryStatus() *plugin.TValue[string] {
+	return &c.DeliveryStatus
+}
+
+func (c *mqlDigitaloceanInsightsLogExportDestination) GetRegionStatuses() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RegionStatuses, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.insights.logExportDestination", c.__id, "regionStatuses")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.regionStatuses()
+	})
+}
+
+func (c *mqlDigitaloceanInsightsLogExportDestination) GetPolicies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Policies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.insights.logExportDestination", c.__id, "policies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.policies()
+	})
+}
+
+func (c *mqlDigitaloceanInsightsLogExportDestination) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlDigitaloceanInsightsLogExportDestination) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlDigitaloceanInsightsLogExportDestinationRegionStatus for the digitalocean.insights.logExportDestination.regionStatus resource
+type mqlDigitaloceanInsightsLogExportDestinationRegionStatus struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDigitaloceanInsightsLogExportDestinationRegionStatusInternal it will be used here
+	Region          plugin.TValue[string]
+	DeliveryStatus  plugin.TValue[string]
+	ErrorCode       plugin.TValue[string]
+	ErrorHttpStatus plugin.TValue[int64]
+	LastSuccessAt   plugin.TValue[*time.Time]
+	LastReportAt    plugin.TValue[*time.Time]
+}
+
+// createDigitaloceanInsightsLogExportDestinationRegionStatus creates a new instance of this resource
+func createDigitaloceanInsightsLogExportDestinationRegionStatus(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDigitaloceanInsightsLogExportDestinationRegionStatus{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("digitalocean.insights.logExportDestination.regionStatus", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDigitaloceanInsightsLogExportDestinationRegionStatus) MqlName() string {
+	return "digitalocean.insights.logExportDestination.regionStatus"
+}
+
+func (c *mqlDigitaloceanInsightsLogExportDestinationRegionStatus) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDigitaloceanInsightsLogExportDestinationRegionStatus) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlDigitaloceanInsightsLogExportDestinationRegionStatus) GetDeliveryStatus() *plugin.TValue[string] {
+	return &c.DeliveryStatus
+}
+
+func (c *mqlDigitaloceanInsightsLogExportDestinationRegionStatus) GetErrorCode() *plugin.TValue[string] {
+	return &c.ErrorCode
+}
+
+func (c *mqlDigitaloceanInsightsLogExportDestinationRegionStatus) GetErrorHttpStatus() *plugin.TValue[int64] {
+	return &c.ErrorHttpStatus
+}
+
+func (c *mqlDigitaloceanInsightsLogExportDestinationRegionStatus) GetLastSuccessAt() *plugin.TValue[*time.Time] {
+	return &c.LastSuccessAt
+}
+
+func (c *mqlDigitaloceanInsightsLogExportDestinationRegionStatus) GetLastReportAt() *plugin.TValue[*time.Time] {
+	return &c.LastReportAt
 }
 
 // mqlDigitaloceanInsightsNotificationChannel for the digitalocean.insights.notificationChannel resource

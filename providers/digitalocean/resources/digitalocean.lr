@@ -49,6 +49,12 @@ digitalocean @root {
   insightsAlertRules() []digitalocean.insights.alertRule
   // Insights notification channels (email, Slack, and webhook destinations) that alert rules deliver to
   insightsNotificationChannels() []digitalocean.insights.notificationChannel
+  // Insights log export policies that send a region's logs to a destination
+  insightsLogExportPolicies() []digitalocean.insights.logExportPolicy
+  // Insights log export destinations (OTLP/HTTP endpoints) that receive exported logs
+  //
+  // Header values and credentials are never exposed.
+  insightsLogExportDestinations() []digitalocean.insights.logExportDestination
   // Agent Data Services workspaces in every region the service is offered in
   agentDataWorkspaces() []digitalocean.agentData.workspace
   // Agent Data Services access tokens in every region the service is offered in
@@ -759,6 +765,110 @@ private digitalocean.insights.alertRule @defaults("name status metric") {
   createdAt time
   // Time the rule was last updated
   updatedAt time
+}
+
+// Insights log export policy
+//
+// Policy that selects the team's logs in one `region` and sends them to a
+// `destination`. `resourceUrns` lists the resources whose logs are exported,
+// for example do:droplet:12345; an empty list selects every log of the team
+// in the region. `droplets`, `databases`, and `kubernetesClusters` resolve
+// those URNs. A policy has no delivery status of its own; read it from the
+// destination.
+private digitalocean.insights.logExportPolicy @defaults("name region enabled") {
+  // Log export policy UUID
+  id string
+  // Log export policy name
+  name string
+  // Region whose logs the policy exports, for example nyc3
+  region string
+  // Whether the policy is enabled
+  enabled bool
+  // URNs of the resources whose logs are exported
+  //
+  // Empty when the policy exports every log of the team in the region.
+  resourceUrns []string
+  // Droplets whose logs the policy exports, resolved from resourceUrns
+  droplets() []digitalocean.droplet
+  // Managed databases whose logs the policy exports, resolved from resourceUrns
+  databases() []digitalocean.database
+  // Kubernetes clusters whose logs the policy exports, resolved from resourceUrns
+  kubernetesClusters() []digitalocean.kubernetes.cluster
+  // Destination the policy sends logs to
+  destination() digitalocean.insights.logExportDestination
+  // Time the policy was created
+  createdAt time
+  // Time the policy was last updated
+  updatedAt time
+}
+
+// Insights log export destination
+//
+// OTLP/HTTP endpoint that receives logs exported by log export policies.
+// `endpointScheme` reports whether exports travel over https and
+// `endpointHost` where they go. `headerNames` lists the headers sent with
+// each export and `secretHeaderNames` the ones stored as secrets, so a
+// credential header stored in plaintext is
+// `headerNames.contains("Authorization") && !secretHeaderNames.contains("Authorization")`.
+// `deliveryStatus` and `regionStatuses` report whether exports are arriving,
+// and `policies` the policies that send to the destination. The endpoint
+// path and query, header values, and credentials are never exposed.
+private digitalocean.insights.logExportDestination @defaults("name endpointHost enabled deliveryStatus") {
+  // Log export destination UUID
+  id string
+  // Log export destination name
+  name string
+  // URL scheme of the endpoint, such as https
+  endpointScheme string
+  // Host (and port, when set) of the endpoint
+  endpointHost string
+  // Names of the headers sent with each export request
+  headerNames []string
+  // Names of the headers stored as secrets
+  //
+  // The API never returns the value of a secret header.
+  secretHeaderNames []string
+  // Whether the destination is enabled
+  enabled bool
+  // Overall delivery status
+  //
+  // The worst status across regions, or DELIVERY_STATUS_DISABLED when the
+  // destination is disabled or no region has an enabled policy for it. Values
+  // include DELIVERY_STATUS_ACTIVE, DELIVERY_STATUS_ERROR,
+  // DELIVERY_STATUS_PENDING, DELIVERY_STATUS_STALE, and
+  // DELIVERY_STATUS_DISABLED. Null when the API reports no status.
+  deliveryStatus string
+  // Delivery status of the destination in each region
+  regionStatuses() []digitalocean.insights.logExportDestination.regionStatus
+  // Log export policies that send to the destination
+  policies() []digitalocean.insights.logExportPolicy
+  // Time the destination was created
+  createdAt time
+  // Time the destination was last updated
+  updatedAt time
+}
+
+// Delivery status of a log export destination in one region
+private digitalocean.insights.logExportDestination.regionStatus @defaults("region deliveryStatus errorCode") {
+  // Region the status applies to, for example nyc3
+  region string
+  // Delivery status in the region
+  //
+  // Values include DELIVERY_STATUS_ACTIVE, DELIVERY_STATUS_ERROR,
+  // DELIVERY_STATUS_PENDING, and DELIVERY_STATUS_STALE.
+  deliveryStatus string
+  // Error code of a failing delivery; null unless deliveryStatus is DELIVERY_STATUS_ERROR
+  //
+  // Values include ERROR_CODE_AUTHENTICATION_FAILED, ERROR_CODE_FORBIDDEN,
+  // ERROR_CODE_TIMEOUT, ERROR_CODE_DESTINATION_ERROR, ERROR_CODE_TLS_ERROR,
+  // ERROR_CODE_DNS_ERROR, and ERROR_CODE_CONNECTION_FAILED.
+  errorCode string
+  // HTTP status the endpoint returned for a failing delivery; null when no response arrived
+  errorHttpStatus int
+  // Time of the last successful delivery; null when none succeeded
+  lastSuccessAt time
+  // Time the region last reported for the destination
+  lastReportAt time
 }
 
 // Insights notification channel
