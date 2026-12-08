@@ -4,11 +4,13 @@
 package resources
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/connect"
 	cntypes "github.com/aws/aws-sdk-go-v2/service/connect/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -45,11 +47,63 @@ func TestConnectErrorClassifiers(t *testing.T) {
 	assert.True(t, connectIsInvalidRequest(&cntypes.InvalidRequestException{}))
 	assert.True(t, connectIsInvalidRequest(&cntypes.InvalidParameterException{}))
 	assert.False(t, connectIsInvalidRequest(denied))
+	assert.True(t, isConnectInvalidRequestException(fmt.Errorf("op: %w", &cntypes.InvalidRequestException{})))
+	assert.False(t, isConnectInvalidRequestException(&cntypes.InvalidParameterException{}))
+	assert.False(t, isConnectInvalidRequestException(denied))
 
 	transport := errors.New("dial tcp: connection refused")
 	assert.False(t, isConnectAccessDenied(transport))
 	assert.False(t, isConnectNotFound(transport))
 	assert.False(t, isConnectAccessDenied(nil))
+}
+
+// fakeConnectListInstances answers ListInstances with one scripted page or error per call.
+type fakeConnectListInstances struct {
+	pages []*connect.ListInstancesOutput
+	errs  []error
+	calls int
+}
+
+func (f *fakeConnectListInstances) ListInstances(_ context.Context, _ *connect.ListInstancesInput, _ ...func(*connect.Options)) (*connect.ListInstancesOutput, error) {
+	i := f.calls
+	f.calls++
+	return f.pages[i], f.errs[i]
+}
+
+func TestConnectInstancesInRegionInvalidRequest(t *testing.T) {
+	invalid := fmt.Errorf("operation error Connect: ListInstances: %w", &cntypes.InvalidRequestException{})
+
+	t.Run("first page is the region", func(t *testing.T) {
+		// Synthetic: ListInstances in a region where Connect is not set up.
+		client := &fakeConnectListInstances{pages: []*connect.ListInstancesOutput{nil}, errs: []error{invalid}}
+		res, err := connectInstancesInRegion(nil, client, "ap-south-1")
+		require.NoError(t, err)
+		assert.Empty(t, res)
+	})
+
+	t.Run("later page is not swallowed", func(t *testing.T) {
+		// Synthetic: a NextToken the API rejects mid-pagination.
+		client := &fakeConnectListInstances{
+			pages: []*connect.ListInstancesOutput{{NextToken: aws.String("t1")}, nil},
+			errs:  []error{nil, invalid},
+		}
+		_, err := connectInstancesInRegion(nil, client, "us-east-1")
+		require.Error(t, err)
+		assert.Equal(t, 2, client.calls)
+	})
+
+	t.Run("other errors are returned", func(t *testing.T) {
+		// Synthetic: Connect's own exception types on the first call.
+		for _, e := range []error{
+			&cntypes.InvalidParameterException{},
+			&cntypes.InternalServiceException{},
+			&cntypes.AccessDeniedException{},
+		} {
+			client := &fakeConnectListInstances{pages: []*connect.ListInstancesOutput{nil}, errs: []error{e}}
+			_, err := connectInstancesInRegion(nil, client, "us-east-1")
+			assert.ErrorIs(t, err, e)
+		}
+	})
 }
 
 func TestConnectAttributeEnabled(t *testing.T) {
