@@ -257,6 +257,8 @@ github.com/aws/aws-sdk-go-v2/service/pipes v1.32.15 h1:2erBnNmYDsBYmG+LiD7wRAkVh
 github.com/aws/aws-sdk-go-v2/service/pipes v1.32.15/go.mod h1:14SYF28vxzZJt071kK972bpLzt4C9FCfK39SqogCA6k=
 github.com/aws/aws-sdk-go-v2/service/qbusiness v1.43.8 h1:mhkugwWGo+t57+byqu9yWpTP4VAWaL6dDdV3Lezh2Rw=
 github.com/aws/aws-sdk-go-v2/service/qbusiness v1.43.8/go.mod h1:ztqv+T+D12SXj+x2Uo6bPV/i5UmrNVl99HDYuVnqFDQ=
+github.com/aws/aws-sdk-go-v2/service/qconnect v1.45.1 h1:PSfQtrU8HWISgmvVLPe/EpBaXnizfq1c3Uim6EZ7/N0=
+github.com/aws/aws-sdk-go-v2/service/qconnect v1.45.1/go.mod h1:Pa8MlqqUwFGkrDdhZho70mAeOiQq4xxxvF/BueBDsYc=
 github.com/aws/aws-sdk-go-v2/service/ram v1.46.4 h1:ei9I6ZZ+2U590nF6E8pu21/Ia56Ol51P/+R5FBKkFWA=
 github.com/aws/aws-sdk-go-v2/service/ram v1.46.4/go.mod h1:jnNLvTGJf+Zvv772vsJBlJteU/bWxRAwhOaR6obTfnM=
 github.com/aws/aws-sdk-go-v2/service/rds v1.136.0 h1:RwksDPSJ9gJI4l+FvdDc0YfsGR3plqIKheuyAphWyp0=

@@ -1105,6 +1105,18 @@ const (
 	ResourceAwsQBusinessRetriever                                               string = "aws.qBusiness.retriever"
 	ResourceAwsQBusinessPlugin                                                  string = "aws.qBusiness.plugin"
 	ResourceAwsQBusinessWebExperience                                           string = "aws.qBusiness.webExperience"
+	ResourceAwsQConnect                                                         string = "aws.qConnect"
+	ResourceAwsQConnectAssistant                                                string = "aws.qConnect.assistant"
+	ResourceAwsQConnectAssistantAssociation                                     string = "aws.qConnect.assistantAssociation"
+	ResourceAwsQConnectKnowledgeBase                                            string = "aws.qConnect.knowledgeBase"
+	ResourceAwsQConnectAiAgent                                                  string = "aws.qConnect.aiAgent"
+	ResourceAwsQConnectAiAgentTool                                              string = "aws.qConnect.aiAgent.tool"
+	ResourceAwsQConnectAiGuardrail                                              string = "aws.qConnect.aiGuardrail"
+	ResourceAwsQConnectAiPrompt                                                 string = "aws.qConnect.aiPrompt"
+	ResourceAwsQConnectMessageTemplate                                          string = "aws.qConnect.messageTemplate"
+	ResourceAwsQConnectQuickResponse                                            string = "aws.qConnect.quickResponse"
+	ResourceAwsQConnectContent                                                  string = "aws.qConnect.content"
+	ResourceAwsQConnectImportJob                                                string = "aws.qConnect.importJob"
 	ResourceAwsBedrockInferenceProfile                                          string = "aws.bedrock.inferenceProfile"
 	ResourceAwsBedrockImportedModel                                             string = "aws.bedrock.importedModel"
 	ResourceAwsBedrockPrompt                                                    string = "aws.bedrock.prompt"
@@ -5542,6 +5554,54 @@ func init() {
 		"aws.qBusiness.webExperience": {
 			// to override args, implement: initAwsQBusinessWebExperience(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsQBusinessWebExperience,
+		},
+		"aws.qConnect": {
+			// to override args, implement: initAwsQConnect(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsQConnect,
+		},
+		"aws.qConnect.assistant": {
+			// to override args, implement: initAwsQConnectAssistant(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsQConnectAssistant,
+		},
+		"aws.qConnect.assistantAssociation": {
+			// to override args, implement: initAwsQConnectAssistantAssociation(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsQConnectAssistantAssociation,
+		},
+		"aws.qConnect.knowledgeBase": {
+			// to override args, implement: initAwsQConnectKnowledgeBase(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsQConnectKnowledgeBase,
+		},
+		"aws.qConnect.aiAgent": {
+			// to override args, implement: initAwsQConnectAiAgent(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsQConnectAiAgent,
+		},
+		"aws.qConnect.aiAgent.tool": {
+			// to override args, implement: initAwsQConnectAiAgentTool(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsQConnectAiAgentTool,
+		},
+		"aws.qConnect.aiGuardrail": {
+			// to override args, implement: initAwsQConnectAiGuardrail(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsQConnectAiGuardrail,
+		},
+		"aws.qConnect.aiPrompt": {
+			// to override args, implement: initAwsQConnectAiPrompt(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsQConnectAiPrompt,
+		},
+		"aws.qConnect.messageTemplate": {
+			// to override args, implement: initAwsQConnectMessageTemplate(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsQConnectMessageTemplate,
+		},
+		"aws.qConnect.quickResponse": {
+			// to override args, implement: initAwsQConnectQuickResponse(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsQConnectQuickResponse,
+		},
+		"aws.qConnect.content": {
+			// to override args, implement: initAwsQConnectContent(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsQConnectContent,
+		},
+		"aws.qConnect.importJob": {
+			// to override args, implement: initAwsQConnectImportJob(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsQConnectImportJob,
 		},
 		"aws.bedrock.inferenceProfile": {
 			// to override args, implement: initAwsBedrockInferenceProfile(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -42568,6 +42628,585 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.qBusiness.webExperience.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsQBusinessWebExperience).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.qConnect.assistants": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnect).GetAssistants()).ToDataRes(types.Array(types.Resource("aws.qConnect.assistant")))
+	},
+	"aws.qConnect.knowledgeBases": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnect).GetKnowledgeBases()).ToDataRes(types.Array(types.Resource("aws.qConnect.knowledgeBase")))
+	},
+	"aws.qConnect.assistant.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAssistant).GetArn()).ToDataRes(types.String)
+	},
+	"aws.qConnect.assistant.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAssistant).GetId()).ToDataRes(types.String)
+	},
+	"aws.qConnect.assistant.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAssistant).GetName()).ToDataRes(types.String)
+	},
+	"aws.qConnect.assistant.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAssistant).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.qConnect.assistant.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAssistant).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.qConnect.assistant.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAssistant).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.qConnect.assistant.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAssistant).GetType()).ToDataRes(types.String)
+	},
+	"aws.qConnect.assistant.capabilityType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAssistant).GetCapabilityType()).ToDataRes(types.String)
+	},
+	"aws.qConnect.assistant.lastModifiedRegion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAssistant).GetLastModifiedRegion()).ToDataRes(types.String)
+	},
+	"aws.qConnect.assistant.lastModifiedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAssistant).GetLastModifiedAt()).ToDataRes(types.Time)
+	},
+	"aws.qConnect.assistant.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAssistant).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.qConnect.assistant.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAssistant).GetKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
+	},
+	"aws.qConnect.assistant.replicaKmsKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAssistant).GetReplicaKmsKeys()).ToDataRes(types.Array(types.Resource("aws.kms.key")))
+	},
+	"aws.qConnect.assistant.integrationTopic": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAssistant).GetIntegrationTopic()).ToDataRes(types.Resource("aws.sns.topic"))
+	},
+	"aws.qConnect.assistant.globalResiliencyStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAssistant).GetGlobalResiliencyStatus()).ToDataRes(types.String)
+	},
+	"aws.qConnect.assistant.disabledAiAgentTypes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAssistant).GetDisabledAiAgentTypes()).ToDataRes(types.Array(types.String))
+	},
+	"aws.qConnect.assistant.configuredAiAgents": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAssistant).GetConfiguredAiAgents()).ToDataRes(types.Array(types.Resource("aws.qConnect.aiAgent")))
+	},
+	"aws.qConnect.assistant.orchestratorUseCases": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAssistant).GetOrchestratorUseCases()).ToDataRes(types.Array(types.String))
+	},
+	"aws.qConnect.assistant.orchestratorAiAgents": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAssistant).GetOrchestratorAiAgents()).ToDataRes(types.Array(types.Resource("aws.qConnect.aiAgent")))
+	},
+	"aws.qConnect.assistant.associations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAssistant).GetAssociations()).ToDataRes(types.Array(types.Resource("aws.qConnect.assistantAssociation")))
+	},
+	"aws.qConnect.assistant.knowledgeBases": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAssistant).GetKnowledgeBases()).ToDataRes(types.Array(types.Resource("aws.qConnect.knowledgeBase")))
+	},
+	"aws.qConnect.assistant.aiAgents": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAssistant).GetAiAgents()).ToDataRes(types.Array(types.Resource("aws.qConnect.aiAgent")))
+	},
+	"aws.qConnect.assistant.aiPrompts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAssistant).GetAiPrompts()).ToDataRes(types.Array(types.Resource("aws.qConnect.aiPrompt")))
+	},
+	"aws.qConnect.assistant.aiGuardrails": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAssistant).GetAiGuardrails()).ToDataRes(types.Array(types.Resource("aws.qConnect.aiGuardrail")))
+	},
+	"aws.qConnect.assistantAssociation.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAssistantAssociation).GetArn()).ToDataRes(types.String)
+	},
+	"aws.qConnect.assistantAssociation.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAssistantAssociation).GetId()).ToDataRes(types.String)
+	},
+	"aws.qConnect.assistantAssociation.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAssistantAssociation).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.qConnect.assistantAssociation.associationType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAssistantAssociation).GetAssociationType()).ToDataRes(types.String)
+	},
+	"aws.qConnect.assistantAssociation.lastModifiedRegion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAssistantAssociation).GetLastModifiedRegion()).ToDataRes(types.String)
+	},
+	"aws.qConnect.assistantAssociation.lastModifiedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAssistantAssociation).GetLastModifiedAt()).ToDataRes(types.Time)
+	},
+	"aws.qConnect.assistantAssociation.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAssistantAssociation).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.qConnect.assistantAssociation.knowledgeBase": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAssistantAssociation).GetKnowledgeBase()).ToDataRes(types.Resource("aws.qConnect.knowledgeBase"))
+	},
+	"aws.qConnect.assistantAssociation.bedrockKnowledgeBase": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAssistantAssociation).GetBedrockKnowledgeBase()).ToDataRes(types.Resource("aws.bedrock.knowledgeBase"))
+	},
+	"aws.qConnect.assistantAssociation.iamRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAssistantAssociation).GetIamRole()).ToDataRes(types.Resource("aws.iam.role"))
+	},
+	"aws.qConnect.knowledgeBase.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectKnowledgeBase).GetArn()).ToDataRes(types.String)
+	},
+	"aws.qConnect.knowledgeBase.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectKnowledgeBase).GetId()).ToDataRes(types.String)
+	},
+	"aws.qConnect.knowledgeBase.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectKnowledgeBase).GetName()).ToDataRes(types.String)
+	},
+	"aws.qConnect.knowledgeBase.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectKnowledgeBase).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.qConnect.knowledgeBase.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectKnowledgeBase).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.qConnect.knowledgeBase.knowledgeBaseType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectKnowledgeBase).GetKnowledgeBaseType()).ToDataRes(types.String)
+	},
+	"aws.qConnect.knowledgeBase.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectKnowledgeBase).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.qConnect.knowledgeBase.lastModifiedRegion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectKnowledgeBase).GetLastModifiedRegion()).ToDataRes(types.String)
+	},
+	"aws.qConnect.knowledgeBase.lastModifiedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectKnowledgeBase).GetLastModifiedAt()).ToDataRes(types.Time)
+	},
+	"aws.qConnect.knowledgeBase.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectKnowledgeBase).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.qConnect.knowledgeBase.sourceType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectKnowledgeBase).GetSourceType()).ToDataRes(types.String)
+	},
+	"aws.qConnect.knowledgeBase.appIntegrationArn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectKnowledgeBase).GetAppIntegrationArn()).ToDataRes(types.String)
+	},
+	"aws.qConnect.knowledgeBase.appIntegrationObjectFields": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectKnowledgeBase).GetAppIntegrationObjectFields()).ToDataRes(types.Array(types.String))
+	},
+	"aws.qConnect.knowledgeBase.webCrawlerSeedUrls": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectKnowledgeBase).GetWebCrawlerSeedUrls()).ToDataRes(types.Array(types.String))
+	},
+	"aws.qConnect.knowledgeBase.webCrawlerScope": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectKnowledgeBase).GetWebCrawlerScope()).ToDataRes(types.String)
+	},
+	"aws.qConnect.knowledgeBase.webCrawlerInclusionFilters": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectKnowledgeBase).GetWebCrawlerInclusionFilters()).ToDataRes(types.Array(types.String))
+	},
+	"aws.qConnect.knowledgeBase.webCrawlerExclusionFilters": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectKnowledgeBase).GetWebCrawlerExclusionFilters()).ToDataRes(types.Array(types.String))
+	},
+	"aws.qConnect.knowledgeBase.webCrawlerRateLimit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectKnowledgeBase).GetWebCrawlerRateLimit()).ToDataRes(types.Int)
+	},
+	"aws.qConnect.knowledgeBase.chunkingStrategy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectKnowledgeBase).GetChunkingStrategy()).ToDataRes(types.String)
+	},
+	"aws.qConnect.knowledgeBase.parsingStrategy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectKnowledgeBase).GetParsingStrategy()).ToDataRes(types.String)
+	},
+	"aws.qConnect.knowledgeBase.parsingModel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectKnowledgeBase).GetParsingModel()).ToDataRes(types.Resource("aws.bedrock.foundationModel"))
+	},
+	"aws.qConnect.knowledgeBase.renderingTemplateUri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectKnowledgeBase).GetRenderingTemplateUri()).ToDataRes(types.String)
+	},
+	"aws.qConnect.knowledgeBase.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectKnowledgeBase).GetKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
+	},
+	"aws.qConnect.knowledgeBase.replicaKmsKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectKnowledgeBase).GetReplicaKmsKeys()).ToDataRes(types.Array(types.Resource("aws.kms.key")))
+	},
+	"aws.qConnect.knowledgeBase.ingestionStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectKnowledgeBase).GetIngestionStatus()).ToDataRes(types.String)
+	},
+	"aws.qConnect.knowledgeBase.ingestionFailureReasons": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectKnowledgeBase).GetIngestionFailureReasons()).ToDataRes(types.Array(types.String))
+	},
+	"aws.qConnect.knowledgeBase.lastContentModifiedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectKnowledgeBase).GetLastContentModifiedAt()).ToDataRes(types.Time)
+	},
+	"aws.qConnect.knowledgeBase.assistants": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectKnowledgeBase).GetAssistants()).ToDataRes(types.Array(types.Resource("aws.qConnect.assistant")))
+	},
+	"aws.qConnect.knowledgeBase.messageTemplates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectKnowledgeBase).GetMessageTemplates()).ToDataRes(types.Array(types.Resource("aws.qConnect.messageTemplate")))
+	},
+	"aws.qConnect.knowledgeBase.quickResponses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectKnowledgeBase).GetQuickResponses()).ToDataRes(types.Array(types.Resource("aws.qConnect.quickResponse")))
+	},
+	"aws.qConnect.knowledgeBase.contents": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectKnowledgeBase).GetContents()).ToDataRes(types.Array(types.Resource("aws.qConnect.content")))
+	},
+	"aws.qConnect.knowledgeBase.importJobs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectKnowledgeBase).GetImportJobs()).ToDataRes(types.Array(types.Resource("aws.qConnect.importJob")))
+	},
+	"aws.qConnect.aiAgent.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiAgent).GetArn()).ToDataRes(types.String)
+	},
+	"aws.qConnect.aiAgent.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiAgent).GetId()).ToDataRes(types.String)
+	},
+	"aws.qConnect.aiAgent.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiAgent).GetName()).ToDataRes(types.String)
+	},
+	"aws.qConnect.aiAgent.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiAgent).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.qConnect.aiAgent.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiAgent).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.qConnect.aiAgent.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiAgent).GetType()).ToDataRes(types.String)
+	},
+	"aws.qConnect.aiAgent.origin": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiAgent).GetOrigin()).ToDataRes(types.String)
+	},
+	"aws.qConnect.aiAgent.visibilityStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiAgent).GetVisibilityStatus()).ToDataRes(types.String)
+	},
+	"aws.qConnect.aiAgent.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiAgent).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.qConnect.aiAgent.versionNumber": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiAgent).GetVersionNumber()).ToDataRes(types.Int)
+	},
+	"aws.qConnect.aiAgent.locale": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiAgent).GetLocale()).ToDataRes(types.String)
+	},
+	"aws.qConnect.aiAgent.connectInstanceArn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiAgent).GetConnectInstanceArn()).ToDataRes(types.String)
+	},
+	"aws.qConnect.aiAgent.modifiedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiAgent).GetModifiedAt()).ToDataRes(types.Time)
+	},
+	"aws.qConnect.aiAgent.lastModifiedRegion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiAgent).GetLastModifiedRegion()).ToDataRes(types.String)
+	},
+	"aws.qConnect.aiAgent.lastModifiedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiAgent).GetLastModifiedAt()).ToDataRes(types.Time)
+	},
+	"aws.qConnect.aiAgent.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiAgent).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.qConnect.aiAgent.assistant": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiAgent).GetAssistant()).ToDataRes(types.Resource("aws.qConnect.assistant"))
+	},
+	"aws.qConnect.aiAgent.guardrail": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiAgent).GetGuardrail()).ToDataRes(types.Resource("aws.qConnect.aiGuardrail"))
+	},
+	"aws.qConnect.aiAgent.aiPrompts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiAgent).GetAiPrompts()).ToDataRes(types.Array(types.Resource("aws.qConnect.aiPrompt")))
+	},
+	"aws.qConnect.aiAgent.knowledgeBases": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiAgent).GetKnowledgeBases()).ToDataRes(types.Array(types.Resource("aws.qConnect.knowledgeBase")))
+	},
+	"aws.qConnect.aiAgent.tools": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiAgent).GetTools()).ToDataRes(types.Array(types.Resource("aws.qConnect.aiAgent.tool")))
+	},
+	"aws.qConnect.aiAgent.versions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiAgent).GetVersions()).ToDataRes(types.Array(types.Resource("aws.qConnect.aiAgent")))
+	},
+	"aws.qConnect.aiAgent.tool.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiAgentTool).GetName()).ToDataRes(types.String)
+	},
+	"aws.qConnect.aiAgent.tool.toolId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiAgentTool).GetToolId()).ToDataRes(types.String)
+	},
+	"aws.qConnect.aiAgent.tool.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiAgentTool).GetType()).ToDataRes(types.String)
+	},
+	"aws.qConnect.aiAgent.tool.title": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiAgentTool).GetTitle()).ToDataRes(types.String)
+	},
+	"aws.qConnect.aiAgent.tool.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiAgentTool).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.qConnect.aiAgent.tool.destructive": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiAgentTool).GetDestructive()).ToDataRes(types.Bool)
+	},
+	"aws.qConnect.aiAgent.tool.userConfirmationRequired": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiAgentTool).GetUserConfirmationRequired()).ToDataRes(types.Bool)
+	},
+	"aws.qConnect.aiGuardrail.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiGuardrail).GetArn()).ToDataRes(types.String)
+	},
+	"aws.qConnect.aiGuardrail.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiGuardrail).GetId()).ToDataRes(types.String)
+	},
+	"aws.qConnect.aiGuardrail.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiGuardrail).GetName()).ToDataRes(types.String)
+	},
+	"aws.qConnect.aiGuardrail.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiGuardrail).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.qConnect.aiGuardrail.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiGuardrail).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.qConnect.aiGuardrail.visibilityStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiGuardrail).GetVisibilityStatus()).ToDataRes(types.String)
+	},
+	"aws.qConnect.aiGuardrail.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiGuardrail).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.qConnect.aiGuardrail.versionNumber": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiGuardrail).GetVersionNumber()).ToDataRes(types.Int)
+	},
+	"aws.qConnect.aiGuardrail.modifiedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiGuardrail).GetModifiedAt()).ToDataRes(types.Time)
+	},
+	"aws.qConnect.aiGuardrail.lastModifiedRegion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiGuardrail).GetLastModifiedRegion()).ToDataRes(types.String)
+	},
+	"aws.qConnect.aiGuardrail.lastModifiedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiGuardrail).GetLastModifiedAt()).ToDataRes(types.Time)
+	},
+	"aws.qConnect.aiGuardrail.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiGuardrail).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.qConnect.aiGuardrail.assistant": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiGuardrail).GetAssistant()).ToDataRes(types.Resource("aws.qConnect.assistant"))
+	},
+	"aws.qConnect.aiGuardrail.blockedInputMessaging": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiGuardrail).GetBlockedInputMessaging()).ToDataRes(types.String)
+	},
+	"aws.qConnect.aiGuardrail.blockedOutputsMessaging": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiGuardrail).GetBlockedOutputsMessaging()).ToDataRes(types.String)
+	},
+	"aws.qConnect.aiGuardrail.contentFilterInputStrengths": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiGuardrail).GetContentFilterInputStrengths()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.qConnect.aiGuardrail.contentFilterOutputStrengths": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiGuardrail).GetContentFilterOutputStrengths()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.qConnect.aiGuardrail.deniedTopics": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiGuardrail).GetDeniedTopics()).ToDataRes(types.Array(types.String))
+	},
+	"aws.qConnect.aiGuardrail.blockedWords": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiGuardrail).GetBlockedWords()).ToDataRes(types.Array(types.String))
+	},
+	"aws.qConnect.aiGuardrail.managedWordLists": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiGuardrail).GetManagedWordLists()).ToDataRes(types.Array(types.String))
+	},
+	"aws.qConnect.aiGuardrail.piiEntityActions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiGuardrail).GetPiiEntityActions()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.qConnect.aiGuardrail.regexActions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiGuardrail).GetRegexActions()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.qConnect.aiGuardrail.contextualGroundingThresholds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiGuardrail).GetContextualGroundingThresholds()).ToDataRes(types.Map(types.String, types.Float))
+	},
+	"aws.qConnect.aiGuardrail.versions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiGuardrail).GetVersions()).ToDataRes(types.Array(types.Resource("aws.qConnect.aiGuardrail")))
+	},
+	"aws.qConnect.aiPrompt.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiPrompt).GetArn()).ToDataRes(types.String)
+	},
+	"aws.qConnect.aiPrompt.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiPrompt).GetId()).ToDataRes(types.String)
+	},
+	"aws.qConnect.aiPrompt.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiPrompt).GetName()).ToDataRes(types.String)
+	},
+	"aws.qConnect.aiPrompt.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiPrompt).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.qConnect.aiPrompt.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiPrompt).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.qConnect.aiPrompt.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiPrompt).GetType()).ToDataRes(types.String)
+	},
+	"aws.qConnect.aiPrompt.templateType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiPrompt).GetTemplateType()).ToDataRes(types.String)
+	},
+	"aws.qConnect.aiPrompt.apiFormat": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiPrompt).GetApiFormat()).ToDataRes(types.String)
+	},
+	"aws.qConnect.aiPrompt.modelId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiPrompt).GetModelId()).ToDataRes(types.String)
+	},
+	"aws.qConnect.aiPrompt.origin": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiPrompt).GetOrigin()).ToDataRes(types.String)
+	},
+	"aws.qConnect.aiPrompt.visibilityStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiPrompt).GetVisibilityStatus()).ToDataRes(types.String)
+	},
+	"aws.qConnect.aiPrompt.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiPrompt).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.qConnect.aiPrompt.versionNumber": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiPrompt).GetVersionNumber()).ToDataRes(types.Int)
+	},
+	"aws.qConnect.aiPrompt.modifiedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiPrompt).GetModifiedAt()).ToDataRes(types.Time)
+	},
+	"aws.qConnect.aiPrompt.lastModifiedRegion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiPrompt).GetLastModifiedRegion()).ToDataRes(types.String)
+	},
+	"aws.qConnect.aiPrompt.lastModifiedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiPrompt).GetLastModifiedAt()).ToDataRes(types.Time)
+	},
+	"aws.qConnect.aiPrompt.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiPrompt).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.qConnect.aiPrompt.assistant": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiPrompt).GetAssistant()).ToDataRes(types.Resource("aws.qConnect.assistant"))
+	},
+	"aws.qConnect.aiPrompt.foundationModel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiPrompt).GetFoundationModel()).ToDataRes(types.Resource("aws.bedrock.foundationModel"))
+	},
+	"aws.qConnect.aiPrompt.temperature": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiPrompt).GetTemperature()).ToDataRes(types.Float)
+	},
+	"aws.qConnect.aiPrompt.topP": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiPrompt).GetTopP()).ToDataRes(types.Float)
+	},
+	"aws.qConnect.aiPrompt.topK": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiPrompt).GetTopK()).ToDataRes(types.Int)
+	},
+	"aws.qConnect.aiPrompt.maxTokens": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiPrompt).GetMaxTokens()).ToDataRes(types.Int)
+	},
+	"aws.qConnect.aiPrompt.versions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectAiPrompt).GetVersions()).ToDataRes(types.Array(types.Resource("aws.qConnect.aiPrompt")))
+	},
+	"aws.qConnect.messageTemplate.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectMessageTemplate).GetArn()).ToDataRes(types.String)
+	},
+	"aws.qConnect.messageTemplate.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectMessageTemplate).GetId()).ToDataRes(types.String)
+	},
+	"aws.qConnect.messageTemplate.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectMessageTemplate).GetName()).ToDataRes(types.String)
+	},
+	"aws.qConnect.messageTemplate.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectMessageTemplate).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.qConnect.messageTemplate.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectMessageTemplate).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.qConnect.messageTemplate.channel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectMessageTemplate).GetChannel()).ToDataRes(types.String)
+	},
+	"aws.qConnect.messageTemplate.channelSubtype": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectMessageTemplate).GetChannelSubtype()).ToDataRes(types.String)
+	},
+	"aws.qConnect.messageTemplate.activeVersionNumber": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectMessageTemplate).GetActiveVersionNumber()).ToDataRes(types.Int)
+	},
+	"aws.qConnect.messageTemplate.lastModifiedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectMessageTemplate).GetLastModifiedBy()).ToDataRes(types.String)
+	},
+	"aws.qConnect.messageTemplate.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectMessageTemplate).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.qConnect.messageTemplate.lastModifiedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectMessageTemplate).GetLastModifiedAt()).ToDataRes(types.Time)
+	},
+	"aws.qConnect.messageTemplate.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectMessageTemplate).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.qConnect.messageTemplate.whatsAppBusinessAccountId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectMessageTemplate).GetWhatsAppBusinessAccountId()).ToDataRes(types.String)
+	},
+	"aws.qConnect.messageTemplate.whatsAppTemplateId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectMessageTemplate).GetWhatsAppTemplateId()).ToDataRes(types.String)
+	},
+	"aws.qConnect.messageTemplate.knowledgeBase": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectMessageTemplate).GetKnowledgeBase()).ToDataRes(types.Resource("aws.qConnect.knowledgeBase"))
+	},
+	"aws.qConnect.quickResponse.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectQuickResponse).GetArn()).ToDataRes(types.String)
+	},
+	"aws.qConnect.quickResponse.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectQuickResponse).GetId()).ToDataRes(types.String)
+	},
+	"aws.qConnect.quickResponse.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectQuickResponse).GetName()).ToDataRes(types.String)
+	},
+	"aws.qConnect.quickResponse.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectQuickResponse).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.qConnect.quickResponse.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectQuickResponse).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.qConnect.quickResponse.contentType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectQuickResponse).GetContentType()).ToDataRes(types.String)
+	},
+	"aws.qConnect.quickResponse.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectQuickResponse).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.qConnect.quickResponse.isActive": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectQuickResponse).GetIsActive()).ToDataRes(types.Bool)
+	},
+	"aws.qConnect.quickResponse.channels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectQuickResponse).GetChannels()).ToDataRes(types.Array(types.String))
+	},
+	"aws.qConnect.quickResponse.lastModifiedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectQuickResponse).GetLastModifiedBy()).ToDataRes(types.String)
+	},
+	"aws.qConnect.quickResponse.lastModifiedRegion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectQuickResponse).GetLastModifiedRegion()).ToDataRes(types.String)
+	},
+	"aws.qConnect.quickResponse.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectQuickResponse).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.qConnect.quickResponse.lastModifiedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectQuickResponse).GetLastModifiedAt()).ToDataRes(types.Time)
+	},
+	"aws.qConnect.quickResponse.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectQuickResponse).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.qConnect.quickResponse.knowledgeBase": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectQuickResponse).GetKnowledgeBase()).ToDataRes(types.Resource("aws.qConnect.knowledgeBase"))
+	},
+	"aws.qConnect.content.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectContent).GetArn()).ToDataRes(types.String)
+	},
+	"aws.qConnect.content.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectContent).GetId()).ToDataRes(types.String)
+	},
+	"aws.qConnect.content.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectContent).GetName()).ToDataRes(types.String)
+	},
+	"aws.qConnect.content.title": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectContent).GetTitle()).ToDataRes(types.String)
+	},
+	"aws.qConnect.content.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectContent).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.qConnect.content.contentType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectContent).GetContentType()).ToDataRes(types.String)
+	},
+	"aws.qConnect.content.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectContent).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.qConnect.content.revisionId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectContent).GetRevisionId()).ToDataRes(types.String)
+	},
+	"aws.qConnect.content.lastModifiedRegion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectContent).GetLastModifiedRegion()).ToDataRes(types.String)
+	},
+	"aws.qConnect.content.lastModifiedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectContent).GetLastModifiedAt()).ToDataRes(types.Time)
+	},
+	"aws.qConnect.content.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectContent).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.qConnect.importJob.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectImportJob).GetId()).ToDataRes(types.String)
+	},
+	"aws.qConnect.importJob.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectImportJob).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.qConnect.importJob.importJobType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectImportJob).GetImportJobType()).ToDataRes(types.String)
+	},
+	"aws.qConnect.importJob.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectImportJob).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.qConnect.importJob.externalSource": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectImportJob).GetExternalSource()).ToDataRes(types.String)
+	},
+	"aws.qConnect.importJob.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectImportJob).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.qConnect.importJob.lastModifiedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQConnectImportJob).GetLastModifiedAt()).ToDataRes(types.Time)
 	},
 	"aws.bedrock.inferenceProfile.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockInferenceProfile).GetArn()).ToDataRes(types.String)
@@ -98269,6 +98908,826 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.qBusiness.webExperience.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsQBusinessWebExperience).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnect).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.qConnect.assistants": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnect).Assistants, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.knowledgeBases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnect).KnowledgeBases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.assistant.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAssistant).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.qConnect.assistant.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAssistant).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.assistant.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAssistant).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.assistant.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAssistant).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.assistant.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAssistant).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.assistant.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAssistant).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.assistant.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAssistant).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.assistant.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAssistant).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.assistant.capabilityType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAssistant).CapabilityType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.assistant.lastModifiedRegion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAssistant).LastModifiedRegion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.assistant.lastModifiedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAssistant).LastModifiedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.assistant.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAssistant).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.assistant.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAssistant).KmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.assistant.replicaKmsKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAssistant).ReplicaKmsKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.assistant.integrationTopic": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAssistant).IntegrationTopic, ok = plugin.RawToTValue[*mqlAwsSnsTopic](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.assistant.globalResiliencyStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAssistant).GlobalResiliencyStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.assistant.disabledAiAgentTypes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAssistant).DisabledAiAgentTypes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.assistant.configuredAiAgents": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAssistant).ConfiguredAiAgents, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.assistant.orchestratorUseCases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAssistant).OrchestratorUseCases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.assistant.orchestratorAiAgents": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAssistant).OrchestratorAiAgents, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.assistant.associations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAssistant).Associations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.assistant.knowledgeBases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAssistant).KnowledgeBases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.assistant.aiAgents": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAssistant).AiAgents, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.assistant.aiPrompts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAssistant).AiPrompts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.assistant.aiGuardrails": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAssistant).AiGuardrails, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.assistantAssociation.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAssistantAssociation).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.qConnect.assistantAssociation.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAssistantAssociation).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.assistantAssociation.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAssistantAssociation).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.assistantAssociation.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAssistantAssociation).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.assistantAssociation.associationType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAssistantAssociation).AssociationType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.assistantAssociation.lastModifiedRegion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAssistantAssociation).LastModifiedRegion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.assistantAssociation.lastModifiedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAssistantAssociation).LastModifiedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.assistantAssociation.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAssistantAssociation).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.assistantAssociation.knowledgeBase": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAssistantAssociation).KnowledgeBase, ok = plugin.RawToTValue[*mqlAwsQConnectKnowledgeBase](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.assistantAssociation.bedrockKnowledgeBase": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAssistantAssociation).BedrockKnowledgeBase, ok = plugin.RawToTValue[*mqlAwsBedrockKnowledgeBase](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.assistantAssociation.iamRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAssistantAssociation).IamRole, ok = plugin.RawToTValue[*mqlAwsIamRole](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.knowledgeBase.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectKnowledgeBase).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.qConnect.knowledgeBase.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectKnowledgeBase).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.knowledgeBase.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectKnowledgeBase).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.knowledgeBase.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectKnowledgeBase).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.knowledgeBase.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectKnowledgeBase).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.knowledgeBase.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectKnowledgeBase).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.knowledgeBase.knowledgeBaseType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectKnowledgeBase).KnowledgeBaseType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.knowledgeBase.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectKnowledgeBase).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.knowledgeBase.lastModifiedRegion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectKnowledgeBase).LastModifiedRegion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.knowledgeBase.lastModifiedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectKnowledgeBase).LastModifiedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.knowledgeBase.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectKnowledgeBase).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.knowledgeBase.sourceType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectKnowledgeBase).SourceType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.knowledgeBase.appIntegrationArn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectKnowledgeBase).AppIntegrationArn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.knowledgeBase.appIntegrationObjectFields": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectKnowledgeBase).AppIntegrationObjectFields, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.knowledgeBase.webCrawlerSeedUrls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectKnowledgeBase).WebCrawlerSeedUrls, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.knowledgeBase.webCrawlerScope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectKnowledgeBase).WebCrawlerScope, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.knowledgeBase.webCrawlerInclusionFilters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectKnowledgeBase).WebCrawlerInclusionFilters, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.knowledgeBase.webCrawlerExclusionFilters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectKnowledgeBase).WebCrawlerExclusionFilters, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.knowledgeBase.webCrawlerRateLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectKnowledgeBase).WebCrawlerRateLimit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.knowledgeBase.chunkingStrategy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectKnowledgeBase).ChunkingStrategy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.knowledgeBase.parsingStrategy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectKnowledgeBase).ParsingStrategy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.knowledgeBase.parsingModel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectKnowledgeBase).ParsingModel, ok = plugin.RawToTValue[*mqlAwsBedrockFoundationModel](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.knowledgeBase.renderingTemplateUri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectKnowledgeBase).RenderingTemplateUri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.knowledgeBase.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectKnowledgeBase).KmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.knowledgeBase.replicaKmsKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectKnowledgeBase).ReplicaKmsKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.knowledgeBase.ingestionStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectKnowledgeBase).IngestionStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.knowledgeBase.ingestionFailureReasons": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectKnowledgeBase).IngestionFailureReasons, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.knowledgeBase.lastContentModifiedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectKnowledgeBase).LastContentModifiedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.knowledgeBase.assistants": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectKnowledgeBase).Assistants, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.knowledgeBase.messageTemplates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectKnowledgeBase).MessageTemplates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.knowledgeBase.quickResponses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectKnowledgeBase).QuickResponses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.knowledgeBase.contents": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectKnowledgeBase).Contents, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.knowledgeBase.importJobs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectKnowledgeBase).ImportJobs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiAgent.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiAgent).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.qConnect.aiAgent.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiAgent).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiAgent.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiAgent).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiAgent.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiAgent).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiAgent.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiAgent).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiAgent.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiAgent).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiAgent.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiAgent).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiAgent.origin": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiAgent).Origin, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiAgent.visibilityStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiAgent).VisibilityStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiAgent.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiAgent).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiAgent.versionNumber": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiAgent).VersionNumber, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiAgent.locale": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiAgent).Locale, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiAgent.connectInstanceArn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiAgent).ConnectInstanceArn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiAgent.modifiedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiAgent).ModifiedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiAgent.lastModifiedRegion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiAgent).LastModifiedRegion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiAgent.lastModifiedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiAgent).LastModifiedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiAgent.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiAgent).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiAgent.assistant": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiAgent).Assistant, ok = plugin.RawToTValue[*mqlAwsQConnectAssistant](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiAgent.guardrail": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiAgent).Guardrail, ok = plugin.RawToTValue[*mqlAwsQConnectAiGuardrail](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiAgent.aiPrompts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiAgent).AiPrompts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiAgent.knowledgeBases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiAgent).KnowledgeBases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiAgent.tools": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiAgent).Tools, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiAgent.versions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiAgent).Versions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiAgent.tool.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiAgentTool).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.qConnect.aiAgent.tool.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiAgentTool).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiAgent.tool.toolId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiAgentTool).ToolId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiAgent.tool.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiAgentTool).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiAgent.tool.title": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiAgentTool).Title, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiAgent.tool.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiAgentTool).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiAgent.tool.destructive": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiAgentTool).Destructive, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiAgent.tool.userConfirmationRequired": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiAgentTool).UserConfirmationRequired, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiGuardrail.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiGuardrail).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.qConnect.aiGuardrail.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiGuardrail).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiGuardrail.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiGuardrail).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiGuardrail.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiGuardrail).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiGuardrail.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiGuardrail).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiGuardrail.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiGuardrail).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiGuardrail.visibilityStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiGuardrail).VisibilityStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiGuardrail.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiGuardrail).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiGuardrail.versionNumber": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiGuardrail).VersionNumber, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiGuardrail.modifiedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiGuardrail).ModifiedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiGuardrail.lastModifiedRegion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiGuardrail).LastModifiedRegion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiGuardrail.lastModifiedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiGuardrail).LastModifiedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiGuardrail.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiGuardrail).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiGuardrail.assistant": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiGuardrail).Assistant, ok = plugin.RawToTValue[*mqlAwsQConnectAssistant](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiGuardrail.blockedInputMessaging": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiGuardrail).BlockedInputMessaging, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiGuardrail.blockedOutputsMessaging": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiGuardrail).BlockedOutputsMessaging, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiGuardrail.contentFilterInputStrengths": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiGuardrail).ContentFilterInputStrengths, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiGuardrail.contentFilterOutputStrengths": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiGuardrail).ContentFilterOutputStrengths, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiGuardrail.deniedTopics": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiGuardrail).DeniedTopics, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiGuardrail.blockedWords": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiGuardrail).BlockedWords, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiGuardrail.managedWordLists": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiGuardrail).ManagedWordLists, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiGuardrail.piiEntityActions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiGuardrail).PiiEntityActions, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiGuardrail.regexActions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiGuardrail).RegexActions, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiGuardrail.contextualGroundingThresholds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiGuardrail).ContextualGroundingThresholds, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiGuardrail.versions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiGuardrail).Versions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiPrompt.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiPrompt).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.qConnect.aiPrompt.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiPrompt).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiPrompt.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiPrompt).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiPrompt.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiPrompt).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiPrompt.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiPrompt).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiPrompt.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiPrompt).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiPrompt.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiPrompt).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiPrompt.templateType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiPrompt).TemplateType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiPrompt.apiFormat": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiPrompt).ApiFormat, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiPrompt.modelId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiPrompt).ModelId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiPrompt.origin": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiPrompt).Origin, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiPrompt.visibilityStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiPrompt).VisibilityStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiPrompt.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiPrompt).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiPrompt.versionNumber": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiPrompt).VersionNumber, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiPrompt.modifiedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiPrompt).ModifiedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiPrompt.lastModifiedRegion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiPrompt).LastModifiedRegion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiPrompt.lastModifiedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiPrompt).LastModifiedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiPrompt.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiPrompt).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiPrompt.assistant": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiPrompt).Assistant, ok = plugin.RawToTValue[*mqlAwsQConnectAssistant](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiPrompt.foundationModel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiPrompt).FoundationModel, ok = plugin.RawToTValue[*mqlAwsBedrockFoundationModel](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiPrompt.temperature": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiPrompt).Temperature, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiPrompt.topP": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiPrompt).TopP, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiPrompt.topK": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiPrompt).TopK, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiPrompt.maxTokens": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiPrompt).MaxTokens, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.aiPrompt.versions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectAiPrompt).Versions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.messageTemplate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectMessageTemplate).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.qConnect.messageTemplate.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectMessageTemplate).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.messageTemplate.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectMessageTemplate).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.messageTemplate.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectMessageTemplate).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.messageTemplate.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectMessageTemplate).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.messageTemplate.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectMessageTemplate).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.messageTemplate.channel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectMessageTemplate).Channel, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.messageTemplate.channelSubtype": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectMessageTemplate).ChannelSubtype, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.messageTemplate.activeVersionNumber": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectMessageTemplate).ActiveVersionNumber, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.messageTemplate.lastModifiedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectMessageTemplate).LastModifiedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.messageTemplate.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectMessageTemplate).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.messageTemplate.lastModifiedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectMessageTemplate).LastModifiedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.messageTemplate.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectMessageTemplate).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.messageTemplate.whatsAppBusinessAccountId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectMessageTemplate).WhatsAppBusinessAccountId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.messageTemplate.whatsAppTemplateId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectMessageTemplate).WhatsAppTemplateId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.messageTemplate.knowledgeBase": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectMessageTemplate).KnowledgeBase, ok = plugin.RawToTValue[*mqlAwsQConnectKnowledgeBase](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.quickResponse.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectQuickResponse).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.qConnect.quickResponse.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectQuickResponse).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.quickResponse.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectQuickResponse).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.quickResponse.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectQuickResponse).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.quickResponse.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectQuickResponse).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.quickResponse.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectQuickResponse).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.quickResponse.contentType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectQuickResponse).ContentType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.quickResponse.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectQuickResponse).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.quickResponse.isActive": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectQuickResponse).IsActive, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.quickResponse.channels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectQuickResponse).Channels, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.quickResponse.lastModifiedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectQuickResponse).LastModifiedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.quickResponse.lastModifiedRegion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectQuickResponse).LastModifiedRegion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.quickResponse.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectQuickResponse).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.quickResponse.lastModifiedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectQuickResponse).LastModifiedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.quickResponse.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectQuickResponse).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.quickResponse.knowledgeBase": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectQuickResponse).KnowledgeBase, ok = plugin.RawToTValue[*mqlAwsQConnectKnowledgeBase](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.content.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectContent).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.qConnect.content.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectContent).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.content.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectContent).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.content.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectContent).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.content.title": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectContent).Title, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.content.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectContent).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.content.contentType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectContent).ContentType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.content.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectContent).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.content.revisionId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectContent).RevisionId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.content.lastModifiedRegion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectContent).LastModifiedRegion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.content.lastModifiedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectContent).LastModifiedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.content.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectContent).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.importJob.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectImportJob).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.qConnect.importJob.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectImportJob).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.importJob.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectImportJob).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.importJob.importJobType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectImportJob).ImportJobType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.importJob.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectImportJob).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.importJob.externalSource": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectImportJob).ExternalSource, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.importJob.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectImportJob).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.qConnect.importJob.lastModifiedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQConnectImportJob).LastModifiedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"aws.bedrock.inferenceProfile.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -239063,6 +240522,1912 @@ func (c *mqlAwsQBusinessWebExperience) GetTags() *plugin.TValue[map[string]any] 
 	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
 		return c.tags()
 	})
+}
+
+// mqlAwsQConnect for the aws.qConnect resource
+type mqlAwsQConnect struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsQConnectInternal it will be used here
+	Assistants     plugin.TValue[[]any]
+	KnowledgeBases plugin.TValue[[]any]
+}
+
+// createAwsQConnect creates a new instance of this resource
+func createAwsQConnect(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsQConnect{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.qConnect", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsQConnect) MqlName() string {
+	return "aws.qConnect"
+}
+
+func (c *mqlAwsQConnect) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsQConnect) GetAssistants() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Assistants, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.qConnect", c.__id, "assistants")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.assistants()
+	})
+}
+
+func (c *mqlAwsQConnect) GetKnowledgeBases() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.KnowledgeBases, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.qConnect", c.__id, "knowledgeBases")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.knowledgeBases()
+	})
+}
+
+// mqlAwsQConnectAssistant for the aws.qConnect.assistant resource
+type mqlAwsQConnectAssistant struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsQConnectAssistantInternal
+	Arn                    plugin.TValue[string]
+	Id                     plugin.TValue[string]
+	Name                   plugin.TValue[string]
+	Region                 plugin.TValue[string]
+	Description            plugin.TValue[string]
+	Status                 plugin.TValue[string]
+	Type                   plugin.TValue[string]
+	CapabilityType         plugin.TValue[string]
+	LastModifiedRegion     plugin.TValue[string]
+	LastModifiedAt         plugin.TValue[*time.Time]
+	Tags                   plugin.TValue[map[string]any]
+	KmsKey                 plugin.TValue[*mqlAwsKmsKey]
+	ReplicaKmsKeys         plugin.TValue[[]any]
+	IntegrationTopic       plugin.TValue[*mqlAwsSnsTopic]
+	GlobalResiliencyStatus plugin.TValue[string]
+	DisabledAiAgentTypes   plugin.TValue[[]any]
+	ConfiguredAiAgents     plugin.TValue[[]any]
+	OrchestratorUseCases   plugin.TValue[[]any]
+	OrchestratorAiAgents   plugin.TValue[[]any]
+	Associations           plugin.TValue[[]any]
+	KnowledgeBases         plugin.TValue[[]any]
+	AiAgents               plugin.TValue[[]any]
+	AiPrompts              plugin.TValue[[]any]
+	AiGuardrails           plugin.TValue[[]any]
+}
+
+// createAwsQConnectAssistant creates a new instance of this resource
+func createAwsQConnectAssistant(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsQConnectAssistant{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.qConnect.assistant", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsQConnectAssistant) MqlName() string {
+	return "aws.qConnect.assistant"
+}
+
+func (c *mqlAwsQConnectAssistant) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsQConnectAssistant) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsQConnectAssistant) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsQConnectAssistant) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsQConnectAssistant) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsQConnectAssistant) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsQConnectAssistant) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsQConnectAssistant) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlAwsQConnectAssistant) GetCapabilityType() *plugin.TValue[string] {
+	return &c.CapabilityType
+}
+
+func (c *mqlAwsQConnectAssistant) GetLastModifiedRegion() *plugin.TValue[string] {
+	return &c.LastModifiedRegion
+}
+
+func (c *mqlAwsQConnectAssistant) GetLastModifiedAt() *plugin.TValue[*time.Time] {
+	return &c.LastModifiedAt
+}
+
+func (c *mqlAwsQConnectAssistant) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+func (c *mqlAwsQConnectAssistant) GetKmsKey() *plugin.TValue[*mqlAwsKmsKey] {
+	return plugin.GetOrCompute[*mqlAwsKmsKey](&c.KmsKey, func() (*mqlAwsKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.qConnect.assistant", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKmsKey), nil
+			}
+		}
+
+		return c.kmsKey()
+	})
+}
+
+func (c *mqlAwsQConnectAssistant) GetReplicaKmsKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ReplicaKmsKeys, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.qConnect.assistant", c.__id, "replicaKmsKeys")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.replicaKmsKeys()
+	})
+}
+
+func (c *mqlAwsQConnectAssistant) GetIntegrationTopic() *plugin.TValue[*mqlAwsSnsTopic] {
+	return plugin.GetOrCompute[*mqlAwsSnsTopic](&c.IntegrationTopic, func() (*mqlAwsSnsTopic, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.qConnect.assistant", c.__id, "integrationTopic")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsSnsTopic), nil
+			}
+		}
+
+		return c.integrationTopic()
+	})
+}
+
+func (c *mqlAwsQConnectAssistant) GetGlobalResiliencyStatus() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.GlobalResiliencyStatus, func() (string, error) {
+		return c.globalResiliencyStatus()
+	})
+}
+
+func (c *mqlAwsQConnectAssistant) GetDisabledAiAgentTypes() *plugin.TValue[[]any] {
+	return &c.DisabledAiAgentTypes
+}
+
+func (c *mqlAwsQConnectAssistant) GetConfiguredAiAgents() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ConfiguredAiAgents, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.qConnect.assistant", c.__id, "configuredAiAgents")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.configuredAiAgents()
+	})
+}
+
+func (c *mqlAwsQConnectAssistant) GetOrchestratorUseCases() *plugin.TValue[[]any] {
+	return &c.OrchestratorUseCases
+}
+
+func (c *mqlAwsQConnectAssistant) GetOrchestratorAiAgents() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.OrchestratorAiAgents, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.qConnect.assistant", c.__id, "orchestratorAiAgents")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.orchestratorAiAgents()
+	})
+}
+
+func (c *mqlAwsQConnectAssistant) GetAssociations() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Associations, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.qConnect.assistant", c.__id, "associations")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.associations()
+	})
+}
+
+func (c *mqlAwsQConnectAssistant) GetKnowledgeBases() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.KnowledgeBases, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.qConnect.assistant", c.__id, "knowledgeBases")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.knowledgeBases()
+	})
+}
+
+func (c *mqlAwsQConnectAssistant) GetAiAgents() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AiAgents, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.qConnect.assistant", c.__id, "aiAgents")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.aiAgents()
+	})
+}
+
+func (c *mqlAwsQConnectAssistant) GetAiPrompts() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AiPrompts, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.qConnect.assistant", c.__id, "aiPrompts")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.aiPrompts()
+	})
+}
+
+func (c *mqlAwsQConnectAssistant) GetAiGuardrails() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AiGuardrails, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.qConnect.assistant", c.__id, "aiGuardrails")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.aiGuardrails()
+	})
+}
+
+// mqlAwsQConnectAssistantAssociation for the aws.qConnect.assistantAssociation resource
+type mqlAwsQConnectAssistantAssociation struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsQConnectAssistantAssociationInternal
+	Arn                  plugin.TValue[string]
+	Id                   plugin.TValue[string]
+	Region               plugin.TValue[string]
+	AssociationType      plugin.TValue[string]
+	LastModifiedRegion   plugin.TValue[string]
+	LastModifiedAt       plugin.TValue[*time.Time]
+	Tags                 plugin.TValue[map[string]any]
+	KnowledgeBase        plugin.TValue[*mqlAwsQConnectKnowledgeBase]
+	BedrockKnowledgeBase plugin.TValue[*mqlAwsBedrockKnowledgeBase]
+	IamRole              plugin.TValue[*mqlAwsIamRole]
+}
+
+// createAwsQConnectAssistantAssociation creates a new instance of this resource
+func createAwsQConnectAssistantAssociation(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsQConnectAssistantAssociation{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.qConnect.assistantAssociation", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsQConnectAssistantAssociation) MqlName() string {
+	return "aws.qConnect.assistantAssociation"
+}
+
+func (c *mqlAwsQConnectAssistantAssociation) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsQConnectAssistantAssociation) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsQConnectAssistantAssociation) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsQConnectAssistantAssociation) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsQConnectAssistantAssociation) GetAssociationType() *plugin.TValue[string] {
+	return &c.AssociationType
+}
+
+func (c *mqlAwsQConnectAssistantAssociation) GetLastModifiedRegion() *plugin.TValue[string] {
+	return &c.LastModifiedRegion
+}
+
+func (c *mqlAwsQConnectAssistantAssociation) GetLastModifiedAt() *plugin.TValue[*time.Time] {
+	return &c.LastModifiedAt
+}
+
+func (c *mqlAwsQConnectAssistantAssociation) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+func (c *mqlAwsQConnectAssistantAssociation) GetKnowledgeBase() *plugin.TValue[*mqlAwsQConnectKnowledgeBase] {
+	return plugin.GetOrCompute[*mqlAwsQConnectKnowledgeBase](&c.KnowledgeBase, func() (*mqlAwsQConnectKnowledgeBase, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.qConnect.assistantAssociation", c.__id, "knowledgeBase")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsQConnectKnowledgeBase), nil
+			}
+		}
+
+		return c.knowledgeBase()
+	})
+}
+
+func (c *mqlAwsQConnectAssistantAssociation) GetBedrockKnowledgeBase() *plugin.TValue[*mqlAwsBedrockKnowledgeBase] {
+	return plugin.GetOrCompute[*mqlAwsBedrockKnowledgeBase](&c.BedrockKnowledgeBase, func() (*mqlAwsBedrockKnowledgeBase, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.qConnect.assistantAssociation", c.__id, "bedrockKnowledgeBase")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsBedrockKnowledgeBase), nil
+			}
+		}
+
+		return c.bedrockKnowledgeBase()
+	})
+}
+
+func (c *mqlAwsQConnectAssistantAssociation) GetIamRole() *plugin.TValue[*mqlAwsIamRole] {
+	return plugin.GetOrCompute[*mqlAwsIamRole](&c.IamRole, func() (*mqlAwsIamRole, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.qConnect.assistantAssociation", c.__id, "iamRole")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsIamRole), nil
+			}
+		}
+
+		return c.iamRole()
+	})
+}
+
+// mqlAwsQConnectKnowledgeBase for the aws.qConnect.knowledgeBase resource
+type mqlAwsQConnectKnowledgeBase struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsQConnectKnowledgeBaseInternal
+	Arn                        plugin.TValue[string]
+	Id                         plugin.TValue[string]
+	Name                       plugin.TValue[string]
+	Region                     plugin.TValue[string]
+	Description                plugin.TValue[string]
+	KnowledgeBaseType          plugin.TValue[string]
+	Status                     plugin.TValue[string]
+	LastModifiedRegion         plugin.TValue[string]
+	LastModifiedAt             plugin.TValue[*time.Time]
+	Tags                       plugin.TValue[map[string]any]
+	SourceType                 plugin.TValue[string]
+	AppIntegrationArn          plugin.TValue[string]
+	AppIntegrationObjectFields plugin.TValue[[]any]
+	WebCrawlerSeedUrls         plugin.TValue[[]any]
+	WebCrawlerScope            plugin.TValue[string]
+	WebCrawlerInclusionFilters plugin.TValue[[]any]
+	WebCrawlerExclusionFilters plugin.TValue[[]any]
+	WebCrawlerRateLimit        plugin.TValue[int64]
+	ChunkingStrategy           plugin.TValue[string]
+	ParsingStrategy            plugin.TValue[string]
+	ParsingModel               plugin.TValue[*mqlAwsBedrockFoundationModel]
+	RenderingTemplateUri       plugin.TValue[string]
+	KmsKey                     plugin.TValue[*mqlAwsKmsKey]
+	ReplicaKmsKeys             plugin.TValue[[]any]
+	IngestionStatus            plugin.TValue[string]
+	IngestionFailureReasons    plugin.TValue[[]any]
+	LastContentModifiedAt      plugin.TValue[*time.Time]
+	Assistants                 plugin.TValue[[]any]
+	MessageTemplates           plugin.TValue[[]any]
+	QuickResponses             plugin.TValue[[]any]
+	Contents                   plugin.TValue[[]any]
+	ImportJobs                 plugin.TValue[[]any]
+}
+
+// createAwsQConnectKnowledgeBase creates a new instance of this resource
+func createAwsQConnectKnowledgeBase(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsQConnectKnowledgeBase{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.qConnect.knowledgeBase", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsQConnectKnowledgeBase) MqlName() string {
+	return "aws.qConnect.knowledgeBase"
+}
+
+func (c *mqlAwsQConnectKnowledgeBase) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsQConnectKnowledgeBase) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsQConnectKnowledgeBase) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsQConnectKnowledgeBase) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsQConnectKnowledgeBase) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsQConnectKnowledgeBase) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsQConnectKnowledgeBase) GetKnowledgeBaseType() *plugin.TValue[string] {
+	return &c.KnowledgeBaseType
+}
+
+func (c *mqlAwsQConnectKnowledgeBase) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsQConnectKnowledgeBase) GetLastModifiedRegion() *plugin.TValue[string] {
+	return &c.LastModifiedRegion
+}
+
+func (c *mqlAwsQConnectKnowledgeBase) GetLastModifiedAt() *plugin.TValue[*time.Time] {
+	return &c.LastModifiedAt
+}
+
+func (c *mqlAwsQConnectKnowledgeBase) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+func (c *mqlAwsQConnectKnowledgeBase) GetSourceType() *plugin.TValue[string] {
+	return &c.SourceType
+}
+
+func (c *mqlAwsQConnectKnowledgeBase) GetAppIntegrationArn() *plugin.TValue[string] {
+	return &c.AppIntegrationArn
+}
+
+func (c *mqlAwsQConnectKnowledgeBase) GetAppIntegrationObjectFields() *plugin.TValue[[]any] {
+	return &c.AppIntegrationObjectFields
+}
+
+func (c *mqlAwsQConnectKnowledgeBase) GetWebCrawlerSeedUrls() *plugin.TValue[[]any] {
+	return &c.WebCrawlerSeedUrls
+}
+
+func (c *mqlAwsQConnectKnowledgeBase) GetWebCrawlerScope() *plugin.TValue[string] {
+	return &c.WebCrawlerScope
+}
+
+func (c *mqlAwsQConnectKnowledgeBase) GetWebCrawlerInclusionFilters() *plugin.TValue[[]any] {
+	return &c.WebCrawlerInclusionFilters
+}
+
+func (c *mqlAwsQConnectKnowledgeBase) GetWebCrawlerExclusionFilters() *plugin.TValue[[]any] {
+	return &c.WebCrawlerExclusionFilters
+}
+
+func (c *mqlAwsQConnectKnowledgeBase) GetWebCrawlerRateLimit() *plugin.TValue[int64] {
+	return &c.WebCrawlerRateLimit
+}
+
+func (c *mqlAwsQConnectKnowledgeBase) GetChunkingStrategy() *plugin.TValue[string] {
+	return &c.ChunkingStrategy
+}
+
+func (c *mqlAwsQConnectKnowledgeBase) GetParsingStrategy() *plugin.TValue[string] {
+	return &c.ParsingStrategy
+}
+
+func (c *mqlAwsQConnectKnowledgeBase) GetParsingModel() *plugin.TValue[*mqlAwsBedrockFoundationModel] {
+	return plugin.GetOrCompute[*mqlAwsBedrockFoundationModel](&c.ParsingModel, func() (*mqlAwsBedrockFoundationModel, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.qConnect.knowledgeBase", c.__id, "parsingModel")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsBedrockFoundationModel), nil
+			}
+		}
+
+		return c.parsingModel()
+	})
+}
+
+func (c *mqlAwsQConnectKnowledgeBase) GetRenderingTemplateUri() *plugin.TValue[string] {
+	return &c.RenderingTemplateUri
+}
+
+func (c *mqlAwsQConnectKnowledgeBase) GetKmsKey() *plugin.TValue[*mqlAwsKmsKey] {
+	return plugin.GetOrCompute[*mqlAwsKmsKey](&c.KmsKey, func() (*mqlAwsKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.qConnect.knowledgeBase", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKmsKey), nil
+			}
+		}
+
+		return c.kmsKey()
+	})
+}
+
+func (c *mqlAwsQConnectKnowledgeBase) GetReplicaKmsKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ReplicaKmsKeys, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.qConnect.knowledgeBase", c.__id, "replicaKmsKeys")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.replicaKmsKeys()
+	})
+}
+
+func (c *mqlAwsQConnectKnowledgeBase) GetIngestionStatus() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.IngestionStatus, func() (string, error) {
+		return c.ingestionStatus()
+	})
+}
+
+func (c *mqlAwsQConnectKnowledgeBase) GetIngestionFailureReasons() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IngestionFailureReasons, func() ([]any, error) {
+		return c.ingestionFailureReasons()
+	})
+}
+
+func (c *mqlAwsQConnectKnowledgeBase) GetLastContentModifiedAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.LastContentModifiedAt, func() (*time.Time, error) {
+		return c.lastContentModifiedAt()
+	})
+}
+
+func (c *mqlAwsQConnectKnowledgeBase) GetAssistants() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Assistants, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.qConnect.knowledgeBase", c.__id, "assistants")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.assistants()
+	})
+}
+
+func (c *mqlAwsQConnectKnowledgeBase) GetMessageTemplates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.MessageTemplates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.qConnect.knowledgeBase", c.__id, "messageTemplates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.messageTemplates()
+	})
+}
+
+func (c *mqlAwsQConnectKnowledgeBase) GetQuickResponses() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.QuickResponses, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.qConnect.knowledgeBase", c.__id, "quickResponses")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.quickResponses()
+	})
+}
+
+func (c *mqlAwsQConnectKnowledgeBase) GetContents() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Contents, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.qConnect.knowledgeBase", c.__id, "contents")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.contents()
+	})
+}
+
+func (c *mqlAwsQConnectKnowledgeBase) GetImportJobs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ImportJobs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.qConnect.knowledgeBase", c.__id, "importJobs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.importJobs()
+	})
+}
+
+// mqlAwsQConnectAiAgent for the aws.qConnect.aiAgent resource
+type mqlAwsQConnectAiAgent struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsQConnectAiAgentInternal
+	Arn                plugin.TValue[string]
+	Id                 plugin.TValue[string]
+	Name               plugin.TValue[string]
+	Region             plugin.TValue[string]
+	Description        plugin.TValue[string]
+	Type               plugin.TValue[string]
+	Origin             plugin.TValue[string]
+	VisibilityStatus   plugin.TValue[string]
+	Status             plugin.TValue[string]
+	VersionNumber      plugin.TValue[int64]
+	Locale             plugin.TValue[string]
+	ConnectInstanceArn plugin.TValue[string]
+	ModifiedAt         plugin.TValue[*time.Time]
+	LastModifiedRegion plugin.TValue[string]
+	LastModifiedAt     plugin.TValue[*time.Time]
+	Tags               plugin.TValue[map[string]any]
+	Assistant          plugin.TValue[*mqlAwsQConnectAssistant]
+	Guardrail          plugin.TValue[*mqlAwsQConnectAiGuardrail]
+	AiPrompts          plugin.TValue[[]any]
+	KnowledgeBases     plugin.TValue[[]any]
+	Tools              plugin.TValue[[]any]
+	Versions           plugin.TValue[[]any]
+}
+
+// createAwsQConnectAiAgent creates a new instance of this resource
+func createAwsQConnectAiAgent(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsQConnectAiAgent{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.qConnect.aiAgent", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsQConnectAiAgent) MqlName() string {
+	return "aws.qConnect.aiAgent"
+}
+
+func (c *mqlAwsQConnectAiAgent) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsQConnectAiAgent) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsQConnectAiAgent) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsQConnectAiAgent) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsQConnectAiAgent) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsQConnectAiAgent) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsQConnectAiAgent) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlAwsQConnectAiAgent) GetOrigin() *plugin.TValue[string] {
+	return &c.Origin
+}
+
+func (c *mqlAwsQConnectAiAgent) GetVisibilityStatus() *plugin.TValue[string] {
+	return &c.VisibilityStatus
+}
+
+func (c *mqlAwsQConnectAiAgent) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsQConnectAiAgent) GetVersionNumber() *plugin.TValue[int64] {
+	return &c.VersionNumber
+}
+
+func (c *mqlAwsQConnectAiAgent) GetLocale() *plugin.TValue[string] {
+	return &c.Locale
+}
+
+func (c *mqlAwsQConnectAiAgent) GetConnectInstanceArn() *plugin.TValue[string] {
+	return &c.ConnectInstanceArn
+}
+
+func (c *mqlAwsQConnectAiAgent) GetModifiedAt() *plugin.TValue[*time.Time] {
+	return &c.ModifiedAt
+}
+
+func (c *mqlAwsQConnectAiAgent) GetLastModifiedRegion() *plugin.TValue[string] {
+	return &c.LastModifiedRegion
+}
+
+func (c *mqlAwsQConnectAiAgent) GetLastModifiedAt() *plugin.TValue[*time.Time] {
+	return &c.LastModifiedAt
+}
+
+func (c *mqlAwsQConnectAiAgent) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+func (c *mqlAwsQConnectAiAgent) GetAssistant() *plugin.TValue[*mqlAwsQConnectAssistant] {
+	return plugin.GetOrCompute[*mqlAwsQConnectAssistant](&c.Assistant, func() (*mqlAwsQConnectAssistant, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.qConnect.aiAgent", c.__id, "assistant")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsQConnectAssistant), nil
+			}
+		}
+
+		return c.assistant()
+	})
+}
+
+func (c *mqlAwsQConnectAiAgent) GetGuardrail() *plugin.TValue[*mqlAwsQConnectAiGuardrail] {
+	return plugin.GetOrCompute[*mqlAwsQConnectAiGuardrail](&c.Guardrail, func() (*mqlAwsQConnectAiGuardrail, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.qConnect.aiAgent", c.__id, "guardrail")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsQConnectAiGuardrail), nil
+			}
+		}
+
+		return c.guardrail()
+	})
+}
+
+func (c *mqlAwsQConnectAiAgent) GetAiPrompts() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AiPrompts, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.qConnect.aiAgent", c.__id, "aiPrompts")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.aiPrompts()
+	})
+}
+
+func (c *mqlAwsQConnectAiAgent) GetKnowledgeBases() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.KnowledgeBases, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.qConnect.aiAgent", c.__id, "knowledgeBases")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.knowledgeBases()
+	})
+}
+
+func (c *mqlAwsQConnectAiAgent) GetTools() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Tools, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.qConnect.aiAgent", c.__id, "tools")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.tools()
+	})
+}
+
+func (c *mqlAwsQConnectAiAgent) GetVersions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Versions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.qConnect.aiAgent", c.__id, "versions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.versions()
+	})
+}
+
+// mqlAwsQConnectAiAgentTool for the aws.qConnect.aiAgent.tool resource
+type mqlAwsQConnectAiAgentTool struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsQConnectAiAgentToolInternal it will be used here
+	Name                     plugin.TValue[string]
+	ToolId                   plugin.TValue[string]
+	Type                     plugin.TValue[string]
+	Title                    plugin.TValue[string]
+	Description              plugin.TValue[string]
+	Destructive              plugin.TValue[bool]
+	UserConfirmationRequired plugin.TValue[bool]
+}
+
+// createAwsQConnectAiAgentTool creates a new instance of this resource
+func createAwsQConnectAiAgentTool(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsQConnectAiAgentTool{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.qConnect.aiAgent.tool", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsQConnectAiAgentTool) MqlName() string {
+	return "aws.qConnect.aiAgent.tool"
+}
+
+func (c *mqlAwsQConnectAiAgentTool) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsQConnectAiAgentTool) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsQConnectAiAgentTool) GetToolId() *plugin.TValue[string] {
+	return &c.ToolId
+}
+
+func (c *mqlAwsQConnectAiAgentTool) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlAwsQConnectAiAgentTool) GetTitle() *plugin.TValue[string] {
+	return &c.Title
+}
+
+func (c *mqlAwsQConnectAiAgentTool) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsQConnectAiAgentTool) GetDestructive() *plugin.TValue[bool] {
+	return &c.Destructive
+}
+
+func (c *mqlAwsQConnectAiAgentTool) GetUserConfirmationRequired() *plugin.TValue[bool] {
+	return &c.UserConfirmationRequired
+}
+
+// mqlAwsQConnectAiGuardrail for the aws.qConnect.aiGuardrail resource
+type mqlAwsQConnectAiGuardrail struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsQConnectAiGuardrailInternal
+	Arn                           plugin.TValue[string]
+	Id                            plugin.TValue[string]
+	Name                          plugin.TValue[string]
+	Region                        plugin.TValue[string]
+	Description                   plugin.TValue[string]
+	VisibilityStatus              plugin.TValue[string]
+	Status                        plugin.TValue[string]
+	VersionNumber                 plugin.TValue[int64]
+	ModifiedAt                    plugin.TValue[*time.Time]
+	LastModifiedRegion            plugin.TValue[string]
+	LastModifiedAt                plugin.TValue[*time.Time]
+	Tags                          plugin.TValue[map[string]any]
+	Assistant                     plugin.TValue[*mqlAwsQConnectAssistant]
+	BlockedInputMessaging         plugin.TValue[string]
+	BlockedOutputsMessaging       plugin.TValue[string]
+	ContentFilterInputStrengths   plugin.TValue[map[string]any]
+	ContentFilterOutputStrengths  plugin.TValue[map[string]any]
+	DeniedTopics                  plugin.TValue[[]any]
+	BlockedWords                  plugin.TValue[[]any]
+	ManagedWordLists              plugin.TValue[[]any]
+	PiiEntityActions              plugin.TValue[map[string]any]
+	RegexActions                  plugin.TValue[map[string]any]
+	ContextualGroundingThresholds plugin.TValue[map[string]any]
+	Versions                      plugin.TValue[[]any]
+}
+
+// createAwsQConnectAiGuardrail creates a new instance of this resource
+func createAwsQConnectAiGuardrail(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsQConnectAiGuardrail{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.qConnect.aiGuardrail", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsQConnectAiGuardrail) MqlName() string {
+	return "aws.qConnect.aiGuardrail"
+}
+
+func (c *mqlAwsQConnectAiGuardrail) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsQConnectAiGuardrail) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsQConnectAiGuardrail) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsQConnectAiGuardrail) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsQConnectAiGuardrail) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsQConnectAiGuardrail) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsQConnectAiGuardrail) GetVisibilityStatus() *plugin.TValue[string] {
+	return &c.VisibilityStatus
+}
+
+func (c *mqlAwsQConnectAiGuardrail) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsQConnectAiGuardrail) GetVersionNumber() *plugin.TValue[int64] {
+	return &c.VersionNumber
+}
+
+func (c *mqlAwsQConnectAiGuardrail) GetModifiedAt() *plugin.TValue[*time.Time] {
+	return &c.ModifiedAt
+}
+
+func (c *mqlAwsQConnectAiGuardrail) GetLastModifiedRegion() *plugin.TValue[string] {
+	return &c.LastModifiedRegion
+}
+
+func (c *mqlAwsQConnectAiGuardrail) GetLastModifiedAt() *plugin.TValue[*time.Time] {
+	return &c.LastModifiedAt
+}
+
+func (c *mqlAwsQConnectAiGuardrail) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+func (c *mqlAwsQConnectAiGuardrail) GetAssistant() *plugin.TValue[*mqlAwsQConnectAssistant] {
+	return plugin.GetOrCompute[*mqlAwsQConnectAssistant](&c.Assistant, func() (*mqlAwsQConnectAssistant, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.qConnect.aiGuardrail", c.__id, "assistant")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsQConnectAssistant), nil
+			}
+		}
+
+		return c.assistant()
+	})
+}
+
+func (c *mqlAwsQConnectAiGuardrail) GetBlockedInputMessaging() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.BlockedInputMessaging, func() (string, error) {
+		return c.blockedInputMessaging()
+	})
+}
+
+func (c *mqlAwsQConnectAiGuardrail) GetBlockedOutputsMessaging() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.BlockedOutputsMessaging, func() (string, error) {
+		return c.blockedOutputsMessaging()
+	})
+}
+
+func (c *mqlAwsQConnectAiGuardrail) GetContentFilterInputStrengths() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.ContentFilterInputStrengths, func() (map[string]any, error) {
+		return c.contentFilterInputStrengths()
+	})
+}
+
+func (c *mqlAwsQConnectAiGuardrail) GetContentFilterOutputStrengths() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.ContentFilterOutputStrengths, func() (map[string]any, error) {
+		return c.contentFilterOutputStrengths()
+	})
+}
+
+func (c *mqlAwsQConnectAiGuardrail) GetDeniedTopics() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DeniedTopics, func() ([]any, error) {
+		return c.deniedTopics()
+	})
+}
+
+func (c *mqlAwsQConnectAiGuardrail) GetBlockedWords() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.BlockedWords, func() ([]any, error) {
+		return c.blockedWords()
+	})
+}
+
+func (c *mqlAwsQConnectAiGuardrail) GetManagedWordLists() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ManagedWordLists, func() ([]any, error) {
+		return c.managedWordLists()
+	})
+}
+
+func (c *mqlAwsQConnectAiGuardrail) GetPiiEntityActions() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.PiiEntityActions, func() (map[string]any, error) {
+		return c.piiEntityActions()
+	})
+}
+
+func (c *mqlAwsQConnectAiGuardrail) GetRegexActions() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.RegexActions, func() (map[string]any, error) {
+		return c.regexActions()
+	})
+}
+
+func (c *mqlAwsQConnectAiGuardrail) GetContextualGroundingThresholds() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.ContextualGroundingThresholds, func() (map[string]any, error) {
+		return c.contextualGroundingThresholds()
+	})
+}
+
+func (c *mqlAwsQConnectAiGuardrail) GetVersions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Versions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.qConnect.aiGuardrail", c.__id, "versions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.versions()
+	})
+}
+
+// mqlAwsQConnectAiPrompt for the aws.qConnect.aiPrompt resource
+type mqlAwsQConnectAiPrompt struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsQConnectAiPromptInternal
+	Arn                plugin.TValue[string]
+	Id                 plugin.TValue[string]
+	Name               plugin.TValue[string]
+	Region             plugin.TValue[string]
+	Description        plugin.TValue[string]
+	Type               plugin.TValue[string]
+	TemplateType       plugin.TValue[string]
+	ApiFormat          plugin.TValue[string]
+	ModelId            plugin.TValue[string]
+	Origin             plugin.TValue[string]
+	VisibilityStatus   plugin.TValue[string]
+	Status             plugin.TValue[string]
+	VersionNumber      plugin.TValue[int64]
+	ModifiedAt         plugin.TValue[*time.Time]
+	LastModifiedRegion plugin.TValue[string]
+	LastModifiedAt     plugin.TValue[*time.Time]
+	Tags               plugin.TValue[map[string]any]
+	Assistant          plugin.TValue[*mqlAwsQConnectAssistant]
+	FoundationModel    plugin.TValue[*mqlAwsBedrockFoundationModel]
+	Temperature        plugin.TValue[float64]
+	TopP               plugin.TValue[float64]
+	TopK               plugin.TValue[int64]
+	MaxTokens          plugin.TValue[int64]
+	Versions           plugin.TValue[[]any]
+}
+
+// createAwsQConnectAiPrompt creates a new instance of this resource
+func createAwsQConnectAiPrompt(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsQConnectAiPrompt{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.qConnect.aiPrompt", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsQConnectAiPrompt) MqlName() string {
+	return "aws.qConnect.aiPrompt"
+}
+
+func (c *mqlAwsQConnectAiPrompt) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsQConnectAiPrompt) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsQConnectAiPrompt) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsQConnectAiPrompt) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsQConnectAiPrompt) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsQConnectAiPrompt) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsQConnectAiPrompt) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlAwsQConnectAiPrompt) GetTemplateType() *plugin.TValue[string] {
+	return &c.TemplateType
+}
+
+func (c *mqlAwsQConnectAiPrompt) GetApiFormat() *plugin.TValue[string] {
+	return &c.ApiFormat
+}
+
+func (c *mqlAwsQConnectAiPrompt) GetModelId() *plugin.TValue[string] {
+	return &c.ModelId
+}
+
+func (c *mqlAwsQConnectAiPrompt) GetOrigin() *plugin.TValue[string] {
+	return &c.Origin
+}
+
+func (c *mqlAwsQConnectAiPrompt) GetVisibilityStatus() *plugin.TValue[string] {
+	return &c.VisibilityStatus
+}
+
+func (c *mqlAwsQConnectAiPrompt) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsQConnectAiPrompt) GetVersionNumber() *plugin.TValue[int64] {
+	return &c.VersionNumber
+}
+
+func (c *mqlAwsQConnectAiPrompt) GetModifiedAt() *plugin.TValue[*time.Time] {
+	return &c.ModifiedAt
+}
+
+func (c *mqlAwsQConnectAiPrompt) GetLastModifiedRegion() *plugin.TValue[string] {
+	return &c.LastModifiedRegion
+}
+
+func (c *mqlAwsQConnectAiPrompt) GetLastModifiedAt() *plugin.TValue[*time.Time] {
+	return &c.LastModifiedAt
+}
+
+func (c *mqlAwsQConnectAiPrompt) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+func (c *mqlAwsQConnectAiPrompt) GetAssistant() *plugin.TValue[*mqlAwsQConnectAssistant] {
+	return plugin.GetOrCompute[*mqlAwsQConnectAssistant](&c.Assistant, func() (*mqlAwsQConnectAssistant, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.qConnect.aiPrompt", c.__id, "assistant")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsQConnectAssistant), nil
+			}
+		}
+
+		return c.assistant()
+	})
+}
+
+func (c *mqlAwsQConnectAiPrompt) GetFoundationModel() *plugin.TValue[*mqlAwsBedrockFoundationModel] {
+	return plugin.GetOrCompute[*mqlAwsBedrockFoundationModel](&c.FoundationModel, func() (*mqlAwsBedrockFoundationModel, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.qConnect.aiPrompt", c.__id, "foundationModel")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsBedrockFoundationModel), nil
+			}
+		}
+
+		return c.foundationModel()
+	})
+}
+
+func (c *mqlAwsQConnectAiPrompt) GetTemperature() *plugin.TValue[float64] {
+	return plugin.GetOrCompute[float64](&c.Temperature, func() (float64, error) {
+		return c.temperature()
+	})
+}
+
+func (c *mqlAwsQConnectAiPrompt) GetTopP() *plugin.TValue[float64] {
+	return plugin.GetOrCompute[float64](&c.TopP, func() (float64, error) {
+		return c.topP()
+	})
+}
+
+func (c *mqlAwsQConnectAiPrompt) GetTopK() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.TopK, func() (int64, error) {
+		return c.topK()
+	})
+}
+
+func (c *mqlAwsQConnectAiPrompt) GetMaxTokens() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.MaxTokens, func() (int64, error) {
+		return c.maxTokens()
+	})
+}
+
+func (c *mqlAwsQConnectAiPrompt) GetVersions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Versions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.qConnect.aiPrompt", c.__id, "versions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.versions()
+	})
+}
+
+// mqlAwsQConnectMessageTemplate for the aws.qConnect.messageTemplate resource
+type mqlAwsQConnectMessageTemplate struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsQConnectMessageTemplateInternal
+	Arn                       plugin.TValue[string]
+	Id                        plugin.TValue[string]
+	Name                      plugin.TValue[string]
+	Region                    plugin.TValue[string]
+	Description               plugin.TValue[string]
+	Channel                   plugin.TValue[string]
+	ChannelSubtype            plugin.TValue[string]
+	ActiveVersionNumber       plugin.TValue[int64]
+	LastModifiedBy            plugin.TValue[string]
+	CreatedAt                 plugin.TValue[*time.Time]
+	LastModifiedAt            plugin.TValue[*time.Time]
+	Tags                      plugin.TValue[map[string]any]
+	WhatsAppBusinessAccountId plugin.TValue[string]
+	WhatsAppTemplateId        plugin.TValue[string]
+	KnowledgeBase             plugin.TValue[*mqlAwsQConnectKnowledgeBase]
+}
+
+// createAwsQConnectMessageTemplate creates a new instance of this resource
+func createAwsQConnectMessageTemplate(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsQConnectMessageTemplate{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.qConnect.messageTemplate", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsQConnectMessageTemplate) MqlName() string {
+	return "aws.qConnect.messageTemplate"
+}
+
+func (c *mqlAwsQConnectMessageTemplate) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsQConnectMessageTemplate) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsQConnectMessageTemplate) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsQConnectMessageTemplate) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsQConnectMessageTemplate) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsQConnectMessageTemplate) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsQConnectMessageTemplate) GetChannel() *plugin.TValue[string] {
+	return &c.Channel
+}
+
+func (c *mqlAwsQConnectMessageTemplate) GetChannelSubtype() *plugin.TValue[string] {
+	return &c.ChannelSubtype
+}
+
+func (c *mqlAwsQConnectMessageTemplate) GetActiveVersionNumber() *plugin.TValue[int64] {
+	return &c.ActiveVersionNumber
+}
+
+func (c *mqlAwsQConnectMessageTemplate) GetLastModifiedBy() *plugin.TValue[string] {
+	return &c.LastModifiedBy
+}
+
+func (c *mqlAwsQConnectMessageTemplate) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsQConnectMessageTemplate) GetLastModifiedAt() *plugin.TValue[*time.Time] {
+	return &c.LastModifiedAt
+}
+
+func (c *mqlAwsQConnectMessageTemplate) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+func (c *mqlAwsQConnectMessageTemplate) GetWhatsAppBusinessAccountId() *plugin.TValue[string] {
+	return &c.WhatsAppBusinessAccountId
+}
+
+func (c *mqlAwsQConnectMessageTemplate) GetWhatsAppTemplateId() *plugin.TValue[string] {
+	return &c.WhatsAppTemplateId
+}
+
+func (c *mqlAwsQConnectMessageTemplate) GetKnowledgeBase() *plugin.TValue[*mqlAwsQConnectKnowledgeBase] {
+	return plugin.GetOrCompute[*mqlAwsQConnectKnowledgeBase](&c.KnowledgeBase, func() (*mqlAwsQConnectKnowledgeBase, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.qConnect.messageTemplate", c.__id, "knowledgeBase")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsQConnectKnowledgeBase), nil
+			}
+		}
+
+		return c.knowledgeBase()
+	})
+}
+
+// mqlAwsQConnectQuickResponse for the aws.qConnect.quickResponse resource
+type mqlAwsQConnectQuickResponse struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsQConnectQuickResponseInternal
+	Arn                plugin.TValue[string]
+	Id                 plugin.TValue[string]
+	Name               plugin.TValue[string]
+	Region             plugin.TValue[string]
+	Description        plugin.TValue[string]
+	ContentType        plugin.TValue[string]
+	Status             plugin.TValue[string]
+	IsActive           plugin.TValue[bool]
+	Channels           plugin.TValue[[]any]
+	LastModifiedBy     plugin.TValue[string]
+	LastModifiedRegion plugin.TValue[string]
+	CreatedAt          plugin.TValue[*time.Time]
+	LastModifiedAt     plugin.TValue[*time.Time]
+	Tags               plugin.TValue[map[string]any]
+	KnowledgeBase      plugin.TValue[*mqlAwsQConnectKnowledgeBase]
+}
+
+// createAwsQConnectQuickResponse creates a new instance of this resource
+func createAwsQConnectQuickResponse(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsQConnectQuickResponse{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.qConnect.quickResponse", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsQConnectQuickResponse) MqlName() string {
+	return "aws.qConnect.quickResponse"
+}
+
+func (c *mqlAwsQConnectQuickResponse) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsQConnectQuickResponse) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsQConnectQuickResponse) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsQConnectQuickResponse) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsQConnectQuickResponse) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsQConnectQuickResponse) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsQConnectQuickResponse) GetContentType() *plugin.TValue[string] {
+	return &c.ContentType
+}
+
+func (c *mqlAwsQConnectQuickResponse) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsQConnectQuickResponse) GetIsActive() *plugin.TValue[bool] {
+	return &c.IsActive
+}
+
+func (c *mqlAwsQConnectQuickResponse) GetChannels() *plugin.TValue[[]any] {
+	return &c.Channels
+}
+
+func (c *mqlAwsQConnectQuickResponse) GetLastModifiedBy() *plugin.TValue[string] {
+	return &c.LastModifiedBy
+}
+
+func (c *mqlAwsQConnectQuickResponse) GetLastModifiedRegion() *plugin.TValue[string] {
+	return &c.LastModifiedRegion
+}
+
+func (c *mqlAwsQConnectQuickResponse) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsQConnectQuickResponse) GetLastModifiedAt() *plugin.TValue[*time.Time] {
+	return &c.LastModifiedAt
+}
+
+func (c *mqlAwsQConnectQuickResponse) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+func (c *mqlAwsQConnectQuickResponse) GetKnowledgeBase() *plugin.TValue[*mqlAwsQConnectKnowledgeBase] {
+	return plugin.GetOrCompute[*mqlAwsQConnectKnowledgeBase](&c.KnowledgeBase, func() (*mqlAwsQConnectKnowledgeBase, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.qConnect.quickResponse", c.__id, "knowledgeBase")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsQConnectKnowledgeBase), nil
+			}
+		}
+
+		return c.knowledgeBase()
+	})
+}
+
+// mqlAwsQConnectContent for the aws.qConnect.content resource
+type mqlAwsQConnectContent struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsQConnectContentInternal it will be used here
+	Arn                plugin.TValue[string]
+	Id                 plugin.TValue[string]
+	Name               plugin.TValue[string]
+	Title              plugin.TValue[string]
+	Region             plugin.TValue[string]
+	ContentType        plugin.TValue[string]
+	Status             plugin.TValue[string]
+	RevisionId         plugin.TValue[string]
+	LastModifiedRegion plugin.TValue[string]
+	LastModifiedAt     plugin.TValue[*time.Time]
+	Tags               plugin.TValue[map[string]any]
+}
+
+// createAwsQConnectContent creates a new instance of this resource
+func createAwsQConnectContent(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsQConnectContent{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.qConnect.content", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsQConnectContent) MqlName() string {
+	return "aws.qConnect.content"
+}
+
+func (c *mqlAwsQConnectContent) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsQConnectContent) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsQConnectContent) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsQConnectContent) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsQConnectContent) GetTitle() *plugin.TValue[string] {
+	return &c.Title
+}
+
+func (c *mqlAwsQConnectContent) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsQConnectContent) GetContentType() *plugin.TValue[string] {
+	return &c.ContentType
+}
+
+func (c *mqlAwsQConnectContent) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsQConnectContent) GetRevisionId() *plugin.TValue[string] {
+	return &c.RevisionId
+}
+
+func (c *mqlAwsQConnectContent) GetLastModifiedRegion() *plugin.TValue[string] {
+	return &c.LastModifiedRegion
+}
+
+func (c *mqlAwsQConnectContent) GetLastModifiedAt() *plugin.TValue[*time.Time] {
+	return &c.LastModifiedAt
+}
+
+func (c *mqlAwsQConnectContent) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+// mqlAwsQConnectImportJob for the aws.qConnect.importJob resource
+type mqlAwsQConnectImportJob struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsQConnectImportJobInternal it will be used here
+	Id             plugin.TValue[string]
+	Region         plugin.TValue[string]
+	ImportJobType  plugin.TValue[string]
+	Status         plugin.TValue[string]
+	ExternalSource plugin.TValue[string]
+	CreatedAt      plugin.TValue[*time.Time]
+	LastModifiedAt plugin.TValue[*time.Time]
+}
+
+// createAwsQConnectImportJob creates a new instance of this resource
+func createAwsQConnectImportJob(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsQConnectImportJob{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.qConnect.importJob", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsQConnectImportJob) MqlName() string {
+	return "aws.qConnect.importJob"
+}
+
+func (c *mqlAwsQConnectImportJob) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsQConnectImportJob) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsQConnectImportJob) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsQConnectImportJob) GetImportJobType() *plugin.TValue[string] {
+	return &c.ImportJobType
+}
+
+func (c *mqlAwsQConnectImportJob) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsQConnectImportJob) GetExternalSource() *plugin.TValue[string] {
+	return &c.ExternalSource
+}
+
+func (c *mqlAwsQConnectImportJob) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsQConnectImportJob) GetLastModifiedAt() *plugin.TValue[*time.Time] {
+	return &c.LastModifiedAt
 }
 
 // mqlAwsBedrockInferenceProfile for the aws.bedrock.inferenceProfile resource
