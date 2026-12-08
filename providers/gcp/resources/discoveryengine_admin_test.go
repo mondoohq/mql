@@ -404,3 +404,69 @@ func TestDiscoveryEngineEnginePostureOfSearchConfig(t *testing.T) {
 	assert.Empty(t, chat.searchTier)
 	assert.Empty(t, chat.searchAddOns)
 }
+
+func TestDiscoveryEngineEndpoint(t *testing.T) {
+	// Synthetic: the three scanned locations map to their endpoints.
+	ep, err := discoveryEngineEndpoint("global")
+	require.NoError(t, err)
+	assert.Equal(t, "discoveryengine.googleapis.com:443", ep)
+	ep, err = discoveryEngineEndpoint("eu")
+	require.NoError(t, err)
+	assert.Equal(t, "eu-discoveryengine.googleapis.com:443", ep)
+	// Synthetic: a location read from API data that is not scanned, or that
+	// would steer the host, is refused.
+	for _, l := range []string{"", "us-central1", "GLOBAL", "Eu", "evil.com/x", "evil.example.com/x", "attacker.example.com#"} {
+		_, err := discoveryEngineEndpoint(l)
+		assert.Error(t, err, l)
+	}
+}
+
+func TestDiscoveryEngineNameInScope(t *testing.T) {
+	calls := 0
+	number := func() string { calls++; return "123456" }
+
+	// Synthetic: the scanned project by ID and by number, in every scanned location.
+	assert.True(t, discoveryEngineNameInScope("projects/my-project/locations/global/collections/jira_1", "my-project", number))
+	assert.True(t, discoveryEngineNameInScope("projects/123456/locations/eu/collections/c/dataStores/ds", "my-project", number))
+	assert.True(t, discoveryEngineNameInScope("projects/my-project/locations/us/identityMappingStores/ims", "my-project", number))
+
+	// Synthetic: another project, by ID or by number.
+	assert.False(t, discoveryEngineNameInScope("projects/other-project/locations/global/collections/jira_1", "my-project", number))
+	assert.False(t, discoveryEngineNameInScope("projects/999999/locations/global/collections/jira_1", "my-project", number))
+
+	// Synthetic: a location outside the scanned ones.
+	assert.False(t, discoveryEngineNameInScope("projects/my-project/locations/us-central1/collections/c", "my-project", number))
+	assert.False(t, discoveryEngineNameInScope("projects/my-project/locations/evil.example.com/collections/c", "my-project", number))
+	assert.False(t, discoveryEngineNameInScope("projects/my-project/locations/evil.com/x/collections/c", "my-project", number))
+	assert.False(t, discoveryEngineNameInScope("projects/my-project/locations/GLOBAL/collections/c", "my-project", number))
+
+	// Synthetic: project IDs are lower case; another casing names another project.
+	assert.False(t, discoveryEngineNameInScope("projects/My-Project/locations/global/collections/c", "my-project", number))
+
+	// Synthetic: malformed names.
+	for _, name := range []string{
+		"",
+		"collections/jira_1",
+		"projects/my-project",
+		"projects/my-project/locations/global",
+		"projects//locations/global/collections/c",
+		"projects/my-project/zones/global/collections/c",
+		"projects/my-project/locations/global/collections/../../../projects/other/locations/global/collections/c",
+		"projects/my-project/locations/global/collections/c?alt=json",
+		"projects/my-project/locations/global/collections/c#x",
+		"projects/my-project/locations/global/collections/c%2F..",
+		"projects/my-project/locations/global/collections//dataConnector",
+	} {
+		assert.False(t, discoveryEngineNameInScope(name, "my-project", number), name)
+	}
+
+	// Synthetic: no scanned project, or an unreadable project number, admits nothing by number.
+	assert.False(t, discoveryEngineNameInScope("projects/my-project/locations/global/collections/c", "", number))
+	assert.False(t, discoveryEngineNameInScope("projects/123456/locations/global/collections/c", "my-project", func() string { return "" }))
+	assert.False(t, discoveryEngineNameInScope("projects/123456/locations/global/collections/c", "my-project", nil))
+
+	// Synthetic: a name carrying the project ID does not read the project number.
+	calls = 0
+	assert.True(t, discoveryEngineNameInScope("projects/my-project/locations/global/collections/c", "my-project", number))
+	assert.Equal(t, 0, calls)
+}
