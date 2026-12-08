@@ -1560,6 +1560,29 @@ func (g *mqlGcpProjectSqlServiceInstance) iamAuthenticationEnabled() (bool, erro
 	return sqlFlagOn(flags.Data, "cloudsql.iam_authentication"), nil
 }
 
+func (g *mqlGcpProjectSqlServiceInstance) databaseFlagOn(name string) (bool, error) {
+	settings := g.GetSettings()
+	if settings.Error != nil {
+		return false, settings.Error
+	}
+	if settings.Data == nil {
+		return false, nil
+	}
+	flags := settings.Data.GetDatabaseFlags()
+	if flags.Error != nil {
+		return false, flags.Error
+	}
+	return sqlFlagOn(flags.Data, name), nil
+}
+
+func (g *mqlGcpProjectSqlServiceInstance) googleMlIntegrationFlagEnabled() (bool, error) {
+	return g.databaseFlagOn("cloudsql.enable_google_ml_integration")
+}
+
+func (g *mqlGcpProjectSqlServiceInstance) vectorSearchEnabled() (bool, error) {
+	return g.databaseFlagOn("cloudsql_vector")
+}
+
 // normalizeSqlFlagName folds the separators Cloud SQL uses to spell the same
 // database flag differently per engine. IAM database authentication, for
 // example, is "cloudsql.iam_authentication" on PostgreSQL,

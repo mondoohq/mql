@@ -1266,6 +1266,11 @@ var gcpPermissionOverrides = map[string]map[string]string{
 	"accessapproval": {
 		"GetAccessApprovalSettings": "accessapproval.settings.get",
 	},
+	"alloydb": {
+		// AlloyDB permissions are plural (alloydb.backups.get); the derived
+		// singular "alloydb.backup.get" does not exist.
+		"GetBackup": "alloydb.backups.get",
+	},
 	"assuredworkloads": {
 		// The workload permissions are singular (roles/assuredworkloads.reader
 		// grants assuredworkloads.workload.list), so the derived

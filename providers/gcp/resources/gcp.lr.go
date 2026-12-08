@@ -298,6 +298,7 @@ const (
 	ResourceGcpProjectBigtableServiceBackup                                            string = "gcp.project.bigtableService.backup"
 	ResourceGcpProjectAlloydbService                                                   string = "gcp.project.alloydbService"
 	ResourceGcpProjectAlloydbServiceCluster                                            string = "gcp.project.alloydbService.cluster"
+	ResourceGcpProjectAlloydbServiceClusterDatabase                                    string = "gcp.project.alloydbService.cluster.database"
 	ResourceGcpProjectAlloydbServiceClusterUser                                        string = "gcp.project.alloydbService.cluster.user"
 	ResourceGcpProjectAlloydbServiceInstance                                           string = "gcp.project.alloydbService.instance"
 	ResourceGcpProjectAlloydbServiceBackup                                             string = "gcp.project.alloydbService.backup"
@@ -1750,6 +1751,10 @@ func init() {
 		"gcp.project.alloydbService.cluster": {
 			Init:   initGcpProjectAlloydbServiceCluster,
 			Create: createGcpProjectAlloydbServiceCluster,
+		},
+		"gcp.project.alloydbService.cluster.database": {
+			// to override args, implement: initGcpProjectAlloydbServiceClusterDatabase(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectAlloydbServiceClusterDatabase,
 		},
 		"gcp.project.alloydbService.cluster.user": {
 			// to override args, implement: initGcpProjectAlloydbServiceClusterUser(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -6847,6 +6852,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.sqlService.instance.iamAuthenticationEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectSqlServiceInstance).GetIamAuthenticationEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.sqlService.instance.googleMlIntegrationFlagEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSqlServiceInstance).GetGoogleMlIntegrationFlagEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.sqlService.instance.vectorSearchEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSqlServiceInstance).GetVectorSearchEnabled()).ToDataRes(types.Bool)
 	},
 	"gcp.project.sqlService.instance.backupConfigurationEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectSqlServiceInstance).GetBackupConfigurationEnabled()).ToDataRes(types.Bool)
@@ -13019,6 +13030,42 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.alloydbService.cluster.managedBy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectAlloydbServiceCluster).GetManagedBy()).ToDataRes(types.String)
 	},
+	"gcp.project.alloydbService.cluster.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAlloydbServiceCluster).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"gcp.project.alloydbService.cluster.restoredFromBackup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAlloydbServiceCluster).GetRestoredFromBackup()).ToDataRes(types.Resource("gcp.project.alloydbService.backup"))
+	},
+	"gcp.project.alloydbService.cluster.restoredFromCloudSqlInstance": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAlloydbServiceCluster).GetRestoredFromCloudSqlInstance()).ToDataRes(types.Resource("gcp.project.sqlService.instance"))
+	},
+	"gcp.project.alloydbService.cluster.restoredFromCloudSqlBackupRunId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAlloydbServiceCluster).GetRestoredFromCloudSqlBackupRunId()).ToDataRes(types.Int)
+	},
+	"gcp.project.alloydbService.cluster.migrationSource": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAlloydbServiceCluster).GetMigrationSource()).ToDataRes(types.Dict)
+	},
+	"gcp.project.alloydbService.cluster.databases": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAlloydbServiceCluster).GetDatabases()).ToDataRes(types.Array(types.Resource("gcp.project.alloydbService.cluster.database")))
+	},
+	"gcp.project.alloydbService.cluster.database.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAlloydbServiceClusterDatabase).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.alloydbService.cluster.database.charset": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAlloydbServiceClusterDatabase).GetCharset()).ToDataRes(types.String)
+	},
+	"gcp.project.alloydbService.cluster.database.collation": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAlloydbServiceClusterDatabase).GetCollation()).ToDataRes(types.String)
+	},
+	"gcp.project.alloydbService.cluster.database.characterType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAlloydbServiceClusterDatabase).GetCharacterType()).ToDataRes(types.String)
+	},
+	"gcp.project.alloydbService.cluster.database.isTemplateDatabase": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAlloydbServiceClusterDatabase).GetIsTemplateDatabase()).ToDataRes(types.Bool)
+	},
+	"gcp.project.alloydbService.cluster.database.databaseTemplate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAlloydbServiceClusterDatabase).GetDatabaseTemplate()).ToDataRes(types.String)
+	},
 	"gcp.project.alloydbService.cluster.user.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectAlloydbServiceClusterUser).GetProjectId()).ToDataRes(types.String)
 	},
@@ -13121,6 +13168,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.alloydbService.instance.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectAlloydbServiceInstance).GetUpdatedAt()).ToDataRes(types.Time)
 	},
+	"gcp.project.alloydbService.instance.deletedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAlloydbServiceInstance).GetDeletedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.alloydbService.instance.annotations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAlloydbServiceInstance).GetAnnotations()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"gcp.project.alloydbService.instance.satisfiesPzs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAlloydbServiceInstance).GetSatisfiesPzs()).ToDataRes(types.Bool)
+	},
+	"gcp.project.alloydbService.instance.observabilityConfig": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAlloydbServiceInstance).GetObservabilityConfig()).ToDataRes(types.Dict)
+	},
+	"gcp.project.alloydbService.instance.modelEndpointManagementEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAlloydbServiceInstance).GetModelEndpointManagementEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.alloydbService.instance.aiQueryEngineEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAlloydbServiceInstance).GetAiQueryEngineEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.alloydbService.instance.naturalLanguageEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAlloydbServiceInstance).GetNaturalLanguageEnabled()).ToDataRes(types.Bool)
+	},
 	"gcp.project.alloydbService.backup.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectAlloydbServiceBackup).GetProjectId()).ToDataRes(types.String)
 	},
@@ -13183,6 +13251,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.alloydbService.backup.kmsKey": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectAlloydbServiceBackup).GetKmsKey()).ToDataRes(types.Resource("gcp.project.kmsService.keyring.cryptokey"))
+	},
+	"gcp.project.alloydbService.backup.deletedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAlloydbServiceBackup).GetDeletedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.alloydbService.backup.createCompletionTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAlloydbServiceBackup).GetCreateCompletionTime()).ToDataRes(types.Time)
+	},
+	"gcp.project.alloydbService.backup.clusterUid": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAlloydbServiceBackup).GetClusterUid()).ToDataRes(types.String)
+	},
+	"gcp.project.alloydbService.backup.annotations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAlloydbServiceBackup).GetAnnotations()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"gcp.project.alloydbService.backup.satisfiesPzs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAlloydbServiceBackup).GetSatisfiesPzs()).ToDataRes(types.Bool)
+	},
+	"gcp.project.alloydbService.backup.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAlloydbServiceBackup).GetTags()).ToDataRes(types.Map(types.String, types.String))
 	},
 	"gcp.project.computeService.wafExpressionSet.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectComputeServiceWafExpressionSet).GetId()).ToDataRes(types.String)
@@ -28251,6 +28337,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectSqlServiceInstance).IamAuthenticationEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"gcp.project.sqlService.instance.googleMlIntegrationFlagEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSqlServiceInstance).GoogleMlIntegrationFlagEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.sqlService.instance.vectorSearchEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSqlServiceInstance).VectorSearchEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"gcp.project.sqlService.instance.backupConfigurationEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectSqlServiceInstance).BackupConfigurationEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -37287,6 +37381,58 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectAlloydbServiceCluster).ManagedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gcp.project.alloydbService.cluster.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAlloydbServiceCluster).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.alloydbService.cluster.restoredFromBackup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAlloydbServiceCluster).RestoredFromBackup, ok = plugin.RawToTValue[*mqlGcpProjectAlloydbServiceBackup](v.Value, v.Error)
+		return
+	},
+	"gcp.project.alloydbService.cluster.restoredFromCloudSqlInstance": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAlloydbServiceCluster).RestoredFromCloudSqlInstance, ok = plugin.RawToTValue[*mqlGcpProjectSqlServiceInstance](v.Value, v.Error)
+		return
+	},
+	"gcp.project.alloydbService.cluster.restoredFromCloudSqlBackupRunId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAlloydbServiceCluster).RestoredFromCloudSqlBackupRunId, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.alloydbService.cluster.migrationSource": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAlloydbServiceCluster).MigrationSource, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.alloydbService.cluster.databases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAlloydbServiceCluster).Databases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.alloydbService.cluster.database.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAlloydbServiceClusterDatabase).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.alloydbService.cluster.database.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAlloydbServiceClusterDatabase).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.alloydbService.cluster.database.charset": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAlloydbServiceClusterDatabase).Charset, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.alloydbService.cluster.database.collation": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAlloydbServiceClusterDatabase).Collation, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.alloydbService.cluster.database.characterType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAlloydbServiceClusterDatabase).CharacterType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.alloydbService.cluster.database.isTemplateDatabase": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAlloydbServiceClusterDatabase).IsTemplateDatabase, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.alloydbService.cluster.database.databaseTemplate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAlloydbServiceClusterDatabase).DatabaseTemplate, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"gcp.project.alloydbService.cluster.user.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectAlloydbServiceClusterUser).__id, ok = v.Value.(string)
 		return
@@ -37431,6 +37577,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectAlloydbServiceInstance).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"gcp.project.alloydbService.instance.deletedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAlloydbServiceInstance).DeletedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.alloydbService.instance.annotations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAlloydbServiceInstance).Annotations, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.alloydbService.instance.satisfiesPzs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAlloydbServiceInstance).SatisfiesPzs, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.alloydbService.instance.observabilityConfig": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAlloydbServiceInstance).ObservabilityConfig, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.alloydbService.instance.modelEndpointManagementEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAlloydbServiceInstance).ModelEndpointManagementEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.alloydbService.instance.aiQueryEngineEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAlloydbServiceInstance).AiQueryEngineEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.alloydbService.instance.naturalLanguageEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAlloydbServiceInstance).NaturalLanguageEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"gcp.project.alloydbService.backup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectAlloydbServiceBackup).__id, ok = v.Value.(string)
 		return
@@ -37517,6 +37691,30 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.alloydbService.backup.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectAlloydbServiceBackup).KmsKey, ok = plugin.RawToTValue[*mqlGcpProjectKmsServiceKeyringCryptokey](v.Value, v.Error)
+		return
+	},
+	"gcp.project.alloydbService.backup.deletedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAlloydbServiceBackup).DeletedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.alloydbService.backup.createCompletionTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAlloydbServiceBackup).CreateCompletionTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.alloydbService.backup.clusterUid": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAlloydbServiceBackup).ClusterUid, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.alloydbService.backup.annotations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAlloydbServiceBackup).Annotations, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.alloydbService.backup.satisfiesPzs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAlloydbServiceBackup).SatisfiesPzs, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.alloydbService.backup.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAlloydbServiceBackup).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
 	"gcp.project.computeService.wafExpressionSet.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -64955,6 +65153,8 @@ type mqlGcpProjectSqlServiceInstance struct {
 	PublicIpEnabled                            plugin.TValue[bool]
 	InternetReachable                          plugin.TValue[bool]
 	IamAuthenticationEnabled                   plugin.TValue[bool]
+	GoogleMlIntegrationFlagEnabled             plugin.TValue[bool]
+	VectorSearchEnabled                        plugin.TValue[bool]
 	BackupConfigurationEnabled                 plugin.TValue[bool]
 	PointInTimeRecoveryEnabled                 plugin.TValue[bool]
 	HasBuiltInUsers                            plugin.TValue[bool]
@@ -65207,6 +65407,18 @@ func (c *mqlGcpProjectSqlServiceInstance) GetInternetReachable() *plugin.TValue[
 func (c *mqlGcpProjectSqlServiceInstance) GetIamAuthenticationEnabled() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.IamAuthenticationEnabled, func() (bool, error) {
 		return c.iamAuthenticationEnabled()
+	})
+}
+
+func (c *mqlGcpProjectSqlServiceInstance) GetGoogleMlIntegrationFlagEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.GoogleMlIntegrationFlagEnabled, func() (bool, error) {
+		return c.googleMlIntegrationFlagEnabled()
+	})
+}
+
+func (c *mqlGcpProjectSqlServiceInstance) GetVectorSearchEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.VectorSearchEnabled, func() (bool, error) {
+		return c.vectorSearchEnabled()
 	})
 }
 
@@ -86447,49 +86659,55 @@ type mqlGcpProjectAlloydbServiceCluster struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlGcpProjectAlloydbServiceClusterInternal
-	ProjectId                    plugin.TValue[string]
-	Name                         plugin.TValue[string]
-	DisplayName                  plugin.TValue[string]
-	Uid                          plugin.TValue[string]
-	State                        plugin.TValue[string]
-	ClusterType                  plugin.TValue[string]
-	DatabaseVersion              plugin.TValue[string]
-	NetworkConfig                plugin.TValue[any]
-	PscEnabled                   plugin.TValue[bool]
-	EncryptionConfig             plugin.TValue[any]
-	EncryptionInfo               plugin.TValue[any]
-	AutomatedBackupPolicy        plugin.TValue[any]
-	ContinuousBackupConfig       plugin.TValue[any]
-	ContinuousBackupInfo         plugin.TValue[any]
-	SslConfig                    plugin.TValue[any]
-	Labels                       plugin.TValue[map[string]any]
-	Annotations                  plugin.TValue[map[string]any]
-	PrimaryConfig                plugin.TValue[any]
-	SecondaryConfig              plugin.TValue[any]
-	MaintenanceUpdatePolicy      plugin.TValue[any]
-	MaintenanceSchedule          plugin.TValue[any]
-	Location                     plugin.TValue[string]
-	Reconciling                  plugin.TValue[bool]
-	Etag                         plugin.TValue[string]
-	CreatedAt                    plugin.TValue[*time.Time]
-	UpdatedAt                    plugin.TValue[*time.Time]
-	DeletedAt                    plugin.TValue[*time.Time]
-	SubscriptionType             plugin.TValue[string]
-	TrialStartTime               plugin.TValue[*time.Time]
-	TrialEndTime                 plugin.TValue[*time.Time]
-	TrialUpgradeTime             plugin.TValue[*time.Time]
-	TrialGraceEndTime            plugin.TValue[*time.Time]
-	SatisfiesPzs                 plugin.TValue[bool]
-	PscServiceOwnedProjectNumber plugin.TValue[int64]
-	DataplexEnabled              plugin.TValue[bool]
-	Instances                    plugin.TValue[[]any]
-	Backups                      plugin.TValue[[]any]
-	KmsKey                       plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
-	Users                        plugin.TValue[[]any]
-	Network                      plugin.TValue[*mqlGcpProjectComputeServiceNetwork]
-	PrimaryCluster               plugin.TValue[*mqlGcpProjectAlloydbServiceCluster]
-	SecondaryClusters            plugin.TValue[[]any]
-	ManagedBy                    plugin.TValue[string]
+	ProjectId                       plugin.TValue[string]
+	Name                            plugin.TValue[string]
+	DisplayName                     plugin.TValue[string]
+	Uid                             plugin.TValue[string]
+	State                           plugin.TValue[string]
+	ClusterType                     plugin.TValue[string]
+	DatabaseVersion                 plugin.TValue[string]
+	NetworkConfig                   plugin.TValue[any]
+	PscEnabled                      plugin.TValue[bool]
+	EncryptionConfig                plugin.TValue[any]
+	EncryptionInfo                  plugin.TValue[any]
+	AutomatedBackupPolicy           plugin.TValue[any]
+	ContinuousBackupConfig          plugin.TValue[any]
+	ContinuousBackupInfo            plugin.TValue[any]
+	SslConfig                       plugin.TValue[any]
+	Labels                          plugin.TValue[map[string]any]
+	Annotations                     plugin.TValue[map[string]any]
+	PrimaryConfig                   plugin.TValue[any]
+	SecondaryConfig                 plugin.TValue[any]
+	MaintenanceUpdatePolicy         plugin.TValue[any]
+	MaintenanceSchedule             plugin.TValue[any]
+	Location                        plugin.TValue[string]
+	Reconciling                     plugin.TValue[bool]
+	Etag                            plugin.TValue[string]
+	CreatedAt                       plugin.TValue[*time.Time]
+	UpdatedAt                       plugin.TValue[*time.Time]
+	DeletedAt                       plugin.TValue[*time.Time]
+	SubscriptionType                plugin.TValue[string]
+	TrialStartTime                  plugin.TValue[*time.Time]
+	TrialEndTime                    plugin.TValue[*time.Time]
+	TrialUpgradeTime                plugin.TValue[*time.Time]
+	TrialGraceEndTime               plugin.TValue[*time.Time]
+	SatisfiesPzs                    plugin.TValue[bool]
+	PscServiceOwnedProjectNumber    plugin.TValue[int64]
+	DataplexEnabled                 plugin.TValue[bool]
+	Instances                       plugin.TValue[[]any]
+	Backups                         plugin.TValue[[]any]
+	KmsKey                          plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
+	Users                           plugin.TValue[[]any]
+	Network                         plugin.TValue[*mqlGcpProjectComputeServiceNetwork]
+	PrimaryCluster                  plugin.TValue[*mqlGcpProjectAlloydbServiceCluster]
+	SecondaryClusters               plugin.TValue[[]any]
+	ManagedBy                       plugin.TValue[string]
+	Tags                            plugin.TValue[map[string]any]
+	RestoredFromBackup              plugin.TValue[*mqlGcpProjectAlloydbServiceBackup]
+	RestoredFromCloudSqlInstance    plugin.TValue[*mqlGcpProjectSqlServiceInstance]
+	RestoredFromCloudSqlBackupRunId plugin.TValue[int64]
+	MigrationSource                 plugin.TValue[any]
+	Databases                       plugin.TValue[[]any]
 }
 
 // createGcpProjectAlloydbServiceCluster creates a new instance of this resource
@@ -86787,6 +87005,140 @@ func (c *mqlGcpProjectAlloydbServiceCluster) GetManagedBy() *plugin.TValue[strin
 	})
 }
 
+func (c *mqlGcpProjectAlloydbServiceCluster) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+func (c *mqlGcpProjectAlloydbServiceCluster) GetRestoredFromBackup() *plugin.TValue[*mqlGcpProjectAlloydbServiceBackup] {
+	return plugin.GetOrCompute[*mqlGcpProjectAlloydbServiceBackup](&c.RestoredFromBackup, func() (*mqlGcpProjectAlloydbServiceBackup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.alloydbService.cluster", c.__id, "restoredFromBackup")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectAlloydbServiceBackup), nil
+			}
+		}
+
+		return c.restoredFromBackup()
+	})
+}
+
+func (c *mqlGcpProjectAlloydbServiceCluster) GetRestoredFromCloudSqlInstance() *plugin.TValue[*mqlGcpProjectSqlServiceInstance] {
+	return plugin.GetOrCompute[*mqlGcpProjectSqlServiceInstance](&c.RestoredFromCloudSqlInstance, func() (*mqlGcpProjectSqlServiceInstance, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.alloydbService.cluster", c.__id, "restoredFromCloudSqlInstance")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectSqlServiceInstance), nil
+			}
+		}
+
+		return c.restoredFromCloudSqlInstance()
+	})
+}
+
+func (c *mqlGcpProjectAlloydbServiceCluster) GetRestoredFromCloudSqlBackupRunId() *plugin.TValue[int64] {
+	return &c.RestoredFromCloudSqlBackupRunId
+}
+
+func (c *mqlGcpProjectAlloydbServiceCluster) GetMigrationSource() *plugin.TValue[any] {
+	return &c.MigrationSource
+}
+
+func (c *mqlGcpProjectAlloydbServiceCluster) GetDatabases() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Databases, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.alloydbService.cluster", c.__id, "databases")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.databases()
+	})
+}
+
+// mqlGcpProjectAlloydbServiceClusterDatabase for the gcp.project.alloydbService.cluster.database resource
+type mqlGcpProjectAlloydbServiceClusterDatabase struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGcpProjectAlloydbServiceClusterDatabaseInternal it will be used here
+	Name               plugin.TValue[string]
+	Charset            plugin.TValue[string]
+	Collation          plugin.TValue[string]
+	CharacterType      plugin.TValue[string]
+	IsTemplateDatabase plugin.TValue[bool]
+	DatabaseTemplate   plugin.TValue[string]
+}
+
+// createGcpProjectAlloydbServiceClusterDatabase creates a new instance of this resource
+func createGcpProjectAlloydbServiceClusterDatabase(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectAlloydbServiceClusterDatabase{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.alloydbService.cluster.database", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectAlloydbServiceClusterDatabase) MqlName() string {
+	return "gcp.project.alloydbService.cluster.database"
+}
+
+func (c *mqlGcpProjectAlloydbServiceClusterDatabase) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectAlloydbServiceClusterDatabase) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectAlloydbServiceClusterDatabase) GetCharset() *plugin.TValue[string] {
+	return &c.Charset
+}
+
+func (c *mqlGcpProjectAlloydbServiceClusterDatabase) GetCollation() *plugin.TValue[string] {
+	return &c.Collation
+}
+
+func (c *mqlGcpProjectAlloydbServiceClusterDatabase) GetCharacterType() *plugin.TValue[string] {
+	return &c.CharacterType
+}
+
+func (c *mqlGcpProjectAlloydbServiceClusterDatabase) GetIsTemplateDatabase() *plugin.TValue[bool] {
+	return &c.IsTemplateDatabase
+}
+
+func (c *mqlGcpProjectAlloydbServiceClusterDatabase) GetDatabaseTemplate() *plugin.TValue[string] {
+	return &c.DatabaseTemplate
+}
+
 // mqlGcpProjectAlloydbServiceClusterUser for the gcp.project.alloydbService.cluster.user resource
 type mqlGcpProjectAlloydbServiceClusterUser struct {
 	MqlRuntime *plugin.Runtime
@@ -86861,35 +87213,42 @@ type mqlGcpProjectAlloydbServiceInstance struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlGcpProjectAlloydbServiceInstanceInternal it will be used here
-	ProjectId                 plugin.TValue[string]
-	ClusterName               plugin.TValue[string]
-	Name                      plugin.TValue[string]
-	DisplayName               plugin.TValue[string]
-	Uid                       plugin.TValue[string]
-	State                     plugin.TValue[string]
-	InstanceType              plugin.TValue[string]
-	MachineConfig             plugin.TValue[any]
-	AvailabilityType          plugin.TValue[string]
-	GceZone                   plugin.TValue[string]
-	IpAddress                 plugin.TValue[string]
-	PublicIpAddress           plugin.TValue[string]
-	NetworkConfig             plugin.TValue[any]
-	EnablePublicIp            plugin.TValue[bool]
-	OutboundPublicIpAddresses plugin.TValue[[]any]
-	DatabaseFlags             plugin.TValue[map[string]any]
-	Labels                    plugin.TValue[map[string]any]
-	QueryInsightsConfig       plugin.TValue[any]
-	ReadPoolConfig            plugin.TValue[any]
-	ClientConnectionConfig    plugin.TValue[any]
-	PscInstanceConfig         plugin.TValue[any]
-	ActivationPolicy          plugin.TValue[string]
-	ConnectionPoolConfig      plugin.TValue[any]
-	Nodes                     plugin.TValue[[]any]
-	WritableNode              plugin.TValue[any]
-	Reconciling               plugin.TValue[bool]
-	Etag                      plugin.TValue[string]
-	CreatedAt                 plugin.TValue[*time.Time]
-	UpdatedAt                 plugin.TValue[*time.Time]
+	ProjectId                      plugin.TValue[string]
+	ClusterName                    plugin.TValue[string]
+	Name                           plugin.TValue[string]
+	DisplayName                    plugin.TValue[string]
+	Uid                            plugin.TValue[string]
+	State                          plugin.TValue[string]
+	InstanceType                   plugin.TValue[string]
+	MachineConfig                  plugin.TValue[any]
+	AvailabilityType               plugin.TValue[string]
+	GceZone                        plugin.TValue[string]
+	IpAddress                      plugin.TValue[string]
+	PublicIpAddress                plugin.TValue[string]
+	NetworkConfig                  plugin.TValue[any]
+	EnablePublicIp                 plugin.TValue[bool]
+	OutboundPublicIpAddresses      plugin.TValue[[]any]
+	DatabaseFlags                  plugin.TValue[map[string]any]
+	Labels                         plugin.TValue[map[string]any]
+	QueryInsightsConfig            plugin.TValue[any]
+	ReadPoolConfig                 plugin.TValue[any]
+	ClientConnectionConfig         plugin.TValue[any]
+	PscInstanceConfig              plugin.TValue[any]
+	ActivationPolicy               plugin.TValue[string]
+	ConnectionPoolConfig           plugin.TValue[any]
+	Nodes                          plugin.TValue[[]any]
+	WritableNode                   plugin.TValue[any]
+	Reconciling                    plugin.TValue[bool]
+	Etag                           plugin.TValue[string]
+	CreatedAt                      plugin.TValue[*time.Time]
+	UpdatedAt                      plugin.TValue[*time.Time]
+	DeletedAt                      plugin.TValue[*time.Time]
+	Annotations                    plugin.TValue[map[string]any]
+	SatisfiesPzs                   plugin.TValue[bool]
+	ObservabilityConfig            plugin.TValue[any]
+	ModelEndpointManagementEnabled plugin.TValue[bool]
+	AiQueryEngineEnabled           plugin.TValue[bool]
+	NaturalLanguageEnabled         plugin.TValue[bool]
 }
 
 // createGcpProjectAlloydbServiceInstance creates a new instance of this resource
@@ -87045,32 +87404,72 @@ func (c *mqlGcpProjectAlloydbServiceInstance) GetUpdatedAt() *plugin.TValue[*tim
 	return &c.UpdatedAt
 }
 
+func (c *mqlGcpProjectAlloydbServiceInstance) GetDeletedAt() *plugin.TValue[*time.Time] {
+	return &c.DeletedAt
+}
+
+func (c *mqlGcpProjectAlloydbServiceInstance) GetAnnotations() *plugin.TValue[map[string]any] {
+	return &c.Annotations
+}
+
+func (c *mqlGcpProjectAlloydbServiceInstance) GetSatisfiesPzs() *plugin.TValue[bool] {
+	return &c.SatisfiesPzs
+}
+
+func (c *mqlGcpProjectAlloydbServiceInstance) GetObservabilityConfig() *plugin.TValue[any] {
+	return &c.ObservabilityConfig
+}
+
+func (c *mqlGcpProjectAlloydbServiceInstance) GetModelEndpointManagementEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ModelEndpointManagementEnabled, func() (bool, error) {
+		return c.modelEndpointManagementEnabled()
+	})
+}
+
+func (c *mqlGcpProjectAlloydbServiceInstance) GetAiQueryEngineEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AiQueryEngineEnabled, func() (bool, error) {
+		return c.aiQueryEngineEnabled()
+	})
+}
+
+func (c *mqlGcpProjectAlloydbServiceInstance) GetNaturalLanguageEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.NaturalLanguageEnabled, func() (bool, error) {
+		return c.naturalLanguageEnabled()
+	})
+}
+
 // mqlGcpProjectAlloydbServiceBackup for the gcp.project.alloydbService.backup resource
 type mqlGcpProjectAlloydbServiceBackup struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlGcpProjectAlloydbServiceBackupInternal
-	ProjectId        plugin.TValue[string]
-	Name             plugin.TValue[string]
-	DisplayName      plugin.TValue[string]
-	Uid              plugin.TValue[string]
-	State            plugin.TValue[string]
-	Type             plugin.TValue[string]
-	Description      plugin.TValue[string]
-	ClusterName      plugin.TValue[string]
-	SourceCluster    plugin.TValue[*mqlGcpProjectAlloydbServiceCluster]
-	DatabaseVersion  plugin.TValue[string]
-	EncryptionConfig plugin.TValue[any]
-	EncryptionInfo   plugin.TValue[any]
-	SizeBytes        plugin.TValue[int64]
-	ExpiryTime       plugin.TValue[*time.Time]
-	ExpiryQuantity   plugin.TValue[any]
-	Labels           plugin.TValue[map[string]any]
-	Etag             plugin.TValue[string]
-	Reconciling      plugin.TValue[bool]
-	CreatedAt        plugin.TValue[*time.Time]
-	UpdatedAt        plugin.TValue[*time.Time]
-	KmsKey           plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
+	ProjectId            plugin.TValue[string]
+	Name                 plugin.TValue[string]
+	DisplayName          plugin.TValue[string]
+	Uid                  plugin.TValue[string]
+	State                plugin.TValue[string]
+	Type                 plugin.TValue[string]
+	Description          plugin.TValue[string]
+	ClusterName          plugin.TValue[string]
+	SourceCluster        plugin.TValue[*mqlGcpProjectAlloydbServiceCluster]
+	DatabaseVersion      plugin.TValue[string]
+	EncryptionConfig     plugin.TValue[any]
+	EncryptionInfo       plugin.TValue[any]
+	SizeBytes            plugin.TValue[int64]
+	ExpiryTime           plugin.TValue[*time.Time]
+	ExpiryQuantity       plugin.TValue[any]
+	Labels               plugin.TValue[map[string]any]
+	Etag                 plugin.TValue[string]
+	Reconciling          plugin.TValue[bool]
+	CreatedAt            plugin.TValue[*time.Time]
+	UpdatedAt            plugin.TValue[*time.Time]
+	KmsKey               plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
+	DeletedAt            plugin.TValue[*time.Time]
+	CreateCompletionTime plugin.TValue[*time.Time]
+	ClusterUid           plugin.TValue[string]
+	Annotations          plugin.TValue[map[string]any]
+	SatisfiesPzs         plugin.TValue[bool]
+	Tags                 plugin.TValue[map[string]any]
 }
 
 // createGcpProjectAlloydbServiceBackup creates a new instance of this resource
@@ -87216,6 +87615,30 @@ func (c *mqlGcpProjectAlloydbServiceBackup) GetKmsKey() *plugin.TValue[*mqlGcpPr
 
 		return c.kmsKey()
 	})
+}
+
+func (c *mqlGcpProjectAlloydbServiceBackup) GetDeletedAt() *plugin.TValue[*time.Time] {
+	return &c.DeletedAt
+}
+
+func (c *mqlGcpProjectAlloydbServiceBackup) GetCreateCompletionTime() *plugin.TValue[*time.Time] {
+	return &c.CreateCompletionTime
+}
+
+func (c *mqlGcpProjectAlloydbServiceBackup) GetClusterUid() *plugin.TValue[string] {
+	return &c.ClusterUid
+}
+
+func (c *mqlGcpProjectAlloydbServiceBackup) GetAnnotations() *plugin.TValue[map[string]any] {
+	return &c.Annotations
+}
+
+func (c *mqlGcpProjectAlloydbServiceBackup) GetSatisfiesPzs() *plugin.TValue[bool] {
+	return &c.SatisfiesPzs
+}
+
+func (c *mqlGcpProjectAlloydbServiceBackup) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
 }
 
 // mqlGcpProjectComputeServiceWafExpressionSet for the gcp.project.computeService.wafExpressionSet resource

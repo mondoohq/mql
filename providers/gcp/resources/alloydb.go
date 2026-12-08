@@ -19,6 +19,7 @@ import (
 	"go.mondoo.com/mql/types"
 	"google.golang.org/api/iterator"
 	"google.golang.org/api/option"
+	"google.golang.org/grpc/codes"
 )
 
 func (g *mqlGcpProject) alloydb() (*mqlGcpProjectAlloydbService, error) {
@@ -156,41 +157,44 @@ func (g *mqlGcpProjectAlloydbService) clusters() ([]any, error) {
 		}
 
 		mqlCluster, err := CreateResource(g.MqlRuntime, "gcp.project.alloydbService.cluster", map[string]*llx.RawData{
-			"projectId":                    llx.StringData(projectId),
-			"name":                         llx.StringData(cluster.Name),
-			"displayName":                  llx.StringData(cluster.DisplayName),
-			"uid":                          llx.StringData(cluster.Uid),
-			"state":                        llx.StringData(cluster.State.String()),
-			"clusterType":                  llx.StringData(cluster.ClusterType.String()),
-			"databaseVersion":              llx.StringData(cluster.DatabaseVersion.String()),
-			"networkConfig":                llx.DictData(networkConfig),
-			"pscEnabled":                   llx.BoolData(cluster.GetPscConfig().GetPscEnabled()),
-			"encryptionConfig":             llx.DictData(encryptionConfig),
-			"encryptionInfo":               llx.DictData(encryptionInfo),
-			"automatedBackupPolicy":        llx.DictData(automatedBackupPolicy),
-			"continuousBackupConfig":       llx.DictData(continuousBackupConfig),
-			"continuousBackupInfo":         llx.DictData(continuousBackupInfo),
-			"sslConfig":                    llx.DictData(sslConfig),
-			"labels":                       llx.MapData(convert.MapToInterfaceMap(cluster.Labels), types.String),
-			"annotations":                  llx.MapData(convert.MapToInterfaceMap(cluster.Annotations), types.String),
-			"primaryConfig":                llx.DictData(primaryConfig),
-			"secondaryConfig":              llx.DictData(secondaryConfig),
-			"maintenanceUpdatePolicy":      llx.DictData(maintenanceUpdatePolicy),
-			"maintenanceSchedule":          llx.DictData(maintenanceSchedule),
-			"location":                     llx.StringData(location),
-			"reconciling":                  llx.BoolData(cluster.Reconciling),
-			"etag":                         llx.StringData(cluster.Etag),
-			"createdAt":                    createdAt,
-			"updatedAt":                    updatedAt,
-			"deletedAt":                    llx.TimeDataPtr(timestampAsTimePtr(cluster.DeleteTime)),
-			"subscriptionType":             llx.StringData(cluster.SubscriptionType.String()),
-			"trialStartTime":               llx.TimeDataPtr(timestampAsTimePtr(cluster.GetTrialMetadata().GetStartTime())),
-			"trialEndTime":                 llx.TimeDataPtr(timestampAsTimePtr(cluster.GetTrialMetadata().GetEndTime())),
-			"trialUpgradeTime":             llx.TimeDataPtr(timestampAsTimePtr(cluster.GetTrialMetadata().GetUpgradeTime())),
-			"trialGraceEndTime":            llx.TimeDataPtr(timestampAsTimePtr(cluster.GetTrialMetadata().GetGraceEndTime())),
-			"satisfiesPzs":                 llx.BoolData(cluster.SatisfiesPzs),
-			"pscServiceOwnedProjectNumber": llx.IntData(cluster.GetPscConfig().GetServiceOwnedProjectNumber()),
-			"dataplexEnabled":              llx.BoolData(cluster.GetDataplexConfig().GetEnabled()),
+			"projectId":                       llx.StringData(projectId),
+			"name":                            llx.StringData(cluster.Name),
+			"displayName":                     llx.StringData(cluster.DisplayName),
+			"uid":                             llx.StringData(cluster.Uid),
+			"state":                           llx.StringData(cluster.State.String()),
+			"clusterType":                     llx.StringData(cluster.ClusterType.String()),
+			"databaseVersion":                 llx.StringData(cluster.DatabaseVersion.String()),
+			"networkConfig":                   llx.DictData(networkConfig),
+			"pscEnabled":                      llx.BoolData(cluster.GetPscConfig().GetPscEnabled()),
+			"encryptionConfig":                llx.DictData(encryptionConfig),
+			"encryptionInfo":                  llx.DictData(encryptionInfo),
+			"automatedBackupPolicy":           llx.DictData(automatedBackupPolicy),
+			"continuousBackupConfig":          llx.DictData(continuousBackupConfig),
+			"continuousBackupInfo":            llx.DictData(continuousBackupInfo),
+			"sslConfig":                       llx.DictData(sslConfig),
+			"labels":                          llx.MapData(convert.MapToInterfaceMap(cluster.Labels), types.String),
+			"annotations":                     llx.MapData(convert.MapToInterfaceMap(cluster.Annotations), types.String),
+			"primaryConfig":                   llx.DictData(primaryConfig),
+			"secondaryConfig":                 llx.DictData(secondaryConfig),
+			"maintenanceUpdatePolicy":         llx.DictData(maintenanceUpdatePolicy),
+			"maintenanceSchedule":             llx.DictData(maintenanceSchedule),
+			"location":                        llx.StringData(location),
+			"reconciling":                     llx.BoolData(cluster.Reconciling),
+			"etag":                            llx.StringData(cluster.Etag),
+			"createdAt":                       createdAt,
+			"updatedAt":                       updatedAt,
+			"deletedAt":                       llx.TimeDataPtr(timestampAsTimePtr(cluster.DeleteTime)),
+			"subscriptionType":                llx.StringData(cluster.SubscriptionType.String()),
+			"trialStartTime":                  llx.TimeDataPtr(timestampAsTimePtr(cluster.GetTrialMetadata().GetStartTime())),
+			"trialEndTime":                    llx.TimeDataPtr(timestampAsTimePtr(cluster.GetTrialMetadata().GetEndTime())),
+			"trialUpgradeTime":                llx.TimeDataPtr(timestampAsTimePtr(cluster.GetTrialMetadata().GetUpgradeTime())),
+			"trialGraceEndTime":               llx.TimeDataPtr(timestampAsTimePtr(cluster.GetTrialMetadata().GetGraceEndTime())),
+			"satisfiesPzs":                    llx.BoolData(cluster.SatisfiesPzs),
+			"pscServiceOwnedProjectNumber":    llx.IntData(cluster.GetPscConfig().GetServiceOwnedProjectNumber()),
+			"dataplexEnabled":                 llx.BoolData(cluster.GetDataplexConfig().GetEnabled()),
+			"tags":                            llx.MapData(convert.MapToInterfaceMap(cluster.GetTags()), types.String),
+			"restoredFromCloudSqlBackupRunId": llx.IntData(cluster.GetCloudsqlBackupRunSource().GetBackupRunId()),
+			"migrationSource":                 llx.DictData(alloydbMigrationSource(cluster.GetMigrationSource())),
 		})
 		if err != nil {
 			return nil, err
@@ -208,6 +212,11 @@ func (g *mqlGcpProjectAlloydbService) clusters() ([]any, error) {
 		if cluster.PrimaryConfig != nil {
 			mqlAlloyCluster.cacheSecondaryClusterNames = cluster.PrimaryConfig.SecondaryClusterNames
 		}
+		mqlAlloyCluster.cacheBackupSourceName = cluster.GetBackupSource().GetBackupName()
+		if src := cluster.GetCloudsqlBackupRunSource(); src != nil {
+			mqlAlloyCluster.cacheCloudSqlProject = src.GetProject()
+			mqlAlloyCluster.cacheCloudSqlInstance = src.GetInstanceId()
+		}
 		res = append(res, mqlCluster)
 	}
 
@@ -219,6 +228,9 @@ type mqlGcpProjectAlloydbServiceClusterInternal struct {
 	cacheNetworkName           string
 	cachePrimaryClusterName    string
 	cacheSecondaryClusterNames []string
+	cacheBackupSourceName      string
+	cacheCloudSqlProject       string
+	cacheCloudSqlInstance      string
 }
 
 type mqlGcpProjectAlloydbServiceBackupInternal struct {
@@ -592,6 +604,10 @@ func (g *mqlGcpProjectAlloydbServiceCluster) instances() ([]any, error) {
 			"etag":                      llx.StringData(inst.Etag),
 			"createdAt":                 createdAt,
 			"updatedAt":                 updatedAt,
+			"deletedAt":                 llx.TimeDataPtr(timestampAsTimePtr(inst.DeleteTime)),
+			"annotations":               llx.MapData(convert.MapToInterfaceMap(inst.Annotations), types.String),
+			"satisfiesPzs":              llx.BoolData(inst.SatisfiesPzs),
+			"observabilityConfig":       llx.DictData(alloydbObservability(inst)),
 		})
 		if err != nil {
 			return nil, err
@@ -663,72 +679,88 @@ func (g *mqlGcpProjectAlloydbServiceCluster) backups() ([]any, error) {
 			return nil, err
 		}
 
-		encryptionConfig, err := protoToDict(backup.EncryptionConfig)
+		mqlBackup, err := newMqlAlloydbBackup(g.MqlRuntime, projectId, backup)
 		if err != nil {
 			return nil, err
-		}
-		encryptionInfo, err := protoToDict(backup.EncryptionInfo)
-		if err != nil {
-			return nil, err
-		}
-		expiryQuantity, err := protoToDict(backup.ExpiryQuantity)
-		if err != nil {
-			return nil, err
-		}
-
-		var createdAt *llx.RawData
-		if backup.CreateTime != nil {
-			createdAt = llx.TimeData(backup.CreateTime.AsTime())
-		} else {
-			createdAt = llx.NilData
-		}
-
-		var updatedAt *llx.RawData
-		if backup.UpdateTime != nil {
-			updatedAt = llx.TimeData(backup.UpdateTime.AsTime())
-		} else {
-			updatedAt = llx.NilData
-		}
-
-		var expiryTime *llx.RawData
-		if backup.ExpiryTime != nil {
-			expiryTime = llx.TimeData(backup.ExpiryTime.AsTime())
-		} else {
-			expiryTime = llx.NilData
-		}
-
-		mqlBackup, err := CreateResource(g.MqlRuntime, "gcp.project.alloydbService.backup", map[string]*llx.RawData{
-			"projectId":        llx.StringData(projectId),
-			"name":             llx.StringData(backup.Name),
-			"displayName":      llx.StringData(backup.DisplayName),
-			"uid":              llx.StringData(backup.Uid),
-			"state":            llx.StringData(backup.State.String()),
-			"type":             llx.StringData(backup.Type.String()),
-			"description":      llx.StringData(backup.Description),
-			"clusterName":      llx.StringData(backup.ClusterName),
-			"databaseVersion":  llx.StringData(backup.DatabaseVersion.String()),
-			"encryptionConfig": llx.DictData(encryptionConfig),
-			"encryptionInfo":   llx.DictData(encryptionInfo),
-			"sizeBytes":        llx.IntData(backup.SizeBytes),
-			"expiryTime":       expiryTime,
-			"expiryQuantity":   llx.DictData(expiryQuantity),
-			"labels":           llx.MapData(convert.MapToInterfaceMap(backup.Labels), types.String),
-			"etag":             llx.StringData(backup.Etag),
-			"reconciling":      llx.BoolData(backup.Reconciling),
-			"createdAt":        createdAt,
-			"updatedAt":        updatedAt,
-		})
-		if err != nil {
-			return nil, err
-		}
-		mqlAlloyBackup := mqlBackup.(*mqlGcpProjectAlloydbServiceBackup)
-		if backup.EncryptionConfig != nil {
-			mqlAlloyBackup.cacheKmsKeyName = backup.EncryptionConfig.KmsKeyName
 		}
 		res = append(res, mqlBackup)
 	}
 
 	return res, nil
+}
+
+// newMqlAlloydbBackup builds the gcp.project.alloydbService.backup resource for
+// a backup returned by ListBackups or GetBackup.
+func newMqlAlloydbBackup(runtime *plugin.Runtime, projectId string, backup *alloydbpb.Backup) (*mqlGcpProjectAlloydbServiceBackup, error) {
+	encryptionConfig, err := protoToDict(backup.EncryptionConfig)
+	if err != nil {
+		return nil, err
+	}
+	encryptionInfo, err := protoToDict(backup.EncryptionInfo)
+	if err != nil {
+		return nil, err
+	}
+	expiryQuantity, err := protoToDict(backup.ExpiryQuantity)
+	if err != nil {
+		return nil, err
+	}
+
+	var createdAt *llx.RawData
+	if backup.CreateTime != nil {
+		createdAt = llx.TimeData(backup.CreateTime.AsTime())
+	} else {
+		createdAt = llx.NilData
+	}
+
+	var updatedAt *llx.RawData
+	if backup.UpdateTime != nil {
+		updatedAt = llx.TimeData(backup.UpdateTime.AsTime())
+	} else {
+		updatedAt = llx.NilData
+	}
+
+	var expiryTime *llx.RawData
+	if backup.ExpiryTime != nil {
+		expiryTime = llx.TimeData(backup.ExpiryTime.AsTime())
+	} else {
+		expiryTime = llx.NilData
+	}
+
+	mqlBackup, err := CreateResource(runtime, "gcp.project.alloydbService.backup", map[string]*llx.RawData{
+		"projectId":            llx.StringData(projectId),
+		"name":                 llx.StringData(backup.Name),
+		"displayName":          llx.StringData(backup.DisplayName),
+		"uid":                  llx.StringData(backup.Uid),
+		"state":                llx.StringData(backup.State.String()),
+		"type":                 llx.StringData(backup.Type.String()),
+		"description":          llx.StringData(backup.Description),
+		"clusterName":          llx.StringData(backup.ClusterName),
+		"databaseVersion":      llx.StringData(backup.DatabaseVersion.String()),
+		"encryptionConfig":     llx.DictData(encryptionConfig),
+		"encryptionInfo":       llx.DictData(encryptionInfo),
+		"sizeBytes":            llx.IntData(backup.SizeBytes),
+		"expiryTime":           expiryTime,
+		"expiryQuantity":       llx.DictData(expiryQuantity),
+		"labels":               llx.MapData(convert.MapToInterfaceMap(backup.Labels), types.String),
+		"etag":                 llx.StringData(backup.Etag),
+		"reconciling":          llx.BoolData(backup.Reconciling),
+		"createdAt":            createdAt,
+		"updatedAt":            updatedAt,
+		"deletedAt":            llx.TimeDataPtr(timestampAsTimePtr(backup.DeleteTime)),
+		"createCompletionTime": llx.TimeDataPtr(timestampAsTimePtr(backup.CreateCompletionTime)),
+		"clusterUid":           llx.StringData(backup.ClusterUid),
+		"annotations":          llx.MapData(convert.MapToInterfaceMap(backup.Annotations), types.String),
+		"satisfiesPzs":         llx.BoolData(backup.SatisfiesPzs),
+		"tags":                 llx.MapData(convert.MapToInterfaceMap(backup.Tags), types.String),
+	})
+	if err != nil {
+		return nil, err
+	}
+	mqlAlloyBackup := mqlBackup.(*mqlGcpProjectAlloydbServiceBackup)
+	if backup.EncryptionConfig != nil {
+		mqlAlloyBackup.cacheKmsKeyName = backup.EncryptionConfig.KmsKeyName
+	}
+	return mqlAlloyBackup, nil
 }
 
 func (g *mqlGcpProjectAlloydbServiceBackup) id() (string, error) {
@@ -766,4 +798,219 @@ func (g *mqlGcpProjectAlloydbServiceBackup) kmsKey() (*mqlGcpProjectKmsServiceKe
 		return nil, err
 	}
 	return res.(*mqlGcpProjectKmsServiceKeyringCryptokey), nil
+}
+
+func (g *mqlGcpProjectAlloydbServiceCluster) restoredFromBackup() (*mqlGcpProjectAlloydbServiceBackup, error) {
+	name := g.cacheBackupSourceName
+	projectId := projectFromResourceName(name)
+	// The backup name comes from API data; only a backup of the cluster's own
+	// project is read.
+	if name == "" || projectId == "" || g.ProjectId.Error != nil || projectId != g.ProjectId.Data {
+		g.RestoredFromBackup.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	conn := g.MqlRuntime.Connection.(*connection.GcpConnection)
+	creds, err := conn.Credentials(alloydb.DefaultAuthScopes()...)
+	if err != nil {
+		return nil, err
+	}
+	client, err := alloydb.NewAlloyDBAdminClient(context.Background(), option.WithCredentials(creds), connection.GRPCClientTraceOption())
+	if err != nil {
+		return nil, err
+	}
+	defer client.Close()
+
+	backup, err := client.GetBackup(context.Background(), &alloydbpb.GetBackupRequest{Name: name})
+	if err != nil {
+		// The source backup may have expired or been deleted since the restore.
+		if s, ok := grpcStatusOf(err); ok && s.Code() == codes.NotFound {
+			g.RestoredFromBackup.State = plugin.StateIsSet | plugin.StateIsNull
+			return nil, nil
+		}
+		if rerr := classifyRefusal(err, "alloydb.backups.get"); rerr != nil {
+			return nil, rerr
+		}
+		return nil, err
+	}
+	return newMqlAlloydbBackup(g.MqlRuntime, projectId, backup)
+}
+
+func (g *mqlGcpProjectAlloydbServiceCluster) restoredFromCloudSqlInstance() (*mqlGcpProjectSqlServiceInstance, error) {
+	// Only an instance of the cluster's own project is resolved.
+	if g.cacheCloudSqlProject == "" || g.cacheCloudSqlInstance == "" ||
+		g.ProjectId.Error != nil || g.cacheCloudSqlProject != g.ProjectId.Data {
+		g.RestoredFromCloudSqlInstance.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	inst, err := getSqlInstanceByName(g.MqlRuntime, g.cacheCloudSqlProject, g.cacheCloudSqlInstance)
+	if err != nil {
+		return nil, err
+	}
+	if inst == nil {
+		g.RestoredFromCloudSqlInstance.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return inst, nil
+}
+
+// alloydbMigrationSource returns a cluster's migration source as a dict, or
+// nil for clusters not created by migration.
+func alloydbMigrationSource(src *alloydbpb.MigrationSource) map[string]any {
+	if src == nil {
+		return nil
+	}
+	sourceType := ""
+	if src.GetSourceType() != alloydbpb.MigrationSource_MIGRATION_SOURCE_TYPE_UNSPECIFIED {
+		sourceType = src.GetSourceType().String()
+	}
+	return map[string]any{
+		"hostPort":    src.GetHostPort(),
+		"referenceId": src.GetReferenceId(),
+		"sourceType":  sourceType,
+	}
+}
+
+func (g *mqlGcpProjectAlloydbServiceCluster) databases() ([]any, error) {
+	if g.Name.Error != nil {
+		return nil, g.Name.Error
+	}
+	conn := g.MqlRuntime.Connection.(*connection.GcpConnection)
+	creds, err := conn.Credentials(alloydb.DefaultAuthScopes()...)
+	if err != nil {
+		return nil, err
+	}
+	client, err := alloydb.NewAlloyDBAdminClient(context.Background(), option.WithCredentials(creds), connection.GRPCClientTraceOption())
+	if err != nil {
+		return nil, err
+	}
+	defer client.Close()
+
+	res := []any{}
+	it := client.ListDatabases(context.Background(), &alloydbpb.ListDatabasesRequest{Parent: g.Name.Data})
+	for {
+		db, err := it.Next()
+		if err == iterator.Done {
+			break
+		}
+		if err != nil {
+			if rerr := classifyRefusal(err, "alloydb.databases.list"); rerr != nil {
+				return nil, rerr
+			}
+			return nil, err
+		}
+		mqlDb, err := CreateResource(g.MqlRuntime, "gcp.project.alloydbService.cluster.database", map[string]*llx.RawData{
+			"name":               llx.StringData(db.GetName()),
+			"charset":            llx.StringData(db.GetCharset()),
+			"collation":          llx.StringData(db.GetCollation()),
+			"characterType":      llx.StringData(db.GetCharacterType()),
+			"isTemplateDatabase": llx.BoolData(db.GetIsTemplateDatabase()),
+			"databaseTemplate":   llx.StringData(db.GetDatabaseTemplate()),
+		})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, mqlDb)
+	}
+	return res, nil
+}
+
+func (g *mqlGcpProjectAlloydbServiceClusterDatabase) id() (string, error) {
+	return g.Name.Data, g.Name.Error
+}
+
+// alloydbObservability returns the enhanced query insights settings in
+// effect: the output-only observabilityInstanceInfo when the API reports it,
+// otherwise the configured values. Nil when neither is set.
+func alloydbObservability(inst *alloydbpb.Instance) map[string]any {
+	if inst == nil {
+		return nil
+	}
+	if info := inst.GetObservabilityInstanceInfo(); info != nil {
+		return map[string]any{
+			"enabled":               info.GetEnabled(),
+			"preserveComments":      info.GetPreserveComments(),
+			"trackWaitEvents":       info.GetTrackWaitEvents(),
+			"trackWaitEventTypes":   info.GetTrackWaitEventTypes(),
+			"maxQueryStringLength":  int64(info.GetMaxQueryStringLength()),
+			"recordApplicationTags": info.GetRecordApplicationTags(),
+			"queryPlansPerMinute":   int64(info.GetQueryPlansPerMinute()),
+			"trackActiveQueries":    info.GetTrackActiveQueries(),
+		}
+	}
+	cfg := inst.GetObservabilityConfig()
+	if cfg == nil {
+		return nil
+	}
+	optBool := func(b *bool) any {
+		if b == nil {
+			return nil
+		}
+		return *b
+	}
+	optInt := func(i *int32) any {
+		if i == nil {
+			return nil
+		}
+		return int64(*i)
+	}
+	return map[string]any{
+		"enabled":               optBool(cfg.Enabled),
+		"preserveComments":      optBool(cfg.PreserveComments),
+		"trackWaitEvents":       optBool(cfg.TrackWaitEvents),
+		"trackWaitEventTypes":   optBool(cfg.TrackWaitEventTypes),
+		"maxQueryStringLength":  optInt(cfg.MaxQueryStringLength),
+		"recordApplicationTags": optBool(cfg.RecordApplicationTags),
+		"queryPlansPerMinute":   optInt(cfg.QueryPlansPerMinute),
+		"trackActiveQueries":    optBool(cfg.TrackActiveQueries),
+	}
+}
+
+// alloydbFlagBool reads a boolean database flag. PostgreSQL accepts on/off,
+// true/false, yes/no, and 1/0. The second result is false when the flag is not
+// set or its value is not a recognizable boolean.
+func alloydbFlagBool(flags map[string]any, name string) (bool, bool) {
+	raw, ok := flags[name]
+	if !ok {
+		return false, false
+	}
+	v, ok := raw.(string)
+	if !ok {
+		return false, false
+	}
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "on", "true", "yes", "1":
+		return true, true
+	case "off", "false", "no", "0":
+		return false, true
+	}
+	return false, false
+}
+
+// instanceFlag reads a boolean database flag of the instance. When the flag is
+// unset (or unreadable), def decides: nil leaves the field null, otherwise the
+// documented default is returned.
+func (g *mqlGcpProjectAlloydbServiceInstance) instanceFlag(field *plugin.TValue[bool], name string, def *bool) (bool, error) {
+	if g.DatabaseFlags.Error != nil {
+		return false, g.DatabaseFlags.Error
+	}
+	if v, ok := alloydbFlagBool(g.DatabaseFlags.Data, name); ok {
+		return v, nil
+	}
+	if def == nil {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return *def, nil
+}
+
+func (g *mqlGcpProjectAlloydbServiceInstance) modelEndpointManagementEnabled() (bool, error) {
+	return g.instanceFlag(&g.ModelEndpointManagementEnabled, "google_ml_integration.enable_model_support", nil)
+}
+
+func (g *mqlGcpProjectAlloydbServiceInstance) aiQueryEngineEnabled() (bool, error) {
+	return g.instanceFlag(&g.AiQueryEngineEnabled, "google_ml_integration.enable_ai_query_engine", nil)
+}
+
+func (g *mqlGcpProjectAlloydbServiceInstance) naturalLanguageEnabled() (bool, error) {
+	off := false
+	return g.instanceFlag(&g.NaturalLanguageEnabled, "alloydb_ai_nl.enabled", &off)
 }
