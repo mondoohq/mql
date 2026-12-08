@@ -62,14 +62,21 @@ func listLogExportPolicies(ctx context.Context, svc godo.InsightsService) ([]god
 // ----- destinations -----
 
 // logExportEndpoint returns the lower-cased scheme and the host (with port)
-// of a destination endpoint. Nothing else leaves this function: the path,
-// query, and userinfo of the URL can carry a credential.
+// of a destination endpoint, or two empty strings when the endpoint is not a
+// hierarchical http or https URL. Nothing else leaves this function: the path,
+// query, and userinfo of the URL can carry a credential. An opaque URL is
+// rejected because a value such as "user:secret@host" parses with the user
+// name as its scheme.
 func logExportEndpoint(raw string) (scheme, host string) {
 	u, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil {
+	if err != nil || u.Opaque != "" || u.Host == "" {
 		return "", ""
 	}
-	return strings.ToLower(u.Scheme), strings.ToLower(u.Host)
+	scheme = strings.ToLower(u.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return "", ""
+	}
+	return scheme, strings.ToLower(u.Host)
 }
 
 // logExportHeaderNames returns the names of a destination's headers and,

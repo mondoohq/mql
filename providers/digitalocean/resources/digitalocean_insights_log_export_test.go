@@ -73,19 +73,34 @@ func TestLogExportDestinationArgsNoStatus(t *testing.T) {
 	assert.Nil(t, got["createdAt"])
 }
 
-// Synthetic: endpoint parsing edge cases.
+// Synthetic: endpoint parsing edge cases, including inputs that would surface credential material; no target showed these.
 func TestLogExportEndpoint(t *testing.T) {
-	scheme, host := logExportEndpoint(" https://logs.example.com/v1 ")
-	assert.Equal(t, "https", scheme)
-	assert.Equal(t, "logs.example.com", host)
-
-	scheme, host = logExportEndpoint("://bad")
-	assert.Equal(t, "", scheme)
-	assert.Equal(t, "", host)
-
-	scheme, host = logExportEndpoint("")
-	assert.Equal(t, "", scheme)
-	assert.Equal(t, "", host)
+	cases := []struct {
+		name, raw, scheme, host string
+	}{
+		{"https with path", " https://logs.example.com/v1 ", "https", "logs.example.com"},
+		{"http with port", "http://10.0.0.5:4318", "http", "10.0.0.5:4318"},
+		{"userinfo dropped", "https://user:pa55@logs.example.com/v1", "https", "logs.example.com"},
+		{"query token dropped", "https://logs.example.com/v1?api_key=q-secret", "https", "logs.example.com"},
+		// "user:secret@host" parses as scheme "user" with an opaque part.
+		{"opaque url", "user:secret@logs.example.com", "", ""},
+		{"opaque with known scheme", "https:secret@logs.example.com", "", ""},
+		{"unsupported scheme", "grpc://logs.example.com:4317", "", ""},
+		{"no host", "https:///v1/logs", "", ""},
+		{"no scheme", "logs.example.com/v1", "", ""},
+		{"unparseable", "://bad", "", ""},
+		{"empty", "", "", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			scheme, host := logExportEndpoint(tc.raw)
+			assert.Equal(t, tc.scheme, scheme)
+			assert.Equal(t, tc.host, host)
+			for _, secret := range []string{"pa55", "q-secret", "secret", "user"} {
+				assert.NotContains(t, scheme+host, secret)
+			}
+		})
+	}
 }
 
 // Synthetic: a failing region and a healthy one, in the shape of godo's InsightsLogExportRegionStatus JSON; no live account was checked.

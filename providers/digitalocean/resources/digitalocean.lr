@@ -818,9 +818,13 @@ private digitalocean.insights.logExportDestination @defaults("name endpointHost 
   id string
   // Log export destination name
   name string
-  // URL scheme of the endpoint, such as https
+  // URL scheme of the endpoint, http or https
+  //
+  // Empty when the endpoint is not an http or https URL with a host.
   endpointScheme string
   // Host (and port, when set) of the endpoint
+  //
+  // Empty when the endpoint is not an http or https URL with a host.
   endpointHost string
   // Names of the headers sent with each export request
   headerNames []string
