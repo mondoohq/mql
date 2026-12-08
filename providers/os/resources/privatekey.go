@@ -10,14 +10,24 @@ import (
 	"crypto/ed25519"
 	"crypto/mldsa"
 	"crypto/rsa"
+	"crypto/x509"
+	"encoding/asn1"
+	"encoding/base64"
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"io"
+	"os"
+	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/rs/zerolog/log"
+	"github.com/spf13/afero"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers-sdk/v1/util/sshutil"
+	"go.mondoo.com/mql/providers/os/connection/shared"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -103,11 +113,8 @@ type opensshKeyHeader struct {
 // openssh-key-v1 key from its unencrypted header. ok is false when the data
 // is not a well-formed header.
 func inspectOpenSSHKeyHeader(data []byte) (privateKeyInfo, bool) {
-	if !bytes.HasPrefix(data, []byte(opensshKeyMagic)) {
-		return privateKeyInfo{}, false
-	}
-	var hdr opensshKeyHeader
-	if err := ssh.Unmarshal(data[len(opensshKeyMagic):], &hdr); err != nil || hdr.NumKeys != 1 {
+	hdr, ok := parseOpenSSHKeyHeader(data)
+	if !ok {
 		return privateKeyInfo{}, false
 	}
 	pub, err := ssh.ParsePublicKey(hdr.PubKey)
@@ -119,6 +126,20 @@ func inspectOpenSSHKeyHeader(data []byte) (privateKeyInfo, bool) {
 		info.Algorithm, info.Bits = publicKeyAlgorithmBits(cpk.CryptoPublicKey())
 	}
 	return info, true
+}
+
+// parseOpenSSHKeyHeader reads the unencrypted header of an openssh-key-v1
+// key. ok is false when the data is not a well-formed header holding one
+// key.
+func parseOpenSSHKeyHeader(data []byte) (opensshKeyHeader, bool) {
+	if !bytes.HasPrefix(data, []byte(opensshKeyMagic)) {
+		return opensshKeyHeader{}, false
+	}
+	var hdr opensshKeyHeader
+	if err := ssh.Unmarshal(data[len(opensshKeyMagic):], &hdr); err != nil || hdr.NumKeys != 1 {
+		return opensshKeyHeader{}, false
+	}
+	return hdr, true
 }
 
 // pemBlockAlgorithm maps legacy PEM block types, which stay readable when the
@@ -302,4 +323,252 @@ func (r *mqlPrivatekey) publicKeyBits() (int64, error) {
 		return 0, nil
 	}
 	return info.Bits, nil
+}
+
+// fpSource says where publicKeyFingerprint found the public key.
+type fpSource int
+
+const (
+	fpSourceNone fpSource = iota
+	// fpSourceKey is the public half of a key that decodes without a passphrase.
+	fpSourceKey
+	// fpSourcePassphraseHeader is the clear header of an encrypted
+	// openssh-key-v1 key, as golang.org/x/crypto/ssh returns it.
+	fpSourcePassphraseHeader
+	// fpSourceOpenSSHHeader is the openssh-key-v1 header read directly: a key
+	// type golang.org/x/crypto/ssh does not decode, or a private section
+	// that does not decode.
+	fpSourceOpenSSHHeader
+	// fpSourcePuTTY is the Public-Lines section of a PuTTY key file.
+	fpSourcePuTTY
+	// fpSourcePubFile is the .pub file beside an encrypted key.
+	fpSourcePubFile
+)
+
+// maxPubKeyFileSize bounds the .pub file read beside a private key. A
+// 16384-bit RSA public key is about 2.8 KB.
+const maxPubKeyFileSize = 64 << 10
+
+// sshFingerprint is the fingerprint ssh-keygen -lf prints for a public key:
+// SHA256: and the unpadded base64 of the SHA-256 digest of the key in SSH
+// wire format. A certificate reads as the key it certifies.
+func sshFingerprint(pub ssh.PublicKey) string {
+	if cert, ok := pub.(*ssh.Certificate); ok {
+		pub = cert.Key
+	}
+	return ssh.FingerprintSHA256(pub)
+}
+
+var (
+	errPublicKeyBlobMalformed = errors.New("not a public key in SSH wire format")
+	errCertifiedKeyNotRead    = errors.New("the key certified by a certificate of this type is not read")
+)
+
+// publicKeyBlobFingerprint is sshFingerprint for a public key in SSH wire
+// format. A key type golang.org/x/crypto/ssh does not know, such as
+// OpenSSH's ssh-mldsa44-ed25519, is hashed as it stands, which is what
+// ssh-keygen does for every key. A known type that does not decode is
+// errPublicKeyBlobMalformed, and a certificate of an unknown type is
+// errCertifiedKeyNotRead, because its fingerprint is that of the key inside.
+func publicKeyBlobFingerprint(blob []byte) (string, error) {
+	if pub, err := ssh.ParsePublicKey(blob); err == nil {
+		return sshFingerprint(pub), nil
+	}
+	var hdr struct {
+		Type string
+		Rest []byte `ssh:"rest"`
+	}
+	if err := ssh.Unmarshal(blob, &hdr); err != nil || len(hdr.Rest) == 0 {
+		return "", errPublicKeyBlobMalformed
+	}
+	key, ok := sshutil.ParsePublicKeyLine(hdr.Type + " " + base64.StdEncoding.EncodeToString(blob))
+	if !ok {
+		return "", errPublicKeyBlobMalformed
+	}
+	if strings.Contains(hdr.Type, "-cert-") {
+		return "", errCertifiedKeyNotRead
+	}
+	return key.Fingerprint, nil
+}
+
+// publicKeyFingerprint returns the SSH fingerprint of the public key of a
+// private key file and where it came from. The private part of an encrypted
+// key is never decrypted.
+//
+// The public key is taken from the file itself wherever the format holds it
+// in the clear. Only an encrypted PEM or PKCS#8 key, which hides it, is
+// answered from the .pub file beside it. Any other file that yields no key
+// is an error, so that a stray .pub never names a key the file does not hold.
+func publicKeyFingerprint(fs afero.Fs, path string, data []byte) (string, fpSource, error) {
+	key, parseErr := ssh.ParseRawPrivateKey(data)
+	if parseErr == nil {
+		signer, err := ssh.NewSignerFromKey(key)
+		if err != nil {
+			// for example a P-224 key: SSH has no key type for it
+			return "", fpSourceNone, llx.NotApplicable(fmt.Errorf("privatekey %s: this key has no SSH fingerprint: %w", path, err))
+		}
+		return sshFingerprint(signer.PublicKey()), fpSourceKey, nil
+	}
+	if passphraseErr, ok := errors.AsType[*ssh.PassphraseMissingError](parseErr); ok && passphraseErr.PublicKey != nil {
+		return sshFingerprint(passphraseErr.PublicKey), fpSourcePassphraseHeader, nil
+	}
+
+	malformed := func() (string, fpSource, error) {
+		return "", fpSourceNone, llx.MalformedData(fmt.Errorf("privatekey %s: the file does not hold a private key that decodes", path))
+	}
+
+	block, _ := pem.Decode(data)
+	if block == nil {
+		if blob, ok := puttyPublicKeyBlob(data); ok {
+			if fp, err := publicKeyBlobFingerprint(blob); err == nil {
+				return fp, fpSourcePuTTY, nil
+			}
+		}
+		return malformed()
+	}
+
+	if block.Type == "OPENSSH PRIVATE KEY" {
+		// The header is what ssh-keygen -lf prints for a key it cannot
+		// load, whether the key type is unknown here or the private
+		// section does not decode.
+		if hdr, ok := parseOpenSSHKeyHeader(block.Bytes); ok {
+			if fp, err := publicKeyBlobFingerprint(hdr.PubKey); err == nil {
+				return fp, fpSourceOpenSSHHeader, nil
+			}
+		}
+		return malformed()
+	}
+
+	if format := encryptedKeyFormat(block); format != "" {
+		if path != "" {
+			fp, err := readPubKeyFile(fs, path+".pub")
+			if err != nil {
+				return "", fpSourceNone, err
+			}
+			if fp != "" {
+				return fp, fpSourcePubFile, nil
+			}
+		}
+		return "", fpSourceNone, llx.NotFound(fmt.Errorf("privatekey %s: no public key: encrypted %s key without a .pub file", path, format))
+	}
+
+	if strings.HasSuffix(block.Type, "PRIVATE KEY") && isDERSequence(block.Bytes) {
+		// for example an EC key that spells out its curve parameters
+		return "", fpSourceNone, llx.NotApplicable(fmt.Errorf("privatekey %s: the encoding of this key is not supported: %w", path, parseErr))
+	}
+	return malformed()
+}
+
+// isDERSequence reports whether data is one complete DER SEQUENCE, the
+// outer shape of every PEM private key format.
+func isDERSequence(data []byte) bool {
+	var raw asn1.RawValue
+	rest, err := asn1.Unmarshal(data, &raw)
+	return err == nil && len(rest) == 0 && raw.Class == asn1.ClassUniversal && raw.Tag == asn1.TagSequence && raw.IsCompound
+}
+
+// puttyPublicKeyBlob returns the public key of a PuTTY key file (.ppk) in
+// SSH wire format. The file keeps it in the clear in its Public-Lines
+// section, also when the private part is encrypted.
+func puttyPublicKeyBlob(data []byte) ([]byte, bool) {
+	lines := strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
+	if !strings.HasPrefix(lines[0], "PuTTY-User-Key-File-") {
+		return nil, false
+	}
+	for i, line := range lines {
+		n, ok := strings.CutPrefix(line, "Public-Lines: ")
+		if !ok {
+			continue
+		}
+		count, err := strconv.Atoi(strings.TrimSpace(n))
+		if err != nil || count < 1 || count > len(lines)-i-1 {
+			return nil, false
+		}
+		blob, err := base64.StdEncoding.DecodeString(strings.Join(lines[i+1:i+1+count], ""))
+		return blob, err == nil
+	}
+	return nil, false
+}
+
+// encryptedKeyFormat names the format of an encrypted private key whose
+// public key cannot be read without the passphrase, or is empty when the
+// block is not such a key.
+func encryptedKeyFormat(block *pem.Block) string {
+	if block.Type == "ENCRYPTED PRIVATE KEY" {
+		return "PKCS#8"
+	}
+	//nolint:staticcheck // legacy PEM encryption is the format being detected
+	if x509.IsEncryptedPEMBlock(block) {
+		return "PEM"
+	}
+	return ""
+}
+
+// readPubKeyFile returns the fingerprint of the public key in a .pub file.
+// It is empty, without an error, when there is no such file. Only a regular
+// file counts: a symbolic link is not followed, so the answer cannot be
+// taken from a file elsewhere, and no more than maxPubKeyFileSize is read.
+func readPubKeyFile(fs afero.Fs, path string) (string, error) {
+	var fi os.FileInfo
+	var err error
+	if l, ok := fs.(afero.Lstater); ok {
+		fi, _, err = l.LstatIfPossible(path)
+	} else {
+		fi, err = fs.Stat(path)
+	}
+	if err != nil {
+		if isAbsentPath(err) {
+			return "", nil
+		}
+		return "", classifyFsError(err)
+	}
+	if !fi.Mode().IsRegular() {
+		log.Debug().Str("path", path).Msg("privatekey> .pub is not a regular file, ignored")
+		return "", nil
+	}
+	f, err := fs.Open(path)
+	if err != nil {
+		if isAbsentPath(err) {
+			return "", nil
+		}
+		return "", classifyFsError(err)
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, maxPubKeyFileSize+1))
+	if err != nil {
+		return "", classifyFsError(err)
+	}
+	if len(data) > maxPubKeyFileSize {
+		log.Debug().Str("path", path).Msg("privatekey> .pub is larger than a public key, ignored")
+		return "", nil
+	}
+	pub, _, _, _, err := ssh.ParseAuthorizedKey(data)
+	if err != nil {
+		return "", llx.MalformedData(fmt.Errorf("privatekey: %s does not hold an SSH public key", path))
+	}
+	return sshFingerprint(pub), nil
+}
+
+// fingerprint reads the PEM payload through the resource, not through the
+// runtime, so a query on fingerprint does not fetch or record pem.
+func (r *mqlPrivatekey) fingerprint() (string, error) {
+	pemData := r.GetPem()
+	if pemData.Error != nil {
+		return "", pemData.Error
+	}
+	if pemData.IsNull() {
+		r.Fingerprint.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+
+	path := ""
+	if file := r.GetFile(); file.Error == nil && file.Data != nil {
+		path = file.Data.Path.Data
+	}
+	conn, ok := r.MqlRuntime.Connection.(shared.Connection)
+	if !ok {
+		return "", errors.New("privatekey fingerprint needs a connection with a file system")
+	}
+	fp, _, err := publicKeyFingerprint(conn.FileSystem(), path, []byte(pemData.Data))
+	return fp, err
 }

@@ -4,7 +4,9 @@
 package resources
 
 import (
+	"encoding/base64"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"sync"
@@ -13,6 +15,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/resources/authorizedkeys"
 	"go.mondoo.com/mql/types"
+	"golang.org/x/crypto/ssh"
 )
 
 func (x *mqlAuthorizedkeysEntry) id() (string, error) {
@@ -141,4 +144,37 @@ func (x *mqlAuthorizedkeys) unreadableLines(file *mqlFile, content string) (int6
 		return 0, err
 	}
 	return int64(parsed.Unreadable), nil
+}
+
+// fingerprint is the SSH fingerprint of the entry's key, in the encoding of
+// privatekey.fingerprint. A certificate reads as the key it certifies.
+func (x *mqlAuthorizedkeysEntry) fingerprint() (string, error) {
+	malformed := func() error {
+		path := ""
+		if file := x.File.Data; file != nil {
+			path = file.Path.Data
+		}
+		return llx.MalformedData(fmt.Errorf("authorized key on line %d of %s does not decode", x.Line.Data, path))
+	}
+
+	blob, err := base64.StdEncoding.DecodeString(x.Key.Data)
+	if err != nil {
+		return "", malformed()
+	}
+	// sshd refuses a line whose key is of another type than the line names
+	var hdr struct {
+		Type string
+		Rest []byte `ssh:"rest"`
+	}
+	if err := ssh.Unmarshal(blob, &hdr); err != nil || hdr.Type != x.Type.Data {
+		return "", malformed()
+	}
+	fp, err := publicKeyBlobFingerprint(blob)
+	if errors.Is(err, errCertifiedKeyNotRead) {
+		return "", llx.NotApplicable(fmt.Errorf("authorized key on line %d: %w (%s)", x.Line.Data, err, x.Type.Data))
+	}
+	if err != nil {
+		return "", malformed()
+	}
+	return fp, nil
 }
