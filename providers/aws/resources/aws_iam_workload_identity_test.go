@@ -39,7 +39,21 @@ func TestOutboundSignerArgs(t *testing.T) {
 		assert.Nil(t, args["discoveryExpirationTime"].Value)
 		assert.Nil(t, args["certificateAuthorityId"].Value)
 		assert.Nil(t, args["certificateAuthorityAccountId"].Value)
-		assert.Equal(t, testWorkloadIdentityProviderArn+"/JWT/2026-12-01T10:00:00Z", args["__id"].Value)
+		assert.Equal(t, testWorkloadIdentityProviderArn+"/JWT/2026-12-01T10:00:00Z/ES384", args["__id"].Value)
+	})
+
+	t.Run("jwt signers of one provider get distinct ids", func(t *testing.T) {
+		// Synthetic: one JWT signer per signing algorithm, all starting at provider creation.
+		mk := func(alg string) iamtypes.WorkloadIdentityOutboundSignerSummary {
+			return iamtypes.WorkloadIdentityOutboundSignerSummary{
+				SignerType:       iamtypes.WorkloadIdentityOutboundSignerTypeTypeJwt,
+				StartSigningTime: &start,
+				SigningAlgorithm: aws.String(alg),
+			}
+		}
+		a, _ := outboundSignerArgs(testWorkloadIdentityProviderArn, mk("ES384"))
+		b, _ := outboundSignerArgs(testWorkloadIdentityProviderArn, mk("RS256"))
+		assert.NotEqual(t, a["__id"].Value, b["__id"].Value)
 	})
 
 	t.Run("x509", func(t *testing.T) {

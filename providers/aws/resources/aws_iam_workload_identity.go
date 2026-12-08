@@ -291,6 +291,11 @@ func outboundSignerArgs(providerArn string, s iamtypes.WorkloadIdentityOutboundS
 	if s.StartSigningTime != nil {
 		idParts = append(idParts, s.StartSigningTime.UTC().Format(time.RFC3339Nano))
 	}
+	// A provider has one JWT signer per signing algorithm, all starting when
+	// the provider was created, so the algorithm tells them apart.
+	if s.SigningAlgorithm != nil {
+		idParts = append(idParts, *s.SigningAlgorithm)
+	}
 	var caId, caAccount *string
 	if ca != nil {
 		caId, caAccount = ca.CertificateAuthorityId, ca.AccountId
