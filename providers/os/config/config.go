@@ -508,5 +508,7 @@ Examples:
 			PathSegments: []string{"technology=iac", "category=dockerfile"},
 		},
 	},
-	Platforms: detector.CatalogPlatforms(),
+	// The operating systems, and the one platform of this provider that is
+	// not an operating system: a Dockerfile.
+	Platforms: append(detector.CatalogPlatforms(), shared.DockerfilePlatform),
 }
