@@ -100,7 +100,7 @@ func pwqualityAbsent(files int, pamLines int, pkg pwqualityPackage) bool {
 // configPaths lists the files libpwquality reads for the configuration file
 // cfg, in order, keeping those that exist.
 func (s *mqlPwquality) configPaths(fs afero.Fs, cfg string) ([]string, error) {
-	mainExists, err := pwqualityExists(fs, cfg)
+	mainExists, err := regularFileExists(fs, cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -119,7 +119,7 @@ func (s *mqlPwquality) configPaths(fs afero.Fs, cfg string) ([]string, error) {
 
 	var res []string
 	for _, p := range pwquality.Files(cfg, mainExists, etcNames, baseNames, dropIns) {
-		ok, err := pwqualityExists(fs, p)
+		ok, err := regularFileExists(fs, p)
 		if err != nil {
 			return nil, err
 		}
@@ -130,7 +130,7 @@ func (s *mqlPwquality) configPaths(fs afero.Fs, cfg string) ([]string, error) {
 	return res, nil
 }
 
-func pwqualityExists(fs afero.Fs, p string) (bool, error) {
+func regularFileExists(fs afero.Fs, p string) (bool, error) {
 	st, err := fs.Stat(p)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
