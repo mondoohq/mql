@@ -245,6 +245,9 @@ func (c *mqlCrontab) parseCrontabFile(afs *afero.Afero, path string, hasUserFiel
 		if err != nil {
 			return nil, nil, err
 		}
+		if e, ok := entryRes.(*mqlCrontabEntry); ok {
+			e.cronPath = entry.Path
+		}
 		resources = append(resources, entryRes)
 	}
 
@@ -623,6 +626,14 @@ func collectUserCrontabFiles(afs *afero.Afero, dirs []string, flavor cronFlavor)
 	return out, nil
 }
 
+// mqlCrontabEntryInternal holds what commandFile needs from the crontab
+// beyond the entry's own fields.
+type mqlCrontabEntryInternal struct {
+	// cronPath is the PATH the crontab sets before the entry, empty when it
+	// sets none
+	cronPath string
+}
+
 func (e *mqlCrontabEntry) id() (string, error) {
 	file := e.GetFile()
 	if file.Error != nil {
@@ -643,4 +654,488 @@ func (e *mqlCrontabEntry) id() (string, error) {
 	}
 
 	return fmt.Sprintf("%s:%d", path.Data, lineNum.Data), nil
+}
+
+// commandFile returns the executable the entry's command runs. It is null
+// when the command does not name a file the way commandFile can follow
+// without running a shell (see firstExecutable).
+func (e *mqlCrontabEntry) commandFile() (*mqlFile, error) {
+	conn, ok := e.MqlRuntime.Connection.(shared.Connection)
+	if !ok {
+		return nil, errors.New("crontab.entry.commandFile is not supported on this connection")
+	}
+	fsys := conn.FileSystem()
+	if fsys == nil {
+		return nil, errors.New("filesystem not available")
+	}
+
+	r := execResolver{
+		path:   cronSearchPath(e.cronPath),
+		lookup: executableLookup(fsys),
+	}
+	file, err := r.firstExecutable(cronShellCommand(e.Command.Data))
+	if err != nil {
+		return nil, err
+	}
+	if file == "" {
+		e.CommandFile.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := CreateResource(e.MqlRuntime, "file", map[string]*llx.RawData{
+		"path": llx.StringData(file),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlFile), nil
+}
+
+// cronDefaultPath is the PATH Debian's cron and cronie run a command with
+// when the crontab sets none.
+var cronDefaultPath = []string{"/usr/bin", "/bin"}
+
+// cronSearchPath splits the PATH a crontab sets, or returns the cron default
+// when it sets none. An empty element stands for the current directory, as it
+// does for the shell.
+func cronSearchPath(value string) []string {
+	if value == "" {
+		return cronDefaultPath
+	}
+	dirs := strings.Split(value, ":")
+	for i, d := range dirs {
+		if d == "" {
+			dirs[i] = "."
+		}
+	}
+	return dirs
+}
+
+// cronShellCommand returns the part of a crontab command that cron hands to
+// the shell: an unescaped "%" ends it (the rest is the command's standard
+// input), and "\%" stands for a literal "%".
+func cronShellCommand(command string) string {
+	var b strings.Builder
+	for i := 0; i < len(command); i++ {
+		c := command[i]
+		if c == '\\' && i+1 < len(command) && command[i+1] == '%' {
+			b.WriteByte('%')
+			i++
+			continue
+		}
+		if c == '%' {
+			break
+		}
+		b.WriteByte(c)
+	}
+	return b.String()
+}
+
+// executableLookup reports whether a file the shell would run exists at a
+// path: a file that is not a directory and has an execute bit set. A path
+// that does not exist is not one; a path the scan may not look at is an
+// error, since the file may be there.
+func executableLookup(fsys afero.Fs) func(string) (bool, error) {
+	return func(p string) (bool, error) {
+		info, err := fsys.Stat(p)
+		if err != nil {
+			if isAbsentPath(err) {
+				return false, nil
+			}
+			return false, classifyFsError(fmt.Errorf("cannot look up %s: %w", p, err))
+		}
+		return !info.IsDir() && info.Mode().Perm()&0o111 != 0, nil
+	}
+}
+
+// execResolver finds the file a shell command line runs.
+type execResolver struct {
+	// path is the PATH a bare command name is looked up in
+	path []string
+	// lookup reports whether an executable file exists at a path
+	lookup func(string) (bool, error)
+}
+
+// shellNoFileWords are words that start a command the shell runs itself:
+// reserved words and builtins. A command starting with one runs no file of
+// its own.
+var shellNoFileWords = map[string]bool{
+	"!": true, "{": true, "}": true, "[": true, "[[": true, "case": true,
+	"do": true, "done": true, "elif": true, "else": true, "esac": true,
+	"fi": true, "for": true, "function": true, "if": true, "in": true,
+	"select": true, "then": true, "time": true, "until": true, "while": true,
+
+	".": true, ":": true, "alias": true, "builtin": true, "cd": true,
+	"command": true, "declare": true, "echo": true, "eval": true, "exec": true,
+	"exit": true, "export": true, "false": true, "hash": true, "kill": true,
+	"let": true, "local": true, "popd": true, "printf": true, "pushd": true,
+	"read": true, "readonly": true, "return": true, "set": true, "shift": true,
+	"source": true, "test": true, "trap": true, "true": true, "type": true,
+	"typeset": true, "ulimit": true, "umask": true, "unset": true, "wait": true,
+}
+
+// shellNames are the shells whose `-c <command>` and `<script>` forms
+// firstExecutable follows.
+var shellNames = map[string]bool{
+	"sh": true, "bash": true, "dash": true, "ash": true, "ksh": true, "zsh": true,
+}
+
+// reShellAssignment matches the name part of a NAME=value word.
+var reShellAssignment = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
+
+// firstExecutable returns the file a shell command line runs first, or ""
+// when that cannot be told without running a shell. It is conservative: a
+// command that starts with a variable, a command substitution, a subshell, a
+// compound command, a builtin other than the guards below, or a relative path
+// gives "", never a guess.
+//
+// It follows:
+//   - leading NAME=value assignments, which only set the command's
+//     environment (a PATH= assignment changes where the name is looked up);
+//   - a `cd <absolute dir> &&` prefix, after which a relative path is taken
+//     from that directory;
+//   - a `test ...` or `[ ... ]` guard joined with `&&` or `||`, which runs
+//     no file, to the command after it;
+//   - `sh -c '<command>'` (any shell in shellNames) into the command, and
+//     `sh <absolute script>` to the script;
+//   - `run-parts [options] <dir>` to the directory whose files run.
+//
+// An absolute path is returned as written. A bare name is the first
+// executable found in the PATH; a name found nowhere is reported in the first
+// PATH directory, where the shell would look first.
+func (r execResolver) firstExecutable(command string) (string, error) {
+	return r.resolve(command, "", r.path, 0)
+}
+
+func (r execResolver) resolve(command string, cwd string, searchPath []string, depth int) (string, error) {
+	// sh -c 'sh -c ...' nests; nothing real nests deeply
+	if depth > 8 {
+		return "", nil
+	}
+	words, op, rest, ok := firstSimpleCommand(command)
+	if !ok {
+		return "", nil
+	}
+
+	// NAME=value words before the command only set its environment
+	for len(words) > 0 && reShellAssignment.MatchString(words[0].text) {
+		if !words[0].literal {
+			return "", nil
+		}
+		if v, isPath := strings.CutPrefix(words[0].text, "PATH="); isPath {
+			searchPath = cronSearchPath(v)
+		}
+		words = words[1:]
+	}
+	if len(words) == 0 || !words[0].literal {
+		return "", nil
+	}
+
+	name := words[0].text
+	switch name {
+	case "cd":
+		// the next command runs in dir only when cd succeeded
+		if op == "&&" && len(words) == 2 && words[1].literal && path.IsAbs(words[1].text) {
+			return r.resolve(rest, path.Clean(words[1].text), r.path, depth+1)
+		}
+		return "", nil
+	case "test", "[":
+		// a guard runs no file; the command after it is the one that does
+		if op == "&&" || op == "||" {
+			return r.resolve(rest, cwd, r.path, depth+1)
+		}
+		return "", nil
+	}
+	if shellNoFileWords[name] {
+		return "", nil
+	}
+
+	base := path.Base(name)
+	switch {
+	case base == "run-parts":
+		return runPartsDir(words[1:], cwd), nil
+	case shellNames[base]:
+		return r.shellTarget(words[1:], cwd, depth)
+	}
+	return r.locate(name, cwd, searchPath)
+}
+
+// shellTarget follows the arguments of a shell: `-c <command>` into the
+// command, and a script path to the script. Any other form gives "".
+func (r execResolver) shellTarget(args []shellWord, cwd string, depth int) (string, error) {
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if !a.literal {
+			return "", nil
+		}
+		if a.text == "--" {
+			if i+1 < len(args) {
+				return scriptPath(args[i+1], cwd), nil
+			}
+			return "", nil
+		}
+		if strings.HasPrefix(a.text, "-") && len(a.text) > 1 {
+			flags := a.text[1:]
+			// -o and -O take an argument, and +/- long forms are rare in a
+			// crontab: not followed
+			if strings.ContainsAny(flags, "oO-") {
+				return "", nil
+			}
+			if strings.Contains(flags, "c") {
+				if i+1 >= len(args) || !args[i+1].literal {
+					return "", nil
+				}
+				return r.resolve(args[i+1].text, cwd, r.path, depth+1)
+			}
+			continue
+		}
+		return scriptPath(a, cwd), nil
+	}
+	return "", nil
+}
+
+// scriptPath returns the script a shell is given, when it is a literal path
+// that is absolute or relative to a known directory.
+func scriptPath(w shellWord, cwd string) string {
+	if !w.literal || w.text == "" {
+		return ""
+	}
+	if path.IsAbs(w.text) {
+		return w.text
+	}
+	if cwd != "" && strings.Contains(w.text, "/") {
+		return path.Join(cwd, w.text)
+	}
+	// a bare name is looked up in the current directory and, by bash, in
+	// PATH: not followed
+	return ""
+}
+
+// runPartsOptionsWithArgument are the run-parts options whose argument is a
+// separate word.
+var runPartsOptionsWithArgument = map[string]bool{
+	"-a": true, "--arg": true, "-u": true, "--umask": true,
+	"--regex": true, "--ignore-suffixes": true,
+}
+
+// runPartsDir returns the directory a run-parts command runs the files of,
+// or "" when it runs none (--test, --list) or the directory is not a literal
+// path that can be placed.
+func runPartsDir(args []shellWord, cwd string) string {
+	var dirs []shellWord
+	options := true
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case !options:
+			dirs = append(dirs, a)
+		case a.text == "--":
+			options = false
+		case a.text == "--test" || a.text == "--list":
+			return ""
+		case runPartsOptionsWithArgument[a.text]:
+			i++
+		case strings.HasPrefix(a.text, "-") && len(a.text) > 1:
+		default:
+			dirs = append(dirs, a)
+		}
+	}
+	if len(dirs) != 1 {
+		return ""
+	}
+	return scriptPath(dirs[0], cwd)
+}
+
+// locate returns the file a command name runs: an absolute path as written, a
+// relative path from the known current directory, and a bare name from
+// searchPath.
+func (r execResolver) locate(name string, cwd string, searchPath []string) (string, error) {
+	if path.IsAbs(name) {
+		return name, nil
+	}
+	if strings.Contains(name, "/") {
+		if cwd == "" {
+			return "", nil
+		}
+		return path.Join(cwd, name), nil
+	}
+
+	first := ""
+	for _, dir := range searchPath {
+		if !path.IsAbs(dir) {
+			// a relative PATH entry depends on the directory cron starts the
+			// command in; the file it would find cannot be told
+			return "", nil
+		}
+		candidate := path.Join(dir, name)
+		if first == "" {
+			first = candidate
+		}
+		ok, err := r.lookup(candidate)
+		if err != nil {
+			return "", err
+		}
+		if ok {
+			return candidate, nil
+		}
+	}
+	return first, nil
+}
+
+// shellWord is one word of a shell command after quote removal. literal is
+// false when the shell would expand it: it holds a variable, a command
+// substitution, a glob or a leading tilde outside single quotes.
+type shellWord struct {
+	text    string
+	literal bool
+}
+
+// firstSimpleCommand splits off the first simple command of a shell command
+// line: its words, the control operator that ends it ("&&", "||", ";", "|",
+// "&" or "" at the end), and the rest of the line after the operator.
+// Redirections are dropped. ok is false when the line starts with something
+// that is not a simple command (a subshell or a redirection before the
+// command), or when its quoting is not closed.
+func firstSimpleCommand(s string) (words []shellWord, op string, rest string, ok bool) {
+	var b strings.Builder
+	literal, inWord, dropNext, bracket := true, false, false, false
+	flush := func() {
+		if inWord {
+			text := b.String()
+			// "[" alone is the test builtin, "x[ab]" a glob
+			if bracket && strings.Contains(text, "]") {
+				literal = false
+			}
+			if !dropNext {
+				words = append(words, shellWord{text: text, literal: literal})
+			}
+			dropNext = false
+		}
+		b.Reset()
+		literal, inWord, bracket = true, false, false
+	}
+
+	for i := 0; i < len(s); {
+		c := s[i]
+		switch c {
+		case ' ', '\t':
+			flush()
+			i++
+		case '\n', ';':
+			flush()
+			return words, ";", s[i+1:], true
+		case '&', '|':
+			flush()
+			if i+1 < len(s) && s[i+1] == c {
+				return words, string([]byte{c, c}), s[i+2:], true
+			}
+			return words, string(c), s[i+1:], true
+		case '(', ')':
+			return nil, "", "", false
+		case '<', '>':
+			// a file descriptor number before the operator is part of it
+			if inWord && literal && isAllDigits(b.String()) {
+				b.Reset()
+				inWord = false
+			}
+			flush()
+			if len(words) == 0 {
+				return nil, "", "", false
+			}
+			for i < len(s) && (s[i] == '<' || s[i] == '>' || s[i] == '&' || s[i] == '|') {
+				i++
+			}
+			// the next word is the redirection's target
+			dropNext = true
+			for i < len(s) && (s[i] == ' ' || s[i] == '\t') {
+				i++
+			}
+		case '#':
+			if !inWord {
+				flush()
+				return words, "", "", true
+			}
+			b.WriteByte(c)
+			i++
+		case '\'':
+			end := strings.IndexByte(s[i+1:], '\'')
+			if end < 0 {
+				return nil, "", "", false
+			}
+			b.WriteString(s[i+1 : i+1+end])
+			inWord = true
+			i += end + 2
+		case '"':
+			i++
+			closed := false
+			for i < len(s) {
+				d := s[i]
+				if d == '"' {
+					closed = true
+					i++
+					break
+				}
+				if d == '\\' && i+1 < len(s) && strings.IndexByte("$`\"\\\n", s[i+1]) >= 0 {
+					if s[i+1] != '\n' {
+						b.WriteByte(s[i+1])
+					}
+					i += 2
+					continue
+				}
+				if d == '$' || d == '`' {
+					literal = false
+				}
+				b.WriteByte(d)
+				i++
+			}
+			if !closed {
+				return nil, "", "", false
+			}
+			inWord = true
+		case '\\':
+			if i+1 < len(s) {
+				if s[i+1] != '\n' {
+					b.WriteByte(s[i+1])
+					inWord = true
+				}
+				i += 2
+			} else {
+				i++
+			}
+		case '$', '`', '*', '?':
+			literal = false
+			b.WriteByte(c)
+			inWord = true
+			i++
+		case '[':
+			bracket = true
+			b.WriteByte(c)
+			inWord = true
+			i++
+		case '~':
+			if !inWord {
+				literal = false
+			}
+			b.WriteByte(c)
+			inWord = true
+			i++
+		default:
+			b.WriteByte(c)
+			inWord = true
+			i++
+		}
+	}
+	flush()
+	return words, "", "", true
+}
+
+func isAllDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, c := range s {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return true
 }

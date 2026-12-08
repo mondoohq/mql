@@ -565,3 +565,231 @@ func TestCrontabDebianSyntaxErrorIgnoresFile(t *testing.T) {
 	assert.Len(t, crontabCommands(t, c), 7)
 	assert.ElementsMatch(t, []string{"/etc/crontab", "/etc/cron.d/g04", "/etc/cron.d/g04-ok_name"}, crontabFilePaths(t, c))
 }
+
+// execLookup reports the paths in executables as executable files, the way
+// executableLookup answers for a host that has exactly those.
+func execLookup(executables ...string) func(string) (bool, error) {
+	set := map[string]bool{}
+	for _, e := range executables {
+		set[e] = true
+	}
+	return func(p string) (bool, error) { return set[p], nil }
+}
+
+func TestFirstExecutable(t *testing.T) {
+	executables := []string{
+		"/usr/local/bin/backup",
+		"/usr/bin/report",
+		"/usr/bin/cmd",
+		"/opt/bin/cmd",
+		"/usr/bin/logrotate",
+	}
+	tests := []struct {
+		name    string
+		path    []string
+		command string
+		want    string
+	}{
+		// Measured: Ubuntu 24.04.5 LTS, /etc/cron.d/e2scrub_all from
+		// e2fsprogs 1.47.0-2.4~exp1ubuntu4.1, read with cat, 2026-12-08.
+		{
+			name:    "e2scrub_all cron.d guard and assignment",
+			command: "test -e /run/systemd/system || SERVICE_MODE=1 /usr/lib/x86_64-linux-gnu/e2fsprogs/e2scrub_all_cron",
+			want:    "/usr/lib/x86_64-linux-gnu/e2fsprogs/e2scrub_all_cron",
+		},
+		{
+			name:    "e2scrub_all cron.d second line",
+			command: "test -e /run/systemd/system || SERVICE_MODE=1 /sbin/e2scrub_all -A -r",
+			want:    "/sbin/e2scrub_all",
+		},
+		// Measured: Ubuntu 24.04.5 LTS, /etc/cron.d/php, read with cat,
+		// 2026-12-08. The guard is followed by an if, which names no file.
+		{
+			name:    "php sessionclean guard then if",
+			command: "[ -x /usr/lib/php/sessionclean ] && if [ ! -d /run/systemd/system ]; then /usr/lib/php/sessionclean; fi",
+			want:    "",
+		},
+
+		// Synthetic: the Debian and Ubuntu /etc/crontab lines (cron is not
+		// installed on the measured host, so these are typed from the
+		// package's default file).
+		{name: "cd then run-parts", command: "cd / && run-parts --report /etc/cron.hourly", want: "/etc/cron.hourly"},
+		{name: "anacron guard with subshell", command: "test -x /usr/sbin/anacron || ( cd / && run-parts --report /etc/cron.daily )", want: ""},
+		{name: "anacron guard with group", command: "test -x /usr/sbin/anacron || { cd / && run-parts --report /etc/cron.daily; }", want: ""},
+
+		// Synthetic: absolute paths and PATH lookup.
+		{name: "absolute path", command: "/opt/fb/backup.sh", want: "/opt/fb/backup.sh"},
+		{name: "absolute path with redirections", command: "/opt/fb/backup.sh >/dev/null 2>&1", want: "/opt/fb/backup.sh"},
+		{name: "quoted path with a space", command: `"/opt/my app/run" now`, want: "/opt/my app/run"},
+		{name: "bare name in crontab PATH", path: []string{"/usr/local/bin"}, command: "backup", want: "/usr/local/bin/backup"},
+		{name: "bare name in a later PATH entry", path: []string{"/usr/local/bin", "/usr/bin"}, command: "report --all", want: "/usr/bin/report"},
+		{name: "bare name in the cron default PATH", command: "logrotate /etc/logrotate.conf", want: "/usr/bin/logrotate"},
+		{name: "bare name found nowhere is reported in the first PATH directory", path: []string{"/usr/local/bin", "/usr/bin"}, command: "missing", want: "/usr/local/bin/missing"},
+		{name: "relative PATH entry before the match", path: []string{".", "/usr/bin"}, command: "report", want: ""},
+		{name: "assignment prefix", command: "FOO=1 cmd", want: "/usr/bin/cmd"},
+		{name: "PATH assignment prefix changes the lookup", command: "PATH=/opt/bin cmd", want: "/opt/bin/cmd"},
+		{name: "assignment from a variable", command: "FOO=$BAR cmd", want: ""},
+		{name: "assignment only", command: "FOO=1", want: ""},
+
+		// Synthetic: relative paths and cd.
+		{name: "cd then relative path", command: "cd /x && ./y", want: "/x/y"},
+		{name: "cd then relative path after ;", command: "cd /x; ./y", want: ""},
+		{name: "cd to a relative directory", command: "cd x && ./y", want: ""},
+		{name: "relative path", command: "./y", want: ""},
+		{name: "relative path with a directory", command: "bin/y", want: ""},
+
+		// Synthetic: run-parts.
+		{name: "run-parts", command: "run-parts /etc/cron.daily", want: "/etc/cron.daily"},
+		{name: "run-parts by absolute path with options", command: "/bin/run-parts --lsbsysinit -a start /etc/cron.weekly", want: "/etc/cron.weekly"},
+		{name: "run-parts --test runs nothing", command: "run-parts --test /etc/cron.daily", want: ""},
+		{name: "run-parts relative directory", command: "run-parts cron.daily", want: ""},
+
+		// Synthetic: shells.
+		{name: "sh -c", command: "sh -c '/opt/a.sh --flag'", want: "/opt/a.sh"},
+		{name: "bash -lc with double quotes", command: `/bin/bash -lc "/opt/b.sh"`, want: "/opt/b.sh"},
+		{name: "sh -c with a bare name", command: "sh -c 'report'", want: "/usr/bin/report"},
+		{name: "bash with a script", command: "bash /opt/c.sh arg", want: "/opt/c.sh"},
+		{name: "bash with a relative script", command: "bash c.sh", want: ""},
+		{name: "sh -c with a variable", command: `sh -c "$CMD"`, want: ""},
+		{name: "sh -o option", command: "sh -o errexit /opt/c.sh", want: ""},
+
+		// Synthetic: shell constructs that name no file.
+		{name: "variable", command: "$HOME/bin/x", want: ""},
+		{name: "braced variable", command: "${X}/run", want: ""},
+		{name: "command substitution", command: "$(which x)", want: ""},
+		{name: "backquotes", command: "`which x`", want: ""},
+		{name: "subshell", command: "(cd /x && ./y)", want: ""},
+		{name: "group", command: "{ /usr/bin/x; }", want: ""},
+		{name: "if", command: "if true; then /x; fi", want: ""},
+		{name: "tilde", command: "~/bin/x", want: ""},
+		{name: "glob", command: "/opt/x[12]", want: ""},
+		{name: "builtin", command: "echo hi", want: ""},
+		{name: "test without a following command", command: "test -x /usr/bin/x", want: ""},
+		{name: "redirection before the command", command: ">/tmp/log /usr/bin/x", want: ""},
+		{name: "unclosed quote", command: "'/usr/bin/x", want: ""},
+		{name: "empty", command: "", want: ""},
+		{name: "comment", command: "# /usr/bin/x", want: ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := tt.path
+			if p == nil {
+				p = cronDefaultPath
+			}
+			r := execResolver{path: p, lookup: execLookup(executables...)}
+			got, err := r.firstExecutable(tt.command)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+// Synthetic: a PATH directory the scan may not search is an error, since the
+// file may be there.
+func TestFirstExecutableForbiddenLookup(t *testing.T) {
+	r := execResolver{
+		path: []string{"/usr/bin"},
+		lookup: func(p string) (bool, error) {
+			return false, llx.Forbidden(errors.New("cannot look up " + p))
+		},
+	}
+	_, err := r.firstExecutable("report")
+	require.Error(t, err)
+	assert.True(t, errors.Is(err, llx.ErrForbidden))
+}
+
+func TestCronShellCommand(t *testing.T) {
+	// Synthetic: cron hands the shell the command up to the first unescaped
+	// %, and \% is a literal %.
+	assert.Equal(t, "/usr/bin/mail root", cronShellCommand("/usr/bin/mail root%hello%world"))
+	assert.Equal(t, "/bin/date +%Y-%m-%d", cronShellCommand(`/bin/date +\%Y-\%m-\%d`))
+	assert.Equal(t, "/usr/bin/x", cronShellCommand("/usr/bin/x"))
+}
+
+func TestCronSearchPath(t *testing.T) {
+	// Synthetic
+	assert.Equal(t, []string{"/usr/bin", "/bin"}, cronSearchPath(""))
+	assert.Equal(t, []string{"/usr/local/bin", ".", "/usr/bin"}, cronSearchPath("/usr/local/bin::/usr/bin"))
+}
+
+func TestExecutableLookup(t *testing.T) {
+	// Synthetic: what the shell would run from a PATH directory
+	mfs := afero.NewMemMapFs()
+	writeMemFSFile(t, mfs, "/usr/bin/run", []byte("#!/bin/sh\n"))
+	require.NoError(t, mfs.Chmod("/usr/bin/run", 0o755))
+	writeMemFSFile(t, mfs, "/usr/bin/data", []byte("x"))
+	require.NoError(t, mfs.MkdirAll("/usr/bin/dir", 0o755))
+
+	lookup := executableLookup(mfs)
+	for p, want := range map[string]bool{
+		"/usr/bin/run":     true,
+		"/usr/bin/data":    false, // no execute bit
+		"/usr/bin/dir":     false, // a directory
+		"/usr/bin/missing": false,
+		"/nope/x":          false,
+	} {
+		got, err := lookup(p)
+		require.NoError(t, err, p)
+		assert.Equal(t, want, got, p)
+	}
+
+	denied := executableLookup(&unstatableFs{Fs: mfs, denied: map[string]bool{"/usr/bin/run": true}})
+	_, err := denied("/usr/bin/run")
+	require.Error(t, err)
+	assert.True(t, errors.Is(err, llx.ErrForbidden))
+}
+
+// unstatableFs refuses to stat the denied paths, as a directory without
+// search permission does for the files in it.
+type unstatableFs struct {
+	afero.Fs
+	denied map[string]bool
+}
+
+func (f *unstatableFs) Stat(name string) (os.FileInfo, error) {
+	if f.denied[name] {
+		return nil, &os.PathError{Op: "stat", Path: name, Err: os.ErrPermission}
+	}
+	return f.Fs.Stat(name)
+}
+
+// The PATH a crontab sets reaches commandFile, only for the entries after it.
+func TestCrontabEntryCommandFile(t *testing.T) {
+	// Synthetic: a Debian system crontab with PATH set between two entries
+	mfs := afero.NewMemMapFs()
+	writeMemFSFile(t, mfs, "/etc/crontab", []byte(
+		"SHELL=/bin/sh\n"+
+			"1 * * * * root backup\n"+
+			"PATH=/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin\n"+
+			"2 * * * * root backup --full\n"+
+			"3 * * * * root cd / && run-parts --report /etc/cron.hourly\n"+
+			"4 * * * * root echo hi\n"))
+	writeMemFSFile(t, mfs, "/usr/local/bin/backup", []byte("#!/bin/sh\n"))
+	require.NoError(t, mfs.Chmod("/usr/local/bin/backup", 0o755))
+	runtime := memFSRuntimeOn(t, mfs, &inventory.Platform{Name: "debian", Family: []string{"debian", "linux", "unix", "os"}})
+
+	raw, err := CreateResource(runtime, "crontab", nil)
+	require.NoError(t, err)
+	entries := raw.(*mqlCrontab).GetEntries()
+	require.NoError(t, entries.Error)
+	require.Len(t, entries.Data, 4)
+
+	got := map[int64]any{}
+	for _, e := range entries.Data {
+		entry := e.(*mqlCrontabEntry)
+		f := entry.GetCommandFile()
+		require.NoError(t, f.Error)
+		if f.IsNull() {
+			got[entry.LineNumber.Data] = nil
+			continue
+		}
+		got[entry.LineNumber.Data] = f.Data.Path.Data
+	}
+	assert.Equal(t, map[int64]any{
+		// before PATH is set the cron default applies, where backup is not
+		2: "/usr/bin/backup",
+		4: "/usr/local/bin/backup",
+		5: "/etc/cron.hourly",
+		6: nil,
+	}, got)
+}

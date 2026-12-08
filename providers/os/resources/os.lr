@@ -8158,6 +8158,17 @@ systemd.unit @defaults("name user noNewPrivileges protectSystem") {
   readOnlyPaths []string
   // Paths made entirely inaccessible to the unit (InaccessiblePaths)
   inaccessiblePaths []string
+  // Executables the unit starts
+  //
+  // The program of every ExecStart, ExecStartPre, ExecStartPost, ExecCondition,
+  // ExecReload, ExecStop and ExecStopPost line (and ExecStopPre on a socket
+  // unit) of the unit file and its drop-ins, after an empty assignment has
+  // reset the lines before it. The `@`, `-`, `:`, `+`, `!` and `!!` prefixes
+  // are removed, and a bare name is looked up in the directories systemd
+  // searches. A program named through a variable or a specifier is left out.
+  // Empty for a unit that starts no command, such as a target, or one that is
+  // masked or not installed.
+  execFiles() []file
 }
 
 // All systemd service units on the system
@@ -24128,6 +24139,17 @@ private crontab.entry @defaults("user command") {
   command string
   // File containing this entry
   file file
+  // Executable the entry runs
+  //
+  // The file the first word of `command` names: an absolute path as written,
+  // or a bare name looked up in the PATH the crontab sets before the entry,
+  // else in `/usr/bin:/bin`, the cron default. A name found in no PATH
+  // directory is reported in the first one, where the file does not exist.
+  // For `run-parts <dir>`, the directory whose files run. A `cd <dir> &&`
+  // prefix and `sh -c '<command>'` are followed. Null when the command starts
+  // with a shell construct that names no file, such as a subshell, a variable,
+  // an assignment, a shell builtin, or a relative path.
+  commandFile() file
 }
 
 // JetBrains IDE plugins

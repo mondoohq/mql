@@ -253,3 +253,19 @@ func TestParseCrontab_KeepsDashOutsideCronie(t *testing.T) {
 	require.Len(t, entries, 1)
 	assert.Equal(t, "-*/15", entries[0].Minute)
 }
+
+// Synthetic: cron runs each entry with the environment set on the lines
+// before it, so a PATH line applies to the entries after it only.
+func TestParseCrontabPath(t *testing.T) {
+	entries, err := ParseCrontab(strings.NewReader(
+		"0 1 * * * root first\n"+
+			"PATH=/usr/local/bin:/usr/bin\n"+
+			"0 2 * * * root second\n"+
+			"PATH=\"/opt/bin\"\n"+
+			"0 3 * * * root third\n"), true)
+	require.NoError(t, err)
+	require.Len(t, entries, 3)
+	assert.Equal(t, "", entries[0].Path)
+	assert.Equal(t, "/usr/local/bin:/usr/bin", entries[1].Path)
+	assert.Equal(t, "/opt/bin", entries[2].Path)
+}
