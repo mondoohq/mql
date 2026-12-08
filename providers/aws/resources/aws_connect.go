@@ -428,6 +428,9 @@ func (a *mqlAwsConnectInstance) storageConfigs() ([]any, error) {
 	return res, nil
 }
 
+// isConnectInvalidRequestException matches InvalidRequestException only. Unlike
+// connectIsInvalidRequest it leaves out InvalidParameterException, which
+// describes the request, not the region.
 func isConnectInvalidRequestException(err error) bool {
 	_, ok := errors.AsType[*cntypes.InvalidRequestException](err)
 	return ok

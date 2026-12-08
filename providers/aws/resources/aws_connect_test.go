@@ -74,6 +74,7 @@ func TestConnectInstancesInRegionInvalidRequest(t *testing.T) {
 	invalid := fmt.Errorf("operation error Connect: ListInstances: %w", &cntypes.InvalidRequestException{})
 
 	t.Run("first page is the region", func(t *testing.T) {
+		// Synthetic: ListInstances in a region where Connect is not set up.
 		client := &fakeConnectListInstances{pages: []*connect.ListInstancesOutput{nil}, errs: []error{invalid}}
 		res, err := connectInstancesInRegion(nil, client, "ap-south-1")
 		require.NoError(t, err)
@@ -81,6 +82,7 @@ func TestConnectInstancesInRegionInvalidRequest(t *testing.T) {
 	})
 
 	t.Run("later page is not swallowed", func(t *testing.T) {
+		// Synthetic: a NextToken the API rejects mid-pagination.
 		client := &fakeConnectListInstances{
 			pages: []*connect.ListInstancesOutput{{NextToken: aws.String("t1")}, nil},
 			errs:  []error{nil, invalid},
@@ -91,6 +93,7 @@ func TestConnectInstancesInRegionInvalidRequest(t *testing.T) {
 	})
 
 	t.Run("other errors are returned", func(t *testing.T) {
+		// Synthetic: Connect's own exception types on the first call.
 		for _, e := range []error{
 			&cntypes.InvalidParameterException{},
 			&cntypes.InternalServiceException{},
