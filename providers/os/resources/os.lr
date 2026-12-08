@@ -17344,6 +17344,86 @@ private macos.profile.payload @defaults("type displayName") {
   content dict
 }
 
+// macOS authorization database
+//
+// The rights and rules in the authorization database (`/var/db/auth.db`)
+// that decide who may perform privileged operations, such as unlocking
+// System Settings panes, installing software, or unlocking the screen saver.
+// `rights` lists every entry in the database, including the rules that
+// rights delegate to and the entries third-party software added. Listing
+// reads the database directly and needs root; a scan without root gets a
+// permission error rather than an empty list. A single right can be read
+// without root by name, for example
+// `macos.authorizationdb.right("system.preferences")`.
+macos.authorizationdb @defaults("rights.length") {
+  // Every right and rule in the authorization database
+  rights() []macos.authorizationdb.right
+}
+
+// Right or rule in the macOS authorization database
+//
+// One entry of the authorization database, as `security authorizationdb read`
+// reports it. The `name` field selects the entry, for example
+// `macos.authorizationdb.right("system.preferences.sharing")`. Audits that
+// require an administrator password for a system-wide setting check that
+// `authenticateUser` is true, `group` is `admin`, and `shared` is false.
+// Fields the entry does not set are null.
+macos.authorizationdb.right @defaults("name class") {
+  init(name string)
+  // Name of the right or rule
+  name string
+  // Evaluation class
+  //
+  // One of `user` (the user must authenticate, usually as a member of
+  // `group`), `rule` (delegates to the entries in `rules`), `evaluate-mechanisms`
+  // (runs the plug-in `mechanisms`), `allow`, or `deny`.
+  class string
+  // Rules this entry delegates to, for the `rule` class
+  rules() []macos.authorizationdb.right
+  // Number of `rules` that must succeed
+  //
+  // Null when every rule must succeed.
+  kOfN int
+  // Authorization plug-in mechanisms run for the `evaluate-mechanisms` class
+  mechanisms []string
+  // Group the authenticating user must belong to
+  group string
+  // Whether a credential obtained for this right is shared with other rights and processes
+  shared bool
+  // Whether the user must authenticate
+  authenticateUser bool
+  // Whether a process running as root is granted the right without authenticating
+  allowRoot bool
+  // Whether the user of the current session must be the one to authenticate
+  sessionOwner bool
+  // Whether only a password is accepted, not a smart card
+  passwordOnly bool
+  // Whether the authenticating user's password is passed to the mechanisms
+  extractPassword bool
+  // Whether the requesting process must be signed by Apple
+  requireAppleSigned bool
+  // Whether a process holding the right's entitlement is granted it
+  entitled bool
+  // Whether a process holding the right's entitlement is granted it when its user is a member of `group`
+  entitledGroup bool
+  // Whether a VPN process holding the right's entitlement is granted it when its user is a member of `group`
+  vpnEntitledGroup bool
+  // Seconds an obtained credential stays valid
+  //
+  // 0 means the credential is used once. 2147483647 means it does not expire.
+  timeout int
+  // Number of authentication attempts allowed
+  tries int
+  // Description of the entry
+  comment string
+  // Version of the entry's definition
+  version int
+  // When the entry was created in the database
+  created time
+  // When the entry was last changed in the database
+  modified time
+}
+
 // Apple Intelligence restrictions on macOS
 //
 // Apple Intelligence features that the configuration profiles installed for
