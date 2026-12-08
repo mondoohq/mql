@@ -185,6 +185,9 @@ func (c *mqlNftablesConfig) load(file *mqlFile) (*nftables.Config, error) {
 		opts.IncludePaths = append([]string{nftables.DefaultIncludePath}, c.includePaths...)
 	}
 	c.cfg, c.cfgError = nftables.Load(conn.FileSystem(), file.Path.Data, opts)
+	if errors.Is(c.cfgError, nftables.ErrLimitExceeded) {
+		c.cfgError = llx.MalformedData(c.cfgError)
+	}
 	c.loaded = true
 	return c.cfg, c.cfgError
 }

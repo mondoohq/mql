@@ -4,8 +4,11 @@
 package nftables
 
 import (
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/spf13/afero"
@@ -542,4 +545,241 @@ func TestLaunchFromArgs(t *testing.T) {
 	assert.Equal(t, Launch{File: "/b.nft", IncludePaths: []string{"/w"}}, LaunchFromArgs([]string{"--includepath", "/w", "--file", "/b.nft"}))
 	assert.Equal(t, Launch{File: "/c.nft"}, LaunchFromArgs([]string{"-f/c.nft"}))
 	assert.Equal(t, Launch{}, LaunchFromArgs([]string{"flush", "ruleset"}))
+}
+
+// Synthetic: variables that expand to nothing; nft refuses these files, the
+// parser must not panic on them.
+func TestLoadEmptyExpansion(t *testing.T) {
+	for name, content := range map[string]string{
+		"statement":         "define EMPTY =\n$EMPTY\n",
+		"brace after empty": "define EMPTY =\n$EMPTY {\n}\n",
+		"table body":        "define EMPTY =\ntable inet f {\n\t$EMPTY\n\t$EMPTY {\n\t}\n}\n",
+		"chain body":        "define EMPTY =\ntable inet f {\n\tchain c {\n\t\t$EMPTY\n\t}\n}\n",
+		"quoted empty":      "define EMPTY = \"\"\n$EMPTY\n",
+		"add then empty":    "define EMPTY =\nadd $EMPTY {\n}\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			assert.NotPanics(t, func() {
+				_, _ = Load(memFS(t, map[string]string{"/etc/nftables.conf": content}), "/etc/nftables.conf", Options{})
+			})
+		})
+	}
+
+	cfg, err := Load(memFS(t, map[string]string{"/etc/nftables.conf": "define EMPTY =\ntable inet f {\n\tchain c {\n\t\t$EMPTY\n\t\taccept\n\t}\n}\n"}), "/etc/nftables.conf", Options{})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"accept"}, ruleTexts(chainByName(t, cfg, "inet", "f", "c")))
+}
+
+// Synthetic: files built to exhaust the parser.
+func TestLoadLimits(t *testing.T) {
+	t.Run("define doubling", func(t *testing.T) {
+		var b strings.Builder
+		b.WriteString("define v0 = x\n")
+		for i := 1; i <= 30; i++ {
+			fmt.Fprintf(&b, "define v%d = $v%d $v%d\n", i, i-1, i-1)
+		}
+		_, err := Load(memFS(t, map[string]string{"/etc/nftables.conf": b.String()}), "/etc/nftables.conf", Options{})
+		require.ErrorIs(t, err, ErrLimitExceeded)
+		assert.ErrorContains(t, err, "define v")
+	})
+
+	t.Run("many references on one line", func(t *testing.T) {
+		big := strings.Repeat("a", 60<<10)
+		line := strings.Repeat("$big ", 100)
+		content := "define big = " + big + "\nadd rule inet f c " + line + "accept\n"
+		_, err := Load(memFS(t, map[string]string{"/etc/nftables.conf": content}), "/etc/nftables.conf", Options{})
+		require.ErrorIs(t, err, ErrLimitExceeded)
+		assert.ErrorContains(t, err, "statement longer than")
+	})
+
+	t.Run("total define size", func(t *testing.T) {
+		var b strings.Builder
+		val := strings.Repeat("a", 60<<10)
+		for i := 0; i < 20; i++ {
+			fmt.Fprintf(&b, "define d%d = %s\n", i, val)
+		}
+		_, err := Load(memFS(t, map[string]string{"/etc/nftables.conf": b.String()}), "/etc/nftables.conf", Options{})
+		require.ErrorIs(t, err, ErrLimitExceeded)
+		assert.ErrorContains(t, err, "defines exceed")
+	})
+
+	t.Run("redefining one variable does not count twice", func(t *testing.T) {
+		var b strings.Builder
+		val := strings.Repeat("a", 60<<10)
+		for i := 0; i < 40; i++ {
+			fmt.Fprintf(&b, "redefine d = %s\n", val)
+		}
+		_, err := Load(memFS(t, map[string]string{"/etc/nftables.conf": b.String()}), "/etc/nftables.conf", Options{})
+		require.NoError(t, err)
+	})
+
+	t.Run("glob fan-out across levels", func(t *testing.T) {
+		// every file includes all files of the next level: 10 per level and
+		// 4 levels is 10^4 loads, below the depth limit
+		files := map[string]string{"/etc/nftables.conf": "include \"/etc/l1/*.nft\"\n"}
+		for level := 1; level <= 4; level++ {
+			for i := 0; i < 10; i++ {
+				files[fmt.Sprintf("/etc/l%d/%d.nft", level, i)] = fmt.Sprintf("include \"/etc/l%d/*.nft\"\n", level+1)
+			}
+		}
+		_, err := Load(memFS(t, files), "/etc/nftables.conf", Options{})
+		require.ErrorIs(t, err, ErrLimitExceeded)
+		assert.ErrorContains(t, err, "file loads")
+	})
+
+	t.Run("statement budget", func(t *testing.T) {
+		// one 20,000-line file loaded 10 times through a glob
+		files := map[string]string{"/etc/nftables.conf": "table inet f {\n}\ninclude \"/etc/r/*.nft\"\n"}
+		rules := strings.Repeat("add rule inet f c accept\n", 20_000)
+		for i := 0; i < 10; i++ {
+			files[fmt.Sprintf("/etc/r/%d.nft", i)] = rules
+		}
+		_, err := Load(memFS(t, files), "/etc/nftables.conf", Options{})
+		require.ErrorIs(t, err, ErrLimitExceeded)
+		assert.ErrorContains(t, err, "statements")
+	})
+
+	t.Run("oversized file", func(t *testing.T) {
+		content := strings.Repeat("# padding\n", (16<<20)/10+1)
+		_, err := Load(memFS(t, map[string]string{"/etc/nftables.conf": content}), "/etc/nftables.conf", Options{})
+		require.ErrorIs(t, err, ErrLimitExceeded)
+	})
+}
+
+// endlessFS serves the files in endless as an infinite stream of bytes,
+// reporting the mode in modes. It stands in for a FIFO or a device such as
+// /dev/zero that an include points at.
+type endlessFS struct {
+	afero.Fs
+	modes map[string]fs.FileMode
+}
+
+type endlessFile struct {
+	afero.File
+	mode fs.FileMode
+}
+
+type endlessInfo struct {
+	fs.FileInfo
+	mode fs.FileMode
+}
+
+func (i endlessInfo) Mode() fs.FileMode { return i.mode }
+func (i endlessInfo) Size() int64       { return 0 }
+
+func (f endlessFile) Read(b []byte) (int, error) {
+	for i := range b {
+		b[i] = '#'
+	}
+	return len(b), nil
+}
+
+func (f endlessFile) Stat() (fs.FileInfo, error) {
+	fi, err := f.File.Stat()
+	return endlessInfo{fi, f.mode}, err
+}
+
+func (e endlessFS) Open(name string) (afero.File, error) {
+	f, err := e.Fs.Open(name)
+	if mode, ok := e.modes[name]; ok && err == nil {
+		return endlessFile{f, mode}, nil
+	}
+	return f, err
+}
+
+func (e endlessFS) Stat(name string) (fs.FileInfo, error) {
+	fi, err := e.Fs.Stat(name)
+	if mode, ok := e.modes[name]; ok && err == nil {
+		return endlessInfo{fi, mode}, nil
+	}
+	return fi, err
+}
+
+// Synthetic: a ruleset that includes something that is not a regular file,
+// or a file whose size the filesystem does not report.
+func TestLoadNonRegularAndEndlessFiles(t *testing.T) {
+	base := memFS(t, map[string]string{
+		"/etc/nftables.conf": "include \"/etc/nftables.d/*\"\n",
+		"/etc/nftables.d/a":  "",
+	})
+
+	t.Run("character device", func(t *testing.T) {
+		efs := endlessFS{base, map[string]fs.FileMode{"/etc/nftables.d/a": fs.ModeDevice | fs.ModeCharDevice | 0o666}}
+		_, err := Load(efs, "/etc/nftables.conf", Options{})
+		require.ErrorContains(t, err, "/etc/nftables.d/a is not a regular file")
+	})
+
+	t.Run("regular file that never ends", func(t *testing.T) {
+		efs := endlessFS{base, map[string]fs.FileMode{"/etc/nftables.d/a": 0o644}}
+		_, err := Load(efs, "/etc/nftables.conf", Options{})
+		require.ErrorIs(t, err, ErrLimitExceeded)
+		assert.ErrorContains(t, err, "/etc/nftables.d/a is larger than")
+	})
+}
+
+// Synthetic: many block headers and no other statements.
+func TestLoadManyBlocks(t *testing.T) {
+	t.Run("tables and chains", func(t *testing.T) {
+		var b strings.Builder
+		for i := 0; i < 5000; i++ {
+			fmt.Fprintf(&b, "table inet t%d {\n}\n", i)
+		}
+		_, err := Load(memFS(t, map[string]string{"/etc/nftables.conf": b.String()}), "/etc/nftables.conf", Options{})
+		require.ErrorIs(t, err, ErrLimitExceeded)
+		assert.ErrorContains(t, err, "tables and chains")
+	})
+
+	t.Run("skipped blocks count as statements", func(t *testing.T) {
+		var b strings.Builder
+		b.WriteString("table inet f {\n")
+		for i := 0; i < 110_000; i++ {
+			fmt.Fprintf(&b, "counter c%d {\n}\n", i)
+		}
+		b.WriteString("}\n")
+		_, err := Load(memFS(t, map[string]string{"/etc/nftables.conf": b.String()}), "/etc/nftables.conf", Options{})
+		require.ErrorIs(t, err, ErrLimitExceeded)
+		assert.ErrorContains(t, err, "statements")
+	})
+
+	t.Run("insert rule keeps its order", func(t *testing.T) {
+		cfg, err := Load(memFS(t, map[string]string{"/etc/nftables.conf": "add rule inet f c accept\ninsert rule inet f c tcp dport 1 accept\ninsert rule inet f c tcp dport 2 accept\nadd rule inet f c drop\n"}), "/etc/nftables.conf", Options{})
+		require.NoError(t, err)
+		assert.Equal(t, []string{"tcp dport 2 accept", "tcp dport 1 accept", "accept", "drop"}, ruleTexts(chainByName(t, cfg, "inet", "f", "c")))
+	})
+}
+
+// Synthetic: statements each just under the per-statement size limit,
+// which together pass the budget for all statements.
+func TestLoadExpandedBudget(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("define big = " + strings.Repeat("a", 60<<10) + "\n")
+	b.WriteString("table inet f {\n\tset s {\n")
+	line := strings.Repeat("$big ", 16) + "\n"
+	for i := 0; i < 80; i++ {
+		b.WriteString(line)
+	}
+	b.WriteString("\t}\n}\n")
+	_, err := Load(memFS(t, map[string]string{"/etc/nftables.conf": b.String()}), "/etc/nftables.conf", Options{})
+	require.ErrorIs(t, err, ErrLimitExceeded)
+	assert.ErrorContains(t, err, "after substitution")
+}
+
+// Synthetic: braces inside a chain, from a variable and written out, stay
+// part of the rule. nft 1.0.6 on debian:12 accepted this file with
+// `nft -c -f`.
+func TestLoadBracesInChain(t *testing.T) {
+	fs := memFS(t, map[string]string{"/etc/nftables.conf": `define SET = { 22, 80 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $SET accept
+		tcp dport { 443 } accept
+	}
+}
+`})
+	cfg, err := Load(fs, "/etc/nftables.conf", Options{})
+	require.NoError(t, err)
+	input := chainByName(t, cfg, "inet", "f", "input")
+	assert.Equal(t, "drop", input.Policy)
+	assert.Equal(t, []string{"tcp dport { 22, 80 } accept", "tcp dport { 443 } accept"}, ruleTexts(input))
 }

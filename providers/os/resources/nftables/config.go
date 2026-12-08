@@ -18,6 +18,7 @@ package nftables
 import (
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"path"
 	"regexp"
@@ -37,6 +38,25 @@ const DefaultIncludePath = "/etc"
 // deeply, max 16 levels").
 const maxIncludeDepth = 16
 
+// The files come from the scanned host. The depth limit does not bound a
+// glob include repeated at every level, and each define may reference the
+// previous one twice, which doubles its size per line, so a hostile file
+// could exhaust the scanner's memory. These budgets are far above any real
+// ruleset and stop such files with ErrLimitExceeded.
+const (
+	maxFileLoads     = 1000
+	maxStatements    = 100_000
+	maxDefineSize    = 64 << 10
+	maxDefinesSize   = 1 << 20
+	maxStatementSize = 1 << 20
+	maxFileSize      = 16 << 20
+	maxExpandedSize  = 64 << 20
+	maxObjects       = 4096
+)
+
+// ErrLimitExceeded is returned when the files exceed a parsing budget.
+var ErrLimitExceeded = errors.New("nftables files exceed the parsing limits")
+
 // Config is the ruleset that a set of nftables files creates.
 type Config struct {
 	// Files are the files read, in the order nft reads them first.
@@ -51,6 +71,8 @@ type Table struct {
 	File   string
 	Line   int
 	Chains []*Chain
+
+	chainIndex map[string]*Chain
 }
 
 // Chain is a chain the files declare. A base chain has a Type and a Hook.
@@ -70,6 +92,10 @@ type Chain struct {
 	File   string
 	Line   int
 	Rules  []*Rule
+
+	// inserted are the rules of `insert rule`, newest first once reversed;
+	// they go before Rules when the load ends.
+	inserted []*Rule
 }
 
 // IsBase reports whether the chain attaches to a hook.
@@ -121,12 +147,23 @@ func Load(fsys afero.Fs, entry string, opts Options) (*Config, error) {
 		defines: map[string]string{},
 		active:  map[string]bool{},
 		seen:    map[string]bool{},
+
+		tableIndex: map[string]*Table{},
 	}
 	if err := p.loadFile(entry); err != nil {
 		return nil, err
 	}
 	if len(p.stack) > 0 {
 		return nil, fmt.Errorf("%s: block opened at line %d is not closed", p.stack[len(p.stack)-1].file, p.stack[len(p.stack)-1].line)
+	}
+	for _, t := range p.cfg.Tables {
+		for _, c := range t.Chains {
+			if len(c.inserted) > 0 {
+				slices.Reverse(c.inserted)
+				c.Rules = append(c.inserted, c.Rules...)
+				c.inserted = nil
+			}
+		}
 	}
 	return p.cfg, nil
 }
@@ -158,6 +195,36 @@ type parser struct {
 	depth   int
 	active  map[string]bool
 	seen    map[string]bool
+
+	loads       int
+	statements  int
+	definesSize int
+	// expanded is the size of all statements after substitution.
+	expanded int
+
+	tableIndex map[string]*Table
+	objects    int
+}
+
+// countStatement charges one statement or block header against the budget.
+func (p *parser) countStatement() error {
+	p.statements++
+	if p.statements > maxStatements {
+		return fmt.Errorf("%w: more than %d statements", ErrLimitExceeded, maxStatements)
+	}
+	return nil
+}
+
+// countExpanded charges a statement's size after substitution.
+func (p *parser) countExpanded(file string, line, size int) error {
+	if size > maxStatementSize {
+		return fmt.Errorf("%w: %s:%d: statement longer than %d bytes", ErrLimitExceeded, file, line, maxStatementSize)
+	}
+	p.expanded += size
+	if p.expanded > maxExpandedSize {
+		return fmt.Errorf("%w: statements exceed %d bytes after substitution", ErrLimitExceeded, maxExpandedSize)
+	}
+	return nil
 }
 
 func (p *parser) loadFile(name string) error {
@@ -168,9 +235,13 @@ func (p *parser) loadFile(name string) error {
 	if p.depth > maxIncludeDepth {
 		return fmt.Errorf("%s: include nested too deeply, nft allows %d levels", name, maxIncludeDepth)
 	}
-	data, err := afero.ReadFile(p.fs, name)
+	p.loads++
+	if p.loads > maxFileLoads {
+		return fmt.Errorf("%w: more than %d file loads", ErrLimitExceeded, maxFileLoads)
+	}
+	data, err := p.readFile(name)
 	if err != nil {
-		return fmt.Errorf("could not read nftables file %s: %w", name, err)
+		return err
 	}
 	if !p.seen[name] {
 		p.seen[name] = true
@@ -183,6 +254,41 @@ func (p *parser) loadFile(name string) error {
 		delete(p.active, name)
 	}()
 	return p.scan(name, string(data))
+}
+
+// readFile reads a regular file of at most maxFileSize bytes. Anything else,
+// such as a FIFO or a device an include points at, is an error rather than
+// a read that could block or never end. The mode is checked before the open,
+// because opening a FIFO blocks until a writer appears, and again on the
+// open file in case the path was swapped in between.
+func (p *parser) readFile(name string) ([]byte, error) {
+	fi, err := p.fs.Stat(name)
+	if err != nil {
+		return nil, fmt.Errorf("could not read nftables file %s: %w", name, err)
+	}
+	if !fi.Mode().IsRegular() {
+		return nil, fmt.Errorf("could not read nftables file %s: not a regular file", name)
+	}
+	f, err := p.fs.Open(name)
+	if err != nil {
+		return nil, fmt.Errorf("could not read nftables file %s: %w", name, err)
+	}
+	defer f.Close()
+	fi, err = f.Stat()
+	if err != nil {
+		return nil, fmt.Errorf("could not read nftables file %s: %w", name, err)
+	}
+	if !fi.Mode().IsRegular() {
+		return nil, fmt.Errorf("could not read nftables file %s: not a regular file", name)
+	}
+	data, err := io.ReadAll(io.LimitReader(f, maxFileSize+1))
+	if err != nil {
+		return nil, fmt.Errorf("could not read nftables file %s: %w", name, err)
+	}
+	if len(data) > maxFileSize {
+		return nil, fmt.Errorf("%w: %s is larger than %d bytes", ErrLimitExceeded, name, maxFileSize)
+	}
+	return data, nil
 }
 
 // scan splits a file into statements and block boundaries. A newline or
@@ -252,8 +358,7 @@ func (p *parser) scan(file, data string) error {
 			}
 			write(c)
 		case '{':
-			if exprDepth == 0 && p.opensBlock(buf.String()) {
-				header := strings.TrimSpace(buf.String())
+			if header, ok := p.blockHeader(exprDepth, buf.String()); ok {
 				headerLine := startLine
 				buf.Reset()
 				hasText = false
@@ -322,47 +427,72 @@ func isBlockHeader(toks []string) bool {
 	return slices.Contains(blockKeywords, toks[0])
 }
 
-// opensBlock reports whether a brace after header opens a block rather than
-// an anonymous set or map in an expression.
-func (p *parser) opensBlock(header string) bool {
+// blockHeader reports whether a brace after raw opens a block rather than
+// an anonymous set or map in an expression, and returns the header with
+// variables substituted. Blocks open only at the top level and inside a
+// table, so nothing is substituted anywhere else.
+func (p *parser) blockHeader(exprDepth int, raw string) (string, bool) {
+	if exprDepth > 0 {
+		return "", false
+	}
+	inTable := len(p.stack) > 0 && p.stack[len(p.stack)-1].kind == frameTable
+	if len(p.stack) > 0 && !inTable {
+		return "", false
+	}
+	header := strings.TrimSpace(p.substitute(raw))
 	toks := fields(header)
 	if len(toks) == 0 {
-		return false
+		return "", false
 	}
-	if len(p.stack) == 0 {
-		if toks[0] == "add" || toks[0] == "create" {
-			toks = toks[1:]
-		}
-		return isBlockHeader(toks)
+	if inTable {
+		return header, isBlockHeader(toks) && toks[0] != "table"
 	}
-	top := p.stack[len(p.stack)-1]
-	return top.kind == frameTable && isBlockHeader(toks) && toks[0] != "table"
+	if toks[0] == "add" || toks[0] == "create" {
+		toks = toks[1:]
+	}
+	return header, isBlockHeader(toks)
 }
 
 func (p *parser) push(kind frameKind, t *Table, c *Chain, file string, line int) {
 	p.stack = append(p.stack, frame{kind: kind, table: t, chain: c, file: file, line: line})
 }
 
+// open applies a block header that blockHeader has already substituted.
 func (p *parser) open(file string, line int, header string) error {
-	toks := fields(p.substitute(header))
+	if err := p.countStatement(); err != nil {
+		return err
+	}
+	if err := p.countExpanded(file, line, len(header)); err != nil {
+		return err
+	}
+	toks := fields(header)
+	if len(p.stack) == 0 && len(toks) > 0 && (toks[0] == "add" || toks[0] == "create") {
+		toks = toks[1:]
+	}
+	if len(toks) == 0 {
+		return fmt.Errorf("%s:%d: block without a header", file, line)
+	}
 	if len(p.stack) == 0 {
-		if toks[0] == "add" || toks[0] == "create" {
-			toks = toks[1:]
-		}
 		switch toks[0] {
 		case "table":
 			family, rest := splitFamily(toks[1:])
 			if len(rest) < 1 {
 				return fmt.Errorf("%s:%d: table without a name", file, line)
 			}
-			p.push(frameTable, p.ensureTable(family, rest[0], file, line), nil, file, line)
+			t, err := p.ensureTable(family, rest[0], file, line)
+			if err != nil {
+				return err
+			}
+			p.push(frameTable, t, nil, file, line)
 		case "chain":
 			family, rest := splitFamily(toks[1:])
 			if len(rest) < 2 {
 				return fmt.Errorf("%s:%d: chain without a table and name", file, line)
 			}
-			t := p.ensureTable(family, rest[0], file, line)
-			c := p.ensureChain(t, rest[1], file, line)
+			t, c, err := p.ensureTableChain(family, rest[0], rest[1], file, line)
+			if err != nil {
+				return err
+			}
 			p.push(frameChain, t, c, file, line)
 		default:
 			p.push(frameSkip, nil, nil, file, line)
@@ -372,7 +502,10 @@ func (p *parser) open(file string, line int, header string) error {
 
 	top := p.stack[len(p.stack)-1]
 	if toks[0] == "chain" && len(toks) > 1 {
-		c := p.ensureChain(top.table, toks[1], file, line)
+		c, err := p.ensureChain(top.table, toks[1], file, line)
+		if err != nil {
+			return err
+		}
 		p.push(frameChain, top.table, c, file, line)
 		return nil
 	}
@@ -381,7 +514,13 @@ func (p *parser) open(file string, line int, header string) error {
 }
 
 func (p *parser) statement(file string, line int, s string) error {
+	if err := p.countStatement(); err != nil {
+		return err
+	}
 	toks := fields(s)
+	if len(toks) == 0 {
+		return nil
+	}
 	switch toks[0] {
 	case "include":
 		if len(toks) < 2 {
@@ -393,17 +532,24 @@ func (p *parser) statement(file string, line int, s string) error {
 		if !ok {
 			return fmt.Errorf("%s:%d: define without a value", file, line)
 		}
-		p.defines[strings.TrimSpace(name)] = collapse(p.substitute(strings.TrimSpace(value)))
-		return nil
+		return p.define(file, line, strings.TrimSpace(name), strings.TrimSpace(value))
 	case "undefine":
 		if len(toks) > 1 {
+			p.definesSize -= len(p.defines[toks[1]])
 			delete(p.defines, toks[1])
 		}
 		return nil
 	}
 
 	s = p.substitute(s)
+	if err := p.countExpanded(file, line, len(s)); err != nil {
+		return err
+	}
 	toks = fields(s)
+	if len(toks) == 0 {
+		// a statement that was only variables expanding to nothing
+		return nil
+	}
 	if len(p.stack) == 0 {
 		return p.command(file, line, toks)
 	}
@@ -414,7 +560,9 @@ func (p *parser) statement(file string, line int, s string) error {
 	case frameTable:
 		// `chain input` without a body declares a regular chain
 		if toks[0] == "chain" && len(toks) > 1 {
-			p.ensureChain(top.table, toks[1], file, line)
+			if _, err := p.ensureChain(top.table, toks[1], file, line); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -478,20 +626,27 @@ func (p *parser) command(file string, line int, toks []string) error {
 		switch obj {
 		case "table":
 			if len(rest) > 0 {
-				p.ensureTable(family, rest[0], file, line)
+				if _, err := p.ensureTable(family, rest[0], file, line); err != nil {
+					return err
+				}
 			}
 		case "chain":
 			if len(rest) > 1 {
-				p.ensureChain(p.ensureTable(family, rest[0], file, line), rest[1], file, line)
+				if _, _, err := p.ensureTableChain(family, rest[0], rest[1], file, line); err != nil {
+					return err
+				}
 			}
 		case "rule":
 			if len(rest) < 3 {
 				return fmt.Errorf("%s:%d: rule without a table, chain and statement", file, line)
 			}
-			c := p.ensureChain(p.ensureTable(family, rest[0], file, line), rest[1], file, line)
+			_, c, err := p.ensureTableChain(family, rest[0], rest[1], file, line)
+			if err != nil {
+				return err
+			}
 			r := newRule(ruleBody(rest[2:]), file, line)
 			if verb == "insert" {
-				c.Rules = append([]*Rule{r}, c.Rules...)
+				c.inserted = append(c.inserted, r)
 			} else {
 				c.Rules = append(c.Rules, r)
 			}
@@ -504,17 +659,21 @@ func (p *parser) command(file string, line int, toks []string) error {
 				famFilter = args[1]
 			}
 			p.cfg.Tables = slices.DeleteFunc(p.cfg.Tables, func(t *Table) bool {
-				return famFilter == "" || t.Family == famFilter
+				if famFilter == "" || t.Family == famFilter {
+					delete(p.tableIndex, tableKey(t.Family, t.Name))
+					return true
+				}
+				return false
 			})
 		case "table":
 			if t := p.findTable(family, rest); t != nil {
 				for _, c := range t.Chains {
-					c.Rules = nil
+					c.Rules, c.inserted = nil, nil
 				}
 			}
 		case "chain":
 			if c := p.findChain(family, rest); c != nil {
-				c.Rules = nil
+				c.Rules, c.inserted = nil, nil
 			}
 		}
 	case "delete", "destroy":
@@ -522,11 +681,13 @@ func (p *parser) command(file string, line int, toks []string) error {
 		case "table":
 			if t := p.findTable(family, rest); t != nil {
 				p.cfg.Tables = slices.DeleteFunc(p.cfg.Tables, func(x *Table) bool { return x == t })
+				delete(p.tableIndex, tableKey(t.Family, t.Name))
 			}
 		case "chain":
 			if len(rest) > 1 {
 				if t := p.findTable(family, rest); t != nil {
 					t.Chains = slices.DeleteFunc(t.Chains, func(x *Chain) bool { return x.Name == rest[1] })
+					delete(t.chainIndex, rest[1])
 				}
 			}
 		}
@@ -544,16 +705,15 @@ func ruleBody(toks []string) string {
 	return strings.Join(toks, " ")
 }
 
+func tableKey(family, name string) string {
+	return family + "\x00" + name
+}
+
 func (p *parser) findTable(family string, rest []string) *Table {
 	if len(rest) == 0 {
 		return nil
 	}
-	for _, t := range p.cfg.Tables {
-		if t.Family == family && t.Name == rest[0] {
-			return t
-		}
-	}
-	return nil
+	return p.tableIndex[tableKey(family, rest[0])]
 }
 
 func (p *parser) findChain(family string, rest []string) *Chain {
@@ -561,32 +721,51 @@ func (p *parser) findChain(family string, rest []string) *Chain {
 	if t == nil || len(rest) < 2 {
 		return nil
 	}
-	for _, c := range t.Chains {
-		if c.Name == rest[1] {
-			return c
-		}
+	return t.chainIndex[rest[1]]
+}
+
+func (p *parser) addObject() error {
+	p.objects++
+	if p.objects > maxObjects {
+		return fmt.Errorf("%w: more than %d tables and chains", ErrLimitExceeded, maxObjects)
 	}
 	return nil
 }
 
-func (p *parser) ensureTable(family, name, file string, line int) *Table {
+func (p *parser) ensureTable(family, name, file string, line int) (*Table, error) {
 	if t := p.findTable(family, []string{name}); t != nil {
-		return t
+		return t, nil
 	}
-	t := &Table{Family: family, Name: name, File: file, Line: line}
+	if err := p.addObject(); err != nil {
+		return nil, err
+	}
+	t := &Table{Family: family, Name: name, File: file, Line: line, chainIndex: map[string]*Chain{}}
 	p.cfg.Tables = append(p.cfg.Tables, t)
-	return t
+	p.tableIndex[tableKey(family, name)] = t
+	return t, nil
 }
 
-func (p *parser) ensureChain(t *Table, name, file string, line int) *Chain {
-	for _, c := range t.Chains {
-		if c.Name == name {
-			return c
-		}
+func (p *parser) ensureChain(t *Table, name, file string, line int) (*Chain, error) {
+	if c, ok := t.chainIndex[name]; ok {
+		return c, nil
+	}
+	if err := p.addObject(); err != nil {
+		return nil, err
 	}
 	c := &Chain{Family: t.Family, Table: t.Name, Name: name, File: file, Line: line}
 	t.Chains = append(t.Chains, c)
-	return c
+	t.chainIndex[name] = c
+	return c, nil
+}
+
+// ensureTableChain declares a table and a chain in it.
+func (p *parser) ensureTableChain(family, table, chain, file string, line int) (*Table, *Chain, error) {
+	t, err := p.ensureTable(family, table, file, line)
+	if err != nil {
+		return nil, nil, err
+	}
+	c, err := p.ensureChain(t, chain, file, line)
+	return t, c, err
 }
 
 // include reads the files an include statement names, the way nft resolves
@@ -609,9 +788,14 @@ func (p *parser) include(from string, line int, name string) error {
 
 	if !strings.ContainsAny(name, "*?[") {
 		for _, c := range candidates {
-			if fi, err := p.fs.Stat(c); err == nil && !fi.IsDir() {
-				return p.loadFile(c)
+			fi, err := p.fs.Stat(c)
+			if err != nil || fi.IsDir() {
+				continue
 			}
+			if !fi.Mode().IsRegular() {
+				return fmt.Errorf("%s:%d: include %q: %s is not a regular file", from, line, name, c)
+			}
+			return p.loadFile(c)
 		}
 		return fmt.Errorf("%s:%d: include %q: file not found", from, line, name)
 	}
@@ -637,6 +821,9 @@ func (p *parser) include(from string, line int, name string) error {
 			if fi.IsDir() {
 				continue
 			}
+			if !fi.Mode().IsRegular() {
+				return fmt.Errorf("%s:%d: include %q: %s is not a regular file", from, line, name, m)
+			}
 			if err := p.loadFile(m); err != nil {
 				return err
 			}
@@ -645,24 +832,56 @@ func (p *parser) include(from string, line int, name string) error {
 	return nil
 }
 
+func (p *parser) define(file string, line int, name, value string) error {
+	value = p.substitute(value)
+	if len(value) > maxDefineSize {
+		return fmt.Errorf("%w: %s:%d: define %s is longer than %d bytes", ErrLimitExceeded, file, line, name, maxDefineSize)
+	}
+	value = collapse(value)
+	size := p.definesSize - len(p.defines[name]) + len(value)
+	if size > maxDefinesSize {
+		return fmt.Errorf("%w: %s:%d: defines exceed %d bytes", ErrLimitExceeded, file, line, maxDefinesSize)
+	}
+	p.defines[name] = value
+	p.definesSize = size
+	return nil
+}
+
 var variableRef = regexp.MustCompile(`\$([A-Za-z_.][A-Za-z0-9/_.-]*)`)
 
 // substitute replaces $name with the value of its define outside quoted
-// strings. An undefined variable stays as written.
+// strings. An undefined variable stays as written. The result is cut off
+// past maxStatementSize, which every caller treats as an error.
 func (p *parser) substitute(s string) string {
 	if !strings.Contains(s, "$") || len(p.defines) == 0 {
 		return s
 	}
+	var out strings.Builder
 	parts := strings.Split(s, `"`)
-	for i := 0; i < len(parts); i += 2 {
-		parts[i] = variableRef.ReplaceAllStringFunc(parts[i], func(m string) string {
-			if v, ok := p.defines[m[1:]]; ok {
-				return v
+	for i, part := range parts {
+		if i > 0 {
+			out.WriteByte('"')
+		}
+		if i%2 == 1 {
+			out.WriteString(part)
+			continue
+		}
+		last := 0
+		for _, m := range variableRef.FindAllStringIndex(part, -1) {
+			out.WriteString(part[last:m[0]])
+			if v, ok := p.defines[part[m[0]+1:m[1]]]; ok {
+				out.WriteString(v)
+			} else {
+				out.WriteString(part[m[0]:m[1]])
 			}
-			return m
-		})
+			last = m[1]
+			if out.Len() > maxStatementSize {
+				return out.String()
+			}
+		}
+		out.WriteString(part[last:])
 	}
-	return strings.Join(parts, `"`)
+	return out.String()
 }
 
 func splitFamily(toks []string) (string, []string) {
