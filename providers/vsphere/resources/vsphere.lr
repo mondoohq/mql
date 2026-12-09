@@ -149,6 +149,16 @@ vsphere @root {
   advancedSettings() map[string]string
   // SSO account lockout policy enforced by vCenter Single Sign-On
   ssoLockoutPolicy() vsphere.sso.lockoutPolicy
+  // SSO password policy enforced by vCenter Single Sign-On for local SSO accounts; null on a standalone ESXi host
+  ssoPasswordPolicy() vsphere.sso.passwordPolicy
+  // Whether SSH access to the vCenter Server Appliance is enabled (appliance access settings); null on a standalone ESXi host
+  applianceSshEnabled() bool
+  // Password aging policy that the vCenter Server Appliance applies to its local operating system accounts, root included; null on a standalone ESXi host
+  applianceLocalAccountsPolicy() vsphere.appliance.localAccountsPolicy
+  // Time synchronization mode of the vCenter Server Appliance (NTP, HOST, or DISABLED); null on a standalone ESXi host
+  applianceTimeSync() string
+  // NTP servers configured on the vCenter Server Appliance; null on a standalone ESXi host
+  applianceNtpServers() []string
   // Remote syslog forwarding targets configured on the vCenter Server Appliance
   loggingForwarding() []vsphere.logging.forwarding
   // Tag categories defined in vCenter (the namespaces that group tags)
@@ -190,6 +200,54 @@ private vsphere.sso.lockoutPolicy @defaults("maxFailedAttempts autoUnlockInterva
   failedAttemptIntervalSec int
   // Seconds a locked account stays locked before it unlocks automatically; 0 means an administrator must unlock it
   autoUnlockIntervalSec int
+}
+
+// vCenter SSO Password Policy
+//
+// Password policy that vCenter Single Sign-On enforces for local SSO accounts
+// (the vsphere.local domain). `passwordLifetimeDays` is the maximum password
+// age, `prohibitedPreviousPasswordsCount` is how many previous passwords
+// cannot be reused, and the length, character class, and adjacent-character
+// fields define the required password complexity.
+private vsphere.sso.passwordPolicy @defaults("passwordLifetimeDays prohibitedPreviousPasswordsCount minLength") {
+  // Human-readable policy description
+  description string
+  // Maximum number of days a password is valid before it must be changed; 0 means passwords do not expire
+  passwordLifetimeDays int
+  // Number of previous passwords a user cannot reuse
+  prohibitedPreviousPasswordsCount int
+  // Minimum password length
+  minLength int
+  // Maximum password length
+  maxLength int
+  // Minimum number of alphabetic characters
+  minAlphabeticCount int
+  // Minimum number of uppercase characters
+  minUppercaseCount int
+  // Minimum number of lowercase characters
+  minLowercaseCount int
+  // Minimum number of numeric characters
+  minNumericCount int
+  // Minimum number of special characters
+  minSpecialCharCount int
+  // Maximum number of identical adjacent characters
+  maxIdenticalAdjacentCharacters int
+}
+
+// vCenter Appliance Local Accounts Policy
+//
+// Global password aging policy of the vCenter Server Appliance for its local
+// operating system accounts, such as root (the appliance management API's
+// local accounts policy). `maxDays` is how long a password is valid before it
+// must be changed, `minDays` the minimum days between changes, and `warnDays`
+// how many days before expiry the user is warned.
+private vsphere.appliance.localAccountsPolicy @defaults("maxDays minDays warnDays") {
+  // Maximum number of days a password is valid; -1 or a very large value means passwords do not expire
+  maxDays int
+  // Minimum number of days between password changes
+  minDays int
+  // Number of days before password expiration that the user is warned
+  warnDays int
 }
 
 // vCenter Appliance Remote Syslog Forwarding

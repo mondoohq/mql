@@ -12,6 +12,8 @@ import (
 	// certificate management) so connections exercising the REST client work
 	// against the simulator, not just the SOAP/vim25 API.
 	_ "github.com/vmware/govmomi/vapi/simulator"
+	// Registers the appliance access endpoints (SSH, shell, DCUI, console CLI).
+	_ "github.com/vmware/govmomi/vapi/appliance/simulator"
 )
 
 const (

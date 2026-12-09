@@ -16,91 +16,93 @@ import (
 
 // The MQL type names exposed as public consts for ease of reference.
 const (
-	ResourceAsset                             string = "asset"
-	ResourceVulnmgmt                          string = "vulnmgmt"
-	ResourceVulnCve                           string = "vuln.cve"
-	ResourceVulnAdvisory                      string = "vuln.advisory"
-	ResourceVulnPackage                       string = "vuln.package"
-	ResourceAuditCvss                         string = "audit.cvss"
-	ResourceVsphere                           string = "vsphere"
-	ResourceVsphereSsoLockoutPolicy           string = "vsphere.sso.lockoutPolicy"
-	ResourceVsphereLoggingForwarding          string = "vsphere.logging.forwarding"
-	ResourceVspherePermission                 string = "vsphere.permission"
-	ResourceVsphereFolder                     string = "vsphere.folder"
-	ResourceVsphereIdentitysource             string = "vsphere.identitysource"
-	ResourceVsphereKmsCluster                 string = "vsphere.kmsCluster"
-	ResourceVsphereKmsClusterServer           string = "vsphere.kmsCluster.server"
-	ResourceVsphereRole                       string = "vsphere.role"
-	ResourceVsphereLicense                    string = "vsphere.license"
-	ResourceVsphereDatacenter                 string = "vsphere.datacenter"
-	ResourceVsphereResourcepool               string = "vsphere.resourcepool"
-	ResourceVsphereDatastore                  string = "vsphere.datastore"
-	ResourceVsphereCluster                    string = "vsphere.cluster"
-	ResourceVsphereHost                       string = "vsphere.host"
-	ResourceVsphereHostSsh                    string = "vsphere.host.ssh"
-	ResourceVsphereHostSecurity               string = "vsphere.host.security"
-	ResourceVsphereClusterVsan                string = "vsphere.cluster.vsan"
-	ResourceVsphereHostVsan                   string = "vsphere.host.vsan"
-	ResourceVsphereHostVsanDiskGroup          string = "vsphere.host.vsan.diskGroup"
-	ResourceVsphereHostBootInfo               string = "vsphere.host.bootInfo"
-	ResourceVsphereHostSystemInfo             string = "vsphere.host.systemInfo"
-	ResourceVsphereHostDnsConfig              string = "vsphere.host.dnsConfig"
-	ResourceVsphereHostIpRouteConfig          string = "vsphere.host.ipRouteConfig"
-	ResourceVsphereHostFirewallRuleset        string = "vsphere.host.firewallRuleset"
-	ResourceVsphereHostFirewallRule           string = "vsphere.host.firewallRule"
-	ResourceVsphereHostIscsiAdapter           string = "vsphere.host.iscsiAdapter"
-	ResourceVsphereHostCertificate            string = "vsphere.host.certificate"
-	ResourceEsxiFirewallRuleset               string = "esxi.firewallRuleset"
-	ResourceEsxiFirewallRule                  string = "esxi.firewallRule"
-	ResourceEsxiIscsiAdapter                  string = "esxi.iscsiAdapter"
-	ResourceEsxiCertificate                   string = "esxi.certificate"
-	ResourceVsphereVm                         string = "vsphere.vm"
-	ResourceVsphereVmSerialPort               string = "vsphere.vm.serialPort"
-	ResourceVsphereVmParallelPort             string = "vsphere.vm.parallelPort"
-	ResourceVsphereVmUsbController            string = "vsphere.vm.usbController"
-	ResourceVsphereVmFloppy                   string = "vsphere.vm.floppy"
-	ResourceVsphereVmCdrom                    string = "vsphere.vm.cdrom"
-	ResourceVsphereVmNetworkAdapter           string = "vsphere.vm.networkAdapter"
-	ResourceVsphereVmCpuAllocation            string = "vsphere.vm.cpuAllocation"
-	ResourceVsphereVmMemoryAllocation         string = "vsphere.vm.memoryAllocation"
-	ResourceVsphereVmSnapshot                 string = "vsphere.vm.snapshot"
-	ResourceVsphereVmDisk                     string = "vsphere.vm.disk"
-	ResourceVsphereEncryptionKey              string = "vsphere.encryptionKey"
-	ResourceVsphereVswitchStandard            string = "vsphere.vswitch.standard"
-	ResourceVsphereVswitchStandardPortgroup   string = "vsphere.vswitch.standard.portgroup"
-	ResourceVsphereVswitchDvs                 string = "vsphere.vswitch.dvs"
-	ResourceVsphereVswitchDvsVspanSession     string = "vsphere.vswitch.dvs.vspanSession"
-	ResourceVsphereVswitchPortgroup           string = "vsphere.vswitch.portgroup"
-	ResourceVsphereVswitchMacManagementPolicy string = "vsphere.vswitch.macManagementPolicy"
-	ResourceVsphereVswitchSecurityPolicy      string = "vsphere.vswitch.securityPolicy"
-	ResourceVsphereVswitchFailoverPolicy      string = "vsphere.vswitch.failoverPolicy"
-	ResourceVsphereVswitchShapingPolicy       string = "vsphere.vswitch.shapingPolicy"
-	ResourceVsphereVmnic                      string = "vsphere.vmnic"
-	ResourceVsphereVmknic                     string = "vsphere.vmknic"
-	ResourceVsphereHostCommand                string = "vsphere.host.command"
-	ResourceVsphereHostVib                    string = "vsphere.host.vib"
-	ResourceVsphereHostKernelModule           string = "vsphere.host.kernelModule"
-	ResourceVsphereHostService                string = "vsphere.host.service"
-	ResourceVsphereHostTimezone               string = "vsphere.host.timezone"
-	ResourceVsphereHostNtpConfig              string = "vsphere.host.ntpConfig"
-	ResourceEsxi                              string = "esxi"
-	ResourceEsxiCommand                       string = "esxi.command"
-	ResourceEsxiVib                           string = "esxi.vib"
-	ResourceEsxiKernelmodule                  string = "esxi.kernelmodule"
-	ResourceEsxiService                       string = "esxi.service"
-	ResourceEsxiTimezone                      string = "esxi.timezone"
-	ResourceEsxiNtpconfig                     string = "esxi.ntpconfig"
-	ResourceVsphereCategory                   string = "vsphere.category"
-	ResourceVsphereTag                        string = "vsphere.tag"
-	ResourceVsphereContentLibrary             string = "vsphere.contentLibrary"
-	ResourceVsphereContentLibraryItem         string = "vsphere.contentLibrary.item"
-	ResourceVsphereCustomField                string = "vsphere.customField"
-	ResourceVsphereAlarm                      string = "vsphere.alarm"
-	ResourceVsphereAlarmState                 string = "vsphere.alarm.state"
-	ResourceVsphereScheduledTask              string = "vsphere.scheduledTask"
-	ResourceVsphereTask                       string = "vsphere.task"
-	ResourceVsphereEvent                      string = "vsphere.event"
-	ResourceVsphereCertificate                string = "vsphere.certificate"
+	ResourceAsset                               string = "asset"
+	ResourceVulnmgmt                            string = "vulnmgmt"
+	ResourceVulnCve                             string = "vuln.cve"
+	ResourceVulnAdvisory                        string = "vuln.advisory"
+	ResourceVulnPackage                         string = "vuln.package"
+	ResourceAuditCvss                           string = "audit.cvss"
+	ResourceVsphere                             string = "vsphere"
+	ResourceVsphereSsoLockoutPolicy             string = "vsphere.sso.lockoutPolicy"
+	ResourceVsphereSsoPasswordPolicy            string = "vsphere.sso.passwordPolicy"
+	ResourceVsphereApplianceLocalAccountsPolicy string = "vsphere.appliance.localAccountsPolicy"
+	ResourceVsphereLoggingForwarding            string = "vsphere.logging.forwarding"
+	ResourceVspherePermission                   string = "vsphere.permission"
+	ResourceVsphereFolder                       string = "vsphere.folder"
+	ResourceVsphereIdentitysource               string = "vsphere.identitysource"
+	ResourceVsphereKmsCluster                   string = "vsphere.kmsCluster"
+	ResourceVsphereKmsClusterServer             string = "vsphere.kmsCluster.server"
+	ResourceVsphereRole                         string = "vsphere.role"
+	ResourceVsphereLicense                      string = "vsphere.license"
+	ResourceVsphereDatacenter                   string = "vsphere.datacenter"
+	ResourceVsphereResourcepool                 string = "vsphere.resourcepool"
+	ResourceVsphereDatastore                    string = "vsphere.datastore"
+	ResourceVsphereCluster                      string = "vsphere.cluster"
+	ResourceVsphereHost                         string = "vsphere.host"
+	ResourceVsphereHostSsh                      string = "vsphere.host.ssh"
+	ResourceVsphereHostSecurity                 string = "vsphere.host.security"
+	ResourceVsphereClusterVsan                  string = "vsphere.cluster.vsan"
+	ResourceVsphereHostVsan                     string = "vsphere.host.vsan"
+	ResourceVsphereHostVsanDiskGroup            string = "vsphere.host.vsan.diskGroup"
+	ResourceVsphereHostBootInfo                 string = "vsphere.host.bootInfo"
+	ResourceVsphereHostSystemInfo               string = "vsphere.host.systemInfo"
+	ResourceVsphereHostDnsConfig                string = "vsphere.host.dnsConfig"
+	ResourceVsphereHostIpRouteConfig            string = "vsphere.host.ipRouteConfig"
+	ResourceVsphereHostFirewallRuleset          string = "vsphere.host.firewallRuleset"
+	ResourceVsphereHostFirewallRule             string = "vsphere.host.firewallRule"
+	ResourceVsphereHostIscsiAdapter             string = "vsphere.host.iscsiAdapter"
+	ResourceVsphereHostCertificate              string = "vsphere.host.certificate"
+	ResourceEsxiFirewallRuleset                 string = "esxi.firewallRuleset"
+	ResourceEsxiFirewallRule                    string = "esxi.firewallRule"
+	ResourceEsxiIscsiAdapter                    string = "esxi.iscsiAdapter"
+	ResourceEsxiCertificate                     string = "esxi.certificate"
+	ResourceVsphereVm                           string = "vsphere.vm"
+	ResourceVsphereVmSerialPort                 string = "vsphere.vm.serialPort"
+	ResourceVsphereVmParallelPort               string = "vsphere.vm.parallelPort"
+	ResourceVsphereVmUsbController              string = "vsphere.vm.usbController"
+	ResourceVsphereVmFloppy                     string = "vsphere.vm.floppy"
+	ResourceVsphereVmCdrom                      string = "vsphere.vm.cdrom"
+	ResourceVsphereVmNetworkAdapter             string = "vsphere.vm.networkAdapter"
+	ResourceVsphereVmCpuAllocation              string = "vsphere.vm.cpuAllocation"
+	ResourceVsphereVmMemoryAllocation           string = "vsphere.vm.memoryAllocation"
+	ResourceVsphereVmSnapshot                   string = "vsphere.vm.snapshot"
+	ResourceVsphereVmDisk                       string = "vsphere.vm.disk"
+	ResourceVsphereEncryptionKey                string = "vsphere.encryptionKey"
+	ResourceVsphereVswitchStandard              string = "vsphere.vswitch.standard"
+	ResourceVsphereVswitchStandardPortgroup     string = "vsphere.vswitch.standard.portgroup"
+	ResourceVsphereVswitchDvs                   string = "vsphere.vswitch.dvs"
+	ResourceVsphereVswitchDvsVspanSession       string = "vsphere.vswitch.dvs.vspanSession"
+	ResourceVsphereVswitchPortgroup             string = "vsphere.vswitch.portgroup"
+	ResourceVsphereVswitchMacManagementPolicy   string = "vsphere.vswitch.macManagementPolicy"
+	ResourceVsphereVswitchSecurityPolicy        string = "vsphere.vswitch.securityPolicy"
+	ResourceVsphereVswitchFailoverPolicy        string = "vsphere.vswitch.failoverPolicy"
+	ResourceVsphereVswitchShapingPolicy         string = "vsphere.vswitch.shapingPolicy"
+	ResourceVsphereVmnic                        string = "vsphere.vmnic"
+	ResourceVsphereVmknic                       string = "vsphere.vmknic"
+	ResourceVsphereHostCommand                  string = "vsphere.host.command"
+	ResourceVsphereHostVib                      string = "vsphere.host.vib"
+	ResourceVsphereHostKernelModule             string = "vsphere.host.kernelModule"
+	ResourceVsphereHostService                  string = "vsphere.host.service"
+	ResourceVsphereHostTimezone                 string = "vsphere.host.timezone"
+	ResourceVsphereHostNtpConfig                string = "vsphere.host.ntpConfig"
+	ResourceEsxi                                string = "esxi"
+	ResourceEsxiCommand                         string = "esxi.command"
+	ResourceEsxiVib                             string = "esxi.vib"
+	ResourceEsxiKernelmodule                    string = "esxi.kernelmodule"
+	ResourceEsxiService                         string = "esxi.service"
+	ResourceEsxiTimezone                        string = "esxi.timezone"
+	ResourceEsxiNtpconfig                       string = "esxi.ntpconfig"
+	ResourceVsphereCategory                     string = "vsphere.category"
+	ResourceVsphereTag                          string = "vsphere.tag"
+	ResourceVsphereContentLibrary               string = "vsphere.contentLibrary"
+	ResourceVsphereContentLibraryItem           string = "vsphere.contentLibrary.item"
+	ResourceVsphereCustomField                  string = "vsphere.customField"
+	ResourceVsphereAlarm                        string = "vsphere.alarm"
+	ResourceVsphereAlarmState                   string = "vsphere.alarm.state"
+	ResourceVsphereScheduledTask                string = "vsphere.scheduledTask"
+	ResourceVsphereTask                         string = "vsphere.task"
+	ResourceVsphereEvent                        string = "vsphere.event"
+	ResourceVsphereCertificate                  string = "vsphere.certificate"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -138,6 +140,14 @@ func init() {
 		"vsphere.sso.lockoutPolicy": {
 			// to override args, implement: initVsphereSsoLockoutPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createVsphereSsoLockoutPolicy,
+		},
+		"vsphere.sso.passwordPolicy": {
+			// to override args, implement: initVsphereSsoPasswordPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createVsphereSsoPasswordPolicy,
+		},
+		"vsphere.appliance.localAccountsPolicy": {
+			// to override args, implement: initVsphereApplianceLocalAccountsPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createVsphereApplianceLocalAccountsPolicy,
 		},
 		"vsphere.logging.forwarding": {
 			// to override args, implement: initVsphereLoggingForwarding(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -623,6 +633,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"vsphere.ssoLockoutPolicy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVsphere).GetSsoLockoutPolicy()).ToDataRes(types.Resource("vsphere.sso.lockoutPolicy"))
 	},
+	"vsphere.ssoPasswordPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphere).GetSsoPasswordPolicy()).ToDataRes(types.Resource("vsphere.sso.passwordPolicy"))
+	},
+	"vsphere.applianceSshEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphere).GetApplianceSshEnabled()).ToDataRes(types.Bool)
+	},
+	"vsphere.applianceLocalAccountsPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphere).GetApplianceLocalAccountsPolicy()).ToDataRes(types.Resource("vsphere.appliance.localAccountsPolicy"))
+	},
+	"vsphere.applianceTimeSync": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphere).GetApplianceTimeSync()).ToDataRes(types.String)
+	},
+	"vsphere.applianceNtpServers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphere).GetApplianceNtpServers()).ToDataRes(types.Array(types.String))
+	},
 	"vsphere.loggingForwarding": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVsphere).GetLoggingForwarding()).ToDataRes(types.Array(types.Resource("vsphere.logging.forwarding")))
 	},
@@ -667,6 +692,48 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"vsphere.sso.lockoutPolicy.autoUnlockIntervalSec": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVsphereSsoLockoutPolicy).GetAutoUnlockIntervalSec()).ToDataRes(types.Int)
+	},
+	"vsphere.sso.passwordPolicy.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereSsoPasswordPolicy).GetDescription()).ToDataRes(types.String)
+	},
+	"vsphere.sso.passwordPolicy.passwordLifetimeDays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereSsoPasswordPolicy).GetPasswordLifetimeDays()).ToDataRes(types.Int)
+	},
+	"vsphere.sso.passwordPolicy.prohibitedPreviousPasswordsCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereSsoPasswordPolicy).GetProhibitedPreviousPasswordsCount()).ToDataRes(types.Int)
+	},
+	"vsphere.sso.passwordPolicy.minLength": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereSsoPasswordPolicy).GetMinLength()).ToDataRes(types.Int)
+	},
+	"vsphere.sso.passwordPolicy.maxLength": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereSsoPasswordPolicy).GetMaxLength()).ToDataRes(types.Int)
+	},
+	"vsphere.sso.passwordPolicy.minAlphabeticCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereSsoPasswordPolicy).GetMinAlphabeticCount()).ToDataRes(types.Int)
+	},
+	"vsphere.sso.passwordPolicy.minUppercaseCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereSsoPasswordPolicy).GetMinUppercaseCount()).ToDataRes(types.Int)
+	},
+	"vsphere.sso.passwordPolicy.minLowercaseCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereSsoPasswordPolicy).GetMinLowercaseCount()).ToDataRes(types.Int)
+	},
+	"vsphere.sso.passwordPolicy.minNumericCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereSsoPasswordPolicy).GetMinNumericCount()).ToDataRes(types.Int)
+	},
+	"vsphere.sso.passwordPolicy.minSpecialCharCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereSsoPasswordPolicy).GetMinSpecialCharCount()).ToDataRes(types.Int)
+	},
+	"vsphere.sso.passwordPolicy.maxIdenticalAdjacentCharacters": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereSsoPasswordPolicy).GetMaxIdenticalAdjacentCharacters()).ToDataRes(types.Int)
+	},
+	"vsphere.appliance.localAccountsPolicy.maxDays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereApplianceLocalAccountsPolicy).GetMaxDays()).ToDataRes(types.Int)
+	},
+	"vsphere.appliance.localAccountsPolicy.minDays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereApplianceLocalAccountsPolicy).GetMinDays()).ToDataRes(types.Int)
+	},
+	"vsphere.appliance.localAccountsPolicy.warnDays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereApplianceLocalAccountsPolicy).GetWarnDays()).ToDataRes(types.Int)
 	},
 	"vsphere.logging.forwarding.hostname": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVsphereLoggingForwarding).GetHostname()).ToDataRes(types.String)
@@ -2933,6 +3000,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlVsphere).SsoLockoutPolicy, ok = plugin.RawToTValue[*mqlVsphereSsoLockoutPolicy](v.Value, v.Error)
 		return
 	},
+	"vsphere.ssoPasswordPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphere).SsoPasswordPolicy, ok = plugin.RawToTValue[*mqlVsphereSsoPasswordPolicy](v.Value, v.Error)
+		return
+	},
+	"vsphere.applianceSshEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphere).ApplianceSshEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vsphere.applianceLocalAccountsPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphere).ApplianceLocalAccountsPolicy, ok = plugin.RawToTValue[*mqlVsphereApplianceLocalAccountsPolicy](v.Value, v.Error)
+		return
+	},
+	"vsphere.applianceTimeSync": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphere).ApplianceTimeSync, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vsphere.applianceNtpServers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphere).ApplianceNtpServers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"vsphere.loggingForwarding": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlVsphere).LoggingForwarding, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -2995,6 +3082,70 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"vsphere.sso.lockoutPolicy.autoUnlockIntervalSec": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlVsphereSsoLockoutPolicy).AutoUnlockIntervalSec, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vsphere.sso.passwordPolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereSsoPasswordPolicy).__id, ok = v.Value.(string)
+		return
+	},
+	"vsphere.sso.passwordPolicy.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereSsoPasswordPolicy).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vsphere.sso.passwordPolicy.passwordLifetimeDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereSsoPasswordPolicy).PasswordLifetimeDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vsphere.sso.passwordPolicy.prohibitedPreviousPasswordsCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereSsoPasswordPolicy).ProhibitedPreviousPasswordsCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vsphere.sso.passwordPolicy.minLength": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereSsoPasswordPolicy).MinLength, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vsphere.sso.passwordPolicy.maxLength": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereSsoPasswordPolicy).MaxLength, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vsphere.sso.passwordPolicy.minAlphabeticCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereSsoPasswordPolicy).MinAlphabeticCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vsphere.sso.passwordPolicy.minUppercaseCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereSsoPasswordPolicy).MinUppercaseCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vsphere.sso.passwordPolicy.minLowercaseCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereSsoPasswordPolicy).MinLowercaseCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vsphere.sso.passwordPolicy.minNumericCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereSsoPasswordPolicy).MinNumericCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vsphere.sso.passwordPolicy.minSpecialCharCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereSsoPasswordPolicy).MinSpecialCharCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vsphere.sso.passwordPolicy.maxIdenticalAdjacentCharacters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereSsoPasswordPolicy).MaxIdenticalAdjacentCharacters, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vsphere.appliance.localAccountsPolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereApplianceLocalAccountsPolicy).__id, ok = v.Value.(string)
+		return
+	},
+	"vsphere.appliance.localAccountsPolicy.maxDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereApplianceLocalAccountsPolicy).MaxDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vsphere.appliance.localAccountsPolicy.minDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereApplianceLocalAccountsPolicy).MinDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vsphere.appliance.localAccountsPolicy.warnDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereApplianceLocalAccountsPolicy).WarnDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"vsphere.logging.forwarding.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -6550,27 +6701,32 @@ type mqlVsphere struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlVsphereInternal
-	About             plugin.TValue[any]
-	Licenses          plugin.TValue[[]any]
-	Datacenters       plugin.TValue[[]any]
-	Roles             plugin.TValue[[]any]
-	Permissions       plugin.TValue[[]any]
-	Folders           plugin.TValue[[]any]
-	IdentitySources   plugin.TValue[[]any]
-	KmsClusters       plugin.TValue[[]any]
-	AdvancedSettings  plugin.TValue[map[string]any]
-	SsoLockoutPolicy  plugin.TValue[*mqlVsphereSsoLockoutPolicy]
-	LoggingForwarding plugin.TValue[[]any]
-	Categories        plugin.TValue[[]any]
-	Tags              plugin.TValue[[]any]
-	ContentLibraries  plugin.TValue[[]any]
-	CustomFields      plugin.TValue[[]any]
-	Alarms            plugin.TValue[[]any]
-	TriggeredAlarms   plugin.TValue[[]any]
-	ScheduledTasks    plugin.TValue[[]any]
-	RecentTasks       plugin.TValue[[]any]
-	Events            plugin.TValue[[]any]
-	Certificates      plugin.TValue[[]any]
+	About                        plugin.TValue[any]
+	Licenses                     plugin.TValue[[]any]
+	Datacenters                  plugin.TValue[[]any]
+	Roles                        plugin.TValue[[]any]
+	Permissions                  plugin.TValue[[]any]
+	Folders                      plugin.TValue[[]any]
+	IdentitySources              plugin.TValue[[]any]
+	KmsClusters                  plugin.TValue[[]any]
+	AdvancedSettings             plugin.TValue[map[string]any]
+	SsoLockoutPolicy             plugin.TValue[*mqlVsphereSsoLockoutPolicy]
+	SsoPasswordPolicy            plugin.TValue[*mqlVsphereSsoPasswordPolicy]
+	ApplianceSshEnabled          plugin.TValue[bool]
+	ApplianceLocalAccountsPolicy plugin.TValue[*mqlVsphereApplianceLocalAccountsPolicy]
+	ApplianceTimeSync            plugin.TValue[string]
+	ApplianceNtpServers          plugin.TValue[[]any]
+	LoggingForwarding            plugin.TValue[[]any]
+	Categories                   plugin.TValue[[]any]
+	Tags                         plugin.TValue[[]any]
+	ContentLibraries             plugin.TValue[[]any]
+	CustomFields                 plugin.TValue[[]any]
+	Alarms                       plugin.TValue[[]any]
+	TriggeredAlarms              plugin.TValue[[]any]
+	ScheduledTasks               plugin.TValue[[]any]
+	RecentTasks                  plugin.TValue[[]any]
+	Events                       plugin.TValue[[]any]
+	Certificates                 plugin.TValue[[]any]
 }
 
 // createVsphere creates a new instance of this resource
@@ -6747,6 +6903,56 @@ func (c *mqlVsphere) GetSsoLockoutPolicy() *plugin.TValue[*mqlVsphereSsoLockoutP
 		}
 
 		return c.ssoLockoutPolicy()
+	})
+}
+
+func (c *mqlVsphere) GetSsoPasswordPolicy() *plugin.TValue[*mqlVsphereSsoPasswordPolicy] {
+	return plugin.GetOrCompute[*mqlVsphereSsoPasswordPolicy](&c.SsoPasswordPolicy, func() (*mqlVsphereSsoPasswordPolicy, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vsphere", c.__id, "ssoPasswordPolicy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlVsphereSsoPasswordPolicy), nil
+			}
+		}
+
+		return c.ssoPasswordPolicy()
+	})
+}
+
+func (c *mqlVsphere) GetApplianceSshEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ApplianceSshEnabled, func() (bool, error) {
+		return c.applianceSshEnabled()
+	})
+}
+
+func (c *mqlVsphere) GetApplianceLocalAccountsPolicy() *plugin.TValue[*mqlVsphereApplianceLocalAccountsPolicy] {
+	return plugin.GetOrCompute[*mqlVsphereApplianceLocalAccountsPolicy](&c.ApplianceLocalAccountsPolicy, func() (*mqlVsphereApplianceLocalAccountsPolicy, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vsphere", c.__id, "applianceLocalAccountsPolicy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlVsphereApplianceLocalAccountsPolicy), nil
+			}
+		}
+
+		return c.applianceLocalAccountsPolicy()
+	})
+}
+
+func (c *mqlVsphere) GetApplianceTimeSync() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ApplianceTimeSync, func() (string, error) {
+		return c.applianceTimeSync()
+	})
+}
+
+func (c *mqlVsphere) GetApplianceNtpServers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ApplianceNtpServers, func() ([]any, error) {
+		return c.applianceNtpServers()
 	})
 }
 
@@ -6983,6 +7189,154 @@ func (c *mqlVsphereSsoLockoutPolicy) GetFailedAttemptIntervalSec() *plugin.TValu
 
 func (c *mqlVsphereSsoLockoutPolicy) GetAutoUnlockIntervalSec() *plugin.TValue[int64] {
 	return &c.AutoUnlockIntervalSec
+}
+
+// mqlVsphereSsoPasswordPolicy for the vsphere.sso.passwordPolicy resource
+type mqlVsphereSsoPasswordPolicy struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlVsphereSsoPasswordPolicyInternal it will be used here
+	Description                      plugin.TValue[string]
+	PasswordLifetimeDays             plugin.TValue[int64]
+	ProhibitedPreviousPasswordsCount plugin.TValue[int64]
+	MinLength                        plugin.TValue[int64]
+	MaxLength                        plugin.TValue[int64]
+	MinAlphabeticCount               plugin.TValue[int64]
+	MinUppercaseCount                plugin.TValue[int64]
+	MinLowercaseCount                plugin.TValue[int64]
+	MinNumericCount                  plugin.TValue[int64]
+	MinSpecialCharCount              plugin.TValue[int64]
+	MaxIdenticalAdjacentCharacters   plugin.TValue[int64]
+}
+
+// createVsphereSsoPasswordPolicy creates a new instance of this resource
+func createVsphereSsoPasswordPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlVsphereSsoPasswordPolicy{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("vsphere.sso.passwordPolicy", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlVsphereSsoPasswordPolicy) MqlName() string {
+	return "vsphere.sso.passwordPolicy"
+}
+
+func (c *mqlVsphereSsoPasswordPolicy) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlVsphereSsoPasswordPolicy) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlVsphereSsoPasswordPolicy) GetPasswordLifetimeDays() *plugin.TValue[int64] {
+	return &c.PasswordLifetimeDays
+}
+
+func (c *mqlVsphereSsoPasswordPolicy) GetProhibitedPreviousPasswordsCount() *plugin.TValue[int64] {
+	return &c.ProhibitedPreviousPasswordsCount
+}
+
+func (c *mqlVsphereSsoPasswordPolicy) GetMinLength() *plugin.TValue[int64] {
+	return &c.MinLength
+}
+
+func (c *mqlVsphereSsoPasswordPolicy) GetMaxLength() *plugin.TValue[int64] {
+	return &c.MaxLength
+}
+
+func (c *mqlVsphereSsoPasswordPolicy) GetMinAlphabeticCount() *plugin.TValue[int64] {
+	return &c.MinAlphabeticCount
+}
+
+func (c *mqlVsphereSsoPasswordPolicy) GetMinUppercaseCount() *plugin.TValue[int64] {
+	return &c.MinUppercaseCount
+}
+
+func (c *mqlVsphereSsoPasswordPolicy) GetMinLowercaseCount() *plugin.TValue[int64] {
+	return &c.MinLowercaseCount
+}
+
+func (c *mqlVsphereSsoPasswordPolicy) GetMinNumericCount() *plugin.TValue[int64] {
+	return &c.MinNumericCount
+}
+
+func (c *mqlVsphereSsoPasswordPolicy) GetMinSpecialCharCount() *plugin.TValue[int64] {
+	return &c.MinSpecialCharCount
+}
+
+func (c *mqlVsphereSsoPasswordPolicy) GetMaxIdenticalAdjacentCharacters() *plugin.TValue[int64] {
+	return &c.MaxIdenticalAdjacentCharacters
+}
+
+// mqlVsphereApplianceLocalAccountsPolicy for the vsphere.appliance.localAccountsPolicy resource
+type mqlVsphereApplianceLocalAccountsPolicy struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlVsphereApplianceLocalAccountsPolicyInternal it will be used here
+	MaxDays  plugin.TValue[int64]
+	MinDays  plugin.TValue[int64]
+	WarnDays plugin.TValue[int64]
+}
+
+// createVsphereApplianceLocalAccountsPolicy creates a new instance of this resource
+func createVsphereApplianceLocalAccountsPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlVsphereApplianceLocalAccountsPolicy{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("vsphere.appliance.localAccountsPolicy", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlVsphereApplianceLocalAccountsPolicy) MqlName() string {
+	return "vsphere.appliance.localAccountsPolicy"
+}
+
+func (c *mqlVsphereApplianceLocalAccountsPolicy) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlVsphereApplianceLocalAccountsPolicy) GetMaxDays() *plugin.TValue[int64] {
+	return &c.MaxDays
+}
+
+func (c *mqlVsphereApplianceLocalAccountsPolicy) GetMinDays() *plugin.TValue[int64] {
+	return &c.MinDays
+}
+
+func (c *mqlVsphereApplianceLocalAccountsPolicy) GetWarnDays() *plugin.TValue[int64] {
+	return &c.WarnDays
 }
 
 // mqlVsphereLoggingForwarding for the vsphere.logging.forwarding resource
