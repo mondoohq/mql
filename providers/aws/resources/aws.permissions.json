@@ -1,7 +1,7 @@
 {
   "provider": "aws",
-  "version": "14.24.1",
-  "generated_at": "2026-12-09T06:16:04+01:00",
+  "version": "14.25.0",
+  "generated_at": "2026-12-09T11:46:29-08:00",
   "permissions": [
     "access-analyzer:GetFinding",
     "access-analyzer:ListAnalyzers",
@@ -740,6 +740,8 @@
     "inspector2:GetConfiguration",
     "inspector2:ListCoverage",
     "inspector2:ListFindings",
+    "iot:DescribeDomainConfiguration",
+    "iot:ListDomainConfigurations",
     "kafka:DescribeClusterV2",
     "kafka:DescribeConfiguration",
     "kafka:DescribeConfigurationRevision",
@@ -5997,6 +5999,18 @@
       "service": "inspector2",
       "action": "ListFindings",
       "source_file": "aws_inspector.go"
+    },
+    {
+      "permission": "iot:DescribeDomainConfiguration",
+      "service": "iot",
+      "action": "DescribeDomainConfiguration",
+      "source_file": "aws_iot.go"
+    },
+    {
+      "permission": "iot:ListDomainConfigurations",
+      "service": "iot",
+      "action": "ListDomainConfigurations",
+      "source_file": "aws_iot.go"
     },
     {
       "permission": "kafka:DescribeClusterV2",

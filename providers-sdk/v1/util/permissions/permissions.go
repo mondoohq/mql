@@ -813,6 +813,7 @@ func awsConnectionMethodToService(method string) string {
 		"imagebuilder":             "imagebuilder",
 		"mwaa":                     "mwaa",
 		"rekognition":              "rekognition",
+		"iot":                      "iot",
 		"ram":                      "ram",
 		"transfer":                 "transfer",
 		"osis":                     "osis",

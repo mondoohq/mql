@@ -1274,6 +1274,8 @@ const (
 	ResourceAwsConnectContactFlow                                               string = "aws.connect.contactFlow"
 	ResourceAwsConnectRoutingProfile                                            string = "aws.connect.routingProfile"
 	ResourceAwsConnectQueue                                                     string = "aws.connect.queue"
+	ResourceAwsIot                                                              string = "aws.iot"
+	ResourceAwsIotDomainConfiguration                                           string = "aws.iot.domainConfiguration"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -6311,6 +6313,14 @@ func init() {
 		"aws.connect.queue": {
 			// to override args, implement: initAwsConnectQueue(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsConnectQueue,
+		},
+		"aws.iot": {
+			// to override args, implement: initAwsIot(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsIot,
+		},
+		"aws.iot.domainConfiguration": {
+			// to override args, implement: initAwsIotDomainConfiguration(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsIotDomainConfiguration,
 		},
 	}
 }
@@ -49078,6 +49088,48 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.connect.queue.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsConnectQueue).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.iot.domainConfigurations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIot).GetDomainConfigurations()).ToDataRes(types.Array(types.Resource("aws.iot.domainConfiguration")))
+	},
+	"aws.iot.domainConfiguration.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIotDomainConfiguration).GetArn()).ToDataRes(types.String)
+	},
+	"aws.iot.domainConfiguration.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIotDomainConfiguration).GetName()).ToDataRes(types.String)
+	},
+	"aws.iot.domainConfiguration.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIotDomainConfiguration).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.iot.domainConfiguration.domainName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIotDomainConfiguration).GetDomainName()).ToDataRes(types.String)
+	},
+	"aws.iot.domainConfiguration.domainType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIotDomainConfiguration).GetDomainType()).ToDataRes(types.String)
+	},
+	"aws.iot.domainConfiguration.serviceType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIotDomainConfiguration).GetServiceType()).ToDataRes(types.String)
+	},
+	"aws.iot.domainConfiguration.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIotDomainConfiguration).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.iot.domainConfiguration.lastStatusChangedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIotDomainConfiguration).GetLastStatusChangedAt()).ToDataRes(types.Time)
+	},
+	"aws.iot.domainConfiguration.tlsSecurityPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIotDomainConfiguration).GetTlsSecurityPolicy()).ToDataRes(types.String)
+	},
+	"aws.iot.domainConfiguration.applicationProtocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIotDomainConfiguration).GetApplicationProtocol()).ToDataRes(types.String)
+	},
+	"aws.iot.domainConfiguration.authenticationType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIotDomainConfiguration).GetAuthenticationType()).ToDataRes(types.String)
+	},
+	"aws.iot.domainConfiguration.ocspCheckEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIotDomainConfiguration).GetOcspCheckEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.iot.domainConfiguration.serverCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIotDomainConfiguration).GetServerCertificates()).ToDataRes(types.Array(types.Resource("aws.acm.certificate")))
 	},
 }
 
@@ -111049,6 +111101,70 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.connect.queue.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsConnectQueue).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.iot.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIot).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.iot.domainConfigurations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIot).DomainConfigurations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.iot.domainConfiguration.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIotDomainConfiguration).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.iot.domainConfiguration.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIotDomainConfiguration).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.iot.domainConfiguration.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIotDomainConfiguration).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.iot.domainConfiguration.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIotDomainConfiguration).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.iot.domainConfiguration.domainName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIotDomainConfiguration).DomainName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.iot.domainConfiguration.domainType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIotDomainConfiguration).DomainType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.iot.domainConfiguration.serviceType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIotDomainConfiguration).ServiceType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.iot.domainConfiguration.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIotDomainConfiguration).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.iot.domainConfiguration.lastStatusChangedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIotDomainConfiguration).LastStatusChangedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.iot.domainConfiguration.tlsSecurityPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIotDomainConfiguration).TlsSecurityPolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.iot.domainConfiguration.applicationProtocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIotDomainConfiguration).ApplicationProtocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.iot.domainConfiguration.authenticationType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIotDomainConfiguration).AuthenticationType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.iot.domainConfiguration.ocspCheckEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIotDomainConfiguration).OcspCheckEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.iot.domainConfiguration.serverCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIotDomainConfiguration).ServerCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 }
@@ -271421,5 +271537,187 @@ func (c *mqlAwsConnectQueue) GetOutboundFlow() *plugin.TValue[*mqlAwsConnectCont
 func (c *mqlAwsConnectQueue) GetTags() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
 		return c.tags()
+	})
+}
+
+// mqlAwsIot for the aws.iot resource
+type mqlAwsIot struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsIotInternal it will be used here
+	DomainConfigurations plugin.TValue[[]any]
+}
+
+// createAwsIot creates a new instance of this resource
+func createAwsIot(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsIot{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.iot", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsIot) MqlName() string {
+	return "aws.iot"
+}
+
+func (c *mqlAwsIot) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsIot) GetDomainConfigurations() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DomainConfigurations, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.iot", c.__id, "domainConfigurations")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.domainConfigurations()
+	})
+}
+
+// mqlAwsIotDomainConfiguration for the aws.iot.domainConfiguration resource
+type mqlAwsIotDomainConfiguration struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsIotDomainConfigurationInternal
+	Arn                 plugin.TValue[string]
+	Name                plugin.TValue[string]
+	Region              plugin.TValue[string]
+	DomainName          plugin.TValue[string]
+	DomainType          plugin.TValue[string]
+	ServiceType         plugin.TValue[string]
+	Status              plugin.TValue[string]
+	LastStatusChangedAt plugin.TValue[*time.Time]
+	TlsSecurityPolicy   plugin.TValue[string]
+	ApplicationProtocol plugin.TValue[string]
+	AuthenticationType  plugin.TValue[string]
+	OcspCheckEnabled    plugin.TValue[bool]
+	ServerCertificates  plugin.TValue[[]any]
+}
+
+// createAwsIotDomainConfiguration creates a new instance of this resource
+func createAwsIotDomainConfiguration(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsIotDomainConfiguration{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.iot.domainConfiguration", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsIotDomainConfiguration) MqlName() string {
+	return "aws.iot.domainConfiguration"
+}
+
+func (c *mqlAwsIotDomainConfiguration) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsIotDomainConfiguration) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsIotDomainConfiguration) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsIotDomainConfiguration) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsIotDomainConfiguration) GetDomainName() *plugin.TValue[string] {
+	return &c.DomainName
+}
+
+func (c *mqlAwsIotDomainConfiguration) GetDomainType() *plugin.TValue[string] {
+	return &c.DomainType
+}
+
+func (c *mqlAwsIotDomainConfiguration) GetServiceType() *plugin.TValue[string] {
+	return &c.ServiceType
+}
+
+func (c *mqlAwsIotDomainConfiguration) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsIotDomainConfiguration) GetLastStatusChangedAt() *plugin.TValue[*time.Time] {
+	return &c.LastStatusChangedAt
+}
+
+func (c *mqlAwsIotDomainConfiguration) GetTlsSecurityPolicy() *plugin.TValue[string] {
+	return &c.TlsSecurityPolicy
+}
+
+func (c *mqlAwsIotDomainConfiguration) GetApplicationProtocol() *plugin.TValue[string] {
+	return &c.ApplicationProtocol
+}
+
+func (c *mqlAwsIotDomainConfiguration) GetAuthenticationType() *plugin.TValue[string] {
+	return &c.AuthenticationType
+}
+
+func (c *mqlAwsIotDomainConfiguration) GetOcspCheckEnabled() *plugin.TValue[bool] {
+	return &c.OcspCheckEnabled
+}
+
+func (c *mqlAwsIotDomainConfiguration) GetServerCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ServerCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.iot.domainConfiguration", c.__id, "serverCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.serverCertificates()
 	})
 }

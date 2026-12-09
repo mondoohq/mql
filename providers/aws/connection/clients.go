@@ -80,6 +80,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/identitystore"
 	"github.com/aws/aws-sdk-go-v2/service/imagebuilder"
 	"github.com/aws/aws-sdk-go-v2/service/inspector2"
+	"github.com/aws/aws-sdk-go-v2/service/iot"
 	"github.com/aws/aws-sdk-go-v2/service/kafka"
 	"github.com/aws/aws-sdk-go-v2/service/kendra"
 	"github.com/aws/aws-sdk-go-v2/service/keyspaces"
@@ -463,6 +464,10 @@ func (t *AwsConnection) AccessAnalyzer(region string) *accessanalyzer.Client {
 
 func (t *AwsConnection) Acm(region string) *acm.Client {
 	return regionalClient(t, "acm", region, acm.NewFromConfig)
+}
+
+func (t *AwsConnection) Iot(region string) *iot.Client {
+	return regionalClient(t, "iot", region, iot.NewFromConfig)
 }
 
 func (t *AwsConnection) Athena(region string) *athena.Client {

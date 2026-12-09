@@ -45077,3 +45077,71 @@ private aws.connect.queue @defaults("name status") {
   // Tags on the queue
   tags() map[string]string
 }
+
+// AWS IoT Core
+//
+// AWS IoT Core endpoints across every enabled region. Each entry in
+// `domainConfigurations` reports an endpoint devices connect to, the TLS
+// security policy that sets the protocol versions and cipher suites it
+// negotiates, and the server certificates it presents.
+aws.iot @defaults("domainConfigurations") {
+  // Domain configurations across all enabled regions
+  domainConfigurations() []aws.iot.domainConfiguration
+}
+
+// AWS IoT Core domain configuration
+//
+// An endpoint of AWS IoT Core, either a default endpoint of the account such
+// as `iot:Data-ATS` or a configurable endpoint with an AWS managed or custom
+// domain. `tlsSecurityPolicy` names the TLS security policy that decides which
+// TLS versions and cipher suites devices can negotiate, for example
+// IoTSecurityPolicy_TLS13_1_2_2022_10; `serverCertificates` resolves the ACM
+// certificates a custom domain presents.
+private aws.iot.domainConfiguration @defaults("name domainName tlsSecurityPolicy region") {
+  // ARN of the domain configuration
+  arn string
+  // Name of the domain configuration
+  name string
+  // Region of the domain configuration
+  region string
+  // Domain name devices connect to
+  domainName string
+  // Type of the domain
+  //
+  // One of ENDPOINT (a default endpoint of the account), AWS_MANAGED, or CUSTOMER_MANAGED.
+  domainType string
+  // Type of service the endpoint delivers: DATA, CREDENTIAL_PROVIDER, or JOBS
+  serviceType string
+  // Status of the domain configuration: ENABLED or DISABLED
+  status string
+  // Time the status of the domain configuration last changed
+  lastStatusChangedAt time
+  // Name of the TLS security policy of the endpoint
+  //
+  // The policy decides which TLS protocol versions and cipher suites the
+  // endpoint accepts, for example IoTSecurityPolicy_TLS13_1_3_2022_10 (TLS 1.3
+  // only) or IoTSecurityPolicy_TLS13_1_2_2022_10 (TLS 1.2 and 1.3). Null when
+  // the endpoint reports no TLS configuration, in which case AWS IoT Core
+  // applies its default policy.
+  tlsSecurityPolicy string
+  // Application-layer protocol of the endpoint
+  //
+  // One of SECURE_MQTT, MQTT_WSS, HTTPS, or DEFAULT (selected per connection
+  // through port and ALPN). Null when the endpoint reports none.
+  applicationProtocol string
+  // Authentication type of the endpoint
+  //
+  // One of AWS_X509, CUSTOM_AUTH_X509, CUSTOM_AUTH, AWS_SIGV4, or DEFAULT
+  // (selected per connection through port and ALPN). Null when the endpoint
+  // reports none.
+  authenticationType string
+  // Whether the endpoint checks the revocation status of its server certificate through OCSP
+  //
+  // Null when the endpoint reports no server certificate configuration.
+  ocspCheckEnabled bool
+  // ACM certificates the endpoint presents to devices
+  //
+  // Empty for default and AWS managed domains, which present a certificate
+  // owned by AWS.
+  serverCertificates() []aws.acm.certificate
+}
