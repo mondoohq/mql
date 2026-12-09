@@ -473,3 +473,35 @@ func newMqlOktaAuthorizationServerClaim(runtime *plugin.Runtime, authServerId st
 func (o *mqlOktaAuthorizationServerClaim) id() (string, error) {
 	return "okta.authorizationServer.claim/" + o.AuthorizationServerId.Data + "/" + o.Id.Data, o.Id.Error
 }
+
+// signingKey resolves the server's signing credential against the keys it
+// publishes, which keys already fetches, so no request is made per server.
+func (o *mqlOktaAuthorizationServer) signingKey() (*mqlOktaAuthorizationServerKey, error) {
+	if o.SigningKid.Error != nil {
+		return nil, o.SigningKid.Error
+	}
+	if o.SigningKid.Data == "" {
+		o.SigningKey.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	keys := o.GetKeys()
+	if keys.Error != nil {
+		return nil, keys.Error
+	}
+	if key := findAuthorizationServerKey(keys.Data, o.SigningKid.Data); key != nil {
+		return key, nil
+	}
+	o.SigningKey.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
+// findAuthorizationServerKey returns the key with the given kid, or nil.
+func findAuthorizationServerKey(keys []any, kid string) *mqlOktaAuthorizationServerKey {
+	for _, k := range keys {
+		key, ok := k.(*mqlOktaAuthorizationServerKey)
+		if ok && key.Kid.Data == kid {
+			return key
+		}
+	}
+	return nil
+}

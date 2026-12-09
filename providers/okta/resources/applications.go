@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/okta/okta-sdk-golang/v6/okta"
+	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
@@ -51,6 +52,59 @@ type oktaUniversalLogoutRaw struct {
 	Protocol      string `json:"protocol,omitempty"`
 	Status        string `json:"status,omitempty"`
 	SupportType   string `json:"supportType,omitempty"`
+}
+
+// oktaAppCryptoSettings holds the algorithm choices and certificates read out
+// of an application's settings and credentials. Only SAML apps carry signOn
+// with these keys, and only OAuth 2.0 clients carry oauthClient, so every value
+// is absent on the other kinds of application.
+type oktaAppCryptoSettings struct {
+	Settings struct {
+		SignOn struct {
+			SignatureAlgorithm  string `json:"signatureAlgorithm"`
+			DigestAlgorithm     string `json:"digestAlgorithm"`
+			AssertionEncryption struct {
+				Enabled               bool     `json:"enabled"`
+				EncryptionAlgorithm   string   `json:"encryptionAlgorithm"`
+				KeyTransportAlgorithm string   `json:"keyTransportAlgorithm"`
+				X5c                   []string `json:"x5c"`
+			} `json:"assertionEncryption"`
+			SpCertificate struct {
+				X5c []string `json:"x5c"`
+			} `json:"spCertificate"`
+		} `json:"signOn"`
+		OauthClient struct {
+			IdTokenEncryptedResponseAlg string `json:"id_token_encrypted_response_alg"`
+			RequestObjectSigningAlg     string `json:"request_object_signing_alg"`
+		} `json:"oauthClient"`
+	}
+	Credentials struct {
+		OauthClient struct {
+			TokenEndpointAuthMethod string `json:"token_endpoint_auth_method"`
+		} `json:"oauthClient"`
+	}
+}
+
+// decodeOktaAppCryptoSettings reads the algorithm settings out of the raw
+// settings and credentials blocks. A block that is absent leaves its values
+// empty. A block whose shape is not the expected one is logged and left empty
+// too, so one unusual application does not take the whole application list
+// down with it.
+func decodeOktaAppCryptoSettings(id string, settings, credentials json.RawMessage) *oktaAppCryptoSettings {
+	res := &oktaAppCryptoSettings{}
+	if len(settings) > 0 {
+		if err := json.Unmarshal(settings, &res.Settings); err != nil {
+			log.Warn().Err(err).Str("application", id).Msg("okta> cannot read algorithm settings of application")
+			res.Settings = oktaAppCryptoSettings{}.Settings
+		}
+	}
+	if len(credentials) > 0 {
+		if err := json.Unmarshal(credentials, &res.Credentials); err != nil {
+			log.Warn().Err(err).Str("application", id).Msg("okta> cannot read OAuth client credentials of application")
+			res.Credentials = oktaAppCryptoSettings{}.Credentials
+		}
+	}
+	return res
 }
 
 func oktaApplicationFromUnion(item okta.ListApplications200ResponseInner) (*oktaApplicationRaw, error) {
@@ -189,24 +243,35 @@ func oktaApplicationArgs(entry *oktaApplicationRaw) (map[string]*llx.RawData, er
 		return nil, err
 	}
 
+	crypto := decodeOktaAppCryptoSettings(entry.Id, entry.Settings, entry.Credentials)
+	signOn := crypto.Settings.SignOn
+
 	return map[string]*llx.RawData{
-		"id":                           llx.StringData(entry.Id),
-		"name":                         llx.StringData(entry.Name),
-		"label":                        llx.StringData(entry.Label),
-		"created":                      llx.TimeDataPtr(entry.Created),
-		"lastUpdated":                  llx.TimeDataPtr(entry.LastUpdated),
-		"credentials":                  llx.DictData(credentials),
-		"features":                     llx.ArrayData(convert.SliceAnyToInterface(entry.Features), types.String),
-		"licensing":                    llx.DictData(licensing),
-		"profile":                      llx.DictData(profile),
-		"settings":                     llx.DictData(settings),
-		"signOnMode":                   llx.StringData(entry.SignOnMode),
-		"status":                       llx.StringData(entry.Status),
-		"visibility":                   llx.DictData(visibility),
-		"universalLogoutStatus":        llx.StringData(ul.Status),
-		"universalLogoutSupportType":   llx.StringData(ul.SupportType),
-		"universalLogoutProtocol":      llx.StringData(ul.Protocol),
-		"universalLogoutIdentityStack": llx.StringData(ul.IdentityStack),
+		"id":                                    llx.StringData(entry.Id),
+		"name":                                  llx.StringData(entry.Name),
+		"label":                                 llx.StringData(entry.Label),
+		"created":                               llx.TimeDataPtr(entry.Created),
+		"lastUpdated":                           llx.TimeDataPtr(entry.LastUpdated),
+		"credentials":                           llx.DictData(credentials),
+		"features":                              llx.ArrayData(convert.SliceAnyToInterface(entry.Features), types.String),
+		"licensing":                             llx.DictData(licensing),
+		"profile":                               llx.DictData(profile),
+		"settings":                              llx.DictData(settings),
+		"signOnMode":                            llx.StringData(entry.SignOnMode),
+		"status":                                llx.StringData(entry.Status),
+		"visibility":                            llx.DictData(visibility),
+		"universalLogoutStatus":                 llx.StringData(ul.Status),
+		"universalLogoutSupportType":            llx.StringData(ul.SupportType),
+		"universalLogoutProtocol":               llx.StringData(ul.Protocol),
+		"universalLogoutIdentityStack":          llx.StringData(ul.IdentityStack),
+		"samlSignatureAlgorithm":                llx.StringData(signOn.SignatureAlgorithm),
+		"samlDigestAlgorithm":                   llx.StringData(signOn.DigestAlgorithm),
+		"samlAssertionEncryptionEnabled":        llx.BoolData(signOn.AssertionEncryption.Enabled),
+		"samlAssertionEncryptionAlgorithm":      llx.StringData(signOn.AssertionEncryption.EncryptionAlgorithm),
+		"samlKeyTransportAlgorithm":             llx.StringData(signOn.AssertionEncryption.KeyTransportAlgorithm),
+		"oidcIdTokenEncryptedResponseAlgorithm": llx.StringData(crypto.Settings.OauthClient.IdTokenEncryptedResponseAlg),
+		"oidcRequestObjectSigningAlgorithm":     llx.StringData(crypto.Settings.OauthClient.RequestObjectSigningAlg),
+		"oauthTokenEndpointAuthMethod":          llx.StringData(crypto.Credentials.OauthClient.TokenEndpointAuthMethod),
 	}, nil
 }
 
@@ -290,4 +355,43 @@ func (o *mqlOktaApplication) signingKeys() ([]any, error) {
 
 func (o *mqlOktaApplicationKey) id() (string, error) {
 	return "okta.application.key/" + o.ApplicationId.Data + "/" + o.Kid.Data, o.Kid.Error
+}
+
+// appSettingsX5c reads an x5c list at the given path of the settings dict.
+func appSettingsX5c(settings any, path ...string) []string {
+	cur := settings
+	for _, key := range path {
+		m, ok := cur.(map[string]any)
+		if !ok {
+			return nil
+		}
+		cur = m[key]
+	}
+	list, ok := cur.([]any)
+	if !ok {
+		return nil
+	}
+	return oktaStringList(list)
+}
+
+func (o *mqlOktaApplication) samlAssertionEncryptionCertificates() ([]any, error) {
+	if o.Settings.Error != nil {
+		return nil, o.Settings.Error
+	}
+	return oktaCertificates(o.MqlRuntime, appSettingsX5c(o.Settings.Data, "signOn", "assertionEncryption", "x5c"))
+}
+
+func (o *mqlOktaApplication) samlSpCertificate() (plugin.Resource, error) {
+	if o.Settings.Error != nil {
+		return nil, o.Settings.Error
+	}
+	cert, err := oktaFirstCertificate(o.MqlRuntime, appSettingsX5c(o.Settings.Data, "signOn", "spCertificate", "x5c"))
+	if err != nil {
+		return nil, err
+	}
+	if cert == nil {
+		o.SamlSpCertificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return cert, nil
 }

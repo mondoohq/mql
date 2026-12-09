@@ -182,3 +182,74 @@ func (o *mqlOktaAuthenticator) userVerification() (string, error) {
 	}
 	return o.settings.UserVerification, nil
 }
+
+type mqlOktaAuthenticatorAaguidInternal struct {
+	// rootX5c holds the attestation root certificates as served: one base64
+	// DER certificate per entry.
+	rootX5c []string
+}
+
+// customAaguids lists the FIDO2 models an administrator registered on the
+// webauthn authenticator. Okta keeps custom AAGUIDs only there, so other
+// authenticators are not asked.
+func (o *mqlOktaAuthenticator) customAaguids() ([]any, error) {
+	if o.Key.Error != nil {
+		return nil, o.Key.Error
+	}
+	if o.Key.Data != "webauthn" || o.Id.Data == "" {
+		return []any{}, nil
+	}
+
+	conn := o.MqlRuntime.Connection.(*connection.OktaConnection)
+	client := conn.Client()
+
+	ctx := context.Background()
+	entries, resp, err := client.AuthenticatorAPI.ListAllCustomAAGUIDs(ctx, o.Id.Data).Execute()
+	if err != nil {
+		return nil, oktaClassifiedError(resp, err, "okta.authenticators.read")
+	}
+	all, err := oktaCollectPages(entries, resp)
+	if err != nil {
+		return nil, err
+	}
+
+	list := make([]any, 0, len(all))
+	for i := range all {
+		r, err := newMqlOktaAuthenticatorAaguid(o.MqlRuntime, o.Id.Data, &all[i])
+		if err != nil {
+			return nil, err
+		}
+		list = append(list, r)
+	}
+	return list, nil
+}
+
+func newMqlOktaAuthenticatorAaguid(runtime *plugin.Runtime, authenticatorId string, entry *okta.CustomAAGUIDResponseObject) (*mqlOktaAuthenticatorAaguid, error) {
+	var fips, hardware, platform *bool
+	if c := entry.AuthenticatorCharacteristics; c != nil {
+		fips, hardware, platform = c.FipsCompliant, c.HardwareProtected, c.PlatformAttached
+	}
+	aaguid := oktaStr(entry.Aaguid)
+	r, err := CreateResource(runtime, "okta.authenticator.aaguid", map[string]*llx.RawData{
+		"__id":              llx.StringData("okta.authenticator.aaguid/" + authenticatorId + "/" + aaguid),
+		"aaguid":            llx.StringData(aaguid),
+		"name":              llx.StringData(oktaStr(entry.Name)),
+		"fipsCompliant":     llx.BoolDataPtr(fips),
+		"hardwareProtected": llx.BoolDataPtr(hardware),
+		"platformAttached":  llx.BoolDataPtr(platform),
+	})
+	if err != nil {
+		return nil, err
+	}
+	res := r.(*mqlOktaAuthenticatorAaguid)
+	for _, root := range entry.AttestationRootCertificates {
+		if root.X5c != nil {
+			res.rootX5c = append(res.rootX5c, *root.X5c)
+		}
+	}
+	return res, nil
+}
+
+func (o *mqlOktaAuthenticatorAaguid) attestationRootCertificates() ([]any, error) {
+	return oktaCertificates(o.MqlRuntime, o.rootX5c)
+}

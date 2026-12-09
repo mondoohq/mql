@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/okta"
 option go_package = "go.mondoo.com/mql/providers/okta/resources"
@@ -37,6 +38,14 @@ okta @root {
   apiTokens() []okta.api.token
   // External identity providers federated with the Okta org (SAML2, OIDC, social)
   identityProviders() []okta.identityProvider
+  // Certificates Okta trusts to verify assertions from federated identity providers
+  //
+  // The org-wide store of IdP keys. Each SAML2 or X509 identity provider
+  // selects one of them as its `trustKey`, and Okta accepts an assertion or
+  // client certificate only when it verifies against that key, so their
+  // `certificates` show the key algorithm, key size and signature algorithm
+  // of every inbound federation trust.
+  identityProviderKeys() []okta.identityProvider.key
   // Custom OAuth 2.0 authorization servers defined in the Okta org
   authorizationServers() []okta.authorizationServer
   // Resource sets that scope custom administrator roles
@@ -516,6 +525,37 @@ private okta.authenticator @defaults("name key status") {
   created time
   // Timestamp when the authenticator was last updated
   lastUpdated time
+  // FIDO2 authenticator models added to this WebAuthn authenticator
+  //
+  // The custom AAGUIDs an administrator registered, each with the attestation
+  // root certificates Okta verifies the model's attestation against. Empty for
+  // authenticators other than webauthn.
+  customAaguids() []okta.authenticator.aaguid
+}
+
+// FIDO2 authenticator model registered on a WebAuthn authenticator
+//
+// A custom AAGUID added to the webauthn authenticator, with the attestation
+// root certificates Okta checks a security key's attestation against and the
+// characteristics the administrator recorded for the model. The `aaguid`
+// identifies the model, for example `cb69481e-8ff7-4039-93ec-0a2729a154a8`.
+private okta.authenticator.aaguid @defaults("name aaguid") {
+  // Authenticator Attestation GUID of the model
+  aaguid string
+  // Display name of the model
+  name string
+  // Whether the model is recorded as FIPS compliant
+  fipsCompliant bool
+  // Whether the model is recorded as keeping its keys in hardware
+  hardwareProtected bool
+  // Whether the model is recorded as built into the device (a platform authenticator)
+  platformAttached bool
+  // Attestation root certificates of the model
+  //
+  // The trust anchors Okta verifies a security key's attestation against,
+  // with the key algorithm, key size, signature algorithm and validity of
+  // each.
+  attestationRootCertificates() []network.certificate
 }
 
 // Okta API Token
@@ -861,6 +901,51 @@ private okta.application @defaults("name") {
   // from the same vendor, in which case ending this session can end the
   // user's sessions in those too.
   universalLogoutIdentityStack string
+  // Algorithm that signs the SAML response and assertion
+  //
+  // RSA_SHA256 or RSA_SHA1. Empty for applications that are not SAML.
+  samlSignatureAlgorithm string
+  // Digest algorithm of the SAML signature
+  //
+  // SHA256 or SHA1. Empty for applications that are not SAML.
+  samlDigestAlgorithm string
+  // Whether Okta encrypts the SAML assertions it sends to the application
+  samlAssertionEncryptionEnabled bool
+  // Algorithm that encrypts SAML assertions
+  //
+  // Block cipher for the assertion content, such as AES256_CBC or AES256_GCM.
+  // Empty when assertion encryption is not configured.
+  samlAssertionEncryptionAlgorithm string
+  // Algorithm that encrypts the key of an encrypted SAML assertion
+  //
+  // RSA_OAEP or RSA_15. Empty when assertion encryption is not configured.
+  samlKeyTransportAlgorithm string
+  // Certificates Okta encrypts SAML assertions to
+  //
+  // The application's encryption certificate chain, leaf first, with the key
+  // algorithm, key size and validity of each. Empty when assertion encryption
+  // is not configured.
+  samlAssertionEncryptionCertificates() []network.certificate
+  // Certificate that verifies the application's signed SAML requests
+  //
+  // The service provider certificate Okta uses to check the signature of
+  // single logout requests from the application. Null when none is uploaded.
+  samlSpCertificate() network.certificate
+  // Algorithm Okta encrypts ID tokens with for this OIDC client
+  //
+  // A JWE key management algorithm such as RSA-OAEP-256. Empty when ID tokens
+  // are signed but not encrypted.
+  oidcIdTokenEncryptedResponseAlgorithm string
+  // Algorithm the OIDC client must sign request objects with
+  //
+  // Such as RS256. Empty when the client sends no signed request objects.
+  oidcRequestObjectSigningAlgorithm string
+  // How the OAuth 2.0 client authenticates at the token endpoint
+  //
+  // One of client_secret_basic, client_secret_post, client_secret_jwt,
+  // private_key_jwt, tls_client_auth, or none. Empty for applications that
+  // are not OAuth 2.0 clients.
+  oauthTokenEndpointAuthMethod string
   // Signing keys/certificates published for this application (for SAML/OIDC signing)
   signingKeys() []okta.application.key
   // Users assigned to the application
@@ -963,6 +1048,12 @@ private okta.application.key @defaults("kid status expiresAt") {
   expiresAt time
   // X.509 certificate chain (PEM/DER without headers, base64-encoded)
   x5c []string
+  // Certificates of the X.509 chain, leaf first
+  //
+  // The parsed form of `x5c`, with the key algorithm, key size, signature
+  // algorithm and validity of each certificate. Entries that do not decode as
+  // a certificate are left out.
+  certificates() []network.certificate
   // SHA-1 thumbprint of the X.509 certificate
   x5t string
   // SHA-256 thumbprint of the X.509 certificate
@@ -1500,15 +1591,34 @@ private okta.identityProvider @defaults("name type status") {
   //
   // Okta signs requests sent to the IdP with these keys and also uses them to
   // decrypt SAML assertions the IdP encrypts. The IdP certificate that Okta
-  // trusts for assertions or tokens issued by the IdP is not part of this list.
+  // trusts for assertions or tokens issued by the IdP is not part of this
+  // list; that one is `trustKey`.
   signingKeys() []okta.identityProvider.key
+  // Key Okta trusts to verify assertions from this identity provider
+  //
+  // The IdP certificate selected by the protocol's `credentials.trust.kid`,
+  // resolved from `okta.identityProviderKeys`. Null for identity providers
+  // that select no trust key, such as OIDC and social providers that publish
+  // their keys at a JWKS endpoint.
+  trustKey() okta.identityProvider.key
+  // Further keys Okta accepts to verify assertions from this identity provider
+  //
+  // The IdP certificates selected by the protocol's
+  // `credentials.trust.additionalKids`, beside `trustKey`, as configured
+  // while a SAML identity provider rotates its certificate. Empty when none
+  // are configured.
+  additionalTrustKeys() []okta.identityProvider.key
 }
 
-// Okta Identity Provider signing key (JsonWebKey)
+// Okta Identity Provider key (JsonWebKey)
 //
-// JsonWebKey that Okta uses to sign requests to a federated identity provider
-// and to decrypt SAML assertions the provider encrypts. The `kid` selects the
-// key within the owning identity provider, signing algorithm
+// JsonWebKey of a federated identity provider. Keys listed under an identity
+// provider's `signingKeys` are the ones Okta uses to sign requests to it and
+// to decrypt SAML assertions it encrypts. Keys listed under
+// `okta.identityProviderKeys`, or returned by `trustKey`, are the IdP
+// certificates Okta trusts to verify assertions; `identityProviderId` is
+// empty for those, since one key can be shared by several identity
+// providers. The `kid` selects the key, signing algorithm
 // metadata (`alg`, `kty`, `use`, `keyOps`) describes how it is applied, and
 // the embedded X.509 certificate chain (`x5c`) with SHA-1/SHA-256 thumbprints
 // (`x5t`, `x5tS256`) plus the RSA modulus and exponent (`n`, `e`) carry the
@@ -1517,6 +1627,8 @@ private okta.identityProvider @defaults("name type status") {
 // `alg`, `keyOps`, or `x5t` for every key; those fields are null when absent.
 private okta.identityProvider.key @defaults("kid status expiresAt") {
   // ID of the identity provider this key belongs to
+  //
+  // Empty for a trust key from the org-wide IdP key store.
   identityProviderId string
   // Key ID
   kid string
@@ -1538,6 +1650,12 @@ private okta.identityProvider.key @defaults("kid status expiresAt") {
   expiresAt time
   // X.509 certificate chain (PEM/DER without headers, base64-encoded)
   x5c []string
+  // Certificates of the X.509 chain, leaf first
+  //
+  // The parsed form of `x5c`, with the key algorithm, key size, signature
+  // algorithm and validity of each certificate. Entries that do not decode as
+  // a certificate are left out.
+  certificates() []network.certificate
   // SHA-1 thumbprint of the X.509 certificate
   x5t string
   // SHA-256 thumbprint of the X.509 certificate
@@ -1577,7 +1695,15 @@ private okta.authorizationServer @defaults("name status issuer") {
   // Acceptable audiences for access tokens minted by this server
   audiences []string
   // Key ID of the active signing key
-  signingKid string
+  //
+  // Deprecated in favor of signingKey, which resolves the key itself.
+  signingKid @maturity("deprecated") @replaced_by("okta.authorizationServer.signingKey") string
+  // Active signing key
+  //
+  // The key from `keys` that the server currently signs tokens with, selected
+  // by the server's signing credential. Null when the server names no signing
+  // key or the key is not among the published ones.
+  signingKey() okta.authorizationServer.key
   // Signing key rotation mode: AUTO or MANUAL
   signingRotationMode string
   // Timestamp when the signing key was last rotated
@@ -1795,6 +1921,12 @@ private okta.authorizationServer.key @defaults("kid status") {
   expiresAt time
   // X.509 certificate chain (PEM/DER without headers, base64-encoded)
   x5c []string
+  // Certificates of the X.509 chain, leaf first
+  //
+  // The parsed form of `x5c`, with the key algorithm, key size, signature
+  // algorithm and validity of each certificate. Entries that do not decode as
+  // a certificate are left out.
+  certificates() []network.certificate
   // SHA-1 thumbprint of the X.509 certificate
   x5t string
   // SHA-256 thumbprint of the X.509 certificate
