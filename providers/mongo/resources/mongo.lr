@@ -61,7 +61,7 @@ mongo.instance @defaults("version") {
   //
   // Deprecated in favor of `tlsDisabledProtocolVersions`, which splits the
   // comma-separated net.tls.disabledProtocols value into a list.
-  tlsDisabledProtocols @maturity("deprecated") string
+  tlsDisabledProtocols @maturity("deprecated") @replaced_by("mongo.instance.tlsDisabledProtocolVersions") string
   // TLS protocol versions explicitly disabled
   //
   // From net.tls.disabledProtocols, split at commas, for example
