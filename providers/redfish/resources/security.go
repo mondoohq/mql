@@ -657,6 +657,9 @@ func certificatesInCollection(runtime *plugin.Runtime, link string, seen map[str
 		if err != nil {
 			return nil, err
 		}
+		if c, ok := o.(*mqlRedfishCertificate); ok {
+			c.certificateString = cert.CertificateString
+		}
 		res = append(res, o)
 	}
 	return res, nil

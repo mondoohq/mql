@@ -788,6 +788,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"redfish.certificate.selfSigned": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlRedfishCertificate).GetSelfSigned()).ToDataRes(types.Bool)
 	},
+	"redfish.certificate.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishCertificate).GetCertificate()).ToDataRes(types.Resource("certificate"))
+	},
+	"redfish.certificate.certificateChain": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedfishCertificate).GetCertificateChain()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
 	"redfish.sessionService.serviceEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlRedfishSessionService).GetServiceEnabled()).ToDataRes(types.Bool)
 	},
@@ -1767,6 +1773,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"redfish.certificate.selfSigned": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlRedfishCertificate).SelfSigned, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"redfish.certificate.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishCertificate).Certificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
+	"redfish.certificate.certificateChain": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedfishCertificate).CertificateChain, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"redfish.sessionService.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3638,7 +3652,7 @@ func (c *mqlRedfishNetworkProtocol) GetSshPreferredAuthentications() *plugin.TVa
 type mqlRedfishCertificate struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlRedfishCertificateInternal it will be used here
+	mqlRedfishCertificateInternal
 	IssuerCommonName         plugin.TValue[string]
 	IssuerOrganization       plugin.TValue[string]
 	SubjectCommonName        plugin.TValue[string]
@@ -3654,6 +3668,8 @@ type mqlRedfishCertificate struct {
 	KeySizeBits              plugin.TValue[int64]
 	KeyAlgorithm             plugin.TValue[string]
 	SelfSigned               plugin.TValue[bool]
+	Certificate              plugin.TValue[plugin.Resource]
+	CertificateChain         plugin.TValue[[]any]
 }
 
 // createRedfishCertificate creates a new instance of this resource
@@ -3746,6 +3762,38 @@ func (c *mqlRedfishCertificate) GetKeyAlgorithm() *plugin.TValue[string] {
 
 func (c *mqlRedfishCertificate) GetSelfSigned() *plugin.TValue[bool] {
 	return &c.SelfSigned
+}
+
+func (c *mqlRedfishCertificate) GetCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.Certificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("redfish.certificate", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.certificate()
+	})
+}
+
+func (c *mqlRedfishCertificate) GetCertificateChain() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CertificateChain, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("redfish.certificate", c.__id, "certificateChain")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificateChain()
+	})
 }
 
 // mqlRedfishSessionService for the redfish.sessionService resource
