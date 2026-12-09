@@ -189,8 +189,8 @@ auth0.client @defaults("name appType") @maturity("experimental") {
   initiateLoginUri string
   // Signing algorithm and lifetime for ID tokens
   //
-  // Keys: alg (RS256 or HS256, where HS256 shares a symmetric secret) and
-  // lifetimeInSeconds.
+  // Keys: alg (one of HS256, RS256, RS512, or PS256, where HS256 shares a
+  // symmetric secret) and lifetimeInSeconds.
   jwtConfiguration dict
   // Free-form metadata attached to the application
   clientMetadata map[string]string
