@@ -6,9 +6,12 @@ package resources
 import (
 	"testing"
 
+	"github.com/Azure/azure-sdk-for-go/sdk/azcore/to"
+	"github.com/Azure/azure-sdk-for-go/sdk/security/keyvault/azcertificates"
 	"github.com/Azure/azure-sdk-for-go/sdk/security/keyvault/azkeys"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 )
 
 func TestIsKeyRotateAction(t *testing.T) {
@@ -176,5 +179,67 @@ func TestDecodeKeyReleasePolicy(t *testing.T) {
 		// Synthetic: malformed input; no target showed this.
 		_, err := decodeKeyReleasePolicy(&azkeys.KeyReleasePolicy{EncodedPolicy: []byte("eyJ2ZXJzaW9uIjoi")})
 		assert.Error(t, err)
+	})
+}
+
+func TestKeyVaultCertificatePolicyArgs(t *testing.T) {
+	const id = "https://vault.vault.azure.net/certificates/cert"
+
+	// Synthetic: an EC policy as Key Vault returns it, with no key size and no
+	// subject; no target showed this.
+	t.Run("EC key leaves keySize null, not zero", func(t *testing.T) {
+		x509Args, keyArgs, issuerArgs := keyVaultCertificatePolicyArgs(id, azcertificates.CertificatePolicy{
+			KeyProperties: &azcertificates.KeyProperties{
+				KeyType:    to.Ptr(azcertificates.KeyTypeEC),
+				Curve:      to.Ptr(azcertificates.CurveNameP256),
+				Exportable: to.Ptr(true),
+			},
+			X509CertificateProperties: &azcertificates.X509CertificateProperties{
+				EnhancedKeyUsage: []*string{to.Ptr("1.3.6.1.5.5.7.3.1"), nil},
+			},
+		})
+		require.NotNil(t, keyArgs)
+		assert.Equal(t, "EC", keyArgs["keyType"].Value)
+		assert.Equal(t, "P-256", keyArgs["curve"].Value)
+		assert.Equal(t, true, keyArgs["exportable"].Value)
+		assert.Same(t, llx.NilData, keyArgs["keySize"])
+		assert.Same(t, llx.NilData, keyArgs["reuseKey"])
+
+		require.NotNil(t, x509Args)
+		assert.Same(t, llx.NilData, x509Args["subject"])
+		assert.Same(t, llx.NilData, x509Args["validityInMonths"])
+		assert.Equal(t, []any{"1.3.6.1.5.5.7.3.1"}, x509Args["ekus"].Value)
+
+		assert.Nil(t, issuerArgs, "absent issuer parameters must not become an empty resource")
+	})
+
+	// Synthetic: an RSA policy with every section set; no target showed this.
+	t.Run("RSA key with all sections", func(t *testing.T) {
+		x509Args, keyArgs, issuerArgs := keyVaultCertificatePolicyArgs(id, azcertificates.CertificatePolicy{
+			KeyProperties: &azcertificates.KeyProperties{
+				KeyType: to.Ptr(azcertificates.KeyTypeRSA),
+				KeySize: to.Ptr(int32(2048)),
+			},
+			X509CertificateProperties: &azcertificates.X509CertificateProperties{
+				Subject:          to.Ptr("CN=example"),
+				ValidityInMonths: to.Ptr(int32(12)),
+			},
+			IssuerParameters: &azcertificates.IssuerParameters{Name: to.Ptr("Self")},
+		})
+		assert.Equal(t, int64(2048), keyArgs["keySize"].Value)
+		assert.Same(t, llx.NilData, keyArgs["curve"])
+		assert.Equal(t, "CN=example", x509Args["subject"].Value)
+		assert.Equal(t, int64(12), x509Args["validityInMonths"].Value)
+		require.NotNil(t, issuerArgs)
+		assert.Equal(t, "Self", issuerArgs["name"].Value)
+		assert.Same(t, llx.NilData, issuerArgs["certificateType"])
+		assert.Equal(t, id+"/policy/issuerParameters", issuerArgs["__id"].Value)
+	})
+
+	t.Run("empty policy yields no sections", func(t *testing.T) {
+		x509Args, keyArgs, issuerArgs := keyVaultCertificatePolicyArgs(id, azcertificates.CertificatePolicy{})
+		assert.Nil(t, x509Args)
+		assert.Nil(t, keyArgs)
+		assert.Nil(t, issuerArgs)
 	})
 }

@@ -3747,7 +3747,9 @@ func azureAppGatewayToMql(runtime *plugin.Runtime, ag network.ApplicationGateway
 	var sslPolicyType, sslMinProtocolVersion string
 	sslCipherSuites := []any{}
 	if ag.Properties != nil {
-		sslPolicyType, _, sslMinProtocolVersion, sslCipherSuites = azureAppGatewaySSLPolicyFields(ag.Properties.SSLPolicy)
+		var sslPolicyName string
+		sslPolicyType, sslPolicyName, sslMinProtocolVersion, sslCipherSuites = azureAppGatewaySSLPolicyFields(ag.Properties.SSLPolicy)
+		sslMinProtocolVersion, sslCipherSuites = resolveAppGwPredefinedSSLPolicy(runtime, ag.ID, sslPolicyType, sslPolicyName, sslMinProtocolVersion, sslCipherSuites)
 	}
 
 	// Build frontend-port lookup so listeners can resolve their bound port,
@@ -4227,6 +4229,122 @@ func azureAppGatewaySSLPolicyFields(sp *network.ApplicationGatewaySSLPolicy) (po
 	return
 }
 
+// applyPredefinedSSLPolicy fills in the minimum protocol version and cipher
+// suites of a Predefined SSL policy. Azure returns only the policy name for
+// those; the values it stands for come from the subscription's list of
+// predefined policies. Policies of any other type, or ones that already carry
+// their values, are returned unchanged.
+func applyPredefinedSSLPolicy(policyType, policyName, minProto string, ciphers []any, predefined map[string]*network.ApplicationGatewaySSLPredefinedPolicy) (string, []any) {
+	if !strings.EqualFold(policyType, string(network.ApplicationGatewaySSLPolicyTypePredefined)) ||
+		policyName == "" || minProto != "" || len(ciphers) > 0 {
+		return minProto, ciphers
+	}
+	pol, ok := predefined[strings.ToLower(policyName)]
+	if !ok || pol == nil || pol.Properties == nil {
+		return minProto, ciphers
+	}
+	if pol.Properties.MinProtocolVersion != nil {
+		minProto = string(*pol.Properties.MinProtocolVersion)
+	}
+	resolved := []any{}
+	for _, cs := range pol.Properties.CipherSuites {
+		if cs != nil {
+			resolved = append(resolved, string(*cs))
+		}
+	}
+	return minProto, resolved
+}
+
+// predefinedSSLPolicyIndex keys predefined SSL policies by lower-cased name.
+func predefinedSSLPolicyIndex(policies []*network.ApplicationGatewaySSLPredefinedPolicy) map[string]*network.ApplicationGatewaySSLPredefinedPolicy {
+	res := make(map[string]*network.ApplicationGatewaySSLPredefinedPolicy, len(policies))
+	for _, p := range policies {
+		if p == nil || p.Name == nil {
+			continue
+		}
+		res[strings.ToLower(*p.Name)] = p
+	}
+	return res
+}
+
+// appGwPredefinedSSLPolicies holds a subscription's predefined application
+// gateway SSL policies, listed once and shared by every gateway and SSL
+// profile of that subscription. It lives in the runtime's resource cache.
+type appGwPredefinedSSLPolicies struct {
+	key      string
+	once     sync.Once
+	policies map[string]*network.ApplicationGatewaySSLPredefinedPolicy
+	err      error
+}
+
+func (c *appGwPredefinedSSLPolicies) MqlName() string { return c.key }
+func (*appGwPredefinedSSLPolicies) MqlID() string     { return "" }
+
+var appGwPredefinedSSLPoliciesMu sync.Mutex
+
+func appGwPredefinedSSLPoliciesOf(runtime *plugin.Runtime, subId string) *appGwPredefinedSSLPolicies {
+	// The key cannot collide with a cached resource, which is keyed by a
+	// resource name, a NUL, and an id.
+	key := "\x00azure.appGwPredefinedSslPolicies\x00" + strings.ToLower(subId)
+	if res, ok := runtime.Resources.Get(key); ok {
+		return res.(*appGwPredefinedSSLPolicies)
+	}
+	appGwPredefinedSSLPoliciesMu.Lock()
+	defer appGwPredefinedSSLPoliciesMu.Unlock()
+	if res, ok := runtime.Resources.Get(key); ok {
+		return res.(*appGwPredefinedSSLPolicies)
+	}
+	c := &appGwPredefinedSSLPolicies{key: key}
+	runtime.Resources.Set(key, c)
+	return c
+}
+
+func (c *appGwPredefinedSSLPolicies) load(runtime *plugin.Runtime, subId string) (map[string]*network.ApplicationGatewaySSLPredefinedPolicy, error) {
+	c.once.Do(func() {
+		conn := runtime.Connection.(*connection.AzureConnection)
+		client, err := network.NewApplicationGatewaysClient(subId, conn.Token(), &arm.ClientOptions{
+			ClientOptions: conn.ClientOptions(),
+		})
+		if err != nil {
+			c.err = err
+			return
+		}
+		all := []*network.ApplicationGatewaySSLPredefinedPolicy{}
+		pager := client.NewListAvailableSSLPredefinedPoliciesPager(nil)
+		for pager.More() {
+			page, err := pager.NextPage(context.Background())
+			if err != nil {
+				c.err = err
+				return
+			}
+			all = append(all, page.Value...)
+		}
+		c.policies = predefinedSSLPolicyIndex(all)
+	})
+	return c.policies, c.err
+}
+
+// resolveAppGwPredefinedSSLPolicy resolves the values of a Predefined SSL
+// policy for the gateway or SSL profile with the given ARM id. The list of
+// predefined policies is fetched only when such a policy is found. When it
+// cannot be read, the values stay as Azure returned them.
+func resolveAppGwPredefinedSSLPolicy(runtime *plugin.Runtime, id *string, policyType, policyName, minProto string, ciphers []any) (string, []any) {
+	if !strings.EqualFold(policyType, string(network.ApplicationGatewaySSLPolicyTypePredefined)) ||
+		policyName == "" || minProto != "" || len(ciphers) > 0 || id == nil {
+		return minProto, ciphers
+	}
+	azureId, err := ParseResourceID(*id)
+	if err != nil || azureId.SubscriptionID == "" {
+		return minProto, ciphers
+	}
+	predefined, err := appGwPredefinedSSLPoliciesOf(runtime, azureId.SubscriptionID).load(runtime, azureId.SubscriptionID)
+	if err != nil {
+		log.Warn().Err(err).Str("subscription", azureId.SubscriptionID).Msg("azure> could not list predefined application gateway SSL policies")
+		return minProto, ciphers
+	}
+	return applyPredefinedSSLPolicy(policyType, policyName, minProto, ciphers, predefined)
+}
+
 func azureAppGatewayBackendHttpSettingsToMql(runtime *plugin.Runtime, s *network.ApplicationGatewayBackendHTTPSettings, trustedRootCertNames map[string]string) (*mqlAzureSubscriptionNetworkServiceApplicationGatewayBackendHttpSettings, error) {
 	protocol := ""
 	hostName := ""
@@ -4319,6 +4437,7 @@ func azureAppGatewaySSLProfileToMql(runtime *plugin.Runtime, p *network.Applicat
 	if p.Properties != nil {
 		props := p.Properties
 		policyType, policyName, minProto, ciphers = azureAppGatewaySSLPolicyFields(props.SSLPolicy)
+		minProto, ciphers = resolveAppGwPredefinedSSLPolicy(runtime, p.ID, policyType, policyName, minProto, ciphers)
 		if props.ClientAuthConfiguration != nil {
 			cac := props.ClientAuthConfiguration
 			if cac.VerifyClientAuthMode != nil {
