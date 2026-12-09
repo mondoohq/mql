@@ -183,6 +183,36 @@ Delete bad tests you find in files you edit and name them in the PR. Never delet
 
 Capture the raw values before you tear the target down. A fixture is still synthesized, for example a PE image built from the measured version resource, and that's fine as long as a comment says so. Measured data catches what invented data hides: on every real Windows host the PE fixed file version equals the `ProductVersion` string, so only a synthetic case can tell the two apart, and only real hosts showed that `clr.dll`'s fixed product version is a constant `4.0.30319.0`.
 
+### Step 3.8: Platform catalog gate
+
+A platform is the whole description of an asset, not only its name. It has four parts: the name, the family, the kind and the runtime. In MQL, `asset.platform`, `asset.family`, `asset.kind` and `asset.runtime` read these parts.
+
+Each provider has a catalog of the platforms that it can set on an asset: `Platforms` in `config/config.go`, usually `connection.Platforms` in `connection/platforms.go`. The build writes the catalog into the provider's JSON file (`<provider>.json`), and each provider release ships that file. **The catalog is written by hand.** Nothing derives it from the code that sets `asset.Platform`. You keep it current.
+
+Why this matters: `cnspec policy lint` reads the catalog of the installed providers. It takes the names and the families of the catalog as the only values of `asset.platform` and `asset.family`, and fails a policy filter that uses another value. A platform or a family that the code sets and the catalog does not have makes the lint reject a correct filter.
+
+Work on a new provider or a new asset includes the catalog. Add or change an entry in the same commit when you do one of these:
+
+- You add a provider. Its catalog has one entry for each platform that the provider can set.
+- You add a discovery target, a connection type or a detection path that gives an asset a platform or a family that the catalog does not have.
+- You change the family, kind or runtime of a platform.
+- You add a family to an asset in code, after the catalog entry is applied. The catalog must declare that family too.
+
+Rules:
+
+- Set the platform of an asset from its catalog entry: `PlatformByName("<name>").Apply(p)`. Do not write the name, family, kind and runtime inline. An inline platform is the usual cause of a missing entry.
+- **To rename a platform, add the new entry and keep the old entry.** An old entry does no harm. Policies that name the old platform still pass the lint, and an asset from an older provider version still has the old name. Example: if `k8s-cluster` becomes `kubernetes`, the catalog has both entries.
+- Do not remove an entry because the code no longer sets it. Remove it only when no supported provider version sets that platform and no policy names it.
+- After the edit, run `SKIP_COMPILE=yes make providers/build/<p>` and check that the provider still builds its config.
+
+The bug is an absence, so look for it. Each platform that the first two commands print must come from a catalog entry. Each line that the third command prints sets a part outside the catalog:
+
+```bash
+grep -rn "inventory.Platform{" providers/<provider> --include='*.go' | grep -v _test
+grep -rn "PlatformByName(" providers/<provider> --include='*.go' | grep -v _test
+grep -rnE "\.(Kind|Runtime|Family) = " providers/<provider> --include='*.go' | grep -v _test
+```
+
 ### Step 4: Verification
 
 Unit tests complement interactive verification, they don't replace it. After each provider change:
@@ -288,6 +318,7 @@ A shorthand means one thing across all providers, because the CLI's pre-scan put
 - [ ] `make test/lint` and `make test/go/plain` pass; `go test -v ./providers/<provider>/...` if the provider has tests
 - [ ] Verified interactively (`mql shell <provider>`, queries from the ticket)
 - [ ] Every new field naming another resource is a typed accessor (Step 1.5)
+- [ ] Every platform and family that the change can set on an asset is in the provider's `Platforms` catalog, written by hand. A renamed platform keeps its old entry (Step 3.8)
 - [ ] Pure Go logic has unit tests (Step 3.6), in the `_test.go` named after the source file; every test added can fail, any found that couldn't was removed, and each case is labelled measured or synthetic (Step 3.7)
 - [ ] No spelling errors: CI runs `crate-ci/typos` (config `_typos.toml`). Fix real typos, add identifiers and product names to `_typos.toml`
 - [ ] `make race/go` if touching concurrency; `make test/integration` if changing core execution

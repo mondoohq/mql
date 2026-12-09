@@ -93,3 +93,4 @@ Show the user:
 - All `.lr.versions` entries for a brand-new provider should use the same version as `config.go` `Version`
 - If you add `mql*Internal` structs, run `./mqlr generate` twice (second pass detects and embeds them)
 - Connection setup (API keys, OAuth, env vars) goes in `connection/connection.go`
+- The `Platforms` catalog of the provider (`config/config.go`) is written by hand. Add one entry for each platform that the provider can set on an asset, with its name, family, kind and runtime. `cnspec policy lint` reads it from the released provider and fails a policy filter with a platform or family that it does not have (AGENTS.md Step 3.8)
