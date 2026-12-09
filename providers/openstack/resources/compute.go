@@ -550,7 +550,7 @@ func (o *mqlOpenstack) keypairs() ([]any, error) {
 			return nil, err
 		}
 		mqlKeypair := res.(*mqlOpenstackComputeKeypair)
-		mqlKeypair.cacheUserID = k.UserID
+		mqlKeypair.cacheUserID = keypairOwnerID(k, c.UserID())
 		out = append(out, mqlKeypair)
 	}
 	return out, nil
@@ -572,6 +572,16 @@ func listKeypairs(ctx context.Context, client *gophercloud.ServiceClient) ([]key
 		return nil, err
 	}
 	return keypairs.ExtractKeyPairs(pages)
+}
+
+// keypairOwnerID returns the user that owns a listed keypair. Nova's list
+// response carries no user_id at any microversion; a list request that names
+// no user returns the keypairs of the token's user, so that user owns them.
+func keypairOwnerID(k keypairs.KeyPair, tokenUserID string) string {
+	if k.UserID != "" {
+		return k.UserID
+	}
+	return tokenUserID
 }
 
 func (r *mqlOpenstackComputeKeypair) user() (*mqlOpenstackUser, error) {
@@ -618,15 +628,11 @@ func (o *mqlOpenstack) serverGroups() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	pages, err := servergroups.List(client, servergroups.ListOpts{}).AllPages(ctx())
+	items, err := listServerGroups(ctx(), client)
 	if err != nil {
 		if translateOpenstackError(err) == nil {
 			return []any{}, nil
 		}
-		return nil, err
-	}
-	items, err := servergroups.ExtractServerGroups(pages)
-	if err != nil {
 		return nil, err
 	}
 
@@ -649,6 +655,23 @@ func (o *mqlOpenstack) serverGroups() ([]any, error) {
 		out = append(out, mqlServerGroup)
 	}
 	return out, nil
+}
+
+// serverGroupMicroversion is the Nova microversion for server group listing.
+// Nova returns project_id and user_id only from 2.13 on; from 2.64 policies
+// and metadata give way to a single policy, so the list stays below that.
+const serverGroupMicroversion = "2.13"
+
+// listServerGroups lists server groups at serverGroupMicroversion without
+// pinning the shared compute client.
+func listServerGroups(ctx context.Context, client *gophercloud.ServiceClient) ([]servergroups.ServerGroup, error) {
+	sc := *client
+	sc.Microversion = serverGroupMicroversion
+	pages, err := servergroups.List(&sc, servergroups.ListOpts{}).AllPages(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return servergroups.ExtractServerGroups(pages)
 }
 
 func (r *mqlOpenstackComputeServerGroup) project() (*mqlOpenstackProject, error) {
