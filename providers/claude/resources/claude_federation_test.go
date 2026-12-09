@@ -55,6 +55,8 @@ func TestServiceAccountArgsActiveAccountReadsNull(t *testing.T) {
 	assert.Nil(t, args["updatedByActorId"].Value)
 }
 
+// Synthetic: poll_status shaped after the SDK's BetaFederationIssuerPollStatus
+// (consecutive_failures, last_fetched_at, next_poll_at); no live issuer measured.
 func TestFederationIssuerArgs(t *testing.T) {
 	var iss anthropic.BetaFederationIssuer
 	require.NoError(t, json.Unmarshal([]byte(`{
@@ -66,7 +68,7 @@ func TestFederationIssuerArgs(t *testing.T) {
 		"max_jwt_lifetime_seconds": 900,
 		"created_at": "2026-03-01T10:00:00Z",
 		"created_by_actor_id": "user_0001",
-		"poll_status": {"status": "ok"}
+		"poll_status": {"consecutive_failures": 2, "last_fetched_at": "2026-03-02T08:00:00Z", "next_poll_at": "2026-03-02T09:00:00Z"}
 	}`), &iss))
 
 	args, err := federationIssuerArgs(iss)
@@ -80,7 +82,9 @@ func TestFederationIssuerArgs(t *testing.T) {
 
 	poll, ok := args["pollStatus"].Value.(map[string]any)
 	require.True(t, ok)
-	assert.Equal(t, "ok", poll["status"])
+	assert.Equal(t, float64(2), poll["consecutive_failures"])
+	assert.Equal(t, "2026-03-02T08:00:00Z", poll["last_fetched_at"])
+	assert.Equal(t, "2026-03-02T09:00:00Z", poll["next_poll_at"])
 }
 
 // An issuer whose nested objects the API omitted must read as null rather than
