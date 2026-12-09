@@ -68,7 +68,10 @@ clickhousecloud.service @defaults("name state") {
   ipAccessList []clickhousecloud.service.ipAccess
   // The service's connection endpoints
   endpoints []clickhousecloud.service.endpoint
-  // Whether encryption at rest with a customer-managed key is enabled
+  // Whether Transparent Data Encryption (TDE) is enabled
+  //
+  // TDE encrypts data at rest. The key is ClickHouse-managed unless a customer
+  // key was configured, so true does not mean a customer-managed key is in use.
   hasTransparentDataEncryption bool
   // Whether the service has private endpoints attached
   hasPrivateEndpoints bool
