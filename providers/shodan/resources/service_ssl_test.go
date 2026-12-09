@@ -4,7 +4,18 @@
 package resources
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/hex"
+	"encoding/pem"
+	"math/big"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/shadowscatcher/shodan/models"
 	"github.com/stretchr/testify/assert"
@@ -47,4 +58,153 @@ func TestBuildTlsResourceKeyedByTransport(t *testing.T) {
 	require.NotNil(t, udpRes.Cert.Data)
 	assert.Equal(t, "tcp.example.com", tcpRes.Cert.Data.SubjectCN.Data)
 	assert.Equal(t, "udp.example.com", udpRes.Cert.Data.SubjectCN.Data)
+}
+
+type testCert struct {
+	cert *x509.Certificate
+	key  *ecdsa.PrivateKey
+	pem  string
+	sha  string
+}
+
+// newTestCert issues a certificate for cn, signed by parent, or self-signed
+// when parent is nil.
+func newTestCert(t *testing.T, cn string, isCA bool, parent *testCert) testCert {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+	tmpl := &x509.Certificate{
+		SerialNumber:          big.NewInt(time.Now().UnixNano()),
+		Subject:               pkix.Name{CommonName: cn},
+		NotBefore:             time.Now().Add(-time.Hour),
+		NotAfter:              time.Now().Add(time.Hour),
+		IsCA:                  isCA,
+		BasicConstraintsValid: true,
+	}
+	signer, signerKey := tmpl, key
+	if parent != nil {
+		signer, signerKey = parent.cert, parent.key
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, signer, &key.PublicKey, signerKey)
+	require.NoError(t, err)
+	cert, err := x509.ParseCertificate(der)
+	require.NoError(t, err)
+	sum := sha256.Sum256(der)
+	return testCert{
+		cert: cert,
+		key:  key,
+		pem:  string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})),
+		sha:  hex.EncodeToString(sum[:]),
+	}
+}
+
+func TestChainCertificate(t *testing.T) {
+	// Synthetic: certificates generated in the test; no Shodan token was
+	// available to record a banner.
+	ca := newTestCert(t, "Example Root CA", true, nil)
+	leaf := newTestCert(t, "www.example.com", false, &ca)
+	chain := []string{leaf.pem, ca.pem}
+
+	t.Run("leaf by fingerprint", func(t *testing.T) {
+		got, cert := chainCertificate(chain, leaf.sha)
+		assert.Equal(t, leaf.pem, got)
+		require.NotNil(t, cert)
+		assert.Equal(t, "www.example.com", cert.Subject.CommonName)
+	})
+
+	t.Run("upper case fingerprint with colons", func(t *testing.T) {
+		var parts []string
+		for i := 0; i < len(ca.sha); i += 2 {
+			parts = append(parts, strings.ToUpper(ca.sha[i:i+2]))
+		}
+		got, cert := chainCertificate(chain, strings.Join(parts, ":"))
+		assert.Equal(t, ca.pem, got)
+		require.NotNil(t, cert)
+		assert.Equal(t, "Example Root CA", cert.Subject.CommonName)
+	})
+
+	t.Run("one entry holding the whole bundle", func(t *testing.T) {
+		got, _ := chainCertificate([]string{leaf.pem + ca.pem}, ca.sha)
+		assert.Equal(t, ca.pem, got)
+	})
+
+	t.Run("no matching entry", func(t *testing.T) {
+		got, cert := chainCertificate([]string{ca.pem}, leaf.sha)
+		assert.Empty(t, got)
+		assert.Nil(t, cert)
+	})
+
+	t.Run("empty fingerprint", func(t *testing.T) {
+		got, cert := chainCertificate(chain, "")
+		assert.Empty(t, got)
+		assert.Nil(t, cert)
+	})
+
+	t.Run("entries that are not PEM are skipped", func(t *testing.T) {
+		got, _ := chainCertificate([]string{"not a certificate", leaf.pem}, leaf.sha)
+		assert.Equal(t, leaf.pem, got)
+	})
+
+	t.Run("matching block that does not parse", func(t *testing.T) {
+		der := []byte{0x30, 0x03, 0x02, 0x01, 0x01}
+		sum := sha256.Sum256(der)
+		bad := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
+		got, cert := chainCertificate([]string{bad}, hex.EncodeToString(sum[:]))
+		assert.Equal(t, bad, got)
+		assert.Nil(t, cert)
+	})
+}
+
+func TestIsSelfSigned(t *testing.T) {
+	// Synthetic: certificates generated in the test.
+	self := newTestCert(t, "router.local", false, nil)
+	assert.True(t, isSelfSigned(self.cert))
+
+	ca := newTestCert(t, "Example Root CA", true, nil)
+	leaf := newTestCert(t, "www.example.com", false, &ca)
+	assert.True(t, isSelfSigned(ca.cert))
+	assert.False(t, isSelfSigned(leaf.cert))
+
+	// A leaf whose subject repeats its issuer's name but whose signature
+	// comes from the issuer's key is not self-signed, though the CN
+	// comparison says it is.
+	device := newTestCert(t, "device", true, nil)
+	sameName := newTestCert(t, "device", false, &device)
+	assert.Equal(t, sameName.cert.RawSubject, sameName.cert.RawIssuer)
+	assert.False(t, isSelfSigned(sameName.cert))
+}
+
+func TestBuildCertResourceSelfSigned(t *testing.T) {
+	// Synthetic: a CA-issued leaf whose subject CN repeats its issuer's CN.
+	runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}}
+	device := newTestCert(t, "device", true, nil)
+	leaf := newTestCert(t, "device", false, &device)
+
+	ssl := &models.SSL{Chain: []string{leaf.pem, device.pem}}
+	ssl.Cert.Subject.CN = "device"
+	ssl.Cert.Issuer.CN = "device"
+	ssl.Cert.Fingerprint.SHA256 = leaf.sha
+
+	res, err := buildTlsResource(runtime, "192.0.2.2", 443, "tcp", ssl)
+	require.NoError(t, err)
+	assert.Equal(t, []any{leaf.pem, device.pem}, res.Chain.Data)
+	require.NotNil(t, res.Cert.Data)
+	assert.False(t, res.Cert.Data.SelfSigned.Data)
+	assert.Equal(t, leaf.pem, res.Cert.Data.leafPEM)
+
+	// Without the chain, only the names can be compared.
+	noChain := &models.SSL{}
+	noChain.Cert = ssl.Cert
+	noChain.Cert.Fingerprint.SHA256 = "00"
+	res, err = buildTlsResource(runtime, "192.0.2.3", 443, "tcp", noChain)
+	require.NoError(t, err)
+	assert.True(t, res.Cert.Data.SelfSigned.Data)
+	assert.Empty(t, res.Cert.Data.leafPEM)
+}
+
+func TestJoinPEMChain(t *testing.T) {
+	// Synthetic: chain entries with surrounding whitespace and blanks.
+	got := joinPEMChain([]any{"\n-----BEGIN CERTIFICATE-----\nAA\n-----END CERTIFICATE-----\n", "", "  ", "-----BEGIN CERTIFICATE-----\nBB\n-----END CERTIFICATE-----"})
+	assert.Equal(t, "-----BEGIN CERTIFICATE-----\nAA\n-----END CERTIFICATE-----\n-----BEGIN CERTIFICATE-----\nBB\n-----END CERTIFICATE-----\n", got)
+	assert.Empty(t, joinPEMChain(nil))
 }

@@ -18,6 +18,7 @@ shodan.domain.tags 11.0.0
 shodan.host 11.0.0
 shodan.host.asn 11.0.0
 shodan.host.cert 13.0.7
+shodan.host.cert.certificate 14.0.17
 shodan.host.cert.expired 13.0.7
 shodan.host.cert.expires 13.0.7
 shodan.host.cert.fingerprintSha1 13.0.7
@@ -75,6 +76,8 @@ shodan.host.tags 11.0.0
 shodan.host.tls 13.0.7
 shodan.host.tls.alpn 13.0.7
 shodan.host.tls.cert 13.0.7
+shodan.host.tls.certificates 14.0.17
+shodan.host.tls.chain 14.0.17
 shodan.host.tls.cipherBits 13.0.7
 shodan.host.tls.cipherName 13.0.7
 shodan.host.tls.cipherVersion 13.0.7

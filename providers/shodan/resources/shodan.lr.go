@@ -317,6 +317,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"shodan.host.tls.cert": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlShodanHostTls).GetCert()).ToDataRes(types.Resource("shodan.host.cert"))
 	},
+	"shodan.host.tls.chain": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlShodanHostTls).GetChain()).ToDataRes(types.Array(types.String))
+	},
+	"shodan.host.tls.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlShodanHostTls).GetCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
 	"shodan.host.cert.fingerprintSha256": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlShodanHostCert).GetFingerprintSha256()).ToDataRes(types.String)
 	},
@@ -361,6 +367,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"shodan.host.cert.selfSigned": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlShodanHostCert).GetSelfSigned()).ToDataRes(types.Bool)
+	},
+	"shodan.host.cert.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlShodanHostCert).GetCertificate()).ToDataRes(types.Resource("certificate"))
 	},
 	"shodan.host.vulnerability.cve": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlShodanHostVulnerability).GetCve()).ToDataRes(types.String)
@@ -700,6 +709,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlShodanHostTls).Cert, ok = plugin.RawToTValue[*mqlShodanHostCert](v.Value, v.Error)
 		return
 	},
+	"shodan.host.tls.chain": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlShodanHostTls).Chain, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"shodan.host.tls.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlShodanHostTls).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"shodan.host.cert.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlShodanHostCert).__id, ok = v.Value.(string)
 		return
@@ -762,6 +779,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"shodan.host.cert.selfSigned": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlShodanHostCert).SelfSigned, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"shodan.host.cert.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlShodanHostCert).Certificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
 		return
 	},
 	"shodan.host.vulnerability.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1334,6 +1355,8 @@ type mqlShodanHostTls struct {
 	CipherVersion       plugin.TValue[string]
 	HasWeakCipher       plugin.TValue[bool]
 	Cert                plugin.TValue[*mqlShodanHostCert]
+	Chain               plugin.TValue[[]any]
+	Certificates        plugin.TValue[[]any]
 }
 
 // createShodanHostTls creates a new instance of this resource
@@ -1436,11 +1459,31 @@ func (c *mqlShodanHostTls) GetCert() *plugin.TValue[*mqlShodanHostCert] {
 	return &c.Cert
 }
 
+func (c *mqlShodanHostTls) GetChain() *plugin.TValue[[]any] {
+	return &c.Chain
+}
+
+func (c *mqlShodanHostTls) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("shodan.host.tls", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
+	})
+}
+
 // mqlShodanHostCert for the shodan.host.cert resource
 type mqlShodanHostCert struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlShodanHostCertInternal it will be used here
+	mqlShodanHostCertInternal
 	FingerprintSha256 plugin.TValue[string]
 	FingerprintSha1   plugin.TValue[string]
 	Expired           plugin.TValue[bool]
@@ -1456,6 +1499,7 @@ type mqlShodanHostCert struct {
 	Serial            plugin.TValue[string]
 	Version           plugin.TValue[int64]
 	SelfSigned        plugin.TValue[bool]
+	Certificate       plugin.TValue[plugin.Resource]
 }
 
 // createShodanHostCert creates a new instance of this resource
@@ -1548,6 +1592,22 @@ func (c *mqlShodanHostCert) GetVersion() *plugin.TValue[int64] {
 
 func (c *mqlShodanHostCert) GetSelfSigned() *plugin.TValue[bool] {
 	return &c.SelfSigned
+}
+
+func (c *mqlShodanHostCert) GetCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.Certificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("shodan.host.cert", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.certificate()
+	})
 }
 
 // mqlShodanHostVulnerability for the shodan.host.vulnerability resource

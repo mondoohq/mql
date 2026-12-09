@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/shodan"
 option go_package = "go.mondoo.com/mql/providers/shodan/resources"
@@ -168,6 +169,18 @@ private shodan.host.tls @defaults("ip port") {
   hasWeakCipher bool
   // Server certificate
   cert shodan.host.cert
+  // Certificate chain in PEM format
+  //
+  // Certificates the service presented during the TLS handshake, leaf first,
+  // one PEM-encoded certificate per entry, as Shodan recorded them.
+  chain []string
+  // Parsed certificate chain
+  //
+  // Certificates the service presented during the TLS handshake, leaf first,
+  // with each certificate's public key algorithm and size, signature
+  // algorithm, subject, issuer and validity. Entries that do not parse as
+  // X.509 are skipped. Empty when Shodan recorded no chain.
+  certificates() []network.certificate
 }
 
 // X.509 certificate parsed from a Shodan SSL/TLS service banner
@@ -200,8 +213,19 @@ private shodan.host.cert @defaults("subjectCN issuerCN expired") {
   serial string
   // Certificate version (e.g. 3 for X.509 v3)
   version int
-  // True if the certificate's subject CN matches its issuer CN (likely self-signed)
+  // Self-signed certificate
+  //
+  // True if the certificate's subject equals its issuer and its signature
+  // verifies with its own public key. When the chain does not carry the
+  // certificate, true if the subject CN and O match the issuer CN and O.
   selfSigned bool
+  // Parsed server certificate
+  //
+  // The certificate from the TLS chain whose SHA256 fingerprint matches
+  // fingerprintSha256, with its public key algorithm and size, signature
+  // algorithm, subject, issuer, validity and extensions. Null when the chain
+  // does not carry it.
+  certificate() network.certificate
 }
 
 // Vulnerability detail from a Shodan host service banner
