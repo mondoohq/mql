@@ -2226,11 +2226,15 @@ gcp.project.computeService.instance @defaults("name id") {
   // Reads the instance metadata `enable-oslogin`, falling back to the project
   // `commonInstanceMetadata` value when the instance does not set it.
   osLoginEnabled() bool
-  // Whether instance-level SSH keys are set in metadata ('ssh-keys'), which grant access outside OS Login / IAM and are unmanaged
+  // Whether instance-level SSH keys are set in metadata
+  //
+  // True when the instance metadata `ssh-keys` or the legacy `sshKeys` value
+  // is set. These keys grant access outside OS Login and IAM and are unmanaged.
   hasInstanceSshKeys() bool
   // Instance-level SSH public keys set in metadata
   //
-  // One entry per key in the instance metadata 'ssh-keys' value. Each
+  // One entry per key in the instance metadata `ssh-keys` value and the
+  // legacy `sshKeys` value, which the guest environment still honors. Each
   // entry carries the `username`, the key `algorithm` (for example
   // ssh-rsa, ecdsa-sha2-nistp256, ssh-ed25519), key size in `bits`, the
   // raw `publicKey`, and any trailing `comment`. Empty when no

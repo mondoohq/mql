@@ -52,3 +52,37 @@ func TestParseInstanceSSHKeys(t *testing.T) {
 		assert.Empty(t, parseInstanceSSHKeys(""))
 	})
 }
+
+func TestInstanceMetadataSSHKeys(t *testing.T) {
+	// Synthetic: the guest environment (guest-agent metadata.go) appends the
+	// legacy `sshKeys` lines to the `ssh-keys` lines; no target showed this.
+	t.Run("legacy sshKeys only", func(t *testing.T) {
+		md := map[string]any{"sshKeys": "alice:" + testEd25519Key}
+		raw := instanceMetadataSSHKeys(md)
+		assert.Equal(t, "alice:"+testEd25519Key, raw)
+		got := parseInstanceSSHKeys(raw)
+		require.Len(t, got, 1)
+		assert.Equal(t, "alice", got[0].(map[string]any)["username"])
+	})
+
+	t.Run("ssh-keys and legacy sshKeys combined", func(t *testing.T) {
+		md := map[string]any{
+			"ssh-keys": "alice:" + testEd25519Key,
+			"sshKeys":  "bob:" + testRSA2048Key,
+		}
+		got := parseInstanceSSHKeys(instanceMetadataSSHKeys(md))
+		require.Len(t, got, 2)
+		assert.Equal(t, "alice", got[0].(map[string]any)["username"])
+		assert.Equal(t, "bob", got[1].(map[string]any)["username"])
+	})
+
+	t.Run("ssh-keys only", func(t *testing.T) {
+		md := map[string]any{"ssh-keys": "alice:" + testEd25519Key}
+		assert.Equal(t, "alice:"+testEd25519Key, instanceMetadataSSHKeys(md))
+	})
+
+	t.Run("no keys", func(t *testing.T) {
+		assert.Equal(t, "", instanceMetadataSSHKeys(map[string]any{"enable-oslogin": "TRUE"}))
+		assert.Equal(t, "", instanceMetadataSSHKeys(nil))
+	})
+}
