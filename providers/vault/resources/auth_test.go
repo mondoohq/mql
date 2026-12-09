@@ -122,3 +122,24 @@ func TestAuthRoleID(t *testing.T) {
 	require.NotEqual(t, a, b)
 	assert.Equal(t, "vault.authMethod/approle/role/ci", a)
 }
+
+// Measured: cert roles web and pq of Vault 2.2.2, 2026-12-09. pq has no
+// allowed common names, which the server sends as null.
+func TestAuthRoleTypeFieldsCert(t *testing.T) {
+	web := authRoleTypeFields("cert", &connection.AuthRole{
+		AllowedCommonNames: ptr([]string{"a.example.com", "b.example.com"}),
+		OCSPEnabled:        ptr(true),
+	})
+	assert.Equal(t, []any{"a.example.com", "b.example.com"}, web["allowedCommonNames"].Value)
+	assert.Equal(t, true, web["ocspEnabled"].Value)
+	assert.Equal(t, llx.NilData, web["roleType"])
+	assert.Equal(t, llx.NilData, web["bindSecretId"])
+
+	pq := authRoleTypeFields("cert", &connection.AuthRole{OCSPEnabled: ptr(false)})
+	assert.Equal(t, []any{}, pq["allowedCommonNames"].Value, "null from the server is empty, not null")
+	assert.Equal(t, false, pq["ocspEnabled"].Value)
+
+	approle := authRoleTypeFields("approle", &connection.AuthRole{})
+	assert.Equal(t, llx.NilData, approle["allowedCommonNames"])
+	assert.Equal(t, llx.NilData, approle["ocspEnabled"])
+}

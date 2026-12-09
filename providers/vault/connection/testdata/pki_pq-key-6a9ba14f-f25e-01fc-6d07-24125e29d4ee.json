@@ -1,0 +1,17 @@
+{
+  "request_id": "669a7396-993a-6df5-8e82-a65faeaad17c",
+  "lease_id": "",
+  "renewable": false,
+  "lease_duration": 0,
+  "data": {
+    "key_id": "6a9ba14f-f25e-01fc-6d07-24125e29d4ee",
+    "key_name": "mlroot",
+    "key_type": "ml-dsa",
+    "parameter_set": "ml-dsa-65",
+    "subject_key_id": "47:73:3f:cb:0a:31:7d:64:34:66:66:9e:e1:03:f7:1c:22:ab:2a:d0"
+  },
+  "wrap_info": null,
+  "warnings": null,
+  "auth": null,
+  "mount_type": "pki"
+}

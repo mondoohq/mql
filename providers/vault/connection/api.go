@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"sort"
 	"strings"
 )
 
@@ -317,6 +318,54 @@ func (c *Client) PKIIssuer(ctx context.Context, mount, id string) (*PKIIssuer, e
 	return &res, nil
 }
 
+// PKIKey is the answer of <mount>/key/<id>. It carries no key material.
+type PKIKey struct {
+	ID   string `json:"key_id"`
+	Name string `json:"key_name"`
+	Type string `json:"key_type"`
+	// ParameterSet is the ML-DSA parameter set. Vault 2.2 also sends
+	// ml-dsa-44 for keys of other types, so it means nothing unless Type
+	// is ml-dsa.
+	ParameterSet string `json:"parameter_set"`
+	SubjectKeyID string `json:"subject_key_id"`
+}
+
+// PKIKeyList is the answer of LIST <mount>/keys: the key ids, and which one
+// is the default of the engine.
+type PKIKeyList struct {
+	Keys    []string `json:"keys"`
+	KeyInfo map[string]struct {
+		IsDefault bool `json:"is_default"`
+	} `json:"key_info"`
+}
+
+// PKIKeys lists the keys of a PKI mount. A mount without keys has an empty
+// list.
+func (c *Client) PKIKeys(ctx context.Context, mount string) (*PKIKeyList, error) {
+	path, err := mountPath(mount, "keys")
+	if err != nil {
+		return nil, err
+	}
+	var res PKIKeyList
+	if err := c.listInto(ctx, path, &res); err != nil {
+		return nil, err
+	}
+	sort.Strings(res.Keys)
+	return &res, nil
+}
+
+// PKIKey reads one key of a PKI mount.
+func (c *Client) PKIKey(ctx context.Context, mount, id string) (*PKIKey, error) {
+	var res PKIKey
+	if err := c.readMount(ctx, mount, "key/"+url.PathEscape(id), &res); err != nil {
+		return nil, err
+	}
+	if res.ID == "" {
+		res.ID = id
+	}
+	return &res, nil
+}
+
 // PKIRole is the answer of <mount>/roles/<name>.
 type PKIRole struct {
 	Name                      string   `json:"-"`
@@ -346,6 +395,7 @@ type PKIRole struct {
 	NoStore                   bool     `json:"no_store"`
 	RequireCN                 bool     `json:"require_cn"`
 	Organization              []string `json:"organization"`
+	ParameterSet              string   `json:"parameter_set"`
 }
 
 // PKIRoleNames lists the roles of a PKI mount.

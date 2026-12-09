@@ -5,6 +5,7 @@ package connection
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -132,4 +133,62 @@ func TestAuthConfig(t *testing.T) {
 func TestAuthMount(t *testing.T) {
 	assert.Equal(t, "auth/approle", authMount("approle/"))
 	assert.Equal(t, "auth/team/k8s", authMount("/team/k8s/"))
+}
+
+// Measured: the cert method of Vault 2.2.2 in dev mode, 2026-12-09. Role web
+// trusts the EC root of pki_pq/, accepts two common names and checks OCSP
+// with the ML-DSA root as OCSP CA; role pq trusts the ML-DSA root only.
+func TestAuthRolesCert(t *testing.T) {
+	client := newFixtureClient(t)
+	ctx := context.Background()
+
+	names, err := client.AuthRoleNames(ctx, "cert/", "cert")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"pq", "web"}, names, "cert roles are listed at auth/cert/certs")
+
+	web, err := client.AuthRole(ctx, "cert/", "cert", "web")
+	require.NoError(t, err)
+	require.NotNil(t, web.Certificate)
+	assert.Equal(t, 1, strings.Count(*web.Certificate, "-----BEGIN CERTIFICATE-----"))
+	require.NotNil(t, web.AllowedCommonNames)
+	assert.Equal(t, []string{"a.example.com", "b.example.com"}, *web.AllowedCommonNames)
+	require.NotNil(t, web.OCSPEnabled)
+	assert.True(t, *web.OCSPEnabled)
+	require.NotNil(t, web.OCSPCACertificates)
+	assert.Equal(t, 1, strings.Count(*web.OCSPCACertificates, "-----BEGIN CERTIFICATE-----"))
+	assert.Equal(t, Seconds(3600), web.TokenTTL)
+
+	pq, err := client.AuthRole(ctx, "cert/", "cert", "pq")
+	require.NoError(t, err)
+	assert.Nil(t, pq.AllowedCommonNames, "the server sends null for unset names")
+	require.NotNil(t, pq.OCSPEnabled)
+	assert.False(t, *pq.OCSPEnabled)
+	assert.Equal(t, "", *pq.OCSPCACertificates)
+}
+
+// Measured: Vault 2.2.2 in dev mode, 2026-12-09. kubernetes_ca/ has the
+// ML-DSA root of pki_pq/ as CA, jwt_ca/ the EC root as JWKS CA, and
+// jwt_pairs/ two JWKS URLs of which only the first has a CA.
+func TestAuthConfigCACertificates(t *testing.T) {
+	client := newFixtureClient(t)
+	ctx := context.Background()
+
+	k8s, err := client.AuthConfig(ctx, "kubernetes_ca/")
+	require.NoError(t, err)
+	assert.Equal(t, 1, strings.Count(k8s.KubernetesCACert, "-----BEGIN CERTIFICATE-----"))
+
+	jwt, err := client.AuthConfig(ctx, "jwt_ca/")
+	require.NoError(t, err)
+	assert.Len(t, jwt.JWKSCAPEMs(), 1)
+	assert.Empty(t, jwt.OIDCDiscoveryCAPEM)
+
+	pairs, err := client.AuthConfig(ctx, "jwt_pairs/")
+	require.NoError(t, err)
+	assert.Empty(t, pairs.JWKSCAPEM)
+	require.Len(t, pairs.JWKSPairs, 2)
+	assert.Len(t, pairs.JWKSCAPEMs(), 1, "the pair without a CA is left out")
+
+	google, err := client.AuthConfig(ctx, "jwt/")
+	require.NoError(t, err)
+	assert.Empty(t, google.JWKSCAPEMs())
 }

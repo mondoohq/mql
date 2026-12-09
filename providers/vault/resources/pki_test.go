@@ -176,6 +176,10 @@ func TestPkiSubResourcesNotStandalone(t *testing.T) {
 			_, _, err := initVaultPkiCertificate(nil, nil)
 			return err
 		},
+		"vault.pki.key": func() error {
+			_, _, err := initVaultPkiKey(nil, nil)
+			return err
+		},
 	} {
 		assert.ErrorContains(t, init(), name+" cannot be created on its own")
 	}
@@ -184,6 +188,8 @@ func TestPkiSubResourcesNotStandalone(t *testing.T) {
 	_, err := issuer.certificate()
 	assert.ErrorContains(t, err, "vault.pki.issuer cannot be created on its own")
 	_, err = issuer.caChain()
+	assert.ErrorContains(t, err, "vault.pki.issuer cannot be created on its own")
+	_, err = issuer.key()
 	assert.ErrorContains(t, err, "vault.pki.issuer cannot be created on its own")
 }
 
@@ -227,4 +233,13 @@ func TestFetchAll(t *testing.T) {
 		t.Fatal("no serial, no request")
 		return nil, nil
 	}))
+}
+
+// Measured: keys and roles of pki_pq/ on Vault 2.2.2, 2026-12-09. The server
+// sends ml-dsa-44 as the parameter set of its RSA and EC keys.
+func TestMlDsaParameterSet(t *testing.T) {
+	assert.Equal(t, "ml-dsa-65", mlDsaParameterSet("ml-dsa", "ml-dsa-65"))
+	assert.Equal(t, "", mlDsaParameterSet("rsa", "ml-dsa-44"))
+	assert.Equal(t, "", mlDsaParameterSet("ec", "ml-dsa-44"))
+	assert.Equal(t, "", mlDsaParameterSet("rsa", ""))
 }

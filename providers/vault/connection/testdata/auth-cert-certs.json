@@ -1,0 +1,16 @@
+{
+  "request_id": "2688fc79-c0ae-4da4-2871-fcae3df2314a",
+  "lease_id": "",
+  "renewable": false,
+  "lease_duration": 0,
+  "data": {
+    "keys": [
+      "pq",
+      "web"
+    ]
+  },
+  "wrap_info": null,
+  "warnings": null,
+  "auth": null,
+  "mount_type": "cert"
+}

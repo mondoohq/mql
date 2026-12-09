@@ -20,6 +20,7 @@ path "+/roles"             { capabilities = ["list"] }
 path "+/roles/*"           { capabilities = ["read", "list"] }
 path "+/certs"             { capabilities = ["list"] }
 path "+/cert/*"            { capabilities = ["read"] }
+path "+/key/*"             { capabilities = ["read"] }
 path "+/config/crl"        { capabilities = ["read"] }
 path "+/config/urls"       { capabilities = ["read"] }
 path "+/config/issuers"    { capabilities = ["read"] }
@@ -35,11 +36,13 @@ path "auth/+/role"         { capabilities = ["list"] }
 path "auth/+/role/*"       { capabilities = ["read", "list"] }
 path "auth/token/roles"    { capabilities = ["list"] }
 path "auth/token/roles/*"  { capabilities = ["read", "list"] }
+path "auth/+/certs"        { capabilities = ["list"] }
+path "auth/+/certs/*"      { capabilities = ["read", "list"] }
 ```
 
-`+` matches one path segment, so the engine lines apply to every mount: `+/keys` to transit engines, `+/config` to KV engines. Replace it with the mount paths to narrow the policy, for example `pki/issuers`.
+`+` matches one path segment, so the engine lines apply to every mount: `+/keys` to transit and PKI engines, `+/config` to KV engines. Replace it with the mount paths to narrow the policy, for example `pki/issuers`.
 
-`sys/policies/acl/*`, `+/roles/*`, `+/keys/*`, `auth/+/role/*` and `auth/token/roles/*` grant `list` as well as `read`. A list request goes to the path with a trailing slash (`pki/roles/`), which the `*` path also matches, and OpenBao lets that path decide: with `read` alone, it refuses to list the roles.
+`sys/policies/acl/*`, `+/roles/*`, `+/keys/*`, `auth/+/role/*`, `auth/+/certs/*` and `auth/token/roles/*` grant `list` as well as `read`. A list request goes to the path with a trailing slash (`pki/roles/`), which the `*` path also matches, and OpenBao lets that path decide: with `read` alone, it refuses to list the roles.
 
 | Reads | Path |
 | --- | --- |
@@ -50,14 +53,15 @@ path "auth/token/roles/*"  { capabilities = ["read", "list"] }
 | `vault.policies`, with `paths` parsed from the rules | `sys/policies/acl`, `sys/policies/acl/<name>` |
 | `vault.pki` settings | `<mount>/config/crl`, `config/urls`, `config/issuers`, `config/auto-tidy` |
 | `vault.pki.issuers` | `<mount>/issuers`, `<mount>/issuer/<id>` |
+| `vault.pki.keys`, `vault.pki.issuer.key` | `<mount>/keys`, `<mount>/key/<id>` |
 | `vault.pki.roles` | `<mount>/roles`, `<mount>/roles/<name>` |
 | `vault.pki.certificates` | `<mount>/certs`, `<mount>/cert/<serial>` |
 | `vault.listeners`, `rawStorageEndpoint`, `uiEnabled`, `introspectionEndpoint`, `mlockDisabled`, `logLevel`, lease TTLs | `sys/config/state/sanitized` |
 | `vault.encryptionKey*` | `sys/key-status`, `sys/rotate/config` |
 | `vault.transitEngines` | `<mount>/keys`, `<mount>/keys/<name>` |
 | `vault.kvEngines` (version 2 settings) | `<mount>/config` |
-| `vault.authMethod.roles` | `auth/<path>/role`, `auth/<path>/role/<name>`; for the token method `auth/token/roles`, `auth/token/roles/<name>` |
-| `vault.authMethod` kubernetes and jwt settings | `auth/<path>/config` |
+| `vault.authMethod.roles` | `auth/<path>/role`, `auth/<path>/role/<name>`; for the token method `auth/token/roles`, `auth/token/roles/<name>`; for the cert method `auth/<path>/certs`, `auth/<path>/certs/<name>` |
+| `vault.authMethod` kubernetes and jwt settings, with their CA certificates | `auth/<path>/config` |
 
 A field the token may not read reports an access-denied error naming the path, never an empty answer. That matters for `vault.auditDevices`: without the right it is an error, so a check cannot mistake a missing right for "no audit device".
 
@@ -213,6 +217,19 @@ mql> vault { rawStorageEndpoint uiEnabled mlockDisabled encryptionKeyInstalledAt
 
 ```shell
 mql> vault.transitEngines { path keys.where(exportable || allowPlaintextBackup) { name type } }
+```
+
+**Key algorithms of PKI issuers and transit signing keys**
+
+```shell
+mql> vault.pkiEngines { path keys { name type parameterSet issuers { name } } issuers { name certificate { signingAlgorithm publicKeyAlgorithm publicKeyBits } } }
+mql> vault.transitEngines { path keys.where(supportsSigning) { name type parameterSet versions { version name certificates { subject.commonName notAfter } } } }
+```
+
+**Client certificate roles and the CAs they trust**
+
+```shell
+mql> vault.authMethods.where(type == "cert") { path roles { name allowedCommonNames trustedCertificates { subject.commonName signingAlgorithm notAfter } } }
 ```
 
 **KV version 2 engines and how many versions they keep**

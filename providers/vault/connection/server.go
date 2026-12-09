@@ -197,52 +197,90 @@ func (c *Client) RotateConfig(ctx context.Context) (*RotateConfig, error) {
 
 // TransitKey is the answer of <mount>/keys/<name>. It carries no key
 // material: the keys field holds the creation time of each version, and for
-// an asymmetric key its public key, of which only the time is decoded.
+// an asymmetric key its public key and certificate chain.
 type TransitKey struct {
-	Name                 string  `json:"name"`
-	Type                 string  `json:"type"`
-	Exportable           bool    `json:"exportable"`
-	AllowPlaintextBackup bool    `json:"allow_plaintext_backup"`
-	DeletionAllowed      bool    `json:"deletion_allowed"`
-	Derived              bool    `json:"derived"`
-	ConvergentEncryption bool    `json:"convergent_encryption"`
-	ImportedKey          bool    `json:"imported_key"`
-	AutoRotatePeriod     Seconds `json:"auto_rotate_period"`
-	LatestVersion        int64   `json:"latest_version"`
-	MinDecryptionVersion int64   `json:"min_decryption_version"`
-	MinEncryptionVersion int64   `json:"min_encryption_version"`
-	MinAvailableVersion  int64   `json:"min_available_version"`
-	SupportsEncryption   bool    `json:"supports_encryption"`
-	SupportsDecryption   bool    `json:"supports_decryption"`
-	SupportsSigning      bool    `json:"supports_signing"`
-	SupportsDerivation   bool    `json:"supports_derivation"`
-	// Versions is the creation time of every version still stored, by
-	// version number.
-	Versions map[string]transitKeyVersion `json:"keys"`
+	Name                 string   `json:"name"`
+	Type                 string   `json:"type"`
+	Exportable           bool     `json:"exportable"`
+	AllowPlaintextBackup bool     `json:"allow_plaintext_backup"`
+	DeletionAllowed      bool     `json:"deletion_allowed"`
+	Derived              bool     `json:"derived"`
+	ConvergentEncryption bool     `json:"convergent_encryption"`
+	ImportedKey          bool     `json:"imported_key"`
+	AutoRotatePeriod     Seconds  `json:"auto_rotate_period"`
+	LatestVersion        int64    `json:"latest_version"`
+	MinDecryptionVersion int64    `json:"min_decryption_version"`
+	MinEncryptionVersion int64    `json:"min_encryption_version"`
+	MinAvailableVersion  int64    `json:"min_available_version"`
+	SupportsEncryption   bool     `json:"supports_encryption"`
+	SupportsDecryption   bool     `json:"supports_decryption"`
+	SupportsSigning      bool     `json:"supports_signing"`
+	SupportsDerivation   bool     `json:"supports_derivation"`
+	KeySize              int64    `json:"key_size"`
+	KeyUsages            []string `json:"key_usages"`
+	LatestVersionType    string   `json:"latest_version_type"`
+	// ParameterSet, HybridKeyTypePQC and HybridKeyTypeEC are sent for the
+	// ml-dsa, slh-dsa and hybrid keys of Vault Enterprise.
+	ParameterSet     string `json:"parameter_set"`
+	HybridKeyTypePQC string `json:"hybrid_key_type_pqc"`
+	HybridKeyTypeEC  string `json:"hybrid_key_type_ec"`
+	// Versions is every version still stored, by version number.
+	Versions map[string]TransitKeyVersion `json:"keys"`
 }
 
-// transitKeyVersion is one entry of the keys field of a transit key: a Unix
-// time for a symmetric key, an object with creation_time for an asymmetric
-// one.
-type transitKeyVersion struct {
+// TransitKeyVersion is one entry of the keys field of a transit key: a Unix
+// time for a symmetric key, an object for an asymmetric one.
+type TransitKeyVersion struct {
 	Unix         int64
 	CreationTime string
+	// Name is the algorithm of an asymmetric version, for example P-256.
+	Name string
+	// PublicKey is PEM for RSA and ECDSA, base64 for ed25519.
+	PublicKey        string
+	CertificateChain string
 }
 
-func (v *transitKeyVersion) UnmarshalJSON(data []byte) error {
+func (v *TransitKeyVersion) UnmarshalJSON(data []byte) error {
 	var n json.Number
 	if err := json.Unmarshal(data, &n); err == nil {
 		v.Unix, err = n.Int64()
 		return err
 	}
 	var obj struct {
-		CreationTime string `json:"creation_time"`
+		CreationTime     string `json:"creation_time"`
+		Name             string `json:"name"`
+		PublicKey        string `json:"public_key"`
+		CertificateChain string `json:"certificate_chain"`
 	}
 	if err := json.Unmarshal(data, &obj); err != nil {
 		return err
 	}
 	v.CreationTime = obj.CreationTime
+	v.Name = obj.Name
+	v.PublicKey = obj.PublicKey
+	v.CertificateChain = obj.CertificateChain
 	return nil
+}
+
+// NumberedTransitKeyVersion is a version of a transit key with its number.
+type NumberedTransitKeyVersion struct {
+	Number int64
+	TransitKeyVersion
+}
+
+// VersionList is the versions of the key ordered by number. An entry whose
+// number is not an integer is left out.
+func (k *TransitKey) VersionList() []NumberedTransitKeyVersion {
+	res := make([]NumberedTransitKeyVersion, 0, len(k.Versions))
+	for num, v := range k.Versions {
+		n, err := strconv.ParseInt(num, 10, 64)
+		if err != nil {
+			continue
+		}
+		res = append(res, NumberedTransitKeyVersion{Number: n, TransitKeyVersion: v})
+	}
+	sort.Slice(res, func(i, j int) bool { return res[i].Number < res[j].Number })
+	return res
 }
 
 // LatestVersionCreated is the creation time of the latest version, as Unix

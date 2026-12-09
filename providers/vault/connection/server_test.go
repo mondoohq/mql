@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -189,7 +190,7 @@ func TestTransitKeys(t *testing.T) {
 
 // Synthetic: a latest version that is not in the list of versions.
 func TestTransitKeyMissingVersion(t *testing.T) {
-	k := TransitKey{LatestVersion: 3, Versions: map[string]transitKeyVersion{"1": {Unix: 10}}}
+	k := TransitKey{LatestVersion: 3, Versions: map[string]TransitKeyVersion{"1": {Unix: 10}}}
 	unix, text := k.LatestVersionCreated()
 	assert.Equal(t, int64(0), unix)
 	assert.Equal(t, "", text)
@@ -202,4 +203,78 @@ func TestKVConfig(t *testing.T) {
 	assert.Equal(t, int64(5), c.MaxVersions)
 	assert.True(t, c.CasRequired)
 	assert.Equal(t, Seconds(720*3600), c.DeleteVersionAfter)
+}
+
+// Measured: the keys of transit_pq/ on Vault 2.2.2 in dev mode, 2026-12-09:
+// aes (aes256-gcm96), mac (hmac, key_size 64), rsa (rsa-3072), ed (ed25519)
+// and signer (ecdsa-p256, rotated once; version 2 has a certificate chain of
+// its own certificate and the EC root of pki_pq/ that signed its CSR).
+func TestTransitKeyVersions(t *testing.T) {
+	client := newFixtureClient(t)
+	ctx := context.Background()
+
+	mac, err := client.TransitKey(ctx, "transit_pq/", "mac")
+	require.NoError(t, err)
+	assert.Equal(t, int64(64), mac.KeySize)
+	assert.Equal(t, []string{"message-authentication"}, mac.KeyUsages)
+	assert.Equal(t, "hmac", mac.LatestVersionType)
+	assert.Empty(t, mac.VersionList(), "the server sends null for the versions of an hmac key")
+
+	aes, err := client.TransitKey(ctx, "transit_pq/", "aes")
+	require.NoError(t, err)
+	assert.Zero(t, aes.KeySize, "the server sends key_size for hmac keys only")
+	assert.Equal(t, []string{"aead-encryption"}, aes.KeyUsages)
+	versions := aes.VersionList()
+	require.Len(t, versions, 1)
+	assert.Equal(t, int64(1), versions[0].Number)
+	assert.NotZero(t, versions[0].Unix)
+	assert.Empty(t, versions[0].Name, "a symmetric version is only a time")
+	assert.Empty(t, versions[0].PublicKey)
+
+	rsa, err := client.TransitKey(ctx, "transit_pq/", "rsa")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"asymmetric-encryption", "digital-signature"}, rsa.KeyUsages)
+	versions = rsa.VersionList()
+	require.Len(t, versions, 1)
+	assert.Equal(t, "rsa-3072", versions[0].Name)
+	assert.Contains(t, versions[0].PublicKey, "-----BEGIN PUBLIC KEY-----")
+	assert.Empty(t, versions[0].CertificateChain)
+
+	ed, err := client.TransitKey(ctx, "transit_pq/", "ed")
+	require.NoError(t, err)
+	versions = ed.VersionList()
+	require.Len(t, versions, 1)
+	assert.Equal(t, "ed25519", versions[0].Name)
+	assert.NotContains(t, versions[0].PublicKey, "BEGIN", "an ed25519 public key is base64, not PEM")
+
+	signer, err := client.TransitKey(ctx, "transit_pq/", "signer")
+	require.NoError(t, err)
+	assert.Empty(t, signer.ParameterSet)
+	assert.Empty(t, signer.HybridKeyTypePQC)
+	versions = signer.VersionList()
+	require.Len(t, versions, 2)
+	assert.Equal(t, []int64{1, 2}, []int64{versions[0].Number, versions[1].Number})
+	assert.Equal(t, "P-256", versions[0].Name)
+	assert.Empty(t, versions[0].CertificateChain)
+	assert.Equal(t, "2026-12-09T23:07:50.621156509Z", versions[1].CreationTime)
+	assert.Equal(t, 2, strings.Count(versions[1].CertificateChain, "-----BEGIN CERTIFICATE-----"))
+}
+
+// Synthetic: the Enterprise fields of an ML-DSA and a hybrid key, as
+// builtin/logical/transit/path_keys.go formats them; no server here had
+// Enterprise. A version number that is not an integer is left out.
+func TestTransitKeyEnterpriseFields(t *testing.T) {
+	var k TransitKey
+	require.NoError(t, json.Unmarshal([]byte(`{
+		"type": "hybrid", "parameter_set": "65",
+		"hybrid_key_type_pqc": "ml-dsa", "hybrid_key_type_ec": "ecdsa-p256",
+		"keys": {"2": {"name": "hybrid", "creation_time": "2026-01-02T00:00:00Z"}, "1": {"name": "hybrid"}, "x": 5}
+	}`), &k))
+	assert.Equal(t, "65", k.ParameterSet)
+	assert.Equal(t, "ml-dsa", k.HybridKeyTypePQC)
+	assert.Equal(t, "ecdsa-p256", k.HybridKeyTypeEC)
+	versions := k.VersionList()
+	require.Len(t, versions, 2)
+	assert.Equal(t, int64(1), versions[0].Number)
+	assert.Equal(t, "2026-01-02T00:00:00Z", versions[1].CreationTime)
 }

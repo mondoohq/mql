@@ -223,8 +223,8 @@ vault.authMethod @defaults("path type") {
   runningPluginVersion string
   // Roles of the method
   //
-  // Read for approle, kubernetes, jwt, oidc and token methods. Empty for
-  // every other type.
+  // Read for approle, cert, kubernetes, jwt, oidc and token methods. Empty
+  // for every other type.
   roles() []vault.authMethod.role
   // Kubernetes API server that a kubernetes method checks tokens with
   //
@@ -238,6 +238,10 @@ vault.authMethod @defaults("path type") {
   //
   // Null for methods of other types.
   kubernetesIssuerValidationDisabled() bool
+  // CA certificates a kubernetes method trusts for the Kubernetes API server
+  //
+  // Empty when none are configured. Null for methods of other types.
+  kubernetesCaCertificates() []network.certificate
   // Issuer that a jwt or oidc method requires in tokens
   //
   // Empty when any issuer is accepted. Null for methods of other types.
@@ -250,6 +254,17 @@ vault.authMethod @defaults("path type") {
   //
   // Null for methods of other types.
   jwtOidcDiscoveryUrl() string
+  // CA certificates a jwt or oidc method trusts for its JWKS URLs
+  //
+  // Includes the CA certificates of every JWKS URL in jwks_pairs. Empty when
+  // none are configured, which means the system trust store. Null for
+  // methods of other types.
+  jwtJwksCaCertificates() []network.certificate
+  // CA certificates a jwt or oidc method trusts for its OIDC discovery URL
+  //
+  // Empty when none are configured, which means the system trust store.
+  // Null for methods of other types.
+  jwtOidcDiscoveryCaCertificates() []network.certificate
   // Number of public keys configured on a jwt method to check tokens with
   //
   // Null for methods of other types.
@@ -267,8 +282,8 @@ vault.authMethod @defaults("path type") {
 
 // Vault auth method role
 //
-// A role of an approle, kubernetes, jwt or oidc auth method: what a login
-// must present, and the tokens the login receives. A role of the token
+// A role of an approle, cert, kubernetes, jwt or oidc auth method: what a
+// login must present, and the tokens the login receives. A role of the token
 // method sets what the tokens created with it may carry. The token fields
 // apply to every type. The fields of one method type are null in the roles
 // of the others.
@@ -396,6 +411,23 @@ vault.authMethod.role @defaults("name") {
   //
   // Null for roles of other method types.
   renewable bool
+  // CA certificates a cert role trusts for client certificates
+  //
+  // A client certificate that chains to one of them, or is one of them,
+  // matches the role. Null for roles of other method types.
+  trustedCertificates() []network.certificate
+  // Common names a cert role accepts in client certificates
+  //
+  // Empty means any name. Null for roles of other method types.
+  allowedCommonNames []string
+  // Whether a cert role checks the revocation of client certificates with OCSP
+  //
+  // Null for roles of other method types.
+  ocspEnabled bool
+  // CA certificates a cert role trusts for the signatures of OCSP responses
+  //
+  // Null for roles of other method types.
+  ocspCaCertificates() []network.certificate
 }
 
 // Vault audit device
@@ -468,6 +500,10 @@ vault.pki @defaults("path") {
   secretsEngine() vault.secretsEngine
   // Certificate authorities of the engine
   issuers() []vault.pki.issuer
+  // Keys of the engine
+  //
+  // Every key the engine holds, whether an issuer signs with it or not.
+  keys() []vault.pki.key
   // Issuer used when a request names none
   defaultIssuer() vault.pki.issuer
   // Whether the default issuer changes to the most recently imported one
@@ -523,9 +559,14 @@ vault.pki.issuer @defaults("name id") {
   pki() vault.pki
   // ID of the key the issuer signs with
   //
-  // Empty when the engine holds the certificate without its private key,
-  // as for an imported root that only completes a chain.
-  keyId string
+  // Deprecated in favor of key, which gives the key with its type and
+  // parameter set.
+  keyId @maturity("deprecated") @replaced_by("vault.pki.issuer.key") string
+  // Key the issuer signs with
+  //
+  // Null when the engine holds the certificate without its private key, as
+  // for an imported root that only completes a chain.
+  key() vault.pki.key
   // Whether this is the default issuer of the engine
   isDefault() bool
   // Operations the issuer may be used for
@@ -560,6 +601,36 @@ vault.pki.issuer @defaults("name id") {
   ocspServers []string
 }
 
+// Vault PKI key
+//
+// A key held by a PKI secrets engine, without its key material: its type,
+// its ML-DSA parameter set and the `issuers` that sign with it. A key no
+// issuer uses is often left over from a replaced or removed CA.
+vault.pki.key @defaults("name type") {
+  // Unique ID of the key
+  id string
+  // Name of the key
+  //
+  // Empty when the key was created without a name.
+  name string
+  // PKI secrets engine the key belongs to
+  pki() vault.pki
+  // Type of the key
+  //
+  // One of rsa, ec, ed25519 or ml-dsa.
+  type string
+  // ML-DSA parameter set of the key, for example ml-dsa-65
+  //
+  // Empty for keys of other types.
+  parameterSet string
+  // Subject key identifier of the public key, as colon-separated hex
+  subjectKeyId string
+  // Whether this is the default key of the engine
+  isDefault bool
+  // Issuers that sign with the key
+  issuers() []vault.pki.issuer
+}
+
 // Vault PKI role
 //
 // A role of a PKI secrets engine. It fixes the key type and size, the
@@ -580,6 +651,10 @@ vault.pki.role @defaults("name keyType keyBits") {
   //
   // Zero means the default of the key type. Not used for ed25519 and ml-dsa.
   keyBits int
+  // ML-DSA parameter set of the certificates, for example ml-dsa-65
+  //
+  // Empty when the key type is not ml-dsa.
+  parameterSet string
   // Size of the signature hash in bits
   //
   // Zero means the default for the key of the issuer.
@@ -764,6 +839,58 @@ vault.transit.key @defaults("name type") {
   supportsSigning bool
   // Whether the key supports key derivation
   supportsDerivation bool
+  // Operations the key may be used for
+  //
+  // For example aead-encryption, asymmetric-encryption, digital-signature or
+  // message-authentication. Empty on servers that do not report them.
+  keyUsages []string
+  // Size of an HMAC key in bytes
+  //
+  // Zero for keys of other types.
+  keySize int
+  // Type of the latest version of the key
+  latestVersionType string
+  // Parameter set of an ML-DSA, SLH-DSA or hybrid key
+  //
+  // For example 65 for ML-DSA-65. Empty for keys of other types.
+  parameterSet string
+  // Post-quantum algorithm of a hybrid key, for example ml-dsa
+  //
+  // Empty for keys of other types.
+  hybridKeyTypePqc string
+  // Classical algorithm of a hybrid key, for example ecdsa-p256 or ed25519
+  //
+  // Empty for keys of other types.
+  hybridKeyTypeEc string
+  // Versions of the key the engine still stores
+  //
+  // Empty for an HMAC key, whose versions the server does not list.
+  versions() []vault.transit.key.version
+}
+
+// Version of a Vault transit key
+//
+// A stored version of a transit key: when it was created and, for an
+// asymmetric key, its algorithm, public key and the certificate chain set
+// for it.
+private vault.transit.key.version @defaults("version name") {
+  // Version number
+  version int
+  // Algorithm of the version, for example rsa-3072, P-256 or ed25519
+  //
+  // Empty for a symmetric key.
+  name string
+  // Time the version was created
+  createdAt time
+  // Public key of the version
+  //
+  // PEM for RSA and ECDSA keys, base64 for ed25519 keys. Empty for a
+  // symmetric key.
+  publicKey string
+  // Certificate chain set for the version
+  //
+  // Empty when none was set.
+  certificates() []network.certificate
 }
 
 // Vault KV secrets engine

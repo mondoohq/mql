@@ -46,3 +46,10 @@ func TestLatestVersionCreatedAt(t *testing.T) {
 
 	assert.Nil(t, latestVersionCreatedAt(decode(`{"latest_version":2,"keys":{"1":5}}`)), "a version the server did not list is null")
 }
+
+// Synthetic: a version without any creation time is null, not the Unix epoch.
+func TestVersionCreatedAt(t *testing.T) {
+	assert.Nil(t, versionCreatedAt(0, ""))
+	assert.Equal(t, time.Unix(10, 0).UTC(), *versionCreatedAt(10, ""))
+	assert.Nil(t, versionCreatedAt(0, "yesterday"), "unreadable text is null")
+}
