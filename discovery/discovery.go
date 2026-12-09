@@ -8,6 +8,7 @@ import (
 	"maps"
 
 	"go.mondoo.com/mql/cli/config"
+	"go.mondoo.com/mql/cli/execruntime"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers"
 	inventory "go.mondoo.com/mql/providers-sdk/v1/inventory"
@@ -98,11 +99,61 @@ func createRuntimeForAsset(asset *inventory.Asset, upstream *upstream.UpstreamCo
 	return &AssetWithRuntime{Asset: clonedAsset, Runtime: runtime}, nil
 }
 
-// prepareAsset prepares the asset for further processing by adding mondoo-specific labels and annotations
-func prepareAsset(a *inventory.Asset, rootAsset *inventory.Asset, runtimeLabels map[string]string) {
+// discoveredAssetCategory returns the category of the assets a scan discovers
+// under a root asset of rootCategory.
+//
+// What a CI/CD run of a feature branch, tag or pull request discovers belongs
+// to that run, like its root asset. In the inventory category it is one asset
+// that the runs of every branch overwrite in turn, so the asset shows whichever
+// branch ran last. A run of the default branch scans the state the repository
+// is in, and its discovered assets stay in the inventory.
+//
+// Only source-control CI has branches: the Kubernetes operator is left alone.
+// Where the default branch cannot be told (see OnDefaultBranch), a run counts
+// as a feature-branch run.
+func discoveredAssetCategory(env *execruntime.RuntimeEnv, rootCategory inventory.AssetCategory) inventory.AssetCategory {
+	rootIsCICD := rootCategory == inventory.AssetCategory_CATEGORY_CICD
+	sourceControlCI := env != nil && env.IsAutomatedEnv() && env.Id != execruntime.K8S_OPERATOR
+	onDefaultBranch := sourceControlCI && env.OnDefaultBranch()
+
+	if !rootIsCICD || !sourceControlCI || onDefaultBranch {
+		return inventory.AssetCategory_CATEGORY_INVENTORY
+	}
+	return inventory.AssetCategory_CATEGORY_CICD
+}
+
+// execEnvironmentLabel is the label execruntime.RuntimeEnv.Labels names the CI
+// platform under.
+const execEnvironmentLabel = "mondoo.com/exec-environment"
+
+// discoveredRuntimeLabels returns the CI runtime labels the assets discovered
+// under root get, or nil outside a CI/CD run.
+//
+// The caller decides whether a run is a CI/CD run and marks the root asset: it
+// puts it in the CI/CD category or, for a run of the default branch whose
+// assets are inventory assets, only gives it the runtime labels. Either mark
+// counts, so discovered assets carry the same labels as their root.
+func discoveredRuntimeLabels(env *execruntime.RuntimeEnv, root *inventory.Asset) map[string]string {
+	if env == nil || !env.IsAutomatedEnv() {
+		return nil
+	}
+	if root.GetCategory() != inventory.AssetCategory_CATEGORY_CICD &&
+		root.GetLabels()[execEnvironmentLabel] != env.Namespace {
+		return nil
+	}
+	return env.Labels()
+}
+
+// prepareAsset prepares the asset for further processing by adding
+// mondoo-specific labels and annotations. A discovered asset that is still in
+// the default category gets category.
+func prepareAsset(a *inventory.Asset, rootAsset *inventory.Asset, runtimeLabels map[string]string, category inventory.AssetCategory) {
 	a.AddMondooLabels(rootAsset)
 	a.AddAnnotations(rootAsset.GetAnnotations())
 	a.ManagedBy = rootAsset.ManagedBy
+	if a.Category == inventory.AssetCategory_CATEGORY_INVENTORY {
+		a.Category = category
+	}
 	a.TraceId = rootAsset.TraceId
 	if platform := a.GetPlatform(); platform != nil {
 		a.KindString = platform.GetKind()
