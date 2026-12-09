@@ -38,6 +38,8 @@ func (a *mqlAristaEos) eapi() (*mqlAristaEosEapi, error) {
 	}
 	eapi := res.(*mqlAristaEosEapi)
 	eapi.cacheVrfs = status.Vrfs
+	eapi.cacheTlsProtocol = status.TlsProtocol
+	eapi.cacheFipsEnabled = status.FipsEnabled
 	return eapi, nil
 }
 

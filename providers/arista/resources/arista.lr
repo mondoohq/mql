@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/arista"
 option go_package = "go.mondoo.com/mql/providers/arista/resources"
@@ -123,6 +124,8 @@ arista.eos @root {
   stormControls() []arista.eos.stormControl
   // eAPI (management API) service configuration
   eapi() arista.eos.eapi
+  // SSL profiles, the TLS settings and certificates of the management services
+  sslProfiles() []arista.eos.sslProfile
   // VRRP (Virtual Router Redundancy Protocol) configuration
   vrrp() arista.eos.vrrp
   // System logging (syslog) configuration and remote collectors
@@ -1851,6 +1854,92 @@ private arista.eos.eapi @defaults("enabled httpsServerRunning httpServerRunning"
   // 0 when the configuration does not set it, in which case the device
   // applies its own default of 1440.
   sessionTimeout() int
+  // TLS versions the HTTPS eAPI server accepts
+  //
+  // As the device reports them in `show management api http-commands`, for
+  // example `["1.2", "1.3"]`. Null on a release that does not report them.
+  tlsVersions() []string
+  // Whether the HTTPS eAPI server runs with FIPS restrictions
+  //
+  // As the device reports it in `show management api http-commands`. Null on
+  // a release that does not report it.
+  fipsEnabled() bool
+  // SSL profile the HTTPS eAPI server uses
+  //
+  // The profile named by `protocol https ssl profile` in `management api
+  // http-commands`. Null when eAPI binds no profile and serves the device's
+  // self-signed certificate.
+  sslProfile() arista.eos.sslProfile
+}
+
+// SSL profile of an Arista EOS device
+//
+// One `ssl profile` block under `management security`, selected by its
+// `name`. A profile holds the TLS settings and certificates that eAPI, gNMI
+// and other management services use once they bind it: the accepted TLS
+// versions, the cipher lists, FIPS restrictions, the server certificate and
+// key, and the certificates trusted to verify clients. `certificate` exposes
+// the server certificate's key algorithm, size, signature algorithm and
+// expiry.
+private arista.eos.sslProfile @defaults("name tlsVersions") {
+  // Profile name
+  name string
+  // TLS versions the profile accepts
+  //
+  // From the profile's `tls versions` line in `show running-config all`, for
+  // example `["1.2", "1.3"]`. Empty when the profile carries no such line.
+  tlsVersions []string
+  // OpenSSL cipher string for TLS 1.2 and earlier
+  //
+  // From `cipher-list` or `cipher v1.0`, for example
+  // `ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-AES256-GCM-SHA384`. Empty when
+  // the profile carries neither line.
+  cipherList string
+  // TLS 1.3 cipher suites
+  //
+  // From `cipher v1.3`, for example `["TLS_AES_256_GCM_SHA384"]`. Empty when
+  // the profile carries no such line.
+  tls13CipherSuites @maturity("preview") []string
+  // Whether the profile sets `fips restrictions`
+  fipsRestrictions bool
+  // File name of the server certificate
+  //
+  // From `certificate <file> key <file>`, a file in the device's
+  // `certificate:` filesystem. Empty when the profile sets no certificate.
+  certificateFile string
+  // File name of the server private key
+  //
+  // From `certificate <file> key <file>`, a file in the device's `sslkey:`
+  // filesystem. Empty when the profile sets no certificate.
+  keyFile string
+  // File names of the certificates trusted to verify peers
+  //
+  // One entry per `trust certificate` line.
+  trustedCertificateFiles []string
+  // File names of the intermediate certificates sent with the server certificate
+  //
+  // One entry per `chain certificate` line.
+  chainCertificateFiles []string
+  // File names of the certificate revocation lists
+  //
+  // One entry per `crl` line.
+  crlFiles []string
+  // Server certificate
+  //
+  // The certificate in `certificateFile`. Null when the profile sets no
+  // certificate. Reading the file needs the `bash` command, so this fails
+  // where command authorization denies it.
+  certificate() network.certificate
+  // Certificates trusted to verify peers
+  //
+  // The certificates in `trustedCertificateFiles`. Reading the files needs the `bash`
+  // command, so this fails where command authorization denies it.
+  trustedCertificates() []network.certificate
+  // Intermediate certificates sent with the server certificate
+  //
+  // The certificates in `chainCertificateFiles`. Reading the files needs the `bash`
+  // command, so this fails where command authorization denies it.
+  chainCertificates() []network.certificate
 }
 
 // Arista EOS VRRP (Virtual Router Redundancy Protocol) configuration
