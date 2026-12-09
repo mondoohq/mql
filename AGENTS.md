@@ -187,28 +187,37 @@ Capture the raw values before you tear the target down. A fixture is still synth
 
 ### Step 3.8: Platform catalog gate
 
-Each provider has a catalog of the platforms that it can set on an asset: `Platforms` in `config/config.go`, usually `connection.Platforms` in `connection/platforms.go`. **The catalog is written by hand.** Nothing derives it from the code that sets `asset.Platform`, and no test compares the two. You keep it current.
+A platform is the whole description of an asset, not only its name. It has four parts: the name, the family, the kind and the runtime. In MQL, `asset.platform`, `asset.family`, `asset.kind` and `asset.runtime` read these parts.
+
+Each provider has a catalog of the platforms that it can set on an asset: `Platforms` in `config/config.go`, usually `connection.Platforms` in `connection/platforms.go`. One entry declares all four parts. **Each place that creates an asset must set a platform that agrees with one catalog entry in all four parts.**
+
+**The catalog is written by hand.** Nothing derives it from the code that sets `asset.Platform`. Most `platforms_test.go` files compare the catalog only with itself, so they do not find a platform that the code builds differently. You keep the catalog and the code in agreement.
 
 Add or change the catalog entry in the same commit when you do one of these:
 
 - You add a provider. Its catalog has one entry for each platform that the provider can set.
-- You add a discovery target, a connection type or a detection path that gives an asset a new `Platform.Name`.
+- You add a discovery target, a connection type or a detection path that gives an asset a platform with no entry. That is a new name, or a known name with a different family, kind or runtime.
 - You rename a platform, or you change its family, kind or runtime.
 - You remove a platform. Remove its entry too.
 
 Rules:
 
-- Set the platform of an asset from its catalog entry: `PlatformByName("<name>").Apply(p)`. Do not write the name, family, kind and runtime inline. An inline platform is the usual cause of a missing entry.
+- Set the platform of an asset from its catalog entry: `PlatformByName("<name>").Apply(p)`. Do not write the name, family, kind and runtime inline. An inline platform is the usual cause of a missing entry, or of a part that disagrees with the entry.
+- Do not change the family, the kind or the runtime after `Apply`.
+- If one name occurs with more than one kind or runtime, list each possible value in the entry. `Apply` then leaves that part as the connection set it. The value must be one from the list.
+- An entry with no kind or no runtime puts no limit on that part. Leave a part empty only when the code sets no value for it, and say so in a comment on the entry.
+- Test the code that builds a platform against its entry. `PlatformByName(p.Name).Consistent(p)` checks the kind and the runtime. Assert the name and the family too. `providers/alicloud/connection/platform_test.go` is an example.
 - After the edit, run `SKIP_COMPILE=yes make providers/build/<p>` and then `make providers/platforms`. Commit `resources/<p>.platforms.json` and `platforms/platforms.json` with the code.
 - Never edit the two JSON files by hand. They are copies of the catalog.
 
-Why this matters: a check on policy content compares each `asset.platform == "<name>"` filter with these lists. A platform that is not in the catalog makes that check reject a correct filter. A catalog entry with a name that the provider does not set lets a filter pass that selects no asset.
+Why this matters: a check on policy content compares each `asset.platform == "<name>"` filter with these lists. A platform that is not in the catalog makes that check reject a correct filter. A catalog entry with a name that the provider does not set lets a filter pass that selects no asset. The same applies to the family, the kind and the runtime: the lists say which assets a filter on `asset.family`, `asset.kind` or `asset.runtime` can select, and an asset that disagrees with its entry makes them wrong.
 
-The bug is an absence, so look for it. Each platform that this prints must take its name from a catalog entry:
+The bug is an absence, so look for it. Each platform that the first two commands print must take all four parts from a catalog entry. Each line that the third command prints changes a part outside the catalog:
 
 ```bash
 grep -rn "inventory.Platform{" providers/<provider> --include='*.go' | grep -v _test
 grep -rn "PlatformByName(" providers/<provider> --include='*.go' | grep -v _test
+grep -rnE "\.(Kind|Runtime|Family) = " providers/<provider> --include='*.go' | grep -v _test
 ```
 
 ### Step 4: Verification
@@ -312,7 +321,7 @@ A shorthand means one thing across all providers, because the CLI's pre-scan put
 - [ ] `gofmt -w` on all changed `.go` files
 - [ ] CLI flag records current: `make test/cli-flags` (see "CLI flags")
 - [ ] Generated files current: `SKIP_COMPILE=yes make providers/build/<p>` per changed provider, then `git status --porcelain` (`.lr.go`, `.lr.versions`, `.resources.json`, `.permissions.json`, `.platforms.json`); `make providers/platforms` when a `.platforms.json` changed; `make mql/generate` only when core or `.proto` changed
-- [ ] Every platform that the change can set on an asset has an entry in the provider's `Platforms` catalog, written by hand, and the two generated lists are committed (Step 3.8)
+- [ ] Every platform that the change can set on an asset agrees with an entry in the provider's `Platforms` catalog in name, family, kind and runtime. The entry is written by hand, and the two generated lists are committed (Step 3.8)
 - [ ] `go mod tidy` inside `providers/<name>/` (at the repo root for `os`, `core`, `network`, `iac`) shows no diff
 - [ ] `make test/lint` and `make test/go/plain` pass; `go test -v ./providers/<provider>/...` if the provider has tests
 - [ ] Verified interactively (`mql shell <provider>`, queries from the ticket)
