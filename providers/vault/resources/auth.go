@@ -6,6 +6,7 @@ package resources
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -74,6 +75,9 @@ func newAuthRole(runtime *plugin.Runtime, path, methodType, name string, rec *co
 	}
 	role := res.(*mqlVaultAuthMethodRole)
 	role.methodPath = path
+	role.methodType = methodType
+	role.certificatePEM = deref(rec.Certificate)
+	role.ocspCAPEM = deref(rec.OCSPCACertificates)
 	return role, nil
 }
 
@@ -84,6 +88,7 @@ func newAuthRole(runtime *plugin.Runtime, path, methodType, name string, rec *co
 // value, never "a role of another type".
 func authRoleTypeFields(methodType string, rec *connection.AuthRole) map[string]*llx.RawData {
 	approle := methodType == "approle"
+	cert := methodType == "cert"
 	kubernetes := methodType == "kubernetes"
 	jwt := methodType == "jwt" || methodType == "oidc"
 	token := methodType == "token"
@@ -107,6 +112,8 @@ func authRoleTypeFields(methodType string, rec *connection.AuthRole) map[string]
 		"boundClaims":                   llx.NilData,
 		"userClaim":                     llx.NilData,
 		"allowedRedirectUris":           llx.NilData,
+		"allowedCommonNames":            llx.NilData,
+		"ocspEnabled":                   llx.NilData,
 	}
 	switch {
 	case approle:
@@ -116,6 +123,9 @@ func authRoleTypeFields(methodType string, rec *connection.AuthRole) map[string]
 		res["secretIdTtlSeconds"] = llx.IntData(int64(deref(rec.SecretIDTTL)))
 		res["secretIdNumUses"] = llx.IntData(deref(rec.SecretIDNumUses))
 		res["secretIdBoundCidrs"] = stringListData(rec.SecretIDBoundCIDRs)
+	case cert:
+		res["allowedCommonNames"] = stringListData(rec.AllowedCommonNames)
+		res["ocspEnabled"] = llx.BoolData(deref(rec.OCSPEnabled))
 	case kubernetes:
 		res["boundServiceAccountNames"] = stringListData(rec.BoundServiceAccountNames)
 		res["boundServiceAccountNamespaces"] = stringListData(rec.BoundServiceAccountNamespaces)
@@ -159,7 +169,26 @@ func stringListData(values *[]string) *llx.RawData {
 }
 
 type mqlVaultAuthMethodRoleInternal struct {
-	methodPath string
+	methodPath     string
+	methodType     string
+	certificatePEM string
+	ocspCAPEM      string
+}
+
+func (r *mqlVaultAuthMethodRole) trustedCertificates() ([]any, error) {
+	if r.methodType != "cert" {
+		r.TrustedCertificates.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return certificateResources(r.MqlRuntime, r.certificatePEM)
+}
+
+func (r *mqlVaultAuthMethodRole) ocspCaCertificates() ([]any, error) {
+	if r.methodType != "cert" {
+		r.OcspCaCertificates.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return certificateResources(r.MqlRuntime, r.ocspCAPEM)
 }
 
 func initVaultAuthMethodRole(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -300,4 +329,31 @@ func (r *mqlVaultAuthMethod) jwtDefaultRole() (string, error) {
 		return "", err
 	}
 	return c.DefaultRole, nil
+}
+
+func (r *mqlVaultAuthMethod) kubernetesCaCertificates() ([]any, error) {
+	c, ok, err := r.authConfig("kubernetes")
+	if !ok {
+		r.KubernetesCaCertificates.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, err
+	}
+	return certificateResources(r.MqlRuntime, c.KubernetesCACert)
+}
+
+func (r *mqlVaultAuthMethod) jwtJwksCaCertificates() ([]any, error) {
+	c, ok, err := r.authConfig("jwt", "oidc")
+	if !ok {
+		r.JwtJwksCaCertificates.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, err
+	}
+	return certificateResources(r.MqlRuntime, strings.Join(c.JWKSCAPEMs(), "\n"))
+}
+
+func (r *mqlVaultAuthMethod) jwtOidcDiscoveryCaCertificates() ([]any, error) {
+	c, ok, err := r.authConfig("jwt", "oidc")
+	if !ok {
+		r.JwtOidcDiscoveryCaCertificates.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, err
+	}
+	return certificateResources(r.MqlRuntime, c.OIDCDiscoveryCAPEM)
 }

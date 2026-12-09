@@ -80,3 +80,22 @@ parameters and wrapping TTLs (`broad`), in the legacy `policy = "..."` form
 (`legacy`), in JSON (`json`), and with a wrapping TTL in days (`days`). Vault
 1.15.6 and OpenBao 2.7.3 accepted the same four policies, and refused one with
 an uppercase capability.
+
+The files for PKI keys, post-quantum PKI roles, transit key versions, the
+cert auth method and the CA certificates of auth methods were captured with
+curl on 2026-12-09 from a Vault 2.2.2 server in dev mode:
+
+- `pki_pq/`: issuers `mlroot` (ML-DSA-65, key `mlroot`, the default) and
+  `ecroot` (EC P-256, key `ecroot`), plus key `spare` (RSA 2048) that no
+  issuer uses. Roles `pq` (ml-dsa, parameter set ml-dsa-87), `pqdefault`
+  (ml-dsa without a parameter set) and `legacy` (RSA 2048).
+  `pki_empty-keys.json` is the 404 answer of an engine without keys.
+- `transit_pq/`: keys `aes` (aes256-gcm96), `mac` (hmac, 64 bytes), `rsa`
+  (rsa-3072), `ed` (ed25519) and `signer` (ecdsa-p256, rotated once). Version
+  2 of `signer` has a certificate chain: its own certificate, signed by
+  `ecroot`, and `ecroot`.
+- `cert/`: role `web` (trusts `ecroot`, common names a.example.com and
+  b.example.com, OCSP on with `mlroot` as OCSP CA, token TTL 1h) and role
+  `pq` (trusts `mlroot`).
+- `kubernetes_ca/` with `mlroot` as CA, `jwt_ca/` with `ecroot` as JWKS CA,
+  and `jwt_pairs/` with two JWKS URLs of which only the first has a CA.

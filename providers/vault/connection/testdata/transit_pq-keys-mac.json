@@ -1,0 +1,33 @@
+{
+  "request_id": "81deb0e1-4890-f6f5-8986-8d138b329b89",
+  "lease_id": "",
+  "renewable": false,
+  "lease_duration": 0,
+  "data": {
+    "allow_plaintext_backup": false,
+    "auto_rotate_period": 0,
+    "deletion_allowed": false,
+    "derived": false,
+    "exportable": false,
+    "imported_key": false,
+    "key_size": 64,
+    "key_usages": [
+      "message-authentication"
+    ],
+    "latest_version": 1,
+    "latest_version_type": "hmac",
+    "min_available_version": 0,
+    "min_decryption_version": 1,
+    "min_encryption_version": 0,
+    "name": "mac",
+    "supports_decryption": false,
+    "supports_derivation": false,
+    "supports_encryption": false,
+    "supports_signing": false,
+    "type": "hmac"
+  },
+  "wrap_info": null,
+  "warnings": null,
+  "auth": null,
+  "mount_type": "transit"
+}

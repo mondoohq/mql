@@ -301,3 +301,62 @@ func TestEmptyMountSendsNoRequest(t *testing.T) {
 	assert.Error(t, err)
 	assert.Zero(t, requests.Load())
 }
+
+// Measured: the keys of pki_pq/ on Vault 2.2.2 in dev mode, 2026-12-09:
+// mlroot (ML-DSA-65, default, signs issuer mlroot), ecroot (EC P-256, signs
+// issuer ecroot) and spare (RSA 2048, no issuer).
+func TestPKIKeys(t *testing.T) {
+	client := newFixtureClient(t)
+	ctx := context.Background()
+
+	list, err := client.PKIKeys(ctx, "pki_pq/")
+	require.NoError(t, err)
+	assert.Equal(t, []string{
+		"0534f2b4-ec74-7f79-0623-00b6db0e587c",
+		"214fdebd-4f38-ffb1-51de-9e54d7417247",
+		"6a9ba14f-f25e-01fc-6d07-24125e29d4ee",
+	}, list.Keys)
+	assert.True(t, list.KeyInfo["6a9ba14f-f25e-01fc-6d07-24125e29d4ee"].IsDefault)
+	assert.False(t, list.KeyInfo["214fdebd-4f38-ffb1-51de-9e54d7417247"].IsDefault)
+
+	ml, err := client.PKIKey(ctx, "pki_pq/", "6a9ba14f-f25e-01fc-6d07-24125e29d4ee")
+	require.NoError(t, err)
+	assert.Equal(t, "mlroot", ml.Name)
+	assert.Equal(t, "ml-dsa", ml.Type)
+	assert.Equal(t, "ml-dsa-65", ml.ParameterSet)
+	assert.Equal(t, "47:73:3f:cb:0a:31:7d:64:34:66:66:9e:e1:03:f7:1c:22:ab:2a:d0", ml.SubjectKeyID)
+
+	spare, err := client.PKIKey(ctx, "pki_pq/", "0534f2b4-ec74-7f79-0623-00b6db0e587c")
+	require.NoError(t, err)
+	assert.Equal(t, "spare", spare.Name)
+	assert.Equal(t, "rsa", spare.Type)
+	assert.Equal(t, "ml-dsa-44", spare.ParameterSet, "the server sends a parameter set for an RSA key too")
+
+	issuer, err := client.PKIIssuer(ctx, "pki_pq/", "13d0b559-6950-b3b2-a779-59aac6596b50")
+	require.NoError(t, err)
+	assert.Equal(t, "ecroot", issuer.Name)
+	assert.Equal(t, "214fdebd-4f38-ffb1-51de-9e54d7417247", issuer.KeyID)
+}
+
+// Measured: a PKI engine without keys answers the list with 404, Vault 2.2.2
+// in dev mode, 2026-12-09.
+func TestPKIKeysEmpty(t *testing.T) {
+	list, err := newFixtureClient(t).PKIKeys(context.Background(), "pki_empty/")
+	require.NoError(t, err)
+	assert.Empty(t, list.Keys)
+}
+
+// Measured: the roles of pki_pq/ on Vault 2.2.2 in dev mode, 2026-12-09.
+func TestPKIRoleParameterSet(t *testing.T) {
+	client := newFixtureClient(t)
+	ctx := context.Background()
+	for name, want := range map[string]string{
+		"pq":        "ml-dsa-87", // written with parameter_set=ml-dsa-87
+		"pqdefault": "ml-dsa-44", // written without a parameter set
+		"legacy":    "",          // key_type=rsa
+	} {
+		role, err := client.PKIRole(ctx, "pki_pq/", name)
+		require.NoError(t, err)
+		assert.Equal(t, want, role.ParameterSet, name)
+	}
+}

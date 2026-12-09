@@ -13,6 +13,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/vault/connection"
+	"go.mondoo.com/mql/types"
 )
 
 // engineID builds the cache id of an engine of the given resource type, or
@@ -125,19 +126,76 @@ func (r *mqlVaultTransit) keys() ([]any, error) {
 			"supportsDecryption":      llx.BoolData(k.SupportsDecryption),
 			"supportsSigning":         llx.BoolData(k.SupportsSigning),
 			"supportsDerivation":      llx.BoolData(k.SupportsDerivation),
+			"keyUsages":               llx.ArrayData(stringList(k.KeyUsages), types.String),
+			"keySize":                 llx.IntData(k.KeySize),
+			"latestVersionType":       llx.StringData(k.LatestVersionType),
+			"parameterSet":            llx.StringData(k.ParameterSet),
+			"hybridKeyTypePqc":        llx.StringData(k.HybridKeyTypePQC),
+			"hybridKeyTypeEc":         llx.StringData(k.HybridKeyTypeEC),
 		})
 		if err != nil {
 			return nil, err
 		}
-		res = append(res, key)
+		mqlKey := key.(*mqlVaultTransitKey)
+		mqlKey.mount = r.Path.Data
+		mqlKey.record = k
+		res = append(res, mqlKey)
 	}
 	return res, nil
+}
+
+type mqlVaultTransitKeyInternal struct {
+	mount  string
+	record *connection.TransitKey
+}
+
+func initVaultTransitKeyVersion(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	return nil, nil, errNotStandalone("vault.transit.key.version", "transitEngines { keys { versions } }")
+}
+
+func (r *mqlVaultTransitKey) versions() ([]any, error) {
+	if r.record == nil {
+		return nil, errNotStandalone("vault.transit.key", "transitEngines { keys }")
+	}
+	versions := r.record.VersionList()
+	res := make([]any, 0, len(versions))
+	for _, v := range versions {
+		num := strconv.FormatInt(v.Number, 10)
+		version, err := CreateResource(r.MqlRuntime, ResourceVaultTransitKeyVersion, map[string]*llx.RawData{
+			"__id":      llx.StringData(engineID("vault.transit", r.mount, "keys", r.Name.Data, "versions", num)),
+			"version":   llx.IntData(v.Number),
+			"name":      llx.StringData(v.Name),
+			"createdAt": llx.TimeDataPtr(versionCreatedAt(v.Unix, v.CreationTime)),
+			"publicKey": llx.StringData(v.PublicKey),
+		})
+		if err != nil {
+			return nil, err
+		}
+		mqlVersion := version.(*mqlVaultTransitKeyVersion)
+		mqlVersion.certificateChain = v.CertificateChain
+		res = append(res, mqlVersion)
+	}
+	return res, nil
+}
+
+type mqlVaultTransitKeyVersionInternal struct {
+	certificateChain string
+}
+
+func (r *mqlVaultTransitKeyVersion) certificates() ([]any, error) {
+	return certificateResources(r.MqlRuntime, r.certificateChain)
 }
 
 // latestVersionCreatedAt is the creation time of the latest version of a
 // transit key, nil when the server did not send it.
 func latestVersionCreatedAt(k *connection.TransitKey) *time.Time {
-	unix, text := k.LatestVersionCreated()
+	return versionCreatedAt(k.LatestVersionCreated())
+}
+
+// versionCreatedAt is the creation time of a transit key version, which the
+// server sends as Unix seconds for a symmetric key and as RFC 3339 text for
+// an asymmetric one. Nil when it sent neither.
+func versionCreatedAt(unix int64, text string) *time.Time {
 	if text != "" {
 		return parseTime(text)
 	}

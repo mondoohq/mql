@@ -16,21 +16,23 @@ import (
 
 // The MQL type names exposed as public consts for ease of reference.
 const (
-	ResourceVault               string = "vault"
-	ResourceVaultSecretsEngine  string = "vault.secretsEngine"
-	ResourceVaultAuthMethod     string = "vault.authMethod"
-	ResourceVaultAuthMethodRole string = "vault.authMethod.role"
-	ResourceVaultAuditDevice    string = "vault.auditDevice"
-	ResourceVaultPolicy         string = "vault.policy"
-	ResourceVaultPolicyPath     string = "vault.policy.path"
-	ResourceVaultPki            string = "vault.pki"
-	ResourceVaultPkiIssuer      string = "vault.pki.issuer"
-	ResourceVaultPkiRole        string = "vault.pki.role"
-	ResourceVaultPkiCertificate string = "vault.pki.certificate"
-	ResourceVaultListener       string = "vault.listener"
-	ResourceVaultTransit        string = "vault.transit"
-	ResourceVaultTransitKey     string = "vault.transit.key"
-	ResourceVaultKv             string = "vault.kv"
+	ResourceVault                  string = "vault"
+	ResourceVaultSecretsEngine     string = "vault.secretsEngine"
+	ResourceVaultAuthMethod        string = "vault.authMethod"
+	ResourceVaultAuthMethodRole    string = "vault.authMethod.role"
+	ResourceVaultAuditDevice       string = "vault.auditDevice"
+	ResourceVaultPolicy            string = "vault.policy"
+	ResourceVaultPolicyPath        string = "vault.policy.path"
+	ResourceVaultPki               string = "vault.pki"
+	ResourceVaultPkiIssuer         string = "vault.pki.issuer"
+	ResourceVaultPkiKey            string = "vault.pki.key"
+	ResourceVaultPkiRole           string = "vault.pki.role"
+	ResourceVaultPkiCertificate    string = "vault.pki.certificate"
+	ResourceVaultListener          string = "vault.listener"
+	ResourceVaultTransit           string = "vault.transit"
+	ResourceVaultTransitKey        string = "vault.transit.key"
+	ResourceVaultTransitKeyVersion string = "vault.transit.key.version"
+	ResourceVaultKv                string = "vault.kv"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -73,6 +75,10 @@ func init() {
 			Init:   initVaultPkiIssuer,
 			Create: createVaultPkiIssuer,
 		},
+		"vault.pki.key": {
+			Init:   initVaultPkiKey,
+			Create: createVaultPkiKey,
+		},
 		"vault.pki.role": {
 			Init:   initVaultPkiRole,
 			Create: createVaultPkiRole,
@@ -92,6 +98,10 @@ func init() {
 		"vault.transit.key": {
 			// to override args, implement: initVaultTransitKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createVaultTransitKey,
+		},
+		"vault.transit.key.version": {
+			Init:   initVaultTransitKeyVersion,
+			Create: createVaultTransitKeyVersion,
 		},
 		"vault.kv": {
 			// to override args, implement: initVaultKv(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -375,6 +385,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"vault.authMethod.kubernetesIssuerValidationDisabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVaultAuthMethod).GetKubernetesIssuerValidationDisabled()).ToDataRes(types.Bool)
 	},
+	"vault.authMethod.kubernetesCaCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultAuthMethod).GetKubernetesCaCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
 	"vault.authMethod.jwtBoundIssuer": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVaultAuthMethod).GetJwtBoundIssuer()).ToDataRes(types.String)
 	},
@@ -383,6 +396,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"vault.authMethod.jwtOidcDiscoveryUrl": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVaultAuthMethod).GetJwtOidcDiscoveryUrl()).ToDataRes(types.String)
+	},
+	"vault.authMethod.jwtJwksCaCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultAuthMethod).GetJwtJwksCaCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"vault.authMethod.jwtOidcDiscoveryCaCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultAuthMethod).GetJwtOidcDiscoveryCaCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
 	},
 	"vault.authMethod.jwtValidationPublicKeys": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVaultAuthMethod).GetJwtValidationPublicKeys()).ToDataRes(types.Int)
@@ -486,6 +505,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"vault.authMethod.role.renewable": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVaultAuthMethodRole).GetRenewable()).ToDataRes(types.Bool)
 	},
+	"vault.authMethod.role.trustedCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultAuthMethodRole).GetTrustedCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"vault.authMethod.role.allowedCommonNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultAuthMethodRole).GetAllowedCommonNames()).ToDataRes(types.Array(types.String))
+	},
+	"vault.authMethod.role.ocspEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultAuthMethodRole).GetOcspEnabled()).ToDataRes(types.Bool)
+	},
+	"vault.authMethod.role.ocspCaCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultAuthMethodRole).GetOcspCaCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
 	"vault.auditDevice.path": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVaultAuditDevice).GetPath()).ToDataRes(types.String)
 	},
@@ -539,6 +570,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"vault.pki.issuers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVaultPki).GetIssuers()).ToDataRes(types.Array(types.Resource("vault.pki.issuer")))
+	},
+	"vault.pki.keys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultPki).GetKeys()).ToDataRes(types.Array(types.Resource("vault.pki.key")))
 	},
 	"vault.pki.defaultIssuer": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVaultPki).GetDefaultIssuer()).ToDataRes(types.Resource("vault.pki.issuer"))
@@ -603,6 +637,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"vault.pki.issuer.keyId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVaultPkiIssuer).GetKeyId()).ToDataRes(types.String)
 	},
+	"vault.pki.issuer.key": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultPkiIssuer).GetKey()).ToDataRes(types.Resource("vault.pki.key"))
+	},
 	"vault.pki.issuer.isDefault": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVaultPkiIssuer).GetIsDefault()).ToDataRes(types.Bool)
 	},
@@ -636,6 +673,30 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"vault.pki.issuer.ocspServers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVaultPkiIssuer).GetOcspServers()).ToDataRes(types.Array(types.String))
 	},
+	"vault.pki.key.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultPkiKey).GetId()).ToDataRes(types.String)
+	},
+	"vault.pki.key.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultPkiKey).GetName()).ToDataRes(types.String)
+	},
+	"vault.pki.key.pki": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultPkiKey).GetPki()).ToDataRes(types.Resource("vault.pki"))
+	},
+	"vault.pki.key.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultPkiKey).GetType()).ToDataRes(types.String)
+	},
+	"vault.pki.key.parameterSet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultPkiKey).GetParameterSet()).ToDataRes(types.String)
+	},
+	"vault.pki.key.subjectKeyId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultPkiKey).GetSubjectKeyId()).ToDataRes(types.String)
+	},
+	"vault.pki.key.isDefault": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultPkiKey).GetIsDefault()).ToDataRes(types.Bool)
+	},
+	"vault.pki.key.issuers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultPkiKey).GetIssuers()).ToDataRes(types.Array(types.Resource("vault.pki.issuer")))
+	},
 	"vault.pki.role.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVaultPkiRole).GetName()).ToDataRes(types.String)
 	},
@@ -650,6 +711,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"vault.pki.role.keyBits": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVaultPkiRole).GetKeyBits()).ToDataRes(types.Int)
+	},
+	"vault.pki.role.parameterSet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultPkiRole).GetParameterSet()).ToDataRes(types.String)
 	},
 	"vault.pki.role.signatureBits": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVaultPkiRole).GetSignatureBits()).ToDataRes(types.Int)
@@ -830,6 +894,42 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"vault.transit.key.supportsDerivation": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVaultTransitKey).GetSupportsDerivation()).ToDataRes(types.Bool)
+	},
+	"vault.transit.key.keyUsages": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultTransitKey).GetKeyUsages()).ToDataRes(types.Array(types.String))
+	},
+	"vault.transit.key.keySize": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultTransitKey).GetKeySize()).ToDataRes(types.Int)
+	},
+	"vault.transit.key.latestVersionType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultTransitKey).GetLatestVersionType()).ToDataRes(types.String)
+	},
+	"vault.transit.key.parameterSet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultTransitKey).GetParameterSet()).ToDataRes(types.String)
+	},
+	"vault.transit.key.hybridKeyTypePqc": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultTransitKey).GetHybridKeyTypePqc()).ToDataRes(types.String)
+	},
+	"vault.transit.key.hybridKeyTypeEc": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultTransitKey).GetHybridKeyTypeEc()).ToDataRes(types.String)
+	},
+	"vault.transit.key.versions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultTransitKey).GetVersions()).ToDataRes(types.Array(types.Resource("vault.transit.key.version")))
+	},
+	"vault.transit.key.version.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultTransitKeyVersion).GetVersion()).ToDataRes(types.Int)
+	},
+	"vault.transit.key.version.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultTransitKeyVersion).GetName()).ToDataRes(types.String)
+	},
+	"vault.transit.key.version.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultTransitKeyVersion).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"vault.transit.key.version.publicKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultTransitKeyVersion).GetPublicKey()).ToDataRes(types.String)
+	},
+	"vault.transit.key.version.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultTransitKeyVersion).GetCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
 	},
 	"vault.kv.path": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVaultKv).GetPath()).ToDataRes(types.String)
@@ -1149,6 +1249,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlVaultAuthMethod).KubernetesIssuerValidationDisabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"vault.authMethod.kubernetesCaCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultAuthMethod).KubernetesCaCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"vault.authMethod.jwtBoundIssuer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlVaultAuthMethod).JwtBoundIssuer, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -1159,6 +1263,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"vault.authMethod.jwtOidcDiscoveryUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlVaultAuthMethod).JwtOidcDiscoveryUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vault.authMethod.jwtJwksCaCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultAuthMethod).JwtJwksCaCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vault.authMethod.jwtOidcDiscoveryCaCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultAuthMethod).JwtOidcDiscoveryCaCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"vault.authMethod.jwtValidationPublicKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1301,6 +1413,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlVaultAuthMethodRole).Renewable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"vault.authMethod.role.trustedCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultAuthMethodRole).TrustedCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vault.authMethod.role.allowedCommonNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultAuthMethodRole).AllowedCommonNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vault.authMethod.role.ocspEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultAuthMethodRole).OcspEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vault.authMethod.role.ocspCaCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultAuthMethodRole).OcspCaCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"vault.auditDevice.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlVaultAuditDevice).__id, ok = v.Value.(string)
 		return
@@ -1387,6 +1515,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"vault.pki.issuers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlVaultPki).Issuers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vault.pki.keys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultPki).Keys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"vault.pki.defaultIssuer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1477,6 +1609,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlVaultPkiIssuer).KeyId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"vault.pki.issuer.key": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultPkiIssuer).Key, ok = plugin.RawToTValue[*mqlVaultPkiKey](v.Value, v.Error)
+		return
+	},
 	"vault.pki.issuer.isDefault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlVaultPkiIssuer).IsDefault, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -1521,6 +1657,42 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlVaultPkiIssuer).OcspServers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"vault.pki.key.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultPkiKey).__id, ok = v.Value.(string)
+		return
+	},
+	"vault.pki.key.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultPkiKey).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vault.pki.key.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultPkiKey).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vault.pki.key.pki": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultPkiKey).Pki, ok = plugin.RawToTValue[*mqlVaultPki](v.Value, v.Error)
+		return
+	},
+	"vault.pki.key.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultPkiKey).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vault.pki.key.parameterSet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultPkiKey).ParameterSet, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vault.pki.key.subjectKeyId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultPkiKey).SubjectKeyId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vault.pki.key.isDefault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultPkiKey).IsDefault, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vault.pki.key.issuers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultPkiKey).Issuers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"vault.pki.role.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlVaultPkiRole).__id, ok = v.Value.(string)
 		return
@@ -1543,6 +1715,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"vault.pki.role.keyBits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlVaultPkiRole).KeyBits, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vault.pki.role.parameterSet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultPkiRole).ParameterSet, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"vault.pki.role.signatureBits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1799,6 +1975,58 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"vault.transit.key.supportsDerivation": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlVaultTransitKey).SupportsDerivation, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vault.transit.key.keyUsages": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultTransitKey).KeyUsages, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vault.transit.key.keySize": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultTransitKey).KeySize, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vault.transit.key.latestVersionType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultTransitKey).LatestVersionType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vault.transit.key.parameterSet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultTransitKey).ParameterSet, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vault.transit.key.hybridKeyTypePqc": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultTransitKey).HybridKeyTypePqc, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vault.transit.key.hybridKeyTypeEc": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultTransitKey).HybridKeyTypeEc, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vault.transit.key.versions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultTransitKey).Versions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vault.transit.key.version.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultTransitKeyVersion).__id, ok = v.Value.(string)
+		return
+	},
+	"vault.transit.key.version.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultTransitKeyVersion).Version, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vault.transit.key.version.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultTransitKeyVersion).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vault.transit.key.version.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultTransitKeyVersion).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"vault.transit.key.version.publicKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultTransitKeyVersion).PublicKey, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vault.transit.key.version.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultTransitKeyVersion).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"vault.kv.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2356,9 +2584,12 @@ type mqlVaultAuthMethod struct {
 	KubernetesHost                     plugin.TValue[string]
 	KubernetesIssuer                   plugin.TValue[string]
 	KubernetesIssuerValidationDisabled plugin.TValue[bool]
+	KubernetesCaCertificates           plugin.TValue[[]any]
 	JwtBoundIssuer                     plugin.TValue[string]
 	JwtJwksUrl                         plugin.TValue[string]
 	JwtOidcDiscoveryUrl                plugin.TValue[string]
+	JwtJwksCaCertificates              plugin.TValue[[]any]
+	JwtOidcDiscoveryCaCertificates     plugin.TValue[[]any]
 	JwtValidationPublicKeys            plugin.TValue[int64]
 	JwtSupportedAlgorithms             plugin.TValue[[]any]
 	JwtDefaultRole                     plugin.TValue[string]
@@ -2478,6 +2709,22 @@ func (c *mqlVaultAuthMethod) GetKubernetesIssuerValidationDisabled() *plugin.TVa
 	})
 }
 
+func (c *mqlVaultAuthMethod) GetKubernetesCaCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.KubernetesCaCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vault.authMethod", c.__id, "kubernetesCaCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.kubernetesCaCertificates()
+	})
+}
+
 func (c *mqlVaultAuthMethod) GetJwtBoundIssuer() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.JwtBoundIssuer, func() (string, error) {
 		return c.jwtBoundIssuer()
@@ -2493,6 +2740,38 @@ func (c *mqlVaultAuthMethod) GetJwtJwksUrl() *plugin.TValue[string] {
 func (c *mqlVaultAuthMethod) GetJwtOidcDiscoveryUrl() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.JwtOidcDiscoveryUrl, func() (string, error) {
 		return c.jwtOidcDiscoveryUrl()
+	})
+}
+
+func (c *mqlVaultAuthMethod) GetJwtJwksCaCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.JwtJwksCaCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vault.authMethod", c.__id, "jwtJwksCaCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.jwtJwksCaCertificates()
+	})
+}
+
+func (c *mqlVaultAuthMethod) GetJwtOidcDiscoveryCaCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.JwtOidcDiscoveryCaCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vault.authMethod", c.__id, "jwtOidcDiscoveryCaCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.jwtOidcDiscoveryCaCertificates()
 	})
 }
 
@@ -2550,6 +2829,10 @@ type mqlVaultAuthMethodRole struct {
 	AllowedEntityAliases          plugin.TValue[[]any]
 	Orphan                        plugin.TValue[bool]
 	Renewable                     plugin.TValue[bool]
+	TrustedCertificates           plugin.TValue[[]any]
+	AllowedCommonNames            plugin.TValue[[]any]
+	OcspEnabled                   plugin.TValue[bool]
+	OcspCaCertificates            plugin.TValue[[]any]
 }
 
 // createVaultAuthMethodRole creates a new instance of this resource
@@ -2730,6 +3013,46 @@ func (c *mqlVaultAuthMethodRole) GetOrphan() *plugin.TValue[bool] {
 
 func (c *mqlVaultAuthMethodRole) GetRenewable() *plugin.TValue[bool] {
 	return &c.Renewable
+}
+
+func (c *mqlVaultAuthMethodRole) GetTrustedCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TrustedCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vault.authMethod.role", c.__id, "trustedCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.trustedCertificates()
+	})
+}
+
+func (c *mqlVaultAuthMethodRole) GetAllowedCommonNames() *plugin.TValue[[]any] {
+	return &c.AllowedCommonNames
+}
+
+func (c *mqlVaultAuthMethodRole) GetOcspEnabled() *plugin.TValue[bool] {
+	return &c.OcspEnabled
+}
+
+func (c *mqlVaultAuthMethodRole) GetOcspCaCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.OcspCaCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vault.authMethod.role", c.__id, "ocspCaCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.ocspCaCertificates()
+	})
 }
 
 // mqlVaultAuditDevice for the vault.auditDevice resource
@@ -2946,6 +3269,7 @@ type mqlVaultPki struct {
 	Path                       plugin.TValue[string]
 	SecretsEngine              plugin.TValue[*mqlVaultSecretsEngine]
 	Issuers                    plugin.TValue[[]any]
+	Keys                       plugin.TValue[[]any]
 	DefaultIssuer              plugin.TValue[*mqlVaultPkiIssuer]
 	DefaultFollowsLatestIssuer plugin.TValue[bool]
 	Roles                      plugin.TValue[[]any]
@@ -3030,6 +3354,22 @@ func (c *mqlVaultPki) GetIssuers() *plugin.TValue[[]any] {
 		}
 
 		return c.issuers()
+	})
+}
+
+func (c *mqlVaultPki) GetKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Keys, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vault.pki", c.__id, "keys")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.keys()
 	})
 }
 
@@ -3174,6 +3514,7 @@ type mqlVaultPkiIssuer struct {
 	Name                         plugin.TValue[string]
 	Pki                          plugin.TValue[*mqlVaultPki]
 	KeyId                        plugin.TValue[string]
+	Key                          plugin.TValue[*mqlVaultPkiKey]
 	IsDefault                    plugin.TValue[bool]
 	Usage                        plugin.TValue[[]any]
 	LeafNotAfterBehavior         plugin.TValue[string]
@@ -3247,6 +3588,22 @@ func (c *mqlVaultPkiIssuer) GetKeyId() *plugin.TValue[string] {
 	return &c.KeyId
 }
 
+func (c *mqlVaultPkiIssuer) GetKey() *plugin.TValue[*mqlVaultPkiKey] {
+	return plugin.GetOrCompute[*mqlVaultPkiKey](&c.Key, func() (*mqlVaultPkiKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vault.pki.issuer", c.__id, "key")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlVaultPkiKey), nil
+			}
+		}
+
+		return c.key()
+	})
+}
+
 func (c *mqlVaultPkiIssuer) GetIsDefault() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.IsDefault, func() (bool, error) {
 		return c.isDefault()
@@ -3317,6 +3674,109 @@ func (c *mqlVaultPkiIssuer) GetOcspServers() *plugin.TValue[[]any] {
 	return &c.OcspServers
 }
 
+// mqlVaultPkiKey for the vault.pki.key resource
+type mqlVaultPkiKey struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlVaultPkiKeyInternal
+	Id           plugin.TValue[string]
+	Name         plugin.TValue[string]
+	Pki          plugin.TValue[*mqlVaultPki]
+	Type         plugin.TValue[string]
+	ParameterSet plugin.TValue[string]
+	SubjectKeyId plugin.TValue[string]
+	IsDefault    plugin.TValue[bool]
+	Issuers      plugin.TValue[[]any]
+}
+
+// createVaultPkiKey creates a new instance of this resource
+func createVaultPkiKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlVaultPkiKey{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("vault.pki.key", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlVaultPkiKey) MqlName() string {
+	return "vault.pki.key"
+}
+
+func (c *mqlVaultPkiKey) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlVaultPkiKey) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlVaultPkiKey) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlVaultPkiKey) GetPki() *plugin.TValue[*mqlVaultPki] {
+	return plugin.GetOrCompute[*mqlVaultPki](&c.Pki, func() (*mqlVaultPki, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vault.pki.key", c.__id, "pki")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlVaultPki), nil
+			}
+		}
+
+		return c.pki()
+	})
+}
+
+func (c *mqlVaultPkiKey) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlVaultPkiKey) GetParameterSet() *plugin.TValue[string] {
+	return &c.ParameterSet
+}
+
+func (c *mqlVaultPkiKey) GetSubjectKeyId() *plugin.TValue[string] {
+	return &c.SubjectKeyId
+}
+
+func (c *mqlVaultPkiKey) GetIsDefault() *plugin.TValue[bool] {
+	return &c.IsDefault
+}
+
+func (c *mqlVaultPkiKey) GetIssuers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Issuers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vault.pki.key", c.__id, "issuers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.issuers()
+	})
+}
+
 // mqlVaultPkiRole for the vault.pki.role resource
 type mqlVaultPkiRole struct {
 	MqlRuntime *plugin.Runtime
@@ -3327,6 +3787,7 @@ type mqlVaultPkiRole struct {
 	Issuer                    plugin.TValue[*mqlVaultPkiIssuer]
 	KeyType                   plugin.TValue[string]
 	KeyBits                   plugin.TValue[int64]
+	ParameterSet              plugin.TValue[string]
 	SignatureBits             plugin.TValue[int64]
 	UsePss                    plugin.TValue[bool]
 	TtlSeconds                plugin.TValue[int64]
@@ -3425,6 +3886,10 @@ func (c *mqlVaultPkiRole) GetKeyType() *plugin.TValue[string] {
 
 func (c *mqlVaultPkiRole) GetKeyBits() *plugin.TValue[int64] {
 	return &c.KeyBits
+}
+
+func (c *mqlVaultPkiRole) GetParameterSet() *plugin.TValue[string] {
+	return &c.ParameterSet
 }
 
 func (c *mqlVaultPkiRole) GetSignatureBits() *plugin.TValue[int64] {
@@ -3800,7 +4265,7 @@ func (c *mqlVaultTransit) GetKeys() *plugin.TValue[[]any] {
 type mqlVaultTransitKey struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlVaultTransitKeyInternal it will be used here
+	mqlVaultTransitKeyInternal
 	Name                    plugin.TValue[string]
 	Type                    plugin.TValue[string]
 	Exportable              plugin.TValue[bool]
@@ -3819,6 +4284,13 @@ type mqlVaultTransitKey struct {
 	SupportsDecryption      plugin.TValue[bool]
 	SupportsSigning         plugin.TValue[bool]
 	SupportsDerivation      plugin.TValue[bool]
+	KeyUsages               plugin.TValue[[]any]
+	KeySize                 plugin.TValue[int64]
+	LatestVersionType       plugin.TValue[string]
+	ParameterSet            plugin.TValue[string]
+	HybridKeyTypePqc        plugin.TValue[string]
+	HybridKeyTypeEc         plugin.TValue[string]
+	Versions                plugin.TValue[[]any]
 }
 
 // createVaultTransitKey creates a new instance of this resource
@@ -3923,6 +4395,122 @@ func (c *mqlVaultTransitKey) GetSupportsSigning() *plugin.TValue[bool] {
 
 func (c *mqlVaultTransitKey) GetSupportsDerivation() *plugin.TValue[bool] {
 	return &c.SupportsDerivation
+}
+
+func (c *mqlVaultTransitKey) GetKeyUsages() *plugin.TValue[[]any] {
+	return &c.KeyUsages
+}
+
+func (c *mqlVaultTransitKey) GetKeySize() *plugin.TValue[int64] {
+	return &c.KeySize
+}
+
+func (c *mqlVaultTransitKey) GetLatestVersionType() *plugin.TValue[string] {
+	return &c.LatestVersionType
+}
+
+func (c *mqlVaultTransitKey) GetParameterSet() *plugin.TValue[string] {
+	return &c.ParameterSet
+}
+
+func (c *mqlVaultTransitKey) GetHybridKeyTypePqc() *plugin.TValue[string] {
+	return &c.HybridKeyTypePqc
+}
+
+func (c *mqlVaultTransitKey) GetHybridKeyTypeEc() *plugin.TValue[string] {
+	return &c.HybridKeyTypeEc
+}
+
+func (c *mqlVaultTransitKey) GetVersions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Versions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vault.transit.key", c.__id, "versions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.versions()
+	})
+}
+
+// mqlVaultTransitKeyVersion for the vault.transit.key.version resource
+type mqlVaultTransitKeyVersion struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlVaultTransitKeyVersionInternal
+	Version      plugin.TValue[int64]
+	Name         plugin.TValue[string]
+	CreatedAt    plugin.TValue[*time.Time]
+	PublicKey    plugin.TValue[string]
+	Certificates plugin.TValue[[]any]
+}
+
+// createVaultTransitKeyVersion creates a new instance of this resource
+func createVaultTransitKeyVersion(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlVaultTransitKeyVersion{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("vault.transit.key.version", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlVaultTransitKeyVersion) MqlName() string {
+	return "vault.transit.key.version"
+}
+
+func (c *mqlVaultTransitKeyVersion) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlVaultTransitKeyVersion) GetVersion() *plugin.TValue[int64] {
+	return &c.Version
+}
+
+func (c *mqlVaultTransitKeyVersion) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlVaultTransitKeyVersion) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlVaultTransitKeyVersion) GetPublicKey() *plugin.TValue[string] {
+	return &c.PublicKey
+}
+
+func (c *mqlVaultTransitKeyVersion) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vault.transit.key.version", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
+	})
 }
 
 // mqlVaultKv for the vault.kv resource

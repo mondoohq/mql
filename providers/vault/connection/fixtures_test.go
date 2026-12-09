@@ -24,6 +24,7 @@ var fixtureStatus = map[string]int{
 	"pki_empty-issuers.json": http.StatusNotFound,
 	"pki_empty-roles.json":   http.StatusNotFound,
 	"pki_empty-certs.json":   http.StatusNotFound,
+	"pki_empty-keys.json":    http.StatusNotFound,
 }
 
 // fixtureFile maps a request to the file that holds its answer. The ids in
