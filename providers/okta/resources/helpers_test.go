@@ -4,10 +4,13 @@
 package resources
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 
+	"github.com/okta/okta-sdk-golang/v6/okta"
 	"github.com/stretchr/testify/assert"
+	"go.mondoo.com/mql/types"
 )
 
 func TestResolveOktaResourceTarget(t *testing.T) {
@@ -191,14 +194,60 @@ func TestOktaStrFrom(t *testing.T) {
 	assert.Equal(t, "", oktaStrFrom(props["absent"]), "a missing key reads empty")
 }
 
-func TestOktaAnySliceFrom(t *testing.T) {
+// TestOktaStrPtrFrom covers key properties the generated models no longer
+// declare (status, alg, x5t). Okta omits them from some key listings, and an
+// omitted property must read null, not an empty string.
+func TestOktaStrPtrFrom(t *testing.T) {
 	t.Parallel()
 
+	// Synthetic: property shapes as they arrive in AdditionalProperties.
+	props := map[string]any{"status": "ACTIVE", "count": float64(3), "nil": nil}
+	if got := oktaStrPtrFrom(props["status"]); assert.NotNil(t, got) {
+		assert.Equal(t, "ACTIVE", *got)
+	}
+	assert.Nil(t, oktaStrPtrFrom(props["count"]), "a non-string must not be coerced")
+	assert.Nil(t, oktaStrPtrFrom(props["nil"]))
+	assert.Nil(t, oktaStrPtrFrom(props["absent"]), "a missing key reads null")
+
+	// Documented: one entry of the Okta management API example response for
+	// GET /api/v1/idps/{idpId}/credentials/keys. It carries no status, alg,
+	// key_ops or x5t, so those fields must read null.
+	var key okta.IdPKeyCredential
+	err := json.Unmarshal([]byte(`{
+		"created": "2015-12-10T18:56:23.000Z",
+		"expiresAt": "2017-12-10T18:56:22.000Z",
+		"x5c": ["MIIDqDCCApCgAwIBAgIGAVGNQFX5MA0GCSqGSIb3DQEBBQUA"],
+		"kid": "akm5hvbbevE341ovl0h7",
+		"kty": "RSA",
+		"use": "sig",
+		"x5t#S256": "5GOpy9CQVtfvBmu2T8BHvpKE4OGtC3BuS046t7p9pps"
+	}`), &key)
+	if assert.NoError(t, err) {
+		assert.Equal(t, "5GOpy9CQVtfvBmu2T8BHvpKE4OGtC3BuS046t7p9pps", oktaStr(key.X5tS256))
+		for _, prop := range []string{"status", "alg", "x5t"} {
+			assert.Nil(t, oktaStrPtrFrom(key.AdditionalProperties[prop]), prop)
+		}
+		assert.Nil(t, oktaStrListDataFrom(key.AdditionalProperties["key_ops"]).Value)
+	}
+}
+
+// TestOktaStrListDataFrom covers the key_ops read: a list is passed through,
+// an absent or non-list value reports null instead of an empty list.
+func TestOktaStrListDataFrom(t *testing.T) {
+	t.Parallel()
+
+	// Synthetic: property shapes as they arrive in AdditionalProperties.
 	props := map[string]any{"key_ops": []any{"sign", "verify"}, "scalar": "sign"}
-	assert.Equal(t, []any{"sign", "verify"}, oktaAnySliceFrom(props["key_ops"]))
-	assert.Equal(t, []any{}, oktaAnySliceFrom(props["scalar"]),
-		"a non-list must yield an empty list, never a panic")
-	assert.Equal(t, []any{}, oktaAnySliceFrom(props["absent"]))
+
+	got := oktaStrListDataFrom(props["key_ops"])
+	assert.Equal(t, types.Array(types.String), got.Type)
+	assert.Equal(t, []any{"sign", "verify"}, got.Value)
+
+	for _, key := range []string{"scalar", "absent"} {
+		got := oktaStrListDataFrom(props[key])
+		assert.Equal(t, types.Array(types.String), got.Type, key)
+		assert.Nil(t, got.Value, key)
+	}
 }
 
 // TestOktaStringMapFrom covers the inline-hook metadata read. A nested value
