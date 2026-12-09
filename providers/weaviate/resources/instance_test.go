@@ -86,3 +86,68 @@ func TestInitInstanceOIDC(t *testing.T) {
 		assert.ErrorIs(t, err, llx.ErrForbidden)
 	})
 }
+
+// rbacServer answers the role list and the viewer role with the given status
+// and body, and every other request but the metadata probe with 404.
+func rbacServer(t *testing.T, listStatus int, listBody string, viewerStatus int, viewerBody string) *plugin.Runtime {
+	t.Helper()
+	srv := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/authz/roles":
+			w.WriteHeader(listStatus)
+			_, _ = w.Write([]byte(listBody))
+		case "/v1/authz/roles/viewer":
+			w.WriteHeader(viewerStatus)
+			_, _ = w.Write([]byte(viewerBody))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return serverRuntime(t, srv)
+}
+
+func TestInitInstanceRBAC(t *testing.T) {
+	const viewerRole = `{"name":"viewer","permissions":[{"action":"read_cluster"}]}`
+	const forbidden = `{"error":[{"message":"forbidden action: user 'viewer' has insufficient permissions to read_roles"}]}`
+
+	// Measured: weaviate 1.38.0 in Docker without AUTHORIZATION_RBAC_ENABLED,
+	// both anonymous and with an API key, 2026-12-09: the role list is 200 []
+	// and the viewer role 404.
+	t.Run("rbac off", func(t *testing.T) {
+		args, _, err := initWeaviateInstance(rbacServer(t, http.StatusOK, `[]`, http.StatusNotFound, ""), map[string]*llx.RawData{})
+		require.NoError(t, err)
+		assert.Equal(t, false, args["rbacEnabled"].Value)
+	})
+
+	// Measured: weaviate 1.38.0 in Docker with AUTHORIZATION_RBAC_ENABLED and
+	// the root user's key, 2026-12-09: the role list holds the predefined roles.
+	t.Run("rbac on, caller reads roles", func(t *testing.T) {
+		args, _, err := initWeaviateInstance(rbacServer(t, http.StatusOK, `[`+viewerRole+`]`, http.StatusOK, viewerRole), map[string]*llx.RawData{})
+		require.NoError(t, err)
+		assert.Equal(t, true, args["rbacEnabled"].Value)
+	})
+
+	// Measured: weaviate 1.38.0 in Docker with AUTHORIZATION_RBAC_ENABLED and
+	// a user given the viewer role, 2026-12-09: the role list is 200 [] and
+	// the viewer role 403.
+	t.Run("rbac on, caller may not read roles", func(t *testing.T) {
+		args, _, err := initWeaviateInstance(rbacServer(t, http.StatusOK, `[]`, http.StatusForbidden, forbidden), map[string]*llx.RawData{})
+		require.NoError(t, err)
+		assert.Equal(t, true, args["rbacEnabled"].Value)
+	})
+
+	// Synthetic: a server error says nothing about RBAC; no live server
+	// showed this.
+	t.Run("server error", func(t *testing.T) {
+		_, _, err := initWeaviateInstance(rbacServer(t, http.StatusServiceUnavailable, "unavailable", http.StatusServiceUnavailable, "unavailable"), map[string]*llx.RawData{})
+		require.Error(t, err)
+	})
+
+	// Synthetic: an empty role list followed by a failed role read; no live
+	// server showed this.
+	t.Run("role read fails", func(t *testing.T) {
+		_, _, err := initWeaviateInstance(rbacServer(t, http.StatusOK, `[]`, http.StatusInternalServerError, "boom"), map[string]*llx.RawData{})
+		require.Error(t, err)
+	})
+}

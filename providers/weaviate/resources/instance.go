@@ -10,6 +10,7 @@ import (
 	"github.com/weaviate/weaviate-go-client/v5/weaviate/misc"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/weaviate/connection"
 	"go.mondoo.com/mql/types"
 )
 
@@ -42,12 +43,9 @@ func initWeaviateInstance(runtime *plugin.Runtime, args map[string]*llx.RawData)
 		oidcClientID = nonEmpty(oidc.ClientID)
 	}
 
-	// RBAC is enabled when the roles endpoint exists. A 401/403 means it exists
-	// but the credential cannot read it (still enabled); any other error (e.g.
-	// 404 when RBAC is off) means it is not enabled.
-	rbacEnabled := false
-	if _, err := conn.Roles(); err == nil || isForbidden(err) {
-		rbacEnabled = true
+	rbacEnabled, err := probeRBAC(ctx, conn)
+	if err != nil {
+		return nil, nil, err
 	}
 
 	args["__id"] = llx.StringData(conn.ServerID())
@@ -81,6 +79,32 @@ func openIDConfiguration(ctx context.Context, client *weaviate.Client) (*misc.Op
 		return nil, classifyError(err)
 	}
 	return oidc, nil
+}
+
+// rbacProbeRole is a role every server with role-based access control
+// defines; a server without it defines none.
+const rbacProbeRole = "viewer"
+
+// probeRBAC reports whether the server enforces role-based access control.
+// The role list cannot answer this alone: a server without RBAC answers it with
+// an empty list, and so does a server with RBAC to a caller who may read no
+// role. A non-empty list proves RBAC is on. Otherwise the predefined viewer role
+// decides: the server returns it when RBAC is on, answers 404 when it is off,
+// and refuses (401/403) a caller who may not read roles, which only a server
+// that checks permissions does. Any other failure is returned, since a server
+// error or timeout says nothing about whether RBAC is on.
+func probeRBAC(ctx context.Context, conn *connection.WeaviateConnection) (bool, error) {
+	if roles, err := conn.Roles(); err == nil && len(roles) > 0 {
+		return true, nil
+	}
+	_, err := conn.Role(ctx, rbacProbeRole)
+	switch {
+	case err == nil, isForbidden(err):
+		return true, nil
+	case isNotFound(err):
+		return false, nil
+	}
+	return false, err
 }
 
 func (r *mqlWeaviateInstance) collections() ([]any, error) {
