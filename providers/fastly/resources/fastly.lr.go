@@ -24,6 +24,7 @@ const (
 	ResourceFastlyTlsSubscription    string = "fastly.tls.subscription"
 	ResourceFastlyTlsCertificate     string = "fastly.tls.certificate"
 	ResourceFastlyTlsActivation      string = "fastly.tls.activation"
+	ResourceFastlyTlsConfiguration   string = "fastly.tls.configuration"
 	ResourceFastlyUser               string = "fastly.user"
 )
 
@@ -62,6 +63,10 @@ func init() {
 		"fastly.tls.activation": {
 			// to override args, implement: initFastlyTlsActivation(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createFastlyTlsActivation,
+		},
+		"fastly.tls.configuration": {
+			// to override args, implement: initFastlyTlsConfiguration(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createFastlyTlsConfiguration,
 		},
 		"fastly.user": {
 			// to override args, implement: initFastlyUser(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -149,6 +154,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"fastly.tlsActivations": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlFastly).GetTlsActivations()).ToDataRes(types.Array(types.Resource("fastly.tls.activation")))
+	},
+	"fastly.tlsConfigurations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFastly).GetTlsConfigurations()).ToDataRes(types.Array(types.Resource("fastly.tls.configuration")))
 	},
 	"fastly.users": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlFastly).GetUsers()).ToDataRes(types.Array(types.Resource("fastly.user")))
@@ -312,6 +320,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"fastly.tls.subscription.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlFastlyTlsSubscription).GetUpdatedAt()).ToDataRes(types.Time)
 	},
+	"fastly.tls.subscription.configuration": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFastlyTlsSubscription).GetConfiguration()).ToDataRes(types.Resource("fastly.tls.configuration"))
+	},
 	"fastly.tls.certificate.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlFastlyTlsCertificate).GetId()).ToDataRes(types.String)
 	},
@@ -359,6 +370,33 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"fastly.tls.activation.certificate": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlFastlyTlsActivation).GetCertificate()).ToDataRes(types.Resource("fastly.tls.certificate"))
+	},
+	"fastly.tls.activation.configuration": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFastlyTlsActivation).GetConfiguration()).ToDataRes(types.Resource("fastly.tls.configuration"))
+	},
+	"fastly.tls.configuration.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFastlyTlsConfiguration).GetId()).ToDataRes(types.String)
+	},
+	"fastly.tls.configuration.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFastlyTlsConfiguration).GetName()).ToDataRes(types.String)
+	},
+	"fastly.tls.configuration.tlsProtocols": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFastlyTlsConfiguration).GetTlsProtocols()).ToDataRes(types.Array(types.String))
+	},
+	"fastly.tls.configuration.httpProtocols": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFastlyTlsConfiguration).GetHttpProtocols()).ToDataRes(types.Array(types.String))
+	},
+	"fastly.tls.configuration.default": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFastlyTlsConfiguration).GetDefault()).ToDataRes(types.Bool)
+	},
+	"fastly.tls.configuration.bulk": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFastlyTlsConfiguration).GetBulk()).ToDataRes(types.Bool)
+	},
+	"fastly.tls.configuration.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFastlyTlsConfiguration).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"fastly.tls.configuration.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFastlyTlsConfiguration).GetUpdatedAt()).ToDataRes(types.Time)
 	},
 	"fastly.user.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlFastlyUser).GetId()).ToDataRes(types.String)
@@ -420,6 +458,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"fastly.tlsActivations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlFastly).TlsActivations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"fastly.tlsConfigurations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFastly).TlsConfigurations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"fastly.users": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -658,6 +700,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlFastlyTlsSubscription).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"fastly.tls.subscription.configuration": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFastlyTlsSubscription).Configuration, ok = plugin.RawToTValue[*mqlFastlyTlsConfiguration](v.Value, v.Error)
+		return
+	},
 	"fastly.tls.certificate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlFastlyTlsCertificate).__id, ok = v.Value.(string)
 		return
@@ -728,6 +774,46 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"fastly.tls.activation.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlFastlyTlsActivation).Certificate, ok = plugin.RawToTValue[*mqlFastlyTlsCertificate](v.Value, v.Error)
+		return
+	},
+	"fastly.tls.activation.configuration": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFastlyTlsActivation).Configuration, ok = plugin.RawToTValue[*mqlFastlyTlsConfiguration](v.Value, v.Error)
+		return
+	},
+	"fastly.tls.configuration.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFastlyTlsConfiguration).__id, ok = v.Value.(string)
+		return
+	},
+	"fastly.tls.configuration.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFastlyTlsConfiguration).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"fastly.tls.configuration.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFastlyTlsConfiguration).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"fastly.tls.configuration.tlsProtocols": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFastlyTlsConfiguration).TlsProtocols, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"fastly.tls.configuration.httpProtocols": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFastlyTlsConfiguration).HttpProtocols, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"fastly.tls.configuration.default": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFastlyTlsConfiguration).Default, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"fastly.tls.configuration.bulk": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFastlyTlsConfiguration).Bulk, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"fastly.tls.configuration.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFastlyTlsConfiguration).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"fastly.tls.configuration.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFastlyTlsConfiguration).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"fastly.user.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -803,11 +889,12 @@ type mqlFastly struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlFastlyInternal it will be used here
-	Services         plugin.TValue[[]any]
-	TlsSubscriptions plugin.TValue[[]any]
-	TlsCertificates  plugin.TValue[[]any]
-	TlsActivations   plugin.TValue[[]any]
-	Users            plugin.TValue[[]any]
+	Services          plugin.TValue[[]any]
+	TlsSubscriptions  plugin.TValue[[]any]
+	TlsCertificates   plugin.TValue[[]any]
+	TlsActivations    plugin.TValue[[]any]
+	TlsConfigurations plugin.TValue[[]any]
+	Users             plugin.TValue[[]any]
 }
 
 // createFastly creates a new instance of this resource
@@ -908,6 +995,22 @@ func (c *mqlFastly) GetTlsActivations() *plugin.TValue[[]any] {
 		}
 
 		return c.tlsActivations()
+	})
+}
+
+func (c *mqlFastly) GetTlsConfigurations() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TlsConfigurations, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("fastly", c.__id, "tlsConfigurations")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.tlsConfigurations()
 	})
 }
 
@@ -1385,7 +1488,7 @@ func (c *mqlFastlyServiceHealthCheck) GetServiceVersion() *plugin.TValue[int64] 
 type mqlFastlyTlsSubscription struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlFastlyTlsSubscriptionInternal it will be used here
+	mqlFastlyTlsSubscriptionInternal
 	Id                   plugin.TValue[string]
 	State                plugin.TValue[string]
 	CertificateAuthority plugin.TValue[string]
@@ -1393,6 +1496,7 @@ type mqlFastlyTlsSubscription struct {
 	Domains              plugin.TValue[[]any]
 	CreatedAt            plugin.TValue[*time.Time]
 	UpdatedAt            plugin.TValue[*time.Time]
+	Configuration        plugin.TValue[*mqlFastlyTlsConfiguration]
 }
 
 // createFastlyTlsSubscription creates a new instance of this resource
@@ -1458,6 +1562,22 @@ func (c *mqlFastlyTlsSubscription) GetCreatedAt() *plugin.TValue[*time.Time] {
 
 func (c *mqlFastlyTlsSubscription) GetUpdatedAt() *plugin.TValue[*time.Time] {
 	return &c.UpdatedAt
+}
+
+func (c *mqlFastlyTlsSubscription) GetConfiguration() *plugin.TValue[*mqlFastlyTlsConfiguration] {
+	return plugin.GetOrCompute[*mqlFastlyTlsConfiguration](&c.Configuration, func() (*mqlFastlyTlsConfiguration, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("fastly.tls.subscription", c.__id, "configuration")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFastlyTlsConfiguration), nil
+			}
+		}
+
+		return c.configuration()
+	})
 }
 
 // mqlFastlyTlsCertificate for the fastly.tls.certificate resource
@@ -1569,10 +1689,11 @@ type mqlFastlyTlsActivation struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlFastlyTlsActivationInternal
-	Id          plugin.TValue[string]
-	Domain      plugin.TValue[string]
-	CreatedAt   plugin.TValue[*time.Time]
-	Certificate plugin.TValue[*mqlFastlyTlsCertificate]
+	Id            plugin.TValue[string]
+	Domain        plugin.TValue[string]
+	CreatedAt     plugin.TValue[*time.Time]
+	Certificate   plugin.TValue[*mqlFastlyTlsCertificate]
+	Configuration plugin.TValue[*mqlFastlyTlsConfiguration]
 }
 
 // createFastlyTlsActivation creates a new instance of this resource
@@ -1638,6 +1759,106 @@ func (c *mqlFastlyTlsActivation) GetCertificate() *plugin.TValue[*mqlFastlyTlsCe
 
 		return c.certificate()
 	})
+}
+
+func (c *mqlFastlyTlsActivation) GetConfiguration() *plugin.TValue[*mqlFastlyTlsConfiguration] {
+	return plugin.GetOrCompute[*mqlFastlyTlsConfiguration](&c.Configuration, func() (*mqlFastlyTlsConfiguration, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("fastly.tls.activation", c.__id, "configuration")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFastlyTlsConfiguration), nil
+			}
+		}
+
+		return c.configuration()
+	})
+}
+
+// mqlFastlyTlsConfiguration for the fastly.tls.configuration resource
+type mqlFastlyTlsConfiguration struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlFastlyTlsConfigurationInternal it will be used here
+	Id            plugin.TValue[string]
+	Name          plugin.TValue[string]
+	TlsProtocols  plugin.TValue[[]any]
+	HttpProtocols plugin.TValue[[]any]
+	Default       plugin.TValue[bool]
+	Bulk          plugin.TValue[bool]
+	CreatedAt     plugin.TValue[*time.Time]
+	UpdatedAt     plugin.TValue[*time.Time]
+}
+
+// createFastlyTlsConfiguration creates a new instance of this resource
+func createFastlyTlsConfiguration(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlFastlyTlsConfiguration{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("fastly.tls.configuration", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlFastlyTlsConfiguration) MqlName() string {
+	return "fastly.tls.configuration"
+}
+
+func (c *mqlFastlyTlsConfiguration) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlFastlyTlsConfiguration) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlFastlyTlsConfiguration) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlFastlyTlsConfiguration) GetTlsProtocols() *plugin.TValue[[]any] {
+	return &c.TlsProtocols
+}
+
+func (c *mqlFastlyTlsConfiguration) GetHttpProtocols() *plugin.TValue[[]any] {
+	return &c.HttpProtocols
+}
+
+func (c *mqlFastlyTlsConfiguration) GetDefault() *plugin.TValue[bool] {
+	return &c.Default
+}
+
+func (c *mqlFastlyTlsConfiguration) GetBulk() *plugin.TValue[bool] {
+	return &c.Bulk
+}
+
+func (c *mqlFastlyTlsConfiguration) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlFastlyTlsConfiguration) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
 }
 
 // mqlFastlyUser for the fastly.user resource

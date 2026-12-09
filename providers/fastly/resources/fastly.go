@@ -113,6 +113,32 @@ func (r *mqlFastly) tlsActivations() ([]any, error) {
 	return out, nil
 }
 
+func (r *mqlFastly) tlsConfigurations() ([]any, error) {
+	conn := fastlyConnection(r.MqlRuntime)
+	configs, err := paginateAll(func(page int) ([]*fastly.CustomTLSConfiguration, error) {
+		return conn.Client().ListCustomTLSConfigurations(&fastly.ListCustomTLSConfigurationsInput{
+			PageNumber: page,
+			PageSize:   tlsPageSize,
+		})
+	})
+	if err != nil {
+		return nil, classifyError(err)
+	}
+
+	out := make([]any, 0, len(configs))
+	for _, c := range configs {
+		if c == nil {
+			continue
+		}
+		res, err := newTLSConfiguration(r.MqlRuntime, c)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, res)
+	}
+	return out, nil
+}
+
 func (r *mqlFastly) users() ([]any, error) {
 	conn := fastlyConnection(r.MqlRuntime)
 	customerID := conn.CustomerID()
