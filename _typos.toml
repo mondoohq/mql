@@ -180,6 +180,10 @@ splitted = "splitted"
 # exempts the named identifier only, rather than every occurrence of the
 # fragment inside it.
 [default.extend-identifiers]
+# Java standard algorithm names <digest>withRSAandMGF1 (RSASSA-PSS), as Red
+# Hat's crypto-policies java.config lists them in jdk.tls.disabledAlgorithms.
+SHA1withRSAandMGF1 = "SHA1withRSAandMGF1"
+RIPEMD160withRSAandMGF1 = "RIPEMD160withRSAandMGF1"
 # OCI Go SDK field identitydomains.KmsiSetting.TouPromptDisabled, where "Tou"
 # is Terms Of Use. The SDK's own spelling, so reads of it cannot be renamed.
 TouPromptDisabled = "TouPromptDisabled"

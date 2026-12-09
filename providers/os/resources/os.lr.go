@@ -396,6 +396,7 @@ const (
 	ResourceFaillockPamModule                              string = "faillock.pamModule"
 	ResourceCryptoPolicy                                   string = "cryptoPolicy"
 	ResourceCryptoPolicyScope                              string = "cryptoPolicy.scope"
+	ResourceOpensslConf                                    string = "openssl.conf"
 	ResourceDconf                                          string = "dconf"
 	ResourceDconfProfile                                   string = "dconf.profile"
 	ResourceDconfDatabase                                  string = "dconf.database"
@@ -875,6 +876,8 @@ const (
 	ResourceJavaKeystore                                   string = "java.keystore"
 	ResourceJavaKeystoreEntry                              string = "java.keystore.entry"
 	ResourceJavaTruststores                                string = "java.truststores"
+	ResourceJavaSecurityConfig                             string = "java.securityConfig"
+	ResourceJavaSecurityConfigs                            string = "java.securityConfigs"
 	ResourceAixInittab                                     string = "aix.inittab"
 	ResourceAixInittabEntry                                string = "aix.inittab.entry"
 	ResourceAixDevice                                      string = "aix.device"
@@ -2417,6 +2420,10 @@ func init() {
 		"cryptoPolicy.scope": {
 			Init:   initCryptoPolicyScope,
 			Create: createCryptoPolicyScope,
+		},
+		"openssl.conf": {
+			Init:   initOpensslConf,
+			Create: createOpensslConf,
 		},
 		"dconf": {
 			// to override args, implement: initDconf(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -4333,6 +4340,14 @@ func init() {
 		"java.truststores": {
 			// to override args, implement: initJavaTruststores(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createJavaTruststores,
+		},
+		"java.securityConfig": {
+			Init:   initJavaSecurityConfig,
+			Create: createJavaSecurityConfig,
+		},
+		"java.securityConfigs": {
+			// to override args, implement: initJavaSecurityConfigs(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createJavaSecurityConfigs,
 		},
 		"aix.inittab": {
 			// to override args, implement: initAixInittab(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -14486,6 +14501,39 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"cryptoPolicy.scope.protocols": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCryptoPolicyScope).GetProtocols()).ToDataRes(types.Array(types.String))
+	},
+	"openssl.conf.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensslConf).GetFile()).ToDataRes(types.Resource("file"))
+	},
+	"openssl.conf.files": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensslConf).GetFiles()).ToDataRes(types.Array(types.Resource("file")))
+	},
+	"openssl.conf.sections": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensslConf).GetSections()).ToDataRes(types.Map(types.String, types.Dict))
+	},
+	"openssl.conf.systemDefaultSection": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensslConf).GetSystemDefaultSection()).ToDataRes(types.String)
+	},
+	"openssl.conf.systemDefault": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensslConf).GetSystemDefault()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"openssl.conf.minProtocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensslConf).GetMinProtocol()).ToDataRes(types.String)
+	},
+	"openssl.conf.maxProtocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensslConf).GetMaxProtocol()).ToDataRes(types.String)
+	},
+	"openssl.conf.cipherString": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensslConf).GetCipherString()).ToDataRes(types.String)
+	},
+	"openssl.conf.ciphersuites": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensslConf).GetCiphersuites()).ToDataRes(types.Array(types.String))
+	},
+	"openssl.conf.groups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensslConf).GetGroups()).ToDataRes(types.Array(types.String))
+	},
+	"openssl.conf.signatureAlgorithms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensslConf).GetSignatureAlgorithms()).ToDataRes(types.Array(types.String))
 	},
 	"dconf.profiles": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDconf).GetProfiles()).ToDataRes(types.Array(types.Resource("dconf.profile")))
@@ -25856,6 +25904,39 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"java.truststores.list": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlJavaTruststores).GetList()).ToDataRes(types.Array(types.Resource("java.keystore")))
+	},
+	"java.securityConfig.path": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJavaSecurityConfig).GetPath()).ToDataRes(types.String)
+	},
+	"java.securityConfig.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJavaSecurityConfig).GetFile()).ToDataRes(types.Resource("file"))
+	},
+	"java.securityConfig.files": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJavaSecurityConfig).GetFiles()).ToDataRes(types.Array(types.Resource("file")))
+	},
+	"java.securityConfig.properties": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJavaSecurityConfig).GetProperties()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"java.securityConfig.tlsDisabledAlgorithms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJavaSecurityConfig).GetTlsDisabledAlgorithms()).ToDataRes(types.Array(types.String))
+	},
+	"java.securityConfig.tlsLegacyAlgorithms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJavaSecurityConfig).GetTlsLegacyAlgorithms()).ToDataRes(types.Array(types.String))
+	},
+	"java.securityConfig.certpathDisabledAlgorithms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJavaSecurityConfig).GetCertpathDisabledAlgorithms()).ToDataRes(types.Array(types.String))
+	},
+	"java.securityConfig.jarDisabledAlgorithms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJavaSecurityConfig).GetJarDisabledAlgorithms()).ToDataRes(types.Array(types.String))
+	},
+	"java.securityConfig.providers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJavaSecurityConfig).GetProviders()).ToDataRes(types.Array(types.String))
+	},
+	"java.securityConfigs.paths": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJavaSecurityConfigs).GetPaths()).ToDataRes(types.Array(types.String))
+	},
+	"java.securityConfigs.list": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJavaSecurityConfigs).GetList()).ToDataRes(types.Array(types.Resource("java.securityConfig")))
 	},
 	"aix.inittab.list": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAixInittab).GetList()).ToDataRes(types.Array(types.Resource("aix.inittab.entry")))
@@ -41153,6 +41234,54 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"cryptoPolicy.scope.protocols": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCryptoPolicyScope).Protocols, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openssl.conf.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensslConf).__id, ok = v.Value.(string)
+		return
+	},
+	"openssl.conf.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensslConf).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"openssl.conf.files": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensslConf).Files, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openssl.conf.sections": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensslConf).Sections, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"openssl.conf.systemDefaultSection": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensslConf).SystemDefaultSection, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openssl.conf.systemDefault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensslConf).SystemDefault, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"openssl.conf.minProtocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensslConf).MinProtocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openssl.conf.maxProtocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensslConf).MaxProtocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openssl.conf.cipherString": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensslConf).CipherString, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openssl.conf.ciphersuites": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensslConf).Ciphersuites, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openssl.conf.groups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensslConf).Groups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openssl.conf.signatureAlgorithms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensslConf).SignatureAlgorithms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"dconf.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -58229,6 +58358,58 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"java.truststores.list": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlJavaTruststores).List, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"java.securityConfig.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJavaSecurityConfig).__id, ok = v.Value.(string)
+		return
+	},
+	"java.securityConfig.path": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJavaSecurityConfig).Path, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"java.securityConfig.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJavaSecurityConfig).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"java.securityConfig.files": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJavaSecurityConfig).Files, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"java.securityConfig.properties": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJavaSecurityConfig).Properties, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"java.securityConfig.tlsDisabledAlgorithms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJavaSecurityConfig).TlsDisabledAlgorithms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"java.securityConfig.tlsLegacyAlgorithms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJavaSecurityConfig).TlsLegacyAlgorithms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"java.securityConfig.certpathDisabledAlgorithms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJavaSecurityConfig).CertpathDisabledAlgorithms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"java.securityConfig.jarDisabledAlgorithms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJavaSecurityConfig).JarDisabledAlgorithms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"java.securityConfig.providers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJavaSecurityConfig).Providers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"java.securityConfigs.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJavaSecurityConfigs).__id, ok = v.Value.(string)
+		return
+	},
+	"java.securityConfigs.paths": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJavaSecurityConfigs).Paths, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"java.securityConfigs.list": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJavaSecurityConfigs).List, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"aix.inittab.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -100389,6 +100570,147 @@ func (c *mqlCryptoPolicyScope) GetGroups() *plugin.TValue[[]any] {
 
 func (c *mqlCryptoPolicyScope) GetProtocols() *plugin.TValue[[]any] {
 	return &c.Protocols
+}
+
+// mqlOpensslConf for the openssl.conf resource
+type mqlOpensslConf struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOpensslConfInternal
+	File                 plugin.TValue[*mqlFile]
+	Files                plugin.TValue[[]any]
+	Sections             plugin.TValue[map[string]any]
+	SystemDefaultSection plugin.TValue[string]
+	SystemDefault        plugin.TValue[map[string]any]
+	MinProtocol          plugin.TValue[string]
+	MaxProtocol          plugin.TValue[string]
+	CipherString         plugin.TValue[string]
+	Ciphersuites         plugin.TValue[[]any]
+	Groups               plugin.TValue[[]any]
+	SignatureAlgorithms  plugin.TValue[[]any]
+}
+
+// createOpensslConf creates a new instance of this resource
+func createOpensslConf(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOpensslConf{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("openssl.conf", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOpensslConf) MqlName() string {
+	return "openssl.conf"
+}
+
+func (c *mqlOpensslConf) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOpensslConf) GetFile() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.File, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openssl.conf", c.__id, "file")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.file()
+	})
+}
+
+func (c *mqlOpensslConf) GetFiles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Files, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openssl.conf", c.__id, "files")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.files()
+	})
+}
+
+func (c *mqlOpensslConf) GetSections() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Sections, func() (map[string]any, error) {
+		return c.sections()
+	})
+}
+
+func (c *mqlOpensslConf) GetSystemDefaultSection() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.SystemDefaultSection, func() (string, error) {
+		return c.systemDefaultSection()
+	})
+}
+
+func (c *mqlOpensslConf) GetSystemDefault() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.SystemDefault, func() (map[string]any, error) {
+		return c.systemDefault()
+	})
+}
+
+func (c *mqlOpensslConf) GetMinProtocol() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.MinProtocol, func() (string, error) {
+		return c.minProtocol()
+	})
+}
+
+func (c *mqlOpensslConf) GetMaxProtocol() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.MaxProtocol, func() (string, error) {
+		return c.maxProtocol()
+	})
+}
+
+func (c *mqlOpensslConf) GetCipherString() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CipherString, func() (string, error) {
+		return c.cipherString()
+	})
+}
+
+func (c *mqlOpensslConf) GetCiphersuites() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Ciphersuites, func() ([]any, error) {
+		return c.ciphersuites()
+	})
+}
+
+func (c *mqlOpensslConf) GetGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Groups, func() ([]any, error) {
+		return c.groups()
+	})
+}
+
+func (c *mqlOpensslConf) GetSignatureAlgorithms() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SignatureAlgorithms, func() ([]any, error) {
+		return c.signatureAlgorithms()
+	})
 }
 
 // mqlDconf for the dconf resource
@@ -148321,6 +148643,204 @@ func (c *mqlJavaTruststores) GetList() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.List, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
 			d, err := c.MqlRuntime.FieldResourceFromRecording("java.truststores", c.__id, "list")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		vargPaths := c.GetPaths()
+		if vargPaths.Error != nil {
+			return nil, vargPaths.Error
+		}
+
+		return c.list(vargPaths.Data)
+	})
+}
+
+// mqlJavaSecurityConfig for the java.securityConfig resource
+type mqlJavaSecurityConfig struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlJavaSecurityConfigInternal
+	Path                       plugin.TValue[string]
+	File                       plugin.TValue[*mqlFile]
+	Files                      plugin.TValue[[]any]
+	Properties                 plugin.TValue[map[string]any]
+	TlsDisabledAlgorithms      plugin.TValue[[]any]
+	TlsLegacyAlgorithms        plugin.TValue[[]any]
+	CertpathDisabledAlgorithms plugin.TValue[[]any]
+	JarDisabledAlgorithms      plugin.TValue[[]any]
+	Providers                  plugin.TValue[[]any]
+}
+
+// createJavaSecurityConfig creates a new instance of this resource
+func createJavaSecurityConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlJavaSecurityConfig{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("java.securityConfig", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlJavaSecurityConfig) MqlName() string {
+	return "java.securityConfig"
+}
+
+func (c *mqlJavaSecurityConfig) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlJavaSecurityConfig) GetPath() *plugin.TValue[string] {
+	return &c.Path
+}
+
+func (c *mqlJavaSecurityConfig) GetFile() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.File, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("java.securityConfig", c.__id, "file")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.file()
+	})
+}
+
+func (c *mqlJavaSecurityConfig) GetFiles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Files, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("java.securityConfig", c.__id, "files")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.files()
+	})
+}
+
+func (c *mqlJavaSecurityConfig) GetProperties() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Properties, func() (map[string]any, error) {
+		return c.properties()
+	})
+}
+
+func (c *mqlJavaSecurityConfig) GetTlsDisabledAlgorithms() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TlsDisabledAlgorithms, func() ([]any, error) {
+		return c.tlsDisabledAlgorithms()
+	})
+}
+
+func (c *mqlJavaSecurityConfig) GetTlsLegacyAlgorithms() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TlsLegacyAlgorithms, func() ([]any, error) {
+		return c.tlsLegacyAlgorithms()
+	})
+}
+
+func (c *mqlJavaSecurityConfig) GetCertpathDisabledAlgorithms() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CertpathDisabledAlgorithms, func() ([]any, error) {
+		return c.certpathDisabledAlgorithms()
+	})
+}
+
+func (c *mqlJavaSecurityConfig) GetJarDisabledAlgorithms() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.JarDisabledAlgorithms, func() ([]any, error) {
+		return c.jarDisabledAlgorithms()
+	})
+}
+
+func (c *mqlJavaSecurityConfig) GetProviders() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Providers, func() ([]any, error) {
+		return c.providers()
+	})
+}
+
+// mqlJavaSecurityConfigs for the java.securityConfigs resource
+type mqlJavaSecurityConfigs struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlJavaSecurityConfigsInternal it will be used here
+	Paths plugin.TValue[[]any]
+	List  plugin.TValue[[]any]
+}
+
+// createJavaSecurityConfigs creates a new instance of this resource
+func createJavaSecurityConfigs(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlJavaSecurityConfigs{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("java.securityConfigs", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlJavaSecurityConfigs) MqlName() string {
+	return "java.securityConfigs"
+}
+
+func (c *mqlJavaSecurityConfigs) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlJavaSecurityConfigs) GetPaths() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Paths, func() ([]any, error) {
+		return c.paths()
+	})
+}
+
+func (c *mqlJavaSecurityConfigs) GetList() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.List, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("java.securityConfigs", c.__id, "list")
 			if err != nil {
 				return nil, err
 			}

@@ -363,10 +363,10 @@ func windowsPathJoin(elem ...string) string {
 	return strings.Join(elem, `\`)
 }
 
-// javaWindowsTruststoreCandidates returns every trust store found in the JVM
-// homes under the Windows install roots, in no particular order.
-func javaWindowsTruststoreCandidates(afs *afero.Afero) []string {
-	found := []string{}
+// javaWindowsHomes returns the JVM homes under the Windows install roots, in
+// no particular order.
+func javaWindowsHomes(afs *afero.Afero) []string {
+	homes := []string{}
 	for _, pf := range javaWindowsProgramFiles {
 		for _, vendor := range javaWindowsVendorDirs {
 			root := windowsPathJoin(pf, vendor)
@@ -375,15 +375,24 @@ func javaWindowsTruststoreCandidates(afs *afero.Afero) []string {
 				continue
 			}
 			for _, entry := range entries {
-				if !entry.IsDir() {
-					continue
+				if entry.IsDir() {
+					homes = append(homes, windowsPathJoin(root, entry.Name()))
 				}
-				for _, dir := range javaTruststoreDirs {
-					p := windowsPathJoin(root, entry.Name(), strings.ReplaceAll(dir, "/", `\`), "cacerts")
-					if ok, _ := afs.Exists(p); ok {
-						found = append(found, p)
-					}
-				}
+			}
+		}
+	}
+	return homes
+}
+
+// javaWindowsTruststoreCandidates returns every trust store found in the JVM
+// homes under the Windows install roots, in no particular order.
+func javaWindowsTruststoreCandidates(afs *afero.Afero) []string {
+	found := []string{}
+	for _, home := range javaWindowsHomes(afs) {
+		for _, dir := range javaTruststoreDirs {
+			p := windowsPathJoin(home, strings.ReplaceAll(dir, "/", `\`), "cacerts")
+			if ok, _ := afs.Exists(p); ok {
+				found = append(found, p)
 			}
 		}
 	}
@@ -435,6 +444,45 @@ func findJavaTruststores(conn shared.Connection, afs *afero.Afero, userHomes []s
 	return dedupeByRealPath(candidates, resolveTruststorePaths(conn, candidates))
 }
 
+// javaHomeCandidates returns the directories that may hold a JVM: every
+// entry of the known JVM roots, including those under userHomes, with
+// macOS's Contents/Home inside it, and every match of the JVM home globs.
+// The caller checks which of them hold the file it looks for.
+func javaHomeCandidates(afs *afero.Afero, userHomes []string) []string {
+	homes := []string{}
+
+	// A machine usually has more than one runtime installed, and they do not
+	// have to agree, so every one of them is reported rather than the first
+	// that turns up.
+	roots := slices.Clone(javaHomeRoots)
+	for _, home := range userHomes {
+		for _, dir := range javaUserHomeRoots {
+			roots = append(roots, path.Join(home, dir))
+		}
+	}
+	for _, root := range roots {
+		entries, err := afs.ReadDir(root)
+		if err != nil {
+			continue
+		}
+		for _, entry := range entries {
+			// macOS nests the runtime one level further, under Contents/Home.
+			homes = append(homes,
+				path.Join(root, entry.Name()),
+				path.Join(root, entry.Name(), "Contents", "Home"))
+		}
+	}
+
+	for _, pattern := range javaHomeGlobs {
+		matches, err := afero.Glob(afs.Fs, pattern)
+		if err != nil {
+			continue
+		}
+		homes = append(homes, matches...)
+	}
+	return homes
+}
+
 // javaTruststoreCandidates returns every trust store found in the known
 // distribution locations and JVM homes, including those under userHomes, in no
 // particular order.
@@ -450,43 +498,9 @@ func javaTruststoreCandidates(afs *afero.Afero, userHomes []string) []string {
 	for _, p := range javaTruststoreFiles {
 		add(p)
 	}
-
-	// A machine usually has more than one runtime installed, and they do not
-	// have to agree about what they trust, so every one of them is reported
-	// rather than the first that turns up.
-	roots := slices.Clone(javaHomeRoots)
-	for _, home := range userHomes {
-		for _, dir := range javaUserHomeRoots {
-			roots = append(roots, path.Join(home, dir))
-		}
-	}
-	for _, root := range roots {
-		entries, err := afs.ReadDir(root)
-		if err != nil {
-			continue
-		}
-		for _, entry := range entries {
-			// macOS nests the runtime one level further, under Contents/Home.
-			for _, home := range []string{
-				path.Join(root, entry.Name()),
-				path.Join(root, entry.Name(), "Contents", "Home"),
-			} {
-				for _, dir := range javaTruststoreDirs {
-					add(path.Join(home, dir, "cacerts"))
-				}
-			}
-		}
-	}
-
-	for _, pattern := range javaHomeGlobs {
-		homes, err := afero.Glob(afs.Fs, pattern)
-		if err != nil {
-			continue
-		}
-		for _, home := range homes {
-			for _, dir := range javaTruststoreDirs {
-				add(path.Join(home, dir, "cacerts"))
-			}
+	for _, home := range javaHomeCandidates(afs, userHomes) {
+		for _, dir := range javaTruststoreDirs {
+			add(path.Join(home, dir, "cacerts"))
 		}
 	}
 
