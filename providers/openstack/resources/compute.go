@@ -4,11 +4,13 @@
 package resources
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strconv"
 	"sync"
 
+	"github.com/gophercloud/gophercloud/v2"
 	"github.com/gophercloud/gophercloud/v2/openstack/compute/v2/aggregates"
 	"github.com/gophercloud/gophercloud/v2/openstack/compute/v2/flavors"
 	"github.com/gophercloud/gophercloud/v2/openstack/compute/v2/hypervisors"
@@ -527,15 +529,11 @@ func (o *mqlOpenstack) keypairs() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	pages, err := keypairs.List(client, keypairs.ListOpts{}).AllPages(ctx())
+	items, err := listKeypairs(ctx(), client)
 	if err != nil {
 		if translateOpenstackError(err) == nil {
 			return []any{}, nil
 		}
-		return nil, err
-	}
-	items, err := keypairs.ExtractKeyPairs(pages)
-	if err != nil {
 		return nil, err
 	}
 
@@ -556,6 +554,24 @@ func (o *mqlOpenstack) keypairs() ([]any, error) {
 		out = append(out, mqlKeypair)
 	}
 	return out, nil
+}
+
+// keypairMicroversion is the Nova microversion for keypair listing. Nova
+// returns the keypair type only from 2.2 on; below 2.35, where the list starts
+// to paginate, the response stays a single page.
+const keypairMicroversion = "2.2"
+
+// listKeypairs lists the caller's keypairs at keypairMicroversion. The shared
+// compute client pins no microversion, so Nova would answer at 2.1 and leave
+// the type out.
+func listKeypairs(ctx context.Context, client *gophercloud.ServiceClient) ([]keypairs.KeyPair, error) {
+	kc := *client
+	kc.Microversion = keypairMicroversion
+	pages, err := keypairs.List(&kc, keypairs.ListOpts{}).AllPages(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return keypairs.ExtractKeyPairs(pages)
 }
 
 func (r *mqlOpenstackComputeKeypair) user() (*mqlOpenstackUser, error) {
