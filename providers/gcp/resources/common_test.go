@@ -4,9 +4,6 @@
 package resources
 
 import (
-	"testing"
-
-	"cloud.google.com/go/aiplatform/apiv1/aiplatformpb"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -14,13 +11,16 @@ import (
 	"crypto/x509/pkix"
 	"encoding/base64"
 	"encoding/pem"
+	"math/big"
+	"testing"
+	"time"
+
+	"cloud.google.com/go/aiplatform/apiv1/aiplatformpb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"google.golang.org/protobuf/types/known/wrapperspb"
-	"math/big"
-	"time"
 )
 
 func TestBoolValueToPtr(t *testing.T) {
