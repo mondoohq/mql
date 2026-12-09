@@ -518,6 +518,13 @@ type WinPkgManager struct {
 	// windows_install_identity.go). Nil when it could not be read; packages
 	// then carry their product_code without an upgrade_code.
 	msiUpgradeCodes map[string]string
+
+	// msiInstallContexts reads Windows Installer's UserData record, each MSI
+	// ProductCode with the SIDs of the contexts it is installed in
+	// (windows_burn_scope.go), set by whichever app-listing path ran. Called
+	// only when the list holds an MSI entry. Nil, or a nil result, leaves
+	// every scope as read.
+	msiInstallContexts func() map[string][]string
 }
 
 // SetHotfixes injects Get-HotFix's already-parsed outcome, so List() reuses
@@ -544,6 +551,14 @@ func (w *WinPkgManager) getLocalInstalledApps() ([]Package, error) {
 			return registry.GetNativeRegistryKeyItems(msiUpgradeCodesKey + `\` + child)
 		},
 	)
+	w.msiInstallContexts = func() map[string][]string {
+		return msiInstallContextsFromKeys(func(sub string) ([]registry.RegistryKeyChild, error) {
+			if sub == "" {
+				return registry.GetNativeRegistryKeyChildren(msiUserDataKey)
+			}
+			return registry.GetNativeRegistryKeyChildren(msiUserDataKey + `\` + sub)
+		})
+	}
 
 	pkgs := []string{
 		"HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall",
@@ -1239,6 +1254,7 @@ func (w *WinPkgManager) getInstalledApps() ([]Package, error) {
 	}
 	packages = append(packages, w.getUnloadedProfileInstalledApps(packages)...)
 	w.msiUpgradeCodes = w.msiUpgradeCodesRemote(packages)
+	w.msiInstallContexts = w.msiInstallContextsRemote
 	// Get-ItemProperty already returns REG_EXPAND_SZ values expanded, so
 	// there is nothing left to expand. File versions for the file-version
 	// rule are read with one more PowerShell run, only when that rule has
@@ -1360,6 +1376,13 @@ func (w *WinPkgManager) getFsInstalledApps() ([]Package, error) {
 			return rh.GetNativeRegistryKeyItems(registry.Software, msiUpgradeCodesHiveKey+`\`+child)
 		},
 	)
+	installContexts := msiInstallContextsFromKeys(func(sub string) ([]registry.RegistryKeyChild, error) {
+		if sub == "" {
+			return rh.GetNativeRegistryKeyChildren(registry.Software, msiUserDataHiveKey)
+		}
+		return rh.GetNativeRegistryKeyChildren(registry.Software, msiUserDataHiveKey+`\`+sub)
+	})
+	w.msiInstallContexts = func() map[string][]string { return installContexts }
 	pkgs := []string{
 		"Microsoft\\Windows\\CurrentVersion\\Uninstall",
 		"Wow6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall",
