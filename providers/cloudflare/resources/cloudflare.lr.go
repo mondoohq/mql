@@ -18,6 +18,7 @@ import (
 const (
 	ResourceCloudflare                                                string = "cloudflare"
 	ResourceCloudflareZone                                            string = "cloudflare.zone"
+	ResourceCloudflareZoneHostnameTlsSetting                          string = "cloudflare.zone.hostnameTlsSetting"
 	ResourceCloudflareZoneWorkerRoute                                 string = "cloudflare.zone.workerRoute"
 	ResourceCloudflareZoneAccount                                     string = "cloudflare.zone.account"
 	ResourceCloudflareZoneOwner                                       string = "cloudflare.zone.owner"
@@ -133,6 +134,10 @@ func init() {
 		"cloudflare.zone": {
 			Init:   initCloudflareZone,
 			Create: createCloudflareZone,
+		},
+		"cloudflare.zone.hostnameTlsSetting": {
+			// to override args, implement: initCloudflareZoneHostnameTlsSetting(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createCloudflareZoneHostnameTlsSetting,
 		},
 		"cloudflare.zone.workerRoute": {
 			// to override args, implement: initCloudflareZoneWorkerRoute(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -753,6 +758,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"cloudflare.zone.workerRoutes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareZone).GetWorkerRoutes()).ToDataRes(types.Array(types.Resource("cloudflare.zone.workerRoute")))
+	},
+	"cloudflare.zone.hostnameTlsSettings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareZone).GetHostnameTlsSettings()).ToDataRes(types.Array(types.Resource("cloudflare.zone.hostnameTlsSetting")))
+	},
+	"cloudflare.zone.hostnameTlsSetting.hostname": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareZoneHostnameTlsSetting).GetHostname()).ToDataRes(types.String)
+	},
+	"cloudflare.zone.hostnameTlsSetting.minTlsVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareZoneHostnameTlsSetting).GetMinTlsVersion()).ToDataRes(types.String)
+	},
+	"cloudflare.zone.hostnameTlsSetting.ciphers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareZoneHostnameTlsSetting).GetCiphers()).ToDataRes(types.Array(types.String))
+	},
+	"cloudflare.zone.hostnameTlsSetting.http2": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareZoneHostnameTlsSetting).GetHttp2()).ToDataRes(types.String)
 	},
 	"cloudflare.zone.workerRoute.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareZoneWorkerRoute).GetId()).ToDataRes(types.String)
@@ -3771,6 +3791,30 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"cloudflare.zone.workerRoutes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCloudflareZone).WorkerRoutes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"cloudflare.zone.hostnameTlsSettings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZone).HostnameTlsSettings, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"cloudflare.zone.hostnameTlsSetting.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZoneHostnameTlsSetting).__id, ok = v.Value.(string)
+		return
+	},
+	"cloudflare.zone.hostnameTlsSetting.hostname": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZoneHostnameTlsSetting).Hostname, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.zone.hostnameTlsSetting.minTlsVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZoneHostnameTlsSetting).MinTlsVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.zone.hostnameTlsSetting.ciphers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZoneHostnameTlsSetting).Ciphers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"cloudflare.zone.hostnameTlsSetting.http2": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZoneHostnameTlsSetting).Http2, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"cloudflare.zone.workerRoute.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -8097,6 +8141,7 @@ type mqlCloudflareZone struct {
 	Lockdowns                plugin.TValue[[]any]
 	Hold                     plugin.TValue[*mqlCloudflareZoneHold]
 	WorkerRoutes             plugin.TValue[[]any]
+	HostnameTlsSettings      plugin.TValue[[]any]
 }
 
 // createCloudflareZone creates a new instance of this resource
@@ -8648,6 +8693,81 @@ func (c *mqlCloudflareZone) GetWorkerRoutes() *plugin.TValue[[]any] {
 
 		return c.workerRoutes()
 	})
+}
+
+func (c *mqlCloudflareZone) GetHostnameTlsSettings() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.HostnameTlsSettings, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("cloudflare.zone", c.__id, "hostnameTlsSettings")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.hostnameTlsSettings()
+	})
+}
+
+// mqlCloudflareZoneHostnameTlsSetting for the cloudflare.zone.hostnameTlsSetting resource
+type mqlCloudflareZoneHostnameTlsSetting struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlCloudflareZoneHostnameTlsSettingInternal it will be used here
+	Hostname      plugin.TValue[string]
+	MinTlsVersion plugin.TValue[string]
+	Ciphers       plugin.TValue[[]any]
+	Http2         plugin.TValue[string]
+}
+
+// createCloudflareZoneHostnameTlsSetting creates a new instance of this resource
+func createCloudflareZoneHostnameTlsSetting(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlCloudflareZoneHostnameTlsSetting{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("cloudflare.zone.hostnameTlsSetting", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlCloudflareZoneHostnameTlsSetting) MqlName() string {
+	return "cloudflare.zone.hostnameTlsSetting"
+}
+
+func (c *mqlCloudflareZoneHostnameTlsSetting) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlCloudflareZoneHostnameTlsSetting) GetHostname() *plugin.TValue[string] {
+	return &c.Hostname
+}
+
+func (c *mqlCloudflareZoneHostnameTlsSetting) GetMinTlsVersion() *plugin.TValue[string] {
+	return &c.MinTlsVersion
+}
+
+func (c *mqlCloudflareZoneHostnameTlsSetting) GetCiphers() *plugin.TValue[[]any] {
+	return &c.Ciphers
+}
+
+func (c *mqlCloudflareZoneHostnameTlsSetting) GetHttp2() *plugin.TValue[string] {
+	return &c.Http2
 }
 
 // mqlCloudflareZoneWorkerRoute for the cloudflare.zone.workerRoute resource
