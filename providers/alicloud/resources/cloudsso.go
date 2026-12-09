@@ -125,6 +125,7 @@ func (r *mqlAlicloudCloudsso) directories() ([]any, error) {
 // memoizes the sign-in preferences that back two separate fields.
 type mqlAlicloudCloudssoDirectoryInternal struct {
 	cloudssoSamlState
+	cloudssoServiceProviderState
 	serviceRegion string
 
 	loginPreferenceOnce sync.Once

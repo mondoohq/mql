@@ -721,3 +721,13 @@ func (r *mqlAlicloudAlbServerGroup) vpc() (*mqlAlicloudVpcNetwork, error) {
 	}
 	return resolveVpcNetwork(r.MqlRuntime, r.region, r.cacheVpcId)
 }
+
+// certificates resolves the listener's server certificates in the account's
+// Certificate Management Service listing.
+func (r *mqlAlicloudAlbListener) certificates() ([]any, error) {
+	ids := r.GetCertificateIds()
+	if ids.Error != nil {
+		return nil, ids.Error
+	}
+	return resolveCasCertificates(r.MqlRuntime, anyStrings(ids.Data))
+}

@@ -551,3 +551,21 @@ func wafCustomCiphers(ciphers []*string) []any {
 	}
 	return res
 }
+
+// certificate resolves the certificate bound to the domain's HTTPS listener in
+// the account's Certificate Management Service listing.
+func (r *mqlAlicloudWafDomain) certificate() (*mqlAlicloudCasCertificate, error) {
+	ref := r.GetCertId()
+	if ref.Error != nil {
+		return nil, ref.Error
+	}
+	cert, err := resolveCasCertificate(r.MqlRuntime, ref.Data)
+	if err != nil {
+		return nil, err
+	}
+	if cert == nil {
+		r.Certificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return cert, nil
+}
