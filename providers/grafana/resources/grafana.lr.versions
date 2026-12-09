@@ -13,6 +13,8 @@ grafana.contactPoint.type 13.0.1
 grafana.contactPoint.uid 13.0.1
 grafana.contactPoint.url 13.0.5
 grafana.contactPoints 13.0.1
+grafana.databaseSslMode 14.0.16
+grafana.databaseType 14.0.16
 grafana.datasource 13.0.1
 grafana.datasource.access 13.0.1
 grafana.datasource.basicAuth 13.0.1
@@ -68,6 +70,8 @@ grafana.samlSettings.signatureAlgorithm 13.0.5
 grafana.samlSettings.singleLogoutEnabled 13.0.5
 grafana.samlSettings.skipOrgRoleSync 13.0.5
 grafana.samlSettings.source 13.0.5
+grafana.serverMinTlsVersion 14.0.16
+grafana.serverProtocol 14.0.16
 grafana.serviceAccount 13.0.1
 grafana.serviceAccount.id 13.0.1
 grafana.serviceAccount.isDisabled 13.0.1
@@ -90,6 +94,9 @@ grafana.serviceAccountToken.secondsUntilExpiration 13.0.1
 grafana.serviceAccountToken.serviceAccount 13.1.22
 grafana.serviceAccountToken.serviceAccountId 13.0.1
 grafana.serviceAccounts 13.0.1
+grafana.smtpEnabled 14.0.16
+grafana.smtpSkipVerify 14.0.16
+grafana.smtpStartTlsPolicy 14.0.16
 grafana.ssoSettings 13.0.5
 grafana.ssoSettings.allowSignUp 13.0.5
 grafana.ssoSettings.enabled 13.0.5

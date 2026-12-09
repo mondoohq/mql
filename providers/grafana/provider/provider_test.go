@@ -96,3 +96,51 @@ func TestParseCLI_EnvFallback(t *testing.T) {
 	assert.Equal(t, vault.CredentialType_password, conn.Credentials[0].Type)
 	assert.Equal(t, "env-token", string(conn.Credentials[0].Secret))
 }
+
+func TestParseCLI_UserPassword(t *testing.T) {
+	t.Setenv("GRAFANA_TOKEN", "")
+	svc := provider.Init()
+	res, err := svc.ParseCLI(&plugin.ParseCLIReq{
+		Connector: "grafana",
+		Flags: map[string]*llx.Primitive{
+			"user":     llx.StringPrimitive("admin"),
+			"password": llx.StringPrimitive("s3cret"),
+			"url":      llx.StringPrimitive("http://localhost:3000"),
+		},
+	})
+	require.NoError(t, err)
+	creds := res.Asset.Connections[0].Credentials
+	require.Len(t, creds, 1)
+	assert.Equal(t, "admin", creds[0].User)
+	assert.Equal(t, "s3cret", string(creds[0].Secret))
+}
+
+func TestParseCLI_UserWithoutPassword(t *testing.T) {
+	t.Setenv("GRAFANA_PASSWORD", "")
+	t.Setenv("GRAFANA_TOKEN", "a-token")
+	svc := provider.Init()
+	_, err := svc.ParseCLI(&plugin.ParseCLIReq{
+		Connector: "grafana",
+		Flags: map[string]*llx.Primitive{
+			"user": llx.StringPrimitive("admin"),
+			"url":  llx.StringPrimitive("http://localhost:3000"),
+		},
+	})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "password")
+}
+
+func TestParseCLI_UserPasswordFromEnv(t *testing.T) {
+	t.Setenv("GRAFANA_USER", "admin")
+	t.Setenv("GRAFANA_PASSWORD", "envpass")
+	svc := provider.Init()
+	res, err := svc.ParseCLI(&plugin.ParseCLIReq{
+		Connector: "grafana",
+		Flags:     map[string]*llx.Primitive{"url": llx.StringPrimitive("http://localhost:3000")},
+	})
+	require.NoError(t, err)
+	creds := res.Asset.Connections[0].Credentials
+	require.Len(t, creds, 1)
+	assert.Equal(t, "admin", creds[0].User)
+	assert.Equal(t, "envpass", string(creds[0].Secret))
+}

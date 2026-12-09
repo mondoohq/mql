@@ -38,6 +38,34 @@ grafana @root {
   ssoSettings() []grafana.ssoSettings
   // SAML SSO settings (convenience accessor for the saml provider)
   samlSettings() grafana.samlSettings
+  // Protocol the Grafana server listens with
+  //
+  // The [server] protocol setting: http, https, h2, socket, or socket_h2. Reading server settings needs the settings:read permission on the server section, which Grafana grants to server admins (sign in with user and password); a service account token of an organization admin cannot read it, and the field is then null.
+  serverProtocol() string
+  // Minimum TLS version the Grafana server accepts
+  //
+  // The [server] min_tls_version setting, TLS1.2 or TLS1.3. It applies when serverProtocol is https or h2. Null when the credential cannot read the server section.
+  serverMinTlsVersion() string
+  // Database engine Grafana stores its state in
+  //
+  // The [database] type setting: sqlite3, mysql, or postgres. Null when the credential cannot read the database section.
+  databaseType() string
+  // TLS mode of the connection from Grafana to its database
+  //
+  // The [database] ssl_mode setting. For postgres one of disable, require, verify-ca, or verify-full; for mysql one of true, false, or skip-verify. Not used with sqlite3. Null when the credential cannot read the database section.
+  databaseSslMode() string
+  // Whether Grafana sends email through SMTP
+  //
+  // The [smtp] enabled setting. Null when the credential cannot read the smtp section.
+  smtpEnabled() bool
+  // STARTTLS policy of the SMTP connection
+  //
+  // The [smtp] startTLS_policy setting: OpportunisticStartTLS, MandatoryStartTLS, or NoStartTLS. Empty when unset, which Grafana treats as OpportunisticStartTLS. Null when the credential cannot read the smtp section.
+  smtpStartTlsPolicy() string
+  // Whether Grafana skips verification of the SMTP server certificate
+  //
+  // The [smtp] skip_verify setting. Null when the credential cannot read the smtp section.
+  smtpSkipVerify() bool
 }
 
 // Grafana organization

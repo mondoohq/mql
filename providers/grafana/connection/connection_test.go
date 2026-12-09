@@ -184,3 +184,45 @@ func TestGrafanaConnection_Identifier(t *testing.T) {
 		assert.Equal(t, "//platformid.api.mondoo.app/runtime/grafana/org/42", id)
 	})
 }
+
+func TestGrafanaConnection_GetBasicAuth(t *testing.T) {
+	var user, pass string
+	var ok bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		user, pass, ok = r.BasicAuth()
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(srv.Close)
+
+	conf := &inventory.Config{
+		Type:    "grafana",
+		Options: map[string]string{"url": srv.URL},
+		Credentials: []*vault.Credential{
+			vault.NewPasswordCredential("admin", "s3cret"),
+		},
+	}
+	conn, err := NewGrafanaConnection(1, newTestAsset(conf), conf)
+	require.NoError(t, err)
+
+	resp, err := conn.Get(context.Background(), "/api/admin/settings")
+	require.NoError(t, err)
+	defer resp.Body.Close()
+
+	require.True(t, ok, "request must carry basic auth")
+	assert.Equal(t, "admin", user)
+	assert.Equal(t, "s3cret", pass)
+}
+
+func TestNewGrafanaConnection_UserWithoutPassword(t *testing.T) {
+	t.Setenv("GRAFANA_TOKEN", "envtoken")
+	conf := &inventory.Config{
+		Type:    "grafana",
+		Options: map[string]string{"url": "https://grafana.example.com"},
+		Credentials: []*vault.Credential{
+			vault.NewPasswordCredential("admin", ""),
+		},
+	}
+	_, err := NewGrafanaConnection(1, newTestAsset(conf), conf)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "password")
+}

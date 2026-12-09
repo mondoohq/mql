@@ -28,11 +28,15 @@ type GrafanaConnection struct {
 	client  *http.Client
 	baseURL string
 	token   string
+	// user is set for basic authentication; token then holds the password.
+	user string
 }
 
 // NewGrafanaConnection constructs a GrafanaConnection, resolving credentials and
 // base URL from vault credentials, conf options, or environment variables.
-// Both token and baseURL are required; an error is returned if either is absent.
+// A password credential with a user authenticates with basic auth (user and
+// password); without a user its secret is a service account token. A secret
+// and baseURL are required; an error is returned if either is absent.
 func NewGrafanaConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*GrafanaConnection, error) {
 	conn := &GrafanaConnection{
 		Connection: plugin.NewConnection(id, asset),
@@ -42,14 +46,19 @@ func NewGrafanaConnection(id uint32, asset *inventory.Asset, conf *inventory.Con
 
 	// Resolve token: vault credential (CredentialType_password) takes precedence over env.
 	token := os.Getenv("GRAFANA_TOKEN")
+	user := ""
 	for _, cred := range conf.Credentials {
 		if cred.Type == vault.CredentialType_password {
 			token = string(cred.Secret)
+			user = strings.TrimSpace(cred.User)
 		} else {
 			log.Warn().Str("credential-type", cred.Type.String()).Msg("unsupported credential type for Grafana provider")
 		}
 	}
 	token = strings.TrimSpace(token)
+	if user != "" && token == "" {
+		return nil, errors.New("a password is required for Grafana user " + user + ", pass --password '<password>' or set GRAFANA_PASSWORD environment variable")
+	}
 	if token == "" {
 		return nil, errors.New("a valid Grafana token is required, pass --token '<yourtoken>' or set GRAFANA_TOKEN environment variable")
 	}
@@ -82,6 +91,7 @@ func NewGrafanaConnection(id uint32, asset *inventory.Asset, conf *inventory.Con
 	httpClient.Timeout = 3 * time.Minute
 
 	conn.token = token
+	conn.user = user
 	conn.baseURL = baseURL
 	conn.client = httpClient
 
@@ -120,7 +130,11 @@ func (c *GrafanaConnection) Get(ctx context.Context, path string) (*http.Respons
 	if err != nil {
 		return nil, fmt.Errorf("grafana: failed to create request for %s: %w", path, err)
 	}
-	req.Header.Set("Authorization", "Bearer "+c.token)
+	if c.user != "" {
+		req.SetBasicAuth(c.user, c.token)
+	} else {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Content-Type", "application/json")
 	if orgID := c.OrgID(); orgID != "" {
