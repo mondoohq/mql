@@ -12,6 +12,48 @@ import (
 	"strings"
 )
 
+// psWinRMRefused defines Get-WSManRefusal, which tells a refused WS-Management
+// read apart from any other failure once a read has failed.
+//
+// A user who isn't an administrator can't read the WSMan: drive, and the
+// drive doesn't say so: every path reads as "Cannot find path", the same
+// error a missing setting gives. Get-WSManRefusal asks the WS-Management API
+// directly, which does report the refusal: an UnauthorizedAccessException
+// (HRESULT 0x80070005), or a WSManFault with Code="5" (ERROR_ACCESS_DENIED).
+// Those are identifiers, not translated text, so this holds on a localized
+// host. On a refusal it returns {"Refused":"<message>"}; otherwise it returns
+// nothing and the caller rethrows the original error.
+//
+// The function has a Verb-Noun name because PowerShell resolves an alias
+// before a function: a short name such as R runs the built-in alias
+// (Invoke-History) instead.
+const psWinRMRefused = `function Get-WSManRefusal{try{$null=Get-WSManInstance -ResourceURI winrm/config -ErrorAction Stop}catch{$e=$_.Exception;if($e -is [UnauthorizedAccessException] -or $e.HResult -eq -2147024891 -or $e.Message -match 'Code="5"'){$m=[string]$e.Message;if($m -match '<f:Message>([^<]*)</f:Message>'){$m=$Matches[1]};ConvertTo-Json -InputObject @{Refused=$m.Trim()} -Compress}}}`
+
+// WinRMRefusedError reports that WS-Management refused to let the caller read
+// its configuration, which happens to every user who isn't an administrator.
+type WinRMRefusedError struct {
+	Message string
+}
+
+func (e *WinRMRefusedError) Error() string {
+	if e.Message == "" {
+		return "WS-Management refused access to its configuration"
+	}
+	return "WS-Management refused access to its configuration: " + e.Message
+}
+
+// parseWinRMRefused returns the refusal Get-WSManRefusal reported, or nil when data is
+// anything else.
+func parseWinRMRefused(data []byte) error {
+	var probe struct {
+		Refused *string `json:"Refused"`
+	}
+	if err := json.Unmarshal(data, &probe); err != nil || probe.Refused == nil {
+		return nil
+	}
+	return &WinRMRefusedError{Message: *probe.Refused}
+}
+
 // PSGetWinRMListeners enumerates the configured WS-Management listeners.
 //
 // The listener configuration is not in the registry with the rest of the WinRM
@@ -29,13 +71,16 @@ import (
 // reports Port and Enabled as strings already, and keeping the conversion on
 // this side of the wire is what makes it testable without a Windows host.
 const PSGetWinRMListeners = `$ErrorActionPreference='Stop'
+` + psWinRMRefused + `
+try{
 $res=@()
 foreach($l in @(Get-ChildItem -Path WSMan:\localhost\Listener)){
 $h=@{}
 foreach($i in @(Get-ChildItem -Path $l.PSPath)){$h[[string]$i.Name]=[string]$i.Value}
 $res+=[ordered]@{Address=[string]$h['Address'];Transport=[string]$h['Transport'];Port=[string]$h['Port'];Hostname=[string]$h['Hostname'];Enabled=[string]$h['Enabled'];CertificateThumbprint=[string]$h['CertificateThumbprint']}
 }
-ConvertTo-Json -InputObject @($res) -Depth 4 -Compress`
+ConvertTo-Json -InputObject @($res) -Depth 4 -Compress
+}catch{$x=$_;$r=Get-WSManRefusal;if($r){$r;exit 0};throw $x}`
 
 // PSGetWinRMConfig reads the live WS-Management client, service and shell
 // settings.
@@ -56,12 +101,14 @@ ConvertTo-Json -InputObject @($res) -Depth 4 -Compress`
 // could not be reached, and reporting a default in its place would state as
 // fact something nobody managed to check.
 const PSGetWinRMConfig = `$ErrorActionPreference='Stop'
+` + psWinRMRefused + `
 function V($p){[string](Get-Item -Path ("WSMan:\localhost\"+$p)).Value}
-[ordered]@{
+try{[ordered]@{
 Client=[ordered]@{TrustedHosts=V 'Client\TrustedHosts';AllowBasic=V 'Client\Auth\Basic';AllowDigest=V 'Client\Auth\Digest';AllowUnencrypted=V 'Client\AllowUnencrypted'}
 Service=[ordered]@{IPv4Filter=V 'Service\IPv4Filter';IPv6Filter=V 'Service\IPv6Filter';AllowBasic=V 'Service\Auth\Basic';AllowUnencrypted=V 'Service\AllowUnencrypted'}
 Shell=[ordered]@{AllowRemoteShellAccess=V 'Shell\AllowRemoteShellAccess'}
-}|ConvertTo-Json -Depth 4 -Compress`
+}|ConvertTo-Json -Depth 4 -Compress
+}catch{$x=$_;$r=Get-WSManRefusal;if($r){$r;exit 0};throw $x}`
 
 // PSScalar decodes a WS-Management setting value.
 //
@@ -166,6 +213,9 @@ func ParseWinRMListeners(r io.Reader) ([]WinRMListener, error) {
 	}
 
 	if data[0] == '{' {
+		if err := parseWinRMRefused(data); err != nil {
+			return nil, err
+		}
 		// tell the Count-wrapped list apart from a single flattened listener:
 		// only the wrapper carries a "value" key holding an array
 		var probe map[string]json.RawMessage
@@ -231,6 +281,9 @@ func ParseWinRMConfig(r io.Reader) (*WinRMConfig, error) {
 		return &WinRMConfig{}, nil
 	}
 
+	if err := parseWinRMRefused(data); err != nil {
+		return nil, err
+	}
 	var res WinRMConfig
 	if err := json.Unmarshal(data, &res); err != nil {
 		return nil, err
