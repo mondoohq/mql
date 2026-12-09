@@ -4,6 +4,8 @@
 package resources
 
 import (
+	"time"
+
 	"github.com/google/go-github/v93/github"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -36,14 +38,22 @@ func commitAuthorID(sha, role string) string {
 	return "git.commitAuthor/" + sha + "/" + role
 }
 
+// commitAuthorDate returns the date of a commit identity, or nil when the
+// identity or its date is absent, so a missing date reads as null, not year 1.
+func commitAuthorDate(a *github.CommitAuthor) *time.Time {
+	if a == nil {
+		return nil
+	}
+	return githubTime(a.Date)
+}
+
 func newMqlGitAuthor(runtime *plugin.Runtime, sha string, role string, a *github.CommitAuthor) (any, error) {
-	date := a.GetDate()
 	return CreateResource(runtime, "git.commitAuthor", map[string]*llx.RawData{
 		"__id":  llx.StringData(commitAuthorID(sha, role)),
 		"sha":   llx.StringData(sha),
 		"name":  llx.StringData(a.GetName()),
 		"email": llx.StringData(a.GetEmail()),
-		"date":  llx.TimeData(date.Time),
+		"date":  llx.TimeDataPtr(commitAuthorDate(a)),
 	})
 }
 

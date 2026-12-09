@@ -1012,8 +1012,8 @@ func newMqlGithubCommit(runtime *plugin.Runtime, rc *github.RepositoryCommit, ow
 		"repository":    llx.StringData(repo),
 		"commit":        llx.AnyData(mqlGitCommit),
 		"stats":         llx.MapData(stats, types.Any),
-		"authoredDate":  llx.TimeData(rc.Commit.GetAuthor().GetDate().Time),
-		"committedDate": llx.TimeData(rc.Commit.GetCommitter().GetDate().Time),
+		"authoredDate":  llx.TimeDataPtr(commitAuthorDate(rc.Commit.GetAuthor())),
+		"committedDate": llx.TimeDataPtr(commitAuthorDate(rc.Commit.GetCommitter())),
 	})
 }
 
