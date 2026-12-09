@@ -10,6 +10,7 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/base64"
 	"encoding/pem"
 	"errors"
 	"math/big"
@@ -59,13 +60,13 @@ func parsePemCN(t *testing.T, s string) string {
 	return cert.Subject.CommonName
 }
 
-func TestKeyCredentialPem(t *testing.T) {
+func TestCertificatePem(t *testing.T) {
 	der := testCertDER(t, "mqlv-test")
 
 	t.Run("DER certificate", func(t *testing.T) {
 		// Synthetic: Graph returns the DER bytes of an uploaded certificate
 		// (shape seen on the test tenant); the certificate itself is generated.
-		got, err := keyCredentialPem(der)
+		got, err := certificatePem(der)
 		require.NoError(t, err)
 		assert.Equal(t, "mqlv-test", parsePemCN(t, got))
 	})
@@ -73,7 +74,7 @@ func TestKeyCredentialPem(t *testing.T) {
 	t.Run("PEM text", func(t *testing.T) {
 		// Synthetic: a credential uploaded as PEM text; no target showed this.
 		in := append([]byte("\n"), pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})...)
-		got, err := keyCredentialPem(in)
+		got, err := certificatePem(in)
 		require.NoError(t, err)
 		assert.Equal(t, "mqlv-test", parsePemCN(t, got))
 	})
@@ -81,19 +82,19 @@ func TestKeyCredentialPem(t *testing.T) {
 	t.Run("PEM block that is not a certificate", func(t *testing.T) {
 		// Synthetic: a public key uploaded in place of a certificate; no target showed this.
 		in := pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: []byte{1, 2, 3}})
-		_, err := keyCredentialPem(in)
+		_, err := certificatePem(in)
 		assert.Error(t, err)
 	})
 
 	t.Run("garbage", func(t *testing.T) {
 		// Synthetic: key data that is not a certificate; no target showed this.
-		_, err := keyCredentialPem([]byte("not a certificate"))
+		_, err := certificatePem([]byte("not a certificate"))
 		assert.Error(t, err)
 	})
 
 	t.Run("truncated DER", func(t *testing.T) {
 		// Synthetic: DER cut short; no target showed this.
-		_, err := keyCredentialPem(der[:len(der)/2])
+		_, err := certificatePem(der[:len(der)/2])
 		assert.Error(t, err)
 	})
 }
@@ -154,5 +155,52 @@ func TestKeyCredentialKeys(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, []byte{1}, got)
 		assert.Equal(t, 2, calls)
+	})
+}
+
+func TestBase64CertificateBytes(t *testing.T) {
+	der := testCertDER(t, "mqlv-signing")
+	b64 := base64.StdEncoding.EncodeToString(der)
+
+	t.Run("base64 DER", func(t *testing.T) {
+		// Synthetic: Graph returns token-signing certificates as base64 DER
+		// without line breaks; the certificate itself is generated.
+		got, err := base64CertificateBytes(b64)
+		require.NoError(t, err)
+		pemText, err := certificatePem(got)
+		require.NoError(t, err)
+		assert.Equal(t, "mqlv-signing", parsePemCN(t, pemText))
+	})
+
+	t.Run("base64 with line breaks", func(t *testing.T) {
+		// Synthetic: a certificate pasted from an AD FS export, wrapped at 64
+		// characters; no target showed this.
+		wrapped := "\n" + b64[:64] + "\r\n" + b64[64:] + "\n"
+		got, err := base64CertificateBytes(wrapped)
+		require.NoError(t, err)
+		assert.Equal(t, der, got)
+	})
+
+	t.Run("PEM text", func(t *testing.T) {
+		// Synthetic: a certificate stored as PEM text; no target showed this.
+		in := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
+		got, err := base64CertificateBytes(in)
+		require.NoError(t, err)
+		pemText, err := certificatePem(got)
+		require.NoError(t, err)
+		assert.Equal(t, "mqlv-signing", parsePemCN(t, pemText))
+	})
+
+	t.Run("empty", func(t *testing.T) {
+		// Synthetic: no signing certificate configured.
+		got, err := base64CertificateBytes("  ")
+		require.NoError(t, err)
+		assert.Nil(t, got)
+	})
+
+	t.Run("not base64", func(t *testing.T) {
+		// Synthetic: a value that is not base64; no target showed this.
+		_, err := base64CertificateBytes("not*base64")
+		assert.Error(t, err)
 	})
 }

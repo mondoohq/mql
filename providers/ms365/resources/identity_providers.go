@@ -372,3 +372,13 @@ func apiConnectorAuthenticationType(auth models.ApiAuthenticationConfigurationBa
 		return llx.StringData(apiConnectorAuthTypeUnknown)
 	}
 }
+
+// certificate parses the token-signing certificate of a SAML or WS-Fed
+// provider.
+func (a *mqlMicrosoftIdentityAndAccessIdentityProvider) certificate() (plugin.Resource, error) {
+	res, err := certificateFromBase64(a.MqlRuntime, a.SigningCertificate.Data, "signing certificate of identity provider "+a.Id.Data)
+	if err != nil || res != nil {
+		return res, err
+	}
+	return setNullCertificate(&a.Certificate)
+}

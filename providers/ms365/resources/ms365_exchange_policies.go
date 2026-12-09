@@ -457,10 +457,84 @@ func convertHostedOutboundSpamFilterPolicies(r *mqlMs365Exchangeonline, raw any)
 // --- DKIM signing configurations ---
 
 type ExchangeDkimSigningConfig struct {
-	Identity string `json:"Identity"`
-	Domain   string `json:"Domain"`
-	Enabled  bool   `json:"Enabled"`
-	Status   string `json:"Status"`
+	Identity                   string       `json:"Identity"`
+	Domain                     string       `json:"Domain"`
+	Enabled                    bool         `json:"Enabled"`
+	Status                     string       `json:"Status"`
+	Selector1KeySize           exchangeInt  `json:"Selector1KeySize"`
+	Selector2KeySize           exchangeInt  `json:"Selector2KeySize"`
+	Selector1CNAME             exchangeText `json:"Selector1CNAME"`
+	Selector2CNAME             exchangeText `json:"Selector2CNAME"`
+	Algorithm                  exchangeText `json:"Algorithm"`
+	BodyCanonicalization       exchangeText `json:"BodyCanonicalization"`
+	HeaderCanonicalization     exchangeText `json:"HeaderCanonicalization"`
+	KeyCreationTime            exchangeText `json:"KeyCreationTime"`
+	RotateOnDate               exchangeText `json:"RotateOnDate"`
+	SelectorBeforeRotateOnDate exchangeText `json:"SelectorBeforeRotateOnDate"`
+	SelectorAfterRotateOnDate  exchangeText `json:"SelectorAfterRotateOnDate"`
+	LastChecked                exchangeText `json:"LastChecked"`
+}
+
+// exchangeText decodes an optional string property. A property that is
+// absent, null, or not a string (an enum serialized as its number) stays
+// unset, so it reads as null rather than failing the whole record.
+type exchangeText struct {
+	value *string
+}
+
+func (t *exchangeText) UnmarshalJSON(data []byte) error {
+	var s string
+	if err := json.Unmarshal(data, &s); err != nil {
+		t.value = nil
+		return nil
+	}
+	t.value = &s
+	return nil
+}
+
+// data returns the string, or null when it is unset or empty.
+func (t exchangeText) data() *llx.RawData {
+	if t.value == nil || *t.value == "" {
+		return llx.NilData
+	}
+	return llx.StringData(*t.value)
+}
+
+// timeData parses the string as a timestamp, or returns null.
+func (t exchangeText) timeData() *llx.RawData {
+	if t.value == nil {
+		return llx.NilData
+	}
+	return llx.TimeDataPtr(parseExchangeTime(*t.value))
+}
+
+// exchangeInt decodes an optional integer property that may arrive as a JSON
+// number or a numeric string. Anything else stays unset and reads as null.
+type exchangeInt struct {
+	value *int64
+}
+
+func (n *exchangeInt) UnmarshalJSON(data []byte) error {
+	n.value = nil
+	var raw any
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return nil
+	}
+	switch v := raw.(type) {
+	case float64:
+		i := int64(v)
+		n.value = &i
+	case string:
+		if i, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64); err == nil {
+			n.value = &i
+		}
+	}
+	return nil
+}
+
+// data returns the integer, or null when it is unset.
+func (n exchangeInt) data() *llx.RawData {
+	return llx.IntDataPtr(n.value)
 }
 
 func convertDkimSigningConfigs(r *mqlMs365Exchangeonline, raw any) ([]any, error) {
@@ -473,20 +547,37 @@ func convertDkimSigningConfigs(r *mqlMs365Exchangeonline, raw any) ([]any, error
 		if c == nil {
 			continue
 		}
-		mql, err := CreateResource(r.MqlRuntime, "ms365.exchangeonline.dkimSigningConfigEntry",
-			map[string]*llx.RawData{
-				"__id":     llx.StringData("dkimSigningConfig-" + c.Identity),
-				"identity": llx.StringData(c.Identity),
-				"domain":   llx.StringData(c.Domain),
-				"enabled":  llx.BoolData(c.Enabled),
-				"status":   llx.StringData(c.Status),
-			})
+		mql, err := CreateResource(r.MqlRuntime, "ms365.exchangeonline.dkimSigningConfigEntry", dkimSigningConfigArgs(c))
 		if err != nil {
 			return nil, err
 		}
 		result = append(result, mql)
 	}
 	return result, nil
+}
+
+// dkimSigningConfigArgs maps one Get-DkimSigningConfig record onto the
+// arguments of the DKIM signing configuration resource.
+func dkimSigningConfigArgs(c *ExchangeDkimSigningConfig) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"__id":                       llx.StringData("dkimSigningConfig-" + c.Identity),
+		"identity":                   llx.StringData(c.Identity),
+		"domain":                     llx.StringData(c.Domain),
+		"enabled":                    llx.BoolData(c.Enabled),
+		"status":                     llx.StringData(c.Status),
+		"selector1KeySize":           c.Selector1KeySize.data(),
+		"selector2KeySize":           c.Selector2KeySize.data(),
+		"selector1Cname":             c.Selector1CNAME.data(),
+		"selector2Cname":             c.Selector2CNAME.data(),
+		"algorithm":                  c.Algorithm.data(),
+		"bodyCanonicalization":       c.BodyCanonicalization.data(),
+		"headerCanonicalization":     c.HeaderCanonicalization.data(),
+		"keyCreationTime":            c.KeyCreationTime.timeData(),
+		"rotateOnDate":               c.RotateOnDate.timeData(),
+		"selectorBeforeRotateOnDate": c.SelectorBeforeRotateOnDate.data(),
+		"selectorAfterRotateOnDate":  c.SelectorAfterRotateOnDate.data(),
+		"lastChecked":                c.LastChecked.timeData(),
+	}
 }
 
 // --- Authentication policies ---
