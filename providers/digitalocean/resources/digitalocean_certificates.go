@@ -5,6 +5,7 @@ package resources
 
 import (
 	"context"
+	"encoding/pem"
 	"errors"
 	"strings"
 
@@ -44,15 +45,25 @@ func parseCertificates(runtime *plugin.Runtime, bundle string) ([]any, error) {
 	return items, nil
 }
 
-// normalizePEM trims surrounding whitespace from a PEM bundle and ends it with
-// a newline, so the certificate parser reads the last block. A bundle that is
-// only whitespace becomes empty.
+// normalizePEM keeps only the CERTIFICATE blocks of a PEM bundle, each
+// re-encoded, so a private key pasted next to a certificate never becomes an
+// argument of the certificates resource. A bundle without a certificate block
+// becomes empty.
 func normalizePEM(bundle string) string {
-	bundle = strings.TrimSpace(bundle)
-	if bundle == "" {
-		return ""
+	var out strings.Builder
+	rest := []byte(strings.TrimSpace(bundle))
+	for {
+		var block *pem.Block
+		block, rest = pem.Decode(rest)
+		if block == nil {
+			break
+		}
+		if block.Type != "CERTIFICATE" {
+			continue
+		}
+		_ = pem.Encode(&out, &pem.Block{Type: block.Type, Bytes: block.Bytes})
 	}
-	return bundle + "\n"
+	return out.String()
 }
 
 // ----- Database cluster CA -----

@@ -20,6 +20,15 @@ func TestNormalizePEM(t *testing.T) {
 	assert.Equal(t,
 		"-----BEGIN CERTIFICATE-----\nAA==\n-----END CERTIFICATE-----\n",
 		normalizePEM("\n  -----BEGIN CERTIFICATE-----\nAA==\n-----END CERTIFICATE-----"))
+
+	// Synthetic: a log sink cert field holding the client key next to the
+	// certificate; only the certificate is passed on.
+	assert.Equal(t,
+		"-----BEGIN CERTIFICATE-----\nAA==\n-----END CERTIFICATE-----\n",
+		normalizePEM("-----BEGIN PRIVATE KEY-----\nAQ==\n-----END PRIVATE KEY-----\n"+
+			"-----BEGIN CERTIFICATE-----\nAA==\n-----END CERTIFICATE-----\n"+
+			"-----BEGIN EC PRIVATE KEY-----\nAg==\n-----END EC PRIVATE KEY-----\n"))
+	assert.Equal(t, "", normalizePEM("-----BEGIN RSA PRIVATE KEY-----\nAQ==\n-----END RSA PRIVATE KEY-----\n"))
 }
 
 func TestDomainCertificateIDs(t *testing.T) {
