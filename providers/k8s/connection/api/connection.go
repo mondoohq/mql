@@ -6,6 +6,8 @@ package api
 import (
 	"context"
 	"fmt"
+	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -566,4 +568,35 @@ func (c *Connection) Namespaces() ([]v1.Namespace, error) {
 		list.Items[i].SetGroupVersionKind(v1.SchemeGroupVersion.WithKind("Namespace"))
 	}
 	return list.Items, err
+}
+
+// APIServerEndpoint returns the TLS endpoint of the API server.
+func (c *Connection) APIServerEndpoint() (shared.APIServerEndpoint, bool) {
+	return apiServerEndpoint(c.config.Host, c.config.ServerName)
+}
+
+// apiServerEndpoint reads the TLS endpoint from a rest.Config host, which is
+// a URL or a bare host[:port], and the configured TLS server name. A bare host
+// is https, as client-go treats it; https without a port is 443. A plain http
+// host has no TLS endpoint.
+func apiServerEndpoint(host, serverName string) (shared.APIServerEndpoint, bool) {
+	if !strings.Contains(host, "://") {
+		host = "https://" + host
+	}
+	u, err := url.Parse(host)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" {
+		return shared.APIServerEndpoint{}, false
+	}
+	port := int64(443)
+	if p := u.Port(); p != "" {
+		n, err := strconv.ParseUint(p, 10, 16)
+		if err != nil {
+			return shared.APIServerEndpoint{}, false
+		}
+		port = int64(n)
+	}
+	if serverName == "" && net.ParseIP(u.Hostname()) == nil {
+		serverName = u.Hostname()
+	}
+	return shared.APIServerEndpoint{Host: u.Hostname(), Port: port, ServerName: serverName}, true
 }

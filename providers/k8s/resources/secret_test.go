@@ -4,11 +4,19 @@
 package resources
 
 import (
+	"crypto/ecdsa"
+	"crypto/ed25519"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/crypto/ssh"
 	corev1 "k8s.io/api/core/v1"
 )
 
@@ -115,4 +123,97 @@ func TestK8sSecretImmutable(t *testing.T) {
 			assert.Equal(t, tc.want, got)
 		})
 	}
+}
+
+func TestPrivateKeyAlgorithmBits(t *testing.T) {
+	rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	ecKey, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	require.NoError(t, err)
+	_, edKey, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+
+	ecDER, err := x509.MarshalECPrivateKey(ecKey)
+	require.NoError(t, err)
+	edPKCS8, err := x509.MarshalPKCS8PrivateKey(edKey)
+	require.NoError(t, err)
+	openSSH, err := ssh.MarshalPrivateKey(edKey, "deploy key")
+	require.NoError(t, err)
+	openSSHEncrypted, err := ssh.MarshalPrivateKeyWithPassphrase(ecKey, "deploy key", []byte("secret"))
+	require.NoError(t, err)
+
+	// Synthetic: keys generated here, in the encodings openssl, cert-manager
+	// and ssh-keygen write.
+	cases := []struct {
+		name      string
+		raw       []byte
+		algorithm string
+		bits      int64
+	}{
+		{"pkcs1 rsa", pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(rsaKey)}), "RSA", 2048},
+		{
+			"ec key after EC PARAMETERS",
+			append(pem.EncodeToMemory(&pem.Block{Type: "EC PARAMETERS", Bytes: []byte{0x06, 0x05, 0x2b, 0x81, 0x04, 0x00, 0x22}}),
+				pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: ecDER})...),
+			"ECDSA", 384,
+		},
+		{"pkcs8 ed25519", pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: edPKCS8}), "Ed25519", 256},
+		{"openssh ed25519", pem.EncodeToMemory(openSSH), "Ed25519", 256},
+		{"passphrase-protected openssh", pem.EncodeToMemory(openSSHEncrypted), "ECDSA", 384},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			algorithm, bits, ok := privateKeyAlgorithmBits(tc.raw)
+			require.True(t, ok)
+			assert.Equal(t, tc.algorithm, algorithm)
+			assert.Equal(t, tc.bits, bits)
+		})
+	}
+
+	t.Run("no key", func(t *testing.T) {
+		// Synthetic: empty, a certificate only, and a key block that does not parse.
+		for _, raw := range [][]byte{
+			nil,
+			pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: []byte("x")}),
+			pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: []byte("garbage")}),
+		} {
+			_, _, ok := privateKeyAlgorithmBits(raw)
+			assert.False(t, ok)
+		}
+	})
+}
+
+func TestSecretPrivateKeyAndCA(t *testing.T) {
+	// Synthetic: which key each secret type reads, from data or stringData.
+	tlsSecret := &mqlK8sSecret{}
+	tlsSecret.obj = &corev1.Secret{
+		Type:       corev1.SecretTypeTLS,
+		Data:       map[string][]byte{"tls.key": []byte("tls key")},
+		StringData: map[string]string{"ca.crt": "ca"},
+	}
+	raw, ok := tlsSecret.privateKey()
+	assert.True(t, ok)
+	assert.Equal(t, []byte("tls key"), raw)
+	raw, ok = tlsSecret.secretValue("ca.crt")
+	assert.True(t, ok)
+	assert.Equal(t, []byte("ca"), raw)
+
+	sshSecret := &mqlK8sSecret{}
+	sshSecret.obj = &corev1.Secret{
+		Type:       corev1.SecretTypeSSHAuth,
+		StringData: map[string]string{"ssh-privatekey": "ssh key"},
+	}
+	raw, ok = sshSecret.privateKey()
+	assert.True(t, ok)
+	assert.Equal(t, []byte("ssh key"), raw)
+
+	opaque := &mqlK8sSecret{}
+	opaque.obj = &corev1.Secret{
+		Type: corev1.SecretTypeOpaque,
+		Data: map[string][]byte{"tls.key": []byte("not read")},
+	}
+	_, ok = opaque.privateKey()
+	assert.False(t, ok)
+	_, ok = opaque.secretValue("ca.crt")
+	assert.False(t, ok)
 }

@@ -55,6 +55,7 @@ func TestValidatingWebhookConfigurationRegisteredWebhooks(t *testing.T) {
 	assert.Equal(t, "/validate", svc.ServicePath.Data)
 	assert.Equal(t, int64(8443), svc.ServicePort.Data)
 	assert.True(t, svc.HasCaBundle.Data)
+	assert.Equal(t, []byte("ca-bundle"), svc.caBundle, "caCertificates reads the webhook's own CA bundle")
 	assert.Equal(t, "Ignore", svc.FailurePolicy.Data)
 	assert.Equal(t, "None", svc.SideEffects.Data)
 	assert.Equal(t, int64(5), svc.TimeoutSeconds.Data)
@@ -80,6 +81,7 @@ func TestValidatingWebhookConfigurationRegisteredWebhooks(t *testing.T) {
 	assert.Equal(t, int64(443), missing.ServicePort.Data)
 	assert.Equal(t, "", missing.ServicePath.Data)
 	assert.False(t, missing.HasCaBundle.Data)
+	assert.Empty(t, missing.caBundle)
 	assert.Equal(t, map[string]any{}, missing.NamespaceSelector.Data)
 	assert.Equal(t, []any{"v1", "v1beta1"}, missing.AdmissionReviewVersions.Data)
 

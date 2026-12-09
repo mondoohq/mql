@@ -295,3 +295,17 @@ func crdInstances(customResources []any, group, kind string) []any {
 	}
 	return out
 }
+
+func (k *mqlK8sCustomresourcedefinition) conversionWebhookCaCertificates() ([]any, error) {
+	return certificateList(k.MqlRuntime, crdConversionCABundle(k.obj))
+}
+
+// crdConversionCABundle returns the CA bundle of the definition's conversion
+// webhook, or nil when it has none.
+func crdConversionCABundle(crd *apiextensionsv1.CustomResourceDefinition) []byte {
+	conv := crd.Spec.Conversion
+	if conv == nil || conv.Webhook == nil || conv.Webhook.ClientConfig == nil {
+		return nil
+	}
+	return conv.Webhook.ClientConfig.CABundle
+}

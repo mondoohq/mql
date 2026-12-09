@@ -132,3 +132,7 @@ func (k *mqlK8sApiservice) ownerReferences() ([]any, error) {
 func (k *mqlK8sApiservice) managedFields() ([]any, error) {
 	return k8sManagedFields(k.MqlRuntime, k.obj)
 }
+
+func (k *mqlK8sApiservice) caCertificates() ([]any, error) {
+	return certificateList(k.MqlRuntime, k.obj.Spec.CABundle)
+}

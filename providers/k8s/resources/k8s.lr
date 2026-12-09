@@ -31,6 +31,16 @@ k8s @root {
   // major, minor, gitVersion, gitCommit, gitTreeState, buildDate,
   // goVersion, compiler, and platform.
   serverVersion() dict
+  // TLS endpoint of the API server
+  //
+  // The host and port the connection reaches the API server on, with the
+  // certificate chain it serves, the TLS versions, cipher suites, and key
+  // exchange groups it accepts, and what a modern client negotiates, for
+  // example `k8s.apiServerTls { negotiatedGroup certificates { publicKeyAlgorithm } }`.
+  // The endpoint is probed directly from the scanner, not through a proxy the
+  // kubeconfig configures. Null for manifest and admission review scans and
+  // for an API server reached over plain http.
+  apiServerTls() network.tls
   // Available resource types
   apiResources() []k8s.apiresource
   // Cluster namespaces
@@ -3405,7 +3415,8 @@ private k8s.ephemeralContainer @defaults("name") {
 // selected by namespace and name. The type field reports the secret's purpose
 // (for example kubernetes.io/tls or kubernetes.io/dockerconfigjson),
 // certificates parses the X.509 certificate chain of a kubernetes.io/tls
-// secret, and usedBy returns the pods that consume the secret through volumes,
+// secret, caCertificates parses its ca.crt key, privateKeyAlgorithm and
+// privateKeyBits describe the key of a TLS or SSH secret, and usedBy returns the pods that consume the secret through volumes,
 // environment variables, or image-pull references.
 private k8s.secret @defaults("namespace name created") @context("k8s.context") {
   // Mondoo ID for the Kubernetes object
@@ -3468,9 +3479,31 @@ private k8s.secret @defaults("namespace name created") @context("k8s.context") {
   // Certificates in the secret's tls.crt chain
   //
   // The X.509 certificates parsed from the tls.crt key of a kubernetes.io/tls
-  // secret. Other keys, such as ca.crt, are not read. Null for secrets of any
-  // other type and when tls.crt holds no parseable certificate.
+  // secret. Other keys are not read; caCertificates reads ca.crt. Null for
+  // secrets of any other type and when tls.crt holds no parseable certificate.
   certificates() []network.certificate
+  // CA certificates in the secret's ca.crt key
+  //
+  // Read from a secret of any type: cert-manager writes the issuing CA to
+  // ca.crt of the kubernetes.io/tls secrets it manages, and
+  // kubernetes.io/service-account-token secrets carry the cluster CA there.
+  // Empty when the secret has no ca.crt key. Blocks that do not parse are
+  // skipped, so a single bad block does not hide the others.
+  caCertificates() []network.certificate
+  // Algorithm of the secret's private key
+  //
+  // Read from tls.key of a kubernetes.io/tls secret and from ssh-privatekey
+  // of a kubernetes.io/ssh-auth secret. One of `RSA`, `ECDSA`, `Ed25519`,
+  // `DSA`, or `ML-DSA`. Null for secrets of other types, and when the key is
+  // absent or does not parse. A passphrase-protected key in the OpenSSH
+  // format is still reported, since its public half is stored unencrypted.
+  privateKeyAlgorithm() string
+  // Size in bits of the secret's private key
+  //
+  // The modulus size for RSA and DSA, the curve size for ECDSA, and the size
+  // of the encoded public key for Ed25519 (256) and ML-DSA. Null whenever
+  // privateKeyAlgorithm is null.
+  privateKeyBits() int
   // Pods that reference this Secret through volumes, env, envFrom, or imagePullSecrets
   //
   // Volumes count when they mount the Secret (secret or projected) or name it
@@ -5178,6 +5211,13 @@ private k8s.customresourcedefinition @defaults("name group scope") @context("k8s
   conversionWebhookServicePort int
   // ConversionReview versions the conversion webhook accepts, in order of preference
   conversionReviewVersions []string
+  // CA certificates the API server trusts for the conversion webhook's serving certificate
+  //
+  // Parsed from the caBundle of the conversion webhook's clientConfig. Empty
+  // when the definition has no conversion webhook or the webhook carries no
+  // CA bundle, in which case the API server verifies the endpoint against
+  // its own system trust roots. Blocks that do not parse are skipped.
+  conversionWebhookCaCertificates() []network.certificate
   // Whether the API server keeps fields not declared in the schema instead of pruning them
   preserveUnknownFields bool
   // Status conditions (Established, NamesAccepted, NonStructuralSchema, Terminating, KubernetesAPIApprovalPolicyConformant)
@@ -6168,8 +6208,9 @@ private k8s.admission.validatingwebhookconfiguration @defaults("name") @context(
 // One webhook registered by a k8s.admission.validatingwebhookconfiguration or
 // k8s.admission.mutatingwebhookconfiguration, selected by its name within the
 // configuration. The API server sends matching requests either to url or to
-// service (with servicePath and servicePort), and hasCaBundle reports whether
-// the configuration pins the CA that signs the endpoint's certificate. Which
+// service (with servicePath and servicePort), hasCaBundle reports whether
+// the configuration pins the CA that signs the endpoint's certificate, and
+// caCertificates parses that CA bundle. Which
 // requests are sent is decided by rules, namespaceSelector, objectSelector,
 // matchPolicy, and matchConditions; failurePolicy decides whether a request is
 // admitted when the webhook fails. Fields the API server defaults report that
@@ -6194,6 +6235,12 @@ private k8s.admission.webhook @defaults("name failurePolicy") {
   // False means the API server verifies the endpoint against its own system
   // trust roots.
   hasCaBundle bool
+  // CA certificates the API server trusts for the webhook's serving certificate
+  //
+  // Parsed from the caBundle of the webhook's clientConfig. Empty when the
+  // configuration carries no CA bundle. Blocks that do not parse are skipped,
+  // so a single bad block does not hide the others.
+  caCertificates() []network.certificate
   // Operations and resources that trigger the webhook
   //
   // Each entry is a dict with operations (CREATE, UPDATE, DELETE, CONNECT, or
@@ -6517,6 +6564,64 @@ private k8s.gateway @defaults("namespace name gatewayClassName created") @contex
   // route: its allowedRoutes permit the route's namespace and kind, and its
   // hostname, when set, matches one of the route's hostnames.
   udpRoutes() []k8s.udproute
+  // TLS settings of the Gateway's listeners
+  //
+  // One entry per listener that has a tls block, with its mode, options, the
+  // Secrets that hold its serving certificates, and the parsed certificates,
+  // for example `k8s.gateways { tlsListeners { certificates.all(publicKeyBits >= 2048) } }`.
+  tlsListeners() []k8s.gateway.tlsListener
+  // CA certificates the Gateway validates client certificates against
+  //
+  // Read from the ca.crt key of the ConfigMaps and Secrets that the frontend
+  // TLS validation of spec.tls names, for the default and for every port.
+  // Empty when the Gateway does not validate client certificates. References
+  // to other kinds and to objects the scan does not list contribute nothing.
+  frontendCaCertificates() []network.certificate
+  // Secret holding the client certificate the Gateway presents to its backends
+  //
+  // The Secret that spec.tls.backend.clientCertificateRef names. Null when
+  // unset, when the reference is not a core Secret, and when the Secret does
+  // not exist or the scan does not list it.
+  backendClientCertificateSecret() k8s.secret
+}
+
+// TLS settings of one Gateway or ListenerSet listener
+//
+// A listener with a tls block, selected by its name within the Gateway or
+// ListenerSet. The mode field says whether the listener terminates TLS or
+// passes it through, options holds implementation-specific settings such as
+// minimum versions and cipher suites, certificateSecrets resolves the
+// listener's certificateRefs, and certificates parses the serving
+// certificates they hold.
+private k8s.gateway.tlsListener @defaults("name port mode") {
+  // Listener name, unique within its Gateway or ListenerSet
+  name string
+  // Hostname the listener matches (empty matches every hostname)
+  hostname string
+  // Port the listener accepts traffic on
+  port int
+  // Protocol of the listener, for example HTTPS or TLS
+  protocol string
+  // TLS mode (Terminate or Passthrough; Terminate when unset)
+  //
+  // Terminate ends TLS at the Gateway with the listener's certificates.
+  // Passthrough forwards the encrypted stream to the backend, which serves
+  // its own certificate.
+  mode string
+  // Implementation-specific TLS options
+  //
+  // Keys and values are defined by the Gateway implementation, for example
+  // a minimum TLS version or a cipher suite list.
+  options map[string]string
+  // Secrets that hold the listener's serving certificates
+  //
+  // The Secrets that certificateRefs names, in the listener's namespace
+  // unless the reference names another. References to kinds other than core
+  // Secrets, and to Secrets that do not exist or that the scan does not
+  // list, are left out.
+  certificateSecrets() []k8s.secret
+  // Serving certificates parsed from the tls.crt key of certificateSecrets
+  certificates() []network.certificate
 }
 
 // Kubernetes Gateway API BackendTLSPolicy
@@ -6672,6 +6777,11 @@ private k8s.listenerSet @defaults("namespace name") @context("k8s.context") {
   // supportedKinds (route kinds the listener accepts), attachedRoutes (the
   // number of routes bound to the listener), and conditions.
   listenerStatus []dict
+  // TLS settings of the ListenerSet's listeners
+  //
+  // One entry per listener that has a tls block, with its mode, options, the
+  // Secrets that hold its serving certificates, and the parsed certificates.
+  tlsListeners() []k8s.gateway.tlsListener
   // Status conditions (Accepted, Programmed)
   //
   // Each entry has keys type, status (True, False, or Unknown), reason,
@@ -7767,6 +7877,10 @@ private k8s.event @defaults("namespace name type reason") @context("k8s.context"
 // expirationSeconds state the requested key usages and lifetime. The username,
 // groups, and requesterUid fields identify the requester, conditions reports
 // approval state, and certificate holds the issued certificate once signed.
+// The requestPublicKeyAlgorithm, requestPublicKeyBits, and
+// requestSignatureAlgorithm fields describe the key being certified, and
+// issuedCertificates parses the issued chain, for example
+// `k8s.certificateSigningRequests { signerName requestPublicKeyAlgorithm requestPublicKeyBits }`.
 private k8s.certificatesigningrequest @defaults("name signerName username created") @context("k8s.context") {
   // Mondoo ID for the Kubernetes object
   id string
@@ -7804,6 +7918,24 @@ private k8s.certificatesigningrequest @defaults("name signerName username create
   manifest() dict
   // PEM-encoded certificate signing request
   request string
+  // Public key algorithm of the key the request asks to certify
+  //
+  // One of `RSA`, `ECDSA`, `Ed25519`, `ML-DSA`, or another name the
+  // network.certificate publicKeyAlgorithm field uses. An algorithm that is
+  // not recognized is reported as its dotted OID. Null when request does not
+  // hold a certificate request that parses.
+  requestPublicKeyAlgorithm() string
+  // Size in bits of the key the request asks to certify
+  //
+  // The modulus size for RSA and the curve size for ECDSA. For Ed25519 and
+  // ML-DSA, the size of the encoded public key. Null when request does not
+  // hold a certificate request that parses.
+  requestPublicKeyBits() int
+  // Algorithm the request is signed with, which proves possession of the key
+  //
+  // For example `SHA256-RSA`, `ECDSA-SHA256`, `Ed25519`, or `ML-DSA-65`. Null
+  // when request does not hold a certificate request that parses.
+  requestSignatureAlgorithm() string
   // Name of the signer that should handle this request (e.g., kubernetes.io/kube-apiserver-client)
   signerName string
   // Requested duration for the issued certificate, in seconds
@@ -7818,6 +7950,12 @@ private k8s.certificatesigningrequest @defaults("name signerName username create
   groups []string
   // PEM-encoded issued certificate (empty until the request is approved and signed)
   certificate string
+  // Certificates parsed from certificate
+  //
+  // The issued certificate first, followed by any intermediates the signer
+  // added. Empty until the request is signed. Blocks that do not parse are
+  // skipped, so a single bad block does not hide the others.
+  issuedCertificates() []network.certificate
   // Approval and signing state of the request
   //
   // One entry per condition. Each dict carries `type` (one of Approved,
@@ -7977,8 +8115,8 @@ private k8s.clusterTrustBundle @defaults("name signerName created") @context("k8
 // aggregation layer, selected by name. The group and version fields name the API
 // the registration serves, serviceName and serviceNamespace identify the backend
 // that handles it (reached through service, or empty when served by
-// kube-apiserver itself), and caBundle and insecureSkipTLSVerify govern how the
-// API server trusts that backend. The conditions field reports whether the API
+// kube-apiserver itself), and caBundle (parsed by caCertificates) and
+// insecureSkipTLSVerify govern how the API server trusts that backend. The conditions field reports whether the API
 // is available.
 private k8s.apiservice @defaults("name group version created") @context("k8s.context") {
   // Mondoo ID for the Kubernetes object
@@ -8023,6 +8161,11 @@ private k8s.apiservice @defaults("name group version created") @context("k8s.con
   insecureSkipTLSVerify bool
   // PEM-encoded CA bundle used to validate the backend service
   caBundle string
+  // CA certificates parsed from caBundle
+  //
+  // Empty when caBundle is unset. Blocks that do not parse are skipped, so a
+  // single bad block does not hide the others.
+  caCertificates() []network.certificate
   // Minimum priority for this group across versions
   groupPriorityMinimum int
   // Ordering priority for this version within the group
