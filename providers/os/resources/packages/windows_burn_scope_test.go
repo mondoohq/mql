@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2026
+// Copyright Mondoo, Inc. 2024, 2026
 // SPDX-License-Identifier: BUSL-1.1
 
 package packages
@@ -26,7 +26,7 @@ const (
 	pythonUserSid           = "S-1-5-21-1881327433-3187247732-2614697556-1000"
 )
 
-var pythonMsis = []struct{ component, productKey, packed string }{
+var pythonMSIPackages = []struct{ component, productKey, packed string }{
 	{"Standard Library", "{29A6183F-228C-4370-A85B-3201A078453E}", "F3816A92C82207348AB523100A8754E3"},
 	{"Core Interpreter", "{6A138749-F2A9-4B24-B384-DC423B4057AC}", "947831A69A2F42B43B48CD24B30475CA"},
 	{"Development Libraries", "{6BD0AB95-5A14-418B-9552-0636E3508078}", "59BA0DB641A5B814592560633E050887"},
@@ -49,7 +49,7 @@ func pythonInstall() []Package {
 	bundle.installIdentity = newInstallIdentity(pythonBundleKey, false, pythonBundleUpgradeCode,
 		`"C:\Users\user\AppData\Local\Package Cache\{bdda61aa-57d0-45c8-ae92-fa67d560e32f}\python-3.13.15-amd64.exe"  /uninstall`)
 	pkgs := []Package{*bundle}
-	for _, m := range pythonMsis {
+	for _, m := range pythonMSIPackages {
 		p := createPackage("Python 3.13.15 "+m.component+" (64-bit)", pythonVersion, "windows/app", "x86_64", pythonPublisher, "", pf)
 		p.InstallScope = installScopeMachine
 		p.installIdentity = newInstallIdentity(m.productKey, true, "", "MsiExec.exe /I"+m.productKey)
@@ -60,7 +60,7 @@ func pythonInstall() []Package {
 
 func pythonMachineProducts(skip ...string) map[string]bool {
 	names := []string{}
-	for _, m := range pythonMsis {
+	for _, m := range pythonMSIPackages {
 		keep := true
 		for _, s := range skip {
 			if s == m.component {
@@ -158,9 +158,9 @@ func TestMsiInstallContextsFromKeys(t *testing.T) {
 		case "":
 			return []registry.RegistryKeyChild{{Name: "S-1-5-18"}, {Name: user}, {Name: "S-1-5-20"}}, nil
 		case `S-1-5-18\Products`:
-			return []registry.RegistryKeyChild{{Name: pythonMsis[0].packed}, {Name: "not-a-guid"}}, nil
+			return []registry.RegistryKeyChild{{Name: pythonMSIPackages[0].packed}, {Name: "not-a-guid"}}, nil
 		case user + `\Products`:
-			return []registry.RegistryKeyChild{{Name: pythonMsis[1].packed}}, nil
+			return []registry.RegistryKeyChild{{Name: pythonMSIPackages[1].packed}}, nil
 		}
 		return nil, errors.New("no Products key")
 	})
@@ -194,7 +194,7 @@ func TestMsiInstalledForOneUserIsUserScoped(t *testing.T) {
 	// HKLM (read as machine), their UserData context is the user's SID.
 	pkgs := pythonInstall()
 	contexts := map[string][]string{}
-	for _, m := range pythonMsis {
+	for _, m := range pythonMSIPackages {
 		contexts[normalizeGUID(m.productKey)] = []string{pythonUserSid}
 	}
 	applyMsiUserContext(pkgs, contexts)
@@ -210,10 +210,10 @@ func TestMsiInstalledForOneUserIsUserScoped(t *testing.T) {
 func TestMsiContextLeavesMachineAndSharedInstallsAlone(t *testing.T) {
 	pkgs := pythonInstall()
 	contexts := map[string][]string{
-		normalizeGUID(pythonMsis[0].productKey): {"S-1-5-18"},
-		normalizeGUID(pythonMsis[1].productKey): {pythonUserSid, "S-1-5-21-1-2-3-1002"},
-		normalizeGUID(pythonMsis[2].productKey): {"S-1-5-20"},
-		normalizeGUID(pythonMsis[3].productKey): {"not-a-sid"},
+		normalizeGUID(pythonMSIPackages[0].productKey): {"S-1-5-18"},
+		normalizeGUID(pythonMSIPackages[1].productKey): {pythonUserSid, "S-1-5-21-1-2-3-1002"},
+		normalizeGUID(pythonMSIPackages[2].productKey): {"S-1-5-20"},
+		normalizeGUID(pythonMSIPackages[3].productKey): {"not-a-sid"},
 	}
 	applyMsiUserContext(pkgs, contexts)
 	for _, p := range pkgs[1:] {
@@ -250,7 +250,7 @@ func pythonAfterSystemUpgrade() ([]Package, map[string]bool) {
 		pkgs = append(pkgs, *p)
 		machine[normalizeGUID(code)] = true
 	}
-	addToPath := pythonMsis[6]
+	addToPath := pythonMSIPackages[6]
 	p := createPackage("Python 3.13.15 Add to Path (64-bit)", pythonVersion, "windows/app", "x86_64", pythonPublisher, "", pf)
 	p.InstallScope = installScopeMachine
 	p.installIdentity = newInstallIdentity(addToPath.productKey, true, "", "MsiExec.exe /I"+addToPath.productKey)
@@ -363,7 +363,7 @@ func TestOrphanedBurnBundleNeedsANewerBundleWithMembers(t *testing.T) {
 	}
 }
 
-func TestPerUserBurnBundleWithItsMsisIsKeptBesideANewerOne(t *testing.T) {
+func TestPerUserBurnBundleWithItsPackagesIsKeptBesideANewerOne(t *testing.T) {
 	// One user's per-user 3.13.15 (bundle and MSIs) next to a newer
 	// machine install: the per-user bundle still has its MSIs, so it is kept.
 	pkgs := pythonInstall()

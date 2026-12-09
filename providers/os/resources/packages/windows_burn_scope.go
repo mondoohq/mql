@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2026
+// Copyright Mondoo, Inc. 2024, 2026
 // SPDX-License-Identifier: BUSL-1.1
 
 package packages
@@ -346,7 +346,7 @@ func dropSupersededBurnBundles(pkgs []Package) []Package {
 		}
 		return false
 	}
-	out := pkgs[:0]
+	out := make([]Package, 0, len(pkgs))
 	for i := range pkgs {
 		if b, ok := bundles[i]; ok && superseded(i, b) {
 			log.Debug().Str("bundle", pkgs[i].Name).Str("version", pkgs[i].Version).Msg("dropping a Burn bundle entry superseded by a newer bundle of the same upgrade code")
