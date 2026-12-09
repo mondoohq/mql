@@ -94,7 +94,9 @@ func (r *mqlAlicloudCloudssoDirectory) samlIdentityProvider() (*mqlAlicloudCloud
 	if err != nil {
 		return nil, err
 	}
-	return resource.(*mqlAlicloudCloudssoSamlIdentityProvider), nil
+	provider := resource.(*mqlAlicloudCloudssoSamlIdentityProvider)
+	provider.parentDirectory = r
+	return provider, nil
 }
 
 // ssoEnabled reports whether federated sign-in is switched on. False both when
@@ -211,4 +213,138 @@ func (r *mqlAlicloudCloudssoTask) accessConfiguration() (*mqlAlicloudCloudssoAcc
 	// raw id and name as the record of what was granted
 	r.AccessConfiguration.State = plugin.StateIsSet | plugin.StateIsNull
 	return nil, nil
+}
+
+// mqlAlicloudCloudssoSamlIdentityProviderInternal carries the directory the
+// provider was read from, whose client reads the provider's certificates.
+type mqlAlicloudCloudssoSamlIdentityProviderInternal struct {
+	parentDirectory *mqlAlicloudCloudssoDirectory
+}
+
+// samlIdPCertificateTexts returns the X.509 text of each certificate record,
+// skipping records without one.
+func samlIdPCertificateTexts(certs []*cloudssoclient.ListExternalSAMLIdPCertificatesResponseBodySAMLIdPCertificates) []string {
+	res := []string{}
+	for _, c := range certs {
+		if c == nil {
+			continue
+		}
+		if text := strings.TrimSpace(tea.StringValue(c.X509Certificate)); text != "" {
+			res = append(res, text)
+		}
+	}
+	return res
+}
+
+func (r *mqlAlicloudCloudssoSamlIdentityProvider) certificates() ([]any, error) {
+	if r.parentDirectory == nil {
+		return []any{}, nil
+	}
+	client, directoryID, err := r.parentDirectory.cloudssoClient()
+	if err != nil {
+		return nil, err
+	}
+	resp, err := client.ListExternalSAMLIdPCertificates(&cloudssoclient.ListExternalSAMLIdPCertificatesRequest{
+		DirectoryId: new(directoryID),
+	})
+	if err != nil {
+		return nil, classifyAlicloudError(err, "cloudsso:ListExternalSAMLIdPCertificates")
+	}
+	if resp == nil || resp.Body == nil {
+		return []any{}, nil
+	}
+	bundle := certificateBundles(samlIdPCertificateTexts(resp.Body.SAMLIdPCertificates))
+	if bundle == "" {
+		return []any{}, nil
+	}
+	return pemCertificates(r.MqlRuntime, bundle)
+}
+
+// cloudssoServiceProviderState memoizes the directory's SAML service provider
+// information, which four fields read.
+type cloudssoServiceProviderState struct {
+	spLock    sync.Mutex
+	spFetched bool
+	sp        *cloudssoclient.GetDirectorySAMLServiceProviderInfoResponseBodySAMLServiceProvider
+	spErr     error
+}
+
+func (r *mqlAlicloudCloudssoDirectory) serviceProvider() (*cloudssoclient.GetDirectorySAMLServiceProviderInfoResponseBodySAMLServiceProvider, error) {
+	r.spLock.Lock()
+	defer r.spLock.Unlock()
+	if r.spFetched {
+		return r.sp, r.spErr
+	}
+	r.spFetched = true
+	client, directoryID, err := r.cloudssoClient()
+	if err != nil {
+		r.spErr = err
+		return nil, err
+	}
+	resp, err := client.GetDirectorySAMLServiceProviderInfo(&cloudssoclient.GetDirectorySAMLServiceProviderInfoRequest{
+		DirectoryId: new(directoryID),
+	})
+	if err != nil {
+		r.spErr = classifyAlicloudError(err, "cloudsso:GetDirectorySAMLServiceProviderInfo")
+		return nil, r.spErr
+	}
+	if resp != nil && resp.Body != nil {
+		r.sp = resp.Body.SAMLServiceProvider
+	}
+	return r.sp, nil
+}
+
+func (r *mqlAlicloudCloudssoDirectory) samlServiceProviderAuthnSignAlgorithm() (string, error) {
+	sp, err := r.serviceProvider()
+	if err != nil {
+		return "", err
+	}
+	if sp == nil || tea.StringValue(sp.AuthnSignAlgo) == "" {
+		r.SamlServiceProviderAuthnSignAlgorithm.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *sp.AuthnSignAlgo, nil
+}
+
+func (r *mqlAlicloudCloudssoDirectory) samlServiceProviderCertificateType() (string, error) {
+	sp, err := r.serviceProvider()
+	if err != nil {
+		return "", err
+	}
+	if sp == nil || tea.StringValue(sp.CertificateType) == "" {
+		r.SamlServiceProviderCertificateType.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *sp.CertificateType, nil
+}
+
+func (r *mqlAlicloudCloudssoDirectory) samlEncryptedAssertionSupported() (bool, error) {
+	sp, err := r.serviceProvider()
+	if err != nil {
+		return false, err
+	}
+	if sp == nil || sp.SupportEncryptedAssertion == nil {
+		r.SamlEncryptedAssertionSupported.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return *sp.SupportEncryptedAssertion, nil
+}
+
+func (r *mqlAlicloudCloudssoDirectory) samlServiceProviderCertificates() ([]any, error) {
+	sp, err := r.serviceProvider()
+	if err != nil {
+		return nil, err
+	}
+	if sp == nil {
+		return []any{}, nil
+	}
+	certs, err := samlMetadataCertificates(tea.StringValue(sp.EncodedMetadataDocument))
+	if err != nil {
+		return nil, err
+	}
+	bundle := certificateBundles(certs)
+	if bundle == "" {
+		return []any{}, nil
+	}
+	return pemCertificates(r.MqlRuntime, bundle)
 }

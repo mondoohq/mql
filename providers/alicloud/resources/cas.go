@@ -4,7 +4,10 @@
 package resources
 
 import (
+	"fmt"
 	"strconv"
+	"strings"
+	"sync"
 	"time"
 
 	casclient "github.com/alibabacloud-go/cas-20200407/v4/client"
@@ -51,6 +54,9 @@ func (r *mqlAlicloudCas) certificates() ([]any, error) {
 			cert, err := newCasCertificate(r.MqlRuntime, c)
 			if err != nil {
 				return nil, err
+			}
+			if mqlCert, ok := cert.(*mqlAlicloudCasCertificate); ok {
+				mqlCert.center = center
 			}
 			res = append(res, cert)
 		}
@@ -137,4 +143,113 @@ func casCertificateTime(date *string, epoch *int64) *time.Time {
 
 func (r *mqlAlicloudCasCertificate) resourceGroup() (*mqlAlicloudResourceManagerResourceGroup, error) {
 	return resolveResourceGroup(r.MqlRuntime, r.ResourceGroupId.Data, &r.ResourceGroup)
+}
+
+// mqlAlicloudCasCertificateInternal keeps the center the certificate was
+// listed from and the certificate content read from it.
+type mqlAlicloudCasCertificateInternal struct {
+	center string
+
+	contentLock    sync.Mutex
+	contentFetched bool
+	content        casCertificateContent
+	contentErr     error
+}
+
+// casCertificateContent is the part of GetUserCertificateDetail the resource
+// keeps: the certificate text and whether a private key is stored. The private
+// keys in the response are never kept.
+type casCertificateContent struct {
+	cert          string
+	hasPrivateKey bool
+}
+
+// casContentFromDetail extracts the certificate text from a
+// GetUserCertificateDetail response. A ShangMi certificate carries its
+// signing certificate in SignCert and leaves Cert empty.
+func casContentFromDetail(body *casclient.GetUserCertificateDetailResponseBody) casCertificateContent {
+	if body == nil {
+		return casCertificateContent{}
+	}
+	cert := strings.TrimSpace(tea.StringValue(body.Cert))
+	if cert == "" {
+		cert = strings.TrimSpace(tea.StringValue(body.SignCert))
+	}
+	return casCertificateContent{
+		cert: cert,
+		hasPrivateKey: strings.TrimSpace(tea.StringValue(body.Key)) != "" ||
+			strings.TrimSpace(tea.StringValue(body.SignPrivateKey)) != "" ||
+			strings.TrimSpace(tea.StringValue(body.EncryptPrivateKey)) != "",
+	}
+}
+
+// fetchContent reads the certificate content once. The API returns the
+// certificate only together with its private keys (CertFilter false), so the
+// response is reduced to the certificate text and a has-key flag right away.
+func (r *mqlAlicloudCasCertificate) fetchContent() (casCertificateContent, error) {
+	r.contentLock.Lock()
+	defer r.contentLock.Unlock()
+	if r.contentFetched {
+		return r.content, r.contentErr
+	}
+	r.contentFetched = true
+
+	center := r.center
+	if center == "" {
+		center = alicloudCenterRegions[0]
+	}
+	conn := r.MqlRuntime.Connection.(*connection.AlicloudConnection)
+	client, err := conn.CasClient(center)
+	if err != nil {
+		r.contentErr = err
+		return r.content, err
+	}
+	resp, err := client.GetUserCertificateDetail(&casclient.GetUserCertificateDetailRequest{
+		CertId:     new(r.CertificateId.Data),
+		CertFilter: tea.Bool(false),
+	})
+	if err != nil {
+		r.contentErr = classifyAlicloudError(err, "yundun-cert:GetUserCertificateDetail")
+		return r.content, r.contentErr
+	}
+	if resp != nil {
+		r.content = casContentFromDetail(resp.Body)
+	}
+	return r.content, nil
+}
+
+func (r *mqlAlicloudCasCertificate) certificate() (plugin.Resource, error) {
+	content, err := r.fetchContent()
+	if err != nil {
+		return nil, err
+	}
+	leaf, _, err := leafAndChain(r.MqlRuntime, content.cert)
+	if err != nil {
+		return nil, fmt.Errorf("certificate %d: %w", r.CertificateId.Data, err)
+	}
+	if leaf == nil {
+		r.Certificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return leaf, nil
+}
+
+func (r *mqlAlicloudCasCertificate) certificateChain() ([]any, error) {
+	content, err := r.fetchContent()
+	if err != nil {
+		return nil, err
+	}
+	_, chain, err := leafAndChain(r.MqlRuntime, content.cert)
+	if err != nil {
+		return nil, fmt.Errorf("certificate %d: %w", r.CertificateId.Data, err)
+	}
+	return chain, nil
+}
+
+func (r *mqlAlicloudCasCertificate) hasPrivateKey() (bool, error) {
+	content, err := r.fetchContent()
+	if err != nil {
+		return false, err
+	}
+	return content.hasPrivateKey, nil
 }

@@ -287,3 +287,70 @@ func (r *mqlAlicloudRamAccessKey) lastUsedDate() (*time.Time, error) {
 	}
 	return last, nil
 }
+
+// mqlAlicloudRamSamlProviderInternal memoizes the GetSAMLProvider detail,
+// which carries the signing algorithm and the metadata document.
+type mqlAlicloudRamSamlProviderInternal struct {
+	detailLock    sync.Mutex
+	detailFetched bool
+	detail        *imsclient.GetSAMLProviderResponseBodySAMLProvider
+	detailErr     error
+}
+
+func (r *mqlAlicloudRamSamlProvider) fetchDetail() (*imsclient.GetSAMLProviderResponseBodySAMLProvider, error) {
+	r.detailLock.Lock()
+	defer r.detailLock.Unlock()
+	if r.detailFetched {
+		return r.detail, r.detailErr
+	}
+	r.detailFetched = true
+
+	conn := r.MqlRuntime.Connection.(*connection.AlicloudConnection)
+	client, err := conn.ImsClient()
+	if err != nil {
+		r.detailErr = err
+		return nil, err
+	}
+	resp, err := client.GetSAMLProvider(&imsclient.GetSAMLProviderRequest{
+		SAMLProviderName: new(r.SamlProviderName.Data),
+	})
+	if err != nil {
+		r.detailErr = classifyAlicloudError(err, "ram:GetSAMLProvider")
+		return nil, r.detailErr
+	}
+	if resp != nil && resp.Body != nil {
+		r.detail = resp.Body.SAMLProvider
+	}
+	return r.detail, nil
+}
+
+func (r *mqlAlicloudRamSamlProvider) authnSignAlgorithm() (string, error) {
+	d, err := r.fetchDetail()
+	if err != nil {
+		return "", err
+	}
+	if d == nil || tea.StringValue(d.AuthnSignAlgo) == "" {
+		r.AuthnSignAlgorithm.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *d.AuthnSignAlgo, nil
+}
+
+func (r *mqlAlicloudRamSamlProvider) signingCertificates() ([]any, error) {
+	d, err := r.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	if d == nil {
+		return []any{}, nil
+	}
+	certs, err := samlMetadataCertificates(tea.StringValue(d.EncodedSAMLMetadataDocument))
+	if err != nil {
+		return nil, err
+	}
+	bundle := certificateBundles(certs)
+	if bundle == "" {
+		return []any{}, nil
+	}
+	return pemCertificates(r.MqlRuntime, bundle)
+}

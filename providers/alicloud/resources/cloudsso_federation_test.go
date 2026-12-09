@@ -4,9 +4,12 @@
 package resources
 
 import (
+	"encoding/json"
 	"testing"
 
+	cloudssoclient "github.com/alibabacloud-go/cloudsso-20210515/client"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestCloudssoStatusEnabled(t *testing.T) {
@@ -28,4 +31,17 @@ func TestCloudssoTaskSucceeded(t *testing.T) {
 	// a task still running has not withdrawn anything yet either
 	assert.False(t, cloudssoTaskSucceeded(new("InProgress")))
 	assert.False(t, cloudssoTaskSucceeded(nil))
+}
+
+func TestSamlIdPCertificateTexts(t *testing.T) {
+	// Synthetic: ListExternalSAMLIdPCertificates records, shaped after the
+	// CloudSSO API reference; no target showed this.
+	var body cloudssoclient.ListExternalSAMLIdPCertificatesResponseBody
+	require.NoError(t, json.Unmarshal([]byte(`{"SAMLIdPCertificates": [
+		{"CertificateId": "idp-c-1", "X509Certificate": "MIIDpDCCAoygAwIBAgIG"},
+		{"CertificateId": "idp-c-2", "X509Certificate": ""},
+		{"CertificateId": "idp-c-3", "X509Certificate": " MIIB "}
+	]}`), &body))
+	assert.Equal(t, []string{"MIIDpDCCAoygAwIBAgIG", "MIIB"}, samlIdPCertificateTexts(body.SAMLIdPCertificates))
+	assert.Empty(t, samlIdPCertificateTexts(nil))
 }

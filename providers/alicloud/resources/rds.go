@@ -550,6 +550,9 @@ func (r *mqlAlicloudRdsInstance) fetchSSL() (*rdsclient.DescribeDBInstanceSSLRes
 	if resp == nil || resp.Body == nil {
 		return nil, nil
 	}
+	// the server certificate's private key comes with the response and is
+	// never kept
+	resp.Body.ServerKey = nil
 	r.ssl = resp.Body
 	return r.ssl, nil
 }
@@ -1239,4 +1242,34 @@ func (r *mqlAlicloudRdsInstance) releasedBackupKeepPolicy() (string, error) {
 		return "", err
 	}
 	return p.releasedBackupKeepPolicy, nil
+}
+
+func (r *mqlAlicloudRdsInstance) serverCertificate() (plugin.Resource, error) {
+	ssl, err := r.fetchSSL()
+	if err != nil {
+		return nil, err
+	}
+	var leaf plugin.Resource
+	if ssl != nil {
+		leaf, _, err = leafAndChain(r.MqlRuntime, tea.StringValue(ssl.ServerCert))
+		if err != nil {
+			return nil, err
+		}
+	}
+	if leaf == nil {
+		r.ServerCertificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return leaf, nil
+}
+
+func (r *mqlAlicloudRdsInstance) clientCaCertificates() ([]any, error) {
+	ssl, err := r.fetchSSL()
+	if err != nil {
+		return nil, err
+	}
+	if ssl == nil {
+		return []any{}, nil
+	}
+	return certificateList(r.MqlRuntime, tea.StringValue(ssl.ClientCACert))
 }

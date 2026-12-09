@@ -1,6 +1,7 @@
 // Copyright Mondoo, Inc. 2024, 2026
 // SPDX-License-Identifier: BUSL-1.1
 
+import network
 import core
 
 option provider = "go.mondoo.com/mql/providers/alicloud"
@@ -516,6 +517,15 @@ alicloud.ram.samlProvider @defaults("samlProviderName") {
   createDate time
   // Time the provider was last modified
   updateDate time
+  // Algorithm Alibaba Cloud signs its SAML authentication requests to the provider with
+  //
+  // Either rsa-sha256 or rsa-sha1.
+  authnSignAlgorithm() string
+  // Signing certificates in the provider's SAML metadata
+  //
+  // The certificates Alibaba Cloud uses to verify the assertions the provider
+  // signs.
+  signingCertificates() []network.certificate
 }
 
 // RAM OpenID Connect identity provider
@@ -3024,6 +3034,85 @@ alicloud.slb {
   // accepts. Built-in policies such as tls_cipher_policy_1_2 have no API
   // listing and are not included.
   tlsCipherPolicies() []alicloud.slb.tlsCipherPolicy
+  // Server certificates held by CLB across all enabled regions
+  //
+  // The certificates HTTPS listeners present, whether uploaded to CLB or taken
+  // from Certificate Management Service.
+  serverCertificates() []alicloud.slb.serverCertificate
+  // CA certificates held by CLB across all enabled regions
+  //
+  // The certificate authorities HTTPS listeners use to authenticate clients
+  // with mutual TLS.
+  caCertificates() []alicloud.slb.caCertificate
+}
+
+// Server Load Balancer server certificate
+//
+// A server certificate held by CLB, keyed by serverCertificateId within its
+// region. Exposes the subject names, fingerprint and expiry of the
+// certificate, and, for a certificate taken from Certificate Management
+// Service, the parsed certificate through casCertificate. For example
+// `alicloud.slb.serverCertificates.all(expireTime > time.now + 30 * time.day)`
+// checks that no listener certificate expires within 30 days.
+alicloud.slb.serverCertificate @defaults("serverCertificateName commonName expireTime") {
+  // Region ID the certificate resides in, for example cn-hangzhou
+  regionId string
+  // Server certificate ID, used as the lookup key within its region
+  serverCertificateId string
+  // Name of the server certificate
+  serverCertificateName string
+  // Common name in the certificate subject
+  commonName string
+  // Every domain name the certificate covers
+  subjectAlternativeNames []string
+  // Certificate fingerprint
+  fingerprint string
+  // Time the certificate was added to CLB
+  createTime time
+  // Time the certificate expires
+  expireTime time
+  // Whether the certificate comes from Certificate Management Service
+  //
+  // False for a certificate uploaded to CLB directly.
+  fromCertificateManagement bool
+  // Certificate Management Service certificate the server certificate comes from
+  //
+  // Null for a certificate uploaded to CLB directly.
+  casCertificate() alicloud.cas.certificate
+  // Resource group ID of the certificate
+  resourceGroupId string
+  // Resource group the certificate belongs to
+  resourceGroup() alicloud.resourceManager.resourceGroup
+  // Tags applied to the certificate
+  tags map[string]string
+}
+
+// Server Load Balancer CA certificate
+//
+// A certificate authority held by CLB for mutual TLS, keyed by
+// caCertificateId within its region. Exposes the subject, fingerprint and
+// expiry of the CA that HTTPS listeners use to authenticate clients.
+alicloud.slb.caCertificate @defaults("caCertificateName commonName expireTime") {
+  // Region ID the certificate resides in, for example cn-hangzhou
+  regionId string
+  // CA certificate ID, used as the lookup key within its region
+  caCertificateId string
+  // Name of the CA certificate
+  caCertificateName string
+  // Common name in the certificate subject
+  commonName string
+  // Certificate fingerprint
+  fingerprint string
+  // Time the certificate was added to CLB
+  createTime time
+  // Time the certificate expires
+  expireTime time
+  // Resource group ID of the certificate
+  resourceGroupId string
+  // Resource group the certificate belongs to
+  resourceGroup() alicloud.resourceManager.resourceGroup
+  // Tags applied to the certificate
+  tags map[string]string
 }
 
 // Server Load Balancer custom TLS cipher policy
@@ -3290,9 +3379,22 @@ alicloud.slb.listener {
   // not an HTTPS listener.
   customTlsCipherPolicy() alicloud.slb.tlsCipherPolicy
   // ID of the server certificate bound to an HTTPS listener
-  serverCertificateId string
+  //
+  // Deprecated in favor of serverCertificate.
+  serverCertificateId @maturity("deprecated") @replaced_by("alicloud.slb.listener.serverCertificate") string
   // ID of the CA certificate used for mutual TLS on an HTTPS listener
-  caCertificateId string
+  //
+  // Deprecated in favor of caCertificate.
+  caCertificateId @maturity("deprecated") @replaced_by("alicloud.slb.listener.caCertificate") string
+  // Server certificate an HTTPS listener presents
+  //
+  // Null for non-HTTPS listeners.
+  serverCertificate() alicloud.slb.serverCertificate
+  // CA certificate an HTTPS listener authenticates clients with
+  //
+  // Null when mutual TLS is not configured or the listener is not an HTTPS
+  // listener.
+  caCertificate() alicloud.slb.caCertificate
   // Whether HTTP/2 is enabled on an HTTPS listener
   //
   // One of on or off. Null for non-HTTPS listeners.
@@ -3507,6 +3609,16 @@ alicloud.rds.instance {
   // True when the instance holds a client CA certificate, which lets it
   // authenticate clients by certificate. False when none is configured.
   clientCaEnabled() bool
+  // X.509 server certificate the instance presents to TLS clients
+  //
+  // Reported by PostgreSQL instances with cloud disks only, null for other
+  // engines.
+  serverCertificate() network.certificate
+  // Client CA certificates the instance authenticates clients with
+  //
+  // Reported by PostgreSQL instances with cloud disks only. Empty when no
+  // client CA is configured.
+  clientCaCertificates() []network.certificate
   // Whether the server certificate has to be renewed
   //
   // The server certificate is valid for one year, and clients that connect
@@ -4697,6 +4809,11 @@ alicloud.vpc.flowLog {
 alicloud.kms {
   // Customer master keys across all enabled regions
   keys() []alicloud.kms.key
+  // KMS instances across all enabled regions
+  //
+  // Dedicated software or hardware key management instances that hold keys and
+  // secrets apart from the shared default KMS.
+  instances() []alicloud.kms.instance
   // Secrets held in Secrets Manager across all enabled regions
   secrets() []alicloud.kms.secret
 }
@@ -4772,7 +4889,13 @@ alicloud.kms.key {
   // Description of the key
   description string
   // Dedicated KMS instance ID that holds the key, empty for the shared default KMS
-  dkmsInstanceId string
+  //
+  // Deprecated in favor of kmsInstance.
+  dkmsInstanceId @maturity("deprecated") @replaced_by("alicloud.kms.key.kmsInstance") string
+  // KMS instance that holds the key
+  //
+  // Null for a key in the shared default KMS.
+  kmsInstance() alicloud.kms.instance
   // Alias names that point at the key, for example alias/my-key
   aliases() []string
   // Key policy document
@@ -4805,6 +4928,68 @@ alicloud.kms.key {
   // True when an allowing statement grants use of the key to `*`, which admits
   // any identity the key's resource-sharing configuration reaches.
   hasWildcardPrincipal() bool
+}
+
+// Key Management Service instance
+//
+// A dedicated KMS instance, keyed by instanceId within its region. Exposes the
+// product type and version, the key and secret quotas, the VPC and vSwitches
+// the instance is reachable from, whether logging and deletion protection are
+// on, and the CA certificates clients use to verify the instance endpoint.
+alicloud.kms.instance @defaults("instanceId instanceName status") {
+  // Region ID the instance resides in, for example cn-hangzhou
+  regionId string
+  // Instance ID, used as the lookup key within its region, for example kst-bjj62f5ba3dnpb6v8****
+  instanceId string
+  // Alibaba Cloud Resource Name of the instance
+  arn string
+  // Name of the instance
+  instanceName string
+  // Instance status
+  //
+  // One of Uninitialized, Connecting, Connected, Disconnected, or Error.
+  status string
+  // Product type of the instance
+  //
+  // For example kms_ddi_public_cn or kms_ddi_public_intl for subscription
+  // instances, and kms_ppi_public_cn or kms_ppi_public_intl for pay-as-you-go
+  // instances.
+  productType string
+  // Product version of the instance, for example 3
+  productVersion string
+  // Billing method, either PREPAY (subscription) or POSTPAY (pay-as-you-go)
+  chargeType string
+  // Computing performance of the instance
+  spec int
+  // Number of keys the instance can hold
+  keyQuota int
+  // Number of secrets the instance can hold
+  secretQuota int
+  // Number of VPCs that can reach the instance
+  vpcQuota int
+  // Whether logging is enabled for the instance
+  logEnabled bool
+  // Log storage capacity in GB
+  logStorage int
+  // Whether deletion protection is enabled
+  deletionProtection bool
+  // Time the instance was created
+  createTime time
+  // Time the instance was enabled
+  startTime time
+  // Time the instance expires
+  expireTime time
+  // Zones the instance is deployed in
+  zoneIds []string
+  // VPC the instance is bound to
+  vpc() alicloud.vpc.network
+  // vSwitches the instance is bound to
+  vswitches() []alicloud.vpc.vswitch
+  // CA certificates of the instance
+  //
+  // The certificate chain clients use to verify the TLS endpoint of the
+  // instance, parsed in the order the instance reports it.
+  caCertificates() []network.certificate
 }
 
 // Key Management Service secret
@@ -4847,7 +5032,13 @@ alicloud.kms.secret {
   // Description of the secret
   description string
   // Dedicated KMS instance ID that holds the secret, empty for the shared default KMS
-  dkmsInstanceId string
+  //
+  // Deprecated in favor of kmsInstance.
+  dkmsInstanceId @maturity("deprecated") @replaced_by("alicloud.kms.secret.kmsInstance") string
+  // KMS instance that holds the secret
+  //
+  // Null for a secret in the shared default KMS.
+  kmsInstance() alicloud.kms.instance
   // Type-specific extended configuration
   //
   // Parsed from the secret's extended-config document; the shape varies by
@@ -6307,7 +6498,15 @@ alicloud.alb.listener {
   // The default certificate and every additional certificate the listener
   // selects by SNI. Empty for non-TLS listeners. A populated list confirms the
   // HTTPS/QUIC listener presents a server certificate.
-  certificateIds() []string
+  //
+  // Deprecated in favor of certificates.
+  certificateIds() @maturity("deprecated") @replaced_by("alicloud.alb.listener.certificates") []string
+  // Server certificates presented by the listener
+  //
+  // The default certificate and every additional certificate the listener
+  // selects by SNI, from Certificate Management Service. Empty for non-TLS
+  // listeners.
+  certificates() []alicloud.cas.certificate
   // Whether mutual TLS (client certificate authentication) is enabled
   mutualTlsEnabled() bool
   // Server groups the listener forwards requests to
@@ -6575,7 +6774,15 @@ alicloud.nlb.listener {
   //
   // The default certificate and every additional certificate the listener
   // selects by SNI. Empty for listeners of other protocols.
-  certificateIds() []string
+  //
+  // Deprecated in favor of certificates.
+  certificateIds() @maturity("deprecated") @replaced_by("alicloud.nlb.listener.certificates") []string
+  // Server certificates presented by a TCPSSL listener
+  //
+  // The default certificate and every additional certificate the listener
+  // selects by SNI, from Certificate Management Service. Empty for listeners of
+  // other protocols.
+  certificates() []alicloud.cas.certificate
   // CA certificate IDs used for mutual TLS on a TCPSSL listener
   caCertificateIds []string
   // Whether mutual TLS (client certificate authentication) is enabled
@@ -7170,7 +7377,13 @@ alicloud.waf.domain {
   // True when at least one HTTPS listener port is configured.
   httpsEnabled bool
   // ID of the certificate bound to the HTTPS listener, empty when none
-  certId() string
+  //
+  // Deprecated in favor of certificate.
+  certId() @maturity("deprecated") @replaced_by("alicloud.waf.domain.certificate") string
+  // Certificate Management Service certificate bound to the HTTPS listener
+  //
+  // Null when no certificate is configured.
+  certificate() alicloud.cas.certificate
   // Minimum TLS version accepted, for example tlsv1.2
   tlsVersion() string
   // Whether TLS 1.3 is enabled
@@ -7882,6 +8095,21 @@ alicloud.cloudsso.directory @defaults("directoryId directoryName region") {
   // switched off, which are the two ways sign-in falls back to the local user
   // store.
   ssoEnabled() bool
+  // Algorithm CloudSSO signs its SAML authentication requests with
+  //
+  // Either rsa-sha256 or rsa-sha1.
+  samlServiceProviderAuthnSignAlgorithm() string
+  // Type of the certificate CloudSSO signs SAML messages with
+  //
+  // Either self-signed or public (issued by a certificate authority).
+  samlServiceProviderCertificateType() string
+  // Whether CloudSSO accepts encrypted SAML assertions from the identity provider
+  samlEncryptedAssertionSupported() bool
+  // Signing certificates in the SAML service provider metadata of the directory
+  //
+  // The certificates an identity provider uses to verify the requests CloudSSO
+  // signs.
+  samlServiceProviderCertificates() []network.certificate
   // Access-provisioning tasks recorded for the directory
   //
   // Each task is one grant or revocation of an access configuration on a member
@@ -7920,6 +8148,11 @@ alicloud.cloudsso.samlIdentityProvider @defaults("entityId ssoStatus bindingType
   wantRequestSigned bool
   // IDs of the SAML signing certificates configured for the provider
   certificateIds []string
+  // SAML signing certificates configured for the provider
+  //
+  // The certificates CloudSSO uses to verify the assertions the identity
+  // provider signs.
+  certificates() []network.certificate
   // Time the provider was first configured
   createTime time
   // Time the provider configuration was last modified
@@ -9692,6 +9925,16 @@ alicloud.apigateway.customDomain @defaults("domainName bindingStatus certificate
   certificateValidUntil time
   // Whether plain HTTP requests are redirected to HTTPS
   httpRedirectToHttps bool
+  // X.509 certificate the domain serves
+  //
+  // The parsed leaf certificate, giving its signature algorithm, public key
+  // algorithm and size, subject, and validity. Null when no certificate is
+  // bound to the domain.
+  certificate() network.certificate
+  // Intermediate certificates the domain serves with its certificate
+  //
+  // Empty when only the leaf certificate is bound.
+  certificateChain() []network.certificate
 }
 
 // API Gateway API
@@ -9796,6 +10039,23 @@ alicloud.cas.certificate @defaults("name commonName notAfter") {
   resourceGroupId string
   // Resource group the certificate belongs to
   resourceGroup() alicloud.resourceManager.resourceGroup
+  // X.509 certificate
+  //
+  // The parsed leaf certificate, giving its signature algorithm, public key
+  // algorithm and size, subject, and validity. For a ShangMi (SM2)
+  // certificate, the signing certificate. Null when the service holds no
+  // certificate content.
+  certificate() network.certificate
+  // Intermediate certificates stored with the certificate
+  //
+  // Parsed in the order they were stored. Empty when only the leaf certificate
+  // is stored.
+  certificateChain() []network.certificate
+  // Whether the service holds the private key of the certificate
+  //
+  // A certificate without its private key cannot be deployed to a load
+  // balancer, WAF, or CDN by the service.
+  hasPrivateKey() bool
 }
 
 // Alibaba Cloud PrivateLink
