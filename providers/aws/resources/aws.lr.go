@@ -624,6 +624,7 @@ const (
 	ResourceAwsApigatewayv2Route                                                string = "aws.apigatewayv2.route"
 	ResourceAwsApigatewayv2Authorizer                                           string = "aws.apigatewayv2.authorizer"
 	ResourceAwsApigatewayv2DomainName                                           string = "aws.apigatewayv2.domainName"
+	ResourceAwsApigatewayv2DomainNameConfiguration                              string = "aws.apigatewayv2.domainName.configuration"
 	ResourceAwsLakeformation                                                    string = "aws.lakeformation"
 	ResourceAwsLakeformationDataLakeSettings                                    string = "aws.lakeformation.dataLakeSettings"
 	ResourceAwsLakeformationPermission                                          string = "aws.lakeformation.permission"
@@ -3713,6 +3714,10 @@ func init() {
 		"aws.apigatewayv2.domainName": {
 			// to override args, implement: initAwsApigatewayv2DomainName(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsApigatewayv2DomainName,
+		},
+		"aws.apigatewayv2.domainName.configuration": {
+			// to override args, implement: initAwsApigatewayv2DomainNameConfiguration(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsApigatewayv2DomainNameConfiguration,
 		},
 		"aws.lakeformation": {
 			// to override args, implement: initAwsLakeformation(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -25890,11 +25895,47 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.apigatewayv2.domainName.domainNameConfigurations": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsApigatewayv2DomainName).GetDomainNameConfigurations()).ToDataRes(types.Array(types.Dict))
 	},
+	"aws.apigatewayv2.domainName.configurations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayv2DomainName).GetConfigurations()).ToDataRes(types.Array(types.Resource("aws.apigatewayv2.domainName.configuration")))
+	},
 	"aws.apigatewayv2.domainName.mutualTlsAuthentication": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsApigatewayv2DomainName).GetMutualTlsAuthentication()).ToDataRes(types.Dict)
 	},
 	"aws.apigatewayv2.domainName.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsApigatewayv2DomainName).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.apigatewayv2.domainName.configuration.endpointType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayv2DomainNameConfiguration).GetEndpointType()).ToDataRes(types.String)
+	},
+	"aws.apigatewayv2.domainName.configuration.securityPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayv2DomainNameConfiguration).GetSecurityPolicy()).ToDataRes(types.String)
+	},
+	"aws.apigatewayv2.domainName.configuration.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayv2DomainNameConfiguration).GetCertificate()).ToDataRes(types.Resource("aws.acm.certificate"))
+	},
+	"aws.apigatewayv2.domainName.configuration.certificateName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayv2DomainNameConfiguration).GetCertificateName()).ToDataRes(types.String)
+	},
+	"aws.apigatewayv2.domainName.configuration.certificateUploadDate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayv2DomainNameConfiguration).GetCertificateUploadDate()).ToDataRes(types.Time)
+	},
+	"aws.apigatewayv2.domainName.configuration.ownershipVerificationCertificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayv2DomainNameConfiguration).GetOwnershipVerificationCertificate()).ToDataRes(types.Resource("aws.acm.certificate"))
+	},
+	"aws.apigatewayv2.domainName.configuration.apiGatewayDomainName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayv2DomainNameConfiguration).GetApiGatewayDomainName()).ToDataRes(types.String)
+	},
+	"aws.apigatewayv2.domainName.configuration.hostedZoneId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayv2DomainNameConfiguration).GetHostedZoneId()).ToDataRes(types.String)
+	},
+	"aws.apigatewayv2.domainName.configuration.ipAddressType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayv2DomainNameConfiguration).GetIpAddressType()).ToDataRes(types.String)
+	},
+	"aws.apigatewayv2.domainName.configuration.domainNameStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayv2DomainNameConfiguration).GetDomainNameStatus()).ToDataRes(types.String)
+	},
+	"aws.apigatewayv2.domainName.configuration.domainNameStatusMessage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayv2DomainNameConfiguration).GetDomainNameStatusMessage()).ToDataRes(types.String)
 	},
 	"aws.lakeformation.settings": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsLakeformation).GetSettings()).ToDataRes(types.Array(types.Resource("aws.lakeformation.dataLakeSettings")))
@@ -77571,12 +77612,64 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsApigatewayv2DomainName).DomainNameConfigurations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"aws.apigatewayv2.domainName.configurations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayv2DomainName).Configurations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"aws.apigatewayv2.domainName.mutualTlsAuthentication": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsApigatewayv2DomainName).MutualTlsAuthentication, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
 	},
 	"aws.apigatewayv2.domainName.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsApigatewayv2DomainName).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.apigatewayv2.domainName.configuration.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayv2DomainNameConfiguration).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.apigatewayv2.domainName.configuration.endpointType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayv2DomainNameConfiguration).EndpointType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.apigatewayv2.domainName.configuration.securityPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayv2DomainNameConfiguration).SecurityPolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.apigatewayv2.domainName.configuration.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayv2DomainNameConfiguration).Certificate, ok = plugin.RawToTValue[*mqlAwsAcmCertificate](v.Value, v.Error)
+		return
+	},
+	"aws.apigatewayv2.domainName.configuration.certificateName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayv2DomainNameConfiguration).CertificateName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.apigatewayv2.domainName.configuration.certificateUploadDate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayv2DomainNameConfiguration).CertificateUploadDate, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.apigatewayv2.domainName.configuration.ownershipVerificationCertificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayv2DomainNameConfiguration).OwnershipVerificationCertificate, ok = plugin.RawToTValue[*mqlAwsAcmCertificate](v.Value, v.Error)
+		return
+	},
+	"aws.apigatewayv2.domainName.configuration.apiGatewayDomainName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayv2DomainNameConfiguration).ApiGatewayDomainName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.apigatewayv2.domainName.configuration.hostedZoneId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayv2DomainNameConfiguration).HostedZoneId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.apigatewayv2.domainName.configuration.ipAddressType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayv2DomainNameConfiguration).IpAddressType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.apigatewayv2.domainName.configuration.domainNameStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayv2DomainNameConfiguration).DomainNameStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.apigatewayv2.domainName.configuration.domainNameStatusMessage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayv2DomainNameConfiguration).DomainNameStatusMessage, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"aws.lakeformation.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -185880,6 +185973,7 @@ type mqlAwsApigatewayv2DomainName struct {
 	RoutingMode                   plugin.TValue[string]
 	ApiMappingSelectionExpression plugin.TValue[string]
 	DomainNameConfigurations      plugin.TValue[[]any]
+	Configurations                plugin.TValue[[]any]
 	MutualTlsAuthentication       plugin.TValue[any]
 	Tags                          plugin.TValue[map[string]any]
 }
@@ -185945,12 +186039,134 @@ func (c *mqlAwsApigatewayv2DomainName) GetDomainNameConfigurations() *plugin.TVa
 	return &c.DomainNameConfigurations
 }
 
+func (c *mqlAwsApigatewayv2DomainName) GetConfigurations() *plugin.TValue[[]any] {
+	return &c.Configurations
+}
+
 func (c *mqlAwsApigatewayv2DomainName) GetMutualTlsAuthentication() *plugin.TValue[any] {
 	return &c.MutualTlsAuthentication
 }
 
 func (c *mqlAwsApigatewayv2DomainName) GetTags() *plugin.TValue[map[string]any] {
 	return &c.Tags
+}
+
+// mqlAwsApigatewayv2DomainNameConfiguration for the aws.apigatewayv2.domainName.configuration resource
+type mqlAwsApigatewayv2DomainNameConfiguration struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsApigatewayv2DomainNameConfigurationInternal
+	EndpointType                     plugin.TValue[string]
+	SecurityPolicy                   plugin.TValue[string]
+	Certificate                      plugin.TValue[*mqlAwsAcmCertificate]
+	CertificateName                  plugin.TValue[string]
+	CertificateUploadDate            plugin.TValue[*time.Time]
+	OwnershipVerificationCertificate plugin.TValue[*mqlAwsAcmCertificate]
+	ApiGatewayDomainName             plugin.TValue[string]
+	HostedZoneId                     plugin.TValue[string]
+	IpAddressType                    plugin.TValue[string]
+	DomainNameStatus                 plugin.TValue[string]
+	DomainNameStatusMessage          plugin.TValue[string]
+}
+
+// createAwsApigatewayv2DomainNameConfiguration creates a new instance of this resource
+func createAwsApigatewayv2DomainNameConfiguration(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsApigatewayv2DomainNameConfiguration{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.apigatewayv2.domainName.configuration", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsApigatewayv2DomainNameConfiguration) MqlName() string {
+	return "aws.apigatewayv2.domainName.configuration"
+}
+
+func (c *mqlAwsApigatewayv2DomainNameConfiguration) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsApigatewayv2DomainNameConfiguration) GetEndpointType() *plugin.TValue[string] {
+	return &c.EndpointType
+}
+
+func (c *mqlAwsApigatewayv2DomainNameConfiguration) GetSecurityPolicy() *plugin.TValue[string] {
+	return &c.SecurityPolicy
+}
+
+func (c *mqlAwsApigatewayv2DomainNameConfiguration) GetCertificate() *plugin.TValue[*mqlAwsAcmCertificate] {
+	return plugin.GetOrCompute[*mqlAwsAcmCertificate](&c.Certificate, func() (*mqlAwsAcmCertificate, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.apigatewayv2.domainName.configuration", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsAcmCertificate), nil
+			}
+		}
+
+		return c.certificate()
+	})
+}
+
+func (c *mqlAwsApigatewayv2DomainNameConfiguration) GetCertificateName() *plugin.TValue[string] {
+	return &c.CertificateName
+}
+
+func (c *mqlAwsApigatewayv2DomainNameConfiguration) GetCertificateUploadDate() *plugin.TValue[*time.Time] {
+	return &c.CertificateUploadDate
+}
+
+func (c *mqlAwsApigatewayv2DomainNameConfiguration) GetOwnershipVerificationCertificate() *plugin.TValue[*mqlAwsAcmCertificate] {
+	return plugin.GetOrCompute[*mqlAwsAcmCertificate](&c.OwnershipVerificationCertificate, func() (*mqlAwsAcmCertificate, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.apigatewayv2.domainName.configuration", c.__id, "ownershipVerificationCertificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsAcmCertificate), nil
+			}
+		}
+
+		return c.ownershipVerificationCertificate()
+	})
+}
+
+func (c *mqlAwsApigatewayv2DomainNameConfiguration) GetApiGatewayDomainName() *plugin.TValue[string] {
+	return &c.ApiGatewayDomainName
+}
+
+func (c *mqlAwsApigatewayv2DomainNameConfiguration) GetHostedZoneId() *plugin.TValue[string] {
+	return &c.HostedZoneId
+}
+
+func (c *mqlAwsApigatewayv2DomainNameConfiguration) GetIpAddressType() *plugin.TValue[string] {
+	return &c.IpAddressType
+}
+
+func (c *mqlAwsApigatewayv2DomainNameConfiguration) GetDomainNameStatus() *plugin.TValue[string] {
+	return &c.DomainNameStatus
+}
+
+func (c *mqlAwsApigatewayv2DomainNameConfiguration) GetDomainNameStatusMessage() *plugin.TValue[string] {
+	return &c.DomainNameStatusMessage
 }
 
 // mqlAwsLakeformation for the aws.lakeformation resource

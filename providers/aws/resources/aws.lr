@@ -20733,17 +20733,69 @@ private aws.apigatewayv2.domainName @defaults("domainName routingMode") {
   apiMappingSelectionExpression string
   // Per-endpoint configurations
   //
-  // Each entry contains apiGatewayDomainName, certificateArn, certificateName,
+  // Deprecated in favor of configurations, which carry the same values with the
+  // certificates as ACM certificate resources. Each entry contains
+  // apiGatewayDomainName, certificateArn, certificateName,
   // certificateUploadDate, domainNameStatus, domainNameStatusMessage,
   // endpointType (REGIONAL or EDGE), hostedZoneId, ipAddressType,
   // ownershipVerificationCertificateArn, and securityPolicy (TLS_1_0 or TLS_1_2).
-  domainNameConfigurations []dict
+  domainNameConfigurations @maturity("deprecated") @replaced_by("aws.apigatewayv2.domainName.configurations") []dict
+  // Endpoint configurations of the domain name
+  //
+  // Each configuration holds the TLS security policy, endpoint type, and ACM
+  // certificate the endpoint presents for this domain name.
+  configurations []aws.apigatewayv2.domainName.configuration
   // Mutual TLS configuration
   //
   // Keys: truststoreUri, truststoreVersion, truststoreWarnings. Null when mTLS is not configured.
   mutualTlsAuthentication dict
   // Tags on the domain
   tags map[string]string
+}
+
+// Endpoint configuration of an API Gateway v2 custom domain name
+//
+// One endpoint of an HTTP or WebSocket API custom domain name. The
+// `securityPolicy` field holds the minimum TLS version and cipher suites the
+// endpoint accepts, and `certificate` is the ACM certificate it presents, so
+// its key algorithm and expiry can be checked, for example
+// `aws.apigatewayv2.domainNames { configurations { securityPolicy certificate.keyAlgorithm } }`.
+private aws.apigatewayv2.domainName.configuration @defaults("endpointType securityPolicy") {
+  // Endpoint type: REGIONAL or EDGE
+  endpointType string
+  // TLS security policy of the endpoint
+  //
+  // The TLS versions and cipher suites the endpoint accepts: `TLS_1_0` or
+  // `TLS_1_2`. New and updated domain names accept only `TLS_1_2`, so
+  // `TLS_1_0` remains only on older domain names. AWS may add new policies
+  // over time.
+  securityPolicy string
+  // ACM certificate the endpoint presents
+  //
+  // Null when the configuration names no certificate.
+  certificate() aws.acm.certificate
+  // Name of the certificate the endpoint presents
+  certificateName string
+  // Time the certificate of the endpoint was uploaded
+  certificateUploadDate time
+  // Public ACM certificate that proves ownership of the domain
+  //
+  // Set when mutual TLS is configured with an imported or private CA
+  // certificate. Null otherwise.
+  ownershipVerificationCertificate() aws.acm.certificate
+  // Host name of the API Gateway endpoint that DNS for the custom domain points to
+  apiGatewayDomainName string
+  // Route 53 hosted zone ID of the API Gateway endpoint
+  hostedZoneId string
+  // IP address type of the endpoint: ipv4 or dualstack
+  ipAddressType string
+  // Status of the domain name configuration
+  //
+  // One of AVAILABLE, UPDATING, PENDING_CERTIFICATE_REIMPORT, or
+  // PENDING_OWNERSHIP_VERIFICATION.
+  domainNameStatus string
+  // Detail message for the domain name status
+  domainNameStatusMessage string
 }
 
 // AWS Lake Formation
