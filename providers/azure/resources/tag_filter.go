@@ -24,6 +24,7 @@ var _ = []taggedListedResource{
 	(*mqlAzureSubscriptionAksServiceCluster)(nil),
 	(*mqlAzureSubscriptionBatchServiceAccount)(nil),
 	(*mqlAzureSubscriptionBotServiceBot)(nil),
+	(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster)(nil),
 	(*mqlAzureSubscriptionCacheServiceRedisInstance)(nil),
 	(*mqlAzureSubscriptionCognitiveServicesServiceAccount)(nil),
 	(*mqlAzureSubscriptionComputeServiceHybridMachine)(nil),

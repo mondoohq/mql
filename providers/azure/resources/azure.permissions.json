@@ -1,7 +1,7 @@
 {
   "provider": "azure",
   "version": "14.21.2",
-  "generated_at": "2026-12-09T09:23:44-08:00",
+  "generated_at": "2026-12-09T12:34:18-08:00",
   "permissions": [
     "Microsoft.Advisor/recommendations/read",
     "Microsoft.ApiManagement/service/apis/policies/read",
@@ -50,6 +50,8 @@
     "Microsoft.Cache/redis/firewallRules/read",
     "Microsoft.Cache/redis/patchSchedules/read",
     "Microsoft.Cache/redis/read",
+    "Microsoft.Cache/redisEnterprise/databases/read",
+    "Microsoft.Cache/redisEnterprise/read",
     "Microsoft.CognitiveServices/accounts/capabilityHosts/read",
     "Microsoft.CognitiveServices/accounts/connections/read",
     "Microsoft.CognitiveServices/accounts/defenderForAISettings/read",
@@ -677,6 +679,18 @@
       "service": "Microsoft.Cache",
       "action": "NewListBySubscriptionPager",
       "source_file": "redis.go"
+    },
+    {
+      "permission": "Microsoft.Cache/redisEnterprise/databases/read",
+      "service": "Microsoft.Cache",
+      "action": "NewListByClusterPager",
+      "source_file": "redis_enterprise.go"
+    },
+    {
+      "permission": "Microsoft.Cache/redisEnterprise/read",
+      "service": "Microsoft.Cache",
+      "action": "NewListPager",
+      "source_file": "redis_enterprise.go"
     },
     {
       "permission": "Microsoft.CognitiveServices/accounts/capabilityHosts/read",
