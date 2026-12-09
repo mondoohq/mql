@@ -111,6 +111,19 @@ func settingBool(m map[string]string, keys ...string) *llx.RawData {
 	return llx.BoolData(b)
 }
 
+// settingInt parses an integer option, null when it is not set.
+func settingInt(m map[string]string, keys ...string) *llx.RawData {
+	v, ok := settingValue(m, keys...)
+	if !ok {
+		return llx.NilData
+	}
+	i, err := strconv.ParseInt(v, 10, 64)
+	if err != nil {
+		return llx.NilData
+	}
+	return llx.IntData(i)
+}
+
 func (r *mqlCassandraCluster) security() (*mqlCassandraSecurity, error) {
 	conn := cassandraConnection(r.MqlRuntime)
 	session, err := conn.Session()
@@ -159,6 +172,7 @@ func (r *mqlCassandraCluster) security() (*mqlCassandraSecurity, error) {
 		"auditLoggingEnabled":     llx.BoolData(strings.EqualFold(audit, "true")),
 	}
 	maps.Copy(args, encryptionSettings(settings))
+	maps.Copy(args, dataEncryptionSettings(settings))
 
 	res, err := CreateResource(r.MqlRuntime, "cassandra.security", args)
 	if err != nil {
@@ -190,6 +204,26 @@ func encryptionSettings(settings map[string]string) map[string]*llx.RawData {
 		args[o.field+"RequireEndpointVerification"] = settingBool(settings, dotted+"require_endpoint_verification", legacy+"endpoint_verification")
 	}
 	return args
+}
+
+// dataEncryptionSettings reads transparent_data_encryption_options, the
+// at-rest encryption of commit logs and hints. Cassandra 4.1 and later report
+// dotted names and add key_alias and key_provider; 4.0 reports only the
+// underscore names of enabled, cipher, and iv_length. The key provider's
+// parameters carry keystore passwords and are never read.
+func dataEncryptionSettings(settings map[string]string) map[string]*llx.RawData {
+	const dotted = "transparent_data_encryption_options."
+	const legacy = "transparent_data_encryption_options_"
+	cipher, _ := settingValue(settings, dotted+"cipher", legacy+"cipher")
+	keyAlias, _ := settingValue(settings, dotted+"key_alias", legacy+"key_alias")
+	keyProvider, _ := settingValue(settings, dotted+"key_provider.class_name")
+	return map[string]*llx.RawData{
+		"transparentDataEncryptionEnabled":     settingBool(settings, dotted+"enabled", legacy+"enabled"),
+		"transparentDataEncryptionCipher":      llx.StringData(cipher),
+		"transparentDataEncryptionIvLength":    settingInt(settings, dotted+"iv_length", legacy+"iv_length"),
+		"transparentDataEncryptionKeyAlias":    llx.StringData(keyAlias),
+		"transparentDataEncryptionKeyProvider": llx.StringData(keyProvider),
+	}
 }
 
 func (r *mqlCassandraCluster) nodes() ([]any, error) {
