@@ -1217,11 +1217,12 @@ private mongodbatlas.databaseUserCertificate @defaults("subject notAfter") {
 // The project's external authentication configuration. Covers the LDAP host
 // used for authentication and authorization, the account Atlas binds with, the
 // authorization query template, the username-to-distinguished-name mappings,
-// and whether a customer certificate authority is configured for X.509
-// database users. The LDAP bind password and the certificate authority material
-// are never exposed; ldapCaCertificateConfigured and customerX509CasConfigured
-// report only whether each is set. An LDAP host reachable on a port that does
-// not carry TLS makes the credentials that cross it readable in transit.
+// and the certificate authorities trusted for LDAP and for X.509 database
+// users. The LDAP bind password is never exposed. The CA certificates are
+// parsed in ldapCaCertificates and customerX509CaCertificates, which give each
+// authority's issuer, expiry, signature algorithm, and public key algorithm and
+// size. An LDAP host reachable on a port that does not carry TLS makes the
+// credentials that cross it readable in transit.
 mongodbatlas.userSecurityConfig @defaults("ldapAuthenticationEnabled ldapHostname ldapPort") {
   // Whether database users may authenticate against the LDAP host
   ldapAuthenticationEnabled bool
@@ -1240,10 +1241,19 @@ mongodbatlas.userSecurityConfig @defaults("ldapAuthenticationEnabled ldapHostnam
   ldapAuthzQueryTemplate string
   // Whether a certificate authority is configured for verifying the LDAP host
   ldapCaCertificateConfigured bool
+  // Certificate authorities trusted for verifying the LDAP host
+  //
+  // Null when the project has no LDAP configuration, empty when LDAP is
+  // configured without a certificate authority.
+  ldapCaCertificates() []network.certificate
   // Username to distinguished name mappings, each with match, ldapQuery, and substitution
   ldapUserToDnMappings []dict
   // Whether a customer certificate authority is configured for X.509 database users
   customerX509CasConfigured bool
+  // Customer certificate authorities that sign the client certificates of X.509 database users
+  //
+  // Empty when no customer certificate authority is configured.
+  customerX509CaCertificates() []network.certificate
 }
 
 // MongoDB Atlas maintenance window
