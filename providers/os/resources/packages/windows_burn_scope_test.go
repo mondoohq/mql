@@ -306,3 +306,74 @@ func TestSupersededBurnBundleNeedsSameUpgradeCodeAndNumericVersions(t *testing.T
 		})
 	}
 }
+
+// pythonAfterFullSystemUpgrade is pythonAfterSystemUpgrade with "Add to Path"
+// selected by the new install too (PrependPath=1): every MSI moved to 3.13.17,
+// so the old bundle entry has no MSI of its own left and stays per user.
+func pythonAfterFullSystemUpgrade() ([]Package, map[string]bool) {
+	pkgs, machine := pythonAfterSystemUpgrade()
+	last := len(pkgs) - 1
+	delete(machine, normalizeGUID(pkgs[last].installIdentity.uninstallKey))
+	code := "{3C2D1C1B-0A2B-4C6D-8E9F-112233445566}"
+	pkgs[last].Name = "Python 3.13.17 Add to Path (64-bit)"
+	pkgs[last].Version = "3.13.17150.0"
+	pkgs[last].installIdentity = newInstallIdentity(code, true, "", "MsiExec.exe /I"+code)
+	machine[normalizeGUID(code)] = true
+	return pkgs, machine
+}
+
+func TestOrphanedBurnBundleLeftOverBySystemUpgradeIsDropped(t *testing.T) {
+	pkgs, machine := pythonAfterFullSystemUpgrade()
+	applyBurnBundleMachineScope(pkgs, machine)
+	require.Equal(t, installScopeUser, pkgs[0].InstallScope, "no MSI of the old bundle is left to re-scope it")
+	pkgs = dropSupersededBurnBundles(pkgs)
+
+	names := []string{}
+	for _, p := range pkgs {
+		names = append(names, p.Name)
+	}
+	assert.NotContains(t, names, "Python 3.13.15 (64-bit)", "an orphaned older bundle is a leftover")
+	assert.Contains(t, names, "Python 3.13.17 (64-bit)")
+	assert.Len(t, pkgs, 10)
+}
+
+func TestOrphanedBurnBundleNeedsANewerBundleWithMembers(t *testing.T) {
+	cases := map[string]func(pkgs []Package){
+		// The newer bundle's MSIs do not follow its name: nothing shows that
+		// the older bundle's MSIs are gone rather than named differently.
+		"newer bundle without members": func(pkgs []Package) {
+			for i := 2; i < len(pkgs); i++ {
+				pkgs[i].Name = "CPython component " + pkgs[i].Name
+			}
+		},
+		"newer bundle is older": func(pkgs []Package) { pkgs[1].Version = "3.13.14150.0" },
+		"other upgrade code": func(pkgs []Package) {
+			pkgs[1].installIdentity = newInstallIdentity("{9b3415f5-afcc-46ea-9954-a8000df10f86}", false, "{00000000-0000-0000-0000-000000000001}", "")
+		},
+	}
+	for name, change := range cases {
+		t.Run(name, func(t *testing.T) {
+			pkgs, machine := pythonAfterFullSystemUpgrade()
+			change(pkgs)
+			applyBurnBundleMachineScope(pkgs, machine)
+			pkgs = dropSupersededBurnBundles(pkgs)
+			assert.Equal(t, "Python 3.13.15 (64-bit)", pkgs[0].Name)
+			assert.Len(t, pkgs, 11)
+		})
+	}
+}
+
+func TestPerUserBurnBundleWithItsMsisIsKeptBesideANewerOne(t *testing.T) {
+	// One user's per-user 3.13.15 (bundle and MSIs) next to a newer
+	// machine install: the per-user bundle still has its MSIs, so it is kept.
+	pkgs := pythonInstall()
+	for i := 1; i < len(pkgs); i++ {
+		pkgs[i].InstallScope = installScopeUser
+		pkgs[i].InstallUser = pythonUserSid
+	}
+	newer, _ := pythonAfterFullSystemUpgrade()
+	pkgs = append(pkgs, newer[1:]...)
+	pkgs = dropSupersededBurnBundles(pkgs)
+	assert.Equal(t, "Python 3.13.15 (64-bit)", pkgs[0].Name)
+	assert.Len(t, pkgs, 20)
+}

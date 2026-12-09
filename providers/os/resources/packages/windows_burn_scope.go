@@ -207,6 +207,37 @@ func burnBundleNameStem(name string) string {
 	}
 }
 
+// burnBundleSiblings returns the normalized ProductCodes of the MSI entries
+// recognized as the members of the Burn bundle pkgs[i]: same version and
+// publisher, and a DisplayName starting with the bundle's name stem. It
+// returns nil when the bundle has no name, publisher or version to match on.
+func burnBundleSiblings(pkgs []Package, i int) []string {
+	b := &pkgs[i]
+	stem := burnBundleNameStem(b.Name)
+	vendor := strings.TrimSpace(b.Vendor)
+	version := strings.TrimSpace(b.Version)
+	if stem == "" || vendor == "" || version == "" {
+		return nil
+	}
+	var members []string
+	for j := range pkgs {
+		m := &pkgs[j]
+		id := m.installIdentity
+		if j == i || m.Format != "windows/app" || id == nil || !id.windowsInstaller {
+			continue
+		}
+		pc := normalizeGUID(id.uninstallKey)
+		if pc == "" || strings.TrimSpace(m.Version) != version || !strings.EqualFold(strings.TrimSpace(m.Vendor), vendor) {
+			continue
+		}
+		if !strings.HasPrefix(strings.ToLower(strings.Join(strings.Fields(m.Name), " ")), stem+" ") {
+			continue
+		}
+		members = append(members, pc)
+	}
+	return members
+}
+
 // applyBurnBundleMachineScope re-scopes every user-hive Burn bundle whose
 // sibling MSIs (see the comment at the top of this file) are all per machine.
 // machineProducts is the set read from UserData\S-1-5-18\Products; nil means
@@ -222,43 +253,31 @@ func applyBurnBundleMachineScope(pkgs []Package, machineProducts map[string]bool
 		if !isUserScopedBurnBundle(b) {
 			continue
 		}
-		stem := burnBundleNameStem(b.Name)
-		vendor := strings.TrimSpace(b.Vendor)
-		version := strings.TrimSpace(b.Version)
-		if stem == "" || vendor == "" || version == "" {
-			continue
-		}
-		members, allMachine := 0, true
-		for j := range pkgs {
-			m := &pkgs[j]
-			id := m.installIdentity
-			if j == i || m.Format != "windows/app" || id == nil || !id.windowsInstaller {
-				continue
-			}
-			pc := normalizeGUID(id.uninstallKey)
-			if pc == "" || strings.TrimSpace(m.Version) != version || !strings.EqualFold(strings.TrimSpace(m.Vendor), vendor) {
-				continue
-			}
-			if !strings.HasPrefix(strings.ToLower(strings.Join(strings.Fields(m.Name), " ")), stem+" ") {
-				continue
-			}
-			members++
+		members := burnBundleSiblings(pkgs, i)
+		allMachine := true
+		for _, pc := range members {
 			if !machineProducts[pc] {
 				allMachine = false
 			}
 		}
-		if members > 0 && allMachine {
-			log.Debug().Str("bundle", b.Name).Int("members", members).Msg("Burn bundle in a user hive installed only per-machine packages, reporting it per machine")
+		if len(members) > 0 && allMachine {
+			log.Debug().Str("bundle", b.Name).Int("members", len(members)).Msg("Burn bundle in a user hive installed only per-machine packages, reporting it per machine")
 			b.InstallScope = installScopeMachine
 			b.InstallUser = ""
 		}
 	}
 }
 
-// dropSupersededBurnBundles removes a machine-scope Burn bundle entry when
-// another machine-scope Burn bundle with the same BundleUpgradeCode and
-// publisher is installed at a higher version: the older one is the leftover
-// of an upgrade that ran in a different context.
+// dropSupersededBurnBundles removes a Burn bundle entry that is the leftover
+// of an upgrade run in a different context: another bundle with the same
+// BundleUpgradeCode and publisher is installed at a higher version, and
+//
+//   - both are machine scope (after applyBurnBundleMachineScope), or
+//   - the older one is orphaned: no MSI of its own is left (burnBundleSiblings
+//     finds none), while the newer one has its MSIs. The newer bundle's
+//     siblings show that this product's MSIs follow the bundle's name, so an
+//     older bundle without any is not one whose MSIs are merely named
+//     differently.
 //
 // Burn upgrades a related bundle (same BundleUpgradeCode) only in its own
 // registration context. An all-users python.org install registered by an
@@ -272,44 +291,64 @@ func applyBurnBundleMachineScope(pkgs []Package, machineProducts map[string]bool
 //	HKEY_USERS\S-1-5-18 "Python 3.13.17 (64-bit)" 3.13.17150.0
 //	HKLM                "Python 3.13.17 Core Interpreter (64-bit)" 3.13.17150.0, ...
 //
-// Only machine-scope bundles are compared, after applyBurnBundleMachineScope:
-// a per-user bundle may legitimately sit beside a machine install of the
-// same product, and is kept. Versions must be numeric (windowsNumericVersion);
-// a group with any other version is left alone.
+// When an MSI the new install did not select stays at the old version, the
+// old bundle keeps that one sibling and is re-scoped to machine first; when
+// none stays, it is still read from the user hive and is orphaned. A per-user
+// bundle that still has its MSIs is a real install that may legitimately sit
+// beside a machine install of the same product, and is kept. Versions must be
+// numeric (windowsNumericVersion); a group with any other version is left
+// alone.
 func dropSupersededBurnBundles(pkgs []Package) []Package {
 	type key struct{ upgradeCode, vendor string }
-	// machineBundle returns the group key of a machine-scope Burn bundle and
-	// its numeric version (nil when the version is not numeric).
-	machineBundle := func(p *Package) (key, []uint64, bool) {
+	type bundle struct {
+		key      key
+		version  []uint64
+		machine  bool
+		orphaned bool
+		members  bool
+	}
+	bundles := map[int]bundle{}
+	unorderable := map[key]bool{}
+	for i := range pkgs {
+		p := &pkgs[i]
 		id := p.installIdentity
-		if p.Format != "windows/app" || p.InstallScope != installScopeMachine || id == nil || id.windowsInstaller {
-			return key{}, nil, false
+		if p.Format != "windows/app" || id == nil || id.windowsInstaller {
+			continue
 		}
 		k := key{normalizeGUID(id.bundleUpgradeCode), strings.ToLower(strings.TrimSpace(p.Vendor))}
 		if k.upgradeCode == "" || k.vendor == "" {
-			return key{}, nil, false
+			continue
 		}
 		v, _ := windowsNumericVersion(p.Version)
-		return k, v, true
-	}
-	highest := map[key][]uint64{}
-	unorderable := map[key]bool{}
-	for i := range pkgs {
-		k, v, ok := machineBundle(&pkgs[i])
-		switch {
-		case !ok:
-		case v == nil:
+		if v == nil {
 			unorderable[k] = true
-		default:
-			if cur, seen := highest[k]; !seen || compareWindowsNumericVersions(v, cur) > 0 {
-				highest[k] = v
+			continue
+		}
+		hasMembers := len(burnBundleSiblings(pkgs, i)) > 0
+		machine := p.InstallScope == installScopeMachine
+		bundles[i] = bundle{key: k, version: v, machine: machine, members: hasMembers,
+			orphaned: p.InstallScope == installScopeUser && !hasMembers}
+	}
+	superseded := func(i int, b bundle) bool {
+		if unorderable[b.key] || (!b.machine && !b.orphaned) {
+			return false
+		}
+		for j, o := range bundles {
+			if j == i || o.key != b.key || compareWindowsNumericVersions(o.version, b.version) <= 0 {
+				continue
+			}
+			if b.machine && o.machine {
+				return true
+			}
+			if b.orphaned && o.members {
+				return true
 			}
 		}
+		return false
 	}
 	out := pkgs[:0]
 	for i := range pkgs {
-		k, v, ok := machineBundle(&pkgs[i])
-		if ok && v != nil && !unorderable[k] && compareWindowsNumericVersions(v, highest[k]) < 0 {
+		if b, ok := bundles[i]; ok && superseded(i, b) {
 			log.Debug().Str("bundle", pkgs[i].Name).Str("version", pkgs[i].Version).Msg("dropping a Burn bundle entry superseded by a newer bundle of the same upgrade code")
 			continue
 		}
