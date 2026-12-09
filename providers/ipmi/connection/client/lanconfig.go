@@ -5,8 +5,11 @@ package client
 
 import (
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"strconv"
+
+	ipmiTransport "github.com/vmware/goipmi"
 )
 
 // LAN configuration parameter selectors (§23.1). Only the parameters that
@@ -300,4 +303,183 @@ func decodeCipherSuitePrivileges(data []byte) ([maxCipherSuiteEntries]uint8, err
 		privs[2*i+1] = (b >> 4) & 0x0f
 	}
 	return privs, nil
+}
+
+// CipherSuite is one RMCP+ cipher suite record from Get Channel Cipher
+// Suites (§22.15): the suite ID and the algorithms a session negotiating it
+// uses.
+type CipherSuite struct {
+	ID int64
+	// OemEnterpriseNumber is the IANA enterprise number of the vendor that
+	// defines the suite. nil for a suite the specification defines.
+	OemEnterpriseNumber *int64
+	// AuthenticationAlgorithm is nil when the record carries no
+	// authentication algorithm byte.
+	AuthenticationAlgorithm   *string
+	IntegrityAlgorithms       []string
+	ConfidentialityAlgorithms []string
+}
+
+// Cipher suite record markers and algorithm tags (§22.15, table 22-19).
+const (
+	cipherSuiteRecordStandard uint8 = 0xc0
+	cipherSuiteRecordOEM      uint8 = 0xc1
+
+	cipherAlgTagAuthentication  uint8 = 0x00
+	cipherAlgTagIntegrity       uint8 = 0x01
+	cipherAlgTagConfidentiality uint8 = 0x02
+	cipherAlgTagRecordStart     uint8 = 0x03
+)
+
+// cipherSuiteChunkSize is the number of record bytes one Get Channel Cipher
+// Suites response carries. A shorter response is the last one.
+const cipherSuiteChunkSize = 16
+
+// maxCipherSuiteListIndex is the highest list index the request can carry.
+const maxCipherSuiteListIndex = 0x3f
+
+// CipherSuites runs Get Channel Cipher Suites (§22.15) for the IPMI payload
+// on one channel, asking for the algorithms of each suite, and decodes the
+// records. The records come back in 16-byte chunks addressed by a list index,
+// so the requests continue until a chunk is short.
+func (c *IpmiClient) CipherSuites(channel uint8) ([]CipherSuite, error) {
+	var records []byte
+	for index := uint8(0); index <= maxCipherSuiteListIndex; index++ {
+		// Byte 2 is the payload type, 0 for IPMI. Bit 7 of byte 3 asks for the
+		// algorithms grouped by cipher suite rather than a flat list of the
+		// algorithms the channel supports.
+		data, err := c.sendRaw(ipmiTransport.NetworkFunctionApp, commandGetCipherSuites, []byte{channel & 0x0f, 0x00, 0x80 | index})
+		if err != nil {
+			// Some controllers answer the index after a full final chunk with
+			// an error completion code instead of an empty chunk. The records
+			// read before it are complete.
+			var code ipmiTransport.CompletionCode
+			if index > 0 && errors.As(err, &code) {
+				break
+			}
+			return nil, err
+		}
+		// The first byte is the channel number.
+		if len(data) < 1 {
+			break
+		}
+		chunk := data[1:]
+		records = append(records, chunk...)
+		if len(chunk) < cipherSuiteChunkSize {
+			break
+		}
+	}
+	return decodeCipherSuiteRecords(records), nil
+}
+
+// decodeCipherSuiteRecords decodes the concatenated cipher suite record data.
+// Each record starts with 0xc0 (a suite the specification defines) or 0xc1
+// (a vendor suite, followed by a three-byte IANA enterprise number), then the
+// suite ID, then algorithm bytes whose top two bits tag the algorithm kind.
+// No algorithm byte carries 11b in its top bits, so a byte that does starts
+// the next record. Bytes that belong to no record are skipped up to the next
+// record start, so one malformed record does not hide the ones after it.
+func decodeCipherSuiteRecords(data []byte) []CipherSuite {
+	suites := []CipherSuite{}
+	i := 0
+	for i < len(data) {
+		marker := data[i]
+		var suite CipherSuite
+		switch marker {
+		case cipherSuiteRecordStandard:
+			if i+2 > len(data) {
+				return suites
+			}
+			suite.ID = int64(data[i+1])
+			i += 2
+		case cipherSuiteRecordOEM:
+			if i+5 > len(data) {
+				return suites
+			}
+			suite.ID = int64(data[i+1])
+			iana := int64(data[i+2]) | int64(data[i+3])<<8 | int64(data[i+4])<<16
+			suite.OemEnterpriseNumber = &iana
+			i += 5
+		default:
+			i++
+			continue
+		}
+
+		suite.IntegrityAlgorithms = []string{}
+		suite.ConfidentialityAlgorithms = []string{}
+		for i < len(data) && data[i]>>6 != cipherAlgTagRecordStart {
+			alg := data[i] & 0x3f
+			switch data[i] >> 6 {
+			case cipherAlgTagAuthentication:
+				if suite.AuthenticationAlgorithm == nil {
+					name := decodeAuthenticationAlgorithm(alg)
+					suite.AuthenticationAlgorithm = &name
+				}
+			case cipherAlgTagIntegrity:
+				suite.IntegrityAlgorithms = append(suite.IntegrityAlgorithms, decodeIntegrityAlgorithm(alg))
+			case cipherAlgTagConfidentiality:
+				suite.ConfidentialityAlgorithms = append(suite.ConfidentialityAlgorithms, decodeConfidentialityAlgorithm(alg))
+			}
+			i++
+		}
+		suites = append(suites, suite)
+	}
+	return suites
+}
+
+// decodeAuthenticationAlgorithm names an RMCP+ authentication algorithm
+// number (§13.28, table 13-17). Numbers 30h to 3Fh are vendor defined.
+func decodeAuthenticationAlgorithm(alg uint8) string {
+	switch alg {
+	case 0x00:
+		return "rakp-none"
+	case 0x01:
+		return "rakp-hmac-sha1"
+	case 0x02:
+		return "rakp-hmac-md5"
+	case 0x03:
+		return "rakp-hmac-sha256"
+	}
+	return oemOrReservedAlgorithm(alg)
+}
+
+// decodeIntegrityAlgorithm names an RMCP+ integrity algorithm number
+// (§13.28.4, table 13-18).
+func decodeIntegrityAlgorithm(alg uint8) string {
+	switch alg {
+	case 0x00:
+		return "none"
+	case 0x01:
+		return "hmac-sha1-96"
+	case 0x02:
+		return "hmac-md5-128"
+	case 0x03:
+		return "md5-128"
+	case 0x04:
+		return "hmac-sha256-128"
+	}
+	return oemOrReservedAlgorithm(alg)
+}
+
+// decodeConfidentialityAlgorithm names an RMCP+ confidentiality algorithm
+// number (§13.28.5, table 13-19).
+func decodeConfidentialityAlgorithm(alg uint8) string {
+	switch alg {
+	case 0x00:
+		return "none"
+	case 0x01:
+		return "aes-cbc-128"
+	case 0x02:
+		return "xrc4-128"
+	case 0x03:
+		return "xrc4-40"
+	}
+	return oemOrReservedAlgorithm(alg)
+}
+
+func oemOrReservedAlgorithm(alg uint8) string {
+	if alg >= 0x30 {
+		return "oem"
+	}
+	return "reserved"
 }

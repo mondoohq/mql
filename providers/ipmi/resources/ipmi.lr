@@ -271,6 +271,52 @@ ipmi.lanConfig @defaults("cipherZeroEnabled badPasswordThreshold") {
   vlanEnabled() bool
   // 802.1q VLAN identifier configured on the channel
   vlanId() int
+  // RMCP+ cipher suites the channel offers, with their algorithms
+  //
+  // One entry per cipher suite record the controller reports for the IPMI
+  // payload, naming the authentication, integrity and confidentiality
+  // algorithms a session negotiating that suite uses. Vendor-defined suites
+  // are included with the algorithms the controller reports for them.
+  cipherSuiteRecords() []ipmi.cipherSuite
+}
+
+// RMCP+ cipher suite of an IPMI LAN channel
+//
+// One cipher suite as the controller reports it, with the algorithm used for
+// each part of the session: authenticationAlgorithm for the RAKP key
+// exchange, integrityAlgorithms for message integrity, and
+// confidentialityAlgorithms for payload encryption. The privilegeLevel field
+// is the highest privilege a session using the suite may reach.
+private ipmi.cipherSuite @defaults("id authenticationAlgorithm integrityAlgorithms confidentialityAlgorithms privilegeLevel") {
+  // Cipher suite identifier
+  id int
+  // IANA enterprise number of the vendor that defines the suite
+  //
+  // Null for a cipher suite the IPMI specification defines.
+  oemEnterpriseNumber int
+  // Authentication algorithm used for the RAKP key exchange
+  //
+  // One of rakp-none, rakp-hmac-sha1, rakp-hmac-md5, rakp-hmac-sha256, oem
+  // for a vendor-defined algorithm, or reserved. A value of rakp-none
+  // performs no authentication.
+  authenticationAlgorithm string
+  // Integrity algorithms the suite uses for session messages
+  //
+  // Each is one of none, hmac-sha1-96, hmac-md5-128, md5-128,
+  // hmac-sha256-128, oem for a vendor-defined algorithm, or reserved.
+  integrityAlgorithms []string
+  // Confidentiality algorithms the suite uses for session payloads
+  //
+  // Each is one of none, aes-cbc-128, xrc4-128, xrc4-40, oem for a
+  // vendor-defined algorithm, or reserved. A value of none sends payloads,
+  // including the Serial-over-LAN console, unencrypted.
+  confidentialityAlgorithms []string
+  // Highest privilege reachable with the suite
+  //
+  // One of unspecified, callback, user, operator, administrator, oem,
+  // no-access, or reserved. Null when the controller did not report the
+  // cipher suite privilege levels or did not list this suite in them.
+  privilegeLevel string
 }
 
 // Serial-over-LAN configuration

@@ -179,3 +179,128 @@ func TestCipherSuiteLevels(t *testing.T) {
 		})
 	}
 }
+
+func TestDecodeCipherSuiteRecords(t *testing.T) {
+	// Synthetic: suites 3 and 17 as table 22-20 defines them, followed by a
+	// vendor suite 0x80 carrying IANA enterprise number 674 (0x0002a2, sent
+	// least significant byte first). No target showed this.
+	suites := decodeCipherSuiteRecords([]byte{
+		0xc0, 0x03, 0x01, 0x41, 0x81,
+		0xc0, 0x11, 0x03, 0x44, 0x81,
+		0xc1, 0x80, 0xa2, 0x02, 0x00, 0x01, 0x42, 0x83,
+	})
+	require.Len(t, suites, 3)
+
+	assert.Equal(t, int64(3), suites[0].ID)
+	assert.Nil(t, suites[0].OemEnterpriseNumber)
+	require.NotNil(t, suites[0].AuthenticationAlgorithm)
+	assert.Equal(t, "rakp-hmac-sha1", *suites[0].AuthenticationAlgorithm)
+	assert.Equal(t, []string{"hmac-sha1-96"}, suites[0].IntegrityAlgorithms)
+	assert.Equal(t, []string{"aes-cbc-128"}, suites[0].ConfidentialityAlgorithms)
+
+	assert.Equal(t, int64(17), suites[1].ID)
+	assert.Equal(t, "rakp-hmac-sha256", *suites[1].AuthenticationAlgorithm)
+	assert.Equal(t, []string{"hmac-sha256-128"}, suites[1].IntegrityAlgorithms)
+	assert.Equal(t, []string{"aes-cbc-128"}, suites[1].ConfidentialityAlgorithms)
+
+	assert.Equal(t, int64(0x80), suites[2].ID)
+	require.NotNil(t, suites[2].OemEnterpriseNumber)
+	assert.Equal(t, int64(674), *suites[2].OemEnterpriseNumber)
+	assert.Equal(t, []string{"hmac-md5-128"}, suites[2].IntegrityAlgorithms)
+	assert.Equal(t, []string{"xrc4-40"}, suites[2].ConfidentialityAlgorithms)
+}
+
+func TestDecodeCipherSuiteRecordsCipherZero(t *testing.T) {
+	// Synthetic: suite 0 is all zero algorithm numbers, which must decode to
+	// none rather than be mistaken for absent algorithms. No target showed
+	// this.
+	suites := decodeCipherSuiteRecords([]byte{0xc0, 0x00, 0x00, 0x40, 0x80})
+	require.Len(t, suites, 1)
+	assert.Equal(t, int64(0), suites[0].ID)
+	assert.Equal(t, "rakp-none", *suites[0].AuthenticationAlgorithm)
+	assert.Equal(t, []string{"none"}, suites[0].IntegrityAlgorithms)
+	assert.Equal(t, []string{"none"}, suites[0].ConfidentialityAlgorithms)
+}
+
+func TestDecodeCipherSuiteRecordsSeveralAlgorithms(t *testing.T) {
+	// Synthetic: a record may list more than one integrity or
+	// confidentiality algorithm; all of them are kept. A record with no
+	// authentication byte leaves the algorithm unset rather than reading
+	// rakp-none. No target showed this.
+	suites := decodeCipherSuiteRecords([]byte{0xc0, 0x05, 0x41, 0x42, 0x81, 0x82})
+	require.Len(t, suites, 1)
+	assert.Nil(t, suites[0].AuthenticationAlgorithm)
+	assert.Equal(t, []string{"hmac-sha1-96", "hmac-md5-128"}, suites[0].IntegrityAlgorithms)
+	assert.Equal(t, []string{"aes-cbc-128", "xrc4-128"}, suites[0].ConfidentialityAlgorithms)
+}
+
+func TestDecodeCipherSuiteRecordsMalformed(t *testing.T) {
+	// Synthetic: stray bytes before a record are skipped instead of ending
+	// the decode, and a record cut off before its suite ID is dropped. No
+	// target showed this.
+	suites := decodeCipherSuiteRecords([]byte{0x12, 0x34, 0xc0, 0x03, 0x01, 0x41, 0x81, 0xc0})
+	require.Len(t, suites, 1)
+	assert.Equal(t, int64(3), suites[0].ID)
+
+	// A vendor record without its full enterprise number is dropped.
+	assert.Empty(t, decodeCipherSuiteRecords([]byte{0xc1, 0x80, 0xa2}))
+	assert.Empty(t, decodeCipherSuiteRecords(nil))
+}
+
+func TestDecodeCipherSuiteAlgorithms(t *testing.T) {
+	// Synthetic: numbers the specification does not assign. 30h and up are
+	// the vendor range.
+	assert.Equal(t, "oem", decodeAuthenticationAlgorithm(0x30))
+	assert.Equal(t, "reserved", decodeAuthenticationAlgorithm(0x04))
+	assert.Equal(t, "rakp-hmac-md5", decodeAuthenticationAlgorithm(0x02))
+	assert.Equal(t, "md5-128", decodeIntegrityAlgorithm(0x03))
+	assert.Equal(t, "reserved", decodeIntegrityAlgorithm(0x05))
+	assert.Equal(t, "oem", decodeIntegrityAlgorithm(0x3f))
+	assert.Equal(t, "xrc4-128", decodeConfidentialityAlgorithm(0x02))
+	assert.Equal(t, "reserved", decodeConfidentialityAlgorithm(0x04))
+}
+
+func TestDecodeCipherSuiteRecordsOpenIPMI(t *testing.T) {
+	// Measured: OpenIPMI ipmi_sim 2.0.37 (Debian 13), 2026-12-09. The record
+	// bytes are the five Get Channel Cipher Suites chunks read with
+	// `ipmitool raw 0x06 0x54 0x01 0x00 0x8N`, channel byte removed, and the
+	// expected algorithms are what `ipmitool channel getciphers ipmi 1`
+	// printed for the same controller. Records cross chunk boundaries (suite
+	// 3 starts at the end of the first chunk).
+	data := []byte{
+		0xc0, 0x00, 0x00, 0x40, 0x80, 0xc0, 0x01, 0x01, 0x40, 0x80, 0xc0, 0x02, 0x01, 0x41, 0x80, 0xc0,
+		0x03, 0x01, 0x41, 0x81, 0xc0, 0x04, 0x01, 0x41, 0x82, 0xc0, 0x05, 0x01, 0x41, 0x83, 0xc0, 0x06,
+		0x02, 0x40, 0x80, 0xc0, 0x07, 0x02, 0x42, 0x80, 0xc0, 0x08, 0x02, 0x42, 0x81, 0xc0, 0x09, 0x02,
+		0x42, 0x82, 0xc0, 0x0a, 0x02, 0x42, 0x83, 0xc0, 0x0b, 0x02, 0x43, 0x80, 0xc0, 0x0c, 0x02, 0x43,
+		0x81, 0xc0, 0x0d, 0x02, 0x43, 0x82, 0xc0, 0x0e, 0x02, 0x43, 0x83,
+	}
+	suites := decodeCipherSuiteRecords(data)
+	require.Len(t, suites, 15)
+
+	type row struct{ auth, integrity, confidentiality string }
+	want := []row{
+		{"rakp-none", "none", "none"},
+		{"rakp-hmac-sha1", "none", "none"},
+		{"rakp-hmac-sha1", "hmac-sha1-96", "none"},
+		{"rakp-hmac-sha1", "hmac-sha1-96", "aes-cbc-128"},
+		{"rakp-hmac-sha1", "hmac-sha1-96", "xrc4-128"},
+		{"rakp-hmac-sha1", "hmac-sha1-96", "xrc4-40"},
+		{"rakp-hmac-md5", "none", "none"},
+		{"rakp-hmac-md5", "hmac-md5-128", "none"},
+		{"rakp-hmac-md5", "hmac-md5-128", "aes-cbc-128"},
+		{"rakp-hmac-md5", "hmac-md5-128", "xrc4-128"},
+		{"rakp-hmac-md5", "hmac-md5-128", "xrc4-40"},
+		{"rakp-hmac-md5", "md5-128", "none"},
+		{"rakp-hmac-md5", "md5-128", "aes-cbc-128"},
+		{"rakp-hmac-md5", "md5-128", "xrc4-128"},
+		{"rakp-hmac-md5", "md5-128", "xrc4-40"},
+	}
+	for i, w := range want {
+		assert.Equal(t, int64(i), suites[i].ID)
+		require.NotNil(t, suites[i].AuthenticationAlgorithm)
+		assert.Equal(t, w.auth, *suites[i].AuthenticationAlgorithm, "suite %d", i)
+		assert.Equal(t, []string{w.integrity}, suites[i].IntegrityAlgorithms, "suite %d", i)
+		assert.Equal(t, []string{w.confidentiality}, suites[i].ConfidentialityAlgorithms, "suite %d", i)
+		assert.Nil(t, suites[i].OemEnterpriseNumber)
+	}
+}
