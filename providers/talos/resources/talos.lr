@@ -29,6 +29,12 @@ talos @root {
   // v1alpha1 config or a NetworkRuleConfig, with every key, certificate and
   // token replaced by an empty value. Requires the os:admin role.
   machineConfig() []dict
+  // Volumes Talos manages on the node
+  //
+  // The system partitions such as STATE and EPHEMERAL, user, raw and swap volumes,
+  // and the directories Talos creates on them, each with its phase,
+  // location and disk encryption.
+  volumes() []talos.volume
 }
 
 // Talos version of a node
@@ -99,4 +105,77 @@ private talos.resource @defaults("type id") {
   // Null for a type the Talos API marks sensitive, such as
   // OSRootSecrets.secrets.talos.dev, whose spec holds keys, tokens or passphrases.
   spec dict
+}
+
+// Volume Talos manages on a node
+//
+// A volume keyed by its `id`, such as STATE, EPHEMERAL or /var/lib, with its
+// type, phase, location and filesystem, and its disk encryption: the provider
+// that unlocked it, the LUKS2 cipher and key size it is configured with, and
+// its key slots, for example
+// `talos.volumes.where(type == "partition") { id encryptionProvider encryptionCipher encryptionKeySize }`.
+// The cipher, key size and key slots come from the volume configuration,
+// which the Talos API serves only to the os:admin role.
+private talos.volume @defaults("id type phase encryptionProvider") {
+  // Volume ID, such as STATE, EPHEMERAL or /var/lib
+  id string
+  // Volume type: partition, disk, directory, symlink, overlay, tmpfs or external
+  type string
+  // Volume phase, such as ready, waiting or failed
+  phase string
+  // Path of the block device, such as /dev/vda5; empty for a volume without a block device
+  location string
+  // Filesystem type, such as xfs or ext4; none for a volume without its own filesystem
+  filesystem string
+  // Size of the volume in bytes
+  size int
+  // Encryption provider that unlocked the volume
+  //
+  // luks2 for an encrypted volume, none for a volume without encryption.
+  encryptionProvider string
+  // Types of the key slots configured for the volume
+  //
+  // Each type once, sorted: kms, nodeID, static or tpm. Empty for a volume
+  // without encryption. Readable without the os:admin role, unlike encryptionKeys.
+  encryptionKeyTypes []string
+  // Key slot that unlocked the volume
+  //
+  // Null for a volume without encryption.
+  encryptionSlot int
+  // LUKS2 cipher configured for the volume
+  //
+  // aes-xts-plain64, xchacha12,aes-adiantum-plain64 or
+  // xchacha20,aes-adiantum-plain64. Empty when the configuration names no
+  // cipher, in which case Talos formats the volume with aes-xts-plain64.
+  // The cipher applies when Talos formats the volume; a volume formatted
+  // earlier keeps the cipher in its LUKS2 header. Requires the os:admin role.
+  encryptionCipher() string
+  // LUKS2 key size in bits configured for the volume
+  //
+  // 0 when the configuration names no key size, in which case Talos uses 512
+  // bits for aes-xts-plain64 (two 256-bit AES keys) and 256 bits for the
+  // Adiantum ciphers. Requires the os:admin role.
+  encryptionKeySize() int
+  // Key slots configured for the volume, without their passphrases
+  //
+  // Requires the os:admin role.
+  encryptionKeys() []talos.volume.encryptionKey
+}
+
+// Key slot of an encrypted Talos volume
+private talos.volume.encryptionKey @defaults("slot type") {
+  // LUKS2 key slot number
+  slot int
+  // Key type: static (a passphrase in the configuration), nodeID (derived from the node UUID), kms (sealed by a KMS endpoint) or tpm (sealed by the TPM)
+  type string
+  // KMS endpoint that seals the key, for a kms key
+  kmsEndpoint string
+  // PCRs the TPM binds the key to, for a tpm key
+  tpmPcrs []int
+  // PCRs whose values are signed by the public key the TPM binds the key to, for a tpm key
+  tpmPubKeyPcrs []int
+  // Whether Talos checks that Secure Boot is enabled before enrolling a tpm key
+  tpmCheckSecureBootOnEnroll bool
+  // Whether the key is locked to the STATE partition, so the volume opens only together with that node's STATE
+  lockToState bool
 }
