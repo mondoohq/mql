@@ -4,10 +4,15 @@
 package resources
 
 import (
+	"context"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
+	"github.com/gophercloud/gophercloud/v2"
 	"github.com/gophercloud/gophercloud/v2/openstack/compute/v2/servers"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestServerImage(t *testing.T) {
@@ -160,4 +165,34 @@ func TestServerGroupMetadata(t *testing.T) {
 		assert.Equal(t, `{"k":"v"}`, got["nested"])
 		assert.Equal(t, `[1,2]`, got["numbers"])
 	})
+}
+
+func TestListKeypairsRequestsTypeMicroversion(t *testing.T) {
+	// Synthetic: a Nova endpoint that, like real Nova, includes the keypair
+	// type only when the request asks for microversion 2.2 or later.
+	var gotVersion string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotVersion = r.Header.Get("X-OpenStack-Nova-API-Version")
+		keypair := `"name": "deploy", "fingerprint": "aa:bb", "public_key": "ssh-ed25519 AAAA"`
+		if gotVersion != "" && gotVersion != "2.1" {
+			keypair += `, "type": "ssh"`
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"keypairs": [{"keypair": {` + keypair + `}}]}`))
+	}))
+	defer srv.Close()
+
+	client := &gophercloud.ServiceClient{
+		ProviderClient: &gophercloud.ProviderClient{HTTPClient: *srv.Client()},
+		Endpoint:       srv.URL + "/",
+		Type:           "compute",
+	}
+	items, err := listKeypairs(context.Background(), client)
+	require.NoError(t, err)
+	require.Len(t, items, 1)
+	assert.Equal(t, keypairMicroversion, gotVersion)
+	assert.Equal(t, "ssh", items[0].Type)
+	assert.Equal(t, "deploy", items[0].Name)
+	// The shared compute client must stay unpinned for every other Nova call.
+	assert.Empty(t, client.Microversion)
 }
