@@ -70,3 +70,32 @@ func TestFlattenAllowlistedCertificates(t *testing.T) {
 	assert.NotNil(t, none)
 	assert.Empty(t, none)
 }
+
+func TestTrustConfigPemsOf(t *testing.T) {
+	// Synthetic: every certificate role of a trust config, with SPIFFE trust
+	// domains given out of order; no target showed this.
+	anchor := func(p string) *certificatemanagerpb.TrustConfig_TrustAnchor {
+		return &certificatemanagerpb.TrustConfig_TrustAnchor{Kind: &certificatemanagerpb.TrustConfig_TrustAnchor_PemCertificate{PemCertificate: p}}
+	}
+	intermediate := func(p string) *certificatemanagerpb.TrustConfig_IntermediateCA {
+		return &certificatemanagerpb.TrustConfig_IntermediateCA{Kind: &certificatemanagerpb.TrustConfig_IntermediateCA_PemCertificate{PemCertificate: p}}
+	}
+	got := trustConfigPemsOf(&certificatemanagerpb.TrustConfig{
+		TrustStores: []*certificatemanagerpb.TrustConfig_TrustStore{
+			{TrustAnchors: []*certificatemanagerpb.TrustConfig_TrustAnchor{anchor("ROOT1"), anchor("ROOT2")}, IntermediateCas: []*certificatemanagerpb.TrustConfig_IntermediateCA{intermediate("INT1")}},
+		},
+		SpiffeTrustStores: map[string]*certificatemanagerpb.TrustConfig_TrustStore{
+			"zeta.example":  {TrustAnchors: []*certificatemanagerpb.TrustConfig_TrustAnchor{anchor("SPIFFE-Z")}},
+			"alpha.example": {TrustAnchors: []*certificatemanagerpb.TrustConfig_TrustAnchor{anchor("SPIFFE-A")}, IntermediateCas: []*certificatemanagerpb.TrustConfig_IntermediateCA{intermediate("SPIFFE-INT")}},
+		},
+		AllowlistedCertificates: []*certificatemanagerpb.TrustConfig_AllowlistedCertificate{{PemCertificate: "LEAF"}},
+	})
+	assert.Equal(t, []string{"ROOT1", "ROOT2"}, got.trustAnchors)
+	assert.Equal(t, []string{"INT1"}, got.intermediateCas)
+	assert.Equal(t, []string{"SPIFFE-A", "SPIFFE-Z"}, got.spiffeTrustAnchors)
+	assert.Equal(t, []string{"LEAF"}, got.allowlist)
+
+	empty := trustConfigPemsOf(&certificatemanagerpb.TrustConfig{})
+	assert.Empty(t, empty.trustAnchors)
+	assert.Empty(t, empty.allowlist)
+}

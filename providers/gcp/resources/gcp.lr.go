@@ -3855,6 +3855,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.redisService.instance.serverCaCert.cert": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectRedisServiceInstanceServerCaCert).GetCert()).ToDataRes(types.String)
 	},
+	"gcp.project.redisService.instance.serverCaCert.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectRedisServiceInstanceServerCaCert).GetCertificate()).ToDataRes(types.Resource("certificate"))
+	},
 	"gcp.project.redisService.instance.serverCaCert.createTime": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectRedisServiceInstanceServerCaCert).GetCreateTime()).ToDataRes(types.Time)
 	},
@@ -3959,6 +3962,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.redisService.cluster.caPool": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectRedisServiceCluster).GetCaPool()).ToDataRes(types.Resource("gcp.project.certificateAuthorityService.caPool"))
+	},
+	"gcp.project.redisService.cluster.serverCaCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectRedisServiceCluster).GetServerCaCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
 	},
 	"gcp.project.redisService.cluster.aclPolicy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectRedisServiceCluster).GetAclPolicy()).ToDataRes(types.String)
@@ -7149,6 +7155,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.sqlService.instance.serverCaCertExpiration": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectSqlServiceInstance).GetServerCaCertExpiration()).ToDataRes(types.Time)
 	},
+	"gcp.project.sqlService.instance.serverCaCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSqlServiceInstance).GetServerCaCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"gcp.project.sqlService.instance.serverCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSqlServiceInstance).GetServerCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
 	"gcp.project.sqlService.instance.ipv6Address": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectSqlServiceInstance).GetIpv6Address()).ToDataRes(types.String)
 	},
@@ -7313,6 +7325,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.sqlService.instance.sslCert.cert": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectSqlServiceInstanceSslCert).GetCert()).ToDataRes(types.String)
+	},
+	"gcp.project.sqlService.instance.sslCert.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSqlServiceInstanceSslCert).GetCertificate()).ToDataRes(types.Resource("certificate"))
 	},
 	"gcp.project.sqlService.instance.sslCert.createTime": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectSqlServiceInstanceSslCert).GetCreateTime()).ToDataRes(types.Time)
@@ -8664,6 +8679,33 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.gkeService.cluster.userManagedKeysConfig": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectGkeServiceCluster).GetUserManagedKeysConfig()).ToDataRes(types.Dict)
 	},
+	"gcp.project.gkeService.cluster.clusterCaCertificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectGkeServiceCluster).GetClusterCaCertificate()).ToDataRes(types.Resource("certificate"))
+	},
+	"gcp.project.gkeService.cluster.clusterCaPool": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectGkeServiceCluster).GetClusterCaPool()).ToDataRes(types.Resource("gcp.project.certificateAuthorityService.caPool"))
+	},
+	"gcp.project.gkeService.cluster.etcdApiCaPool": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectGkeServiceCluster).GetEtcdApiCaPool()).ToDataRes(types.Resource("gcp.project.certificateAuthorityService.caPool"))
+	},
+	"gcp.project.gkeService.cluster.etcdPeerCaPool": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectGkeServiceCluster).GetEtcdPeerCaPool()).ToDataRes(types.Resource("gcp.project.certificateAuthorityService.caPool"))
+	},
+	"gcp.project.gkeService.cluster.aggregationCaPool": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectGkeServiceCluster).GetAggregationCaPool()).ToDataRes(types.Resource("gcp.project.certificateAuthorityService.caPool"))
+	},
+	"gcp.project.gkeService.cluster.serviceAccountSigningKeyVersions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectGkeServiceCluster).GetServiceAccountSigningKeyVersions()).ToDataRes(types.Array(types.Resource("gcp.project.kmsService.keyring.cryptokey.version")))
+	},
+	"gcp.project.gkeService.cluster.serviceAccountVerificationKeyVersions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectGkeServiceCluster).GetServiceAccountVerificationKeyVersions()).ToDataRes(types.Array(types.Resource("gcp.project.kmsService.keyring.cryptokey.version")))
+	},
+	"gcp.project.gkeService.cluster.controlPlaneDiskEncryptionKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectGkeServiceCluster).GetControlPlaneDiskEncryptionKey()).ToDataRes(types.Resource("gcp.project.kmsService.keyring.cryptokey"))
+	},
+	"gcp.project.gkeService.cluster.etcdBackupEncryptionKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectGkeServiceCluster).GetEtcdBackupEncryptionKey()).ToDataRes(types.Resource("gcp.project.kmsService.keyring.cryptokey"))
+	},
 	"gcp.project.gkeService.cluster.anonymousAuthenticationConfig": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectGkeServiceCluster).GetAnonymousAuthenticationConfig()).ToDataRes(types.Dict)
 	},
@@ -9813,6 +9855,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.kmsService.keyring.cryptokey.cryptoKeyBackend": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectKmsServiceKeyringCryptokey).GetCryptoKeyBackend()).ToDataRes(types.String)
 	},
+	"gcp.project.kmsService.keyring.cryptokey.ekmConnection": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectKmsServiceKeyringCryptokey).GetEkmConnection()).ToDataRes(types.Resource("gcp.project.kmsService.ekmConnection"))
+	},
 	"gcp.project.kmsService.keyring.cryptokey.keyAccessJustificationsPolicy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectKmsServiceKeyringCryptokey).GetKeyAccessJustificationsPolicy()).ToDataRes(types.Dict)
 	},
@@ -9971,6 +10016,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.kmsService.ekmConnection.serviceResolvers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectKmsServiceEkmConnection).GetServiceResolvers()).ToDataRes(types.Array(types.Dict))
+	},
+	"gcp.project.kmsService.ekmConnection.serverCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectKmsServiceEkmConnection).GetServerCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
 	},
 	"gcp.project.kmsService.keyring.importJob.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectKmsServiceKeyringImportJob).GetProjectId()).ToDataRes(types.String)
@@ -10623,11 +10671,26 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.iamService.workloadIdentityPool.additionalTrustAnchorCount": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectIamServiceWorkloadIdentityPool).GetAdditionalTrustAnchorCount()).ToDataRes(types.Int)
 	},
+	"gcp.project.iamService.workloadIdentityPool.additionalTrustAnchors": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectIamServiceWorkloadIdentityPool).GetAdditionalTrustAnchors()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
 	"gcp.project.iamService.workloadIdentityPool.certificateIssuanceCaPools": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectIamServiceWorkloadIdentityPool).GetCertificateIssuanceCaPools()).ToDataRes(types.Map(types.String, types.String))
 	},
 	"gcp.project.iamService.workloadIdentityPool.certificateIssuanceUsesDefaultSharedCa": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectIamServiceWorkloadIdentityPool).GetCertificateIssuanceUsesDefaultSharedCa()).ToDataRes(types.Bool)
+	},
+	"gcp.project.iamService.workloadIdentityPool.certificateIssuancePools": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectIamServiceWorkloadIdentityPool).GetCertificateIssuancePools()).ToDataRes(types.Array(types.Resource("gcp.project.certificateAuthorityService.caPool")))
+	},
+	"gcp.project.iamService.workloadIdentityPool.certificateIssuanceKeyAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectIamServiceWorkloadIdentityPool).GetCertificateIssuanceKeyAlgorithm()).ToDataRes(types.String)
+	},
+	"gcp.project.iamService.workloadIdentityPool.certificateIssuanceLifetime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectIamServiceWorkloadIdentityPool).GetCertificateIssuanceLifetime()).ToDataRes(types.String)
+	},
+	"gcp.project.iamService.workloadIdentityPool.certificateIssuanceRotationWindowPercentage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectIamServiceWorkloadIdentityPool).GetCertificateIssuanceRotationWindowPercentage()).ToDataRes(types.Int)
 	},
 	"gcp.project.iamService.workloadIdentityPool.providers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectIamServiceWorkloadIdentityPool).GetProviders()).ToDataRes(types.Array(types.Resource("gcp.project.iamService.workloadIdentityPool.provider")))
@@ -10686,8 +10749,17 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.iamService.workloadIdentityPool.provider.samlIdpMetadataXml": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectIamServiceWorkloadIdentityPoolProvider).GetSamlIdpMetadataXml()).ToDataRes(types.String)
 	},
+	"gcp.project.iamService.workloadIdentityPool.provider.samlSigningCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectIamServiceWorkloadIdentityPoolProvider).GetSamlSigningCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
 	"gcp.project.iamService.workloadIdentityPool.provider.x509TrustAnchorCount": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectIamServiceWorkloadIdentityPoolProvider).GetX509TrustAnchorCount()).ToDataRes(types.Int)
+	},
+	"gcp.project.iamService.workloadIdentityPool.provider.x509TrustAnchors": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectIamServiceWorkloadIdentityPoolProvider).GetX509TrustAnchors()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"gcp.project.iamService.workloadIdentityPool.provider.x509IntermediateCas": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectIamServiceWorkloadIdentityPoolProvider).GetX509IntermediateCas()).ToDataRes(types.Array(types.Resource("certificate")))
 	},
 	"gcp.project.iamService.workloadIdentityPool.provider.actorProviders": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectIamServiceWorkloadIdentityPoolProvider).GetActorProviders()).ToDataRes(types.Array(types.Resource("gcp.project.iamService.workloadIdentityPool.provider")))
@@ -10790,6 +10862,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.organization.workforcePool.provider.samlIdpMetadataXml": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpOrganizationWorkforcePoolProvider).GetSamlIdpMetadataXml()).ToDataRes(types.String)
+	},
+	"gcp.organization.workforcePool.provider.samlSigningCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpOrganizationWorkforcePoolProvider).GetSamlSigningCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
 	},
 	"gcp.organization.workforcePool.provider.extraAttributesType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpOrganizationWorkforcePoolProvider).GetExtraAttributesType()).ToDataRes(types.String)
@@ -14271,6 +14346,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.certificateAuthorityService.certificateAuthority.caPool": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCertificateAuthorityServiceCertificateAuthority).GetCaPool()).ToDataRes(types.String)
 	},
+	"gcp.project.certificateAuthorityService.certificateAuthority.pool": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCertificateAuthorityServiceCertificateAuthority).GetPool()).ToDataRes(types.Resource("gcp.project.certificateAuthorityService.caPool"))
+	},
 	"gcp.project.certificateAuthorityService.certificateAuthority.type": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCertificateAuthorityServiceCertificateAuthority).GetType()).ToDataRes(types.String)
 	},
@@ -14279,6 +14357,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.certificateAuthorityService.certificateAuthority.keySpec": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCertificateAuthorityServiceCertificateAuthority).GetKeySpec()).ToDataRes(types.Dict)
+	},
+	"gcp.project.certificateAuthorityService.certificateAuthority.keyAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCertificateAuthorityServiceCertificateAuthority).GetKeyAlgorithm()).ToDataRes(types.String)
+	},
+	"gcp.project.certificateAuthorityService.certificateAuthority.kmsKeyVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCertificateAuthorityServiceCertificateAuthority).GetKmsKeyVersion()).ToDataRes(types.Resource("gcp.project.kmsService.keyring.cryptokey.version"))
 	},
 	"gcp.project.certificateAuthorityService.certificateAuthority.config": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCertificateAuthorityServiceCertificateAuthority).GetConfig()).ToDataRes(types.Dict)
@@ -14415,8 +14499,14 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.certificateAuthorityService.certificate.caPool": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCertificateAuthorityServiceCertificate).GetCaPool()).ToDataRes(types.String)
 	},
+	"gcp.project.certificateAuthorityService.certificate.pool": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCertificateAuthorityServiceCertificate).GetPool()).ToDataRes(types.Resource("gcp.project.certificateAuthorityService.caPool"))
+	},
 	"gcp.project.certificateAuthorityService.certificate.issuerCertificateAuthority": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCertificateAuthorityServiceCertificate).GetIssuerCertificateAuthority()).ToDataRes(types.String)
+	},
+	"gcp.project.certificateAuthorityService.certificate.issuer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCertificateAuthorityServiceCertificate).GetIssuer()).ToDataRes(types.Resource("gcp.project.certificateAuthorityService.certificateAuthority"))
 	},
 	"gcp.project.certificateAuthorityService.certificate.lifetime": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCertificateAuthorityServiceCertificate).GetLifetime()).ToDataRes(types.String)
@@ -14711,6 +14801,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.certificateManagerService.trustConfig.allowlistedCertificates": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCertificateManagerServiceTrustConfig).GetAllowlistedCertificates()).ToDataRes(types.Array(types.Dict))
+	},
+	"gcp.project.certificateManagerService.trustConfig.trustAnchorCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCertificateManagerServiceTrustConfig).GetTrustAnchorCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"gcp.project.certificateManagerService.trustConfig.intermediateCaCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCertificateManagerServiceTrustConfig).GetIntermediateCaCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"gcp.project.certificateManagerService.trustConfig.spiffeTrustAnchorCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCertificateManagerServiceTrustConfig).GetSpiffeTrustAnchorCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"gcp.project.certificateManagerService.trustConfig.allowlist": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCertificateManagerServiceTrustConfig).GetAllowlist()).ToDataRes(types.Array(types.Resource("certificate")))
 	},
 	"gcp.resourcemanager.auditConfig.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpResourcemanagerAuditConfig).GetId()).ToDataRes(types.String)
@@ -22782,6 +22884,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.networkSecurityService.tlsInspectionPolicy.caPool": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectNetworkSecurityServiceTlsInspectionPolicy).GetCaPool()).ToDataRes(types.String)
 	},
+	"gcp.project.networkSecurityService.tlsInspectionPolicy.interceptCaPool": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectNetworkSecurityServiceTlsInspectionPolicy).GetInterceptCaPool()).ToDataRes(types.Resource("gcp.project.certificateAuthorityService.caPool"))
+	},
 	"gcp.project.networkSecurityService.tlsInspectionPolicy.certificateIssuanceMode": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectNetworkSecurityServiceTlsInspectionPolicy).GetCertificateIssuanceMode()).ToDataRes(types.String)
 	},
@@ -22799,6 +22904,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.networkSecurityService.tlsInspectionPolicy.trustConfig": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectNetworkSecurityServiceTlsInspectionPolicy).GetTrustConfig()).ToDataRes(types.String)
+	},
+	"gcp.project.networkSecurityService.tlsInspectionPolicy.upstreamTrustConfig": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectNetworkSecurityServiceTlsInspectionPolicy).GetUpstreamTrustConfig()).ToDataRes(types.Resource("gcp.project.certificateManagerService.trustConfig"))
 	},
 	"gcp.project.networkSecurityService.tlsInspectionPolicy.created": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectNetworkSecurityServiceTlsInspectionPolicy).GetCreated()).ToDataRes(types.Time)
@@ -24158,6 +24266,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.memorystoreService.instance.caPool": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectMemorystoreServiceInstance).GetCaPool()).ToDataRes(types.Resource("gcp.project.certificateAuthorityService.caPool"))
+	},
+	"gcp.project.memorystoreService.instance.serverCaCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectMemorystoreServiceInstance).GetServerCaCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
 	},
 	"gcp.project.memorystoreService.instance.transitEncryptionMode": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectMemorystoreServiceInstance).GetTransitEncryptionMode()).ToDataRes(types.String)
@@ -25711,6 +25822,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectRedisServiceInstanceServerCaCert).Cert, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gcp.project.redisService.instance.serverCaCert.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectRedisServiceInstanceServerCaCert).Certificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
 	"gcp.project.redisService.instance.serverCaCert.createTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectRedisServiceInstanceServerCaCert).CreateTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
@@ -25853,6 +25968,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.redisService.cluster.caPool": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectRedisServiceCluster).CaPool, ok = plugin.RawToTValue[*mqlGcpProjectCertificateAuthorityServiceCaPool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.redisService.cluster.serverCaCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectRedisServiceCluster).ServerCaCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"gcp.project.redisService.cluster.aclPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -30359,6 +30478,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectSqlServiceInstance).ServerCaCertExpiration, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"gcp.project.sqlService.instance.serverCaCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSqlServiceInstance).ServerCaCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.sqlService.instance.serverCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSqlServiceInstance).ServerCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"gcp.project.sqlService.instance.ipv6Address": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectSqlServiceInstance).Ipv6Address, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -30597,6 +30724,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.sqlService.instance.sslCert.cert": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectSqlServiceInstanceSslCert).Cert, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.sqlService.instance.sslCert.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSqlServiceInstanceSslCert).Certificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
 		return
 	},
 	"gcp.project.sqlService.instance.sslCert.createTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -32527,6 +32658,42 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectGkeServiceCluster).UserManagedKeysConfig, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
 	},
+	"gcp.project.gkeService.cluster.clusterCaCertificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectGkeServiceCluster).ClusterCaCertificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
+	"gcp.project.gkeService.cluster.clusterCaPool": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectGkeServiceCluster).ClusterCaPool, ok = plugin.RawToTValue[*mqlGcpProjectCertificateAuthorityServiceCaPool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.gkeService.cluster.etcdApiCaPool": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectGkeServiceCluster).EtcdApiCaPool, ok = plugin.RawToTValue[*mqlGcpProjectCertificateAuthorityServiceCaPool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.gkeService.cluster.etcdPeerCaPool": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectGkeServiceCluster).EtcdPeerCaPool, ok = plugin.RawToTValue[*mqlGcpProjectCertificateAuthorityServiceCaPool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.gkeService.cluster.aggregationCaPool": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectGkeServiceCluster).AggregationCaPool, ok = plugin.RawToTValue[*mqlGcpProjectCertificateAuthorityServiceCaPool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.gkeService.cluster.serviceAccountSigningKeyVersions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectGkeServiceCluster).ServiceAccountSigningKeyVersions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.gkeService.cluster.serviceAccountVerificationKeyVersions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectGkeServiceCluster).ServiceAccountVerificationKeyVersions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.gkeService.cluster.controlPlaneDiskEncryptionKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectGkeServiceCluster).ControlPlaneDiskEncryptionKey, ok = plugin.RawToTValue[*mqlGcpProjectKmsServiceKeyringCryptokey](v.Value, v.Error)
+		return
+	},
+	"gcp.project.gkeService.cluster.etcdBackupEncryptionKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectGkeServiceCluster).EtcdBackupEncryptionKey, ok = plugin.RawToTValue[*mqlGcpProjectKmsServiceKeyringCryptokey](v.Value, v.Error)
+		return
+	},
 	"gcp.project.gkeService.cluster.anonymousAuthenticationConfig": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectGkeServiceCluster).AnonymousAuthenticationConfig, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
@@ -34271,6 +34438,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectKmsServiceKeyringCryptokey).CryptoKeyBackend, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gcp.project.kmsService.keyring.cryptokey.ekmConnection": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectKmsServiceKeyringCryptokey).EkmConnection, ok = plugin.RawToTValue[*mqlGcpProjectKmsServiceEkmConnection](v.Value, v.Error)
+		return
+	},
 	"gcp.project.kmsService.keyring.cryptokey.keyAccessJustificationsPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectKmsServiceKeyringCryptokey).KeyAccessJustificationsPolicy, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
@@ -34505,6 +34676,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.kmsService.ekmConnection.serviceResolvers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectKmsServiceEkmConnection).ServiceResolvers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.kmsService.ekmConnection.serverCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectKmsServiceEkmConnection).ServerCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"gcp.project.kmsService.keyring.importJob.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -35479,12 +35654,32 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectIamServiceWorkloadIdentityPool).AdditionalTrustAnchorCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
+	"gcp.project.iamService.workloadIdentityPool.additionalTrustAnchors": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectIamServiceWorkloadIdentityPool).AdditionalTrustAnchors, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"gcp.project.iamService.workloadIdentityPool.certificateIssuanceCaPools": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectIamServiceWorkloadIdentityPool).CertificateIssuanceCaPools, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
 	"gcp.project.iamService.workloadIdentityPool.certificateIssuanceUsesDefaultSharedCa": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectIamServiceWorkloadIdentityPool).CertificateIssuanceUsesDefaultSharedCa, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.iamService.workloadIdentityPool.certificateIssuancePools": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectIamServiceWorkloadIdentityPool).CertificateIssuancePools, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.iamService.workloadIdentityPool.certificateIssuanceKeyAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectIamServiceWorkloadIdentityPool).CertificateIssuanceKeyAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.iamService.workloadIdentityPool.certificateIssuanceLifetime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectIamServiceWorkloadIdentityPool).CertificateIssuanceLifetime, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.iamService.workloadIdentityPool.certificateIssuanceRotationWindowPercentage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectIamServiceWorkloadIdentityPool).CertificateIssuanceRotationWindowPercentage, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"gcp.project.iamService.workloadIdentityPool.providers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -35567,8 +35762,20 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectIamServiceWorkloadIdentityPoolProvider).SamlIdpMetadataXml, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gcp.project.iamService.workloadIdentityPool.provider.samlSigningCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectIamServiceWorkloadIdentityPoolProvider).SamlSigningCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"gcp.project.iamService.workloadIdentityPool.provider.x509TrustAnchorCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectIamServiceWorkloadIdentityPoolProvider).X509TrustAnchorCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.iamService.workloadIdentityPool.provider.x509TrustAnchors": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectIamServiceWorkloadIdentityPoolProvider).X509TrustAnchors, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.iamService.workloadIdentityPool.provider.x509IntermediateCas": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectIamServiceWorkloadIdentityPoolProvider).X509IntermediateCas, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"gcp.project.iamService.workloadIdentityPool.provider.actorProviders": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -35713,6 +35920,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.organization.workforcePool.provider.samlIdpMetadataXml": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpOrganizationWorkforcePoolProvider).SamlIdpMetadataXml, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.organization.workforcePool.provider.samlSigningCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpOrganizationWorkforcePoolProvider).SamlSigningCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"gcp.organization.workforcePool.provider.extraAttributesType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -40767,6 +40978,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectCertificateAuthorityServiceCertificateAuthority).CaPool, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gcp.project.certificateAuthorityService.certificateAuthority.pool": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCertificateAuthorityServiceCertificateAuthority).Pool, ok = plugin.RawToTValue[*mqlGcpProjectCertificateAuthorityServiceCaPool](v.Value, v.Error)
+		return
+	},
 	"gcp.project.certificateAuthorityService.certificateAuthority.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectCertificateAuthorityServiceCertificateAuthority).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -40777,6 +40992,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.certificateAuthorityService.certificateAuthority.keySpec": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectCertificateAuthorityServiceCertificateAuthority).KeySpec, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.certificateAuthorityService.certificateAuthority.keyAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCertificateAuthorityServiceCertificateAuthority).KeyAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.certificateAuthorityService.certificateAuthority.kmsKeyVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCertificateAuthorityServiceCertificateAuthority).KmsKeyVersion, ok = plugin.RawToTValue[*mqlGcpProjectKmsServiceKeyringCryptokeyVersion](v.Value, v.Error)
 		return
 	},
 	"gcp.project.certificateAuthorityService.certificateAuthority.config": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -40971,8 +41194,16 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectCertificateAuthorityServiceCertificate).CaPool, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gcp.project.certificateAuthorityService.certificate.pool": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCertificateAuthorityServiceCertificate).Pool, ok = plugin.RawToTValue[*mqlGcpProjectCertificateAuthorityServiceCaPool](v.Value, v.Error)
+		return
+	},
 	"gcp.project.certificateAuthorityService.certificate.issuerCertificateAuthority": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectCertificateAuthorityServiceCertificate).IssuerCertificateAuthority, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.certificateAuthorityService.certificate.issuer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCertificateAuthorityServiceCertificate).Issuer, ok = plugin.RawToTValue[*mqlGcpProjectCertificateAuthorityServiceCertificateAuthority](v.Value, v.Error)
 		return
 	},
 	"gcp.project.certificateAuthorityService.certificate.lifetime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -41393,6 +41624,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.certificateManagerService.trustConfig.allowlistedCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectCertificateManagerServiceTrustConfig).AllowlistedCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.certificateManagerService.trustConfig.trustAnchorCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCertificateManagerServiceTrustConfig).TrustAnchorCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.certificateManagerService.trustConfig.intermediateCaCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCertificateManagerServiceTrustConfig).IntermediateCaCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.certificateManagerService.trustConfig.spiffeTrustAnchorCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCertificateManagerServiceTrustConfig).SpiffeTrustAnchorCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.certificateManagerService.trustConfig.allowlist": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCertificateManagerServiceTrustConfig).Allowlist, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"gcp.resourcemanager.auditConfig.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -53131,6 +53378,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectNetworkSecurityServiceTlsInspectionPolicy).CaPool, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gcp.project.networkSecurityService.tlsInspectionPolicy.interceptCaPool": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectNetworkSecurityServiceTlsInspectionPolicy).InterceptCaPool, ok = plugin.RawToTValue[*mqlGcpProjectCertificateAuthorityServiceCaPool](v.Value, v.Error)
+		return
+	},
 	"gcp.project.networkSecurityService.tlsInspectionPolicy.certificateIssuanceMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectNetworkSecurityServiceTlsInspectionPolicy).CertificateIssuanceMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -53153,6 +53404,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.networkSecurityService.tlsInspectionPolicy.trustConfig": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectNetworkSecurityServiceTlsInspectionPolicy).TrustConfig, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.networkSecurityService.tlsInspectionPolicy.upstreamTrustConfig": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectNetworkSecurityServiceTlsInspectionPolicy).UpstreamTrustConfig, ok = plugin.RawToTValue[*mqlGcpProjectCertificateManagerServiceTrustConfig](v.Value, v.Error)
 		return
 	},
 	"gcp.project.networkSecurityService.tlsInspectionPolicy.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -55177,6 +55432,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.memorystoreService.instance.caPool": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectMemorystoreServiceInstance).CaPool, ok = plugin.RawToTValue[*mqlGcpProjectCertificateAuthorityServiceCaPool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.memorystoreService.instance.serverCaCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectMemorystoreServiceInstance).ServerCaCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"gcp.project.memorystoreService.instance.transitEncryptionMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -58443,6 +58702,7 @@ type mqlGcpProjectRedisServiceInstanceServerCaCert struct {
 	ProjectId       plugin.TValue[string]
 	SerialNumber    plugin.TValue[string]
 	Cert            plugin.TValue[string]
+	Certificate     plugin.TValue[plugin.Resource]
 	CreateTime      plugin.TValue[*time.Time]
 	ExpireTime      plugin.TValue[*time.Time]
 	Sha1Fingerprint plugin.TValue[string]
@@ -58497,6 +58757,22 @@ func (c *mqlGcpProjectRedisServiceInstanceServerCaCert) GetCert() *plugin.TValue
 	return &c.Cert
 }
 
+func (c *mqlGcpProjectRedisServiceInstanceServerCaCert) GetCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.Certificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.redisService.instance.serverCaCert", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.certificate()
+	})
+}
+
 func (c *mqlGcpProjectRedisServiceInstanceServerCaCert) GetCreateTime() *plugin.TValue[*time.Time] {
 	return &c.CreateTime
 }
@@ -58546,6 +58822,7 @@ type mqlGcpProjectRedisServiceCluster struct {
 	ServerCaMode                         plugin.TValue[string]
 	ServerCaPool                         plugin.TValue[string]
 	CaPool                               plugin.TValue[*mqlGcpProjectCertificateAuthorityServiceCaPool]
+	ServerCaCertificates                 plugin.TValue[[]any]
 	AclPolicy                            plugin.TValue[string]
 	AclPolicyAppliedRevision             plugin.TValue[string]
 	AclPolicyAppliedRevisionNumber       plugin.TValue[int64]
@@ -58751,6 +59028,22 @@ func (c *mqlGcpProjectRedisServiceCluster) GetCaPool() *plugin.TValue[*mqlGcpPro
 		}
 
 		return c.caPool()
+	})
+}
+
+func (c *mqlGcpProjectRedisServiceCluster) GetServerCaCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ServerCaCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.redisService.cluster", c.__id, "serverCaCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.serverCaCertificates()
 	})
 }
 
@@ -69536,6 +69829,8 @@ type mqlGcpProjectSqlServiceInstance struct {
 	ReplicationCluster                         plugin.TValue[any]
 	DrReplica                                  plugin.TValue[*mqlGcpProjectSqlServiceInstance]
 	ServerCaCertExpiration                     plugin.TValue[*time.Time]
+	ServerCaCertificates                       plugin.TValue[[]any]
+	ServerCertificates                         plugin.TValue[[]any]
 	Ipv6Address                                plugin.TValue[string]
 	NodeCount                                  plugin.TValue[int64]
 	Nodes                                      plugin.TValue[[]any]
@@ -69980,6 +70275,38 @@ func (c *mqlGcpProjectSqlServiceInstance) GetDrReplica() *plugin.TValue[*mqlGcpP
 
 func (c *mqlGcpProjectSqlServiceInstance) GetServerCaCertExpiration() *plugin.TValue[*time.Time] {
 	return &c.ServerCaCertExpiration
+}
+
+func (c *mqlGcpProjectSqlServiceInstance) GetServerCaCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ServerCaCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.sqlService.instance", c.__id, "serverCaCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.serverCaCertificates()
+	})
+}
+
+func (c *mqlGcpProjectSqlServiceInstance) GetServerCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ServerCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.sqlService.instance", c.__id, "serverCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.serverCertificates()
+	})
 }
 
 func (c *mqlGcpProjectSqlServiceInstance) GetIpv6Address() *plugin.TValue[string] {
@@ -70430,6 +70757,7 @@ type mqlGcpProjectSqlServiceInstanceSslCert struct {
 	Sha1Fingerprint  plugin.TValue[string]
 	CertSerialNumber plugin.TValue[string]
 	Cert             plugin.TValue[string]
+	Certificate      plugin.TValue[plugin.Resource]
 	CreateTime       plugin.TValue[*time.Time]
 	ExpirationTime   plugin.TValue[*time.Time]
 }
@@ -70493,6 +70821,22 @@ func (c *mqlGcpProjectSqlServiceInstanceSslCert) GetCertSerialNumber() *plugin.T
 
 func (c *mqlGcpProjectSqlServiceInstanceSslCert) GetCert() *plugin.TValue[string] {
 	return &c.Cert
+}
+
+func (c *mqlGcpProjectSqlServiceInstanceSslCert) GetCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.Certificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.sqlService.instance.sslCert", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.certificate()
+	})
 }
 
 func (c *mqlGcpProjectSqlServiceInstanceSslCert) GetCreateTime() *plugin.TValue[*time.Time] {
@@ -74453,6 +74797,15 @@ type mqlGcpProjectGkeServiceCluster struct {
 	MonitoringConfig                         plugin.TValue[any]
 	SecretManagerConfig                      plugin.TValue[any]
 	UserManagedKeysConfig                    plugin.TValue[any]
+	ClusterCaCertificate                     plugin.TValue[plugin.Resource]
+	ClusterCaPool                            plugin.TValue[*mqlGcpProjectCertificateAuthorityServiceCaPool]
+	EtcdApiCaPool                            plugin.TValue[*mqlGcpProjectCertificateAuthorityServiceCaPool]
+	EtcdPeerCaPool                           plugin.TValue[*mqlGcpProjectCertificateAuthorityServiceCaPool]
+	AggregationCaPool                        plugin.TValue[*mqlGcpProjectCertificateAuthorityServiceCaPool]
+	ServiceAccountSigningKeyVersions         plugin.TValue[[]any]
+	ServiceAccountVerificationKeyVersions    plugin.TValue[[]any]
+	ControlPlaneDiskEncryptionKey            plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
+	EtcdBackupEncryptionKey                  plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
 	AnonymousAuthenticationConfig            plugin.TValue[any]
 	Fleet                                    plugin.TValue[any]
 	RbacBindingConfig                        plugin.TValue[any]
@@ -74751,6 +75104,150 @@ func (c *mqlGcpProjectGkeServiceCluster) GetSecretManagerConfig() *plugin.TValue
 
 func (c *mqlGcpProjectGkeServiceCluster) GetUserManagedKeysConfig() *plugin.TValue[any] {
 	return &c.UserManagedKeysConfig
+}
+
+func (c *mqlGcpProjectGkeServiceCluster) GetClusterCaCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.ClusterCaCertificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.gkeService.cluster", c.__id, "clusterCaCertificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.clusterCaCertificate()
+	})
+}
+
+func (c *mqlGcpProjectGkeServiceCluster) GetClusterCaPool() *plugin.TValue[*mqlGcpProjectCertificateAuthorityServiceCaPool] {
+	return plugin.GetOrCompute[*mqlGcpProjectCertificateAuthorityServiceCaPool](&c.ClusterCaPool, func() (*mqlGcpProjectCertificateAuthorityServiceCaPool, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.gkeService.cluster", c.__id, "clusterCaPool")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectCertificateAuthorityServiceCaPool), nil
+			}
+		}
+
+		return c.clusterCaPool()
+	})
+}
+
+func (c *mqlGcpProjectGkeServiceCluster) GetEtcdApiCaPool() *plugin.TValue[*mqlGcpProjectCertificateAuthorityServiceCaPool] {
+	return plugin.GetOrCompute[*mqlGcpProjectCertificateAuthorityServiceCaPool](&c.EtcdApiCaPool, func() (*mqlGcpProjectCertificateAuthorityServiceCaPool, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.gkeService.cluster", c.__id, "etcdApiCaPool")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectCertificateAuthorityServiceCaPool), nil
+			}
+		}
+
+		return c.etcdApiCaPool()
+	})
+}
+
+func (c *mqlGcpProjectGkeServiceCluster) GetEtcdPeerCaPool() *plugin.TValue[*mqlGcpProjectCertificateAuthorityServiceCaPool] {
+	return plugin.GetOrCompute[*mqlGcpProjectCertificateAuthorityServiceCaPool](&c.EtcdPeerCaPool, func() (*mqlGcpProjectCertificateAuthorityServiceCaPool, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.gkeService.cluster", c.__id, "etcdPeerCaPool")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectCertificateAuthorityServiceCaPool), nil
+			}
+		}
+
+		return c.etcdPeerCaPool()
+	})
+}
+
+func (c *mqlGcpProjectGkeServiceCluster) GetAggregationCaPool() *plugin.TValue[*mqlGcpProjectCertificateAuthorityServiceCaPool] {
+	return plugin.GetOrCompute[*mqlGcpProjectCertificateAuthorityServiceCaPool](&c.AggregationCaPool, func() (*mqlGcpProjectCertificateAuthorityServiceCaPool, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.gkeService.cluster", c.__id, "aggregationCaPool")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectCertificateAuthorityServiceCaPool), nil
+			}
+		}
+
+		return c.aggregationCaPool()
+	})
+}
+
+func (c *mqlGcpProjectGkeServiceCluster) GetServiceAccountSigningKeyVersions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ServiceAccountSigningKeyVersions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.gkeService.cluster", c.__id, "serviceAccountSigningKeyVersions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.serviceAccountSigningKeyVersions()
+	})
+}
+
+func (c *mqlGcpProjectGkeServiceCluster) GetServiceAccountVerificationKeyVersions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ServiceAccountVerificationKeyVersions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.gkeService.cluster", c.__id, "serviceAccountVerificationKeyVersions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.serviceAccountVerificationKeyVersions()
+	})
+}
+
+func (c *mqlGcpProjectGkeServiceCluster) GetControlPlaneDiskEncryptionKey() *plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey] {
+	return plugin.GetOrCompute[*mqlGcpProjectKmsServiceKeyringCryptokey](&c.ControlPlaneDiskEncryptionKey, func() (*mqlGcpProjectKmsServiceKeyringCryptokey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.gkeService.cluster", c.__id, "controlPlaneDiskEncryptionKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectKmsServiceKeyringCryptokey), nil
+			}
+		}
+
+		return c.controlPlaneDiskEncryptionKey()
+	})
+}
+
+func (c *mqlGcpProjectGkeServiceCluster) GetEtcdBackupEncryptionKey() *plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey] {
+	return plugin.GetOrCompute[*mqlGcpProjectKmsServiceKeyringCryptokey](&c.EtcdBackupEncryptionKey, func() (*mqlGcpProjectKmsServiceKeyringCryptokey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.gkeService.cluster", c.__id, "etcdBackupEncryptionKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectKmsServiceKeyringCryptokey), nil
+			}
+		}
+
+		return c.etcdBackupEncryptionKey()
+	})
 }
 
 func (c *mqlGcpProjectGkeServiceCluster) GetAnonymousAuthenticationConfig() *plugin.TValue[any] {
@@ -79158,6 +79655,7 @@ type mqlGcpProjectKmsServiceKeyringCryptokey struct {
 	ImportOnly                    plugin.TValue[bool]
 	DestroyScheduledDuration      plugin.TValue[*time.Time]
 	CryptoKeyBackend              plugin.TValue[string]
+	EkmConnection                 plugin.TValue[*mqlGcpProjectKmsServiceEkmConnection]
 	KeyAccessJustificationsPolicy plugin.TValue[any]
 	Versions                      plugin.TValue[[]any]
 	IamPolicy                     plugin.TValue[[]any]
@@ -79267,6 +79765,22 @@ func (c *mqlGcpProjectKmsServiceKeyringCryptokey) GetDestroyScheduledDuration() 
 
 func (c *mqlGcpProjectKmsServiceKeyringCryptokey) GetCryptoKeyBackend() *plugin.TValue[string] {
 	return &c.CryptoKeyBackend
+}
+
+func (c *mqlGcpProjectKmsServiceKeyringCryptokey) GetEkmConnection() *plugin.TValue[*mqlGcpProjectKmsServiceEkmConnection] {
+	return plugin.GetOrCompute[*mqlGcpProjectKmsServiceEkmConnection](&c.EkmConnection, func() (*mqlGcpProjectKmsServiceEkmConnection, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.kmsService.keyring.cryptokey", c.__id, "ekmConnection")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectKmsServiceEkmConnection), nil
+			}
+		}
+
+		return c.ekmConnection()
+	})
 }
 
 func (c *mqlGcpProjectKmsServiceKeyringCryptokey) GetKeyAccessJustificationsPolicy() *plugin.TValue[any] {
@@ -79766,16 +80280,17 @@ func (c *mqlGcpProjectKmsServiceKeyringCryptokeyVersionExternalProtectionLevelOp
 type mqlGcpProjectKmsServiceEkmConnection struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlGcpProjectKmsServiceEkmConnectionInternal it will be used here
-	ProjectId         plugin.TValue[string]
-	ResourcePath      plugin.TValue[string]
-	Name              plugin.TValue[string]
-	Location          plugin.TValue[string]
-	Created           plugin.TValue[*time.Time]
-	Etag              plugin.TValue[string]
-	KeyManagementMode plugin.TValue[string]
-	CryptoSpacePath   plugin.TValue[string]
-	ServiceResolvers  plugin.TValue[[]any]
+	mqlGcpProjectKmsServiceEkmConnectionInternal
+	ProjectId          plugin.TValue[string]
+	ResourcePath       plugin.TValue[string]
+	Name               plugin.TValue[string]
+	Location           plugin.TValue[string]
+	Created            plugin.TValue[*time.Time]
+	Etag               plugin.TValue[string]
+	KeyManagementMode  plugin.TValue[string]
+	CryptoSpacePath    plugin.TValue[string]
+	ServiceResolvers   plugin.TValue[[]any]
+	ServerCertificates plugin.TValue[[]any]
 }
 
 // createGcpProjectKmsServiceEkmConnection creates a new instance of this resource
@@ -79849,6 +80364,22 @@ func (c *mqlGcpProjectKmsServiceEkmConnection) GetCryptoSpacePath() *plugin.TVal
 
 func (c *mqlGcpProjectKmsServiceEkmConnection) GetServiceResolvers() *plugin.TValue[[]any] {
 	return &c.ServiceResolvers
+}
+
+func (c *mqlGcpProjectKmsServiceEkmConnection) GetServerCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ServerCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.kmsService.ekmConnection", c.__id, "serverCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.serverCertificates()
+	})
 }
 
 // mqlGcpProjectKmsServiceKeyringImportJob for the gcp.project.kmsService.keyring.importJob resource
@@ -82312,21 +82843,26 @@ func (c *mqlGcpProjectIamServiceDenyPolicy) GetUpdated() *plugin.TValue[*time.Ti
 type mqlGcpProjectIamServiceWorkloadIdentityPool struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlGcpProjectIamServiceWorkloadIdentityPoolInternal it will be used here
-	ProjectId                              plugin.TValue[string]
-	Name                                   plugin.TValue[string]
-	PoolId                                 plugin.TValue[string]
-	DisplayName                            plugin.TValue[string]
-	Description                            plugin.TValue[string]
-	State                                  plugin.TValue[string]
-	Disabled                               plugin.TValue[bool]
-	ExpireTime                             plugin.TValue[*time.Time]
-	Mode                                   plugin.TValue[string]
-	AdditionalTrustDomains                 plugin.TValue[[]any]
-	AdditionalTrustAnchorCount             plugin.TValue[int64]
-	CertificateIssuanceCaPools             plugin.TValue[map[string]any]
-	CertificateIssuanceUsesDefaultSharedCa plugin.TValue[bool]
-	Providers                              plugin.TValue[[]any]
+	mqlGcpProjectIamServiceWorkloadIdentityPoolInternal
+	ProjectId                                   plugin.TValue[string]
+	Name                                        plugin.TValue[string]
+	PoolId                                      plugin.TValue[string]
+	DisplayName                                 plugin.TValue[string]
+	Description                                 plugin.TValue[string]
+	State                                       plugin.TValue[string]
+	Disabled                                    plugin.TValue[bool]
+	ExpireTime                                  plugin.TValue[*time.Time]
+	Mode                                        plugin.TValue[string]
+	AdditionalTrustDomains                      plugin.TValue[[]any]
+	AdditionalTrustAnchorCount                  plugin.TValue[int64]
+	AdditionalTrustAnchors                      plugin.TValue[[]any]
+	CertificateIssuanceCaPools                  plugin.TValue[map[string]any]
+	CertificateIssuanceUsesDefaultSharedCa      plugin.TValue[bool]
+	CertificateIssuancePools                    plugin.TValue[[]any]
+	CertificateIssuanceKeyAlgorithm             plugin.TValue[string]
+	CertificateIssuanceLifetime                 plugin.TValue[string]
+	CertificateIssuanceRotationWindowPercentage plugin.TValue[int64]
+	Providers                                   plugin.TValue[[]any]
 }
 
 // createGcpProjectIamServiceWorkloadIdentityPool creates a new instance of this resource
@@ -82410,12 +82946,56 @@ func (c *mqlGcpProjectIamServiceWorkloadIdentityPool) GetAdditionalTrustAnchorCo
 	return &c.AdditionalTrustAnchorCount
 }
 
+func (c *mqlGcpProjectIamServiceWorkloadIdentityPool) GetAdditionalTrustAnchors() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AdditionalTrustAnchors, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.iamService.workloadIdentityPool", c.__id, "additionalTrustAnchors")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.additionalTrustAnchors()
+	})
+}
+
 func (c *mqlGcpProjectIamServiceWorkloadIdentityPool) GetCertificateIssuanceCaPools() *plugin.TValue[map[string]any] {
 	return &c.CertificateIssuanceCaPools
 }
 
 func (c *mqlGcpProjectIamServiceWorkloadIdentityPool) GetCertificateIssuanceUsesDefaultSharedCa() *plugin.TValue[bool] {
 	return &c.CertificateIssuanceUsesDefaultSharedCa
+}
+
+func (c *mqlGcpProjectIamServiceWorkloadIdentityPool) GetCertificateIssuancePools() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CertificateIssuancePools, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.iamService.workloadIdentityPool", c.__id, "certificateIssuancePools")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificateIssuancePools()
+	})
+}
+
+func (c *mqlGcpProjectIamServiceWorkloadIdentityPool) GetCertificateIssuanceKeyAlgorithm() *plugin.TValue[string] {
+	return &c.CertificateIssuanceKeyAlgorithm
+}
+
+func (c *mqlGcpProjectIamServiceWorkloadIdentityPool) GetCertificateIssuanceLifetime() *plugin.TValue[string] {
+	return &c.CertificateIssuanceLifetime
+}
+
+func (c *mqlGcpProjectIamServiceWorkloadIdentityPool) GetCertificateIssuanceRotationWindowPercentage() *plugin.TValue[int64] {
+	return &c.CertificateIssuanceRotationWindowPercentage
 }
 
 func (c *mqlGcpProjectIamServiceWorkloadIdentityPool) GetProviders() *plugin.TValue[[]any] {
@@ -82439,26 +83019,29 @@ type mqlGcpProjectIamServiceWorkloadIdentityPoolProvider struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlGcpProjectIamServiceWorkloadIdentityPoolProviderInternal
-	ProjectId             plugin.TValue[string]
-	Name                  plugin.TValue[string]
-	ProviderId            plugin.TValue[string]
-	PoolId                plugin.TValue[string]
-	DisplayName           plugin.TValue[string]
-	Description           plugin.TValue[string]
-	State                 plugin.TValue[string]
-	Disabled              plugin.TValue[bool]
-	ExpireTime            plugin.TValue[*time.Time]
-	AttributeMapping      plugin.TValue[map[string]any]
-	AttributeCondition    plugin.TValue[string]
-	HasAttributeCondition plugin.TValue[bool]
-	ProviderType          plugin.TValue[string]
-	AwsAccountId          plugin.TValue[string]
-	OidcIssuerUri         plugin.TValue[string]
-	OidcAllowedAudiences  plugin.TValue[[]any]
-	OidcDiscoveryUri      plugin.TValue[string]
-	SamlIdpMetadataXml    plugin.TValue[string]
-	X509TrustAnchorCount  plugin.TValue[int64]
-	ActorProviders        plugin.TValue[[]any]
+	ProjectId               plugin.TValue[string]
+	Name                    plugin.TValue[string]
+	ProviderId              plugin.TValue[string]
+	PoolId                  plugin.TValue[string]
+	DisplayName             plugin.TValue[string]
+	Description             plugin.TValue[string]
+	State                   plugin.TValue[string]
+	Disabled                plugin.TValue[bool]
+	ExpireTime              plugin.TValue[*time.Time]
+	AttributeMapping        plugin.TValue[map[string]any]
+	AttributeCondition      plugin.TValue[string]
+	HasAttributeCondition   plugin.TValue[bool]
+	ProviderType            plugin.TValue[string]
+	AwsAccountId            plugin.TValue[string]
+	OidcIssuerUri           plugin.TValue[string]
+	OidcAllowedAudiences    plugin.TValue[[]any]
+	OidcDiscoveryUri        plugin.TValue[string]
+	SamlIdpMetadataXml      plugin.TValue[string]
+	SamlSigningCertificates plugin.TValue[[]any]
+	X509TrustAnchorCount    plugin.TValue[int64]
+	X509TrustAnchors        plugin.TValue[[]any]
+	X509IntermediateCas     plugin.TValue[[]any]
+	ActorProviders          plugin.TValue[[]any]
 }
 
 // createGcpProjectIamServiceWorkloadIdentityPoolProvider creates a new instance of this resource
@@ -82572,8 +83155,56 @@ func (c *mqlGcpProjectIamServiceWorkloadIdentityPoolProvider) GetSamlIdpMetadata
 	return &c.SamlIdpMetadataXml
 }
 
+func (c *mqlGcpProjectIamServiceWorkloadIdentityPoolProvider) GetSamlSigningCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SamlSigningCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.iamService.workloadIdentityPool.provider", c.__id, "samlSigningCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.samlSigningCertificates()
+	})
+}
+
 func (c *mqlGcpProjectIamServiceWorkloadIdentityPoolProvider) GetX509TrustAnchorCount() *plugin.TValue[int64] {
 	return &c.X509TrustAnchorCount
+}
+
+func (c *mqlGcpProjectIamServiceWorkloadIdentityPoolProvider) GetX509TrustAnchors() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.X509TrustAnchors, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.iamService.workloadIdentityPool.provider", c.__id, "x509TrustAnchors")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.x509TrustAnchors()
+	})
+}
+
+func (c *mqlGcpProjectIamServiceWorkloadIdentityPoolProvider) GetX509IntermediateCas() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.X509IntermediateCas, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.iamService.workloadIdentityPool.provider", c.__id, "x509IntermediateCas")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.x509IntermediateCas()
+	})
 }
 
 func (c *mqlGcpProjectIamServiceWorkloadIdentityPoolProvider) GetActorProviders() *plugin.TValue[[]any] {
@@ -82734,6 +83365,7 @@ type mqlGcpOrganizationWorkforcePoolProvider struct {
 	OidcWebSsoAssertionClaimsBehavior plugin.TValue[string]
 	OidcWebSsoAdditionalScopes        plugin.TValue[[]any]
 	SamlIdpMetadataXml                plugin.TValue[string]
+	SamlSigningCertificates           plugin.TValue[[]any]
 	ExtraAttributesType               plugin.TValue[string]
 	ExtraAttributesIssuerUri          plugin.TValue[string]
 }
@@ -82857,6 +83489,22 @@ func (c *mqlGcpOrganizationWorkforcePoolProvider) GetOidcWebSsoAdditionalScopes(
 
 func (c *mqlGcpOrganizationWorkforcePoolProvider) GetSamlIdpMetadataXml() *plugin.TValue[string] {
 	return &c.SamlIdpMetadataXml
+}
+
+func (c *mqlGcpOrganizationWorkforcePoolProvider) GetSamlSigningCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SamlSigningCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.organization.workforcePool.provider", c.__id, "samlSigningCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.samlSigningCertificates()
+	})
 }
 
 func (c *mqlGcpOrganizationWorkforcePoolProvider) GetExtraAttributesType() *plugin.TValue[string] {
@@ -94600,15 +95248,18 @@ func (c *mqlGcpProjectCertificateAuthorityServiceCaPool) GetIamPolicy() *plugin.
 type mqlGcpProjectCertificateAuthorityServiceCertificateAuthority struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlGcpProjectCertificateAuthorityServiceCertificateAuthorityInternal it will be used here
+	mqlGcpProjectCertificateAuthorityServiceCertificateAuthorityInternal
 	ProjectId                  plugin.TValue[string]
 	ResourcePath               plugin.TValue[string]
 	Name                       plugin.TValue[string]
 	Location                   plugin.TValue[string]
 	CaPool                     plugin.TValue[string]
+	Pool                       plugin.TValue[*mqlGcpProjectCertificateAuthorityServiceCaPool]
 	Type                       plugin.TValue[string]
 	State                      plugin.TValue[string]
 	KeySpec                    plugin.TValue[any]
+	KeyAlgorithm               plugin.TValue[string]
+	KmsKeyVersion              plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokeyVersion]
 	Config                     plugin.TValue[any]
 	Lifetime                   plugin.TValue[string]
 	PemCaCertificates          plugin.TValue[[]any]
@@ -94683,6 +95334,22 @@ func (c *mqlGcpProjectCertificateAuthorityServiceCertificateAuthority) GetCaPool
 	return &c.CaPool
 }
 
+func (c *mqlGcpProjectCertificateAuthorityServiceCertificateAuthority) GetPool() *plugin.TValue[*mqlGcpProjectCertificateAuthorityServiceCaPool] {
+	return plugin.GetOrCompute[*mqlGcpProjectCertificateAuthorityServiceCaPool](&c.Pool, func() (*mqlGcpProjectCertificateAuthorityServiceCaPool, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.certificateAuthorityService.certificateAuthority", c.__id, "pool")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectCertificateAuthorityServiceCaPool), nil
+			}
+		}
+
+		return c.pool()
+	})
+}
+
 func (c *mqlGcpProjectCertificateAuthorityServiceCertificateAuthority) GetType() *plugin.TValue[string] {
 	return &c.Type
 }
@@ -94693,6 +95360,26 @@ func (c *mqlGcpProjectCertificateAuthorityServiceCertificateAuthority) GetState(
 
 func (c *mqlGcpProjectCertificateAuthorityServiceCertificateAuthority) GetKeySpec() *plugin.TValue[any] {
 	return &c.KeySpec
+}
+
+func (c *mqlGcpProjectCertificateAuthorityServiceCertificateAuthority) GetKeyAlgorithm() *plugin.TValue[string] {
+	return &c.KeyAlgorithm
+}
+
+func (c *mqlGcpProjectCertificateAuthorityServiceCertificateAuthority) GetKmsKeyVersion() *plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokeyVersion] {
+	return plugin.GetOrCompute[*mqlGcpProjectKmsServiceKeyringCryptokeyVersion](&c.KmsKeyVersion, func() (*mqlGcpProjectKmsServiceKeyringCryptokeyVersion, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.certificateAuthorityService.certificateAuthority", c.__id, "kmsKeyVersion")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectKmsServiceKeyringCryptokeyVersion), nil
+			}
+		}
+
+		return c.kmsKeyVersion()
+	})
 }
 
 func (c *mqlGcpProjectCertificateAuthorityServiceCertificateAuthority) GetConfig() *plugin.TValue[any] {
@@ -95006,7 +95693,9 @@ type mqlGcpProjectCertificateAuthorityServiceCertificate struct {
 	Name                       plugin.TValue[string]
 	Location                   plugin.TValue[string]
 	CaPool                     plugin.TValue[string]
+	Pool                       plugin.TValue[*mqlGcpProjectCertificateAuthorityServiceCaPool]
 	IssuerCertificateAuthority plugin.TValue[string]
+	Issuer                     plugin.TValue[*mqlGcpProjectCertificateAuthorityServiceCertificateAuthority]
 	Lifetime                   plugin.TValue[string]
 	RequestedNotBeforeTime     plugin.TValue[*time.Time]
 	SubjectDescription         plugin.TValue[any]
@@ -95077,8 +95766,40 @@ func (c *mqlGcpProjectCertificateAuthorityServiceCertificate) GetCaPool() *plugi
 	return &c.CaPool
 }
 
+func (c *mqlGcpProjectCertificateAuthorityServiceCertificate) GetPool() *plugin.TValue[*mqlGcpProjectCertificateAuthorityServiceCaPool] {
+	return plugin.GetOrCompute[*mqlGcpProjectCertificateAuthorityServiceCaPool](&c.Pool, func() (*mqlGcpProjectCertificateAuthorityServiceCaPool, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.certificateAuthorityService.certificate", c.__id, "pool")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectCertificateAuthorityServiceCaPool), nil
+			}
+		}
+
+		return c.pool()
+	})
+}
+
 func (c *mqlGcpProjectCertificateAuthorityServiceCertificate) GetIssuerCertificateAuthority() *plugin.TValue[string] {
 	return &c.IssuerCertificateAuthority
+}
+
+func (c *mqlGcpProjectCertificateAuthorityServiceCertificate) GetIssuer() *plugin.TValue[*mqlGcpProjectCertificateAuthorityServiceCertificateAuthority] {
+	return plugin.GetOrCompute[*mqlGcpProjectCertificateAuthorityServiceCertificateAuthority](&c.Issuer, func() (*mqlGcpProjectCertificateAuthorityServiceCertificateAuthority, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.certificateAuthorityService.certificate", c.__id, "issuer")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectCertificateAuthorityServiceCertificateAuthority), nil
+			}
+		}
+
+		return c.issuer()
+	})
 }
 
 func (c *mqlGcpProjectCertificateAuthorityServiceCertificate) GetLifetime() *plugin.TValue[string] {
@@ -95904,19 +96625,23 @@ func (c *mqlGcpProjectCertificateManagerServiceCertificateIssuanceConfig) GetKey
 type mqlGcpProjectCertificateManagerServiceTrustConfig struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlGcpProjectCertificateManagerServiceTrustConfigInternal it will be used here
-	ProjectId               plugin.TValue[string]
-	ResourcePath            plugin.TValue[string]
-	Name                    plugin.TValue[string]
-	Location                plugin.TValue[string]
-	Description             plugin.TValue[string]
-	Labels                  plugin.TValue[map[string]any]
-	CreateTime              plugin.TValue[*time.Time]
-	UpdateTime              plugin.TValue[*time.Time]
-	Etag                    plugin.TValue[string]
-	TrustStores             plugin.TValue[[]any]
-	SpiffeTrustStores       plugin.TValue[map[string]any]
-	AllowlistedCertificates plugin.TValue[[]any]
+	mqlGcpProjectCertificateManagerServiceTrustConfigInternal
+	ProjectId                     plugin.TValue[string]
+	ResourcePath                  plugin.TValue[string]
+	Name                          plugin.TValue[string]
+	Location                      plugin.TValue[string]
+	Description                   plugin.TValue[string]
+	Labels                        plugin.TValue[map[string]any]
+	CreateTime                    plugin.TValue[*time.Time]
+	UpdateTime                    plugin.TValue[*time.Time]
+	Etag                          plugin.TValue[string]
+	TrustStores                   plugin.TValue[[]any]
+	SpiffeTrustStores             plugin.TValue[map[string]any]
+	AllowlistedCertificates       plugin.TValue[[]any]
+	TrustAnchorCertificates       plugin.TValue[[]any]
+	IntermediateCaCertificates    plugin.TValue[[]any]
+	SpiffeTrustAnchorCertificates plugin.TValue[[]any]
+	Allowlist                     plugin.TValue[[]any]
 }
 
 // createGcpProjectCertificateManagerServiceTrustConfig creates a new instance of this resource
@@ -96002,6 +96727,70 @@ func (c *mqlGcpProjectCertificateManagerServiceTrustConfig) GetSpiffeTrustStores
 
 func (c *mqlGcpProjectCertificateManagerServiceTrustConfig) GetAllowlistedCertificates() *plugin.TValue[[]any] {
 	return &c.AllowlistedCertificates
+}
+
+func (c *mqlGcpProjectCertificateManagerServiceTrustConfig) GetTrustAnchorCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TrustAnchorCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.certificateManagerService.trustConfig", c.__id, "trustAnchorCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.trustAnchorCertificates()
+	})
+}
+
+func (c *mqlGcpProjectCertificateManagerServiceTrustConfig) GetIntermediateCaCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IntermediateCaCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.certificateManagerService.trustConfig", c.__id, "intermediateCaCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.intermediateCaCertificates()
+	})
+}
+
+func (c *mqlGcpProjectCertificateManagerServiceTrustConfig) GetSpiffeTrustAnchorCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SpiffeTrustAnchorCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.certificateManagerService.trustConfig", c.__id, "spiffeTrustAnchorCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.spiffeTrustAnchorCertificates()
+	})
+}
+
+func (c *mqlGcpProjectCertificateManagerServiceTrustConfig) GetAllowlist() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Allowlist, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.certificateManagerService.trustConfig", c.__id, "allowlist")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.allowlist()
+	})
 }
 
 // mqlGcpResourcemanagerAuditConfig for the gcp.resourcemanager.auditConfig resource
@@ -124935,16 +125724,18 @@ func (c *mqlGcpProjectNetworkSecurityServiceClientTlsPolicy) GetUpdated() *plugi
 type mqlGcpProjectNetworkSecurityServiceTlsInspectionPolicy struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlGcpProjectNetworkSecurityServiceTlsInspectionPolicyInternal it will be used here
+	mqlGcpProjectNetworkSecurityServiceTlsInspectionPolicyInternal
 	Name                    plugin.TValue[string]
 	Description             plugin.TValue[string]
 	CaPool                  plugin.TValue[string]
+	InterceptCaPool         plugin.TValue[*mqlGcpProjectCertificateAuthorityServiceCaPool]
 	CertificateIssuanceMode plugin.TValue[string]
 	MinTlsVersion           plugin.TValue[string]
 	TlsFeatureProfile       plugin.TValue[string]
 	CustomTlsFeatures       plugin.TValue[[]any]
 	ExcludePublicCaSet      plugin.TValue[bool]
 	TrustConfig             plugin.TValue[string]
+	UpstreamTrustConfig     plugin.TValue[*mqlGcpProjectCertificateManagerServiceTrustConfig]
 	Created                 plugin.TValue[*time.Time]
 	Updated                 plugin.TValue[*time.Time]
 }
@@ -124998,6 +125789,22 @@ func (c *mqlGcpProjectNetworkSecurityServiceTlsInspectionPolicy) GetCaPool() *pl
 	return &c.CaPool
 }
 
+func (c *mqlGcpProjectNetworkSecurityServiceTlsInspectionPolicy) GetInterceptCaPool() *plugin.TValue[*mqlGcpProjectCertificateAuthorityServiceCaPool] {
+	return plugin.GetOrCompute[*mqlGcpProjectCertificateAuthorityServiceCaPool](&c.InterceptCaPool, func() (*mqlGcpProjectCertificateAuthorityServiceCaPool, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.networkSecurityService.tlsInspectionPolicy", c.__id, "interceptCaPool")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectCertificateAuthorityServiceCaPool), nil
+			}
+		}
+
+		return c.interceptCaPool()
+	})
+}
+
 func (c *mqlGcpProjectNetworkSecurityServiceTlsInspectionPolicy) GetCertificateIssuanceMode() *plugin.TValue[string] {
 	return &c.CertificateIssuanceMode
 }
@@ -125020,6 +125827,22 @@ func (c *mqlGcpProjectNetworkSecurityServiceTlsInspectionPolicy) GetExcludePubli
 
 func (c *mqlGcpProjectNetworkSecurityServiceTlsInspectionPolicy) GetTrustConfig() *plugin.TValue[string] {
 	return &c.TrustConfig
+}
+
+func (c *mqlGcpProjectNetworkSecurityServiceTlsInspectionPolicy) GetUpstreamTrustConfig() *plugin.TValue[*mqlGcpProjectCertificateManagerServiceTrustConfig] {
+	return plugin.GetOrCompute[*mqlGcpProjectCertificateManagerServiceTrustConfig](&c.UpstreamTrustConfig, func() (*mqlGcpProjectCertificateManagerServiceTrustConfig, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.networkSecurityService.tlsInspectionPolicy", c.__id, "upstreamTrustConfig")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectCertificateManagerServiceTrustConfig), nil
+			}
+		}
+
+		return c.upstreamTrustConfig()
+	})
 }
 
 func (c *mqlGcpProjectNetworkSecurityServiceTlsInspectionPolicy) GetCreated() *plugin.TValue[*time.Time] {
@@ -130081,6 +130904,7 @@ type mqlGcpProjectMemorystoreServiceInstance struct {
 	ServerCaMode                   plugin.TValue[string]
 	ServerCaPool                   plugin.TValue[string]
 	CaPool                         plugin.TValue[*mqlGcpProjectCertificateAuthorityServiceCaPool]
+	ServerCaCertificates           plugin.TValue[[]any]
 	TransitEncryptionMode          plugin.TValue[string]
 	KmsKey                         plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
 	EncryptionInfo                 plugin.TValue[any]
@@ -130234,6 +131058,22 @@ func (c *mqlGcpProjectMemorystoreServiceInstance) GetCaPool() *plugin.TValue[*mq
 		}
 
 		return c.caPool()
+	})
+}
+
+func (c *mqlGcpProjectMemorystoreServiceInstance) GetServerCaCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ServerCaCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.memorystoreService.instance", c.__id, "serverCaCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.serverCaCertificates()
 	})
 }
 

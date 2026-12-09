@@ -708,6 +708,12 @@ private gcp.project.redisService.instance.serverCaCert @defaults("serialNumber s
   serialNumber string
   // PEM representation of the certificate
   cert string
+  // Parsed server CA certificate
+  //
+  // Parsed from `cert`, so the CA's key type and size, signature algorithm,
+  // subject, and validity are queryable. Null when `cert` holds no
+  // certificate.
+  certificate() network.certificate
   // The time the certificate was created
   createTime time
   // The time the certificate expires
@@ -818,6 +824,13 @@ private gcp.project.redisService.cluster @defaults("name") {
   // Set when `serverCaMode` is CUSTOMER_MANAGED_CAS_CA. Null when the cluster
   // uses a Google-managed CA, or the pool cannot be listed.
   caPool() gcp.project.certificateAuthorityService.caPool
+  // Certificates of the Google-managed CA that issues the cluster's server certificates
+  //
+  // The CA certificate chains clients trust for in-transit encryption: the
+  // cluster's own CA, or the regional CA shared by clusters when
+  // `serverCaMode` is GOOGLE_MANAGED_SHARED_CA. Empty when `serverCaMode` is
+  // CUSTOMER_MANAGED_CAS_CA; the certificates of that CA are under `caPool`.
+  serverCaCertificates() []network.certificate
   // Resource name of the ACL policy attached to the cluster
   //
   // An ACL policy defines the Valkey or Redis users and the commands and
@@ -4325,6 +4338,21 @@ private gcp.project.sqlService.instance @defaults("name") {
   drReplica() gcp.project.sqlService.instance
   // Expiration time of the instance's server CA certificate used for TLS
   serverCaCertExpiration time
+  // Server CA certificates the instance's clients trust
+  //
+  // Every server CA version of the instance: the one in use, one added for
+  // an upcoming rotation, and one rotated out. Parsed, so the key type and
+  // size, signature algorithm, subject, and validity of each CA are
+  // queryable.
+  serverCaCertificates() []network.certificate
+  // Server certificates the instance presents
+  //
+  // Every server certificate version: the one in use, one added for an
+  // upcoming rotation, and one rotated out. Listed only for instances whose
+  // server CA mode is GOOGLE_MANAGED_CAS_CA or CUSTOMER_MANAGED_CAS_CA; empty
+  // for an instance with a Google-managed internal CA, which the API lists no
+  // server certificate for.
+  serverCertificates() []network.certificate
   // IPv6 address assigned to the instance
   ipv6Address string
   // Number of nodes in the instance's read pool
@@ -4535,6 +4563,11 @@ private gcp.project.sqlService.instance.sslCert @defaults("commonName sha1Finger
   certSerialNumber string
   // PEM representation of the certificate
   cert string
+  // Parsed client certificate
+  //
+  // Parsed from `cert`, so key type and size, signature algorithm, issuer,
+  // and validity are queryable. Null when `cert` holds no certificate.
+  certificate() network.certificate
   // Creation time
   createTime time
   // Expiration time
@@ -6117,6 +6150,51 @@ private gcp.project.gkeService.cluster @defaults("name description location stat
   // the control-plane disk encryption key, and the GKE-ops etcd backup
   // encryption key.
   userManagedKeysConfig dict
+  // Certificate of the cluster's root CA
+  //
+  // The CA that signs the Kubernetes API server certificate and that clients
+  // trust when they connect to the control plane. Parsed, so its key type and
+  // size, signature algorithm, and validity are queryable. Null when the
+  // cluster reports no CA certificate.
+  clusterCaCertificate() network.certificate
+  // Certificate Authority Service CA pool that backs the cluster CA
+  //
+  // Null when the cluster CA is managed by Google, or the pool is not in the
+  // CA pool list of its project.
+  clusterCaPool() gcp.project.certificateAuthorityService.caPool
+  // Certificate Authority Service CA pool that backs the etcd API CA
+  //
+  // Null when the etcd API CA is managed by Google, or the pool is not in the
+  // CA pool list of its project.
+  etcdApiCaPool() gcp.project.certificateAuthorityService.caPool
+  // Certificate Authority Service CA pool that backs the etcd peer CA
+  //
+  // Null when the etcd peer CA is managed by Google, or the pool is not in
+  // the CA pool list of its project.
+  etcdPeerCaPool() gcp.project.certificateAuthorityService.caPool
+  // Certificate Authority Service CA pool that backs the aggregation CA
+  //
+  // Null when the aggregation CA is managed by Google, or the pool is not in
+  // the CA pool list of its project.
+  aggregationCaPool() gcp.project.certificateAuthorityService.caPool
+  // Cloud KMS key versions that sign the cluster's Kubernetes service account tokens
+  //
+  // Empty when Google manages the signing keys. A key version that is not in
+  // the version list of its key is left out.
+  serviceAccountSigningKeyVersions() []gcp.project.kmsService.keyring.cryptokey.version
+  // Cloud KMS key versions that verify the cluster's Kubernetes service account tokens
+  //
+  // Empty when Google manages the verification keys. A key version that is
+  // not in the version list of its key is left out.
+  serviceAccountVerificationKeyVersions() []gcp.project.kmsService.keyring.cryptokey.version
+  // Cloud KMS key that encrypts the Confidential Hyperdisks of the control plane nodes
+  //
+  // Null when no customer-managed key is configured.
+  controlPlaneDiskEncryptionKey() gcp.project.kmsService.keyring.cryptokey
+  // Cloud KMS key that encrypts the internal etcd backups
+  //
+  // Null when no customer-managed key is configured.
+  etcdBackupEncryptionKey() gcp.project.kmsService.keyring.cryptokey
   // Anonymous authentication configuration
   //
   // Controls whether anonymous access to non-health-check endpoints is
@@ -7562,7 +7640,16 @@ private gcp.project.kmsService.keyring.cryptokey @defaults("name purpose") {
   // Period of time that versions of this key spend in DESTROY_SCHEDULED state before being destroyed
   destroyScheduledDuration time
   // Resource name of the backend environment where the key material for all crypto key versions reside
+  //
+  // Either an EKM connection (projects/*/locations/*/ekmConnections/*) or a
+  // single-tenant HSM instance. Empty when the key material resides in Cloud
+  // KMS itself.
   cryptoKeyBackend string
+  // EKM connection holding the key material of the key's versions
+  //
+  // Null when `cryptoKeyBackend` names no EKM connection, or the connection
+  // is not in the EKM connection list of its project.
+  ekmConnection() gcp.project.kmsService.ekmConnection
   // Key access justifications policy
   //
   // Single key `allowedAccessReasons`: the list of Key Access
@@ -7771,6 +7858,12 @@ private gcp.project.kmsService.ekmConnection @defaults("name keyManagementMode l
   //
   // Each entry exposes `serviceDirectoryService` (the Service Directory service pointing to an EKM replica), `endpointFilter` (optional endpoint filter), `hostname` (the EKM replica hostname used at the TLS and HTTP layers), and `serverCertificates` (the leaf certificates the EKM presents, each carrying its issuer, subject, validity window, fingerprints, and the raw PEM).
   serviceResolvers []dict
+  // TLS server certificates the EKM replicas present
+  //
+  // Parsed from the certificates of every service resolver, so the key type
+  // and size, signature algorithm, issuer, and validity of the external key
+  // manager's TLS endpoint are queryable.
+  serverCertificates() []network.certificate
 }
 
 // Google Cloud (GCP) KMS import job
@@ -8664,6 +8757,13 @@ private gcp.project.iamService.workloadIdentityPool @defaults("displayName name 
   // size of the trust surface added on top of the pool's own trust domain. 0
   // when no additional bundle is configured.
   additionalTrustAnchorCount int
+  // Trust anchor certificates across every additional trust bundle
+  //
+  // The certificates `additionalTrustAnchorCount` counts, parsed so the key
+  // type and size, signature algorithm, subject, and validity of each
+  // federated authority are queryable. Empty when no additional bundle is
+  // configured.
+  additionalTrustAnchors() []network.certificate
   // Certificate authority pools that issue mTLS workload certificates, keyed by region
   //
   // Maps each region to the CA pool resource path that mints workload
@@ -8677,6 +8777,27 @@ private gcp.project.iamService.workloadIdentityPool @defaults("displayName name 
   // Mutually exclusive with `certificateIssuanceCaPools`. False when the pool
   // issues no workload certificates at all, or names its own authorities.
   certificateIssuanceUsesDefaultSharedCa bool
+  // Certificate Authority Service CA pools that issue mTLS workload certificates
+  //
+  // The pools named in `certificateIssuanceCaPools`, sorted by region. A pool
+  // that is not in the CA pool list of its project is left out.
+  certificateIssuancePools() []gcp.project.certificateAuthorityService.caPool
+  // Key algorithm of the key pairs behind issued workload certificates
+  //
+  // One of RSA_2048, RSA_3072, RSA_4096, ECDSA_P256, ECDSA_P384, or
+  // KEY_ALGORITHM_UNSPECIFIED (which means ECDSA_P256). Empty when the pool
+  // issues no workload certificates.
+  certificateIssuanceKeyAlgorithm string
+  // Lifetime of issued workload certificates, such as `86400s`
+  //
+  // Empty when the pool issues no workload certificates, or does not set a
+  // lifetime, in which case certificates are valid for 24 hours.
+  certificateIssuanceLifetime string
+  // Percentage of a workload certificate's lifetime remaining when it is rotated
+  //
+  // Between 50 and 80. 0 when the pool issues no workload certificates or
+  // does not set a value, in which case rotation starts at 50.
+  certificateIssuanceRotationWindowPercentage int
   // Identity providers attached to this pool. Null for TRUST_DOMAIN and SYSTEM_TRUST_DOMAIN pools, which cannot host user-defined providers.
   providers() []gcp.project.iamService.workloadIdentityPool.provider
 }
@@ -8741,8 +8862,26 @@ private gcp.project.iamService.workloadIdentityPool.provider @defaults("displayN
   oidcDiscoveryUri string
   // For SAML providers: the SAML 2.0 IdP metadata XML document defining the trust
   samlIdpMetadataXml string
+  // For SAML providers: certificates the identity provider signs assertions with
+  //
+  // Read from the key descriptors of the IdP SSO descriptor in
+  // `samlIdpMetadataXml` whose `use` is `signing` or unset, so the key type
+  // and size, signature algorithm, and validity of each signing key are
+  // queryable. Empty for other provider types.
+  samlSigningCertificates() []network.certificate
   // For X.509 providers: the number of trust anchors configured in the provider's trust store (0 for non-X.509 providers)
   x509TrustAnchorCount int
+  // For X.509 providers: trust anchor certificates of the provider's trust store
+  //
+  // A client certificate chaining to one of these federates in. Parsed, so
+  // the key type and size, signature algorithm, subject, and validity of
+  // each anchor are queryable. Empty for other provider types.
+  x509TrustAnchors() []network.certificate
+  // For X.509 providers: intermediate CA certificates of the provider's trust store
+  //
+  // Used to build a chain from a client certificate to a trust anchor. Empty
+  // for other provider types.
+  x509IntermediateCas() []network.certificate
   // Providers in the same pool authorized to issue actor tokens for this provider
   //
   // An actor token represents the identity of the acting party to whom
@@ -8876,6 +9015,13 @@ private gcp.organization.workforcePool.provider @defaults("displayName providerT
   oidcWebSsoAdditionalScopes []string
   // For SAML providers: the SAML 2.0 IdP metadata XML document defining the trust
   samlIdpMetadataXml string
+  // For SAML providers: certificates the identity provider signs assertions with
+  //
+  // Read from the key descriptors of the IdP SSO descriptor in
+  // `samlIdpMetadataXml` whose `use` is `signing` or unset, so the key type
+  // and size, signature algorithm, and validity of each signing key are
+  // queryable. Empty for other provider types.
+  samlSigningCertificates() []network.certificate
   // Attribute type the provider fetches from an external endpoint to augment group claims
   //
   // Set when the provider makes a backchannel OAuth 2.0 call to the identity
@@ -13036,19 +13182,33 @@ private gcp.project.certificateAuthorityService.certificateAuthority @defaults("
   // GCP region or multi-region the resource is hosted in
   location string
   // CA pool name
-  caPool string
+  //
+  // Deprecated in favor of pool.
+  caPool @maturity("deprecated") @replaced_by("gcp.project.certificateAuthorityService.certificateAuthority.pool") string
+  // CA pool the certificate authority belongs to
+  pool() gcp.project.certificateAuthorityService.caPool
   // Type (SELF_SIGNED, SUBORDINATE)
   type string
   // Current state (ENABLED, DISABLED, STAGED, AWAITING_USER_ACTIVATION, DELETED, DELETION_REQUESTED, PURGED)
   state string
   // Key specification
   //
-  // Algorithm and key backing for the CA. Either `cloudKmsKeyVersion` (the
-  // Cloud KMS key version that signs certificates) or `algorithm` (one of
-  // RSA_PSS_2048_SHA256, RSA_PSS_3072_SHA256, RSA_PSS_4096_SHA256,
+  // Deprecated in favor of keyAlgorithm and kmsKeyVersion. Either
+  // `cloudKmsKeyVersion` (the Cloud KMS key version that signs certificates)
+  // or `algorithm` (the algorithm of a Google-managed signing key).
+  keySpec @maturity("deprecated") dict
+  // Algorithm of the Google-managed key that signs certificates
+  //
+  // One of RSA_PSS_2048_SHA256, RSA_PSS_3072_SHA256, RSA_PSS_4096_SHA256,
   // RSA_PKCS1_2048_SHA256, RSA_PKCS1_3072_SHA256, RSA_PKCS1_4096_SHA256,
-  // EC_P256_SHA256, or EC_P384_SHA384).
-  keySpec dict
+  // EC_P256_SHA256, or EC_P384_SHA384. Empty when a Cloud KMS key version
+  // signs instead; its algorithm is `kmsKeyVersion.algorithm`.
+  keyAlgorithm string
+  // Cloud KMS key version that signs certificates
+  //
+  // Null when the CA uses a Google-managed key (see `keyAlgorithm`) or the
+  // key version is not in the version list of its key.
+  kmsKeyVersion() gcp.project.kmsService.keyring.cryptokey.version
   // Certificate authority configuration
   //
   // Description of the CA's own certificate. Keys: `subjectConfig`
@@ -13186,8 +13346,8 @@ private gcp.project.certificateAuthorityService.certificateTemplate @defaults("n
 // certificate (subject, validity window, and X.509 extensions), while
 // `certDescription` carries the requested certificate configuration.
 // Together with the PEM-encoded certificate and chain and the
-// `revocationDetails`, the `issuerCertificateAuthority` field identifies
-// which CA in the pool signed this certificate.
+// `revocationDetails`, the `issuer` field identifies which CA in the pool
+// signed this certificate.
 private gcp.project.certificateAuthorityService.certificate @defaults("name") {
   // Project ID
   projectId string
@@ -13198,9 +13358,20 @@ private gcp.project.certificateAuthorityService.certificate @defaults("name") {
   // GCP region or multi-region the resource is hosted in
   location string
   // CA pool name
-  caPool string
-  // Issuer certificate authority name
-  issuerCertificateAuthority string
+  //
+  // Deprecated in favor of pool.
+  caPool @maturity("deprecated") @replaced_by("gcp.project.certificateAuthorityService.certificate.pool") string
+  // CA pool the certificate was issued from
+  pool() gcp.project.certificateAuthorityService.caPool
+  // Resource name of the certificate authority that issued the certificate
+  //
+  // Deprecated in favor of issuer.
+  issuerCertificateAuthority @maturity("deprecated") @replaced_by("gcp.project.certificateAuthorityService.certificate.issuer") string
+  // Certificate authority that issued the certificate
+  //
+  // Null when the issuing certificate authority is no longer in the
+  // certificate authority list of the pool.
+  issuer() gcp.project.certificateAuthorityService.certificateAuthority
   // Certificate lifetime
   lifetime string
   // Requester-pinned start of the validity period, before which the issued certificate is not valid
@@ -13537,6 +13708,24 @@ private gcp.project.certificateManagerService.trustConfig @defaults("name") {
   // proof of private key possession is established, and the constraints on its
   // SAN field are met. Empty when nothing is allowlisted.
   allowlistedCertificates []dict
+  // Root CA certificates of the attached trust stores
+  //
+  // Parsed from the `trustAnchors` of every entry in `trustStores`, so the key
+  // type and size, signature algorithm, subject, and validity of each trusted
+  // CA are queryable.
+  trustAnchorCertificates() []network.certificate
+  // Intermediate CA certificates of the attached trust stores
+  //
+  // Parsed from the `intermediateCas` of every entry in `trustStores`.
+  intermediateCaCertificates() []network.certificate
+  // Root CA certificates of the SPIFFE trust stores
+  //
+  // Parsed from the `trustAnchors` of every value in `spiffeTrustStores`.
+  spiffeTrustAnchorCertificates() []network.certificate
+  // Certificates on the allowlist
+  //
+  // Parsed from `allowlistedCertificates`.
+  allowlist() []network.certificate
 }
 
 // Google Cloud (GCP) audit logging configuration for a service
@@ -22266,18 +22455,25 @@ private gcp.project.networkSecurityService.clientTlsPolicy @defaults("name sni")
 // Network Security TLS inspection policy
 //
 // TLS inspection policy that lets firewall rules decrypt, inspect, and
-// re-encrypt TLS traffic. `caPool` references the Certificate
+// re-encrypt TLS traffic. `interceptCaPool` is the Certificate
 // Authority Service pool used to mint intercept certificates,
 // `minTlsVersion` and `tlsFeatureProfile` constrain the negotiated TLS
-// parameters, and `trustConfig` supplies additional trusted
+// parameters, and `upstreamTrustConfig` supplies additional trusted
 // certificates. Selected by the full resource name.
 private gcp.project.networkSecurityService.tlsInspectionPolicy @defaults("name minTlsVersion") {
   // Full resource name of the TLS inspection policy
   name string
   // Optional human-readable description
   description string
+  // Resource name of the Certificate Authority Service CA pool used to mint intercept certificates
+  //
+  // Deprecated in favor of interceptCaPool.
+  caPool @maturity("deprecated") @replaced_by("gcp.project.networkSecurityService.tlsInspectionPolicy.interceptCaPool") string
   // Certificate Authority Service CA pool used to mint intercept certificates
-  caPool string
+  //
+  // Null when the pool is not in the CA pool list of its project, for
+  // example because it was deleted or the caller cannot list it.
+  interceptCaPool() gcp.project.certificateAuthorityService.caPool
   // How intercept certificates are issued from the CA pool
   //
   // One of CERTIFICATE_ISSUANCE_MODE_UNSPECIFIED, DIRECT_LEAF_PROVISIONING, or
@@ -22300,7 +22496,15 @@ private gcp.project.networkSecurityService.tlsInspectionPolicy @defaults("name m
   // Whether the set of public certificate authorities is excluded from the trust store
   excludePublicCaSet bool
   // Resource name of the trust config supplying additional trusted certificates
-  trustConfig string
+  //
+  // Deprecated in favor of upstreamTrustConfig.
+  trustConfig @maturity("deprecated") @replaced_by("gcp.project.networkSecurityService.tlsInspectionPolicy.upstreamTrustConfig") string
+  // Certificate Manager trust config used to validate the certificates of upstream servers
+  //
+  // Holds the private or self-signed CAs the policy trusts when it opens the
+  // TLS connection to the destination server. Null when the policy names no
+  // trust config, or the trust config is not in the list of its project.
+  upstreamTrustConfig() gcp.project.certificateManagerService.trustConfig
   // Time the policy was created
   created time
   // Time the policy was last updated
@@ -24041,6 +24245,13 @@ private gcp.project.memorystoreService.instance @defaults("name state mode") {
   // Set when `serverCaMode` is CUSTOMER_MANAGED_CAS_CA. Null when the instance uses
   // a Google-managed CA, or the pool cannot be listed.
   caPool() gcp.project.certificateAuthorityService.caPool
+  // Certificates of the Google-managed CA that issues the instance's server certificates
+  //
+  // The CA certificate chains clients trust for in-transit encryption: the
+  // instance's own CA, or the regional CA shared by instances when
+  // `serverCaMode` is GOOGLE_MANAGED_SHARED_CA. Empty when `serverCaMode` is
+  // CUSTOMER_MANAGED_CAS_CA; the certificates of that CA are under `caPool`.
+  serverCaCertificates() []network.certificate
   // In-transit encryption mode: TRANSIT_ENCRYPTION_DISABLED | SERVER_AUTHENTICATION
   transitEncryptionMode string
   // Customer-managed KMS key (CMEK)

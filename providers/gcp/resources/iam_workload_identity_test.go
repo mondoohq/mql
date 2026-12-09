@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"google.golang.org/api/iam/v1"
 )
 
 func TestWifProviderPathSuffix(t *testing.T) {
@@ -69,4 +70,55 @@ func TestResolveWifActorProviders(t *testing.T) {
 		assert.Equal(t, []string{"actions"}, resolved)
 		assert.Equal(t, []string{purged}, unresolved)
 	})
+}
+
+func TestWifPoolTrustConfigAnchorPems(t *testing.T) {
+	// Synthetic: two trust domains returned out of order; anchors follow the
+	// sorted domain order and intermediates are not collected.
+	got := wifPoolTrustConfig(&iam.InlineTrustConfig{
+		AdditionalTrustBundles: map[string]iam.TrustStore{
+			"zeta.example":  {TrustAnchors: []*iam.TrustAnchor{{PemCertificate: "Z1"}}},
+			"alpha.example": {TrustAnchors: []*iam.TrustAnchor{{PemCertificate: "A1"}, nil, {PemCertificate: "A2"}}, IntermediateCas: []*iam.IntermediateCA{{PemCertificate: "INT"}}},
+		},
+	})
+	assert.Equal(t, []string{"A1", "A2", "Z1"}, got.anchorPems)
+	assert.Empty(t, wifPoolTrustConfig(nil).anchorPems)
+}
+
+func TestWifPoolCertIssuanceSettings(t *testing.T) {
+	// Synthetic: values in the formats the API documents.
+	got := wifPoolCertIssuance(&iam.InlineCertificateIssuanceConfig{
+		CaPools: map[string]string{
+			"us-east1":    "projects/p/locations/us-east1/caPools/east",
+			"europe-west": "projects/p/locations/europe-west/caPools/eu",
+		},
+		KeyAlgorithm:             "RSA_3072",
+		Lifetime:                 "172800s",
+		RotationWindowPercentage: 70,
+	})
+	assert.Equal(t, []string{"projects/p/locations/europe-west/caPools/eu", "projects/p/locations/us-east1/caPools/east"}, got.caPoolNames)
+	assert.Equal(t, "RSA_3072", got.keyAlgorithm)
+	assert.Equal(t, "172800s", got.lifetime)
+	assert.Equal(t, int64(70), got.rotationWindowPercentage)
+
+	none := wifPoolCertIssuance(nil)
+	assert.Empty(t, none.caPoolNames)
+	assert.Equal(t, "", none.keyAlgorithm)
+	assert.Equal(t, int64(0), none.rotationWindowPercentage)
+}
+
+func TestWifProviderX509Pems(t *testing.T) {
+	// Synthetic: an X.509 provider's trust store and a non-X.509 provider.
+	anchors, intermediates := wifProviderX509Pems(&iam.WorkloadIdentityPoolProvider{
+		X509: &iam.X509{TrustStore: &iam.TrustStore{
+			TrustAnchors:    []*iam.TrustAnchor{{PemCertificate: "ROOT"}, nil},
+			IntermediateCas: []*iam.IntermediateCA{{PemCertificate: "INT"}},
+		}},
+	})
+	assert.Equal(t, []string{"ROOT"}, anchors)
+	assert.Equal(t, []string{"INT"}, intermediates)
+
+	anchors, intermediates = wifProviderX509Pems(&iam.WorkloadIdentityPoolProvider{Saml: &iam.Saml{IdpMetadataXml: "<x/>"}})
+	assert.Empty(t, anchors)
+	assert.Empty(t, intermediates)
 }

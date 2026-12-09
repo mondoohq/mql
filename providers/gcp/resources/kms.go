@@ -1004,6 +1004,7 @@ func (g *mqlGcpProjectKmsService) ekmConnections() ([]any, error) {
 					resolvers = append(resolvers, d)
 				}
 
+				serverCertPems := ekmServerCertificatePems(ec.ServiceResolvers)
 				mqlEc, err := CreateResource(g.MqlRuntime, "gcp.project.kmsService.ekmConnection", map[string]*llx.RawData{
 					"projectId":         llx.StringData(projectId),
 					"resourcePath":      llx.StringData(ec.Name),
@@ -1019,6 +1020,7 @@ func (g *mqlGcpProjectKmsService) ekmConnections() ([]any, error) {
 					log.Warn().Err(err).Msg("could not create EKM connection resource")
 					return
 				}
+				mqlEc.(*mqlGcpProjectKmsServiceEkmConnection).cacheServerCertificatePems = serverCertPems
 				mux.Lock()
 				res = append(res, mqlEc)
 				mux.Unlock()
@@ -1100,4 +1102,106 @@ func (g *mqlGcpProjectKmsServiceKeyring) importJobs() ([]any, error) {
 // isEnabled reports whether the API is enabled on this project.
 func (g *mqlGcpProjectKmsService) isEnabled() (bool, error) {
 	return g.resolveEnabled(g.MqlRuntime, g.ProjectId, service_kms)
+}
+
+type mqlGcpProjectKmsServiceEkmConnectionInternal struct {
+	cacheServerCertificatePems []string
+}
+
+// ekmServerCertificatePems returns the server certificates of every service
+// resolver as PEM, in resolver order. Certificates without DER data are
+// skipped.
+func ekmServerCertificatePems(resolvers []*kmspb.EkmConnection_ServiceResolver) []string {
+	res := []string{}
+	for _, r := range resolvers {
+		for _, c := range r.GetServerCertificates() {
+			if p := pemFromDer(c.GetRawDer()); p != "" {
+				res = append(res, p)
+			}
+		}
+	}
+	return res
+}
+
+func (g *mqlGcpProjectKmsServiceEkmConnection) serverCertificates() ([]any, error) {
+	return certificatesFromPem(g.MqlRuntime, g.cacheServerCertificatePems...)
+}
+
+// ekmConnectionOfBackend returns the EKM connection resource name a crypto key
+// backend names, or "" when the backend is empty or names something else,
+// such as a single-tenant HSM instance.
+func ekmConnectionOfBackend(backend string) string {
+	parts := strings.Split(backend, "/")
+	if len(parts) != 6 || parts[0] != "projects" || parts[2] != "locations" || parts[4] != "ekmConnections" {
+		return ""
+	}
+	for _, p := range parts {
+		if p == "" {
+			return ""
+		}
+	}
+	return backend
+}
+
+func (g *mqlGcpProjectKmsServiceKeyringCryptokey) ekmConnection() (*mqlGcpProjectKmsServiceEkmConnection, error) {
+	if g.CryptoKeyBackend.Error != nil {
+		return nil, g.CryptoKeyBackend.Error
+	}
+	path := ekmConnectionOfBackend(g.CryptoKeyBackend.Data)
+	if path == "" {
+		g.EkmConnection.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	svc, err := NewResource(g.MqlRuntime, "gcp.project.kmsService", map[string]*llx.RawData{
+		"projectId": llx.StringData(parseProjectFromPath(path)),
+	})
+	if err != nil {
+		return nil, err
+	}
+	conns := svc.(*mqlGcpProjectKmsService).GetEkmConnections()
+	if conns.Error != nil {
+		return nil, conns.Error
+	}
+	if ec := ekmConnectionByResourcePath(conns.Data, path); ec != nil {
+		return ec, nil
+	}
+	g.EkmConnection.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
+// kmsCryptoKeyVersionsByName resolves crypto key version resource names
+// through the version lists of the keys that own them, in the order given.
+// Names that are malformed, belong to a key that no longer exists, or are not
+// in their key's version list are left out.
+func kmsCryptoKeyVersionsByName(runtime *plugin.Runtime, names []string) ([]any, error) {
+	res := []any{}
+	for _, name := range names {
+		keyName := kmsCryptoKeyOfVersion(name)
+		if keyName == "" {
+			continue
+		}
+		key, err := NewResource(runtime, "gcp.project.kmsService.keyring.cryptokey", map[string]*llx.RawData{
+			"resourcePath": llx.StringData(keyName),
+		})
+		if err != nil {
+			if s, ok := grpcStatusOf(err); ok && s.Code() == codes.NotFound {
+				continue
+			}
+			return nil, err
+		}
+		versions := key.(*mqlGcpProjectKmsServiceKeyringCryptokey).GetVersions()
+		if versions.Error != nil {
+			if s, ok := grpcStatusOf(versions.Error); ok && s.Code() == codes.NotFound {
+				continue
+			}
+			return nil, versions.Error
+		}
+		for _, v := range versions.Data {
+			if version, ok := v.(*mqlGcpProjectKmsServiceKeyringCryptokeyVersion); ok && version.ResourcePath.Data == name {
+				res = append(res, version)
+				break
+			}
+		}
+	}
+	return res, nil
 }

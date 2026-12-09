@@ -851,3 +851,63 @@ func (g *mqlGcpProjectMemorystoreServiceInstance) caPool() (*mqlGcpProjectCertif
 	}
 	return pool, nil
 }
+
+func (g *mqlGcpProjectMemorystoreServiceInstance) serverCaCertificates() ([]any, error) {
+	if g.Name.Error != nil {
+		return nil, g.Name.Error
+	}
+	if g.ServerCaMode.Error != nil {
+		return nil, g.ServerCaMode.Error
+	}
+	source := memorystoreCaSourceOf(g.ServerCaMode.Data)
+	if source == memorystoreCaCustomerPool {
+		return []any{}, nil
+	}
+
+	conn, ok := g.MqlRuntime.Connection.(*connection.GcpConnection)
+	if !ok {
+		return nil, errors.New("invalid connection provided, it is not a GCP connection")
+	}
+	creds, err := conn.Credentials(memorystore.DefaultAuthScopes()...)
+	if err != nil {
+		return nil, err
+	}
+	ctx := context.Background()
+	client, err := memorystore.NewRESTClient(ctx, option.WithCredentials(creds), connection.GRPCClientTraceOption())
+	if err != nil {
+		return nil, err
+	}
+	defer client.Close()
+
+	var pems []string
+	if source == memorystoreCaSharedRegional {
+		name := sharedRegionalCaName(g.Name.Data)
+		if name == "" {
+			return nil, fmt.Errorf("cannot derive the region of Memorystore instance %q", g.Name.Data)
+		}
+		ca, err := client.GetSharedRegionalCertificateAuthority(ctx, &memorystorepb.GetSharedRegionalCertificateAuthorityRequest{Name: name})
+		if err != nil {
+			if rerr := classifyRefusal(err, "memorystore.locations.get"); rerr != nil {
+				return nil, rerr
+			}
+			return nil, err
+		}
+		for _, chain := range ca.GetManagedServerCa().GetCaCerts() {
+			pems = append(pems, chain.GetCertificates()...)
+		}
+	} else {
+		ca, err := client.GetCertificateAuthority(ctx, &memorystorepb.GetCertificateAuthorityRequest{
+			Name: g.Name.Data + "/certificateAuthority",
+		})
+		if err != nil {
+			if rerr := classifyRefusal(err, "memorystore.instances.get"); rerr != nil {
+				return nil, rerr
+			}
+			return nil, err
+		}
+		for _, chain := range ca.GetManagedServerCa().GetCaCerts() {
+			pems = append(pems, chain.GetCertificates()...)
+		}
+	}
+	return certificatesFromPem(g.MqlRuntime, pems...)
+}

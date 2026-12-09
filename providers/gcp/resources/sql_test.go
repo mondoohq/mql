@@ -187,3 +187,19 @@ func TestSqlAuthorizedNetworksOpen(t *testing.T) {
 		})
 	}
 }
+
+func TestSqlUsesCasServerCa(t *testing.T) {
+	// Synthetic: the server CA modes the API documents.
+	assert.True(t, sqlUsesCasServerCa("GOOGLE_MANAGED_CAS_CA"))
+	assert.True(t, sqlUsesCasServerCa("CUSTOMER_MANAGED_CAS_CA"))
+	assert.False(t, sqlUsesCasServerCa("GOOGLE_MANAGED_INTERNAL_CA"))
+	assert.False(t, sqlUsesCasServerCa("CA_MODE_UNSPECIFIED"))
+	assert.False(t, sqlUsesCasServerCa(""))
+}
+
+func TestSslCertPems(t *testing.T) {
+	// Synthetic: a nil record and a record without a certificate are skipped.
+	got := sslCertPems([]*sqladmin.SslCert{{Cert: "A"}, nil, {Cert: "  "}, {Cert: "B"}})
+	assert.Equal(t, []string{"A", "B"}, got)
+	assert.Empty(t, sslCertPems(nil))
+}

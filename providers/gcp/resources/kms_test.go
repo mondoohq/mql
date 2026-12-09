@@ -4,10 +4,12 @@
 package resources
 
 import (
+	"encoding/pem"
 	"testing"
 
 	"cloud.google.com/go/kms/apiv1/kmspb"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestVersionTemplateFields(t *testing.T) {
@@ -61,4 +63,34 @@ func TestCryptoKeyPath(t *testing.T) {
 	assert.Equal(t, key, cryptoKeyPath(key+"/cryptoKeyVersions/1"))
 	assert.Equal(t, key, cryptoKeyPath(key))
 	assert.Equal(t, "", cryptoKeyPath(""))
+}
+
+func TestEkmServerCertificatePems(t *testing.T) {
+	// Synthetic: two resolvers, one certificate without DER data; no target
+	// showed this.
+	a, b := testCertificateDER(t, "ekm-a"), testCertificateDER(t, "ekm-b")
+	got := ekmServerCertificatePems([]*kmspb.EkmConnection_ServiceResolver{
+		{ServerCertificates: []*kmspb.Certificate{{RawDer: a}, {}}},
+		nil,
+		{ServerCertificates: []*kmspb.Certificate{{RawDer: b}}},
+	})
+	require.Len(t, got, 2)
+	block, _ := pem.Decode([]byte(got[0]))
+	require.NotNil(t, block)
+	assert.Equal(t, a, block.Bytes)
+	block, _ = pem.Decode([]byte(got[1]))
+	require.NotNil(t, block)
+	assert.Equal(t, b, block.Bytes)
+
+	assert.Empty(t, ekmServerCertificatePems(nil))
+}
+
+func TestEkmConnectionOfBackend(t *testing.T) {
+	// Synthetic: the two backend kinds the API documents.
+	ekm := "projects/p/locations/us-east1/ekmConnections/conn"
+	assert.Equal(t, ekm, ekmConnectionOfBackend(ekm))
+	assert.Equal(t, "", ekmConnectionOfBackend("projects/p/locations/us-east1/singleTenantHsmInstances/hsm"))
+	assert.Equal(t, "", ekmConnectionOfBackend(""))
+	assert.Equal(t, "", ekmConnectionOfBackend("projects//locations/us-east1/ekmConnections/conn"))
+	assert.Equal(t, "", ekmConnectionOfBackend(ekm+"/extra"))
 }

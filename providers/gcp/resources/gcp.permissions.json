@@ -1,7 +1,7 @@
 {
   "provider": "gcp",
   "version": "14.18.0",
-  "generated_at": "2026-12-09T10:50:17-08:00",
+  "generated_at": "2026-12-09T13:52:19-08:00",
   "permissions": [
     "accessapproval.settings.get",
     "agentidentity.authProviders.getIamPolicy",
@@ -129,6 +129,8 @@
     "cloudsql.backupRuns.list",
     "cloudsql.databases.list",
     "cloudsql.instances.list",
+    "cloudsql.instances.listServerCas",
+    "cloudsql.instances.listServerCertificates",
     "cloudsql.sslCerts.list",
     "cloudsql.users.list",
     "cloudtasks.cmekConfig.get",
@@ -326,6 +328,7 @@
     "memorystore.backups.list",
     "memorystore.instances.get",
     "memorystore.instances.list",
+    "memorystore.locations.get",
     "modelarmor.floorSettings.get",
     "modelarmor.locations.list",
     "modelarmor.templates.get",
@@ -376,8 +379,10 @@
     "pubsub.schemas.get",
     "pubsub.schemas.list",
     "redis.backups.list",
+    "redis.clusters.get",
     "redis.clusters.list",
     "redis.instances.list",
+    "redis.locations.get",
     "resourcemanager.hierarchyNodes.listTagBindings",
     "resourcemanager.projects.get",
     "resourcemanager.projects.getIamPolicy",
@@ -1209,6 +1214,18 @@
       "permission": "cloudsql.instances.list",
       "service": "cloudsql",
       "action": "Instances.List",
+      "source_file": "sql.go"
+    },
+    {
+      "permission": "cloudsql.instances.listServerCas",
+      "service": "cloudsql",
+      "action": "Instances.ListServerCas",
+      "source_file": "sql.go"
+    },
+    {
+      "permission": "cloudsql.instances.listServerCertificates",
+      "service": "cloudsql",
+      "action": "Instances.ListServerCertificates",
       "source_file": "sql.go"
     },
     {
@@ -2482,13 +2499,19 @@
     {
       "permission": "memorystore.instances.get",
       "service": "memorystore",
-      "action": "GetInstance",
+      "action": "GetCertificateAuthority",
       "source_file": "memorystore.go"
     },
     {
       "permission": "memorystore.instances.list",
       "service": "memorystore",
       "action": "ListInstances",
+      "source_file": "memorystore.go"
+    },
+    {
+      "permission": "memorystore.locations.get",
+      "service": "memorystore",
+      "action": "GetSharedRegionalCertificateAuthority",
       "source_file": "memorystore.go"
     },
     {
@@ -2799,6 +2822,12 @@
       "source_file": "redis.go"
     },
     {
+      "permission": "redis.clusters.get",
+      "service": "redis",
+      "action": "GetClusterCertificateAuthority",
+      "source_file": "redis.go"
+    },
+    {
       "permission": "redis.clusters.list",
       "service": "redis",
       "action": "ListClusters",
@@ -2808,6 +2837,12 @@
       "permission": "redis.instances.list",
       "service": "redis",
       "action": "ListInstances",
+      "source_file": "redis.go"
+    },
+    {
+      "permission": "redis.locations.get",
+      "service": "redis",
+      "action": "GetSharedRegionalCertificateAuthority",
       "source_file": "redis.go"
     },
     {
