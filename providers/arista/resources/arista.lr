@@ -126,6 +126,8 @@ arista.eos @root {
   eapi() arista.eos.eapi
   // SSL profiles, the TLS settings and certificates of the management services
   sslProfiles() []arista.eos.sslProfile
+  // MACsec link encryption configuration
+  macsec() arista.eos.macsec
   // VRRP (Virtual Router Redundancy Protocol) configuration
   vrrp() arista.eos.vrrp
   // System logging (syslog) configuration and remote collectors
@@ -1940,6 +1942,69 @@ private arista.eos.sslProfile @defaults("name tlsVersions") {
   // The certificates in `chainCertificateFiles`. Reading the files needs the `bash`
   // command, so this fails where command authorization denies it.
   chainCertificates() []network.certificate
+}
+
+// MACsec configuration of an Arista EOS device
+//
+// The `mac security` section of the running-config: whether `fips
+// restrictions` limits MACsec to FIPS-approved algorithms, and the `profiles`
+// that interfaces bind with `mac security profile <name>`, each with its
+// cipher suite and MKA key agreement settings.
+private arista.eos.macsec {
+  // Whether the `mac security` section sets `fips restrictions`
+  fipsRestrictions bool
+  // MACsec profiles
+  profiles() []arista.eos.macsec.profile
+}
+
+// MACsec profile of an Arista EOS device
+//
+// One `profile` block under `mac security`, selected by its `name`. Holds the
+// cipher suite that encrypts the link, the names of the static connectivity
+// association keys, the MKA key-server priority and rekey period, how
+// unprotected traffic is handled, and the `interfaces` that bind the profile.
+private arista.eos.macsec.profile @defaults("name cipher") {
+  // Profile name
+  name string
+  // Cipher suite
+  //
+  // From the `cipher` line: `aes128-gcm`, `aes256-gcm`, or one of their
+  // extended packet numbering variants `aes128-gcm-xpn` and `aes256-gcm-xpn`.
+  // Empty when the profile carries no cipher line.
+  cipher string
+  // Names of the static connectivity association keys
+  //
+  // The connectivity association key name (CKN) of each `key` line, in config
+  // order. The connectivity association key itself is never read.
+  keyNames []string
+  // Name of the fallback key
+  //
+  // The CKN of the `key` line marked `fallback`. Empty when no key is.
+  fallbackKeyName string
+  // Source of the connectivity association key
+  //
+  // The rest of the `key source` line, for example `shared-secret profile
+  // mka-keys`. Empty when the profile carries no such line.
+  keySource string
+  // MKA key-server priority
+  //
+  // From `mka key-server priority`. The lowest value becomes key server. Null
+  // when the profile carries no such line.
+  keyServerPriority int
+  // MKA session rekey period in seconds
+  //
+  // From `mka session rekey-period`. Null when the profile carries no such
+  // line.
+  rekeyPeriod int
+  // Whether the profile sets `sci`, adding the secure channel identifier to every frame
+  includeSci bool
+  // Handling of traffic that MACsec does not protect
+  //
+  // The rest of the `traffic unprotected` line, for example `drop`, `allow`
+  // or `allow active-sak`. Empty when the profile carries no such line.
+  trafficUnprotected string
+  // Interfaces that bind this profile with `mac security profile`
+  interfaces() []arista.eos.interface
 }
 
 // Arista EOS VRRP (Virtual Router Redundancy Protocol) configuration
