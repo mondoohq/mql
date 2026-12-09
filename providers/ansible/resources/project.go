@@ -455,9 +455,12 @@ func (r *mqlAnsibleVault) variables() ([]any, error) {
 	out := make([]any, 0, len(proj.VaultVars))
 	for _, vv := range proj.VaultVars {
 		res, err := CreateResource(r.MqlRuntime, "ansible.vault.variable", map[string]*llx.RawData{
-			"__id": llx.StringData(vv.Path + "#" + vv.Key),
-			"key":  llx.StringData(vv.Key),
-			"file": llx.StringData(vv.Path),
+			"__id":    llx.StringData(vv.Path + "#" + vv.Key),
+			"key":     llx.StringData(vv.Key),
+			"file":    llx.StringData(vv.Path),
+			"format":  llx.StringData(vv.Format),
+			"cipher":  llx.StringData(vv.Cipher),
+			"vaultId": llx.StringData(vv.VaultID),
 		})
 		if err != nil {
 			return nil, err

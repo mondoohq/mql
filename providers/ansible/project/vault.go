@@ -32,8 +32,11 @@ type VaultFile struct {
 // VaultVariable is a single variable encrypted inline with a `!vault` tag inside
 // an otherwise-plaintext file. Like VaultFile, the value is never decrypted.
 type VaultVariable struct {
-	Path string // file containing the encrypted variable
-	Key  string // the variable's key path within the file
+	Path    string // file containing the encrypted variable
+	Key     string // the variable's key path within the file
+	Format  string // vault format version from the payload header, e.g. 1.1
+	Cipher  string // cipher named in the payload header, e.g. AES256
+	VaultID string // vault-id label from the payload header, when present (format 1.2+)
 }
 
 // detectVaultFiles walks the project tree for fully vault-encrypted files,
@@ -133,8 +136,9 @@ func detectInlineVaultVars(root string) ([]*VaultVariable, error) {
 		if yaml.Unmarshal(data, &node) != nil {
 			return nil
 		}
-		for _, key := range findVaultKeys(&node, "") {
-			vars = append(vars, &VaultVariable{Path: p, Key: key})
+		for _, v := range findVaultVars(&node, "") {
+			v.Path = p
+			vars = append(vars, v)
 		}
 		return nil
 	})
@@ -151,14 +155,15 @@ func detectInlineVaultVars(root string) ([]*VaultVariable, error) {
 	return vars, nil
 }
 
-// findVaultKeys walks a YAML node tree and returns the key paths of every scalar
-// carrying a `!vault` tag.
-func findVaultKeys(node *yaml.Node, prefix string) []string {
-	var keys []string
+// findVaultVars walks a YAML node tree and returns every scalar carrying a
+// `!vault` tag, with its key path and the metadata from its payload header.
+// The returned entries have no Path; the caller sets it.
+func findVaultVars(node *yaml.Node, prefix string) []*VaultVariable {
+	var vars []*VaultVariable
 	switch node.Kind {
 	case yaml.DocumentNode:
 		for _, child := range node.Content {
-			keys = append(keys, findVaultKeys(child, prefix)...)
+			vars = append(vars, findVaultVars(child, prefix)...)
 		}
 	case yaml.MappingNode:
 		for i := 0; i+1 < len(node.Content); i += 2 {
@@ -168,16 +173,32 @@ func findVaultKeys(node *yaml.Node, prefix string) []string {
 				path = prefix + "." + keyNode.Value
 			}
 			if valNode.Tag == "!vault" {
-				keys = append(keys, path)
+				v := &VaultVariable{Key: path}
+				v.Format, v.Cipher, v.VaultID = parseInlineVaultHeader(valNode.Value)
+				vars = append(vars, v)
 			}
-			keys = append(keys, findVaultKeys(valNode, path)...)
+			vars = append(vars, findVaultVars(valNode, path)...)
 		}
 	case yaml.SequenceNode:
 		for idx, child := range node.Content {
-			keys = append(keys, findVaultKeys(child, prefix+"["+strconv.Itoa(idx)+"]")...)
+			vars = append(vars, findVaultVars(child, prefix+"["+strconv.Itoa(idx)+"]")...)
 		}
 	}
-	return keys
+	return vars
+}
+
+// parseInlineVaultHeader reads the header line of an inline `!vault` payload.
+// A payload that does not start with the vault header yields empty values.
+func parseInlineVaultHeader(payload string) (format, cipher, vaultID string) {
+	payload = strings.TrimSpace(payload)
+	if !strings.HasPrefix(payload, vaultHeader) {
+		return "", "", ""
+	}
+	line := payload
+	if idx := strings.IndexByte(line, '\n'); idx >= 0 {
+		line = line[:idx]
+	}
+	return parseVaultHeader(strings.TrimSpace(line))
 }
 
 func isYAMLPath(p string) bool {

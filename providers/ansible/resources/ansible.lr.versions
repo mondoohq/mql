@@ -155,6 +155,9 @@ ansible.vault.file.path 13.1.2
 ansible.vault.file.vaultId 13.1.2
 ansible.vault.files 13.1.2
 ansible.vault.variable 13.1.2
+ansible.vault.variable.cipher 14.0.16
 ansible.vault.variable.file 13.1.2
+ansible.vault.variable.format 14.0.16
 ansible.vault.variable.key 13.1.2
+ansible.vault.variable.vaultId 14.0.16
 ansible.vault.variables 13.1.2

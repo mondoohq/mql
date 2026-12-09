@@ -250,11 +250,24 @@ func TestProjectInlineVaultVars(t *testing.T) {
 
 	vars, err := vault.variables()
 	require.NoError(t, err)
-	require.Len(t, vars, 1)
+	require.Len(t, vars, 2)
 
-	vv := vars[0].(*mqlAnsibleVaultVariable)
+	// Measured: ansible-vault encrypt_string --vault-id prod@<file>,
+	// ansible-core 2.19.14, 2026-12-09.
+	tok := vars[0].(*mqlAnsibleVaultVariable)
+	assert.Equal(t, "api_token", tok.Key.Data)
+	assert.Contains(t, tok.File.Data, "webservers.yml")
+	assert.Equal(t, "1.2", tok.Format.Data)
+	assert.Equal(t, "AES256", tok.Cipher.Data)
+	assert.Equal(t, "prod", tok.VaultId.Data)
+
+	// Synthetic: a 1.1 payload carries no vault-id label.
+	vv := vars[1].(*mqlAnsibleVaultVariable)
 	assert.Equal(t, "db_password", vv.Key.Data)
 	assert.Contains(t, vv.File.Data, "webservers.yml")
+	assert.Equal(t, "1.1", vv.Format.Data)
+	assert.Equal(t, "AES256", vv.Cipher.Data)
+	assert.Equal(t, "", vv.VaultId.Data)
 }
 
 func TestProjectVaultId(t *testing.T) {
