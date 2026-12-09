@@ -28,6 +28,13 @@ var Platforms = []*plugin.PlatformInfo{
 		Kind:    []string{"api"},
 		Runtime: []string{"hetzner"},
 	},
+	{
+		Name:    "hetzner-storagebox",
+		Title:   "Hetzner Storage Box",
+		Family:  []string{"hetzner"},
+		Kind:    []string{"api"},
+		Runtime: []string{"hetzner"},
+	},
 }
 
 var platformsByName = plugin.PlatformsByName(Platforms)

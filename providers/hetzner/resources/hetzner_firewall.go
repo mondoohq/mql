@@ -136,14 +136,9 @@ func newMqlHetznerFirewall(runtime *plugin.Runtime, fw *hcloud.Firewall) (*mqlHe
 }
 
 func initHetznerFirewall(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
-	id, ok := idArg(args, "id")
-	if !ok {
-		// Fall back to a connected hetzner-firewall asset, whose id the
-		// discovery step stamped on the connection options.
-		id, ok = connection.AssetID(conn(runtime).Conf, connection.OptionFirewall)
-		if !ok {
-			return nil, nil, missingIDErr("firewall")
-		}
+	id, err := assetIDArg(runtime, args, connection.OptionFirewall, "firewall")
+	if err != nil {
+		return nil, nil, err
 	}
 	fw, _, err := conn(runtime).Client().Firewall.GetByID(ctx(), id)
 	if err != nil {

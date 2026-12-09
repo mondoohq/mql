@@ -72,6 +72,24 @@ func Discover(runtime *plugin.Runtime) (*inventory.Inventory, error) {
 		}
 	}
 
+	if stringx.Contains(targets, connection.DiscoveryStorageBoxes) {
+		items, err := paginate(func(opts hcloud.ListOpts) ([]*hcloud.StorageBox, *hcloud.Response, error) {
+			return c.Client().StorageBox.List(ctx(), hcloud.StorageBoxListOpts{ListOpts: opts})
+		})
+		if err != nil {
+			return nil, err
+		}
+		for _, sb := range items {
+			idStr := strconv.FormatInt(sb.ID, 10)
+			assets = append(assets, childAsset(
+				connection.StorageBoxPlatform(),
+				c.NewStorageBoxIdentifier(idStr),
+				"Hetzner Storage Box "+sb.Name,
+				connection.OptionStorageBox, idStr,
+			))
+		}
+	}
+
 	return &inventory.Inventory{Spec: &inventory.InventorySpec{Assets: assets}}, nil
 }
 
@@ -95,6 +113,7 @@ func resolveDiscoveryTargets(targets []string) []string {
 		return []string{
 			connection.DiscoveryFirewalls,
 			connection.DiscoveryLoadBalancers,
+			connection.DiscoveryStorageBoxes,
 		}
 	}
 	return targets

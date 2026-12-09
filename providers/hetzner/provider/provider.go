@@ -49,8 +49,8 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 		conf.Options[connection.OPTION_CONTEXT] = string(v.Value)
 	}
 
-	// Discovery expands the project into specific child assets (firewalls
-	// and load balancers). Default to "auto" so a plain `hetzner` scan
+	// Discovery expands the project into specific child assets (firewalls,
+	// load balancers and Storage Boxes). Default to "auto" so a plain `hetzner` scan
 	// surfaces per-resource assets alongside the project.
 	discoverTargets := []string{connection.DiscoveryAuto}
 	if v, ok := flags["discover"]; ok && len(v.Array) != 0 {

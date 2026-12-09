@@ -9,6 +9,7 @@ import (
 	"github.com/hetznercloud/hcloud-go/v2/hcloud"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/hetzner/connection"
 )
 
 type mqlHetznerStorageBoxInternal struct {
@@ -99,7 +100,7 @@ func newMqlHetznerStorageBox(runtime *plugin.Runtime, sb *hcloud.StorageBox) (*m
 }
 
 func initHetznerStorageBox(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
-	id, err := requireIDArg(args, "storageBox")
+	id, err := assetIDArg(runtime, args, connection.OptionStorageBox, "storageBox")
 	if err != nil {
 		return nil, nil, err
 	}

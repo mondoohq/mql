@@ -1249,7 +1249,7 @@ private hetzner.datacenter @defaults("id name") @maturity("deprecated") {
 // posture. Subaccounts carry independent credentials and access scopes, and
 // snapshots capture point-in-time copies. Select a Storage Box by id, for
 // example `hetzner.storageBox(id: 42)`.
-private hetzner.storageBox @defaults("id name status") {
+hetzner.storageBox @defaults("id name status") {
   init(id? int)
   // Storage Box ID
   id int

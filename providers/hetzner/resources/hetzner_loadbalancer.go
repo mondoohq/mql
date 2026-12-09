@@ -83,14 +83,9 @@ func newMqlHetznerLoadBalancer(runtime *plugin.Runtime, lb *hcloud.LoadBalancer)
 }
 
 func initHetznerLoadBalancer(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
-	id, ok := idArg(args, "id")
-	if !ok {
-		// Fall back to a connected hetzner-loadbalancer asset, whose id
-		// the discovery step stamped on the connection options.
-		id, ok = connection.AssetID(conn(runtime).Conf, connection.OptionLoadBalancer)
-		if !ok {
-			return nil, nil, missingIDErr("loadBalancer")
-		}
+	id, err := assetIDArg(runtime, args, connection.OptionLoadBalancer, "loadBalancer")
+	if err != nil {
+		return nil, nil, err
 	}
 	lb, _, err := conn(runtime).Client().LoadBalancer.GetByID(ctx(), id)
 	if err != nil {

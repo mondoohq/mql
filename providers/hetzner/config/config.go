@@ -53,6 +53,7 @@ or set the %s environment variable.
 				connection.DiscoveryAll,
 				connection.DiscoveryFirewalls,
 				connection.DiscoveryLoadBalancers,
+				connection.DiscoveryStorageBoxes,
 			},
 			Flags: []plugin.Flag{
 				{
