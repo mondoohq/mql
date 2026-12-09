@@ -4,7 +4,12 @@
 package resources
 
 import (
+	"bytes"
+	"encoding/base64"
+	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -25,6 +30,10 @@ import (
 // EFI variable GUID for global Secure Boot variables.
 const efiGlobalVariable = "8be4df61-93ca-11d2-aa0d-00e098032b8c"
 
+// EFI variable GUID of the signature databases db and dbx
+// (EFI_IMAGE_SECURITY_DATABASE_GUID).
+const efiImageSecurityDatabase = "d719b2cb-3d3a-4596-a3bc-dad00e67656f"
+
 // Directory the kernel exposes the EFI variables under.
 const efiVarsDir = "/sys/firmware/efi/efivars"
 
@@ -40,6 +49,12 @@ type mqlMachineSecurebootInternal struct {
 	cacheEfiErr       error
 	cacheEnabledErr   error
 	cacheSetupModeErr error
+
+	// The key databases are read on their own, since reading them costs more
+	// than the status and on Windows needs administrator rights.
+	keysOnce sync.Once
+	keys     *securebootKeys
+	keysErr  error
 }
 
 func (s *mqlMachineSecureboot) id() (string, error) {
@@ -457,4 +472,234 @@ func securebootValue(v *bool, field *plugin.TValue[bool]) (bool, error) {
 		return false, nil
 	}
 	return *v, nil
+}
+
+// securebootKeys holds the parsed key databases. A nil value is one the
+// platform does not report.
+type securebootKeys struct {
+	pk, kek, db, dbx *efiSignatures
+}
+
+// efiSignatures is the content of one EFI signature database.
+type efiSignatures struct {
+	// certificates are the DER encoded X.509 entries.
+	certificates [][]byte
+	// sha256 are the hex encoded SHA-256 hash entries.
+	sha256 []string
+}
+
+func (s *mqlMachineSecureboot) fetchKeys() (*securebootKeys, error) {
+	s.keysOnce.Do(func() {
+		conn := s.MqlRuntime.Connection.(shared.Connection)
+		var pf *inventory.Platform
+		if asset := conn.Asset(); asset != nil {
+			pf = asset.Platform
+		}
+		switch {
+		case pf != nil && pf.IsFamily("windows"):
+			s.keys, s.keysErr = fetchWindowsSecurebootKeys(conn)
+		case pf == nil || pf.IsFamily("linux"):
+			s.keys, s.keysErr = fetchLinuxSecurebootKeys(conn)
+		default:
+			// macOS has no UEFI key databases; Solaris and AIX expose none.
+			s.keys = &securebootKeys{}
+		}
+	})
+	return s.keys, s.keysErr
+}
+
+// fetchLinuxSecurebootKeys reads PK, KEK, db and dbx from efivarfs. A host
+// that did not boot through EFI has no key databases, which reads as null.
+func fetchLinuxSecurebootKeys(conn shared.Connection) (*securebootKeys, error) {
+	fs := conn.FileSystem()
+	if _, err := fs.Stat("/sys/firmware/efi"); err != nil {
+		return &securebootKeys{}, nil
+	}
+	read := func(name string) (*efiSignatures, error) {
+		data, err := readEfiVarBytes(conn, fs, name)
+		if err != nil {
+			return nil, err
+		}
+		if data == nil {
+			return &efiSignatures{}, nil
+		}
+		if len(data) < 4 {
+			return nil, fmt.Errorf("EFI variable %s is %d bytes, expected at least 4", name, len(data))
+		}
+		// efivarfs puts the 4-byte attributes in front of the data
+		return parseEfiSignatureLists(data[4:])
+	}
+	var res securebootKeys
+	var err error
+	if res.pk, err = read("PK-" + efiGlobalVariable); err != nil {
+		return nil, err
+	}
+	if res.kek, err = read("KEK-" + efiGlobalVariable); err != nil {
+		return nil, err
+	}
+	if res.db, err = read("db-" + efiImageSecurityDatabase); err != nil {
+		return nil, err
+	}
+	if res.dbx, err = read("dbx-" + efiImageSecurityDatabase); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// errSecureBootKeysRefused is the refusal for the key databases, which only
+// an administrator can read on Windows.
+var errSecureBootKeysRefused = errors.New("reading the UEFI Secure Boot key databases requires administrator rights: Get-SecureBootUEFI was refused")
+
+func fetchWindowsSecurebootKeys(conn shared.Connection) (*securebootKeys, error) {
+	stdout, err := runSecurebootCmd(conn, powershell.Encode(windows.PSSecureBootKeys))
+	if err != nil {
+		return nil, err
+	}
+	keys, err := windows.ParseSecureBootKeys(strings.NewReader(stdout))
+	if err != nil {
+		return nil, err
+	}
+	return windowsSecurebootKeys(keys)
+}
+
+// windowsSecurebootKeys turns a parsed Windows reading into key databases.
+func windowsSecurebootKeys(keys *windows.SecureBootKeys) (*securebootKeys, error) {
+	switch {
+	case keys.Refused:
+		return nil, llx.Forbidden(errSecureBootKeysRefused)
+	case keys.NotEfi:
+		return &securebootKeys{}, nil
+	case keys.Error != "":
+		return nil, errors.New("failed to read the Secure Boot key databases: " + keys.Error)
+	}
+	read := func(name string) (*efiSignatures, error) {
+		v, ok := keys.Variables[name]
+		if !ok {
+			return nil, fmt.Errorf("the Secure Boot key query did not report %s", name)
+		}
+		if v.Absent || v.Bytes == "" {
+			return &efiSignatures{}, nil
+		}
+		data, err := base64.StdEncoding.DecodeString(v.Bytes)
+		if err != nil {
+			return nil, fmt.Errorf("cannot decode %s: %w", name, err)
+		}
+		return parseEfiSignatureLists(data)
+	}
+	var res securebootKeys
+	var err error
+	if res.pk, err = read("PK"); err != nil {
+		return nil, err
+	}
+	if res.kek, err = read("KEK"); err != nil {
+		return nil, err
+	}
+	if res.db, err = read("db"); err != nil {
+		return nil, err
+	}
+	if res.dbx, err = read("dbx"); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// EFI_CERT_X509_GUID and EFI_CERT_SHA256_GUID in their on-disk byte order:
+// the first three fields of an EFI_GUID are little-endian.
+var (
+	efiCertX509GUID   = []byte{0xa1, 0x59, 0xc0, 0xa5, 0xe4, 0x94, 0xa7, 0x4a, 0x87, 0xb5, 0xab, 0x15, 0x5c, 0x2b, 0xf0, 0x72}
+	efiCertSHA256GUID = []byte{0x26, 0x16, 0xc4, 0xc1, 0x4c, 0x50, 0x92, 0x40, 0xac, 0xa9, 0x41, 0xf9, 0x36, 0x93, 0x43, 0x28}
+)
+
+// parseEfiSignatureLists reads the EFI_SIGNATURE_LIST structures of a key
+// database (UEFI specification, section 32.4.1). Each list holds signatures
+// of one type: X.509 certificates and SHA-256 hashes are kept, other types
+// (RSA-2048 keys, SHA-1 and SHA-512 hashes, certificate hashes) are skipped.
+// A list whose sizes run past the data is an error, since a truncated read
+// would otherwise drop the entries after it.
+func parseEfiSignatureLists(data []byte) (*efiSignatures, error) {
+	res := &efiSignatures{}
+	for off := 0; off < len(data); {
+		if len(data)-off < 28 {
+			return nil, fmt.Errorf("EFI signature list at offset %d is truncated", off)
+		}
+		sigType := data[off : off+16]
+		listSize := int(binary.LittleEndian.Uint32(data[off+16:]))
+		headerSize := int(binary.LittleEndian.Uint32(data[off+20:]))
+		sigSize := int(binary.LittleEndian.Uint32(data[off+24:]))
+		if listSize < 28 || listSize > len(data)-off || headerSize > listSize-28 || sigSize < 16 {
+			return nil, fmt.Errorf("EFI signature list at offset %d has invalid sizes", off)
+		}
+		body := data[off+28+headerSize : off+listSize]
+		if len(body)%sigSize != 0 {
+			return nil, fmt.Errorf("EFI signature list at offset %d does not divide into signatures", off)
+		}
+		for i := 0; i < len(body); i += sigSize {
+			// each EFI_SIGNATURE_DATA starts with the 16-byte owner GUID
+			sig := body[i+16 : i+sigSize]
+			switch {
+			case bytes.Equal(sigType, efiCertX509GUID):
+				res.certificates = append(res.certificates, sig)
+			case bytes.Equal(sigType, efiCertSHA256GUID):
+				res.sha256 = append(res.sha256, hex.EncodeToString(sig))
+			}
+		}
+		off += listSize
+	}
+	return res, nil
+}
+
+// efiCertificatesPEM encodes DER certificates as one PEM bundle.
+func efiCertificatesPEM(certs [][]byte) string {
+	var b strings.Builder
+	for _, der := range certs {
+		_ = pem.Encode(&b, &pem.Block{Type: "CERTIFICATE", Bytes: der})
+	}
+	return b.String()
+}
+
+// securebootCertificates parses the certificates of one key database, or
+// marks field null when the platform reports none.
+func (s *mqlMachineSecureboot) securebootCertificates(field *plugin.TValue[[]any], pick func(*securebootKeys) *efiSignatures) ([]any, error) {
+	keys, err := s.fetchKeys()
+	if err != nil {
+		return nil, err
+	}
+	sigs := pick(keys)
+	if sigs == nil {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return certificatesFromPEM(s.MqlRuntime, efiCertificatesPEM(sigs.certificates))
+}
+
+func (s *mqlMachineSecureboot) platformKeys() ([]any, error) {
+	return s.securebootCertificates(&s.PlatformKeys, func(k *securebootKeys) *efiSignatures { return k.pk })
+}
+
+func (s *mqlMachineSecureboot) keyExchangeKeys() ([]any, error) {
+	return s.securebootCertificates(&s.KeyExchangeKeys, func(k *securebootKeys) *efiSignatures { return k.kek })
+}
+
+func (s *mqlMachineSecureboot) allowedCertificates() ([]any, error) {
+	return s.securebootCertificates(&s.AllowedCertificates, func(k *securebootKeys) *efiSignatures { return k.db })
+}
+
+func (s *mqlMachineSecureboot) forbiddenCertificates() ([]any, error) {
+	return s.securebootCertificates(&s.ForbiddenCertificates, func(k *securebootKeys) *efiSignatures { return k.dbx })
+}
+
+func (s *mqlMachineSecureboot) forbiddenHashes() ([]any, error) {
+	keys, err := s.fetchKeys()
+	if err != nil {
+		return nil, err
+	}
+	if keys.dbx == nil {
+		s.ForbiddenHashes.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res := make([]any, len(keys.dbx.sha256))
+	for i, h := range keys.dbx.sha256 {
+		res[i] = h
+	}
+	return res, nil
 }

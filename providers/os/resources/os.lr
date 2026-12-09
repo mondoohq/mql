@@ -535,6 +535,34 @@ machine.secureboot @defaults("enabled") {
   enabled() bool
   // Whether Secure Boot is in setup mode (keys can be modified without authentication)
   setupMode() bool
+  // X.509 certificates in the platform key database (PK)
+  //
+  // The platform owner's key, which authorizes changes to the key exchange
+  // keys. Empty in setup mode. Read from the UEFI variables on Linux and
+  // Windows, where reading them needs administrator rights; null on a host
+  // that did not boot through UEFI and on other platforms.
+  platformKeys() []network.certificate
+  // X.509 certificates in the key exchange key database (KEK)
+  //
+  // The keys allowed to update the allowed and forbidden signature
+  // databases, for example Microsoft Corporation KEK CA 2011 and its 2023
+  // successor.
+  keyExchangeKeys() []network.certificate
+  // X.509 certificates in the allowed signature database (db)
+  //
+  // Boot images signed by one of these certificates are allowed to run, for
+  // example Microsoft Windows Production PCA 2011 and Microsoft UEFI CA 2011
+  // or their 2023 successors. Hash entries of the database are not included.
+  allowedCertificates() []network.certificate
+  // X.509 certificates in the forbidden signature database (dbx)
+  //
+  // Boot images signed by one of these certificates are refused.
+  forbiddenCertificates() []network.certificate
+  // SHA-256 hashes in the forbidden signature database (dbx), hex encoded
+  //
+  // Boot images with one of these hashes are refused. The number of entries
+  // shows how current the revocation list is.
+  forbiddenHashes() []string
 }
 
 // Physical and virtual memory of the running system
@@ -2339,6 +2367,12 @@ private ssh.knownHosts.entry @defaults("hosts keyType") @context("file.context")
   key string
   // Comment after the key
   comment string
+  // Size of the key in bits
+  //
+  // The RSA modulus or DSA prime length, the ECDSA curve size, or 256 for
+  // Ed25519. 0 for a key type whose size is not known, such as a post-quantum
+  // or security-key type.
+  bits int
 }
 
 // inetd super-server namespace
@@ -3771,6 +3805,33 @@ private tomcat.connector @defaults("port protocol sslEnabled") {
   // Each entry holds the element's attributes plus a `certificates` list
   // carrying the attributes of its <Certificate> children.
   sslHostConfigs []dict
+  // X.509 certificates the connector presents, parsed from its PEM files
+  //
+  // Read from the certificateFile and certificateChainFile of each
+  // <Certificate> and <SSLHostConfig>, and from the SSLCertificateFile and
+  // SSLCertificateChainFile attributes Tomcat 8.5 and earlier read from the
+  // connector. A relative path is read from CATALINA_BASE. Certificates kept
+  // in a Java keystore are in keystores. A file that does not exist
+  // contributes nothing.
+  certificates() []network.certificate
+  // X.509 certificates parsed from the PEM files client certificates are verified against
+  //
+  // Read from caCertificateFile of each <SSLHostConfig> and from the
+  // connector's SSLCACertificateFile.
+  caCertificates() []network.certificate
+  // Java keystores holding the key and certificate the connector presents
+  //
+  // Named by certificateKeystoreFile of each <Certificate> and
+  // <SSLHostConfig>, and by the connector's keystoreFile. A relative path is
+  // read from CATALINA_BASE. A value naming a URL, or holding a `${...}`
+  // expression other than catalina.base and catalina.home, is left out, as
+  // is Tomcat's fallback `.keystore` in the home directory of the account
+  // it runs as.
+  keystores() []java.keystore
+  // Java trust stores client certificates are verified against
+  //
+  // Named by truststoreFile of each <SSLHostConfig> and of the connector.
+  truststores() []java.keystore
   // All attributes of the element, verbatim and unexpanded
   params map[string]string
 }
@@ -4740,6 +4801,14 @@ private jboss.keystore @defaults("path") {
   path string
   // @relative-to
   relativeTo string
+  // Java keystore the element names
+  //
+  // Read from path, placed in the directory relativeTo names. Null when the
+  // file cannot be told from the configuration: a relativeTo or a `${...}`
+  // expression naming a path other than the installation's standard ones
+  // (jboss.home.dir and the jboss.server or jboss.domain directories of its
+  // operating mode), or a relative path without relativeTo.
+  store() java.keystore
   // @provider (JKS, PKCS12, ...); empty when unset
   provider string
   // @alias
@@ -4891,6 +4960,13 @@ private jboss.socketBinding @defaults("name port") {
 private jboss.vault @defaults("keystoreUrl") {
   // KEYSTORE_URL vault option — the keystore the vault unlocks
   keystoreUrl string
+  // Java keystore the vault unlocks, read from keystoreUrl
+  //
+  // `${...}` expressions naming jboss.home.dir or the jboss.server or
+  // jboss.domain directories of the installation's operating mode are
+  // expanded. Null when keystoreUrl is unset, relative, or names another
+  // path.
+  keystore() java.keystore
   // KEYSTORE_ALIAS vault option
   keystoreAlias string
   // ENC_FILE_DIR vault option
@@ -6376,6 +6452,21 @@ private haproxy.config.bind @defaults("address port ssl") {
   crtList string
   // `ca-file` argument (CA bundle for client cert verification)
   caFile string
+  // X.509 certificates the listener presents
+  //
+  // Parsed from every `crt` and `default-crt` argument and from the
+  // certificate files each `crt-list` names, in the order HAProxy loads
+  // them. A `crt` that names a directory contributes every file in it except
+  // the `.key`, `.ocsp`, `.issuer` and `.sctl` companions. A relative path
+  // is read from the global `crt-base` directory, and a `crt-store`
+  // reference is left out. A file that does not exist contributes nothing;
+  // a file that exists but cannot be read is an error.
+  certificates() []network.certificate
+  // X.509 certificates parsed from caFile, trusted to verify client certificates
+  //
+  // A relative path is read from the global `ca-base` directory. Empty when
+  // `ca-file` is unset or the file does not exist.
+  caCertificates() []network.certificate
   // `verify` argument (none, optional, required)
   verify string
   // `ssl-min-ver` argument (e.g., "TLSv1.2")
@@ -6428,6 +6519,16 @@ private haproxy.config.server @defaults("name address port check ssl") {
   caFile string
   // `crt` argument (client cert presented to the backend)
   crt string
+  // X.509 client certificates presented to the backend, parsed from crt
+  //
+  // A relative path is read from the global `crt-base` directory. Empty when
+  // `crt` is unset or the file does not exist.
+  certificates() []network.certificate
+  // X.509 certificates parsed from caFile, trusted to verify the backend certificate
+  //
+  // A relative path is read from the global `ca-base` directory. Empty when
+  // `ca-file` is unset or the file does not exist.
+  caCertificates() []network.certificate
   // `sni` argument (SNI value to send)
   sni string
   // `alpn` argument
@@ -6593,6 +6694,19 @@ postgresql.conf {
   sslKeyFile(params) string
   // ssl_ca_file directive (root CA for client cert verification)
   sslCaFile(params) string
+  // X.509 certificates the server presents, parsed from its certificate file
+  //
+  // The file is ssl_cert_file, or server.crt when ssl is on and ssl_cert_file
+  // is unset. A relative path is read from the data directory, as the server
+  // does. Empty when ssl is off and no file is configured, or when the file
+  // does not exist. A file that exists but cannot be read, for example by a
+  // scan without root, is an error.
+  certificate() []network.certificate
+  // X.509 certificates parsed from sslCaFile, trusted to verify client certificates
+  //
+  // A relative path is read from the data directory. Empty when ssl_ca_file
+  // is unset or the file does not exist.
+  caCertificates() []network.certificate
   // ssl_min_protocol_version directive (TLSv1, TLSv1.1, TLSv1.2, TLSv1.3)
   sslMinProtocolVersion(params) string
   // ssl_ciphers directive
@@ -7693,8 +7807,24 @@ cassandra.conf {
   clientEncryptionOptional(params) bool
   // client_encryption_options.keystore option
   clientEncryptionKeystore(params) string
+  // Java keystore holding the key and certificate the native transport presents
+  //
+  // Read from the file the option names. Null when the option is unset, when
+  // the path is relative (the server reads it from the directory it was
+  // started in, which the configuration does not record), or when
+  // ssl_context_factory is PEMBasedSslContextFactory, whose stores are PEM
+  // files rather than Java keystores.
+  clientEncryptionJavaKeystore(params) java.keystore
   // client_encryption_options.truststore option, verifying client certificates
   clientEncryptionTruststore(params) string
+  // Java trust store the native transport verifies client certificates against
+  //
+  // Read from the file the option names. Null when the option is unset, when
+  // the path is relative (the server reads it from the directory it was
+  // started in, which the configuration does not record), or when
+  // ssl_context_factory is PEMBasedSslContextFactory, whose stores are PEM
+  // files rather than Java keystores.
+  clientEncryptionJavaTruststore(params) java.keystore
   // client_encryption_options.require_client_auth option, requiring client certificates
   clientEncryptionRequireClientAuth(params) bool
   // client_encryption_options.require_endpoint_verification option, checking the certificate hostname
@@ -7717,13 +7847,37 @@ cassandra.conf {
   serverEncryptionOptional(params) bool
   // server_encryption_options.keystore option
   serverEncryptionKeystore(params) string
+  // Java keystore holding the key and certificate internode connections present
+  //
+  // Read from the file the option names. Null when the option is unset, when
+  // the path is relative (the server reads it from the directory it was
+  // started in, which the configuration does not record), or when
+  // ssl_context_factory is PEMBasedSslContextFactory, whose stores are PEM
+  // files rather than Java keystores.
+  serverEncryptionJavaKeystore(params) java.keystore
   // server_encryption_options.outbound_keystore option
   //
   // Set to something other than the keystore to enable internode mutual TLS,
   // where outbound connections present a client certificate of their own.
   serverEncryptionOutboundKeystore(params) string
+  // Java keystore holding the client certificate of outbound internode connections
+  //
+  // Read from the file the option names. Null when the option is unset, when
+  // the path is relative (the server reads it from the directory it was
+  // started in, which the configuration does not record), or when
+  // ssl_context_factory is PEMBasedSslContextFactory, whose stores are PEM
+  // files rather than Java keystores.
+  serverEncryptionJavaOutboundKeystore(params) java.keystore
   // server_encryption_options.truststore option
   serverEncryptionTruststore(params) string
+  // Java trust store internode connections verify peer certificates against
+  //
+  // Read from the file the option names. Null when the option is unset, when
+  // the path is relative (the server reads it from the directory it was
+  // started in, which the configuration does not record), or when
+  // ssl_context_factory is PEMBasedSslContextFactory, whose stores are PEM
+  // files rather than Java keystores.
+  serverEncryptionJavaTruststore(params) java.keystore
   // server_encryption_options.require_client_auth option, verifying peer certificates
   serverEncryptionRequireClientAuth(params) bool
   // server_encryption_options.require_endpoint_verification option
@@ -10087,6 +10241,16 @@ docker.daemon @defaults("configFile.path hosts") {
   tlsCert() file
   // Private key file of the server certificate (`tlskey`); null when not configured
   tlsKey() file
+  // X.509 certificates the Engine API presents, parsed from tlsCert
+  //
+  // Empty when `tlscert` is unset or the file does not exist; null when
+  // dockerd is not installed.
+  tlsCertificates() []network.certificate
+  // X.509 certificates client certificates are verified against, parsed from tlsCaCert
+  //
+  // Empty when `tlscacert` is unset or the file does not exist; null when
+  // dockerd is not installed.
+  tlsCaCertificates() []network.certificate
   // Seccomp profile containers get unless they set one
   //
   // "builtin" is Docker's default profile, which dockerd uses when none is
@@ -13501,6 +13665,18 @@ postfix {
   params() map[string]string
   // Interfaces Postfix listens on, parsed from the inet_interfaces parameter
   inetInterfaces() []string
+  // X.509 certificates the SMTP server presents
+  //
+  // Parsed from the files smtpd_tls_chain_files lists, or, when it is unset,
+  // from smtpd_tls_cert_file, smtpd_tls_eccert_file and smtpd_tls_dcert_file.
+  // A file that does not exist contributes nothing; a file that exists but
+  // cannot be read is an error.
+  smtpdCertificates() []network.certificate
+  // X.509 client certificates the SMTP client presents to other servers
+  //
+  // Parsed from the files smtp_tls_chain_files lists, or, when it is unset,
+  // from smtp_tls_cert_file, smtp_tls_eccert_file and smtp_tls_dcert_file.
+  smtpCertificates() []network.certificate
   // Service definitions from master.cf
   services() []postfix.service
 }
@@ -19558,6 +19734,14 @@ private windows.winrm.listener @defaults("transport port address enabled") {
   enabled bool
   // Thumbprint of the certificate an HTTPS listener presents, empty for HTTP
   certificateThumbprint string
+  // Certificate an HTTPS listener presents
+  //
+  // The certificate whose thumbprint is certificateThumbprint, read from the
+  // machine's personal (My) store, which is where WinRM looks it up. Null for
+  // an HTTP listener, and for one whose certificate is no longer in the
+  // store, as happens when it is deleted or renewed without the listener
+  // being updated.
+  certificate() network.certificate
   // Hostname the listener answers for, empty when it is not restricted
   //
   // For an HTTPS listener this is the name the presented certificate must

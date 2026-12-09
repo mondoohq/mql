@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -705,7 +706,7 @@ func (s *mqlHaproxyConfig) frontends(file *mqlFile) ([]any, error) {
 			continue
 		}
 		id := fmt.Sprintf("%s#frontend/%d/%s", s.__id, i, sec.Name)
-		binds, err := buildBindResources(s.MqlRuntime, id, haproxy.ParseBindLines(sec.Directives))
+		binds, err := buildBindResources(s.MqlRuntime, id, haproxy.ParseBindLines(sec.Directives), s.tlsBases())
 		if err != nil {
 			return nil, err
 		}
@@ -763,7 +764,7 @@ func (s *mqlHaproxyConfig) backends(file *mqlFile) ([]any, error) {
 			continue
 		}
 		id := fmt.Sprintf("%s#backend/%d/%s", s.__id, i, sec.Name)
-		servers, err := buildServerResources(s.MqlRuntime, id, haproxy.ParseServerLines(sec.Directives))
+		servers, err := buildServerResources(s.MqlRuntime, id, haproxy.ParseServerLines(sec.Directives), s.tlsBases())
 		if err != nil {
 			return nil, err
 		}
@@ -815,11 +816,11 @@ func (s *mqlHaproxyConfig) listens(file *mqlFile) ([]any, error) {
 			continue
 		}
 		id := fmt.Sprintf("%s#listen/%d/%s", s.__id, i, sec.Name)
-		binds, err := buildBindResources(s.MqlRuntime, id, haproxy.ParseBindLines(sec.Directives))
+		binds, err := buildBindResources(s.MqlRuntime, id, haproxy.ParseBindLines(sec.Directives), s.tlsBases())
 		if err != nil {
 			return nil, err
 		}
-		servers, err := buildServerResources(s.MqlRuntime, id, haproxy.ParseServerLines(sec.Directives))
+		servers, err := buildServerResources(s.MqlRuntime, id, haproxy.ParseServerLines(sec.Directives), s.tlsBases())
 		if err != nil {
 			return nil, err
 		}
@@ -1018,7 +1019,7 @@ func (s *mqlHaproxyConfig) peers(file *mqlFile) ([]any, error) {
 			continue
 		}
 		id := fmt.Sprintf("%s#peers/%d/%s", s.__id, i, sec.Name)
-		servers, err := buildServerResources(s.MqlRuntime, id, haproxy.ParsePeerLines(sec.Directives))
+		servers, err := buildServerResources(s.MqlRuntime, id, haproxy.ParsePeerLines(sec.Directives), s.tlsBases())
 		if err != nil {
 			return nil, err
 		}
@@ -1062,7 +1063,7 @@ func (s *mqlHaproxyConfig) peers(file *mqlFile) ([]any, error) {
 // resource builders for bind / server / dict shapes
 // ======================================================================
 
-func buildBindResources(runtime *plugin.Runtime, parentID string, binds []haproxy.Bind) ([]any, error) {
+func buildBindResources(runtime *plugin.Runtime, parentID string, binds []haproxy.Bind, bases haproxyTLSBases) ([]any, error) {
 	res := make([]any, len(binds))
 	for i, b := range binds {
 		id := fmt.Sprintf("%s/bind/%d/%s:%d", parentID, i, b.Address, b.Port)
@@ -1098,12 +1099,13 @@ func buildBindResources(runtime *plugin.Runtime, parentID string, binds []haprox
 		if err != nil {
 			return nil, err
 		}
+		obj.(*mqlHaproxyConfigBind).bases = bases
 		res[i] = obj
 	}
 	return res, nil
 }
 
-func buildServerResources(runtime *plugin.Runtime, parentID string, servers []haproxy.Server) ([]any, error) {
+func buildServerResources(runtime *plugin.Runtime, parentID string, servers []haproxy.Server, bases haproxyTLSBases) ([]any, error) {
 	res := make([]any, len(servers))
 	for i, sv := range servers {
 		id := fmt.Sprintf("%s/server/%d/%s", parentID, i, sv.Name)
@@ -1148,6 +1150,7 @@ func buildServerResources(runtime *plugin.Runtime, parentID string, servers []ha
 		if err != nil {
 			return nil, err
 		}
+		obj.(*mqlHaproxyConfigServer).bases = bases
 		res[i] = obj
 	}
 	return res, nil
@@ -1271,4 +1274,114 @@ func stringMapToAny(in map[string]string) map[string]any {
 func parseInt64(s string) (int64, bool) {
 	n, err := strconv.ParseInt(s, 10, 64)
 	return n, err == nil
+}
+
+// ======================================================================
+// certificates of binds and servers
+// ======================================================================
+
+// haproxyTLSBases are the global crt-base and ca-base directories, which
+// relative crt, crt-list entry and ca-file paths are read from.
+type haproxyTLSBases struct {
+	crt string
+	ca  string
+}
+
+type mqlHaproxyConfigBindInternal struct {
+	bases haproxyTLSBases
+}
+
+type mqlHaproxyConfigServerInternal struct {
+	bases haproxyTLSBases
+}
+
+// tlsBases reads crt-base and ca-base from the global sections. The config
+// has been parsed by the caller.
+func (s *mqlHaproxyConfig) tlsBases() haproxyTLSBases {
+	var dirs []haproxy.Directive
+	for _, sec := range s.cfg.Sections {
+		if sec.Type == "global" {
+			dirs = append(dirs, sec.Directives...)
+		}
+	}
+	return haproxyTLSBases{
+		crt: haproxy.FindLast(dirs, "crt-base"),
+		ca:  haproxy.FindLast(dirs, "ca-base"),
+	}
+}
+
+func (b *mqlHaproxyConfigBind) certificates() ([]any, error) {
+	conn := b.MqlRuntime.Connection.(shared.Connection)
+	files, err := haproxyBindCertFiles(&afero.Afero{Fs: conn.FileSystem()}, b.Raw.Data, b.bases.crt)
+	if err != nil {
+		return nil, err
+	}
+	return certificatesFromFiles(b.MqlRuntime, files)
+}
+
+// haproxyBindCertFiles returns the certificate files a bind line loads, in
+// the order HAProxy loads them: each crt file, each file of a crt directory
+// in name order, each line of a crt-list, and default-crt. raw is the bind
+// line after the `bind` keyword. A crt-list or crt directory that does not
+// exist adds none; one that cannot be read is what certificateReadError
+// makes of it.
+func haproxyBindCertFiles(afs *afero.Afero, raw, crtBase string) ([]string, error) {
+	var files []string
+	for _, spec := range haproxyBindCertSpecs(strings.Fields(raw), crtBase) {
+		if spec.list {
+			data, err := afs.ReadFile(spec.path)
+			if err != nil {
+				if cerr := certificateReadError(err); cerr != nil {
+					return nil, cerr
+				}
+				continue
+			}
+			for _, e := range parseHaproxyCrtList(data, crtBase) {
+				files = append(files, e.path)
+			}
+			continue
+		}
+		stat, err := afs.Stat(spec.path)
+		if err != nil || !stat.IsDir() {
+			files = append(files, spec.path)
+			continue
+		}
+		entries, err := afs.ReadDir(spec.path)
+		if err != nil {
+			if cerr := certificateReadError(err); cerr != nil {
+				return nil, cerr
+			}
+			continue
+		}
+		for _, e := range entries {
+			if !e.IsDir() && haproxyCertDirFile(e.Name()) {
+				files = append(files, path.Join(spec.path, e.Name()))
+			}
+		}
+	}
+	return files, nil
+}
+
+func (b *mqlHaproxyConfigBind) caCertificates() ([]any, error) {
+	// @system-ca and crt-store references (@store/name) name no file
+	if b.CaFile.Data == "" || strings.HasPrefix(b.CaFile.Data, "@") {
+		return []any{}, nil
+	}
+	return readCertificatesFromPath(b.MqlRuntime, haproxyCertPath(b.CaFile.Data, b.bases.ca))
+}
+
+func (s *mqlHaproxyConfigServer) certificates() ([]any, error) {
+	// @system-ca and crt-store references (@store/name) name no file
+	if s.Crt.Data == "" || strings.HasPrefix(s.Crt.Data, "@") {
+		return []any{}, nil
+	}
+	return readCertificatesFromPath(s.MqlRuntime, haproxyCertPath(s.Crt.Data, s.bases.crt))
+}
+
+func (s *mqlHaproxyConfigServer) caCertificates() ([]any, error) {
+	// @system-ca and crt-store references (@store/name) name no file
+	if s.CaFile.Data == "" || strings.HasPrefix(s.CaFile.Data, "@") {
+		return []any{}, nil
+	}
+	return readCertificatesFromPath(s.MqlRuntime, haproxyCertPath(s.CaFile.Data, s.bases.ca))
 }

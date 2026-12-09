@@ -128,3 +128,29 @@ func TestParseSecureBootUefiInSetupMode(t *testing.T) {
 	assert.Equal(t, new(false), status.Enabled)
 	assert.Equal(t, new(true), status.SetupMode)
 }
+
+// Synthetic: no Windows host was measured. The shape is what
+// PSSecureBootKeys writes with ConvertTo-Json.
+func TestParseSecureBootKeys(t *testing.T) {
+	keys, err := ParseSecureBootKeys(strings.NewReader(`{
+  "Refused": false,
+  "NotEfi": false,
+  "Error": null,
+  "Variables": {
+    "PK": { "Bytes": "oVnApeSUp0qHtasVXCvwcg==", "Absent": false },
+    "KEK": { "Bytes": null, "Absent": true }
+  }
+}`))
+	require.NoError(t, err)
+	assert.False(t, keys.Refused)
+	assert.Empty(t, keys.Error)
+	assert.Equal(t, "oVnApeSUp0qHtasVXCvwcg==", keys.Variables["PK"].Bytes)
+	assert.True(t, keys.Variables["KEK"].Absent)
+
+	keys, err = ParseSecureBootKeys(strings.NewReader(`{"Refused": true, "NotEfi": false, "Error": null, "Variables": {}}`))
+	require.NoError(t, err)
+	assert.True(t, keys.Refused)
+
+	_, err = ParseSecureBootKeys(strings.NewReader("  "))
+	assert.Error(t, err)
+}

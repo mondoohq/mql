@@ -4754,6 +4754,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"machine.secureboot.setupMode": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMachineSecureboot).GetSetupMode()).ToDataRes(types.Bool)
 	},
+	"machine.secureboot.platformKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMachineSecureboot).GetPlatformKeys()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"machine.secureboot.keyExchangeKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMachineSecureboot).GetKeyExchangeKeys()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"machine.secureboot.allowedCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMachineSecureboot).GetAllowedCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"machine.secureboot.forbiddenCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMachineSecureboot).GetForbiddenCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"machine.secureboot.forbiddenHashes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMachineSecureboot).GetForbiddenHashes()).ToDataRes(types.Array(types.String))
+	},
 	"memory.total": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMemory).GetTotal()).ToDataRes(types.Int)
 	},
@@ -5638,6 +5653,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"ssh.knownHosts.entry.comment": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSshKnownHostsEntry).GetComment()).ToDataRes(types.String)
+	},
+	"ssh.knownHosts.entry.bits": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSshKnownHostsEntry).GetBits()).ToDataRes(types.Int)
 	},
 	"ssh.knownHosts.entry.context": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSshKnownHostsEntry).GetContext()).ToDataRes(types.Resource("file.context"))
@@ -6572,6 +6590,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"tomcat.connector.sslHostConfigs": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTomcatConnector).GetSslHostConfigs()).ToDataRes(types.Array(types.Dict))
 	},
+	"tomcat.connector.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTomcatConnector).GetCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"tomcat.connector.caCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTomcatConnector).GetCaCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"tomcat.connector.keystores": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTomcatConnector).GetKeystores()).ToDataRes(types.Array(types.Resource("java.keystore")))
+	},
+	"tomcat.connector.truststores": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTomcatConnector).GetTruststores()).ToDataRes(types.Array(types.Resource("java.keystore")))
+	},
 	"tomcat.connector.params": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTomcatConnector).GetParams()).ToDataRes(types.Map(types.String, types.String))
 	},
@@ -7319,6 +7349,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"jboss.keystore.relativeTo": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlJbossKeystore).GetRelativeTo()).ToDataRes(types.String)
 	},
+	"jboss.keystore.store": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJbossKeystore).GetStore()).ToDataRes(types.Resource("java.keystore"))
+	},
 	"jboss.keystore.provider": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlJbossKeystore).GetProvider()).ToDataRes(types.String)
 	},
@@ -7486,6 +7519,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"jboss.vault.keystoreUrl": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlJbossVault).GetKeystoreUrl()).ToDataRes(types.String)
+	},
+	"jboss.vault.keystore": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJbossVault).GetKeystore()).ToDataRes(types.Resource("java.keystore"))
 	},
 	"jboss.vault.keystoreAlias": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlJbossVault).GetKeystoreAlias()).ToDataRes(types.String)
@@ -9026,6 +9062,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"haproxy.config.bind.caFile": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHaproxyConfigBind).GetCaFile()).ToDataRes(types.String)
 	},
+	"haproxy.config.bind.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHaproxyConfigBind).GetCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"haproxy.config.bind.caCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHaproxyConfigBind).GetCaCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
 	"haproxy.config.bind.verify": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHaproxyConfigBind).GetVerify()).ToDataRes(types.String)
 	},
@@ -9088,6 +9130,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"haproxy.config.server.crt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHaproxyConfigServer).GetCrt()).ToDataRes(types.String)
+	},
+	"haproxy.config.server.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHaproxyConfigServer).GetCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"haproxy.config.server.caCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHaproxyConfigServer).GetCaCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
 	},
 	"haproxy.config.server.sni": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHaproxyConfigServer).GetSni()).ToDataRes(types.String)
@@ -9250,6 +9298,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"postgresql.conf.sslCaFile": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPostgresqlConf).GetSslCaFile()).ToDataRes(types.String)
+	},
+	"postgresql.conf.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresqlConf).GetCertificate()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"postgresql.conf.caCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresqlConf).GetCaCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
 	},
 	"postgresql.conf.sslMinProtocolVersion": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPostgresqlConf).GetSslMinProtocolVersion()).ToDataRes(types.String)
@@ -10103,8 +10157,14 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"cassandra.conf.clientEncryptionKeystore": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCassandraConf).GetClientEncryptionKeystore()).ToDataRes(types.String)
 	},
+	"cassandra.conf.clientEncryptionJavaKeystore": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraConf).GetClientEncryptionJavaKeystore()).ToDataRes(types.Resource("java.keystore"))
+	},
 	"cassandra.conf.clientEncryptionTruststore": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCassandraConf).GetClientEncryptionTruststore()).ToDataRes(types.String)
+	},
+	"cassandra.conf.clientEncryptionJavaTruststore": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraConf).GetClientEncryptionJavaTruststore()).ToDataRes(types.Resource("java.keystore"))
 	},
 	"cassandra.conf.clientEncryptionRequireClientAuth": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCassandraConf).GetClientEncryptionRequireClientAuth()).ToDataRes(types.Bool)
@@ -10127,11 +10187,20 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"cassandra.conf.serverEncryptionKeystore": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCassandraConf).GetServerEncryptionKeystore()).ToDataRes(types.String)
 	},
+	"cassandra.conf.serverEncryptionJavaKeystore": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraConf).GetServerEncryptionJavaKeystore()).ToDataRes(types.Resource("java.keystore"))
+	},
 	"cassandra.conf.serverEncryptionOutboundKeystore": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCassandraConf).GetServerEncryptionOutboundKeystore()).ToDataRes(types.String)
 	},
+	"cassandra.conf.serverEncryptionJavaOutboundKeystore": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraConf).GetServerEncryptionJavaOutboundKeystore()).ToDataRes(types.Resource("java.keystore"))
+	},
 	"cassandra.conf.serverEncryptionTruststore": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCassandraConf).GetServerEncryptionTruststore()).ToDataRes(types.String)
+	},
+	"cassandra.conf.serverEncryptionJavaTruststore": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraConf).GetServerEncryptionJavaTruststore()).ToDataRes(types.Resource("java.keystore"))
 	},
 	"cassandra.conf.serverEncryptionRequireClientAuth": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCassandraConf).GetServerEncryptionRequireClientAuth()).ToDataRes(types.Bool)
@@ -11731,6 +11800,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"docker.daemon.tlsKey": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDockerDaemon).GetTlsKey()).ToDataRes(types.Resource("file"))
+	},
+	"docker.daemon.tlsCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerDaemon).GetTlsCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"docker.daemon.tlsCaCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerDaemon).GetTlsCaCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
 	},
 	"docker.daemon.seccompProfile": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDockerDaemon).GetSeccompProfile()).ToDataRes(types.String)
@@ -14116,6 +14191,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"postfix.inetInterfaces": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPostfix).GetInetInterfaces()).ToDataRes(types.Array(types.String))
+	},
+	"postfix.smtpdCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostfix).GetSmtpdCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"postfix.smtpCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostfix).GetSmtpCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
 	},
 	"postfix.services": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPostfix).GetServices()).ToDataRes(types.Array(types.Resource("postfix.service")))
@@ -18214,6 +18295,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"windows.winrm.listener.certificateThumbprint": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlWindowsWinrmListener).GetCertificateThumbprint()).ToDataRes(types.String)
+	},
+	"windows.winrm.listener.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWindowsWinrmListener).GetCertificate()).ToDataRes(types.Resource("certificate"))
 	},
 	"windows.winrm.listener.hostname": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlWindowsWinrmListener).GetHostname()).ToDataRes(types.String)
@@ -26897,6 +26981,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlMachineSecureboot).SetupMode, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"machine.secureboot.platformKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMachineSecureboot).PlatformKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"machine.secureboot.keyExchangeKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMachineSecureboot).KeyExchangeKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"machine.secureboot.allowedCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMachineSecureboot).AllowedCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"machine.secureboot.forbiddenCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMachineSecureboot).ForbiddenCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"machine.secureboot.forbiddenHashes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMachineSecureboot).ForbiddenHashes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"memory.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMemory).__id, ok = v.Value.(string)
 		return
@@ -28287,6 +28391,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ssh.knownHosts.entry.comment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlSshKnownHostsEntry).Comment, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ssh.knownHosts.entry.bits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSshKnownHostsEntry).Bits, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"ssh.knownHosts.entry.context": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -29705,6 +29813,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlTomcatConnector).SslHostConfigs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"tomcat.connector.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTomcatConnector).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tomcat.connector.caCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTomcatConnector).CaCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tomcat.connector.keystores": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTomcatConnector).Keystores, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tomcat.connector.truststores": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTomcatConnector).Truststores, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"tomcat.connector.params": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTomcatConnector).Params, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
@@ -30793,6 +30917,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlJbossKeystore).RelativeTo, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"jboss.keystore.store": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJbossKeystore).Store, ok = plugin.RawToTValue[*mqlJavaKeystore](v.Value, v.Error)
+		return
+	},
 	"jboss.keystore.provider": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlJbossKeystore).Provider, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -31047,6 +31175,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"jboss.vault.keystoreUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlJbossVault).KeystoreUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"jboss.vault.keystore": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJbossVault).Keystore, ok = plugin.RawToTValue[*mqlJavaKeystore](v.Value, v.Error)
 		return
 	},
 	"jboss.vault.keystoreAlias": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -33293,6 +33425,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlHaproxyConfigBind).CaFile, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"haproxy.config.bind.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHaproxyConfigBind).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"haproxy.config.bind.caCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHaproxyConfigBind).CaCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"haproxy.config.bind.verify": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlHaproxyConfigBind).Verify, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -33379,6 +33519,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"haproxy.config.server.crt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlHaproxyConfigServer).Crt, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"haproxy.config.server.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHaproxyConfigServer).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"haproxy.config.server.caCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHaproxyConfigServer).CaCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"haproxy.config.server.sni": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -33615,6 +33763,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"postgresql.conf.sslCaFile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlPostgresqlConf).SslCaFile, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"postgresql.conf.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresqlConf).Certificate, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"postgresql.conf.caCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresqlConf).CaCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"postgresql.conf.sslMinProtocolVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -34817,8 +34973,16 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlCassandraConf).ClientEncryptionKeystore, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"cassandra.conf.clientEncryptionJavaKeystore": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraConf).ClientEncryptionJavaKeystore, ok = plugin.RawToTValue[*mqlJavaKeystore](v.Value, v.Error)
+		return
+	},
 	"cassandra.conf.clientEncryptionTruststore": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCassandraConf).ClientEncryptionTruststore, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cassandra.conf.clientEncryptionJavaTruststore": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraConf).ClientEncryptionJavaTruststore, ok = plugin.RawToTValue[*mqlJavaKeystore](v.Value, v.Error)
 		return
 	},
 	"cassandra.conf.clientEncryptionRequireClientAuth": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -34849,12 +35013,24 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlCassandraConf).ServerEncryptionKeystore, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"cassandra.conf.serverEncryptionJavaKeystore": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraConf).ServerEncryptionJavaKeystore, ok = plugin.RawToTValue[*mqlJavaKeystore](v.Value, v.Error)
+		return
+	},
 	"cassandra.conf.serverEncryptionOutboundKeystore": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCassandraConf).ServerEncryptionOutboundKeystore, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"cassandra.conf.serverEncryptionJavaOutboundKeystore": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraConf).ServerEncryptionJavaOutboundKeystore, ok = plugin.RawToTValue[*mqlJavaKeystore](v.Value, v.Error)
+		return
+	},
 	"cassandra.conf.serverEncryptionTruststore": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCassandraConf).ServerEncryptionTruststore, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cassandra.conf.serverEncryptionJavaTruststore": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraConf).ServerEncryptionJavaTruststore, ok = plugin.RawToTValue[*mqlJavaKeystore](v.Value, v.Error)
 		return
 	},
 	"cassandra.conf.serverEncryptionRequireClientAuth": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -37239,6 +37415,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"docker.daemon.tlsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDockerDaemon).TlsKey, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"docker.daemon.tlsCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerDaemon).TlsCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"docker.daemon.tlsCaCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerDaemon).TlsCaCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"docker.daemon.seccompProfile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -40755,6 +40939,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"postfix.inetInterfaces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlPostfix).InetInterfaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"postfix.smtpdCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostfix).SmtpdCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"postfix.smtpCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostfix).SmtpCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"postfix.services": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -47003,6 +47195,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"windows.winrm.listener.certificateThumbprint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlWindowsWinrmListener).CertificateThumbprint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"windows.winrm.listener.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWindowsWinrmListener).Certificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
 		return
 	},
 	"windows.winrm.listener.hostname": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -60628,9 +60824,14 @@ type mqlMachineSecureboot struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlMachineSecurebootInternal
-	Efi       plugin.TValue[bool]
-	Enabled   plugin.TValue[bool]
-	SetupMode plugin.TValue[bool]
+	Efi                   plugin.TValue[bool]
+	Enabled               plugin.TValue[bool]
+	SetupMode             plugin.TValue[bool]
+	PlatformKeys          plugin.TValue[[]any]
+	KeyExchangeKeys       plugin.TValue[[]any]
+	AllowedCertificates   plugin.TValue[[]any]
+	ForbiddenCertificates plugin.TValue[[]any]
+	ForbiddenHashes       plugin.TValue[[]any]
 }
 
 // createMachineSecureboot creates a new instance of this resource
@@ -60685,6 +60886,76 @@ func (c *mqlMachineSecureboot) GetEnabled() *plugin.TValue[bool] {
 func (c *mqlMachineSecureboot) GetSetupMode() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.SetupMode, func() (bool, error) {
 		return c.setupMode()
+	})
+}
+
+func (c *mqlMachineSecureboot) GetPlatformKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PlatformKeys, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("machine.secureboot", c.__id, "platformKeys")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.platformKeys()
+	})
+}
+
+func (c *mqlMachineSecureboot) GetKeyExchangeKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.KeyExchangeKeys, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("machine.secureboot", c.__id, "keyExchangeKeys")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.keyExchangeKeys()
+	})
+}
+
+func (c *mqlMachineSecureboot) GetAllowedCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AllowedCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("machine.secureboot", c.__id, "allowedCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.allowedCertificates()
+	})
+}
+
+func (c *mqlMachineSecureboot) GetForbiddenCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ForbiddenCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("machine.secureboot", c.__id, "forbiddenCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.forbiddenCertificates()
+	})
+}
+
+func (c *mqlMachineSecureboot) GetForbiddenHashes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ForbiddenHashes, func() ([]any, error) {
+		return c.forbiddenHashes()
 	})
 }
 
@@ -65695,6 +65966,7 @@ type mqlSshKnownHostsEntry struct {
 	KeyType plugin.TValue[string]
 	Key     plugin.TValue[string]
 	Comment plugin.TValue[string]
+	Bits    plugin.TValue[int64]
 	Context plugin.TValue[*mqlFileContext]
 }
 
@@ -65752,6 +66024,10 @@ func (c *mqlSshKnownHostsEntry) GetKey() *plugin.TValue[string] {
 
 func (c *mqlSshKnownHostsEntry) GetComment() *plugin.TValue[string] {
 	return &c.Comment
+}
+
+func (c *mqlSshKnownHostsEntry) GetBits() *plugin.TValue[int64] {
+	return &c.Bits
 }
 
 func (c *mqlSshKnownHostsEntry) GetContext() *plugin.TValue[*mqlFileContext] {
@@ -70067,7 +70343,7 @@ func (c *mqlTomcatService) GetEngines() *plugin.TValue[[]any] {
 type mqlTomcatConnector struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlTomcatConnectorInternal it will be used here
+	mqlTomcatConnectorInternal
 	Port                plugin.TValue[int64]
 	Address             plugin.TValue[string]
 	Protocol            plugin.TValue[string]
@@ -70085,6 +70361,10 @@ type mqlTomcatConnector struct {
 	SslEnabledProtocols plugin.TValue[string]
 	ClientAuth          plugin.TValue[string]
 	SslHostConfigs      plugin.TValue[[]any]
+	Certificates        plugin.TValue[[]any]
+	CaCertificates      plugin.TValue[[]any]
+	Keystores           plugin.TValue[[]any]
+	Truststores         plugin.TValue[[]any]
 	Params              plugin.TValue[map[string]any]
 }
 
@@ -70186,6 +70466,70 @@ func (c *mqlTomcatConnector) GetClientAuth() *plugin.TValue[string] {
 
 func (c *mqlTomcatConnector) GetSslHostConfigs() *plugin.TValue[[]any] {
 	return &c.SslHostConfigs
+}
+
+func (c *mqlTomcatConnector) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tomcat.connector", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
+	})
+}
+
+func (c *mqlTomcatConnector) GetCaCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CaCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tomcat.connector", c.__id, "caCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.caCertificates()
+	})
+}
+
+func (c *mqlTomcatConnector) GetKeystores() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Keystores, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tomcat.connector", c.__id, "keystores")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.keystores()
+	})
+}
+
+func (c *mqlTomcatConnector) GetTruststores() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Truststores, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tomcat.connector", c.__id, "truststores")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.truststores()
+	})
 }
 
 func (c *mqlTomcatConnector) GetParams() *plugin.TValue[map[string]any] {
@@ -72532,9 +72876,10 @@ func (c *mqlJbossLdapAuthentication) GetParams() *plugin.TValue[map[string]any] 
 type mqlJbossKeystore struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlJbossKeystoreInternal it will be used here
+	mqlJbossKeystoreInternal
 	Path                      plugin.TValue[string]
 	RelativeTo                plugin.TValue[string]
+	Store                     plugin.TValue[*mqlJavaKeystore]
 	Provider                  plugin.TValue[string]
 	Alias                     plugin.TValue[string]
 	PasswordIsVaultExpression plugin.TValue[bool]
@@ -72579,6 +72924,22 @@ func (c *mqlJbossKeystore) GetPath() *plugin.TValue[string] {
 
 func (c *mqlJbossKeystore) GetRelativeTo() *plugin.TValue[string] {
 	return &c.RelativeTo
+}
+
+func (c *mqlJbossKeystore) GetStore() *plugin.TValue[*mqlJavaKeystore] {
+	return plugin.GetOrCompute[*mqlJavaKeystore](&c.Store, func() (*mqlJavaKeystore, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("jboss.keystore", c.__id, "store")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlJavaKeystore), nil
+			}
+		}
+
+		return c.store()
+	})
 }
 
 func (c *mqlJbossKeystore) GetProvider() *plugin.TValue[string] {
@@ -73129,8 +73490,9 @@ func (c *mqlJbossSocketBinding) GetParams() *plugin.TValue[map[string]any] {
 type mqlJbossVault struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlJbossVaultInternal it will be used here
+	mqlJbossVaultInternal
 	KeystoreUrl         plugin.TValue[string]
+	Keystore            plugin.TValue[*mqlJavaKeystore]
 	KeystoreAlias       plugin.TValue[string]
 	EncryptionDirectory plugin.TValue[string]
 	Code                plugin.TValue[string]
@@ -73172,6 +73534,22 @@ func (c *mqlJbossVault) MqlID() string {
 
 func (c *mqlJbossVault) GetKeystoreUrl() *plugin.TValue[string] {
 	return &c.KeystoreUrl
+}
+
+func (c *mqlJbossVault) GetKeystore() *plugin.TValue[*mqlJavaKeystore] {
+	return plugin.GetOrCompute[*mqlJavaKeystore](&c.Keystore, func() (*mqlJavaKeystore, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("jboss.vault", c.__id, "keystore")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlJavaKeystore), nil
+			}
+		}
+
+		return c.keystore()
+	})
 }
 
 func (c *mqlJbossVault) GetKeystoreAlias() *plugin.TValue[string] {
@@ -78290,7 +78668,7 @@ func (c *mqlHaproxyConfigListen) GetFile() *plugin.TValue[string] {
 type mqlHaproxyConfigBind struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlHaproxyConfigBindInternal it will be used here
+	mqlHaproxyConfigBindInternal
 	Raw            plugin.TValue[string]
 	Address        plugin.TValue[string]
 	Port           plugin.TValue[int64]
@@ -78304,6 +78682,8 @@ type mqlHaproxyConfigBind struct {
 	Crt            plugin.TValue[string]
 	CrtList        plugin.TValue[string]
 	CaFile         plugin.TValue[string]
+	Certificates   plugin.TValue[[]any]
+	CaCertificates plugin.TValue[[]any]
 	Verify         plugin.TValue[string]
 	SslMinVer      plugin.TValue[string]
 	SslMaxVer      plugin.TValue[string]
@@ -78403,6 +78783,38 @@ func (c *mqlHaproxyConfigBind) GetCaFile() *plugin.TValue[string] {
 	return &c.CaFile
 }
 
+func (c *mqlHaproxyConfigBind) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("haproxy.config.bind", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
+	})
+}
+
+func (c *mqlHaproxyConfigBind) GetCaCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CaCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("haproxy.config.bind", c.__id, "caCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.caCertificates()
+	})
+}
+
 func (c *mqlHaproxyConfigBind) GetVerify() *plugin.TValue[string] {
 	return &c.Verify
 }
@@ -78459,42 +78871,44 @@ func (c *mqlHaproxyConfigBind) GetParams() *plugin.TValue[map[string]any] {
 type mqlHaproxyConfigServer struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlHaproxyConfigServerInternal it will be used here
-	Name         plugin.TValue[string]
-	Address      plugin.TValue[string]
-	Port         plugin.TValue[int64]
-	Check        plugin.TValue[bool]
-	Ssl          plugin.TValue[bool]
-	Verify       plugin.TValue[string]
-	CaFile       plugin.TValue[string]
-	Crt          plugin.TValue[string]
-	Sni          plugin.TValue[string]
-	Alpn         plugin.TValue[string]
-	Weight       plugin.TValue[int64]
-	Backup       plugin.TValue[bool]
-	Disabled     plugin.TValue[bool]
-	Maxconn      plugin.TValue[int64]
-	Maxqueue     plugin.TValue[int64]
-	Inter        plugin.TValue[string]
-	FastInter    plugin.TValue[string]
-	DownInter    plugin.TValue[string]
-	Rise         plugin.TValue[int64]
-	Fall         plugin.TValue[int64]
-	SlowStart    plugin.TValue[string]
-	Observe      plugin.TValue[string]
-	OnError      plugin.TValue[string]
-	OnMarkedUp   plugin.TValue[string]
-	OnMarkedDown plugin.TValue[string]
-	Cookie       plugin.TValue[string]
-	Resolvers    plugin.TValue[string]
-	InitAddr     plugin.TValue[string]
-	SendProxy    plugin.TValue[bool]
-	SendProxyV2  plugin.TValue[bool]
-	AgentCheck   plugin.TValue[bool]
-	AgentPort    plugin.TValue[int64]
-	AgentAddr    plugin.TValue[string]
-	AgentInter   plugin.TValue[string]
-	Params       plugin.TValue[map[string]any]
+	mqlHaproxyConfigServerInternal
+	Name           plugin.TValue[string]
+	Address        plugin.TValue[string]
+	Port           plugin.TValue[int64]
+	Check          plugin.TValue[bool]
+	Ssl            plugin.TValue[bool]
+	Verify         plugin.TValue[string]
+	CaFile         plugin.TValue[string]
+	Crt            plugin.TValue[string]
+	Certificates   plugin.TValue[[]any]
+	CaCertificates plugin.TValue[[]any]
+	Sni            plugin.TValue[string]
+	Alpn           plugin.TValue[string]
+	Weight         plugin.TValue[int64]
+	Backup         plugin.TValue[bool]
+	Disabled       plugin.TValue[bool]
+	Maxconn        plugin.TValue[int64]
+	Maxqueue       plugin.TValue[int64]
+	Inter          plugin.TValue[string]
+	FastInter      plugin.TValue[string]
+	DownInter      plugin.TValue[string]
+	Rise           plugin.TValue[int64]
+	Fall           plugin.TValue[int64]
+	SlowStart      plugin.TValue[string]
+	Observe        plugin.TValue[string]
+	OnError        plugin.TValue[string]
+	OnMarkedUp     plugin.TValue[string]
+	OnMarkedDown   plugin.TValue[string]
+	Cookie         plugin.TValue[string]
+	Resolvers      plugin.TValue[string]
+	InitAddr       plugin.TValue[string]
+	SendProxy      plugin.TValue[bool]
+	SendProxyV2    plugin.TValue[bool]
+	AgentCheck     plugin.TValue[bool]
+	AgentPort      plugin.TValue[int64]
+	AgentAddr      plugin.TValue[string]
+	AgentInter     plugin.TValue[string]
+	Params         plugin.TValue[map[string]any]
 }
 
 // createHaproxyConfigServer creates a new instance of this resource
@@ -78559,6 +78973,38 @@ func (c *mqlHaproxyConfigServer) GetCaFile() *plugin.TValue[string] {
 
 func (c *mqlHaproxyConfigServer) GetCrt() *plugin.TValue[string] {
 	return &c.Crt
+}
+
+func (c *mqlHaproxyConfigServer) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("haproxy.config.server", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
+	})
+}
+
+func (c *mqlHaproxyConfigServer) GetCaCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CaCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("haproxy.config.server", c.__id, "caCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.caCertificates()
+	})
 }
 
 func (c *mqlHaproxyConfigServer) GetSni() *plugin.TValue[string] {
@@ -78929,6 +79375,8 @@ type mqlPostgresqlConf struct {
 	SslCertFile            plugin.TValue[string]
 	SslKeyFile             plugin.TValue[string]
 	SslCaFile              plugin.TValue[string]
+	Certificate            plugin.TValue[[]any]
+	CaCertificates         plugin.TValue[[]any]
 	SslMinProtocolVersion  plugin.TValue[string]
 	SslCiphers             plugin.TValue[string]
 	SslMaxProtocolVersion  plugin.TValue[string]
@@ -79093,6 +79541,38 @@ func (c *mqlPostgresqlConf) GetSslCaFile() *plugin.TValue[string] {
 		}
 
 		return c.sslCaFile(vargParams.Data)
+	})
+}
+
+func (c *mqlPostgresqlConf) GetCertificate() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificate, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("postgresql.conf", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificate()
+	})
+}
+
+func (c *mqlPostgresqlConf) GetCaCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CaCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("postgresql.conf", c.__id, "caCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.caCertificates()
 	})
 }
 
@@ -82771,7 +83251,9 @@ type mqlCassandraConf struct {
 	ClientEncryptionEnabled                     plugin.TValue[bool]
 	ClientEncryptionOptional                    plugin.TValue[bool]
 	ClientEncryptionKeystore                    plugin.TValue[string]
+	ClientEncryptionJavaKeystore                plugin.TValue[*mqlJavaKeystore]
 	ClientEncryptionTruststore                  plugin.TValue[string]
+	ClientEncryptionJavaTruststore              plugin.TValue[*mqlJavaKeystore]
 	ClientEncryptionRequireClientAuth           plugin.TValue[bool]
 	ClientEncryptionRequireEndpointVerification plugin.TValue[bool]
 	ClientEncryptionProtocol                    plugin.TValue[string]
@@ -82779,8 +83261,11 @@ type mqlCassandraConf struct {
 	InternodeEncryption                         plugin.TValue[string]
 	ServerEncryptionOptional                    plugin.TValue[bool]
 	ServerEncryptionKeystore                    plugin.TValue[string]
+	ServerEncryptionJavaKeystore                plugin.TValue[*mqlJavaKeystore]
 	ServerEncryptionOutboundKeystore            plugin.TValue[string]
+	ServerEncryptionJavaOutboundKeystore        plugin.TValue[*mqlJavaKeystore]
 	ServerEncryptionTruststore                  plugin.TValue[string]
+	ServerEncryptionJavaTruststore              plugin.TValue[*mqlJavaKeystore]
 	ServerEncryptionRequireClientAuth           plugin.TValue[bool]
 	ServerEncryptionRequireEndpointVerification plugin.TValue[bool]
 	ServerEncryptionProtocol                    plugin.TValue[string]
@@ -83146,6 +83631,27 @@ func (c *mqlCassandraConf) GetClientEncryptionKeystore() *plugin.TValue[string] 
 	})
 }
 
+func (c *mqlCassandraConf) GetClientEncryptionJavaKeystore() *plugin.TValue[*mqlJavaKeystore] {
+	return plugin.GetOrCompute[*mqlJavaKeystore](&c.ClientEncryptionJavaKeystore, func() (*mqlJavaKeystore, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("cassandra.conf", c.__id, "clientEncryptionJavaKeystore")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlJavaKeystore), nil
+			}
+		}
+
+		vargParams := c.GetParams()
+		if vargParams.Error != nil {
+			return nil, vargParams.Error
+		}
+
+		return c.clientEncryptionJavaKeystore(vargParams.Data)
+	})
+}
+
 func (c *mqlCassandraConf) GetClientEncryptionTruststore() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.ClientEncryptionTruststore, func() (string, error) {
 		vargParams := c.GetParams()
@@ -83154,6 +83660,27 @@ func (c *mqlCassandraConf) GetClientEncryptionTruststore() *plugin.TValue[string
 		}
 
 		return c.clientEncryptionTruststore(vargParams.Data)
+	})
+}
+
+func (c *mqlCassandraConf) GetClientEncryptionJavaTruststore() *plugin.TValue[*mqlJavaKeystore] {
+	return plugin.GetOrCompute[*mqlJavaKeystore](&c.ClientEncryptionJavaTruststore, func() (*mqlJavaKeystore, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("cassandra.conf", c.__id, "clientEncryptionJavaTruststore")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlJavaKeystore), nil
+			}
+		}
+
+		vargParams := c.GetParams()
+		if vargParams.Error != nil {
+			return nil, vargParams.Error
+		}
+
+		return c.clientEncryptionJavaTruststore(vargParams.Data)
 	})
 }
 
@@ -83234,6 +83761,27 @@ func (c *mqlCassandraConf) GetServerEncryptionKeystore() *plugin.TValue[string] 
 	})
 }
 
+func (c *mqlCassandraConf) GetServerEncryptionJavaKeystore() *plugin.TValue[*mqlJavaKeystore] {
+	return plugin.GetOrCompute[*mqlJavaKeystore](&c.ServerEncryptionJavaKeystore, func() (*mqlJavaKeystore, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("cassandra.conf", c.__id, "serverEncryptionJavaKeystore")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlJavaKeystore), nil
+			}
+		}
+
+		vargParams := c.GetParams()
+		if vargParams.Error != nil {
+			return nil, vargParams.Error
+		}
+
+		return c.serverEncryptionJavaKeystore(vargParams.Data)
+	})
+}
+
 func (c *mqlCassandraConf) GetServerEncryptionOutboundKeystore() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.ServerEncryptionOutboundKeystore, func() (string, error) {
 		vargParams := c.GetParams()
@@ -83245,6 +83793,27 @@ func (c *mqlCassandraConf) GetServerEncryptionOutboundKeystore() *plugin.TValue[
 	})
 }
 
+func (c *mqlCassandraConf) GetServerEncryptionJavaOutboundKeystore() *plugin.TValue[*mqlJavaKeystore] {
+	return plugin.GetOrCompute[*mqlJavaKeystore](&c.ServerEncryptionJavaOutboundKeystore, func() (*mqlJavaKeystore, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("cassandra.conf", c.__id, "serverEncryptionJavaOutboundKeystore")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlJavaKeystore), nil
+			}
+		}
+
+		vargParams := c.GetParams()
+		if vargParams.Error != nil {
+			return nil, vargParams.Error
+		}
+
+		return c.serverEncryptionJavaOutboundKeystore(vargParams.Data)
+	})
+}
+
 func (c *mqlCassandraConf) GetServerEncryptionTruststore() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.ServerEncryptionTruststore, func() (string, error) {
 		vargParams := c.GetParams()
@@ -83253,6 +83822,27 @@ func (c *mqlCassandraConf) GetServerEncryptionTruststore() *plugin.TValue[string
 		}
 
 		return c.serverEncryptionTruststore(vargParams.Data)
+	})
+}
+
+func (c *mqlCassandraConf) GetServerEncryptionJavaTruststore() *plugin.TValue[*mqlJavaKeystore] {
+	return plugin.GetOrCompute[*mqlJavaKeystore](&c.ServerEncryptionJavaTruststore, func() (*mqlJavaKeystore, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("cassandra.conf", c.__id, "serverEncryptionJavaTruststore")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlJavaKeystore), nil
+			}
+		}
+
+		vargParams := c.GetParams()
+		if vargParams.Error != nil {
+			return nil, vargParams.Error
+		}
+
+		return c.serverEncryptionJavaTruststore(vargParams.Data)
 	})
 }
 
@@ -89659,6 +90249,8 @@ type mqlDockerDaemon struct {
 	TlsCaCert            plugin.TValue[*mqlFile]
 	TlsCert              plugin.TValue[*mqlFile]
 	TlsKey               plugin.TValue[*mqlFile]
+	TlsCertificates      plugin.TValue[[]any]
+	TlsCaCertificates    plugin.TValue[[]any]
 	SeccompProfile       plugin.TValue[string]
 	SelinuxEnabled       plugin.TValue[bool]
 	DefaultUlimits       plugin.TValue[[]any]
@@ -89872,6 +90464,38 @@ func (c *mqlDockerDaemon) GetTlsKey() *plugin.TValue[*mqlFile] {
 		}
 
 		return c.tlsKey()
+	})
+}
+
+func (c *mqlDockerDaemon) GetTlsCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TlsCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("docker.daemon", c.__id, "tlsCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.tlsCertificates()
+	})
+}
+
+func (c *mqlDockerDaemon) GetTlsCaCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TlsCaCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("docker.daemon", c.__id, "tlsCaCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.tlsCaCertificates()
 	})
 }
 
@@ -99140,11 +99764,13 @@ type mqlPostfix struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlPostfixInternal it will be used here
-	MainCfPath     plugin.TValue[string]
-	MasterCfPath   plugin.TValue[string]
-	Params         plugin.TValue[map[string]any]
-	InetInterfaces plugin.TValue[[]any]
-	Services       plugin.TValue[[]any]
+	MainCfPath        plugin.TValue[string]
+	MasterCfPath      plugin.TValue[string]
+	Params            plugin.TValue[map[string]any]
+	InetInterfaces    plugin.TValue[[]any]
+	SmtpdCertificates plugin.TValue[[]any]
+	SmtpCertificates  plugin.TValue[[]any]
+	Services          plugin.TValue[[]any]
 }
 
 // createPostfix creates a new instance of this resource
@@ -99205,6 +99831,38 @@ func (c *mqlPostfix) GetParams() *plugin.TValue[map[string]any] {
 func (c *mqlPostfix) GetInetInterfaces() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.InetInterfaces, func() ([]any, error) {
 		return c.inetInterfaces()
+	})
+}
+
+func (c *mqlPostfix) GetSmtpdCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SmtpdCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("postfix", c.__id, "smtpdCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.smtpdCertificates()
+	})
+}
+
+func (c *mqlPostfix) GetSmtpCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SmtpCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("postfix", c.__id, "smtpCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.smtpCertificates()
 	})
 }
 
@@ -118257,6 +118915,7 @@ type mqlWindowsWinrmListener struct {
 	Address               plugin.TValue[string]
 	Enabled               plugin.TValue[bool]
 	CertificateThumbprint plugin.TValue[string]
+	Certificate           plugin.TValue[plugin.Resource]
 	Hostname              plugin.TValue[string]
 }
 
@@ -118310,6 +118969,22 @@ func (c *mqlWindowsWinrmListener) GetEnabled() *plugin.TValue[bool] {
 
 func (c *mqlWindowsWinrmListener) GetCertificateThumbprint() *plugin.TValue[string] {
 	return &c.CertificateThumbprint
+}
+
+func (c *mqlWindowsWinrmListener) GetCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.Certificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("windows.winrm.listener", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.certificate()
+	})
 }
 
 func (c *mqlWindowsWinrmListener) GetHostname() *plugin.TValue[string] {

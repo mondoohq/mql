@@ -417,3 +417,15 @@ func TestDataDirectory(t *testing.T) {
 	assert.Equal(t, "/var/lib/postgresql/data", DataDirectory("/etc/pgext/postgresql.conf", nil, "/var/lib/postgresql/data/"), "the cluster's -D when data_directory is unset")
 	assert.Equal(t, "/srv/pg", DataDirectory("/etc/pgext/postgresql.conf", map[string]string{"data_directory": "/srv/pg"}, "/var/lib/postgresql/data"), "data_directory wins over -D")
 }
+
+func TestDataFilePath(t *testing.T) {
+	const conf = "/etc/postgresql/17/main/postgresql.conf"
+	params := map[string]string{"data_directory": "/var/lib/postgresql/17/main"}
+
+	// Measured: Debian 13, postgresql 17, 2026-12-09: a relative
+	// ssl_cert_file is opened in the data directory.
+	assert.Equal(t, "/var/lib/postgresql/17/main/server.crt", DataFilePath(conf, params, "", "server.crt"))
+	assert.Equal(t, "/etc/ssl/certs/ssl-cert-snakeoil.pem", DataFilePath(conf, params, "", "/etc/ssl/certs/ssl-cert-snakeoil.pem"))
+	// Synthetic: no value names no file.
+	assert.Empty(t, DataFilePath(conf, params, "", ""))
+}

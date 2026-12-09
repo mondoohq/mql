@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -74,7 +75,7 @@ func initJbossConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (map
 		// through the same constructor keeps `jboss.config.profiles` an empty
 		// list rather than an error, and cannot drift out of step with the
 		// resource's fields the way a hand-written argument list would.
-		res, err := newJbossConfig(runtime, &jboss.Document{}, nil, "jboss.config", "")
+		res, err := newJbossConfig(runtime, &jboss.Document{}, nil, "jboss.config", "", nil)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -96,7 +97,7 @@ func initJbossManagement(runtime *plugin.Runtime, args map[string]*llx.RawData) 
 		return nil, nil, management.Error
 	}
 	if management.Data == nil {
-		res, err := newJbossManagement(runtime, nil, "jboss.management")
+		res, err := newJbossManagement(runtime, nil, "jboss.management", nil)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -686,7 +687,7 @@ func (j *mqlJboss) readConfig(configPath string) (*mqlJbossConfig, error) {
 		return nil, nil
 	}
 
-	return newJbossConfig(j.MqlRuntime, doc, f, configPath, path.Base(configPath))
+	return newJbossConfig(j.MqlRuntime, doc, f, configPath, path.Base(configPath), j.namedPaths())
 }
 
 // management returns the management section that governs the installation.
@@ -937,8 +938,8 @@ func (j *mqlJboss) startupSettings() (jboss.StartupConfig, bool) {
 
 // --- document resource construction ------------------------------------------
 
-func newJbossConfig(runtime *plugin.Runtime, doc *jboss.Document, f *mqlFile, id string, name string) (*mqlJbossConfig, error) {
-	management, err := newJbossManagement(runtime, doc.Management, id)
+func newJbossConfig(runtime *plugin.Runtime, doc *jboss.Document, f *mqlFile, id string, name string, paths jbossPaths) (*mqlJbossConfig, error) {
+	management, err := newJbossManagement(runtime, doc.Management, id, paths)
 	if err != nil {
 		return nil, err
 	}
@@ -958,7 +959,7 @@ func newJbossConfig(runtime *plugin.Runtime, doc *jboss.Document, f *mqlFile, id
 		return nil, err
 	}
 
-	vault, err := newJbossVault(runtime, doc.Vault, id)
+	vault, err := newJbossVault(runtime, doc.Vault, id, paths)
 	if err != nil {
 		return nil, err
 	}
@@ -1052,7 +1053,7 @@ func vaultOrNull(v *mqlJbossVault) *llx.RawData {
 	return llx.ResourceData(v, "jboss.vault")
 }
 
-func newJbossManagement(runtime *plugin.Runtime, m *jboss.Management, id string) (*mqlJbossManagement, error) {
+func newJbossManagement(runtime *plugin.Runtime, m *jboss.Management, id string, paths jbossPaths) (*mqlJbossManagement, error) {
 	if m == nil {
 		return nil, nil
 	}
@@ -1084,7 +1085,7 @@ func newJbossManagement(runtime *plugin.Runtime, m *jboss.Management, id string)
 		interfaces = append(interfaces, obj)
 	}
 
-	realms, err := newJbossSecurityRealms(runtime, m.SecurityRealms, mgmtID)
+	realms, err := newJbossSecurityRealms(runtime, m.SecurityRealms, mgmtID, paths)
 	if err != nil {
 		return nil, err
 	}
@@ -1129,18 +1130,18 @@ func auditLogOrNull(a *mqlJbossAuditLog) *llx.RawData {
 	return llx.ResourceData(a, "jboss.auditLog")
 }
 
-func newJbossSecurityRealms(runtime *plugin.Runtime, realms []jboss.SecurityRealm, ownerID string) ([]any, error) {
+func newJbossSecurityRealms(runtime *plugin.Runtime, realms []jboss.SecurityRealm, ownerID string, paths jbossPaths) ([]any, error) {
 	res := make([]any, 0, len(realms))
 	for i := range realms {
 		realm := realms[i]
 		realmID := ownerID + "/realm/" + strconv.Itoa(i) + "/" + realm.Name
 
-		auth, err := newJbossRealmAuthentication(runtime, realm.Authentication, realmID)
+		auth, err := newJbossRealmAuthentication(runtime, realm.Authentication, realmID, paths)
 		if err != nil {
 			return nil, err
 		}
 
-		identity, err := newJbossKeystore(runtime, realm.Identity(), realmID+"/identity")
+		identity, err := newJbossKeystore(runtime, realm.Identity(), realmID+"/identity", paths)
 		if err != nil {
 			return nil, err
 		}
@@ -1192,7 +1193,7 @@ func ldapOrNull(l *mqlJbossLdapAuthentication) *llx.RawData {
 	return llx.ResourceData(l, "jboss.ldapAuthentication")
 }
 
-func newJbossRealmAuthentication(runtime *plugin.Runtime, auth *jboss.RealmAuthentication, id string) (*mqlJbossRealmAuthentication, error) {
+func newJbossRealmAuthentication(runtime *plugin.Runtime, auth *jboss.RealmAuthentication, id string, paths jbossPaths) (*mqlJbossRealmAuthentication, error) {
 	if auth == nil {
 		return nil, nil
 	}
@@ -1202,7 +1203,7 @@ func newJbossRealmAuthentication(runtime *plugin.Runtime, auth *jboss.RealmAuthe
 	if err != nil {
 		return nil, err
 	}
-	truststore, err := newJbossKeystore(runtime, auth.Truststore, authID+"/truststore")
+	truststore, err := newJbossKeystore(runtime, auth.Truststore, authID+"/truststore", paths)
 	if err != nil {
 		return nil, err
 	}
@@ -1261,7 +1262,7 @@ func newJbossLDAP(runtime *plugin.Runtime, ldap *jboss.LDAPAuth, id string) (*mq
 	return raw.(*mqlJbossLdapAuthentication), nil
 }
 
-func newJbossKeystore(runtime *plugin.Runtime, ks *jboss.Keystore, id string) (*mqlJbossKeystore, error) {
+func newJbossKeystore(runtime *plugin.Runtime, ks *jboss.Keystore, id string, paths jbossPaths) (*mqlJbossKeystore, error) {
 	if ks == nil {
 		return nil, nil
 	}
@@ -1279,7 +1280,9 @@ func newJbossKeystore(runtime *plugin.Runtime, ks *jboss.Keystore, id string) (*
 	if err != nil {
 		return nil, err
 	}
-	return raw.(*mqlJbossKeystore), nil
+	res := raw.(*mqlJbossKeystore)
+	res.storePath = paths.resolve(ks.Path(), ks.RelativeTo())
+	return res, nil
 }
 
 func newJbossAuditLog(runtime *plugin.Runtime, auditLog *jboss.AuditLog, id string) (*mqlJbossAuditLog, error) {
@@ -1464,7 +1467,7 @@ func newJbossSocketBindings(runtime *plugin.Runtime, bindings []jboss.SocketBind
 	return res, nil
 }
 
-func newJbossVault(runtime *plugin.Runtime, vault *jboss.Vault, ownerID string) (*mqlJbossVault, error) {
+func newJbossVault(runtime *plugin.Runtime, vault *jboss.Vault, ownerID string, paths jbossPaths) (*mqlJbossVault, error) {
 	if vault == nil {
 		return nil, nil
 	}
@@ -1483,7 +1486,9 @@ func newJbossVault(runtime *plugin.Runtime, vault *jboss.Vault, ownerID string) 
 	if err != nil {
 		return nil, err
 	}
-	return raw.(*mqlJbossVault), nil
+	res := raw.(*mqlJbossVault)
+	res.storePath = paths.resolve(options["KEYSTORE_URL"], "")
+	return res, nil
 }
 
 // --- profiles and subsystems -------------------------------------------------
@@ -1773,4 +1778,120 @@ func newJbossDeploymentScanners(runtime *plugin.Runtime, subsystem *jboss.Subsys
 		res = append(res, obj)
 	}
 	return res, nil
+}
+
+// --- keystore files ------------------------------------------------------------
+
+// jbossPaths maps the named paths a configuration refers to, such as
+// jboss.server.config.dir, to directories. It holds the paths of the
+// installation's operating mode only.
+type jbossPaths map[string]string
+
+// namedPaths returns the named paths of the installation, or nil when its
+// home or operating mode is unknown.
+func (j *mqlJboss) namedPaths() jbossPaths {
+	install := j.install()
+	return jbossNamedPaths(install.home, install.launchType)
+}
+
+// jbossNamedPaths returns the standard named paths of an installation at home
+// running in launchType mode. A managed domain's servers have their own
+// server directories, which the host controller assigns at runtime, so only
+// the host controller's domain paths are known for it.
+func jbossNamedPaths(home, launchType string) jbossPaths {
+	if home == "" {
+		return nil
+	}
+	res := jbossPaths{"jboss.home.dir": home}
+	switch launchType {
+	case "standalone":
+		base := path.Join(home, "standalone")
+		res["jboss.server.base.dir"] = base
+		res["jboss.server.config.dir"] = path.Join(base, "configuration")
+		res["jboss.server.data.dir"] = path.Join(base, "data")
+		res["jboss.server.log.dir"] = path.Join(base, "log")
+		res["jboss.server.temp.dir"] = path.Join(base, "tmp")
+		res["jboss.controller.temp.dir"] = path.Join(base, "tmp")
+	case "domain":
+		base := path.Join(home, "domain")
+		res["jboss.domain.base.dir"] = base
+		res["jboss.domain.config.dir"] = path.Join(base, "configuration")
+		res["jboss.domain.data.dir"] = path.Join(base, "data")
+		res["jboss.domain.log.dir"] = path.Join(base, "log")
+		res["jboss.domain.temp.dir"] = path.Join(base, "tmp")
+		res["jboss.controller.temp.dir"] = path.Join(base, "tmp")
+	}
+	return res
+}
+
+var jbossExpression = regexp.MustCompile(`\$\{([^}:]+)(?::([^}]*))?\}`)
+
+// resolve returns the file a path attribute and its relative-to name, as the
+// server resolves them, or "" when that cannot be told from the
+// configuration: a relative-to or a ${...} expression naming a path this
+// installation does not define, or a relative path without relative-to,
+// which the server reads from the directory it was started in.
+func (p jbossPaths) resolve(value, relativeTo string) string {
+	if value == "" {
+		return ""
+	}
+	unresolved := false
+	value = jbossExpression.ReplaceAllStringFunc(value, func(m string) string {
+		sub := jbossExpression.FindStringSubmatch(m)
+		if dir, ok := p[sub[1]]; ok {
+			return dir
+		}
+		if strings.Contains(m, ":") {
+			return sub[2]
+		}
+		unresolved = true
+		return m
+	})
+	if unresolved || value == "" {
+		return ""
+	}
+	if relativeTo != "" {
+		dir, ok := p[relativeTo]
+		if !ok {
+			return ""
+		}
+		if path.IsAbs(value) {
+			return path.Clean(value)
+		}
+		return path.Join(dir, value)
+	}
+	if !path.IsAbs(value) {
+		return ""
+	}
+	return path.Clean(value)
+}
+
+type mqlJbossKeystoreInternal struct {
+	storePath string
+}
+
+type mqlJbossVaultInternal struct {
+	storePath string
+}
+
+func (k *mqlJbossKeystore) store() (*mqlJavaKeystore, error) {
+	return jbossJavaKeystore(k.MqlRuntime, k.storePath, &k.Store)
+}
+
+func (v *mqlJbossVault) keystore() (*mqlJavaKeystore, error) {
+	return jbossJavaKeystore(v.MqlRuntime, v.storePath, &v.Keystore)
+}
+
+func jbossJavaKeystore(runtime *plugin.Runtime, p string, field *plugin.TValue[*mqlJavaKeystore]) (*mqlJavaKeystore, error) {
+	if p == "" {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	ks, err := NewResource(runtime, "java.keystore", map[string]*llx.RawData{
+		"path": llx.StringData(p),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return ks.(*mqlJavaKeystore), nil
 }
