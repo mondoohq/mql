@@ -139,6 +139,9 @@ func (r *mqlStackitDnsZone) id() (string, error) {
 func initStackitDnsZone(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
 	id, ok := idArg(args, "id")
 	if !ok {
+		id, ok = conn(runtime).AssetObjectID("dns")
+	}
+	if !ok {
 		return args, nil, nil
 	}
 	c := conn(runtime)

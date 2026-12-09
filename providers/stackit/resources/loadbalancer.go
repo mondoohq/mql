@@ -255,12 +255,11 @@ func (r *mqlStackitLoadBalancer) id() (string, error) {
 }
 
 func initStackitLoadBalancer(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
-	v, ok := args["name"]
-	if !ok || v == nil {
-		return args, nil, nil
+	name, ok := idArg(args, "name")
+	if !ok {
+		name, ok = conn(runtime).AssetObjectID("load-balancer")
 	}
-	name, ok := v.Value.(string)
-	if !ok || name == "" {
+	if !ok {
 		return args, nil, nil
 	}
 	c := conn(runtime)

@@ -65,6 +65,9 @@ type mqlStackitAlbLoadBalancerInternal struct {
 func initStackitAlbLoadBalancer(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
 	name, ok := idArg(args, "name")
 	if !ok {
+		name, ok = conn(runtime).AssetObjectID("alb")
+	}
+	if !ok {
 		return args, nil, nil
 	}
 	c := conn(runtime)

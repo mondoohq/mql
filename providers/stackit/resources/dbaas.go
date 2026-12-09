@@ -1579,6 +1579,9 @@ func initStackitSecretsManagerInstance(runtime *plugin.Runtime, args map[string]
 func initStackitObservabilityInstance(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
 	id, ok := idArg(args, "id")
 	if !ok {
+		id, ok = conn(runtime).AssetObjectID("observability")
+	}
+	if !ok {
 		return args, nil, nil
 	}
 	c := conn(runtime)
