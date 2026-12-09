@@ -212,6 +212,8 @@ gitlab.group.shareWithGroupLock 13.3.9
 gitlab.group.sharedRunnersSetting 13.3.9
 gitlab.group.sharedWithGroups 13.3.9
 gitlab.group.sshCertificate 13.5.6
+gitlab.group.sshCertificate.algorithm 14.4.1
+gitlab.group.sshCertificate.bits 14.4.1
 gitlab.group.sshCertificate.createdAt 13.5.6
 gitlab.group.sshCertificate.id 13.5.6
 gitlab.group.sshCertificate.key 13.5.6
@@ -411,6 +413,7 @@ gitlab.project.approvalSettings 11.1.15
 gitlab.project.archived 9.0.1
 gitlab.project.attestationSigningCertificate 14.1.15
 gitlab.project.attestationSigningCertificate.active 14.1.15
+gitlab.project.attestationSigningCertificate.certificate 14.4.1
 gitlab.project.attestationSigningCertificate.createdAt 14.1.15
 gitlab.project.attestationSigningCertificate.expiresAt 14.1.15
 gitlab.project.attestationSigningCertificate.id 14.1.15
@@ -556,6 +559,8 @@ gitlab.project.dependency.vulnerability.name 14.1.15
 gitlab.project.dependency.vulnerability.severity 14.1.15
 gitlab.project.dependency.vulnerability.url 14.1.15
 gitlab.project.deployKey 11.1.138
+gitlab.project.deployKey.algorithm 14.4.1
+gitlab.project.deployKey.bits 14.4.1
 gitlab.project.deployKey.canPush 11.1.138
 gitlab.project.deployKey.createdAt 11.1.138
 gitlab.project.deployKey.daysOld 13.0.8
@@ -804,6 +809,7 @@ gitlab.project.pagesDomain.autoSslEnabled 14.1.15
 gitlab.project.pagesDomain.certificateExpired 14.1.15
 gitlab.project.pagesDomain.certificateExpiresAt 14.1.15
 gitlab.project.pagesDomain.certificateSubject 14.1.15
+gitlab.project.pagesDomain.certificates 14.4.1
 gitlab.project.pagesDomain.domain 14.1.15
 gitlab.project.pagesDomain.enabledUntil 14.1.15
 gitlab.project.pagesDomain.url 14.1.15
@@ -1154,6 +1160,7 @@ gitlab.settings.enforceCiInboundJobTokenScopeEnabled 13.6.2
 gitlab.settings.enforcePatExpiration 13.3.9
 gitlab.settings.enforceSshKeyExpiration 13.3.9
 gitlab.settings.enforceTerms 14.1.15
+gitlab.settings.externalAuthClientCertificate 14.4.1
 gitlab.settings.externalAuthorizationServiceEnabled 13.3.9
 gitlab.settings.failedLoginAttemptsUnlockPeriodInMinutes 13.6.2
 gitlab.settings.gitTwoFactorSessionExpiry 13.0.3
@@ -1329,11 +1336,14 @@ gitlab.user.publicEmail 13.3.9
 gitlab.user.scimIdentities 14.1.15
 gitlab.user.sharedRunnersMinutesLimit 13.3.9
 gitlab.user.sshKey 13.0.8
+gitlab.user.sshKey.algorithm 14.4.1
+gitlab.user.sshKey.bits 14.4.1
 gitlab.user.sshKey.createdAt 13.0.8
 gitlab.user.sshKey.daysOld 13.0.8
 gitlab.user.sshKey.expiresAt 13.0.8
 gitlab.user.sshKey.id 13.0.8
 gitlab.user.sshKey.key 13.0.8
+gitlab.user.sshKey.lastUsedAt 14.4.1
 gitlab.user.sshKey.title 13.0.8
 gitlab.user.sshKey.usageType 13.0.8
 gitlab.user.sshKey.user 13.0.8

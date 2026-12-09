@@ -68,7 +68,14 @@ func initGitlabSettings(runtime *plugin.Runtime, args map[string]*llx.RawData) (
 	// that predates one of them reports null rather than claiming it is off.
 	setInstanceSettingsPolicyArgs(args, policy)
 
-	return args, nil, nil
+	res, err := CreateResource(runtime, "gitlab.settings", args)
+	if err != nil {
+		return nil, nil, err
+	}
+	s := res.(*mqlGitlabSettings)
+	s.cacheExternalAuthClientCert = settings.ExternalAuthClientCert
+	s.cacheSettingsRead = true
+	return args, s, nil
 }
 
 func (s *mqlGitlabSettings) id() (string, error) {

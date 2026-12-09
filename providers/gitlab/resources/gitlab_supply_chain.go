@@ -24,8 +24,7 @@ import (
 // projects, so every resource here keys on projectScopedID.
 //
 // Private keys are never read: the Pages domain listing returns the
-// certificate, not its key, and only the certificate's subject and expiry are
-// modeled.
+// certificate, not its key.
 
 //
 // Container registry tag protection rules
@@ -234,6 +233,7 @@ func (p *mqlGitlabProject) pagesDomains() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		domain.(*mqlGitlabProjectPagesDomain).cachePem = d.Certificate.Certificate
 		res = append(res, domain)
 	}
 	return res, nil
@@ -276,6 +276,7 @@ func (p *mqlGitlabProject) attestationSigningCertificates() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		cert.(*mqlGitlabProjectAttestationSigningCertificate).cachePem = c.Certificate
 		res = append(res, cert)
 	}
 	return res, nil
