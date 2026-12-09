@@ -67,6 +67,50 @@ func setting(m map[string]string, keys ...string) string {
 	return ""
 }
 
+// settingValue returns the first candidate key whose value is set. The
+// settings table reports an unset option as "null" (or an empty value), which
+// counts as absent so an older name later in the list can still answer.
+func settingValue(m map[string]string, keys ...string) (string, bool) {
+	for _, k := range keys {
+		v := strings.TrimSpace(m[k])
+		if v != "" && v != "null" {
+			return v, true
+		}
+	}
+	return "", false
+}
+
+// settingList parses a list option, which the settings table renders in Java
+// collection form ("[TLSv1.3, TLSv1.2]"). An unset option is null, not an
+// empty list, because Cassandra then falls back to the JVM defaults.
+func settingList(m map[string]string, keys ...string) *llx.RawData {
+	v, ok := settingValue(m, keys...)
+	if !ok {
+		return llx.NilData
+	}
+	v = strings.TrimSuffix(strings.TrimPrefix(v, "["), "]")
+	list := []any{}
+	for item := range strings.SplitSeq(v, ",") {
+		if item = strings.TrimSpace(item); item != "" {
+			list = append(list, item)
+		}
+	}
+	return llx.ArrayData(list, types.String)
+}
+
+// settingBool parses a boolean option, null when it is not set.
+func settingBool(m map[string]string, keys ...string) *llx.RawData {
+	v, ok := settingValue(m, keys...)
+	if !ok {
+		return llx.NilData
+	}
+	b, err := strconv.ParseBool(v)
+	if err != nil {
+		return llx.NilData
+	}
+	return llx.BoolData(b)
+}
+
 func (r *mqlCassandraCluster) security() (*mqlCassandraSecurity, error) {
 	conn := cassandraConnection(r.MqlRuntime)
 	session, err := conn.Session()
@@ -102,7 +146,7 @@ func (r *mqlCassandraCluster) security() (*mqlCassandraSecurity, error) {
 	internode := setting(settings, "server_encryption_options.internode_encryption", "server_encryption_options_internode_encryption")
 	audit := setting(settings, "audit_logging_options.enabled", "audit_logging_options_enabled")
 
-	res, err := CreateResource(r.MqlRuntime, "cassandra.security", map[string]*llx.RawData{
+	args := map[string]*llx.RawData{
 		"__id":                    llx.StringData(r.__id + "/security"),
 		"authenticator":           llx.StringData(authenticator),
 		"authorizer":              llx.StringData(authorizer),
@@ -113,11 +157,39 @@ func (r *mqlCassandraCluster) security() (*mqlCassandraSecurity, error) {
 		"clientEncryptionEnabled": llx.BoolData(strings.EqualFold(clientEnc, "true")),
 		"internodeEncryption":     llx.StringData(internode),
 		"auditLoggingEnabled":     llx.BoolData(strings.EqualFold(audit, "true")),
-	})
+	}
+	maps.Copy(args, encryptionSettings(settings))
+
+	res, err := CreateResource(r.MqlRuntime, "cassandra.security", args)
 	if err != nil {
 		return nil, err
 	}
 	return res.(*mqlCassandraSecurity), nil
+}
+
+// encryptionSettings reads the TLS details of the client and internode
+// encryption options. Cassandra 4.1 and later name them with dots
+// (client_encryption_options.accepted_protocols). 4.0 used underscores and
+// does not report the protocol setting: its <prefix>_protocol holds the
+// protocol versions in effect, so it is the fallback for acceptedProtocols.
+func encryptionSettings(settings map[string]string) map[string]*llx.RawData {
+	args := map[string]*llx.RawData{}
+	for _, o := range []struct{ field, prefix string }{
+		{"clientEncryption", "client_encryption_options"},
+		{"internodeEncryption", "server_encryption_options"},
+	} {
+		dotted := o.prefix + "."
+		legacy := o.prefix + "_"
+		protocol, _ := settingValue(settings, dotted+"protocol")
+		args[o.field+"Protocol"] = llx.StringData(protocol)
+		args[o.field+"AcceptedProtocols"] = settingList(settings, dotted+"accepted_protocols", legacy+"protocol")
+		args[o.field+"CipherSuites"] = settingList(settings, dotted+"cipher_suites", legacy+"cipher_suites")
+		args[o.field+"Optional"] = settingBool(settings, dotted+"optional", legacy+"optional")
+		clientAuth, _ := settingValue(settings, dotted+"require_client_auth", legacy+"client_auth")
+		args[o.field+"RequireClientAuth"] = llx.StringData(clientAuth)
+		args[o.field+"RequireEndpointVerification"] = settingBool(settings, dotted+"require_endpoint_verification", legacy+"endpoint_verification")
+	}
+	return args
 }
 
 func (r *mqlCassandraCluster) nodes() ([]any, error) {

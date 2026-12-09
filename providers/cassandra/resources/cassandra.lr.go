@@ -175,8 +175,44 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"cassandra.security.clientEncryptionEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCassandraSecurity).GetClientEncryptionEnabled()).ToDataRes(types.Bool)
 	},
+	"cassandra.security.clientEncryptionProtocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraSecurity).GetClientEncryptionProtocol()).ToDataRes(types.String)
+	},
+	"cassandra.security.clientEncryptionAcceptedProtocols": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraSecurity).GetClientEncryptionAcceptedProtocols()).ToDataRes(types.Array(types.String))
+	},
+	"cassandra.security.clientEncryptionCipherSuites": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraSecurity).GetClientEncryptionCipherSuites()).ToDataRes(types.Array(types.String))
+	},
+	"cassandra.security.clientEncryptionOptional": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraSecurity).GetClientEncryptionOptional()).ToDataRes(types.Bool)
+	},
+	"cassandra.security.clientEncryptionRequireClientAuth": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraSecurity).GetClientEncryptionRequireClientAuth()).ToDataRes(types.String)
+	},
+	"cassandra.security.clientEncryptionRequireEndpointVerification": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraSecurity).GetClientEncryptionRequireEndpointVerification()).ToDataRes(types.Bool)
+	},
 	"cassandra.security.internodeEncryption": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCassandraSecurity).GetInternodeEncryption()).ToDataRes(types.String)
+	},
+	"cassandra.security.internodeEncryptionProtocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraSecurity).GetInternodeEncryptionProtocol()).ToDataRes(types.String)
+	},
+	"cassandra.security.internodeEncryptionAcceptedProtocols": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraSecurity).GetInternodeEncryptionAcceptedProtocols()).ToDataRes(types.Array(types.String))
+	},
+	"cassandra.security.internodeEncryptionCipherSuites": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraSecurity).GetInternodeEncryptionCipherSuites()).ToDataRes(types.Array(types.String))
+	},
+	"cassandra.security.internodeEncryptionOptional": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraSecurity).GetInternodeEncryptionOptional()).ToDataRes(types.Bool)
+	},
+	"cassandra.security.internodeEncryptionRequireClientAuth": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraSecurity).GetInternodeEncryptionRequireClientAuth()).ToDataRes(types.String)
+	},
+	"cassandra.security.internodeEncryptionRequireEndpointVerification": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraSecurity).GetInternodeEncryptionRequireEndpointVerification()).ToDataRes(types.Bool)
 	},
 	"cassandra.security.auditLoggingEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCassandraSecurity).GetAuditLoggingEnabled()).ToDataRes(types.Bool)
@@ -332,8 +368,56 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlCassandraSecurity).ClientEncryptionEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"cassandra.security.clientEncryptionProtocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraSecurity).ClientEncryptionProtocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cassandra.security.clientEncryptionAcceptedProtocols": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraSecurity).ClientEncryptionAcceptedProtocols, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"cassandra.security.clientEncryptionCipherSuites": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraSecurity).ClientEncryptionCipherSuites, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"cassandra.security.clientEncryptionOptional": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraSecurity).ClientEncryptionOptional, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"cassandra.security.clientEncryptionRequireClientAuth": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraSecurity).ClientEncryptionRequireClientAuth, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cassandra.security.clientEncryptionRequireEndpointVerification": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraSecurity).ClientEncryptionRequireEndpointVerification, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"cassandra.security.internodeEncryption": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCassandraSecurity).InternodeEncryption, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cassandra.security.internodeEncryptionProtocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraSecurity).InternodeEncryptionProtocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cassandra.security.internodeEncryptionAcceptedProtocols": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraSecurity).InternodeEncryptionAcceptedProtocols, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"cassandra.security.internodeEncryptionCipherSuites": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraSecurity).InternodeEncryptionCipherSuites, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"cassandra.security.internodeEncryptionOptional": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraSecurity).InternodeEncryptionOptional, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"cassandra.security.internodeEncryptionRequireClientAuth": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraSecurity).InternodeEncryptionRequireClientAuth, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cassandra.security.internodeEncryptionRequireEndpointVerification": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraSecurity).InternodeEncryptionRequireEndpointVerification, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"cassandra.security.auditLoggingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -645,15 +729,27 @@ type mqlCassandraSecurity struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlCassandraSecurityInternal it will be used here
-	Authenticator           plugin.TValue[string]
-	Authorizer              plugin.TValue[string]
-	RoleManager             plugin.TValue[string]
-	NetworkAuthorizer       plugin.TValue[string]
-	AuthenticationEnabled   plugin.TValue[bool]
-	AuthorizationEnabled    plugin.TValue[bool]
-	ClientEncryptionEnabled plugin.TValue[bool]
-	InternodeEncryption     plugin.TValue[string]
-	AuditLoggingEnabled     plugin.TValue[bool]
+	Authenticator                                  plugin.TValue[string]
+	Authorizer                                     plugin.TValue[string]
+	RoleManager                                    plugin.TValue[string]
+	NetworkAuthorizer                              plugin.TValue[string]
+	AuthenticationEnabled                          plugin.TValue[bool]
+	AuthorizationEnabled                           plugin.TValue[bool]
+	ClientEncryptionEnabled                        plugin.TValue[bool]
+	ClientEncryptionProtocol                       plugin.TValue[string]
+	ClientEncryptionAcceptedProtocols              plugin.TValue[[]any]
+	ClientEncryptionCipherSuites                   plugin.TValue[[]any]
+	ClientEncryptionOptional                       plugin.TValue[bool]
+	ClientEncryptionRequireClientAuth              plugin.TValue[string]
+	ClientEncryptionRequireEndpointVerification    plugin.TValue[bool]
+	InternodeEncryption                            plugin.TValue[string]
+	InternodeEncryptionProtocol                    plugin.TValue[string]
+	InternodeEncryptionAcceptedProtocols           plugin.TValue[[]any]
+	InternodeEncryptionCipherSuites                plugin.TValue[[]any]
+	InternodeEncryptionOptional                    plugin.TValue[bool]
+	InternodeEncryptionRequireClientAuth           plugin.TValue[string]
+	InternodeEncryptionRequireEndpointVerification plugin.TValue[bool]
+	AuditLoggingEnabled                            plugin.TValue[bool]
 }
 
 // createCassandraSecurity creates a new instance of this resource
@@ -716,8 +812,56 @@ func (c *mqlCassandraSecurity) GetClientEncryptionEnabled() *plugin.TValue[bool]
 	return &c.ClientEncryptionEnabled
 }
 
+func (c *mqlCassandraSecurity) GetClientEncryptionProtocol() *plugin.TValue[string] {
+	return &c.ClientEncryptionProtocol
+}
+
+func (c *mqlCassandraSecurity) GetClientEncryptionAcceptedProtocols() *plugin.TValue[[]any] {
+	return &c.ClientEncryptionAcceptedProtocols
+}
+
+func (c *mqlCassandraSecurity) GetClientEncryptionCipherSuites() *plugin.TValue[[]any] {
+	return &c.ClientEncryptionCipherSuites
+}
+
+func (c *mqlCassandraSecurity) GetClientEncryptionOptional() *plugin.TValue[bool] {
+	return &c.ClientEncryptionOptional
+}
+
+func (c *mqlCassandraSecurity) GetClientEncryptionRequireClientAuth() *plugin.TValue[string] {
+	return &c.ClientEncryptionRequireClientAuth
+}
+
+func (c *mqlCassandraSecurity) GetClientEncryptionRequireEndpointVerification() *plugin.TValue[bool] {
+	return &c.ClientEncryptionRequireEndpointVerification
+}
+
 func (c *mqlCassandraSecurity) GetInternodeEncryption() *plugin.TValue[string] {
 	return &c.InternodeEncryption
+}
+
+func (c *mqlCassandraSecurity) GetInternodeEncryptionProtocol() *plugin.TValue[string] {
+	return &c.InternodeEncryptionProtocol
+}
+
+func (c *mqlCassandraSecurity) GetInternodeEncryptionAcceptedProtocols() *plugin.TValue[[]any] {
+	return &c.InternodeEncryptionAcceptedProtocols
+}
+
+func (c *mqlCassandraSecurity) GetInternodeEncryptionCipherSuites() *plugin.TValue[[]any] {
+	return &c.InternodeEncryptionCipherSuites
+}
+
+func (c *mqlCassandraSecurity) GetInternodeEncryptionOptional() *plugin.TValue[bool] {
+	return &c.InternodeEncryptionOptional
+}
+
+func (c *mqlCassandraSecurity) GetInternodeEncryptionRequireClientAuth() *plugin.TValue[string] {
+	return &c.InternodeEncryptionRequireClientAuth
+}
+
+func (c *mqlCassandraSecurity) GetInternodeEncryptionRequireEndpointVerification() *plugin.TValue[bool] {
+	return &c.InternodeEncryptionRequireEndpointVerification
 }
 
 func (c *mqlCassandraSecurity) GetAuditLoggingEnabled() *plugin.TValue[bool] {
