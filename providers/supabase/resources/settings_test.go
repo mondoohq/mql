@@ -104,9 +104,20 @@ func TestSslEnforcementDecodes(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(`{"currentConfig":{"database":true},"appliedSuccessfully":true}`), &rec))
 	assert.True(t, rec.CurrentConfig.Database)
 
+	assert.True(t, rec.AppliedSuccessfully)
+	assert.True(t, rec.enforced())
+
 	rec = sslEnforcementRecord{}
 	require.NoError(t, json.Unmarshal([]byte(`{"currentConfig":{"database":false},"appliedSuccessfully":true}`), &rec))
 	assert.False(t, rec.CurrentConfig.Database)
+	assert.False(t, rec.enforced())
+
+	// Synthetic: SSL requested but the change did not apply; no live project
+	// showed this. The Supabase CLI reports such a project as not enforcing SSL.
+	rec = sslEnforcementRecord{}
+	require.NoError(t, json.Unmarshal([]byte(`{"currentConfig":{"database":true},"appliedSuccessfully":false}`), &rec))
+	assert.True(t, rec.CurrentConfig.Database)
+	assert.False(t, rec.enforced())
 }
 
 func TestNetworkRestrictionsDecodeAndReachability(t *testing.T) {
