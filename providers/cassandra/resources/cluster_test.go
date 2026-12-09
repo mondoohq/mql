@@ -217,3 +217,102 @@ func TestSettingList(t *testing.T) {
 		t.Errorf("settingBool(maybe) = %#v, want null", got.Value)
 	}
 }
+
+func TestDataEncryptionSettings(t *testing.T) {
+	tests := []struct {
+		name     string
+		settings map[string]string
+		want     map[string]any
+	}{
+		{
+			// Measured: cassandra:5.0 image (5.0.9), 2026-12-09, transparent
+			// data encryption enabled with a 256-bit AES key "prod:2" in a
+			// JCEKS keystore.
+			name: "5.0 enabled",
+			settings: map[string]string{
+				"transparent_data_encryption_options.chunk_length_kb":         "64",
+				"transparent_data_encryption_options.cipher":                  "AES/CBC/PKCS5Padding",
+				"transparent_data_encryption_options.enabled":                 "true",
+				"transparent_data_encryption_options.iv_length":               "16",
+				"transparent_data_encryption_options.key_alias":               "prod:2",
+				"transparent_data_encryption_options.key_provider.class_name": "org.apache.cassandra.security.JKSKeyProvider",
+				"transparent_data_encryption_options.key_provider.parameters": "{keystore_password=<REDACTED>, keystore=/etc/cassandra/.keystore, store_type=JCEKS, key_password=<REDACTED>}",
+				"transparent_data_encryption_options_chunk_length_kb":         "64",
+				"transparent_data_encryption_options_cipher":                  "AES/CBC/PKCS5Padding",
+				"transparent_data_encryption_options_enabled":                 "true",
+				"transparent_data_encryption_options_iv_length":               "16",
+			},
+			want: map[string]any{
+				"transparentDataEncryptionEnabled":     true,
+				"transparentDataEncryptionCipher":      "AES/CBC/PKCS5Padding",
+				"transparentDataEncryptionIvLength":    int64(16),
+				"transparentDataEncryptionKeyAlias":    "prod:2",
+				"transparentDataEncryptionKeyProvider": "org.apache.cassandra.security.JKSKeyProvider",
+			},
+		},
+		{
+			// Measured: cassandra:4.0 image, 2026-12-09, stock configuration.
+			// 4.0 reports only the underscore names and no key alias or provider.
+			name: "4.0 stock",
+			settings: map[string]string{
+				"transparent_data_encryption_options_chunk_length_kb": "64",
+				"transparent_data_encryption_options_cipher":          "AES/CBC/PKCS5Padding",
+				"transparent_data_encryption_options_enabled":         "false",
+				"transparent_data_encryption_options_iv_length":       "16",
+			},
+			want: map[string]any{
+				"transparentDataEncryptionEnabled":     false,
+				"transparentDataEncryptionCipher":      "AES/CBC/PKCS5Padding",
+				"transparentDataEncryptionIvLength":    int64(16),
+				"transparentDataEncryptionKeyAlias":    "",
+				"transparentDataEncryptionKeyProvider": "",
+			},
+		},
+		{
+			// Synthetic: a dotted name set to null falls back to the
+			// underscore name; no target showed this.
+			name: "dotted null falls back",
+			settings: map[string]string{
+				"transparent_data_encryption_options.cipher":    "null",
+				"transparent_data_encryption_options_cipher":    "AES/CTR/NoPadding",
+				"transparent_data_encryption_options.iv_length": "null",
+			},
+			want: map[string]any{
+				"transparentDataEncryptionCipher":   "AES/CTR/NoPadding",
+				"transparentDataEncryptionIvLength": nil,
+				"transparentDataEncryptionEnabled":  nil,
+			},
+		},
+		{
+			// Synthetic: no transparent_data_encryption_options settings at
+			// all; no target showed this.
+			name:     "absent",
+			settings: map[string]string{},
+			want: map[string]any{
+				"transparentDataEncryptionEnabled":     nil,
+				"transparentDataEncryptionCipher":      "",
+				"transparentDataEncryptionIvLength":    nil,
+				"transparentDataEncryptionKeyAlias":    "",
+				"transparentDataEncryptionKeyProvider": "",
+			},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			args := dataEncryptionSettings(tc.settings)
+			if len(args) != 5 {
+				t.Errorf("got %d fields, want 5", len(args))
+			}
+			for field, want := range tc.want {
+				checkRaw(t, args, field, want)
+			}
+		})
+	}
+}
+
+func TestSettingInt(t *testing.T) {
+	// Synthetic: a malformed integer; no target showed this.
+	if got := settingInt(map[string]string{"x": "16 bytes"}, "x"); got.Value != nil {
+		t.Errorf("settingInt(16 bytes) = %#v, want null", got.Value)
+	}
+}

@@ -50,7 +50,8 @@ cassandra.cluster @defaults("name version") {
 // authorizer are configured, whether they are enabled (rather than the
 // permissive AllowAll defaults), whether client and internode traffic are
 // encrypted and with which TLS protocol versions, cipher suites, and
-// certificate checks, and whether audit logging is on.
+// certificate checks, whether commit logs and hints are encrypted at rest
+// and with which cipher and key, and whether audit logging is on.
 cassandra.security @defaults("authenticationEnabled authorizationEnabled") {
   // Configured authenticator class, for example "PasswordAuthenticator"
   authenticator string
@@ -140,6 +141,35 @@ cassandra.security @defaults("authenticationEnabled authorizationEnabled") {
   internodeEncryptionRequireEndpointVerification bool
   // Whether audit logging is enabled
   auditLoggingEnabled bool
+  // Whether transparent data encryption is enabled
+  //
+  // The enabled setting of transparent_data_encryption_options. When true,
+  // commit log segments and hints are encrypted at rest with
+  // transparentDataEncryptionCipher.
+  transparentDataEncryptionEnabled bool
+  // Cipher used for transparent data encryption
+  //
+  // The cipher setting of transparent_data_encryption_options, a Java cipher
+  // transformation of algorithm, mode, and padding, for example
+  // "AES/CBC/PKCS5Padding". The key size comes from the key in the keystore,
+  // not from this setting.
+  transparentDataEncryptionCipher string
+  // Initialization vector length in bytes for transparent data encryption
+  //
+  // The iv_length setting of transparent_data_encryption_options, for example 16.
+  transparentDataEncryptionIvLength int
+  // Alias of the key used for transparent data encryption
+  //
+  // The key_alias setting of transparent_data_encryption_options: the alias of
+  // the key in the keystore, for example "testing:1". Empty on Cassandra 4.0,
+  // which does not report it.
+  transparentDataEncryptionKeyAlias string
+  // Key provider class for transparent data encryption
+  //
+  // The class_name of the key_provider of transparent_data_encryption_options,
+  // for example "org.apache.cassandra.security.JKSKeyProvider". Empty on
+  // Cassandra 4.0, which does not report it.
+  transparentDataEncryptionKeyProvider string
 }
 
 // Apache Cassandra role

@@ -217,6 +217,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"cassandra.security.auditLoggingEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCassandraSecurity).GetAuditLoggingEnabled()).ToDataRes(types.Bool)
 	},
+	"cassandra.security.transparentDataEncryptionEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraSecurity).GetTransparentDataEncryptionEnabled()).ToDataRes(types.Bool)
+	},
+	"cassandra.security.transparentDataEncryptionCipher": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraSecurity).GetTransparentDataEncryptionCipher()).ToDataRes(types.String)
+	},
+	"cassandra.security.transparentDataEncryptionIvLength": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraSecurity).GetTransparentDataEncryptionIvLength()).ToDataRes(types.Int)
+	},
+	"cassandra.security.transparentDataEncryptionKeyAlias": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraSecurity).GetTransparentDataEncryptionKeyAlias()).ToDataRes(types.String)
+	},
+	"cassandra.security.transparentDataEncryptionKeyProvider": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraSecurity).GetTransparentDataEncryptionKeyProvider()).ToDataRes(types.String)
+	},
 	"cassandra.role.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCassandraRole).GetName()).ToDataRes(types.String)
 	},
@@ -422,6 +437,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"cassandra.security.auditLoggingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCassandraSecurity).AuditLoggingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"cassandra.security.transparentDataEncryptionEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraSecurity).TransparentDataEncryptionEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"cassandra.security.transparentDataEncryptionCipher": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraSecurity).TransparentDataEncryptionCipher, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cassandra.security.transparentDataEncryptionIvLength": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraSecurity).TransparentDataEncryptionIvLength, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"cassandra.security.transparentDataEncryptionKeyAlias": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraSecurity).TransparentDataEncryptionKeyAlias, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cassandra.security.transparentDataEncryptionKeyProvider": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraSecurity).TransparentDataEncryptionKeyProvider, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"cassandra.role.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -750,6 +785,11 @@ type mqlCassandraSecurity struct {
 	InternodeEncryptionRequireClientAuth           plugin.TValue[string]
 	InternodeEncryptionRequireEndpointVerification plugin.TValue[bool]
 	AuditLoggingEnabled                            plugin.TValue[bool]
+	TransparentDataEncryptionEnabled               plugin.TValue[bool]
+	TransparentDataEncryptionCipher                plugin.TValue[string]
+	TransparentDataEncryptionIvLength              plugin.TValue[int64]
+	TransparentDataEncryptionKeyAlias              plugin.TValue[string]
+	TransparentDataEncryptionKeyProvider           plugin.TValue[string]
 }
 
 // createCassandraSecurity creates a new instance of this resource
@@ -866,6 +906,26 @@ func (c *mqlCassandraSecurity) GetInternodeEncryptionRequireEndpointVerification
 
 func (c *mqlCassandraSecurity) GetAuditLoggingEnabled() *plugin.TValue[bool] {
 	return &c.AuditLoggingEnabled
+}
+
+func (c *mqlCassandraSecurity) GetTransparentDataEncryptionEnabled() *plugin.TValue[bool] {
+	return &c.TransparentDataEncryptionEnabled
+}
+
+func (c *mqlCassandraSecurity) GetTransparentDataEncryptionCipher() *plugin.TValue[string] {
+	return &c.TransparentDataEncryptionCipher
+}
+
+func (c *mqlCassandraSecurity) GetTransparentDataEncryptionIvLength() *plugin.TValue[int64] {
+	return &c.TransparentDataEncryptionIvLength
+}
+
+func (c *mqlCassandraSecurity) GetTransparentDataEncryptionKeyAlias() *plugin.TValue[string] {
+	return &c.TransparentDataEncryptionKeyAlias
+}
+
+func (c *mqlCassandraSecurity) GetTransparentDataEncryptionKeyProvider() *plugin.TValue[string] {
+	return &c.TransparentDataEncryptionKeyProvider
 }
 
 // mqlCassandraRole for the cassandra.role resource

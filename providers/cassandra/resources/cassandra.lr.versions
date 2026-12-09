@@ -59,3 +59,8 @@ cassandra.security.internodeEncryptionRequireClientAuth 14.0.18
 cassandra.security.internodeEncryptionRequireEndpointVerification 14.0.18
 cassandra.security.networkAuthorizer 13.0.0
 cassandra.security.roleManager 13.0.0
+cassandra.security.transparentDataEncryptionCipher 14.0.18
+cassandra.security.transparentDataEncryptionEnabled 14.0.18
+cassandra.security.transparentDataEncryptionIvLength 14.0.18
+cassandra.security.transparentDataEncryptionKeyAlias 14.0.18
+cassandra.security.transparentDataEncryptionKeyProvider 14.0.18
