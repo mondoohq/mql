@@ -762,11 +762,11 @@ func newMqlHost(runtime *plugin.Runtime, h *clustermgmtconfig.Host) (*mqlNutanix
 		"bootTime":                           llx.TimeDataPtr(usecsToTime(h.BootTimeUsecs)),
 		"nodeStatus":                         llx.StringData(nodeStatus),
 		"maintenanceState":                   llx.StringDataPtr(h.MaintenanceState),
-		"isDegraded":                         llx.BoolData(derefBool(h.IsDegraded)),
-		"isRebootPending":                    llx.BoolData(derefBool(h.IsRebootPending)),
-		"isSecureBooted":                     llx.BoolData(derefBool(h.IsSecureBooted)),
-		"isHardwareVirtualized":              llx.BoolData(derefBool(h.IsHardwareVirtualized)),
-		"hasCsr":                             llx.BoolData(derefBool(h.HasCsr)),
+		"isDegraded":                         llx.BoolDataPtr(h.IsDegraded),
+		"isRebootPending":                    llx.BoolDataPtr(h.IsRebootPending),
+		"isSecureBooted":                     llx.BoolDataPtr(h.IsSecureBooted),
+		"isHardwareVirtualized":              llx.BoolDataPtr(h.IsHardwareVirtualized),
+		"hasCsr":                             llx.BoolDataPtr(h.HasCsr),
 		"failoverClusterFqdn":                llx.StringDataPtr(h.FailoverClusterFqdn),
 		"failoverClusterNodeStatus":          llx.StringDataPtr(h.FailoverClusterNodeStatus),
 		"defaultVmLocation":                  llx.StringDataPtr(h.DefaultVmLocation),
@@ -811,7 +811,7 @@ func (a *mqlNutanixHost) controllerVm() (*mqlNutanixHostControllerVmInfo, error)
 		"backplaneAddress":       llx.StringData(clusterIPToString(cvm.BackplaneAddress)),
 		"natIp":                  llx.StringData(clusterIPToString(cvm.NatIp)),
 		"natPort":                llx.IntData(derefInt(cvm.NatPort)),
-		"isInMaintenanceMode":    llx.BoolData(derefBool(cvm.IsInMaintenanceMode)),
+		"isInMaintenanceMode":    llx.BoolDataPtr(cvm.IsInMaintenanceMode),
 		"rdmaBackplaneAddresses": llx.ArrayData(rdma, types.String),
 	})
 	if err != nil {
@@ -931,20 +931,20 @@ func newMqlVm(runtime *plugin.Runtime, vm *vmmconfig.Vm) (*mqlNutanixVm, error) 
 		"hardwareClockTimezone":             llx.StringDataPtr(vm.HardwareClockTimezone),
 		"protectionType":                    llx.StringData(protectionType),
 		"categories":                        llx.ArrayData(categories, types.String),
-		"isAgentVm":                         llx.BoolData(derefBool(vm.IsAgentVm)),
-		"isCpuHotplugEnabled":               llx.BoolData(derefBool(vm.IsCpuHotplugEnabled)),
-		"isCpuPassthroughEnabled":           llx.BoolData(derefBool(vm.IsCpuPassthroughEnabled)),
-		"isMemoryOvercommitEnabled":         llx.BoolData(derefBool(vm.IsMemoryOvercommitEnabled)),
-		"isVcpuHardPinningEnabled":          llx.BoolData(derefBool(vm.IsVcpuHardPinningEnabled)),
-		"isGpuConsoleEnabled":               llx.BoolData(derefBool(vm.IsGpuConsoleEnabled)),
-		"isVgaConsoleEnabled":               llx.BoolData(derefBool(vm.IsVgaConsoleEnabled)),
-		"isScsiControllerEnabled":           llx.BoolData(derefBool(vm.IsScsiControllerEnabled)),
-		"isLiveMigrateCapable":              llx.BoolData(derefBool(vm.IsLiveMigrateCapable)),
-		"isCrossClusterMigrationInProgress": llx.BoolData(derefBool(vm.IsCrossClusterMigrationInProgress)),
-		"isBrandingEnabled":                 llx.BoolData(derefBool(vm.IsBrandingEnabled)),
+		"isAgentVm":                         llx.BoolDataPtr(vm.IsAgentVm),
+		"isCpuHotplugEnabled":               llx.BoolDataPtr(vm.IsCpuHotplugEnabled),
+		"isCpuPassthroughEnabled":           llx.BoolDataPtr(vm.IsCpuPassthroughEnabled),
+		"isMemoryOvercommitEnabled":         llx.BoolDataPtr(vm.IsMemoryOvercommitEnabled),
+		"isVcpuHardPinningEnabled":          llx.BoolDataPtr(vm.IsVcpuHardPinningEnabled),
+		"isGpuConsoleEnabled":               llx.BoolDataPtr(vm.IsGpuConsoleEnabled),
+		"isVgaConsoleEnabled":               llx.BoolDataPtr(vm.IsVgaConsoleEnabled),
+		"isScsiControllerEnabled":           llx.BoolDataPtr(vm.IsScsiControllerEnabled),
+		"isLiveMigrateCapable":              llx.BoolDataPtr(vm.IsLiveMigrateCapable),
+		"isCrossClusterMigrationInProgress": llx.BoolDataPtr(vm.IsCrossClusterMigrationInProgress),
+		"isBrandingEnabled":                 llx.BoolDataPtr(vm.IsBrandingEnabled),
 		"bootType":                          llx.StringDataPtr(bootType),
 		"secureBootEnabled":                 llx.BoolDataPtr(secureBootEnabled),
-		"vtpmEnabled":                       llx.BoolData(vtpmEnabled),
+		"vtpmEnabled":                       llx.BoolDataPtr(vtpmEnabled),
 		"vtpmVersion":                       llx.StringDataPtr(vtpmVersion),
 		"createTime":                        llx.TimeDataPtr(vm.CreateTime),
 		"updateTime":                        llx.TimeDataPtr(vm.UpdateTime),
@@ -977,7 +977,7 @@ func newMqlVm(runtime *plugin.Runtime, vm *vmmconfig.Vm) (*mqlNutanixVm, error) 
 // vmBootSettings reads the firmware boot mode and Secure Boot state from a
 // VM's boot configuration. Both are nil when the configuration is absent or
 // holds a variant this SDK does not know. Legacy boot cannot use Secure Boot,
-// so it reports false.
+// so it reports false. A UEFI record without the Secure Boot flag reports nil.
 func vmBootSettings(bc *vmmconfig.OneOfVmBootConfig) (*string, *bool) {
 	if bc == nil {
 		return nil, nil
@@ -986,19 +986,20 @@ func vmBootSettings(bc *vmmconfig.OneOfVmBootConfig) (*string, *bool) {
 	case vmmconfig.LegacyBoot:
 		return new("LEGACY"), new(false)
 	case vmmconfig.UefiBoot:
-		return new("UEFI"), new(derefBool(v.IsSecureBootEnabled))
+		return new("UEFI"), v.IsSecureBootEnabled
 	default:
 		return nil, nil
 	}
 }
 
 // vmVtpmSettings reads whether a vTPM is enabled and its version. A VM
-// without a vTPM configuration has no vTPM.
-func vmVtpmSettings(cfg *vmmconfig.VtpmConfig) (bool, *string) {
+// without a vTPM configuration has no vTPM. A configuration without the
+// enabled flag reports nil.
+func vmVtpmSettings(cfg *vmmconfig.VtpmConfig) (*bool, *string) {
 	if cfg == nil {
-		return false, nil
+		return new(false), nil
 	}
-	return derefBool(cfg.IsVtpmEnabled), cfg.Version
+	return cfg.IsVtpmEnabled, cfg.Version
 }
 
 func (a *mqlNutanixVm) disks() ([]any, error) {
@@ -1024,7 +1025,7 @@ func (a *mqlNutanixVm) disks() ([]any, error) {
 		sizeBytes := int64(0)
 		diskExtId := ""
 		storageContainerId := ""
-		isMigrating := false
+		var isMigrating *bool
 		// dataSource records the image or VM disk a disk's contents were seeded
 		// from. The reference is a OneOf of either an image or a VM disk.
 		sourceImageId := ""
@@ -1039,7 +1040,7 @@ func (a *mqlNutanixVm) disks() ([]any, error) {
 				if vd.StorageContainer != nil && vd.StorageContainer.ExtId != nil {
 					storageContainerId = *vd.StorageContainer.ExtId
 				}
-				isMigrating = derefBool(vd.IsMigrationInProgress)
+				isMigrating = vd.IsMigrationInProgress
 				if vd.DataSource != nil && vd.DataSource.Reference != nil {
 					switch ref := vd.DataSource.Reference.GetValue().(type) {
 					case vmmconfig.ImageReference:
@@ -1066,7 +1067,7 @@ func (a *mqlNutanixVm) disks() ([]any, error) {
 			"sizeBytes":             llx.IntData(sizeBytes),
 			"diskExtId":             llx.StringData(diskExtId),
 			"sourceDiskId":          llx.StringData(sourceDiskId),
-			"isMigrationInProgress": llx.BoolData(isMigrating),
+			"isMigrationInProgress": llx.BoolDataPtr(isMigrating),
 		})
 		if err != nil {
 			return nil, err
@@ -1141,7 +1142,7 @@ func (a *mqlNutanixVm) nics() ([]any, error) {
 		}
 		macAddress := ""
 		model := ""
-		isConnected := false
+		var isConnected *bool
 		if n.BackingInfo != nil {
 			if n.BackingInfo.MacAddress != nil {
 				macAddress = *n.BackingInfo.MacAddress
@@ -1149,7 +1150,7 @@ func (a *mqlNutanixVm) nics() ([]any, error) {
 			if n.BackingInfo.Model != nil {
 				model = n.BackingInfo.Model.GetName()
 			}
-			isConnected = derefBool(n.BackingInfo.IsConnected)
+			isConnected = n.BackingInfo.IsConnected
 		}
 		nicType := ""
 		vlanMode := ""
@@ -1186,7 +1187,7 @@ func (a *mqlNutanixVm) nics() ([]any, error) {
 			"id":                 llx.StringData(extId),
 			"macAddress":         llx.StringData(macAddress),
 			"model":              llx.StringData(model),
-			"isConnected":        llx.BoolData(isConnected),
+			"isConnected":        llx.BoolDataPtr(isConnected),
 			"nicType":            llx.StringData(nicType),
 			"vlanMode":           llx.StringData(vlanMode),
 			"ipAddresses":        llx.ArrayData(ipAddresses, types.String),
@@ -1332,11 +1333,11 @@ func (a *mqlNutanixVm) guestTools() (*mqlNutanixVmGuestToolsInfo, error) {
 	}
 	res, err := CreateResource(a.MqlRuntime, "nutanix.vm.guestToolsInfo", map[string]*llx.RawData{
 		"__id":                 llx.StringData(fmt.Sprintf("%s/guestTools", a.vmId)),
-		"isEnabled":            llx.BoolData(derefBool(gt.IsEnabled)),
-		"isInstalled":          llx.BoolData(derefBool(gt.IsInstalled)),
-		"isReachable":          llx.BoolData(derefBool(gt.IsReachable)),
-		"isIsoInserted":        llx.BoolData(derefBool(gt.IsIsoInserted)),
-		"isVssSnapshotCapable": llx.BoolData(derefBool(gt.IsVssSnapshotCapable)),
+		"isEnabled":            llx.BoolDataPtr(gt.IsEnabled),
+		"isInstalled":          llx.BoolDataPtr(gt.IsInstalled),
+		"isReachable":          llx.BoolDataPtr(gt.IsReachable),
+		"isIsoInserted":        llx.BoolDataPtr(gt.IsIsoInserted),
+		"isVssSnapshotCapable": llx.BoolDataPtr(gt.IsVssSnapshotCapable),
 		"version":              llx.StringDataPtr(gt.Version),
 		"availableVersion":     llx.StringDataPtr(gt.AvailableVersion),
 		"guestOsVersion":       llx.StringDataPtr(gt.GuestOsVersion),

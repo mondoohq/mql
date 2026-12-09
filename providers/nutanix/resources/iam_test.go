@@ -18,6 +18,7 @@ import (
 	"time"
 
 	authn "github.com/nutanix/ntnx-api-golang-clients/iam-go-client/v4/models/iam/v4/authn"
+	authz "github.com/nutanix/ntnx-api-golang-clients/iam-go-client/v4/models/iam/v4/authz"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -121,4 +122,29 @@ func TestSamlIdentityProviderMetadataDecode(t *testing.T) {
 	require.NotNil(t, idp.IdpMetadata)
 	require.NotNil(t, idp.IdpMetadata.Certificate)
 	assert.Equal(t, "MIIBcert", *idp.IdpMetadata.Certificate)
+}
+
+// Synthetic: the v4 API marks these flags optional; no target showed a user
+// or role without them. An absent flag reads as null, not false.
+func TestNewMqlUserAndRoleAbsentFlagsAreNull(t *testing.T) {
+	runtime := newTestRuntime()
+	user, err := newMqlUser(runtime, &authn.User{ExtId: new("user-flags-absent")})
+	require.NoError(t, err)
+	assertNullState(t, "iam.user.isForceResetPasswordEnabled", user.IsForceResetPasswordEnabled.State)
+
+	role, err := newMqlRole(runtime, &authz.Role{ExtId: new("role-flags-absent")})
+	require.NoError(t, err)
+	assertNullState(t, "iam.role.isSystemDefined", role.IsSystemDefined.State)
+}
+
+// Synthetic: reported flags pass through, including an explicit false.
+func TestNewMqlUserAndRoleFlagValues(t *testing.T) {
+	runtime := newTestRuntime()
+	user, err := newMqlUser(runtime, &authn.User{ExtId: new("user-flags-set"), IsForceResetPasswordEnabled: new(true)})
+	require.NoError(t, err)
+	assertBoolValue(t, "iam.user.isForceResetPasswordEnabled", user.IsForceResetPasswordEnabled, true)
+
+	role, err := newMqlRole(runtime, &authz.Role{ExtId: new("role-flags-set"), IsSystemDefined: new(false)})
+	require.NoError(t, err)
+	assertBoolValue(t, "iam.role.isSystemDefined", role.IsSystemDefined, false)
 }

@@ -43,3 +43,41 @@ func TestNewMqlStorageContainerEncryptionValues(t *testing.T) {
 		t.Errorf("isSoftwareEncryptionEnabled = %v (state %v), want false", container.IsSoftwareEncryptionEnabled.Data, container.IsSoftwareEncryptionEnabled.State)
 	}
 }
+
+// Synthetic: the v4 API marks the storage container flags optional; no target
+// showed a container without them. An absent flag reads as null, not false.
+func TestNewMqlStorageContainerAbsentFlagsAreNull(t *testing.T) {
+	container, err := newMqlStorageContainer(newTestRuntime(), &clustermgmtconfig.StorageContainer{
+		ExtId: new("container-flags-absent"),
+		Name:  new("default"),
+	})
+	if err != nil {
+		t.Fatalf("newMqlStorageContainer returned error: %v", err)
+	}
+	assertNullState(t, "storage.container.isCompressionEnabled", container.IsCompressionEnabled.State)
+	assertNullState(t, "storage.container.isInlineEcEnabled", container.IsInlineEcEnabled.State)
+	assertNullState(t, "storage.container.isNfsWhitelistInherited", container.IsNfsWhitelistInherited.State)
+	assertNullState(t, "storage.container.isInternal", container.IsInternal.State)
+	assertNullState(t, "storage.container.isMarkedForRemoval", container.IsMarkedForRemoval.State)
+}
+
+// Synthetic: reported flags pass through, including an explicit false.
+func TestNewMqlStorageContainerFlagValues(t *testing.T) {
+	container, err := newMqlStorageContainer(newTestRuntime(), &clustermgmtconfig.StorageContainer{
+		ExtId:                   new("container-flags-set"),
+		Name:                    new("default"),
+		IsCompressionEnabled:    new(true),
+		IsInlineEcEnabled:       new(false),
+		IsNfsWhitelistInherited: new(true),
+		IsInternal:              new(false),
+		IsMarkedForRemoval:      new(false),
+	})
+	if err != nil {
+		t.Fatalf("newMqlStorageContainer returned error: %v", err)
+	}
+	assertBoolValue(t, "storage.container.isCompressionEnabled", container.IsCompressionEnabled, true)
+	assertBoolValue(t, "storage.container.isInlineEcEnabled", container.IsInlineEcEnabled, false)
+	assertBoolValue(t, "storage.container.isNfsWhitelistInherited", container.IsNfsWhitelistInherited, true)
+	assertBoolValue(t, "storage.container.isInternal", container.IsInternal, false)
+	assertBoolValue(t, "storage.container.isMarkedForRemoval", container.IsMarkedForRemoval, false)
+}
