@@ -24,6 +24,7 @@ func (a *mqlActivedirectory) trusts() ([]any, error) {
 		"trustAttributes",
 		"securityIdentifier",
 		"whenCreated",
+		"msDS-SupportedEncryptionTypes",
 	}
 
 	entries, err := connection.PagedSearch(conn.LDAPConn(), ldap.NewSearchRequest(
@@ -46,6 +47,7 @@ func (a *mqlActivedirectory) trusts() ([]any, error) {
 		trustTypeRaw := parseInt64Attr(connection.GetStringAttr(entry, "trustType"))
 		trustDirRaw := parseInt64Attr(connection.GetStringAttr(entry, "trustDirection"))
 		trustAttrs := parseInt64Attr(connection.GetStringAttr(entry, "trustAttributes"))
+		supportedEncTypes := parseInt64Attr(connection.GetStringAttr(entry, "msDS-SupportedEncryptionTypes"))
 		whenCreated := parseADGeneralizedTime(connection.GetStringAttr(entry, "whenCreated"))
 
 		trustTypeStr := parseTrustType(sourceDomain, targetDomain, trustTypeRaw, trustAttrs)
@@ -57,8 +59,8 @@ func (a *mqlActivedirectory) trusts() ([]any, error) {
 		tgtDelegation := trustAllowsTGTDelegation(trustAttrs)
 		isAzureADTrust := trustTypeRaw == trustTypeAAD
 		sidHistoryEnabled := trustHasSIDHistoryEnabled(trustAttrs)
-		aesEncryption := trustUsesAES(trustAttrs)
-		rc4Encryption := trustUsesRC4(trustTypeRaw, trustAttrs)
+		aesEncryption := trustUsesAES(trustAttrs, supportedEncTypes)
+		rc4Encryption := trustUsesRC4(trustTypeRaw, trustAttrs, supportedEncTypes)
 
 		resource, err := CreateResource(a.MqlRuntime, "activedirectory.trust",
 			map[string]*llx.RawData{
