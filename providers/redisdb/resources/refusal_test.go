@@ -93,7 +93,8 @@ func TestSetConfigFieldsCarriesRefusal(t *testing.T) {
 		t.Errorf("protectedMode = %+v, want null with a forbidden error", r.ProtectedMode)
 	}
 	if !errors.Is(r.RequirepassSet.Error, llx.ErrForbidden) || !errors.Is(r.BindsAllInterfaces.Error, llx.ErrForbidden) ||
-		!errors.Is(r.TlsAuthClients.Error, llx.ErrForbidden) {
+		!errors.Is(r.TlsAuthClients.Error, llx.ErrForbidden) || !errors.Is(r.TlsProtocols.Error, llx.ErrForbidden) ||
+		!errors.Is(r.TlsCiphersuites.Error, llx.ErrForbidden) || !errors.Is(r.TlsReplication.Error, llx.ErrForbidden) {
 		t.Error("a CONFIG-derived posture field lost the refusal")
 	}
 	if _, err := r.config(); !errors.Is(err, llx.ErrForbidden) {

@@ -159,6 +159,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"redisdb.instance.tlsAuthClients": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlRedisdbInstance).GetTlsAuthClients()).ToDataRes(types.String)
 	},
+	"redisdb.instance.tlsProtocols": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedisdbInstance).GetTlsProtocols()).ToDataRes(types.Array(types.String))
+	},
+	"redisdb.instance.tlsCiphers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedisdbInstance).GetTlsCiphers()).ToDataRes(types.Array(types.String))
+	},
+	"redisdb.instance.tlsCiphersuites": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedisdbInstance).GetTlsCiphersuites()).ToDataRes(types.Array(types.String))
+	},
+	"redisdb.instance.tlsPreferServerCiphers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedisdbInstance).GetTlsPreferServerCiphers()).ToDataRes(types.Bool)
+	},
+	"redisdb.instance.tlsReplication": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedisdbInstance).GetTlsReplication()).ToDataRes(types.Bool)
+	},
+	"redisdb.instance.tlsCluster": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedisdbInstance).GetTlsCluster()).ToDataRes(types.Bool)
+	},
+	"redisdb.instance.tlsDhParamsFile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRedisdbInstance).GetTlsDhParamsFile()).ToDataRes(types.String)
+	},
 	"redisdb.instance.aclFile": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlRedisdbInstance).GetAclFile()).ToDataRes(types.String)
 	},
@@ -308,6 +329,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"redisdb.instance.tlsAuthClients": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlRedisdbInstance).TlsAuthClients, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"redisdb.instance.tlsProtocols": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedisdbInstance).TlsProtocols, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"redisdb.instance.tlsCiphers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedisdbInstance).TlsCiphers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"redisdb.instance.tlsCiphersuites": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedisdbInstance).TlsCiphersuites, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"redisdb.instance.tlsPreferServerCiphers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedisdbInstance).TlsPreferServerCiphers, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"redisdb.instance.tlsReplication": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedisdbInstance).TlsReplication, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"redisdb.instance.tlsCluster": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedisdbInstance).TlsCluster, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"redisdb.instance.tlsDhParamsFile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRedisdbInstance).TlsDhParamsFile, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"redisdb.instance.aclFile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -495,24 +544,31 @@ type mqlRedisdbInstance struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlRedisdbInstanceInternal
-	Version            plugin.TValue[string]
-	IsValkey           plugin.TValue[bool]
-	ValkeyVersion      plugin.TValue[string]
-	Mode               plugin.TValue[string]
-	Os                 plugin.TValue[string]
-	RunId              plugin.TValue[string]
-	Port               plugin.TValue[int64]
-	ProtectedMode      plugin.TValue[bool]
-	Bind               plugin.TValue[[]any]
-	BindsAllInterfaces plugin.TValue[bool]
-	RequirepassSet     plugin.TValue[bool]
-	TlsPort            plugin.TValue[int64]
-	TlsEnabled         plugin.TValue[bool]
-	TlsAuthClients     plugin.TValue[string]
-	AclFile            plugin.TValue[string]
-	AclPubsubDefault   plugin.TValue[string]
-	Users              plugin.TValue[[]any]
-	Config             plugin.TValue[*mqlRedisdbConfig]
+	Version                plugin.TValue[string]
+	IsValkey               plugin.TValue[bool]
+	ValkeyVersion          plugin.TValue[string]
+	Mode                   plugin.TValue[string]
+	Os                     plugin.TValue[string]
+	RunId                  plugin.TValue[string]
+	Port                   plugin.TValue[int64]
+	ProtectedMode          plugin.TValue[bool]
+	Bind                   plugin.TValue[[]any]
+	BindsAllInterfaces     plugin.TValue[bool]
+	RequirepassSet         plugin.TValue[bool]
+	TlsPort                plugin.TValue[int64]
+	TlsEnabled             plugin.TValue[bool]
+	TlsAuthClients         plugin.TValue[string]
+	TlsProtocols           plugin.TValue[[]any]
+	TlsCiphers             plugin.TValue[[]any]
+	TlsCiphersuites        plugin.TValue[[]any]
+	TlsPreferServerCiphers plugin.TValue[bool]
+	TlsReplication         plugin.TValue[bool]
+	TlsCluster             plugin.TValue[bool]
+	TlsDhParamsFile        plugin.TValue[string]
+	AclFile                plugin.TValue[string]
+	AclPubsubDefault       plugin.TValue[string]
+	Users                  plugin.TValue[[]any]
+	Config                 plugin.TValue[*mqlRedisdbConfig]
 }
 
 // createRedisdbInstance creates a new instance of this resource
@@ -601,6 +657,34 @@ func (c *mqlRedisdbInstance) GetTlsEnabled() *plugin.TValue[bool] {
 
 func (c *mqlRedisdbInstance) GetTlsAuthClients() *plugin.TValue[string] {
 	return &c.TlsAuthClients
+}
+
+func (c *mqlRedisdbInstance) GetTlsProtocols() *plugin.TValue[[]any] {
+	return &c.TlsProtocols
+}
+
+func (c *mqlRedisdbInstance) GetTlsCiphers() *plugin.TValue[[]any] {
+	return &c.TlsCiphers
+}
+
+func (c *mqlRedisdbInstance) GetTlsCiphersuites() *plugin.TValue[[]any] {
+	return &c.TlsCiphersuites
+}
+
+func (c *mqlRedisdbInstance) GetTlsPreferServerCiphers() *plugin.TValue[bool] {
+	return &c.TlsPreferServerCiphers
+}
+
+func (c *mqlRedisdbInstance) GetTlsReplication() *plugin.TValue[bool] {
+	return &c.TlsReplication
+}
+
+func (c *mqlRedisdbInstance) GetTlsCluster() *plugin.TValue[bool] {
+	return &c.TlsCluster
+}
+
+func (c *mqlRedisdbInstance) GetTlsDhParamsFile() *plugin.TValue[string] {
+	return &c.TlsDhParamsFile
 }
 
 func (c *mqlRedisdbInstance) GetAclFile() *plugin.TValue[string] {
