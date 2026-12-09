@@ -5981,6 +5981,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"alicloud.alb.securityPolicies": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudAlb).GetSecurityPolicies()).ToDataRes(types.Array(types.Resource("alicloud.alb.securityPolicy")))
 	},
+	"alicloud.alb.systemSecurityPolicies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudAlb).GetSystemSecurityPolicies()).ToDataRes(types.Array(types.Resource("alicloud.alb.securityPolicy")))
+	},
 	"alicloud.alb.securityPolicy.regionId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudAlbSecurityPolicy).GetRegionId()).ToDataRes(types.String)
 	},
@@ -5992,6 +5995,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"alicloud.alb.securityPolicy.status": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudAlbSecurityPolicy).GetStatus()).ToDataRes(types.String)
+	},
+	"alicloud.alb.securityPolicy.builtIn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudAlbSecurityPolicy).GetBuiltIn()).ToDataRes(types.Bool)
 	},
 	"alicloud.alb.securityPolicy.tlsVersions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudAlbSecurityPolicy).GetTlsVersions()).ToDataRes(types.Array(types.String))
@@ -6242,6 +6248,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"alicloud.nlb.securityPolicies": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudNlb).GetSecurityPolicies()).ToDataRes(types.Array(types.Resource("alicloud.nlb.securityPolicy")))
 	},
+	"alicloud.nlb.systemSecurityPolicies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudNlb).GetSystemSecurityPolicies()).ToDataRes(types.Array(types.Resource("alicloud.nlb.securityPolicy")))
+	},
 	"alicloud.nlb.securityPolicy.regionId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudNlbSecurityPolicy).GetRegionId()).ToDataRes(types.String)
 	},
@@ -6253,6 +6262,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"alicloud.nlb.securityPolicy.status": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudNlbSecurityPolicy).GetStatus()).ToDataRes(types.String)
+	},
+	"alicloud.nlb.securityPolicy.builtIn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudNlbSecurityPolicy).GetBuiltIn()).ToDataRes(types.Bool)
 	},
 	"alicloud.nlb.securityPolicy.tlsVersions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudNlbSecurityPolicy).GetTlsVersions()).ToDataRes(types.Array(types.String))
@@ -16662,6 +16674,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAlicloudAlb).SecurityPolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"alicloud.alb.systemSecurityPolicies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudAlb).SystemSecurityPolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"alicloud.alb.securityPolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudAlbSecurityPolicy).__id, ok = v.Value.(string)
 		return
@@ -16680,6 +16696,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"alicloud.alb.securityPolicy.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudAlbSecurityPolicy).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.alb.securityPolicy.builtIn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudAlbSecurityPolicy).BuiltIn, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"alicloud.alb.securityPolicy.tlsVersions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -17034,6 +17054,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAlicloudNlb).SecurityPolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"alicloud.nlb.systemSecurityPolicies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudNlb).SystemSecurityPolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"alicloud.nlb.securityPolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudNlbSecurityPolicy).__id, ok = v.Value.(string)
 		return
@@ -17052,6 +17076,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"alicloud.nlb.securityPolicy.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudNlbSecurityPolicy).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.nlb.securityPolicy.builtIn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudNlbSecurityPolicy).BuiltIn, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"alicloud.nlb.securityPolicy.tlsVersions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -37877,9 +37905,10 @@ type mqlAlicloudAlb struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlAlicloudAlbInternal it will be used here
-	LoadBalancers    plugin.TValue[[]any]
-	ServerGroups     plugin.TValue[[]any]
-	SecurityPolicies plugin.TValue[[]any]
+	LoadBalancers          plugin.TValue[[]any]
+	ServerGroups           plugin.TValue[[]any]
+	SecurityPolicies       plugin.TValue[[]any]
+	SystemSecurityPolicies plugin.TValue[[]any]
 }
 
 // createAlicloudAlb creates a new instance of this resource
@@ -37967,6 +37996,22 @@ func (c *mqlAlicloudAlb) GetSecurityPolicies() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlAlicloudAlb) GetSystemSecurityPolicies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SystemSecurityPolicies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("alicloud.alb", c.__id, "systemSecurityPolicies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.systemSecurityPolicies()
+	})
+}
+
 // mqlAlicloudAlbSecurityPolicy for the alicloud.alb.securityPolicy resource
 type mqlAlicloudAlbSecurityPolicy struct {
 	MqlRuntime *plugin.Runtime
@@ -37976,6 +38021,7 @@ type mqlAlicloudAlbSecurityPolicy struct {
 	SecurityPolicyId   plugin.TValue[string]
 	SecurityPolicyName plugin.TValue[string]
 	Status             plugin.TValue[string]
+	BuiltIn            plugin.TValue[bool]
 	TlsVersions        plugin.TValue[[]any]
 	Ciphers            plugin.TValue[[]any]
 	AllowsLegacyTls    plugin.TValue[bool]
@@ -38035,6 +38081,10 @@ func (c *mqlAlicloudAlbSecurityPolicy) GetSecurityPolicyName() *plugin.TValue[st
 
 func (c *mqlAlicloudAlbSecurityPolicy) GetStatus() *plugin.TValue[string] {
 	return &c.Status
+}
+
+func (c *mqlAlicloudAlbSecurityPolicy) GetBuiltIn() *plugin.TValue[bool] {
+	return &c.BuiltIn
 }
 
 func (c *mqlAlicloudAlbSecurityPolicy) GetTlsVersions() *plugin.TValue[[]any] {
@@ -38795,9 +38845,10 @@ type mqlAlicloudNlb struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlAlicloudNlbInternal it will be used here
-	LoadBalancers    plugin.TValue[[]any]
-	ServerGroups     plugin.TValue[[]any]
-	SecurityPolicies plugin.TValue[[]any]
+	LoadBalancers          plugin.TValue[[]any]
+	ServerGroups           plugin.TValue[[]any]
+	SecurityPolicies       plugin.TValue[[]any]
+	SystemSecurityPolicies plugin.TValue[[]any]
 }
 
 // createAlicloudNlb creates a new instance of this resource
@@ -38885,6 +38936,22 @@ func (c *mqlAlicloudNlb) GetSecurityPolicies() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlAlicloudNlb) GetSystemSecurityPolicies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SystemSecurityPolicies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("alicloud.nlb", c.__id, "systemSecurityPolicies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.systemSecurityPolicies()
+	})
+}
+
 // mqlAlicloudNlbSecurityPolicy for the alicloud.nlb.securityPolicy resource
 type mqlAlicloudNlbSecurityPolicy struct {
 	MqlRuntime *plugin.Runtime
@@ -38894,6 +38961,7 @@ type mqlAlicloudNlbSecurityPolicy struct {
 	SecurityPolicyId   plugin.TValue[string]
 	SecurityPolicyName plugin.TValue[string]
 	Status             plugin.TValue[string]
+	BuiltIn            plugin.TValue[bool]
 	TlsVersions        plugin.TValue[[]any]
 	Ciphers            plugin.TValue[[]any]
 	AllowsLegacyTls    plugin.TValue[bool]
@@ -38953,6 +39021,10 @@ func (c *mqlAlicloudNlbSecurityPolicy) GetSecurityPolicyName() *plugin.TValue[st
 
 func (c *mqlAlicloudNlbSecurityPolicy) GetStatus() *plugin.TValue[string] {
 	return &c.Status
+}
+
+func (c *mqlAlicloudNlbSecurityPolicy) GetBuiltIn() *plugin.TValue[bool] {
+	return &c.BuiltIn
 }
 
 func (c *mqlAlicloudNlbSecurityPolicy) GetTlsVersions() *plugin.TValue[[]any] {
