@@ -10,14 +10,17 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Snowflake-Labs/terraform-provider-snowflake/pkg/sdk"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/snowflake/connection"
 )
 
-// Snowflake reports no "key set at" time on a user, so the only record of when
-// a key-pair credential was installed is the statement that installed it, in
-// ACCOUNT_USAGE.QUERY_HISTORY.
+// DESCRIBE USER reports when each key slot was last set
+// (RSA_PUBLIC_KEY_LAST_SET_TIME, RSA_PUBLIC_KEY_2_LAST_SET_TIME), and that is
+// the primary source. It is empty for a key installed before Snowflake started
+// recording the time, and DESCRIBE itself can be refused, so the fallback is the
+// statement that installed the key, in ACCOUNT_USAGE.QUERY_HISTORY.
 //
 // The statement text contains the public key. It is a public key rather than a
 // secret, but there is no reason to carry it, so the projection redacts every
@@ -174,15 +177,102 @@ func (r *mqlSnowflakeAccount) keySetTimes() (keySetTimes, error) {
 	return r.keySetIndex.times, r.keySetIndex.err
 }
 
-// keySetAt resolves one key slot's installation time for a user.
+// describedLastSetLayouts are the forms a DESCRIBE USER *_LAST_SET_TIME value
+// takes. Snowflake documents it without a zone offset (2020-10-08 01:33:13.43),
+// and its documented sentinels (1969-12-31 23:59:59.999 is epoch minus one
+// millisecond, 292278994-08-17 07:12:55.807 is the largest millisecond time) are
+// only those instants in UTC, so a value without an offset is read as UTC.
+var describedLastSetLayouts = []string{
+	"2006-01-02 15:04:05.999999999",
+	"2006-01-02T15:04:05.999999999",
+}
+
+// parseDescribedLastSet reads a DESCRIBE USER *_LAST_SET_TIME value. ok is
+// false for an empty or unparseable value and for Snowflake's sentinels, which
+// mean the key was set before Snowflake recorded the time and so carry no date.
+func parseDescribedLastSet(value string) (time.Time, bool) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return time.Time{}, false
+	}
+	var t time.Time
+	if raw := parseSnowflakeTime(value); raw != nil && raw.Value != nil {
+		if parsed, ok := raw.Value.(*time.Time); ok && parsed != nil {
+			t = *parsed
+		} else if parsed, ok := raw.Value.(time.Time); ok {
+			t = parsed
+		}
+	}
+	if t.IsZero() {
+		for _, layout := range describedLastSetLayouts {
+			if parsed, err := time.ParseInLocation(layout, value, time.UTC); err == nil {
+				t = parsed
+				break
+			}
+		}
+	}
+	// The low sentinel sits just before the epoch; the high one has a
+	// nine-digit year that no layout accepts.
+	if t.IsZero() || !t.After(time.Unix(0, 0)) {
+		return time.Time{}, false
+	}
+	return t, true
+}
+
+// describedKeySetAt answers a key slot's set time from DESCRIBE USER. decided
+// is false when DESCRIBE cannot answer and the query history must: the
+// description is missing, or the slot holds a key but no set time is recorded.
+// A slot that holds no key is decided as null, so a key that was set and later
+// removed does not report the time of its last installation.
+func describedKeySetAt(details *sdk.UserDetails, slot int) (*time.Time, bool) {
+	if details == nil {
+		return nil, false
+	}
+	lastSet, key, fp := details.RsaPublicKeyLastSetTime, details.RsaPublicKey, details.RsaPublicKeyFp
+	if slot == 2 {
+		lastSet, key, fp = details.RsaPublicKey2LastSetTime, details.RsaPublicKey2, details.RsaPublicKey2Fp
+	}
+	if t, ok := parseDescribedLastSet(lastSet); ok {
+		return &t, true
+	}
+	if strings.TrimSpace(key) == "" && strings.TrimSpace(fp) == "" {
+		return nil, true
+	}
+	return nil, false
+}
+
+// describeDetails runs DESCRIBE USER once per user; both key slots read it.
+func (r *mqlSnowflakeUser) describeDetails() (*sdk.UserDetails, error) {
+	r.describeOnce.Do(func() {
+		conn := r.MqlRuntime.Connection.(*connection.SnowflakeConnection)
+		r.describe, r.describeErr = conn.Client().Users.DescribeDetails(context.Background(),
+			sdk.NewAccountObjectIdentifier(r.Name.Data))
+	})
+	return r.describe, r.describeErr
+}
+
+// userKeySetAt resolves one key slot's installation time for a user, from
+// DESCRIBE USER first and from the query history when DESCRIBE has no answer.
 //
 // Reaching ACCOUNT_USAGE needs both a warehouse and the privilege to read the
-// SNOWFLAKE database, and a connection has neither guaranteed. When the history
-// cannot be read the field reports null: a zero time would date every key to
+// SNOWFLAKE database, and a connection has neither guaranteed. When neither
+// source answers the field reports null: a zero time would date every key to
 // year one and read as long overdue for rotation, and reporting "never set"
 // would read as rotation being unnecessary. Both are answers we have not
 // earned.
 func userKeySetAt(r *mqlSnowflakeUser, slot int, field *plugin.TValue[*time.Time]) (*time.Time, error) {
+	details, err := r.describeDetails()
+	if err != nil {
+		log.Debug().Err(err).Str("user", r.Name.Data).
+			Msg("snowflake: cannot describe user, falling back to query history for key-pair set times")
+	}
+	if t, decided := describedKeySetAt(details, slot); decided {
+		if t == nil {
+			field.State = plugin.StateIsSet | plugin.StateIsNull
+		}
+		return t, nil
+	}
+
 	account, err := snowflakeAccount(r.MqlRuntime)
 	if err != nil {
 		return nil, err

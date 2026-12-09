@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Snowflake-Labs/terraform-provider-snowflake/pkg/sdk"
@@ -20,6 +21,10 @@ type mqlSnowflakeUserInternal struct {
 	cacheOwner            string
 	cacheDefaultRole      string
 	cacheDefaultWarehouse string
+
+	describeOnce sync.Once
+	describe     *sdk.UserDetails
+	describeErr  error
 }
 
 // parseSecondaryRoles converts Snowflake's default_secondary_roles column into
