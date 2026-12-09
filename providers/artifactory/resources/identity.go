@@ -188,7 +188,27 @@ func (s *mqlArtifactorySecuritySettings) saml() (*mqlArtifactorySamlSettings, er
 	if err != nil {
 		return nil, err
 	}
-	return created.(*mqlArtifactorySamlSettings), nil
+	settings := created.(*mqlArtifactorySamlSettings)
+	settings.certificateData = rec.Certificate
+	return settings, nil
+}
+
+type mqlArtifactorySamlSettingsInternal struct {
+	certificateData string
+}
+
+// certificate parses the identity provider's signing certificate, which the
+// descriptor already carries, so this costs no further API call.
+func (s *mqlArtifactorySamlSettings) certificate() (plugin.Resource, error) {
+	cert, err := firstCertificate(s.MqlRuntime, s.certificateData)
+	if err != nil {
+		return nil, err
+	}
+	if cert == nil {
+		s.Certificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return cert, nil
 }
 
 func (s *mqlArtifactorySamlSettings) id() (string, error) {
