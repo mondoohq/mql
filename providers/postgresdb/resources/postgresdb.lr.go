@@ -212,6 +212,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"postgresdb.instance.listenAddresses": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPostgresdbInstance).GetListenAddresses()).ToDataRes(types.String)
 	},
+	"postgresdb.instance.sslMinProtocolVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetSslMinProtocolVersion()).ToDataRes(types.String)
+	},
+	"postgresdb.instance.sslMaxProtocolVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetSslMaxProtocolVersion()).ToDataRes(types.String)
+	},
+	"postgresdb.instance.sslCiphers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetSslCiphers()).ToDataRes(types.String)
+	},
+	"postgresdb.instance.sslTls13Ciphers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetSslTls13Ciphers()).ToDataRes(types.Array(types.String))
+	},
+	"postgresdb.instance.sslGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetSslGroups()).ToDataRes(types.Array(types.String))
+	},
+	"postgresdb.instance.sslPreferServerCiphers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetSslPreferServerCiphers()).ToDataRes(types.Bool)
+	},
+	"postgresdb.instance.sslLibrary": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetSslLibrary()).ToDataRes(types.String)
+	},
 	"postgresdb.instance.pgConfig": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPostgresdbInstance).GetPgConfig()).ToDataRes(types.Map(types.String, types.String))
 	},
@@ -688,6 +709,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"postgresdb.instance.listenAddresses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlPostgresdbInstance).ListenAddresses, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.sslMinProtocolVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).SslMinProtocolVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.sslMaxProtocolVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).SslMaxProtocolVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.sslCiphers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).SslCiphers, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.sslTls13Ciphers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).SslTls13Ciphers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.sslGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).SslGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.sslPreferServerCiphers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).SslPreferServerCiphers, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.sslLibrary": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).SslLibrary, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"postgresdb.instance.pgConfig": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1399,35 +1448,42 @@ type mqlPostgresdbInstance struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlPostgresdbInstanceInternal
-	Version             plugin.TValue[string]
-	VersionBanner       plugin.TValue[string]
-	SystemIdentifier    plugin.TValue[string]
-	StartTime           plugin.TValue[*time.Time]
-	InRecovery          plugin.TValue[bool]
-	Ssl                 plugin.TValue[bool]
-	PasswordEncryption  plugin.TValue[string]
-	ListenAddresses     plugin.TValue[string]
-	PgConfig            plugin.TValue[map[string]any]
-	ShareDir            plugin.TValue[string]
-	PkgLibDir           plugin.TValue[string]
-	BinDir              plugin.TValue[string]
-	LibDir              plugin.TValue[string]
-	SysConfDir          plugin.TValue[string]
-	ControlVersion      plugin.TValue[int64]
-	CatalogVersion      plugin.TValue[int64]
-	ControlLastModified plugin.TValue[*time.Time]
-	CheckpointLsn       plugin.TValue[string]
-	CheckpointTime      plugin.TValue[*time.Time]
-	DataChecksumVersion plugin.TValue[int64]
-	WalSegmentSize      plugin.TValue[int64]
-	BlockSize           plugin.TValue[int64]
-	Settings            plugin.TValue[[]any]
-	Roles               plugin.TValue[[]any]
-	Databases           plugin.TValue[[]any]
-	Tablespaces         plugin.TValue[[]any]
-	HbaRules            plugin.TValue[[]any]
-	ReplicationSlots    plugin.TValue[[]any]
-	Subscriptions       plugin.TValue[[]any]
+	Version                plugin.TValue[string]
+	VersionBanner          plugin.TValue[string]
+	SystemIdentifier       plugin.TValue[string]
+	StartTime              plugin.TValue[*time.Time]
+	InRecovery             plugin.TValue[bool]
+	Ssl                    plugin.TValue[bool]
+	PasswordEncryption     plugin.TValue[string]
+	ListenAddresses        plugin.TValue[string]
+	SslMinProtocolVersion  plugin.TValue[string]
+	SslMaxProtocolVersion  plugin.TValue[string]
+	SslCiphers             plugin.TValue[string]
+	SslTls13Ciphers        plugin.TValue[[]any]
+	SslGroups              plugin.TValue[[]any]
+	SslPreferServerCiphers plugin.TValue[bool]
+	SslLibrary             plugin.TValue[string]
+	PgConfig               plugin.TValue[map[string]any]
+	ShareDir               plugin.TValue[string]
+	PkgLibDir              plugin.TValue[string]
+	BinDir                 plugin.TValue[string]
+	LibDir                 plugin.TValue[string]
+	SysConfDir             plugin.TValue[string]
+	ControlVersion         plugin.TValue[int64]
+	CatalogVersion         plugin.TValue[int64]
+	ControlLastModified    plugin.TValue[*time.Time]
+	CheckpointLsn          plugin.TValue[string]
+	CheckpointTime         plugin.TValue[*time.Time]
+	DataChecksumVersion    plugin.TValue[int64]
+	WalSegmentSize         plugin.TValue[int64]
+	BlockSize              plugin.TValue[int64]
+	Settings               plugin.TValue[[]any]
+	Roles                  plugin.TValue[[]any]
+	Databases              plugin.TValue[[]any]
+	Tablespaces            plugin.TValue[[]any]
+	HbaRules               plugin.TValue[[]any]
+	ReplicationSlots       plugin.TValue[[]any]
+	Subscriptions          plugin.TValue[[]any]
 }
 
 // createPostgresdbInstance creates a new instance of this resource
@@ -1492,6 +1548,48 @@ func (c *mqlPostgresdbInstance) GetPasswordEncryption() *plugin.TValue[string] {
 
 func (c *mqlPostgresdbInstance) GetListenAddresses() *plugin.TValue[string] {
 	return &c.ListenAddresses
+}
+
+func (c *mqlPostgresdbInstance) GetSslMinProtocolVersion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.SslMinProtocolVersion, func() (string, error) {
+		return c.sslMinProtocolVersion()
+	})
+}
+
+func (c *mqlPostgresdbInstance) GetSslMaxProtocolVersion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.SslMaxProtocolVersion, func() (string, error) {
+		return c.sslMaxProtocolVersion()
+	})
+}
+
+func (c *mqlPostgresdbInstance) GetSslCiphers() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.SslCiphers, func() (string, error) {
+		return c.sslCiphers()
+	})
+}
+
+func (c *mqlPostgresdbInstance) GetSslTls13Ciphers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SslTls13Ciphers, func() ([]any, error) {
+		return c.sslTls13Ciphers()
+	})
+}
+
+func (c *mqlPostgresdbInstance) GetSslGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SslGroups, func() ([]any, error) {
+		return c.sslGroups()
+	})
+}
+
+func (c *mqlPostgresdbInstance) GetSslPreferServerCiphers() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.SslPreferServerCiphers, func() (bool, error) {
+		return c.sslPreferServerCiphers()
+	})
+}
+
+func (c *mqlPostgresdbInstance) GetSslLibrary() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.SslLibrary, func() (string, error) {
+		return c.sslLibrary()
+	})
 }
 
 func (c *mqlPostgresdbInstance) GetPgConfig() *plugin.TValue[map[string]any] {

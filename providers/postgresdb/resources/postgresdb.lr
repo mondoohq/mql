@@ -20,8 +20,10 @@ postgresdb @root {}
 // A single PostgreSQL server (database cluster). Exposes the server version
 // and, through `settings`, every runtime parameter (the source for most
 // logging, connection, and TLS hardening checks). The most security-relevant
-// settings are surfaced directly: `ssl`, `passwordEncryption`, and
-// `listenAddresses`. Cluster-wide principals and objects are reachable through
+// settings are surfaced directly: `ssl`, `passwordEncryption`,
+// `listenAddresses`, and the TLS policy (`sslMinProtocolVersion`,
+// `sslMaxProtocolVersion`, `sslCiphers`, `sslTls13Ciphers`, `sslGroups`).
+// Cluster-wide principals and objects are reachable through
 // `roles`, `databases`, `tablespaces`, `extensions`, `hbaRules`,
 // `foreignServers`, and the replication collections.
 postgresdb.instance @defaults("versionBanner") {
@@ -50,6 +52,47 @@ postgresdb.instance @defaults("versionBanner") {
   passwordEncryption string
   // Value of the `listen_addresses` setting
   listenAddresses string
+  // Minimum TLS protocol version the server accepts (ssl_min_protocol_version)
+  //
+  // One of TLSv1, TLSv1.1, TLSv1.2, or TLSv1.3. PostgreSQL 12 and later.
+  // Superuser-only: other roles need membership in pg_read_all_settings.
+  sslMinProtocolVersion() string
+  // Maximum TLS protocol version the server accepts (ssl_max_protocol_version)
+  //
+  // One of TLSv1, TLSv1.1, TLSv1.2, or TLSv1.3. Empty when unset, which
+  // allows the highest version the SSL library supports. PostgreSQL 12 and
+  // later. Superuser-only: other roles need membership in pg_read_all_settings.
+  sslMaxProtocolVersion() string
+  // Cipher list for TLS 1.2 and earlier (ssl_ciphers)
+  //
+  // An OpenSSL cipher string, for example `HIGH:MEDIUM:+3DES:!aNULL`, the
+  // default. TLS 1.3 cipher suites are set by sslTls13Ciphers.
+  // Superuser-only: other roles need membership in pg_read_all_settings.
+  sslCiphers() string
+  // TLS 1.3 cipher suites the server offers (ssl_tls13_ciphers)
+  //
+  // Suite names in the order OpenSSL reads them, for example
+  // `["TLS_AES_256_GCM_SHA384", "TLS_CHACHA20_POLY1305_SHA256"]`. Empty when
+  // unset, which leaves the SSL library's default suites in place.
+  // PostgreSQL 18 and later. Superuser-only: other roles need membership in
+  // pg_read_all_settings.
+  sslTls13Ciphers() []string
+  // TLS key exchange groups the server offers
+  //
+  // The ssl_groups setting on PostgreSQL 18 and later, or ssl_ecdh_curve, its
+  // name before PostgreSQL 18. Entries are the group names in the order
+  // OpenSSL reads them, for example `["X25519MLKEM768", "X25519",
+  // "prime256v1"]`. The default is X25519 and prime256v1 on PostgreSQL 18, and
+  // prime256v1 before. Superuser-only: other roles need membership in
+  // pg_read_all_settings.
+  sslGroups() []string
+  // Whether the server's cipher preference order wins over the client's (ssl_prefer_server_ciphers)
+  sslPreferServerCiphers() bool
+  // SSL library the server was built with (ssl_library)
+  //
+  // For example `OpenSSL`. Empty when the server was built without TLS
+  // support. PostgreSQL 12 and later.
+  sslLibrary() string
   // Installation directories and build options (pg_config)
   //
   // Every row of pg_config, keyed by its name, for example SHAREDIR, PKGLIBDIR,

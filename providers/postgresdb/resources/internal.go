@@ -57,4 +57,9 @@ type mqlPostgresdbInstanceInternal struct {
 	controlFetched bool
 	controlState   *pgControlState
 	controlErr     error
+
+	tlsLock    sync.Mutex
+	tlsFetched bool
+	tlsState   *pgTLSSettings
+	tlsErr     error
 }
