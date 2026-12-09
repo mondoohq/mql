@@ -6,14 +6,17 @@ package resources
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/vmware/govmomi/find"
+	"github.com/vmware/govmomi/object"
 	"github.com/vmware/govmomi/simulator"
 	"github.com/vmware/govmomi/vim25"
 	"github.com/vmware/govmomi/vim25/mo"
 	"github.com/vmware/govmomi/vim25/types"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers/vsphere/resources/resourceclient"
 )
 
@@ -116,4 +119,33 @@ func TestHostCryptoKeyIds(t *testing.T) {
 	})
 	assert.Equal(t, "k1", keyId)
 	assert.Equal(t, "", providerId)
+}
+
+func TestHostCertificateArgs(t *testing.T) {
+	// Synthetic: a certificate whose validity dates are reported.
+	t.Run("dates reported", func(t *testing.T) {
+		notBefore := time.Date(2025, 1, 2, 3, 4, 5, 0, time.UTC)
+		notAfter := time.Date(2027, 1, 2, 3, 4, 5, 0, time.UTC)
+		info := &object.HostCertificateInfo{}
+		info.Kind = "x509"
+		info.Subject = "CN=esx1"
+		info.NotBefore = &notBefore
+		info.NotAfter = &notAfter
+
+		args := hostCertificateArgs("dc/host/esx1", info)
+		assert.Equal(t, "cert/dc/host/esx1/x509", args["__id"].Value)
+		assert.Equal(t, "CN=esx1", args["subject"].Value)
+		assert.Equal(t, &notBefore, args["notBefore"].Value)
+		assert.Equal(t, &notAfter, args["notAfter"].Value)
+	})
+
+	// Synthetic: the host reports no validity dates; no target showed this.
+	// The dates must be null, not year 1, so an expiry check does not read
+	// the certificate as expired.
+	t.Run("dates absent", func(t *testing.T) {
+		args := hostCertificateArgs("dc/host/esx1", &object.HostCertificateInfo{})
+		assert.Equal(t, "cert/dc/host/esx1", args["__id"].Value)
+		assert.Equal(t, llx.NilData, args["notBefore"])
+		assert.Equal(t, llx.NilData, args["notAfter"])
+	})
 }

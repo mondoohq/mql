@@ -1186,32 +1186,29 @@ func (v *mqlVsphereHost) certificate() (*mqlVsphereHostCertificate, error) {
 		return nil, err
 	}
 
-	id := "cert/" + path
-	if info.Kind != "" {
-		id += "/" + info.Kind
-	}
-	args := map[string]*llx.RawData{
-		"__id":    llx.StringData(id),
-		"id":      llx.StringData(id),
-		"kind":    llx.StringData(info.Kind),
-		"subject": llx.StringData(info.Subject),
-		"issuer":  llx.StringData(info.Issuer),
-		"status":  llx.StringData(info.Status),
-	}
-	if info.NotBefore != nil {
-		args["notBefore"] = llx.TimeData(*info.NotBefore)
-	} else {
-		args["notBefore"] = llx.TimeData(time.Time{})
-	}
-	if info.NotAfter != nil {
-		args["notAfter"] = llx.TimeData(*info.NotAfter)
-	} else {
-		args["notAfter"] = llx.TimeData(time.Time{})
-	}
-
+	args := hostCertificateArgs(path, info)
 	mqlCert, err := CreateResource(v.MqlRuntime, "vsphere.host.certificate", args)
 	if err != nil {
 		return nil, err
 	}
 	return mqlCert.(*mqlVsphereHostCertificate), nil
+}
+
+// hostCertificateArgs builds the vsphere.host.certificate arguments. A host
+// that reports no certificate dates gets null validity dates, not year 1.
+func hostCertificateArgs(path string, info *object.HostCertificateInfo) map[string]*llx.RawData {
+	id := "cert/" + path
+	if info.Kind != "" {
+		id += "/" + info.Kind
+	}
+	return map[string]*llx.RawData{
+		"__id":      llx.StringData(id),
+		"id":        llx.StringData(id),
+		"kind":      llx.StringData(info.Kind),
+		"subject":   llx.StringData(info.Subject),
+		"issuer":    llx.StringData(info.Issuer),
+		"status":    llx.StringData(info.Status),
+		"notBefore": llx.TimeDataPtr(info.NotBefore),
+		"notAfter":  llx.TimeDataPtr(info.NotAfter),
+	}
 }
