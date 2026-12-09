@@ -648,11 +648,20 @@ redfish.certificate @defaults("subjectCommonName validNotAfter") {
   certificateUsageTypes []string
   // Size of the public key in bits, such as 2048 for RSA or 256 for ECDSA
   //
-  // Null when the controller does not return the encoded certificate or the
-  // provider cannot parse the key, so an audit does not read a missing value
-  // as a weak key.
+  // For RSA, the modulus size. For ECDSA, the size of the curve: 256, 384, or
+  // 521 for P-256, P-384, or P-521. For Ed25519 and ML-DSA, the size of the
+  // encoded public key: 256 for Ed25519, and 10496, 15616, or 20736 for
+  // ML-DSA-44, ML-DSA-65, or ML-DSA-87. These sizes are not comparable across
+  // algorithms, so a minimum key size check also needs keyAlgorithm. Null when
+  // the controller does not return the encoded certificate or the provider
+  // cannot parse the key, so an audit does not read a missing value as a weak
+  // key.
   keySizeBits int
-  // Public key algorithm, such as RSA, ECDSA, or Ed25519
+  // Public key algorithm, such as RSA, ECDSA, Ed25519, or ML-DSA
+  //
+  // The ML-DSA parameter set is told apart by keySizeBits. Empty when the
+  // controller does not return the encoded certificate or the key uses
+  // another algorithm, such as SLH-DSA or a composite ML-DSA key.
   keyAlgorithm string
   // Whether the issuer and the subject are the same entity
   //
