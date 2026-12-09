@@ -1875,9 +1875,11 @@ var eulerFamily = &PlatformResolver{
 // The Yocto release codename set (yoctoReleaseCodenames, used below) is
 // generated from endoflife.date, which tracks every Yocto cycle and its
 // codename, and is refreshed by the update-yocto-releases workflow so a new
-// Yocto release is recognized without a hand edit. Regenerate locally with:
+// Yocto release is recognized without a hand edit. It is not a go:generate
+// step: that would fetch from endoflife.date in every CI run and fail the
+// build whenever the site errors. Regenerate locally with:
 //
-//go:generate go run ./gen -out yocto_releases.gen.go
+//	cd providers/os/detector/gen && go run . -out ../yocto_releases.gen.go
 
 // yocto detects a Yocto Project / OpenEmbedded-built Linux image and normalizes
 // it to the platform name "yocto", the name the vulnerability backend keys the
