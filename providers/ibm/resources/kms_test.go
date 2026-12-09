@@ -74,6 +74,12 @@ func TestKeyArgs(t *testing.T) {
 	assert.Equal(t, true, args["dualAuthDeleteEnabled"].Value)
 	assert.Nil(t, args["expiresAt"].Value, "a key without expiration does not expire")
 	assert.Nil(t, args["lastRotatedAt"].Value)
+	assert.Nil(t, args["algorithmType"].Value, "an omitted algorithm is null, not an empty string")
+
+	// Synthetic: response that still carries the deprecated algorithmType.
+	var aes ibmkeyprotectapiv2.KeyFullRepresentation
+	require.NoError(t, json.Unmarshal([]byte(`{"id": "k2", "algorithmType": "AES"}`), &aes))
+	assert.Equal(t, "AES", keyArgs(aes)["algorithmType"].Value)
 
 	assert.Equal(t, false, keyArgs(ibmkeyprotectapiv2.KeyFullRepresentation{})["dualAuthDeleteEnabled"].Value)
 }
