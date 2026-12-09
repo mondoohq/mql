@@ -49,7 +49,8 @@ cassandra.cluster @defaults("name version") {
 // from the system_views.settings virtual table: which authenticator and
 // authorizer are configured, whether they are enabled (rather than the
 // permissive AllowAll defaults), whether client and internode traffic are
-// encrypted, and whether audit logging is on.
+// encrypted and with which TLS protocol versions, cipher suites, and
+// certificate checks, and whether audit logging is on.
 cassandra.security @defaults("authenticationEnabled authorizationEnabled") {
   // Configured authenticator class, for example "PasswordAuthenticator"
   authenticator string
@@ -71,8 +72,72 @@ cassandra.security @defaults("authenticationEnabled authorizationEnabled") {
   authorizationEnabled bool
   // Whether client-to-node traffic is encrypted with TLS
   clientEncryptionEnabled bool
+  // TLS protocol of the client-to-node SSL context
+  //
+  // The protocol setting of client_encryption_options, for example "TLS" or
+  // "TLSv1.2". Empty when not configured, and on Cassandra 4.0, which does not
+  // report it.
+  clientEncryptionProtocol string
+  // TLS protocol versions accepted on client-to-node connections
+  //
+  // The accepted_protocols setting of client_encryption_options as Cassandra
+  // resolves it, for example ["TLSv1.3", "TLSv1.2"]. A protocol setting that names a
+  // single version is reported here as that version, and Cassandra 4.0 reports
+  // the versions in effect. Null when none is configured, in which case the
+  // JVM defaults apply.
+  clientEncryptionAcceptedProtocols []string
+  // TLS cipher suites allowed on client-to-node connections
+  //
+  // The cipher_suites setting of client_encryption_options, for example
+  // ["TLS_AES_256_GCM_SHA384"]. Null when not configured, in which case the JVM
+  // defaults apply.
+  clientEncryptionCipherSuites []string
+  // Whether the client port also accepts unencrypted connections
+  //
+  // The optional setting of client_encryption_options. True while TLS is
+  // enabled means plaintext CQL connections are still accepted next to TLS.
+  clientEncryptionOptional bool
+  // Whether client certificates are required on client-to-node connections
+  //
+  // The require_client_auth setting of client_encryption_options: "true",
+  // "false", or, on releases that support it, "optional".
+  clientEncryptionRequireClientAuth string
+  // Whether clients verify that the node certificate matches the host name
+  clientEncryptionRequireEndpointVerification bool
   // Internode encryption mode: "none", "all", "dc", or "rack"
   internodeEncryption string
+  // TLS protocol of the internode SSL context
+  //
+  // The protocol setting of server_encryption_options, for example "TLS" or
+  // "TLSv1.2". Empty when not configured, and on Cassandra 4.0, which does not
+  // report it.
+  internodeEncryptionProtocol string
+  // TLS protocol versions accepted on internode connections
+  //
+  // The accepted_protocols setting of server_encryption_options as Cassandra
+  // resolves it, for example ["TLSv1.3"]. A protocol setting that names a
+  // single version is reported here as that version, and Cassandra 4.0 reports
+  // the versions in effect. Null when none is configured, in which case the
+  // JVM defaults apply.
+  internodeEncryptionAcceptedProtocols []string
+  // TLS cipher suites allowed on internode connections
+  //
+  // The cipher_suites setting of server_encryption_options, for example
+  // ["TLS_AES_128_GCM_SHA256"]. Null when not configured, in which case the JVM
+  // defaults apply.
+  internodeEncryptionCipherSuites []string
+  // Whether the internode port also accepts unencrypted connections
+  //
+  // The optional setting of server_encryption_options. True means peers can
+  // still connect without TLS.
+  internodeEncryptionOptional bool
+  // Whether peer certificates are required on internode connections
+  //
+  // The require_client_auth setting of server_encryption_options: "true",
+  // "false", or, on releases that support it, "optional".
+  internodeEncryptionRequireClientAuth string
+  // Whether nodes verify that a peer certificate matches the peer host name
+  internodeEncryptionRequireEndpointVerification bool
   // Whether audit logging is enabled
   auditLoggingEnabled bool
 }
