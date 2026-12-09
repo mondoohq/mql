@@ -32,3 +32,23 @@ func TestPtrStr(t *testing.T) {
 		t.Errorf("ptrStr(&s) = %q, want %q", got, s)
 	}
 }
+
+// TestNormalizePEM prepares a backend's PEM bundle for the certificate parser.
+// Synthetic: the Fastly API returns the bundle as it was uploaded, so it may
+// lack a trailing newline, carry surrounding blank lines, or be blank.
+func TestNormalizePEM(t *testing.T) {
+	block := "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----"
+	cases := []struct {
+		name, in, want string
+	}{
+		{"unset", "", ""},
+		{"whitespace only", " \n\t\n", ""},
+		{"no trailing newline", block, block + "\n"},
+		{"surrounding blank lines", "\n\n" + block + "\n\n", block + "\n"},
+	}
+	for _, c := range cases {
+		if got := normalizePEM(c.in); got != c.want {
+			t.Errorf("%s: normalizePEM = %q, want %q", c.name, got, c.want)
+		}
+	}
+}

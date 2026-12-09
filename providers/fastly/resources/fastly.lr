@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/fastly"
 option go_package = "go.mondoo.com/mql/providers/fastly/resources"
@@ -102,6 +103,26 @@ private fastly.service.backend @defaults("name address port") {
 	sslCertHostname string
 	// SNI host name Fastly sends to the backend
 	sslSNIHostname string
+	// OpenSSL cipher list Fastly offers the backend
+	//
+	// The cipher string in OpenSSL format, for example `ECDHE-RSA-AES128-GCM-SHA256:!RC4`,
+	// that restricts the cipher suites Fastly offers when it connects to the
+	// backend over TLS. Empty when the backend uses Fastly's default cipher list.
+	sslCiphers string
+	// CA certificates Fastly trusts for the backend
+	//
+	// The certificates parsed from the backend's CA certificate bundle, used to
+	// verify the backend's TLS certificate. Each carries its public key algorithm
+	// and size, signature algorithm, and validity period. Empty when the backend
+	// uses Fastly's default trust store.
+	sslCaCertificates() []network.certificate
+	// Client certificates Fastly presents to the backend
+	//
+	// The certificates parsed from the client certificate Fastly presents to the
+	// backend for mutual TLS, with any chain certificates included alongside it.
+	// Empty when the backend does not require a client certificate. The client
+	// private key is not exposed.
+	sslClientCertificates() []network.certificate
 	// Host header Fastly overrides requests with, or empty when none is set
 	overrideHost string
 	// Whether the backend takes part in automatic load balancing

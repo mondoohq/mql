@@ -233,6 +233,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"fastly.service.backend.sslSNIHostname": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlFastlyServiceBackend).GetSslSNIHostname()).ToDataRes(types.String)
 	},
+	"fastly.service.backend.sslCiphers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFastlyServiceBackend).GetSslCiphers()).ToDataRes(types.String)
+	},
+	"fastly.service.backend.sslCaCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFastlyServiceBackend).GetSslCaCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"fastly.service.backend.sslClientCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFastlyServiceBackend).GetSslClientCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
 	"fastly.service.backend.overrideHost": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlFastlyServiceBackend).GetOverrideHost()).ToDataRes(types.String)
 	},
@@ -574,6 +583,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"fastly.service.backend.sslSNIHostname": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlFastlyServiceBackend).SslSNIHostname, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"fastly.service.backend.sslCiphers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFastlyServiceBackend).SslCiphers, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"fastly.service.backend.sslCaCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFastlyServiceBackend).SslCaCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"fastly.service.backend.sslClientCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFastlyServiceBackend).SslClientCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"fastly.service.backend.overrideHost": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1229,24 +1250,27 @@ type mqlFastlyServiceBackend struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlFastlyServiceBackendInternal
-	Name            plugin.TValue[string]
-	Address         plugin.TValue[string]
-	Hostname        plugin.TValue[string]
-	Port            plugin.TValue[int64]
-	UseSSL          plugin.TValue[bool]
-	SslCheckCert    plugin.TValue[bool]
-	MinTLSVersion   plugin.TValue[string]
-	MaxTLSVersion   plugin.TValue[string]
-	SslCertHostname plugin.TValue[string]
-	SslSNIHostname  plugin.TValue[string]
-	OverrideHost    plugin.TValue[string]
-	AutoLoadBalance plugin.TValue[bool]
-	Weight          plugin.TValue[int64]
-	Shield          plugin.TValue[string]
-	ConnectTimeout  plugin.TValue[int64]
-	ServiceId       plugin.TValue[string]
-	ServiceVersion  plugin.TValue[int64]
-	HealthCheck     plugin.TValue[*mqlFastlyServiceHealthCheck]
+	Name                  plugin.TValue[string]
+	Address               plugin.TValue[string]
+	Hostname              plugin.TValue[string]
+	Port                  plugin.TValue[int64]
+	UseSSL                plugin.TValue[bool]
+	SslCheckCert          plugin.TValue[bool]
+	MinTLSVersion         plugin.TValue[string]
+	MaxTLSVersion         plugin.TValue[string]
+	SslCertHostname       plugin.TValue[string]
+	SslSNIHostname        plugin.TValue[string]
+	SslCiphers            plugin.TValue[string]
+	SslCaCertificates     plugin.TValue[[]any]
+	SslClientCertificates plugin.TValue[[]any]
+	OverrideHost          plugin.TValue[string]
+	AutoLoadBalance       plugin.TValue[bool]
+	Weight                plugin.TValue[int64]
+	Shield                plugin.TValue[string]
+	ConnectTimeout        plugin.TValue[int64]
+	ServiceId             plugin.TValue[string]
+	ServiceVersion        plugin.TValue[int64]
+	HealthCheck           plugin.TValue[*mqlFastlyServiceHealthCheck]
 }
 
 // createFastlyServiceBackend creates a new instance of this resource
@@ -1324,6 +1348,42 @@ func (c *mqlFastlyServiceBackend) GetSslCertHostname() *plugin.TValue[string] {
 
 func (c *mqlFastlyServiceBackend) GetSslSNIHostname() *plugin.TValue[string] {
 	return &c.SslSNIHostname
+}
+
+func (c *mqlFastlyServiceBackend) GetSslCiphers() *plugin.TValue[string] {
+	return &c.SslCiphers
+}
+
+func (c *mqlFastlyServiceBackend) GetSslCaCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SslCaCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("fastly.service.backend", c.__id, "sslCaCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.sslCaCertificates()
+	})
+}
+
+func (c *mqlFastlyServiceBackend) GetSslClientCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SslClientCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("fastly.service.backend", c.__id, "sslClientCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.sslClientCertificates()
+	})
 }
 
 func (c *mqlFastlyServiceBackend) GetOverrideHost() *plugin.TValue[string] {

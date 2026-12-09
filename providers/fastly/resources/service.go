@@ -6,6 +6,7 @@ package resources
 import (
 	"errors"
 	"strconv"
+	"strings"
 
 	"github.com/fastly/go-fastly/v10/fastly"
 	"go.mondoo.com/mql/llx"
@@ -23,6 +24,11 @@ type mqlFastlyServiceBackendInternal struct {
 	// healthCheckName is the name of the health check the backend references,
 	// empty when it references none. The healthCheck accessor resolves it.
 	healthCheckName string
+	// sslCACert and sslClientCert are the PEM bundles of the backend's CA
+	// certificate and client certificate, empty when unset. The
+	// sslCaCertificates and sslClientCertificates accessors parse them.
+	sslCACert     string
+	sslClientCert string
 }
 
 func newService(runtime *plugin.Runtime, s *fastly.Service) (*mqlFastlyService, error) {
@@ -116,6 +122,7 @@ func (r *mqlFastlyService) backends() ([]any, error) {
 			"maxTLSVersion":   llx.StringDataPtr(b.MaxTLSVersion),
 			"sslCertHostname": llx.StringDataPtr(b.SSLCertHostname),
 			"sslSNIHostname":  llx.StringDataPtr(b.SSLSNIHostname),
+			"sslCiphers":      llx.StringDataPtr(b.SSLCiphers),
 			"overrideHost":    llx.StringDataPtr(b.OverrideHost),
 			"autoLoadBalance": llx.BoolDataPtr(b.AutoLoadbalance),
 			"weight":          llx.IntDataPtr(b.Weight),
@@ -127,7 +134,10 @@ func (r *mqlFastlyService) backends() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
-		res.(*mqlFastlyServiceBackend).healthCheckName = ptrStr(b.HealthCheck)
+		backend := res.(*mqlFastlyServiceBackend)
+		backend.healthCheckName = ptrStr(b.HealthCheck)
+		backend.sslCACert = ptrStr(b.SSLCACert)
+		backend.sslClientCert = ptrStr(b.SSLClientCert)
 		out = append(out, res)
 	}
 	return out, nil
@@ -184,6 +194,49 @@ func (r *mqlFastlyServiceBackend) healthCheck() (*mqlFastlyServiceHealthCheck, e
 	// The backend names a health check the active version does not define.
 	r.HealthCheck.State = plugin.StateIsSet | plugin.StateIsNull
 	return nil, nil
+}
+
+func (r *mqlFastlyServiceBackend) sslCaCertificates() ([]any, error) {
+	return parseCertificates(r.MqlRuntime, r.sslCACert)
+}
+
+func (r *mqlFastlyServiceBackend) sslClientCertificates() ([]any, error) {
+	return parseCertificates(r.MqlRuntime, r.sslClientCert)
+}
+
+// parseCertificates parses a PEM bundle into network.certificate resources
+// through the network provider. An empty bundle yields an empty list.
+func parseCertificates(runtime *plugin.Runtime, bundle string) ([]any, error) {
+	bundle = normalizePEM(bundle)
+	if bundle == "" {
+		return []any{}, nil
+	}
+	certs, err := runtime.CreateSharedResource("certificates", map[string]*llx.RawData{
+		"pem": llx.StringData(bundle),
+	})
+	if err != nil {
+		return nil, err
+	}
+	list, err := runtime.GetSharedData("certificates", certs.MqlID(), "list")
+	if err != nil {
+		return nil, err
+	}
+	items, ok := list.Value.([]any)
+	if !ok {
+		return nil, errors.New("unexpected certificate list type")
+	}
+	return items, nil
+}
+
+// normalizePEM trims surrounding whitespace from a PEM bundle and ends it with
+// a newline, so the certificate parser reads the last block. A bundle that is
+// only whitespace becomes empty.
+func normalizePEM(bundle string) string {
+	bundle = strings.TrimSpace(bundle)
+	if bundle == "" {
+		return ""
+	}
+	return bundle + "\n"
 }
 
 func newHealthCheck(runtime *plugin.Runtime, serviceID string, version int, hc *fastly.HealthCheck) (*mqlFastlyServiceHealthCheck, error) {
