@@ -87,8 +87,8 @@ func newMqlStorageContainer(runtime *plugin.Runtime, c *clustermgmtconfig.Storag
 		"erasureCode":                          llx.StringData(erasureCode),
 		"isInlineEcEnabled":                    llx.BoolData(derefBool(c.IsInlineEcEnabled)),
 		"replicationFactor":                    llx.IntData(derefInt(c.ReplicationFactor)),
-		"isEncrypted":                          llx.BoolData(derefBool(c.IsEncrypted)),
-		"isSoftwareEncryptionEnabled":          llx.BoolData(derefBool(c.IsSoftwareEncryptionEnabled)),
+		"isEncrypted":                          llx.BoolDataPtr(c.IsEncrypted),
+		"isSoftwareEncryptionEnabled":          llx.BoolDataPtr(c.IsSoftwareEncryptionEnabled),
 		"nfsWhitelistAddresses":                llx.ArrayData(nfsWhitelist, types.String),
 		"isNfsWhitelistInherited":              llx.BoolData(derefBool(c.IsNfsWhitelistInherited)),
 		// The v4.0 API does not report whether a container is shared across clusters.
