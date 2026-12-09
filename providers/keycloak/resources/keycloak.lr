@@ -967,13 +967,19 @@ private keycloak.realm.key @defaults("algorithm status use") {
   // PASSIVE key only validates tokens already issued, and a DISABLED key does
   // neither.
   status string
-  // Component that provides the key, for example rsa-generated or hmac-generated
+  // ID of the realm key provider component that holds the key
   providerId string
-  // Identifier of the providing component
+  // Priority of the providing component
+  //
+  // When several active keys share an algorithm, the realm signs with the key
+  // whose provider has the highest priority.
   providerPriority int
   // Public certificate of the key, when it has one
   certificate string
-  // Public modulus of an RSA key
+  // Public key, when the key has one
+  //
+  // Base64-encoded DER SubjectPublicKeyInfo for RSA, EC and EdDSA keys. Empty
+  // for symmetric keys such as HMAC and AES.
   publicKey string
   // Whether the realm signs new tokens with this key
   isActive bool
