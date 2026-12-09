@@ -1456,8 +1456,9 @@ private okta.resourceSet.binding @defaults("id") {
 // could let an attacker authenticate into the org. The `protocol` and
 // `policy` configurations expose the endpoints, credentials, algorithms, and
 // account-link/provisioning/subject-matching rules, and `signingKeys` returns
-// the X.509/JWK credentials trusted for assertions or tokens issued by this
-// IdP, where `expiresAt` flags expiring trust anchors.
+// the X.509/JWK credentials Okta uses to sign requests it sends to this IdP
+// (and to decrypt SAML assertions the IdP encrypts), where `expiresAt` flags
+// keys due for rotation.
 private okta.identityProvider @defaults("name type status") {
   // Unique identifier of the identity provider
   id string
@@ -1495,19 +1496,25 @@ private okta.identityProvider @defaults("name type status") {
   created time
   // Timestamp when the identity provider was last updated
   lastUpdated time
-  // Signing key credentials trusted for assertions or tokens issued by this IdP
+  // Signing key credentials Okta uses for requests to this IdP
+  //
+  // Okta signs requests sent to the IdP with these keys and also uses them to
+  // decrypt SAML assertions the IdP encrypts. The IdP certificate that Okta
+  // trusts for assertions or tokens issued by the IdP is not part of this list.
   signingKeys() []okta.identityProvider.key
 }
 
 // Okta Identity Provider signing key (JsonWebKey)
 //
-// JsonWebKey trusted by Okta for verifying assertions or tokens from a
-// federated identity provider. The `kid` selects the key, signing algorithm
+// JsonWebKey that Okta uses to sign requests to a federated identity provider
+// and to decrypt SAML assertions the provider encrypts. The `kid` selects the
+// key within the owning identity provider, signing algorithm
 // metadata (`alg`, `kty`, `use`, `keyOps`) describes how it is applied, and
 // the embedded X.509 certificate chain (`x5c`) with SHA-1/SHA-256 thumbprints
 // (`x5t`, `x5tS256`) plus the RSA modulus and exponent (`n`, `e`) carry the
 // public credential. The `expiresAt` timestamp marks when the certificate
-// must be rotated to keep federation working.
+// must be rotated to keep federation working. Okta does not report `status`,
+// `alg`, `keyOps`, or `x5t` for every key; those fields are null when absent.
 private okta.identityProvider.key @defaults("kid status expiresAt") {
   // ID of the identity provider this key belongs to
   identityProviderId string
