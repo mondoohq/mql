@@ -122,6 +122,25 @@ func TestCertificateArgs(t *testing.T) {
 	assert.True(t, time.Date(2025, 1, 24, 10, 0, 0, 0, time.UTC).Equal(*before))
 }
 
+func TestCertificateKeySize(t *testing.T) {
+	// Synthetic: RouterOS reports key-size as a bit count for RSA and as a
+	// curve name for EC (the key-size enum in the RouterOS certificate
+	// reference); no captured device held an EC certificate.
+	for in, want := range map[string]int64{
+		"2048":       2048,
+		"prime256v1": 256,
+		"secp384r1":  384,
+		"secp521r1":  521,
+	} {
+		args := certificateArgs(map[string]string{"name": "c", "key-type": "ec", "key-size": in}, time.Now())
+		assert.Equal(t, want, args["keySize"].Value, "key-size %q", in)
+	}
+
+	// Synthetic: a curve this provider does not know is null, not 0
+	args := certificateArgs(map[string]string{"name": "c", "key-size": "brainpoolP512r1"}, time.Now())
+	assert.Nil(t, args["keySize"].Value)
+}
+
 func TestCertificateArgsAbsentAttributes(t *testing.T) {
 	// a certificate row that carries only a name must not gain a validity
 	// window, a key size, or a confident "not expired"

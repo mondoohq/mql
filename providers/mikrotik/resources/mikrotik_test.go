@@ -9,18 +9,24 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-func TestParseInt(t *testing.T) {
-	cases := map[string]int64{
-		"":            0,
+func TestIntFieldParsing(t *testing.T) {
+	// Synthetic: numeric strings RouterOS reports, with and without padding
+	numeric := map[string]int64{
 		"0":           0,
 		"1500":        1500,
 		"  42 ":       42,
-		"abc":         0,
 		"-5":          -5,
 		"12345678901": 12345678901, // larger than int32
 	}
-	for in, want := range cases {
-		assert.Equal(t, want, parseInt(in), "parseInt(%q)", in)
+	for in, want := range numeric {
+		assert.Equal(t, want, intField(map[string]string{"v": in}, "v").Value, "intField(%q)", in)
+	}
+
+	// Measured: RouterOS 7.23.2 CHR reports `mtu=auto` on a bridge and
+	// `max-sessions=unlimited` on the L2TP server (testdata/live). Synthetic:
+	// an empty value and an arbitrary word. None of these is a 0.
+	for _, in := range []string{"auto", "unlimited", "", "abc"} {
+		assert.Nil(t, intField(map[string]string{"v": in}, "v").Value, "intField(%q)", in)
 	}
 }
 
