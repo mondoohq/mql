@@ -892,6 +892,9 @@ func (print *Printer) data(typ types.Type, data any, checksum string, indent str
 		return llx.ScoreString(data.([]byte))
 
 	case types.Block:
+		if data == nil {
+			return print.Secondary("null")
+		}
 		return print.refMap(data.(map[string]any), checksum, indent, cache)
 
 	case types.Version:
