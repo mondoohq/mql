@@ -6,7 +6,6 @@ package resources
 import (
 	"fmt"
 	"sync"
-	"time"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -260,22 +259,7 @@ func (r *mqlProxmoxNode) certificates() ([]any, error) {
 	}
 	list := make([]any, len(certs))
 	for i, c := range certs {
-		var san []any
-		for _, s := range c.San {
-			san = append(san, s)
-		}
-		res, err := CreateResource(r.MqlRuntime, "proxmox.certificate", map[string]*llx.RawData{
-			"__id":          llx.StringData("proxmox.certificate/" + r.Name.Data + "/" + c.Fingerprint),
-			"filename":      llx.StringData(c.Filename),
-			"fingerprint":   llx.StringData(c.Fingerprint),
-			"issuer":        llx.StringData(c.Issuer),
-			"notAfter":      llx.TimeData(time.Unix(c.NotAfter, 0).UTC()),
-			"notBefore":     llx.TimeData(time.Unix(c.NotBefore, 0).UTC()),
-			"publicKeyBits": llx.IntData(int64(c.PublicKeyBits)),
-			"publicKeyType": llx.StringData(c.PublicKeyType),
-			"san":           llx.ArrayData(san, types.String),
-			"subject":       llx.StringData(c.Subject),
-		})
+		res, err := CreateResource(r.MqlRuntime, "proxmox.certificate", certificateArgs(r.Name.Data, c))
 		if err != nil {
 			return nil, err
 		}
