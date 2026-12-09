@@ -151,7 +151,7 @@ func (c *JumpcloudConnection) SystemGroups(ctx context.Context) ([]*Group, map[s
 func (c *JumpcloudConnection) Applications(ctx context.Context) ([]*Application, map[string]*Application, error) {
 	return c.applications.load(
 		func() ([]*Application, error) { return c.client.Applications(ctx) },
-		func(a *Application) string { return a.ID },
+		func(a *Application) string { return a.EffectiveID() },
 	)
 }
 

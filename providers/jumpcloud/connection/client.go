@@ -205,15 +205,16 @@ func (c *Client) GetSystemGroup(ctx context.Context, id string) (*Group, error) 
 	return &g, nil
 }
 
-// Applications returns every SSO application in the organization.
+// Applications returns every SSO application in the organization. The list is
+// a v1 endpoint; v2 serves only the per-application association routes.
 func (c *Client) Applications(ctx context.Context) ([]*Application, error) {
-	return listV2[Application](ctx, c, "/v2/applications")
+	return listV1[Application](ctx, c, "/applications")
 }
 
 // GetApplication fetches a single application by id.
 func (c *Client) GetApplication(ctx context.Context, id string) (*Application, error) {
 	var a Application
-	if err := c.getJSON(ctx, "/v2/applications/"+url.PathEscape(id), nil, &a); err != nil {
+	if err := c.getJSON(ctx, "/applications/"+url.PathEscape(id), nil, &a); err != nil {
 		return nil, err
 	}
 	return &a, nil
@@ -229,9 +230,10 @@ func (c *Client) Commands(ctx context.Context) ([]*Command, error) {
 	return listV1[Command](ctx, c, "/commands")
 }
 
-// RadiusServers returns every RADIUS server in the organization.
+// RadiusServers returns every RADIUS server in the organization. The list is a
+// v1 endpoint; v2 serves only the per-server association routes.
 func (c *Client) RadiusServers(ctx context.Context) ([]*RadiusServer, error) {
-	return listV2[RadiusServer](ctx, c, "/v2/radiusservers")
+	return listV1[RadiusServer](ctx, c, "/radiusservers")
 }
 
 // Directories returns every external directory integration in the organization.

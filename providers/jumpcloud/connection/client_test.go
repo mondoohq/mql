@@ -111,6 +111,45 @@ func TestListV2Pagination(t *testing.T) {
 	assert.Equal(t, "group-104", groups[104].ID)
 }
 
+// Applications and RADIUS servers are listed by v1 endpoints (v2 serves only
+// their per-id association routes), so both must hit the v1 path, decode the
+// v1 envelope, and key records on _id.
+func TestV1OnlyListEndpoints(t *testing.T) {
+	// Synthetic: v1 envelope shape from the JumpCloud v1 API specification.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/applications":
+			w.Write([]byte(`{"totalCount":1,"results":[{"_id":"app-1","name":"saml-app","displayName":"SAML App","active":true}]}`))
+		case "/applications/app-1":
+			w.Write([]byte(`{"_id":"app-1","name":"saml-app"}`))
+		case "/radiusservers":
+			w.Write([]byte(`{"totalCount":1,"results":[{"_id":"rs-1","name":"office","networkSourceIp":"203.0.113.5","mfa":"ENABLED"}]}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+			w.Write([]byte(`{"message":"Not Found"}`))
+		}
+	}))
+	defer srv.Close()
+
+	c := NewClient("k", "", srv.URL)
+
+	apps, err := c.Applications(context.Background())
+	require.NoError(t, err)
+	require.Len(t, apps, 1)
+	assert.Equal(t, "app-1", apps[0].EffectiveID())
+	assert.Equal(t, "SAML App", apps[0].DisplayName)
+
+	servers, err := c.RadiusServers(context.Background())
+	require.NoError(t, err)
+	require.Len(t, servers, 1)
+	assert.Equal(t, "rs-1", servers[0].EffectiveID())
+	assert.Equal(t, "203.0.113.5", servers[0].NetworkSourceIP)
+
+	app, err := c.GetApplication(context.Background(), "app-1")
+	require.NoError(t, err)
+	assert.Equal(t, "app-1", app.EffectiveID())
+}
+
 // TestClientErrorIncludesBody verifies that a non-2xx response surfaces the
 // status code and the response body, which is where JumpCloud explains a
 // rejected key.
