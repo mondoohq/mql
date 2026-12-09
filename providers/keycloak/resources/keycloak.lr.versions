@@ -49,6 +49,7 @@ keycloak.client.hasWildcardRedirectUri 13.0.0
 keycloak.client.hasWildcardWebOrigin 13.0.0
 keycloak.client.id 13.0.0
 keycloak.client.implicitFlowEnabled 13.0.0
+keycloak.client.jwtCredentialCertificate 14.0.16
 keycloak.client.name 13.0.0
 keycloak.client.optionalClientScopes 13.0.0
 keycloak.client.optionalScopes 13.0.0
@@ -60,6 +61,16 @@ keycloak.client.realm 13.0.0
 keycloak.client.redirectUris 13.0.0
 keycloak.client.roles 13.0.0
 keycloak.client.rootUrl 13.0.0
+keycloak.client.samlAssertionSignature 14.0.16
+keycloak.client.samlClientSignature 14.0.16
+keycloak.client.samlEncrypt 14.0.16
+keycloak.client.samlEncryptionAlgorithm 14.0.16
+keycloak.client.samlEncryptionCertificate 14.0.16
+keycloak.client.samlEncryptionDigestMethod 14.0.16
+keycloak.client.samlEncryptionKeyAlgorithm 14.0.16
+keycloak.client.samlServerSignature 14.0.16
+keycloak.client.samlSignatureAlgorithm 14.0.16
+keycloak.client.samlSigningCertificate 14.0.16
 keycloak.client.scopeMappings 13.0.0
 keycloak.client.serviceAccountUser 13.0.0
 keycloak.client.serviceAccountsEnabled 13.0.0
@@ -142,6 +153,7 @@ keycloak.identityProvider.config 13.0.0
 keycloak.identityProvider.defaultScope 13.0.0
 keycloak.identityProvider.displayName 13.0.0
 keycloak.identityProvider.enabled 13.0.0
+keycloak.identityProvider.encryptionAlgorithm 14.0.16
 keycloak.identityProvider.firstBrokerLoginFlow 13.0.0
 keycloak.identityProvider.firstBrokerLoginFlowRef 13.0.0
 keycloak.identityProvider.hideOnLoginPage 13.0.0
@@ -154,12 +166,17 @@ keycloak.identityProvider.postBrokerLoginFlow 13.0.0
 keycloak.identityProvider.postBrokerLoginFlowRef 13.0.0
 keycloak.identityProvider.providerId 13.0.0
 keycloak.identityProvider.realm 13.0.0
+keycloak.identityProvider.signatureAlgorithm 14.0.16
+keycloak.identityProvider.signingCertificates 14.0.16
 keycloak.identityProvider.storeToken 13.0.0
 keycloak.identityProvider.syncMode 13.0.0
 keycloak.identityProvider.tokenUrl 13.0.0
 keycloak.identityProvider.trustEmail 13.0.0
 keycloak.identityProvider.useJwksUrl 13.0.0
 keycloak.identityProvider.validateSignature 13.0.0
+keycloak.identityProvider.wantAssertionsEncrypted 14.0.16
+keycloak.identityProvider.wantAssertionsSigned 14.0.16
+keycloak.identityProvider.wantAuthnRequestsSigned 14.0.16
 keycloak.protocolMapper 13.0.0
 keycloak.protocolMapper.addToAccessToken 13.0.0
 keycloak.protocolMapper.addToIdToken 13.0.0
@@ -228,6 +245,7 @@ keycloak.realm.key 13.0.0
 keycloak.realm.key.algorithm 13.0.0
 keycloak.realm.key.certificate 13.0.0
 keycloak.realm.key.isActive 13.0.0
+keycloak.realm.key.keyProvider 14.0.16
 keycloak.realm.key.kid 13.0.0
 keycloak.realm.key.providerId 13.0.0
 keycloak.realm.key.providerPriority 13.0.0
@@ -236,6 +254,7 @@ keycloak.realm.key.realm 13.0.0
 keycloak.realm.key.status 13.0.0
 keycloak.realm.key.type 13.0.0
 keycloak.realm.key.use 13.0.0
+keycloak.realm.key.x509Certificate 14.0.16
 keycloak.realm.keys 13.0.0
 keycloak.realm.loginWithEmailAllowed 13.0.0
 keycloak.realm.maxDeltaTimeSeconds 13.0.0
