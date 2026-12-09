@@ -73,6 +73,13 @@ postgresdb.instance.roles 13.0.0
 postgresdb.instance.settings 13.0.0
 postgresdb.instance.shareDir 14.0.17
 postgresdb.instance.ssl 13.0.0
+postgresdb.instance.sslCiphers 14.1.1
+postgresdb.instance.sslGroups 14.1.1
+postgresdb.instance.sslLibrary 14.1.1
+postgresdb.instance.sslMaxProtocolVersion 14.1.1
+postgresdb.instance.sslMinProtocolVersion 14.1.1
+postgresdb.instance.sslPreferServerCiphers 14.1.1
+postgresdb.instance.sslTls13Ciphers 14.1.1
 postgresdb.instance.startTime 13.0.0
 postgresdb.instance.subscriptions 13.0.0
 postgresdb.instance.sysConfDir 14.0.17
