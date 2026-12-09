@@ -6,6 +6,8 @@
 package javasecurity
 
 import (
+	"io"
+	"io/fs"
 	"path"
 	"regexp"
 	"sort"
@@ -23,6 +25,10 @@ const SystemPropertiesFile = "/etc/crypto-policies/back-ends/java.config"
 
 // maxIncludeDepth bounds nested include properties.
 const maxIncludeDepth = 16
+
+// maxFileSize bounds the bytes read from an included file or the system
+// properties file; a java.security file is a few tens of kilobytes.
+const maxFileSize = 1 << 20
 
 // Config is the security properties of one runtime.
 type Config struct {
@@ -53,8 +59,15 @@ func JavaHome(p string) string {
 // to a scan. When security.useSystemPropertiesFile is true, as the Red Hat
 // builds of OpenJDK ship it, the properties of SystemPropertiesFile are
 // applied on top.
+//
+// The scan may read files the owner of a java.security file cannot, so an
+// include is followed only to a regular file of the same owner as the file
+// including it, and never from a file that other users may write. The owner
+// is checked on the path before it is opened and again on the open handle.
+// Where the file system reports no owner (Windows), includes are not
+// followed.
 func Load(fsys afero.Fs, p string, javaHome string) (*Config, error) {
-	data, err := afero.ReadFile(fsys, p)
+	data, fi, err := readFile(fsys, p, anyFile)
 	if err != nil {
 		return nil, err
 	}
@@ -65,13 +78,13 @@ func Load(fsys afero.Fs, p string, javaHome string) (*Config, error) {
 		seen:     map[string]bool{p: true},
 	}
 	l.cfg.Files = append(l.cfg.Files, p)
-	l.apply(p, string(data), 0)
+	l.apply(p, fi, string(data), 0)
 
 	if strings.EqualFold(strings.TrimSpace(l.cfg.Properties["security.useSystemPropertiesFile"]), "true") {
-		if data, err := afero.ReadFile(fsys, SystemPropertiesFile); err == nil {
+		if data, fi, err := readFile(fsys, SystemPropertiesFile, anyFile); err == nil {
 			l.cfg.Files = append(l.cfg.Files, SystemPropertiesFile)
 			l.seen[SystemPropertiesFile] = true
-			l.apply(SystemPropertiesFile, string(data), 0)
+			l.apply(SystemPropertiesFile, fi, string(data), 0)
 		}
 	}
 	return l.cfg, nil
@@ -84,11 +97,68 @@ type loader struct {
 	seen     map[string]bool
 }
 
+// includable reports whether the file including, described by parent, may
+// pull the target described by fi into the properties (see Load).
+func includable(parent, fi fs.FileInfo) bool {
+	if !fi.Mode().IsRegular() || fi.Size() > maxFileSize {
+		return false
+	}
+	pOwner, pKnown := fileOwner(parent)
+	owner, known := fileOwner(fi)
+	if !pKnown || !known || parent.Mode().Perm()&0o022 != 0 {
+		return false
+	}
+	return owner == pOwner
+}
+
+// readFile opens p and reads at most maxFileSize bytes of it. allow vets the
+// path's FileInfo before the open (opening a FIFO blocks until a writer
+// appears, and reading some /proc files consumes them) and the handle's
+// after it, which must also be the same kind of file with the same owner. It
+// returns the handle's FileInfo.
+func readFile(fsys afero.Fs, p string, allow func(fs.FileInfo) bool) ([]byte, fs.FileInfo, error) {
+	pre, err := fsys.Stat(p)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !pre.Mode().IsRegular() || pre.Size() > maxFileSize {
+		return nil, nil, fs.ErrInvalid
+	}
+	if !allow(pre) {
+		return nil, nil, fs.ErrPermission
+	}
+	f, err := fsys.Open(p)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return nil, nil, err
+	}
+	preOwner, preKnown := fileOwner(pre)
+	owner, known := fileOwner(fi)
+	if !fi.Mode().IsRegular() || fi.Size() > maxFileSize || !allow(fi) ||
+		preKnown != known || preOwner != owner {
+		return nil, nil, fs.ErrPermission
+	}
+	data, err := io.ReadAll(io.LimitReader(f, maxFileSize+1))
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(data) > maxFileSize {
+		return nil, nil, fs.ErrInvalid
+	}
+	return data, fi, nil
+}
+
+func anyFile(fs.FileInfo) bool { return true }
+
 func (l *loader) set(key, value string) {
 	l.cfg.Properties[key] = value
 }
 
-func (l *loader) apply(file string, content string, depth int) {
+func (l *loader) apply(file string, fi fs.FileInfo, content string, depth int) {
 	for _, prop := range javaprops.Parse(content) {
 		if prop.Key != "include" {
 			l.set(prop.Key, prop.Value)
@@ -107,13 +177,13 @@ func (l *loader) apply(file string, content string, depth int) {
 		if l.seen[target] {
 			continue
 		}
-		data, err := afero.ReadFile(l.fsys, target)
+		data, tfi, err := readFile(l.fsys, target, func(t fs.FileInfo) bool { return includable(fi, t) })
 		if err != nil {
 			continue
 		}
 		l.seen[target] = true
 		l.cfg.Files = append(l.cfg.Files, target)
-		l.apply(target, string(data), depth+1)
+		l.apply(target, tfi, string(data), depth+1)
 	}
 }
 
