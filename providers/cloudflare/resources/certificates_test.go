@@ -4,13 +4,24 @@
 package resources
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/base64"
+	"encoding/pem"
+	"errors"
 	"fmt"
+	"math/big"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 )
 
 func TestOriginCACertificates(t *testing.T) {
@@ -45,6 +56,9 @@ func TestOriginCACertificates(t *testing.T) {
 	assert.Equal(t, "origincert-002", revoked.Id.Data)
 	require.NotNil(t, revoked.RevokedAt.Data)
 	assert.Equal(t, time.Date(2026, 10, 15, 8, 30, 0, 0, time.UTC), revoked.RevokedAt.Data.UTC())
+
+	// The PEM each record carries is kept for certificate().
+	assert.Equal(t, "-----BEGIN CERTIFICATE-----\nMIIBkTCB...\n-----END CERTIFICATE-----", cert.cachePem)
 }
 
 func TestCustomCertificates(t *testing.T) {
@@ -120,8 +134,8 @@ func TestCertificatePackExpiryAndValidationErrors(t *testing.T) {
 		jsonResponse(w, `{"success":true,"result":[
 			{"id":"pack-a","type":"advanced","status":"active","primary_certificate":"cert-2",
 			 "certificates":[
-			   {"id":"cert-1","expires_on":"2027-01-01T00:00:00Z"},
-			   {"id":"cert-2","expires_on":"2027-06-30T12:00:00Z"}]},
+			   {"id":"cert-1","expires_on":"2027-01-01T00:00:00Z","signature":"ECDSAWithSHA256"},
+			   {"id":"cert-2","expires_on":"2027-06-30T12:00:00Z","signature":"SHA256WithRSA"}]},
 			{"id":"pack-b","type":"advanced","status":"pending_validation","primary_certificate":"cert-9",
 			 "certificates":[{"id":"cert-3","expires_on":"2027-01-01T00:00:00Z"}],
 			 "validation_errors":[{"message":"CAA record prevents issuance"},{"message":"TXT record not found"}]},
@@ -137,6 +151,7 @@ func TestCertificatePackExpiryAndValidationErrors(t *testing.T) {
 	require.False(t, a.ExpiresOn.IsNull())
 	assert.Equal(t, time.Date(2027, 6, 30, 12, 0, 0, 0, time.UTC), a.ExpiresOn.Data.UTC(), "expiry comes from the primary certificate, not the first")
 	assert.Equal(t, []any{}, a.ValidationErrors.Data)
+	assert.Equal(t, []any{"ECDSAWithSHA256", "SHA256WithRSA"}, a.Signatures.Data, "one signature per certificate, in API order")
 
 	b := result[1].(*mqlCloudflareZoneCertificatePack)
 	assert.True(t, b.ExpiresOn.IsNull(), "a primary certificate missing from the list reads null")
@@ -144,6 +159,7 @@ func TestCertificatePackExpiryAndValidationErrors(t *testing.T) {
 
 	c := result[2].(*mqlCloudflareZoneCertificatePack)
 	assert.True(t, c.ExpiresOn.IsNull())
+	assert.Equal(t, []any{}, c.Signatures.Data, "a pack with no certificates has no signatures")
 }
 
 func TestRawID(t *testing.T) {
@@ -176,6 +192,8 @@ func TestMtlsCertificates(t *testing.T) {
 	assert.Equal(t, "1234567890ABCDEF", cert.SerialNumber.Data)
 	assert.True(t, cert.Ca.Data)
 	assert.False(t, cert.ExpiresAt.Data.IsZero())
+	assert.Equal(t, "custom", cert.Type.Data)
+	assert.Equal(t, "-----BEGIN CERTIFICATE-----\nMIIDmDCC\n-----END CERTIFICATE-----", cert.cachePem)
 }
 
 func TestCustomHostnames(t *testing.T) {
@@ -234,4 +252,170 @@ func TestCustomHostnames_nilSSL(t *testing.T) {
 	assert.Equal(t, "", ch.SslStatus.Data)
 	assert.Equal(t, "", ch.SslMethod.Data)
 	assert.Equal(t, "", ch.SslType.Data)
+}
+
+// selfSignedDER returns the DER of a throwaway self-signed ECDSA certificate.
+func selfSignedDER(t *testing.T) []byte {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		Subject:      pkix.Name{CommonName: "mql test"},
+		NotBefore:    time.Unix(0, 0),
+		NotAfter:     time.Unix(0, 0).Add(time.Hour),
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	require.NoError(t, err)
+	return der
+}
+
+func TestCertificatePEM(t *testing.T) {
+	der := selfSignedDER(t)
+	pemData := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
+
+	t.Run("PEM passes through with a trailing newline", func(t *testing.T) {
+		// Synthetic: a PEM bundle surrounded by whitespace.
+		out, err := certificatePEM("\n  " + strings.TrimSpace(pemData) + "  \n")
+		require.NoError(t, err)
+		assert.Equal(t, pemData, out)
+	})
+
+	t.Run("bare base64 DER is wrapped in a PEM block", func(t *testing.T) {
+		// Synthetic: the certificate body without PEM armor, as SAML metadata
+		// carries it.
+		out, err := certificatePEM(base64.StdEncoding.EncodeToString(der))
+		require.NoError(t, err)
+		block, rest := pem.Decode([]byte(out))
+		require.NotNil(t, block)
+		assert.Equal(t, "CERTIFICATE", block.Type)
+		assert.Equal(t, der, block.Bytes)
+		assert.Empty(t, strings.TrimSpace(string(rest)))
+	})
+
+	t.Run("base64 folded across lines is joined", func(t *testing.T) {
+		// Synthetic: base64 wrapped at 64 columns.
+		b64 := base64.StdEncoding.EncodeToString(der)
+		var folded strings.Builder
+		for i := 0; i < len(b64); i += 64 {
+			folded.WriteString(b64[i:min(i+64, len(b64))])
+			folded.WriteString("\n")
+		}
+		out, err := certificatePEM(folded.String())
+		require.NoError(t, err)
+		block, _ := pem.Decode([]byte(out))
+		require.NotNil(t, block)
+		assert.Equal(t, der, block.Bytes)
+	})
+
+	t.Run("empty data yields an empty bundle", func(t *testing.T) {
+		// Synthetic: an identity provider that is not SAML-based.
+		out, err := certificatePEM(" \n\t")
+		require.NoError(t, err)
+		assert.Equal(t, "", out)
+	})
+
+	t.Run("data that is neither PEM nor base64 is an error", func(t *testing.T) {
+		// Synthetic: no target showed this.
+		_, err := certificatePEM("not a certificate!")
+		require.Error(t, err)
+	})
+}
+
+func TestCertificateResourcesMalformedAndEmpty(t *testing.T) {
+	env := setupTestEnv(t)
+
+	// Synthetic: undecodable data is a classified error, never an empty list
+	// that reads as "no certificate".
+	_, err := certificateResources(env.Runtime, "not a certificate!")
+	require.Error(t, err)
+	assert.True(t, errors.Is(err, llx.ErrMalformedData))
+
+	list, err := certificateResources(env.Runtime, "")
+	require.NoError(t, err)
+	assert.Equal(t, []any{}, list)
+
+	cert, err := firstCertificate(env.Runtime, "")
+	require.NoError(t, err)
+	assert.Nil(t, cert)
+}
+
+func TestOriginCACertificateWithoutPemIsNull(t *testing.T) {
+	env := setupTestEnv(t)
+	zone := createTestZone(t, env)
+
+	// Synthetic: a record without a certificate; no live account showed this.
+	env.Mux.HandleFunc("/certificates", func(w http.ResponseWriter, r *http.Request) {
+		if page := r.URL.Query().Get("page"); page != "" && page != "1" {
+			jsonResponse(w, `{"result":[],"success":true,"errors":[],"messages":[]}`)
+			return
+		}
+		jsonResponse(w, `{"success":true,"errors":[],"messages":[],"result":[{"id":"origincert-nopem","request_type":"origin-ecc"}],
+			"result_info":{"page":1,"per_page":25,"total_pages":1,"count":1,"total_count":1}}`)
+	})
+
+	result, err := zone.originCACertificates()
+	require.NoError(t, err)
+	require.Len(t, result, 1)
+
+	cert := result[0].(*mqlCloudflareZoneOriginCACertificate)
+	res, err := cert.certificate()
+	require.NoError(t, err)
+	assert.Nil(t, res)
+	assert.True(t, cert.Certificate.IsNull())
+}
+
+func TestCustomTrustStores(t *testing.T) {
+	env := setupTestEnv(t)
+	zone := createTestZone(t, env)
+
+	// Synthetic: field names and status values follow the API schema; no live
+	// zone with Advanced Certificate Manager was read.
+	env.Mux.HandleFunc(fmt.Sprintf("/zones/%s/acm/custom_trust_store", testZoneID), func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, http.MethodGet, r.Method)
+		jsonResponse(w, `{"success":true,"errors":[],"messages":[],"result":[
+			{"id":"cts-1","certificate":"-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----",
+			 "issuer":"Example Internal Root CA","signature":"SHA256WithRSA","status":"active",
+			 "expires_on":"2031-05-01T00:00:00Z","uploaded_on":"2026-05-01T10:00:00Z","updated_at":"2026-05-02T10:00:00Z"},
+			{"id":"cts-2","issuer":"Pending CA","signature":"ECDSAWithSHA384","status":"pending_deployment"}
+		],"result_info":{"page":1,"per_page":20,"total_pages":1,"count":2,"total_count":2}}`)
+	})
+
+	result, err := zone.customTrustStores()
+	require.NoError(t, err)
+	require.Len(t, result, 2)
+
+	a := result[0].(*mqlCloudflareZoneCustomTrustStore)
+	assert.Equal(t, "cts-1", a.Id.Data)
+	assert.Equal(t, "Example Internal Root CA", a.Issuer.Data)
+	assert.Equal(t, "SHA256WithRSA", a.Signature.Data)
+	assert.Equal(t, "active", a.Status.Data)
+	assert.Equal(t, time.Date(2031, 5, 1, 0, 0, 0, 0, time.UTC), a.ExpiresOn.Data.UTC())
+	assert.Equal(t, time.Date(2026, 5, 2, 10, 0, 0, 0, time.UTC), a.UpdatedAt.Data.UTC())
+	assert.Equal(t, "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----", a.cachePem)
+
+	b := result[1].(*mqlCloudflareZoneCustomTrustStore)
+	assert.Equal(t, "pending_deployment", b.Status.Data)
+	assert.True(t, b.ExpiresOn.IsNull(), "absent expires_on reads null, not year 1")
+	assert.True(t, b.UploadedOn.IsNull())
+	res, err := b.certificate()
+	require.NoError(t, err)
+	assert.Nil(t, res)
+	assert.True(t, b.Certificate.IsNull())
+}
+
+func TestCustomTrustStoresWithoutACMIsEmpty(t *testing.T) {
+	env := setupTestEnv(t)
+	zone := createTestZone(t, env)
+
+	// Synthetic: a zone without Advanced Certificate Manager answers 403 with
+	// the generic code.
+	env.Mux.HandleFunc(fmt.Sprintf("/zones/%s/acm/custom_trust_store", testZoneID), func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		jsonResponse(w, `{"success":false,"errors":[{"code":10000,"message":"Forbidden"}]}`)
+	})
+
+	result, err := zone.customTrustStores()
+	require.NoError(t, err)
+	assert.Empty(t, result)
 }

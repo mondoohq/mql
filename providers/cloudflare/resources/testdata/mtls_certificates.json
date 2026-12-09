@@ -10,6 +10,8 @@
       "signature": "SHA256WithRSA",
       "serial_number": "1234567890ABCDEF",
       "ca": true,
+      "type": "custom",
+      "certificates": "-----BEGIN CERTIFICATE-----\nMIIDmDCC\n-----END CERTIFICATE-----",
       "uploaded_on": "2024-01-15T00:00:00Z",
       "updated_at": "2024-01-15T00:00:00Z",
       "expires_on": "2026-01-15T00:00:00Z"

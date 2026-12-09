@@ -65,6 +65,8 @@ const (
 	ResourceCloudflareOneCasbPosturePolicyRemediation                 string = "cloudflare.one.casbPosturePolicy.remediation"
 	ResourceCloudflareOneCasbPosturePolicyWebhook                     string = "cloudflare.one.casbPosturePolicy.webhook"
 	ResourceCloudflareOneGatewayConfiguration                         string = "cloudflare.one.gatewayConfiguration"
+	ResourceCloudflareOneGatewayCertificate                           string = "cloudflare.one.gatewayCertificate"
+	ResourceCloudflareOneAccessCertificate                            string = "cloudflare.one.accessCertificate"
 	ResourceCloudflareOneGatewayRule                                  string = "cloudflare.one.gatewayRule"
 	ResourceCloudflareOneList                                         string = "cloudflare.one.list"
 	ResourceCloudflareOneLocation                                     string = "cloudflare.one.location"
@@ -83,6 +85,7 @@ const (
 	ResourceCloudflareZoneLoadBalancer                                string = "cloudflare.zone.loadBalancer"
 	ResourceCloudflareLoadBalancerPool                                string = "cloudflare.loadBalancerPool"
 	ResourceCloudflareZoneOriginCACertificate                         string = "cloudflare.zone.originCACertificate"
+	ResourceCloudflareZoneCustomTrustStore                            string = "cloudflare.zone.customTrustStore"
 	ResourceCloudflareMtlsCertificate                                 string = "cloudflare.mtlsCertificate"
 	ResourceCloudflareZoneCustomHostname                              string = "cloudflare.zone.customHostname"
 	ResourceCloudflareZoneLogpushJob                                  string = "cloudflare.zone.logpushJob"
@@ -323,6 +326,14 @@ func init() {
 			// to override args, implement: initCloudflareOneGatewayConfiguration(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createCloudflareOneGatewayConfiguration,
 		},
+		"cloudflare.one.gatewayCertificate": {
+			// to override args, implement: initCloudflareOneGatewayCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createCloudflareOneGatewayCertificate,
+		},
+		"cloudflare.one.accessCertificate": {
+			// to override args, implement: initCloudflareOneAccessCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createCloudflareOneAccessCertificate,
+		},
 		"cloudflare.one.gatewayRule": {
 			// to override args, implement: initCloudflareOneGatewayRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createCloudflareOneGatewayRule,
@@ -394,6 +405,10 @@ func init() {
 		"cloudflare.zone.originCACertificate": {
 			// to override args, implement: initCloudflareZoneOriginCACertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createCloudflareZoneOriginCACertificate,
+		},
+		"cloudflare.zone.customTrustStore": {
+			// to override args, implement: initCloudflareZoneCustomTrustStore(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createCloudflareZoneCustomTrustStore,
 		},
 		"cloudflare.mtlsCertificate": {
 			// to override args, implement: initCloudflareMtlsCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -702,6 +717,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"cloudflare.zone.mtlsCertificates": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareZone).GetMtlsCertificates()).ToDataRes(types.Array(types.Resource("cloudflare.mtlsCertificate")))
 	},
+	"cloudflare.zone.customTrustStores": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareZone).GetCustomTrustStores()).ToDataRes(types.Array(types.Resource("cloudflare.zone.customTrustStore")))
+	},
 	"cloudflare.zone.customHostnames": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareZone).GetCustomHostnames()).ToDataRes(types.Array(types.Resource("cloudflare.zone.customHostname")))
 	},
@@ -941,6 +959,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"cloudflare.zone.certificatePack.validationErrors": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareZoneCertificatePack).GetValidationErrors()).ToDataRes(types.Array(types.String))
+	},
+	"cloudflare.zone.certificatePack.signatures": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareZoneCertificatePack).GetSignatures()).ToDataRes(types.Array(types.String))
 	},
 	"cloudflare.dns.records": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareDns).GetRecords()).ToDataRes(types.Array(types.Resource("cloudflare.dns.record")))
@@ -1506,6 +1527,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"cloudflare.one.gatewayRules": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareOne).GetGatewayRules()).ToDataRes(types.Array(types.Resource("cloudflare.one.gatewayRule")))
 	},
+	"cloudflare.one.gatewayCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOne).GetGatewayCertificates()).ToDataRes(types.Array(types.Resource("cloudflare.one.gatewayCertificate")))
+	},
+	"cloudflare.one.accessCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOne).GetAccessCertificates()).ToDataRes(types.Array(types.Resource("cloudflare.one.accessCertificate")))
+	},
 	"cloudflare.one.lists": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareOne).GetLists()).ToDataRes(types.Array(types.Resource("cloudflare.one.list")))
 	},
@@ -1845,6 +1872,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"cloudflare.one.idp.idpPublicCert": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareOneIdp).GetIdpPublicCert()).ToDataRes(types.String)
 	},
+	"cloudflare.one.idp.signingCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneIdp).GetSigningCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
 	"cloudflare.one.idp.emailAttributeName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareOneIdp).GetEmailAttributeName()).ToDataRes(types.String)
 	},
@@ -2145,11 +2175,68 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"cloudflare.one.gatewayConfiguration.interceptionCertificateId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareOneGatewayConfiguration).GetInterceptionCertificateId()).ToDataRes(types.String)
 	},
+	"cloudflare.one.gatewayConfiguration.interceptionCertificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneGatewayConfiguration).GetInterceptionCertificate()).ToDataRes(types.Resource("cloudflare.one.gatewayCertificate"))
+	},
 	"cloudflare.one.gatewayConfiguration.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareOneGatewayConfiguration).GetCreatedAt()).ToDataRes(types.Time)
 	},
 	"cloudflare.one.gatewayConfiguration.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareOneGatewayConfiguration).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"cloudflare.one.gatewayCertificate.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneGatewayCertificate).GetId()).ToDataRes(types.String)
+	},
+	"cloudflare.one.gatewayCertificate.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneGatewayCertificate).GetType()).ToDataRes(types.String)
+	},
+	"cloudflare.one.gatewayCertificate.bindingStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneGatewayCertificate).GetBindingStatus()).ToDataRes(types.String)
+	},
+	"cloudflare.one.gatewayCertificate.inUse": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneGatewayCertificate).GetInUse()).ToDataRes(types.Bool)
+	},
+	"cloudflare.one.gatewayCertificate.issuerOrg": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneGatewayCertificate).GetIssuerOrg()).ToDataRes(types.String)
+	},
+	"cloudflare.one.gatewayCertificate.issuer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneGatewayCertificate).GetIssuer()).ToDataRes(types.String)
+	},
+	"cloudflare.one.gatewayCertificate.fingerprint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneGatewayCertificate).GetFingerprint()).ToDataRes(types.String)
+	},
+	"cloudflare.one.gatewayCertificate.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneGatewayCertificate).GetRegion()).ToDataRes(types.String)
+	},
+	"cloudflare.one.gatewayCertificate.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneGatewayCertificate).GetCertificate()).ToDataRes(types.Resource("certificate"))
+	},
+	"cloudflare.one.gatewayCertificate.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneGatewayCertificate).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"cloudflare.one.gatewayCertificate.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneGatewayCertificate).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"cloudflare.one.gatewayCertificate.uploadedOn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneGatewayCertificate).GetUploadedOn()).ToDataRes(types.Time)
+	},
+	"cloudflare.one.gatewayCertificate.expiresOn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneGatewayCertificate).GetExpiresOn()).ToDataRes(types.Time)
+	},
+	"cloudflare.one.accessCertificate.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneAccessCertificate).GetId()).ToDataRes(types.String)
+	},
+	"cloudflare.one.accessCertificate.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneAccessCertificate).GetName()).ToDataRes(types.String)
+	},
+	"cloudflare.one.accessCertificate.fingerprint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneAccessCertificate).GetFingerprint()).ToDataRes(types.String)
+	},
+	"cloudflare.one.accessCertificate.associatedHostnames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneAccessCertificate).GetAssociatedHostnames()).ToDataRes(types.Array(types.String))
+	},
+	"cloudflare.one.accessCertificate.expiresOn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareOneAccessCertificate).GetExpiresOn()).ToDataRes(types.Time)
 	},
 	"cloudflare.one.gatewayRule.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareOneGatewayRule).GetId()).ToDataRes(types.String)
@@ -2682,6 +2769,33 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"cloudflare.zone.originCACertificate.revokedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareZoneOriginCACertificate).GetRevokedAt()).ToDataRes(types.Time)
 	},
+	"cloudflare.zone.originCACertificate.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareZoneOriginCACertificate).GetCertificate()).ToDataRes(types.Resource("certificate"))
+	},
+	"cloudflare.zone.customTrustStore.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareZoneCustomTrustStore).GetId()).ToDataRes(types.String)
+	},
+	"cloudflare.zone.customTrustStore.issuer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareZoneCustomTrustStore).GetIssuer()).ToDataRes(types.String)
+	},
+	"cloudflare.zone.customTrustStore.signature": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareZoneCustomTrustStore).GetSignature()).ToDataRes(types.String)
+	},
+	"cloudflare.zone.customTrustStore.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareZoneCustomTrustStore).GetStatus()).ToDataRes(types.String)
+	},
+	"cloudflare.zone.customTrustStore.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareZoneCustomTrustStore).GetCertificate()).ToDataRes(types.Resource("certificate"))
+	},
+	"cloudflare.zone.customTrustStore.uploadedOn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareZoneCustomTrustStore).GetUploadedOn()).ToDataRes(types.Time)
+	},
+	"cloudflare.zone.customTrustStore.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareZoneCustomTrustStore).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"cloudflare.zone.customTrustStore.expiresOn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareZoneCustomTrustStore).GetExpiresOn()).ToDataRes(types.Time)
+	},
 	"cloudflare.mtlsCertificate.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareMtlsCertificate).GetId()).ToDataRes(types.String)
 	},
@@ -2708,6 +2822,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"cloudflare.mtlsCertificate.expiresAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareMtlsCertificate).GetExpiresAt()).ToDataRes(types.Time)
+	},
+	"cloudflare.mtlsCertificate.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareMtlsCertificate).GetType()).ToDataRes(types.String)
+	},
+	"cloudflare.mtlsCertificate.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareMtlsCertificate).GetCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
 	},
 	"cloudflare.zone.customHostname.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareZoneCustomHostname).GetId()).ToDataRes(types.String)
@@ -3315,6 +3435,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"cloudflare.zone.clientCertificate.organizationalUnit": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareZoneClientCertificate).GetOrganizationalUnit()).ToDataRes(types.String)
 	},
+	"cloudflare.zone.clientCertificate.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareZoneClientCertificate).GetCertificate()).ToDataRes(types.Resource("certificate"))
+	},
 	"cloudflare.zone.authenticatedOriginPulls.enabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareZoneAuthenticatedOriginPulls).GetEnabled()).ToDataRes(types.Bool)
 	},
@@ -3347,6 +3470,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"cloudflare.zone.authenticatedOriginPulls.certificate.uploadedOn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareZoneAuthenticatedOriginPullsCertificate).GetUploadedOn()).ToDataRes(types.Time)
+	},
+	"cloudflare.zone.authenticatedOriginPulls.certificate.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareZoneAuthenticatedOriginPullsCertificate).GetCertificate()).ToDataRes(types.Resource("certificate"))
 	},
 	"cloudflare.zone.authenticatedOriginPulls.hostname.hostname": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareZoneAuthenticatedOriginPullsHostname).GetHostname()).ToDataRes(types.String)
@@ -3407,6 +3533,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"cloudflare.zone.authenticatedOriginPulls.hostnameCertificate.uploadedOn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareZoneAuthenticatedOriginPullsHostnameCertificate).GetUploadedOn()).ToDataRes(types.Time)
+	},
+	"cloudflare.zone.authenticatedOriginPulls.hostnameCertificate.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareZoneAuthenticatedOriginPullsHostnameCertificate).GetCertificate()).ToDataRes(types.Resource("certificate"))
 	},
 	"cloudflare.zone.leakedCredentialChecks.enabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareZoneLeakedCredentialChecks).GetEnabled()).ToDataRes(types.Bool)
@@ -3715,6 +3844,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"cloudflare.zone.mtlsCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCloudflareZone).MtlsCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"cloudflare.zone.customTrustStores": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZone).CustomTrustStores, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"cloudflare.zone.customHostnames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -4063,6 +4196,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"cloudflare.zone.certificatePack.validationErrors": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCloudflareZoneCertificatePack).ValidationErrors, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"cloudflare.zone.certificatePack.signatures": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZoneCertificatePack).Signatures, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"cloudflare.dns.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -4901,6 +5038,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlCloudflareOne).GatewayRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"cloudflare.one.gatewayCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOne).GatewayCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.accessCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOne).AccessCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"cloudflare.one.lists": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCloudflareOne).Lists, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -5397,6 +5542,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlCloudflareOneIdp).IdpPublicCert, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"cloudflare.one.idp.signingCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneIdp).SigningCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"cloudflare.one.idp.emailAttributeName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCloudflareOneIdp).EmailAttributeName, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -5829,12 +5978,96 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlCloudflareOneGatewayConfiguration).InterceptionCertificateId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"cloudflare.one.gatewayConfiguration.interceptionCertificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneGatewayConfiguration).InterceptionCertificate, ok = plugin.RawToTValue[*mqlCloudflareOneGatewayCertificate](v.Value, v.Error)
+		return
+	},
 	"cloudflare.one.gatewayConfiguration.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCloudflareOneGatewayConfiguration).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"cloudflare.one.gatewayConfiguration.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCloudflareOneGatewayConfiguration).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.gatewayCertificate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneGatewayCertificate).__id, ok = v.Value.(string)
+		return
+	},
+	"cloudflare.one.gatewayCertificate.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneGatewayCertificate).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.gatewayCertificate.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneGatewayCertificate).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.gatewayCertificate.bindingStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneGatewayCertificate).BindingStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.gatewayCertificate.inUse": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneGatewayCertificate).InUse, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.gatewayCertificate.issuerOrg": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneGatewayCertificate).IssuerOrg, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.gatewayCertificate.issuer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneGatewayCertificate).Issuer, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.gatewayCertificate.fingerprint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneGatewayCertificate).Fingerprint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.gatewayCertificate.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneGatewayCertificate).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.gatewayCertificate.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneGatewayCertificate).Certificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.gatewayCertificate.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneGatewayCertificate).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.gatewayCertificate.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneGatewayCertificate).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.gatewayCertificate.uploadedOn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneGatewayCertificate).UploadedOn, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.gatewayCertificate.expiresOn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneGatewayCertificate).ExpiresOn, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.accessCertificate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneAccessCertificate).__id, ok = v.Value.(string)
+		return
+	},
+	"cloudflare.one.accessCertificate.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneAccessCertificate).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.accessCertificate.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneAccessCertificate).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.accessCertificate.fingerprint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneAccessCertificate).Fingerprint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.accessCertificate.associatedHostnames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneAccessCertificate).AssociatedHostnames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"cloudflare.one.accessCertificate.expiresOn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareOneAccessCertificate).ExpiresOn, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"cloudflare.one.gatewayRule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -6617,6 +6850,46 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlCloudflareZoneOriginCACertificate).RevokedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"cloudflare.zone.originCACertificate.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZoneOriginCACertificate).Certificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
+	"cloudflare.zone.customTrustStore.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZoneCustomTrustStore).__id, ok = v.Value.(string)
+		return
+	},
+	"cloudflare.zone.customTrustStore.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZoneCustomTrustStore).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.zone.customTrustStore.issuer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZoneCustomTrustStore).Issuer, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.zone.customTrustStore.signature": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZoneCustomTrustStore).Signature, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.zone.customTrustStore.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZoneCustomTrustStore).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.zone.customTrustStore.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZoneCustomTrustStore).Certificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
+	"cloudflare.zone.customTrustStore.uploadedOn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZoneCustomTrustStore).UploadedOn, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"cloudflare.zone.customTrustStore.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZoneCustomTrustStore).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"cloudflare.zone.customTrustStore.expiresOn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZoneCustomTrustStore).ExpiresOn, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
 	"cloudflare.mtlsCertificate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCloudflareMtlsCertificate).__id, ok = v.Value.(string)
 		return
@@ -6655,6 +6928,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"cloudflare.mtlsCertificate.expiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCloudflareMtlsCertificate).ExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"cloudflare.mtlsCertificate.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareMtlsCertificate).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.mtlsCertificate.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareMtlsCertificate).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"cloudflare.zone.customHostname.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -7545,6 +7826,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlCloudflareZoneClientCertificate).OrganizationalUnit, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"cloudflare.zone.clientCertificate.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZoneClientCertificate).Certificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
 	"cloudflare.zone.authenticatedOriginPulls.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCloudflareZoneAuthenticatedOriginPulls).__id, ok = v.Value.(string)
 		return
@@ -7595,6 +7880,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"cloudflare.zone.authenticatedOriginPulls.certificate.uploadedOn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCloudflareZoneAuthenticatedOriginPullsCertificate).UploadedOn, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"cloudflare.zone.authenticatedOriginPulls.certificate.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZoneAuthenticatedOriginPullsCertificate).Certificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
 		return
 	},
 	"cloudflare.zone.authenticatedOriginPulls.hostname.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -7683,6 +7972,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"cloudflare.zone.authenticatedOriginPulls.hostnameCertificate.uploadedOn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCloudflareZoneAuthenticatedOriginPullsHostnameCertificate).UploadedOn, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"cloudflare.zone.authenticatedOriginPulls.hostnameCertificate.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZoneAuthenticatedOriginPullsHostnameCertificate).Certificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
 		return
 	},
 	"cloudflare.zone.leakedCredentialChecks.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -8122,6 +8415,7 @@ type mqlCloudflareZone struct {
 	LoadBalancers            plugin.TValue[[]any]
 	OriginCACertificates     plugin.TValue[[]any]
 	MtlsCertificates         plugin.TValue[[]any]
+	CustomTrustStores        plugin.TValue[[]any]
 	CustomHostnames          plugin.TValue[[]any]
 	LogpushJobs              plugin.TValue[[]any]
 	BotManagement            plugin.TValue[*mqlCloudflareZoneBotManagement]
@@ -8388,6 +8682,22 @@ func (c *mqlCloudflareZone) GetMtlsCertificates() *plugin.TValue[[]any] {
 		}
 
 		return c.mtlsCertificates()
+	})
+}
+
+func (c *mqlCloudflareZone) GetCustomTrustStores() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CustomTrustStores, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("cloudflare.zone", c.__id, "customTrustStores")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.customTrustStores()
 	})
 }
 
@@ -9246,6 +9556,7 @@ type mqlCloudflareZoneCertificatePack struct {
 	CertificateAuthority plugin.TValue[string]
 	ExpiresOn            plugin.TValue[*time.Time]
 	ValidationErrors     plugin.TValue[[]any]
+	Signatures           plugin.TValue[[]any]
 }
 
 // createCloudflareZoneCertificatePack creates a new instance of this resource
@@ -9319,6 +9630,10 @@ func (c *mqlCloudflareZoneCertificatePack) GetExpiresOn() *plugin.TValue[*time.T
 
 func (c *mqlCloudflareZoneCertificatePack) GetValidationErrors() *plugin.TValue[[]any] {
 	return &c.ValidationErrors
+}
+
+func (c *mqlCloudflareZoneCertificatePack) GetSignatures() *plugin.TValue[[]any] {
+	return &c.Signatures
 }
 
 // mqlCloudflareDns for the cloudflare.dns resource
@@ -11443,6 +11758,8 @@ type mqlCloudflareOne struct {
 	Organization              plugin.TValue[*mqlCloudflareOneOrganization]
 	GatewayConfiguration      plugin.TValue[*mqlCloudflareOneGatewayConfiguration]
 	GatewayRules              plugin.TValue[[]any]
+	GatewayCertificates       plugin.TValue[[]any]
+	AccessCertificates        plugin.TValue[[]any]
 	Lists                     plugin.TValue[[]any]
 	Locations                 plugin.TValue[[]any]
 	DlpProfiles               plugin.TValue[[]any]
@@ -11610,6 +11927,38 @@ func (c *mqlCloudflareOne) GetGatewayRules() *plugin.TValue[[]any] {
 		}
 
 		return c.gatewayRules()
+	})
+}
+
+func (c *mqlCloudflareOne) GetGatewayCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.GatewayCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("cloudflare.one", c.__id, "gatewayCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.gatewayCertificates()
+	})
+}
+
+func (c *mqlCloudflareOne) GetAccessCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AccessCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("cloudflare.one", c.__id, "accessCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.accessCertificates()
 	})
 }
 
@@ -12850,6 +13199,7 @@ type mqlCloudflareOneIdp struct {
 	IssuerUrl                  plugin.TValue[string]
 	SignRequest                plugin.TValue[bool]
 	IdpPublicCert              plugin.TValue[string]
+	SigningCertificates        plugin.TValue[[]any]
 	EmailAttributeName         plugin.TValue[string]
 	Attributes                 plugin.TValue[[]any]
 	ScimEnabled                plugin.TValue[bool]
@@ -12927,6 +13277,22 @@ func (c *mqlCloudflareOneIdp) GetSignRequest() *plugin.TValue[bool] {
 
 func (c *mqlCloudflareOneIdp) GetIdpPublicCert() *plugin.TValue[string] {
 	return &c.IdpPublicCert
+}
+
+func (c *mqlCloudflareOneIdp) GetSigningCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SigningCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("cloudflare.one.idp", c.__id, "signingCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.signingCertificates()
+	})
 }
 
 func (c *mqlCloudflareOneIdp) GetEmailAttributeName() *plugin.TValue[string] {
@@ -13669,7 +14035,7 @@ func (c *mqlCloudflareOneCasbPosturePolicyWebhook) GetDisplayName() *plugin.TVal
 type mqlCloudflareOneGatewayConfiguration struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlCloudflareOneGatewayConfigurationInternal it will be used here
+	mqlCloudflareOneGatewayConfigurationInternal
 	TlsDecryptEnabled                  plugin.TValue[bool]
 	ActivityLogEnabled                 plugin.TValue[bool]
 	AntivirusDownloadEnabled           plugin.TValue[bool]
@@ -13687,6 +14053,7 @@ type mqlCloudflareOneGatewayConfiguration struct {
 	ExtendedEmailMatchingEnabled       plugin.TValue[bool]
 	MaxTtlSeconds                      plugin.TValue[int64]
 	InterceptionCertificateId          plugin.TValue[string]
+	InterceptionCertificate            plugin.TValue[*mqlCloudflareOneGatewayCertificate]
 	CreatedAt                          plugin.TValue[*time.Time]
 	UpdatedAt                          plugin.TValue[*time.Time]
 }
@@ -13791,12 +14158,208 @@ func (c *mqlCloudflareOneGatewayConfiguration) GetInterceptionCertificateId() *p
 	return &c.InterceptionCertificateId
 }
 
+func (c *mqlCloudflareOneGatewayConfiguration) GetInterceptionCertificate() *plugin.TValue[*mqlCloudflareOneGatewayCertificate] {
+	return plugin.GetOrCompute[*mqlCloudflareOneGatewayCertificate](&c.InterceptionCertificate, func() (*mqlCloudflareOneGatewayCertificate, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("cloudflare.one.gatewayConfiguration", c.__id, "interceptionCertificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlCloudflareOneGatewayCertificate), nil
+			}
+		}
+
+		return c.interceptionCertificate()
+	})
+}
+
 func (c *mqlCloudflareOneGatewayConfiguration) GetCreatedAt() *plugin.TValue[*time.Time] {
 	return &c.CreatedAt
 }
 
 func (c *mqlCloudflareOneGatewayConfiguration) GetUpdatedAt() *plugin.TValue[*time.Time] {
 	return &c.UpdatedAt
+}
+
+// mqlCloudflareOneGatewayCertificate for the cloudflare.one.gatewayCertificate resource
+type mqlCloudflareOneGatewayCertificate struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlCloudflareOneGatewayCertificateInternal
+	Id            plugin.TValue[string]
+	Type          plugin.TValue[string]
+	BindingStatus plugin.TValue[string]
+	InUse         plugin.TValue[bool]
+	IssuerOrg     plugin.TValue[string]
+	Issuer        plugin.TValue[string]
+	Fingerprint   plugin.TValue[string]
+	Region        plugin.TValue[string]
+	Certificate   plugin.TValue[plugin.Resource]
+	CreatedAt     plugin.TValue[*time.Time]
+	UpdatedAt     plugin.TValue[*time.Time]
+	UploadedOn    plugin.TValue[*time.Time]
+	ExpiresOn     plugin.TValue[*time.Time]
+}
+
+// createCloudflareOneGatewayCertificate creates a new instance of this resource
+func createCloudflareOneGatewayCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlCloudflareOneGatewayCertificate{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("cloudflare.one.gatewayCertificate", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlCloudflareOneGatewayCertificate) MqlName() string {
+	return "cloudflare.one.gatewayCertificate"
+}
+
+func (c *mqlCloudflareOneGatewayCertificate) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlCloudflareOneGatewayCertificate) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlCloudflareOneGatewayCertificate) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlCloudflareOneGatewayCertificate) GetBindingStatus() *plugin.TValue[string] {
+	return &c.BindingStatus
+}
+
+func (c *mqlCloudflareOneGatewayCertificate) GetInUse() *plugin.TValue[bool] {
+	return &c.InUse
+}
+
+func (c *mqlCloudflareOneGatewayCertificate) GetIssuerOrg() *plugin.TValue[string] {
+	return &c.IssuerOrg
+}
+
+func (c *mqlCloudflareOneGatewayCertificate) GetIssuer() *plugin.TValue[string] {
+	return &c.Issuer
+}
+
+func (c *mqlCloudflareOneGatewayCertificate) GetFingerprint() *plugin.TValue[string] {
+	return &c.Fingerprint
+}
+
+func (c *mqlCloudflareOneGatewayCertificate) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlCloudflareOneGatewayCertificate) GetCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.Certificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("cloudflare.one.gatewayCertificate", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.certificate()
+	})
+}
+
+func (c *mqlCloudflareOneGatewayCertificate) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlCloudflareOneGatewayCertificate) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlCloudflareOneGatewayCertificate) GetUploadedOn() *plugin.TValue[*time.Time] {
+	return &c.UploadedOn
+}
+
+func (c *mqlCloudflareOneGatewayCertificate) GetExpiresOn() *plugin.TValue[*time.Time] {
+	return &c.ExpiresOn
+}
+
+// mqlCloudflareOneAccessCertificate for the cloudflare.one.accessCertificate resource
+type mqlCloudflareOneAccessCertificate struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlCloudflareOneAccessCertificateInternal it will be used here
+	Id                  plugin.TValue[string]
+	Name                plugin.TValue[string]
+	Fingerprint         plugin.TValue[string]
+	AssociatedHostnames plugin.TValue[[]any]
+	ExpiresOn           plugin.TValue[*time.Time]
+}
+
+// createCloudflareOneAccessCertificate creates a new instance of this resource
+func createCloudflareOneAccessCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlCloudflareOneAccessCertificate{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("cloudflare.one.accessCertificate", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlCloudflareOneAccessCertificate) MqlName() string {
+	return "cloudflare.one.accessCertificate"
+}
+
+func (c *mqlCloudflareOneAccessCertificate) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlCloudflareOneAccessCertificate) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlCloudflareOneAccessCertificate) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlCloudflareOneAccessCertificate) GetFingerprint() *plugin.TValue[string] {
+	return &c.Fingerprint
+}
+
+func (c *mqlCloudflareOneAccessCertificate) GetAssociatedHostnames() *plugin.TValue[[]any] {
+	return &c.AssociatedHostnames
+}
+
+func (c *mqlCloudflareOneAccessCertificate) GetExpiresOn() *plugin.TValue[*time.Time] {
+	return &c.ExpiresOn
 }
 
 // mqlCloudflareOneGatewayRule for the cloudflare.one.gatewayRule resource
@@ -15468,13 +16031,14 @@ func (c *mqlCloudflareLoadBalancerPool) GetModifiedOn() *plugin.TValue[*time.Tim
 type mqlCloudflareZoneOriginCACertificate struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlCloudflareZoneOriginCACertificateInternal it will be used here
+	mqlCloudflareZoneOriginCACertificateInternal
 	Id              plugin.TValue[string]
 	Hostnames       plugin.TValue[[]any]
 	RequestType     plugin.TValue[string]
 	RequestValidity plugin.TValue[int64]
 	ExpiresAt       plugin.TValue[*time.Time]
 	RevokedAt       plugin.TValue[*time.Time]
+	Certificate     plugin.TValue[plugin.Resource]
 }
 
 // createCloudflareZoneOriginCACertificate creates a new instance of this resource
@@ -15538,11 +16102,118 @@ func (c *mqlCloudflareZoneOriginCACertificate) GetRevokedAt() *plugin.TValue[*ti
 	return &c.RevokedAt
 }
 
+func (c *mqlCloudflareZoneOriginCACertificate) GetCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.Certificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("cloudflare.zone.originCACertificate", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.certificate()
+	})
+}
+
+// mqlCloudflareZoneCustomTrustStore for the cloudflare.zone.customTrustStore resource
+type mqlCloudflareZoneCustomTrustStore struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlCloudflareZoneCustomTrustStoreInternal
+	Id          plugin.TValue[string]
+	Issuer      plugin.TValue[string]
+	Signature   plugin.TValue[string]
+	Status      plugin.TValue[string]
+	Certificate plugin.TValue[plugin.Resource]
+	UploadedOn  plugin.TValue[*time.Time]
+	UpdatedAt   plugin.TValue[*time.Time]
+	ExpiresOn   plugin.TValue[*time.Time]
+}
+
+// createCloudflareZoneCustomTrustStore creates a new instance of this resource
+func createCloudflareZoneCustomTrustStore(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlCloudflareZoneCustomTrustStore{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("cloudflare.zone.customTrustStore", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlCloudflareZoneCustomTrustStore) MqlName() string {
+	return "cloudflare.zone.customTrustStore"
+}
+
+func (c *mqlCloudflareZoneCustomTrustStore) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlCloudflareZoneCustomTrustStore) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlCloudflareZoneCustomTrustStore) GetIssuer() *plugin.TValue[string] {
+	return &c.Issuer
+}
+
+func (c *mqlCloudflareZoneCustomTrustStore) GetSignature() *plugin.TValue[string] {
+	return &c.Signature
+}
+
+func (c *mqlCloudflareZoneCustomTrustStore) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlCloudflareZoneCustomTrustStore) GetCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.Certificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("cloudflare.zone.customTrustStore", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.certificate()
+	})
+}
+
+func (c *mqlCloudflareZoneCustomTrustStore) GetUploadedOn() *plugin.TValue[*time.Time] {
+	return &c.UploadedOn
+}
+
+func (c *mqlCloudflareZoneCustomTrustStore) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlCloudflareZoneCustomTrustStore) GetExpiresOn() *plugin.TValue[*time.Time] {
+	return &c.ExpiresOn
+}
+
 // mqlCloudflareMtlsCertificate for the cloudflare.mtlsCertificate resource
 type mqlCloudflareMtlsCertificate struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlCloudflareMtlsCertificateInternal it will be used here
+	mqlCloudflareMtlsCertificateInternal
 	Id           plugin.TValue[string]
 	Name         plugin.TValue[string]
 	Issuer       plugin.TValue[string]
@@ -15552,6 +16223,8 @@ type mqlCloudflareMtlsCertificate struct {
 	UploadedOn   plugin.TValue[*time.Time]
 	UpdatedAt    plugin.TValue[*time.Time]
 	ExpiresAt    plugin.TValue[*time.Time]
+	Type         plugin.TValue[string]
+	Certificates plugin.TValue[[]any]
 }
 
 // createCloudflareMtlsCertificate creates a new instance of this resource
@@ -15625,6 +16298,26 @@ func (c *mqlCloudflareMtlsCertificate) GetUpdatedAt() *plugin.TValue[*time.Time]
 
 func (c *mqlCloudflareMtlsCertificate) GetExpiresAt() *plugin.TValue[*time.Time] {
 	return &c.ExpiresAt
+}
+
+func (c *mqlCloudflareMtlsCertificate) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlCloudflareMtlsCertificate) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("cloudflare.mtlsCertificate", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
+	})
 }
 
 // mqlCloudflareZoneCustomHostname for the cloudflare.zone.customHostname resource
@@ -17379,7 +18072,7 @@ func (c *mqlCloudflarePagesEnvVar) GetType() *plugin.TValue[string] {
 type mqlCloudflareZoneClientCertificate struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlCloudflareZoneClientCertificateInternal it will be used here
+	mqlCloudflareZoneClientCertificateInternal
 	Id                       plugin.TValue[string]
 	CommonName               plugin.TValue[string]
 	Status                   plugin.TValue[string]
@@ -17397,6 +18090,7 @@ type mqlCloudflareZoneClientCertificate struct {
 	Location                 plugin.TValue[string]
 	Organization             plugin.TValue[string]
 	OrganizationalUnit       plugin.TValue[string]
+	Certificate              plugin.TValue[plugin.Resource]
 }
 
 // createCloudflareZoneClientCertificate creates a new instance of this resource
@@ -17499,6 +18193,22 @@ func (c *mqlCloudflareZoneClientCertificate) GetOrganizationalUnit() *plugin.TVa
 	return &c.OrganizationalUnit
 }
 
+func (c *mqlCloudflareZoneClientCertificate) GetCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.Certificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("cloudflare.zone.clientCertificate", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.certificate()
+	})
+}
+
 // mqlCloudflareZoneAuthenticatedOriginPulls for the cloudflare.zone.authenticatedOriginPulls resource
 type mqlCloudflareZoneAuthenticatedOriginPulls struct {
 	MqlRuntime *plugin.Runtime
@@ -17598,14 +18308,15 @@ func (c *mqlCloudflareZoneAuthenticatedOriginPulls) GetHostnameCertificates() *p
 type mqlCloudflareZoneAuthenticatedOriginPullsCertificate struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlCloudflareZoneAuthenticatedOriginPullsCertificateInternal it will be used here
-	Id         plugin.TValue[string]
-	Enabled    plugin.TValue[bool]
-	Issuer     plugin.TValue[string]
-	Signature  plugin.TValue[string]
-	Status     plugin.TValue[string]
-	ExpiresOn  plugin.TValue[*time.Time]
-	UploadedOn plugin.TValue[*time.Time]
+	mqlCloudflareZoneAuthenticatedOriginPullsCertificateInternal
+	Id          plugin.TValue[string]
+	Enabled     plugin.TValue[bool]
+	Issuer      plugin.TValue[string]
+	Signature   plugin.TValue[string]
+	Status      plugin.TValue[string]
+	ExpiresOn   plugin.TValue[*time.Time]
+	UploadedOn  plugin.TValue[*time.Time]
+	Certificate plugin.TValue[plugin.Resource]
 }
 
 // createCloudflareZoneAuthenticatedOriginPullsCertificate creates a new instance of this resource
@@ -17666,6 +18377,22 @@ func (c *mqlCloudflareZoneAuthenticatedOriginPullsCertificate) GetExpiresOn() *p
 
 func (c *mqlCloudflareZoneAuthenticatedOriginPullsCertificate) GetUploadedOn() *plugin.TValue[*time.Time] {
 	return &c.UploadedOn
+}
+
+func (c *mqlCloudflareZoneAuthenticatedOriginPullsCertificate) GetCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.Certificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("cloudflare.zone.authenticatedOriginPulls.certificate", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.certificate()
+	})
 }
 
 // mqlCloudflareZoneAuthenticatedOriginPullsHostname for the cloudflare.zone.authenticatedOriginPulls.hostname resource
@@ -17788,7 +18515,7 @@ func (c *mqlCloudflareZoneAuthenticatedOriginPullsHostname) GetUpdatedAt() *plug
 type mqlCloudflareZoneAuthenticatedOriginPullsHostnameCertificate struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlCloudflareZoneAuthenticatedOriginPullsHostnameCertificateInternal it will be used here
+	mqlCloudflareZoneAuthenticatedOriginPullsHostnameCertificateInternal
 	Id           plugin.TValue[string]
 	Issuer       plugin.TValue[string]
 	SerialNumber plugin.TValue[string]
@@ -17796,6 +18523,7 @@ type mqlCloudflareZoneAuthenticatedOriginPullsHostnameCertificate struct {
 	Status       plugin.TValue[string]
 	ExpiresOn    plugin.TValue[*time.Time]
 	UploadedOn   plugin.TValue[*time.Time]
+	Certificate  plugin.TValue[plugin.Resource]
 }
 
 // createCloudflareZoneAuthenticatedOriginPullsHostnameCertificate creates a new instance of this resource
@@ -17856,6 +18584,22 @@ func (c *mqlCloudflareZoneAuthenticatedOriginPullsHostnameCertificate) GetExpire
 
 func (c *mqlCloudflareZoneAuthenticatedOriginPullsHostnameCertificate) GetUploadedOn() *plugin.TValue[*time.Time] {
 	return &c.UploadedOn
+}
+
+func (c *mqlCloudflareZoneAuthenticatedOriginPullsHostnameCertificate) GetCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.Certificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("cloudflare.zone.authenticatedOriginPulls.hostnameCertificate", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.certificate()
+	})
 }
 
 // mqlCloudflareZoneLeakedCredentialChecks for the cloudflare.zone.leakedCredentialChecks resource

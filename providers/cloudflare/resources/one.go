@@ -703,3 +703,44 @@ func (c *mqlCloudflareOne) identityProviders() ([]any, error) {
 
 	return result, nil
 }
+
+func (c *mqlCloudflareOneIdp) signingCertificates() ([]any, error) {
+	return certificateResources(c.MqlRuntime, c.IdpPublicCert.Data)
+}
+
+// accessCertificate mirrors an Access mTLS root certificate, decoded via the
+// client's generic Get. The API does not return the certificate itself.
+type accessCertificate struct {
+	ID                  string     `json:"id"`
+	Name                string     `json:"name"`
+	Fingerprint         string     `json:"fingerprint"`
+	AssociatedHostnames []string   `json:"associated_hostnames"`
+	ExpiresOn           *time.Time `json:"expires_on"`
+}
+
+func (c *mqlCloudflareOne) accessCertificates() ([]any, error) {
+	conn := c.MqlRuntime.Connection.(*connection.CloudflareConnection)
+
+	records, err := cfGetPaged[accessCertificate](conn, fmt.Sprintf("%s/access/certificates", c.accessScope()))
+	if err != nil {
+		return degradedList(err)
+	}
+
+	result := make([]any, 0, len(records))
+	for i := range records {
+		rec := records[i]
+		res, err := CreateResource(c.MqlRuntime, ResourceCloudflareOneAccessCertificate, map[string]*llx.RawData{
+			"__id":                llx.StringData("cloudflare.one.accessCertificate@" + c.accessScope() + "/" + rec.ID),
+			"id":                  llx.StringData(rec.ID),
+			"name":                llx.StringData(rec.Name),
+			"fingerprint":         llx.StringData(rec.Fingerprint),
+			"associatedHostnames": llx.ArrayData(convert.SliceAnyToInterface(rec.AssociatedHostnames), types.String),
+			"expiresOn":           llx.TimeDataPtr(rec.ExpiresOn),
+		})
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, res)
+	}
+	return result, nil
+}
