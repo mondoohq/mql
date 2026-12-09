@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"strconv"
 	"sync"
@@ -120,6 +121,21 @@ func grafanaConnection(runtime *plugin.Runtime) (*connection.GrafanaConnection, 
 		return nil, fmt.Errorf("grafana: unexpected connection type %T", runtime.Connection)
 	}
 	return conn, nil
+}
+
+// forbiddenError classifies a 403 answer to GET path as a refusal that needed
+// the given permissions. Grafana names the missing permission in the response
+// body ("Permissions needed: settings:read"), so its message is kept.
+func forbiddenError(resp *http.Response, path string, permissions ...string) error {
+	err := fmt.Errorf("grafana: GET %s returned status %d", path, resp.StatusCode)
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	var msg struct {
+		Message string `json:"message"`
+	}
+	if json.Unmarshal(body, &msg) == nil && msg.Message != "" {
+		err = fmt.Errorf("grafana: GET %s returned status %d: %s", path, resp.StatusCode, msg.Message)
+	}
+	return llx.Forbidden(err, llx.WithPermissions(permissions...))
 }
 
 // parseGrafanaTime parses a Grafana RFC3339 timestamp, returning the zero
@@ -274,10 +290,10 @@ func (u *mqlGrafanaUser) fetchDetail() (grafanaUserDetailJSON, error) {
 	return u.detail, u.detailErr
 }
 
-// fetchUserDetail issues a single /api/users/{id} request. 403 / 404 are
-// tolerated — the caller may be an org-admin without server-admin reach, or
-// the user may have been deleted. In those cases the zero-value detail is
-// returned without an error so org-admin queries still succeed.
+// fetchUserDetail issues a single /api/users/{id} request. A 404 (the user was
+// deleted) returns the zero-value detail. A 403 (the caller is an org admin
+// without server admin rights) is a refusal; without structured errors it
+// returns the zero-value detail as before.
 func fetchUserDetail(ctx context.Context, conn *connection.GrafanaConnection, userID int64) (grafanaUserDetailJSON, error) {
 	var detail grafanaUserDetailJSON
 	path := "/api/users/" + strconv.FormatInt(userID, 10)
@@ -286,7 +302,13 @@ func fetchUserDetail(ctx context.Context, conn *connection.GrafanaConnection, us
 		return detail, err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusNotFound {
+	if resp.StatusCode == http.StatusForbidden {
+		if !plugin.StructuredErrors() {
+			return detail, nil
+		}
+		return detail, forbiddenError(resp, path, "users:read")
+	}
+	if resp.StatusCode == http.StatusNotFound {
 		return detail, nil
 	}
 	if resp.StatusCode != http.StatusOK {
@@ -383,10 +405,10 @@ func (u *mqlGrafanaUser) permissions() (map[string]any, error) {
 	return u.perms, u.permsErr
 }
 
-// fetchUserPermissions issues a single permissions request. 403 / 404 are
-// tolerated — the endpoint may not exist (OSS), RBAC may be disabled, or the
-// caller may lack access — and return an empty (non-nil) map so MQL iteration
-// over the value is safe.
+// fetchUserPermissions issues a single permissions request. A 404 (the
+// endpoint does not exist on OSS, or RBAC is disabled) returns an empty
+// (non-nil) map. A 403 is a refusal; without structured errors it returns the
+// empty map as before.
 func fetchUserPermissions(ctx context.Context, conn *connection.GrafanaConnection, userID int64) (map[string]any, error) {
 	path := "/api/access-control/users/" + strconv.FormatInt(userID, 10) + "/permissions"
 	resp, err := conn.Get(ctx, path)
@@ -394,7 +416,13 @@ func fetchUserPermissions(ctx context.Context, conn *connection.GrafanaConnectio
 		return nil, err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusNotFound {
+	if resp.StatusCode == http.StatusForbidden {
+		if !plugin.StructuredErrors() {
+			return map[string]any{}, nil
+		}
+		return nil, forbiddenError(resp, path, "users.permissions:read")
+	}
+	if resp.StatusCode == http.StatusNotFound {
 		return map[string]any{}, nil
 	}
 	if resp.StatusCode != http.StatusOK {

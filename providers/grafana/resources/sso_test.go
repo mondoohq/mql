@@ -5,6 +5,7 @@ package resources
 
 import (
 	"encoding/json"
+	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -134,4 +135,67 @@ func TestListFromAny(t *testing.T) {
 			assert.Equal(t, tt.want, listFromAny(tt.in))
 		})
 	}
+}
+
+// Measured: grafana/grafana 13.4.0 (Docker), 2026-12-09, GET /api/v1/sso-settings
+// and /api/v1/sso-settings/saml with a Viewer service account token.
+const settingsReadDenied = `{"accessErrorId":"ACE2634577252","message":"You'll need additional permissions to perform this action. Permissions needed: settings:read","title":"Access denied"}`
+
+func TestSsoSettingsRefused(t *testing.T) {
+	t.Run("403 without structured errors returns an empty list", func(t *testing.T) {
+		setStructuredErrors(t, false)
+		srv := statusServer(t, http.StatusForbidden, settingsReadDenied)
+		g := &mqlGrafana{MqlRuntime: newTestRuntime(t, srv.URL)}
+		list, err := g.ssoSettings()
+		require.NoError(t, err)
+		assert.Empty(t, list)
+	})
+	t.Run("403 with structured errors is forbidden", func(t *testing.T) {
+		setStructuredErrors(t, true)
+		srv := statusServer(t, http.StatusForbidden, settingsReadDenied)
+		g := &mqlGrafana{MqlRuntime: newTestRuntime(t, srv.URL)}
+		list, err := g.ssoSettings()
+		assertForbidden(t, err, "settings:read")
+		assert.Nil(t, list)
+	})
+	t.Run("404 with structured errors is an empty list", func(t *testing.T) {
+		// Synthetic: a Grafana version without the SSO settings API.
+		setStructuredErrors(t, true)
+		srv := statusServer(t, http.StatusNotFound, `{"message":"Not found"}`)
+		g := &mqlGrafana{MqlRuntime: newTestRuntime(t, srv.URL)}
+		list, err := g.ssoSettings()
+		require.NoError(t, err)
+		assert.Empty(t, list)
+	})
+}
+
+func TestSamlSettingsRefused(t *testing.T) {
+	t.Run("403 without structured errors returns SAML disabled", func(t *testing.T) {
+		setStructuredErrors(t, false)
+		srv := statusServer(t, http.StatusForbidden, settingsReadDenied)
+		g := &mqlGrafana{MqlRuntime: newTestRuntime(t, srv.URL)}
+		saml, err := g.samlSettings()
+		require.NoError(t, err)
+		require.NotNil(t, saml)
+		assert.False(t, saml.Enabled.Data)
+	})
+	t.Run("403 with structured errors is forbidden", func(t *testing.T) {
+		setStructuredErrors(t, true)
+		srv := statusServer(t, http.StatusForbidden, settingsReadDenied)
+		g := &mqlGrafana{MqlRuntime: newTestRuntime(t, srv.URL)}
+		saml, err := g.samlSettings()
+		assertForbidden(t, err, "settings:read")
+		assert.Nil(t, saml)
+	})
+	t.Run("404 with structured errors returns SAML disabled", func(t *testing.T) {
+		// Measured: grafana/grafana 13.4.0 (Docker), 2026-12-09, server admin
+		// on an instance without SAML configured.
+		setStructuredErrors(t, true)
+		srv := statusServer(t, http.StatusNotFound, `{"statusCode":404,"messageId":"sso.notFound","message":"The provider was not found."}`)
+		g := &mqlGrafana{MqlRuntime: newTestRuntime(t, srv.URL)}
+		saml, err := g.samlSettings()
+		require.NoError(t, err)
+		require.NotNil(t, saml)
+		assert.False(t, saml.Enabled.Data)
+	})
 }
