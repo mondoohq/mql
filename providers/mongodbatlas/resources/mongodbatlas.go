@@ -20,6 +20,7 @@ type mqlMongodbatlasInternal struct {
 	orgSettingsLock sync.Mutex
 	orgSettingsDone bool
 	orgSettings     *admin.OrganizationSettings
+	orgSettingsErr  error
 
 	teamsOnce   sync.Once
 	teamsByID   map[string]admin.TeamResponse
@@ -89,27 +90,36 @@ func projectID(runtime *plugin.Runtime) (string, error) {
 // 404); rather than failing the whole scan it degrades: the cached settings stay
 // nil and each dependent field renders null.
 func (r *mqlMongodbatlas) fetchOrgSettings() (*admin.OrganizationSettings, error) {
-	r.orgSettingsLock.Lock()
-	defer r.orgSettingsLock.Unlock()
-	if r.orgSettingsDone {
-		return r.orgSettings, nil
+	return r.cachedOrgSettings(func() (*admin.OrganizationSettings, *http.Response, error) {
+		oid, err := orgID(r.MqlRuntime)
+		if err != nil {
+			return nil, nil, err
+		}
+		return atlasClient(r.MqlRuntime).OrganizationsAPI.GetOrgSettings(context.Background(), oid).Execute()
+	})
+}
+
+// cachedOrgSettings runs fetch at most once and caches its outcome, the error
+// included, so a refused or failed call is not repeated by every dependent
+// settings field.
+func (i *mqlMongodbatlasInternal) cachedOrgSettings(fetch func() (*admin.OrganizationSettings, *http.Response, error)) (*admin.OrganizationSettings, error) {
+	i.orgSettingsLock.Lock()
+	defer i.orgSettingsLock.Unlock()
+	if i.orgSettingsDone {
+		return i.orgSettings, i.orgSettingsErr
 	}
-	oid, err := orgID(r.MqlRuntime)
-	if err != nil {
-		return nil, err
-	}
-	settings, httpResp, err := atlasClient(r.MqlRuntime).OrganizationsAPI.GetOrgSettings(context.Background(), oid).Execute()
+	i.orgSettingsDone = true
+	settings, httpResp, err := fetch()
 	if err != nil {
 		if nullOnDenied(httpResp) || (httpResp != nil && httpResp.StatusCode == http.StatusNotFound) {
-			// Degrade: leave orgSettings nil and mark done. Each dependent
-			// accessor checks `s == nil` and renders its field null.
-			r.orgSettingsDone = true
+			// Degrade: leave orgSettings nil. Each dependent accessor checks
+			// `s == nil` and renders its field null.
 			return nil, nil
 		}
-		return nil, atlasError(httpResp, err)
+		i.orgSettingsErr = atlasError(httpResp, err)
+		return nil, i.orgSettingsErr
 	}
-	r.orgSettings = settings
-	r.orgSettingsDone = true
+	i.orgSettings = settings
 	return settings, nil
 }
 
