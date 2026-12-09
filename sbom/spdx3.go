@@ -135,7 +135,7 @@ func spdx3ToSbom(env *spdx3.Envelope, version string) *Sbom {
 					Name:    pkg.Name,
 					Version: pkg.Version,
 					Title:   pkg.Description,
-					Family:  familyMap[pkg.Name],
+					Family:  platformFamily(pkg.Name),
 					Cpes:    pkg.Cpes,
 				}
 			}

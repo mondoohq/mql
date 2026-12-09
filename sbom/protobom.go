@@ -217,7 +217,7 @@ func (s *Protobom) convertToSbom(doc *protobom_sbom.Document) *Sbom {
 				Version: pkg.Version,
 				Title:   pkg.Description,
 			}
-			bom.Asset.Platform.Family = familyMap[pkg.Name]
+			bom.Asset.Platform.Family = platformFamily(pkg.Name)
 			bom.Asset.Platform.Cpes = pkg.Cpes
 		}
 		bom.Packages = append(bom.Packages, pkg)

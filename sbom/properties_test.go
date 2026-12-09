@@ -97,8 +97,8 @@ func TestCycloneDXWithoutPropertiesStillParses(t *testing.T) {
 	out := roundTrip(t, bom)
 	pkg := findPkg(t, out, "libc6")
 	assert.Empty(t, pkg.Origin)
-	// familyMap still supplies a family from the platform name
-	assert.Equal(t, familyMap["debian"], out.Asset.GetPlatform().GetFamily())
+	// platformFamily still supplies a family from the platform name
+	assert.Equal(t, []string{"debian", "linux", "unix", "os"}, out.Asset.GetPlatform().GetFamily())
 }
 
 // TestFormatRegistry pins that what is advertised, what is accepted and what is

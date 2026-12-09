@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"os"
+	"time"
 
 	"github.com/cockroachdb/errors"
 	"github.com/google/uuid"
@@ -309,40 +310,44 @@ func newRecording(asset *inventory.Asset, s *sbom.Sbom) (*recording.Asset, error
 	for i := range s.Packages {
 		pkg := s.Packages[i]
 
-		// windows/app, windows/appx and windows/hotfix mirror what a live scan's
-		// packages resource returns on Windows (WinPkgManager.List includes
-		// hotfixes alongside apps). They feed Windows advisory matching
-		// (OS build + KB list + application packages). "yocto" is a Yocto /
-		// OpenEmbedded recipe output (pkg:yocto); like deb/rpm/apk it is an OS
-		// package and must be exposed here, or an uploaded Yocto SBOM reaches the
-		// vulnerability backend with no packages and matches nothing. "web-app" is
-		// a browser-installed web app (pkg:web-app) that a live Windows scan lists
-		// next to the applications; it is exposed so an uploaded SBOM keeps it.
-		if pkg.Type == "deb" || pkg.Type == "rpm" || pkg.Type == "apk" || pkg.Type == "yocto" ||
-			pkg.Type == "windows/app" || pkg.Type == "windows/appx" || pkg.Type == "windows/hotfix" ||
-			pkg.Type == "web-app" {
-			pkgResource, otherResources := newOsPackage(pkg)
-			r.Resources = append(r.Resources, pkgResource)
-			r.Resources = append(r.Resources, otherResources...)
-			osPackageReferences = append(osPackageReferences, &llx.MockResource{
-				Name: "package",
-				ID:   pkgResource.ID,
-			})
-		}
-
-		if pkg.Type == "npm" {
+		switch pkg.Type {
+		case "npm":
 			pkgResource := newNpmPackage(pkg)
 			r.Resources = append(r.Resources, pkgResource)
 			npmPackageReferences = append(npmPackageReferences, &llx.MockResource{
 				Name: "package",
 				ID:   pkgResource.ID,
 			})
-		}
 
-		if pkg.Type == "pypi" {
+		case "pypi":
 			pkgResource := newPythonPackage(pkg)
 			r.Resources = append(r.Resources, pkgResource)
 			pythonPackageReferences = append(pythonPackageReferences, &llx.MockResource{
+				Name: "package",
+				ID:   pkgResource.ID,
+			})
+
+		case "":
+			// A component with no package type names nothing to match, such
+			// as the operating system a foreign document lists among its
+			// components. It is described by the platform instead.
+
+		default:
+			// Every other package goes into packages, with its type as the
+			// format: the OS packages (deb, rpm, apk, yocto), the Windows
+			// applications and hotfixes a live scan lists there, and the
+			// language packages that have no resource of their own here
+			// (maven, golang, nuget, cargo, gem, ...). The platform does the
+			// same with an SBOM uploaded to it.
+			//
+			// Language packages used to be dropped. The SBOM packs read
+			// packages, python.packages and npm.packages, so a Trivy SBOM of a
+			// Java image reached vulnerability analysis without a single one
+			// of its jars.
+			pkgResource, otherResources := newOsPackage(pkg)
+			r.Resources = append(r.Resources, pkgResource)
+			r.Resources = append(r.Resources, otherResources...)
+			osPackageReferences = append(osPackageReferences, &llx.MockResource{
 				Name: "package",
 				ID:   pkgResource.ID,
 			})
@@ -448,6 +453,32 @@ func newOsPackage(pkg *sbom.Package) (recording.Resource, []recording.Resource) 
 				Type:  types.String,
 				Value: pkg.Origin,
 			},
+			// The platform's SBOM pack asks for status, vendor and description
+			// with name and version, and for license and installDate in a
+			// projection of their own. A field the recording lacks comes back
+			// as an error. In vendor and description the platform stores the
+			// text "Error: ... doesn't exist"; in license or installDate it
+			// fails the whole projection, and the platform then calls the scan
+			// degraded: it adds packages but removes none, so a package a later
+			// upload no longer lists keeps its CVEs open. Empty (null for the
+			// date) when the document does not say.
+			"status": {
+				Type:  types.String,
+				Value: pkg.Status,
+			},
+			"vendor": {
+				Type:  types.String,
+				Value: pkg.Vendor,
+			},
+			"description": {
+				Type:  types.String,
+				Value: pkg.Description,
+			},
+			"license": {
+				Type:  types.String,
+				Value: pkg.License, //nolint:staticcheck // SA1019: every importer fills the scalar with the one license to show, declared else concluded
+			},
+			"installDate": recordedInstallDate(pkg.InstallDate),
 			"cpes": {
 				Type:  types.Array(types.Resource("cpe")),
 				Value: cpeReferences,
@@ -458,6 +489,16 @@ func newOsPackage(pkg *sbom.Package) (recording.Resource, []recording.Resource) 
 			},
 		},
 	}, resources
+}
+
+// recordedInstallDate is a package's install_date as package.installDate holds
+// it: null when the document gives none, or none in RFC 3339.
+func recordedInstallDate(date string) *llx.RawData {
+	t, err := time.Parse(time.RFC3339, date)
+	if err != nil {
+		return &llx.RawData{Type: types.Time}
+	}
+	return llx.TimeData(t)
 }
 
 func newNpmPackage(pkg *sbom.Package) recording.Resource {
@@ -489,6 +530,23 @@ func newNpmPackage(pkg *sbom.Package) recording.Resource {
 			"files": {
 				Type:  types.Array(types.Resource("pkgFileInfo")),
 				Value: []any{},
+			},
+			// The platform's SBOM pack reads description, author and license
+			// from package.json. Missing here, each comes back as an error that
+			// fails the whole projection, and the platform calls the scan
+			// degraded (see newOsPackage). The platform maps author to the
+			// package's vendor, so vendor is what it reads back as.
+			"description": {
+				Type:  types.String,
+				Value: pkg.Description,
+			},
+			"author": {
+				Type:  types.String,
+				Value: pkg.Vendor,
+			},
+			"license": {
+				Type:  types.String,
+				Value: pkg.License, //nolint:staticcheck // SA1019: every importer fills the scalar with the one license to show, declared else concluded
 			},
 		},
 	}
@@ -548,6 +606,16 @@ func newPythonPackage(pkg *sbom.Package) recording.Resource {
 			"dependencies": {
 				Type:  types.Array(types.Resource("python.package")),
 				Value: []any{},
+			},
+			// The platform's SBOM pack reads which operating system package
+			// owns a Python package. A document does not say, which is the
+			// schema's null ("cannot be told"); missing, the fields come back as
+			// errors instead.
+			"osOwned": {
+				Type: types.Bool,
+			},
+			"osPackage": {
+				Type: types.Resource("package"),
 			},
 		},
 	}
