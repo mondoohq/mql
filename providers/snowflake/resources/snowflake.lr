@@ -264,22 +264,23 @@ snowflake.user @defaults("name") {
   hasRsaPublicKey bool
   // When the primary key-pair public key was last set
   //
-  // The time the most recent statement assigning RSA_PUBLIC_KEY to this user
-  // succeeded, for assessing how long a key-pair credential has gone without
-  // rotation, for example
+  // The time RSA_PUBLIC_KEY was last set on this user, for assessing how long a
+  // key-pair credential has gone without rotation, for example
   // `snowflake.account.users.where(hasRsaPublicKey).all(rsaPublicKeySetAt > time.now - 90*time.day)`.
-  // Snowflake records no set time on the user itself, so this is correlated
-  // from the account query history, which is retained for one year: a key last
-  // set before that window, or on an account where the history cannot be read,
-  // reports null rather than a date.
+  // Read from the user's RSA_PUBLIC_KEY_LAST_SET_TIME property. When Snowflake
+  // has no set time recorded for a key, or the user cannot be described, it
+  // comes from the most recent statement in the account query history that set
+  // the key; that history is retained for one year, so a key set before that
+  // window, or on an account where the history cannot be read, reports null.
+  // Null when the slot holds no key.
   rsaPublicKeySetAt() time
   // When the secondary key-pair public key was last set
   //
-  // The time the most recent statement assigning RSA_PUBLIC_KEY_2 to this user
-  // succeeded. The second slot exists so a new key can be staged before the old
-  // one is retired, so during a rotation both this and rsaPublicKeySetAt carry a
-  // value. Null when the second slot has never been used, and subject to the
-  // same one-year history window as rsaPublicKeySetAt.
+  // The time RSA_PUBLIC_KEY_2 was last set on this user, read from its
+  // RSA_PUBLIC_KEY_2_LAST_SET_TIME property with the same query history
+  // fallback as rsaPublicKeySetAt. The second slot exists so a new key can be
+  // staged before the old one is retired, so during a rotation both this and
+  // rsaPublicKeySetAt carry a value. Null when the second slot holds no key.
   rsaPublicKey2SetAt() time
   // Whether the user is forced to change their password
   mustChangePassword bool
