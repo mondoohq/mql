@@ -5,6 +5,7 @@ package resources
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	iampb "cloud.google.com/go/iam/apiv1/iampb"
@@ -109,28 +110,7 @@ func (g *mqlGcpProjectWorkbenchService) instances() ([]any, error) {
 	req := svc.Projects.Locations.Instances.List(parent)
 	if err := req.Pages(ctx, func(page *notebooksv2.ListInstancesResponse) error {
 		for _, i := range page.Instances {
-			gceSetup, err := convert.JsonToDict(i.GceSetup)
-			if err != nil {
-				return err
-			}
-
-			mqlInstance, err := CreateResource(g.MqlRuntime, "gcp.project.workbenchService.instance", map[string]*llx.RawData{
-				"projectId":                llx.StringData(projectId),
-				"name":                     llx.StringData(i.Name),
-				"state":                    llx.StringData(i.State),
-				"healthState":              llx.StringData(i.HealthState),
-				"proxyUri":                 llx.StringData(i.ProxyUri),
-				"creator":                  llx.StringData(i.Creator),
-				"instanceOwners":           llx.ArrayData(convert.SliceAnyToInterface(i.InstanceOwners), types.String),
-				"disableProxyAccess":       llx.BoolData(i.DisableProxyAccess),
-				"enableDeletionProtection": llx.BoolData(i.EnableDeletionProtection),
-				"enableThirdPartyIdentity": llx.BoolData(i.EnableThirdPartyIdentity),
-				"labels":                   llx.MapData(convert.MapToInterfaceMap(i.Labels), types.String),
-				"gceSetup":                 llx.DictData(gceSetup),
-				"disablePublicIp":          llx.BoolDataPtr(workbenchDisablePublicIp(i.GceSetup)),
-				"createTime":               llx.TimeDataPtr(parseTime(i.CreateTime)),
-				"updateTime":               llx.TimeDataPtr(parseTime(i.UpdateTime)),
-			})
+			mqlInstance, err := newMqlWorkbenchInstance(g.MqlRuntime, projectId, i)
 			if err != nil {
 				return err
 			}
@@ -146,6 +126,78 @@ func (g *mqlGcpProjectWorkbenchService) instances() ([]any, error) {
 	}
 
 	return res, nil
+}
+
+// newMqlWorkbenchInstance maps a Workbench instance into an MQL resource.
+// Shared by the instances lister and the init that resolves a discovered
+// instance asset.
+func newMqlWorkbenchInstance(runtime *plugin.Runtime, projectId string, i *notebooksv2.Instance) (*mqlGcpProjectWorkbenchServiceInstance, error) {
+	gceSetup, err := convert.JsonToDict(i.GceSetup)
+	if err != nil {
+		return nil, err
+	}
+	res, err := CreateResource(runtime, "gcp.project.workbenchService.instance", map[string]*llx.RawData{
+		"projectId":                llx.StringData(projectId),
+		"name":                     llx.StringData(i.Name),
+		"state":                    llx.StringData(i.State),
+		"healthState":              llx.StringData(i.HealthState),
+		"proxyUri":                 llx.StringData(i.ProxyUri),
+		"creator":                  llx.StringData(i.Creator),
+		"instanceOwners":           llx.ArrayData(convert.SliceAnyToInterface(i.InstanceOwners), types.String),
+		"disableProxyAccess":       llx.BoolData(i.DisableProxyAccess),
+		"enableDeletionProtection": llx.BoolData(i.EnableDeletionProtection),
+		"enableThirdPartyIdentity": llx.BoolData(i.EnableThirdPartyIdentity),
+		"labels":                   llx.MapData(convert.MapToInterfaceMap(i.Labels), types.String),
+		"gceSetup":                 llx.DictData(gceSetup),
+		"disablePublicIp":          llx.BoolDataPtr(workbenchDisablePublicIp(i.GceSetup)),
+		"createTime":               llx.TimeDataPtr(parseTime(i.CreateTime)),
+		"updateTime":               llx.TimeDataPtr(parseTime(i.UpdateTime)),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlGcpProjectWorkbenchServiceInstance), nil
+}
+
+// initGcpProjectWorkbenchServiceInstance resolves a single Workbench instance,
+// which is how a discovered gcp-workbench-instance asset is scanned. Without
+// arguments the name is rebuilt from the asset's platform id, whose region
+// segment holds the instance's zone.
+func initGcpProjectWorkbenchServiceInstance(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	if len(args) > 1 {
+		return args, nil, nil
+	}
+	name, err := resourceNameForInit(runtime, args, "gcp.project.workbenchService.instance", "instances")
+	if err != nil {
+		return nil, nil, err
+	}
+	projectId := parseProjectFromPath(name)
+	if projectId == "" {
+		return nil, nil, errors.New("could not determine the project from workbench instance name " + name)
+	}
+
+	conn, ok := runtime.Connection.(*connection.GcpConnection)
+	if !ok {
+		return nil, nil, errors.New("invalid connection provided, it is not a GCP connection")
+	}
+	client, err := conn.Client(notebooksv2.CloudPlatformScope)
+	if err != nil {
+		return nil, nil, err
+	}
+	ctx := context.Background()
+	svc, err := notebooksv2.NewService(ctx, option.WithHTTPClient(client))
+	if err != nil {
+		return nil, nil, err
+	}
+	instance, err := svc.Projects.Locations.Instances.Get(name).Context(ctx).Do()
+	if err != nil {
+		return nil, nil, err
+	}
+	res, err := newMqlWorkbenchInstance(runtime, projectId, instance)
+	if err != nil {
+		return nil, nil, err
+	}
+	return nil, res, nil
 }
 
 func (g *mqlGcpProjectNotebooksService) instances() ([]any, error) {
