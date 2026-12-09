@@ -870,7 +870,8 @@ private keycloak.identityProvider @defaults("alias providerId enabled") {
   // Certificates the provider's SAML signatures are checked against
   //
   // Keycloak accepts a signature made with any of them, so a certificate left
-  // in the list after a rotation still verifies. Empty when none is set.
+  // in the list after a rotation still verifies. Empty when none is set, null
+  // for a provider that does not speak SAML.
   signingCertificates() []network.certificate
   // Full provider configuration as Keycloak stores it
   //

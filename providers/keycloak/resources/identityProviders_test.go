@@ -41,3 +41,13 @@ func TestSamlIdentityProviderSettingsOfAnOidcProvider(t *testing.T) {
 		assert.Nil(t, v.Value, name)
 	}
 }
+
+func TestSigningCertificatesNullForNonSaml(t *testing.T) {
+	// Synthetic: an OIDC provider has no SAML signing certificates to list.
+	i := &mqlKeycloakIdentityProvider{}
+	i.ProviderId.Data = "oidc"
+	got, err := i.signingCertificates()
+	require.NoError(t, err)
+	assert.Nil(t, got)
+	assert.True(t, i.SigningCertificates.IsNull())
+}

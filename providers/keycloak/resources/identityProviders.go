@@ -158,7 +158,8 @@ func (i *mqlKeycloakIdentityProvider) postBrokerLoginFlowRef() (*mqlKeycloakAuth
 
 func (i *mqlKeycloakIdentityProvider) signingCertificates() ([]any, error) {
 	if i.providerID() != samlIdentityProviderProviderID {
-		return []any{}, nil
+		i.SigningCertificates.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
 	}
 	data, _ := i.Config.Data[idpConfigSigningCertificate].(string)
 	return certificateResources(i.MqlRuntime, data)
