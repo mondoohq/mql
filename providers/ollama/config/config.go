@@ -18,6 +18,7 @@ var Config = plugin.Provider{
 	// Every root carries `asset`, which core owns (ADR 042).
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
+		{ID: "go.mondoo.com/mql/providers/network", Name: "network", MinVersion: "13.0.0"},
 	},
 	ConnectionTypes: []string{provider.DefaultConnectionType},
 	Platforms:       provider.Platforms,
@@ -49,6 +50,11 @@ Notes:
 					Long: "token",
 					Type: plugin.FlagType_String,
 					Desc: "Ollama API token for cloud authentication (or set OLLAMA_API_TOKEN env var)",
+				},
+				{
+					Long: "insecure",
+					Type: plugin.FlagType_Bool,
+					Desc: "Disable TLS certificate verification",
 				},
 			},
 		},

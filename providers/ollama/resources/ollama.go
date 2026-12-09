@@ -47,6 +47,84 @@ func (r *mqlOllama) isLocal() (bool, error) {
 	return ollamaConn(r.MqlRuntime).IsLocal(), nil
 }
 
+func (r *mqlOllama) tlsSession() (connection.TLSSession, bool, error) {
+	return ollamaConn(r.MqlRuntime).TLSSession(context.Background())
+}
+
+// tlsString returns one value of the TLS session, null when the host uses
+// plain HTTP or the session has no such value.
+func (r *mqlOllama) tlsString(field *plugin.TValue[string], value func(connection.TLSSession) string) (string, error) {
+	session, ok, err := r.tlsSession()
+	if err != nil {
+		return "", err
+	}
+	if !ok || value(session) == "" {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return value(session), nil
+}
+
+func (r *mqlOllama) tlsVersion() (string, error) {
+	return r.tlsString(&r.TlsVersion, func(s connection.TLSSession) string { return s.Version })
+}
+
+func (r *mqlOllama) tlsCipherSuite() (string, error) {
+	return r.tlsString(&r.TlsCipherSuite, func(s connection.TLSSession) string { return s.CipherSuite })
+}
+
+func (r *mqlOllama) tlsKeyExchangeGroup() (string, error) {
+	return r.tlsString(&r.TlsKeyExchangeGroup, func(s connection.TLSSession) string { return s.KeyExchangeGroup })
+}
+
+func (r *mqlOllama) certificates() ([]any, error) {
+	session, ok, err := r.tlsSession()
+	if err != nil {
+		return nil, err
+	}
+	if !ok || len(session.Certificates) == 0 {
+		r.Certificates.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	bundle, err := connection.EncodeCertificatesPEM(session.Certificates)
+	if err != nil {
+		return nil, err
+	}
+	certs, err := r.MqlRuntime.CreateSharedResource("certificates", map[string]*llx.RawData{
+		"pem": llx.StringData(bundle),
+	})
+	if err != nil {
+		return nil, err
+	}
+	list, err := r.MqlRuntime.GetSharedData("certificates", certs.MqlID(), "list")
+	if err != nil {
+		return nil, err
+	}
+	items, ok := list.Value.([]any)
+	if !ok {
+		return nil, errors.New("unexpected certificate data type")
+	}
+	return items, nil
+}
+
+func (r *mqlOllama) certificateTrusted() (bool, error) {
+	conn := ollamaConn(r.MqlRuntime)
+	session, ok, err := conn.TLSSession(context.Background())
+	if err != nil {
+		return false, err
+	}
+	if !ok {
+		r.CertificateTrusted.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	trusted, known := conn.CertificateTrusted(session)
+	if !known {
+		r.CertificateTrusted.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return trusted, nil
+}
+
 // authRequiredStatuses are the answers that mean the request was refused for
 // lack of credentials, whoever refused it: the instance itself, or a proxy in
 // front of it.

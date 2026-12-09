@@ -8,6 +8,10 @@
           "type": "String"
         },
         {
+          "long": "insecure",
+          "type": "Bool"
+        },
+        {
           "long": "token",
           "type": "String"
         }

@@ -137,6 +137,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ollama.tls": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOllama).GetTls()).ToDataRes(types.Bool)
 	},
+	"ollama.tlsVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOllama).GetTlsVersion()).ToDataRes(types.String)
+	},
+	"ollama.tlsCipherSuite": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOllama).GetTlsCipherSuite()).ToDataRes(types.String)
+	},
+	"ollama.tlsKeyExchangeGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOllama).GetTlsKeyExchangeGroup()).ToDataRes(types.String)
+	},
+	"ollama.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOllama).GetCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"ollama.certificateTrusted": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOllama).GetCertificateTrusted()).ToDataRes(types.Bool)
+	},
 	"ollama.isLocal": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOllama).GetIsLocal()).ToDataRes(types.Bool)
 	},
@@ -412,6 +427,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ollama.tls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOllama).Tls, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ollama.tlsVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOllama).TlsVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ollama.tlsCipherSuite": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOllama).TlsCipherSuite, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ollama.tlsKeyExchangeGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOllama).TlsKeyExchangeGroup, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ollama.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOllama).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ollama.certificateTrusted": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOllama).CertificateTrusted, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"ollama.isLocal": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -802,6 +837,11 @@ type mqlOllama struct {
 	Host                        plugin.TValue[string]
 	Version                     plugin.TValue[string]
 	Tls                         plugin.TValue[bool]
+	TlsVersion                  plugin.TValue[string]
+	TlsCipherSuite              plugin.TValue[string]
+	TlsKeyExchangeGroup         plugin.TValue[string]
+	Certificates                plugin.TValue[[]any]
+	CertificateTrusted          plugin.TValue[bool]
 	IsLocal                     plugin.TValue[bool]
 	AuthenticationRequired      plugin.TValue[bool]
 	WriteAuthenticationRequired plugin.TValue[bool]
@@ -866,6 +906,46 @@ func (c *mqlOllama) GetVersion() *plugin.TValue[string] {
 func (c *mqlOllama) GetTls() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.Tls, func() (bool, error) {
 		return c.tls()
+	})
+}
+
+func (c *mqlOllama) GetTlsVersion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.TlsVersion, func() (string, error) {
+		return c.tlsVersion()
+	})
+}
+
+func (c *mqlOllama) GetTlsCipherSuite() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.TlsCipherSuite, func() (string, error) {
+		return c.tlsCipherSuite()
+	})
+}
+
+func (c *mqlOllama) GetTlsKeyExchangeGroup() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.TlsKeyExchangeGroup, func() (string, error) {
+		return c.tlsKeyExchangeGroup()
+	})
+}
+
+func (c *mqlOllama) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ollama", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
+	})
+}
+
+func (c *mqlOllama) GetCertificateTrusted() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.CertificateTrusted, func() (bool, error) {
+		return c.certificateTrusted()
 	})
 }
 
