@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 	"sync"
@@ -293,7 +294,7 @@ func (r *mqlDatadog) syntheticsTests() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DatadogConnection)
 	api := datadogV1.NewSyntheticsApi(conn.ApiClient())
 
-	resp, httpResp, err := api.ListTests(conn.AuthCtx())
+	tests, httpResp, err := listSyntheticsTests(conn.AuthCtx(), api)
 	if err != nil {
 		if isForbidden(httpResp) {
 			log.Warn().Msg("datadog> synthetics tests not available (403 Forbidden)")
@@ -303,21 +304,13 @@ func (r *mqlDatadog) syntheticsTests() ([]any, error) {
 	}
 
 	var all []any
-	for _, t := range resp.GetTests() {
+	for _, t := range tests {
 		tags := toAnyStrings(t.GetTags())
 		locations := toAnyStrings(t.GetLocations())
 
 		creator := ""
 		if c, ok := t.GetCreatorOk(); ok && c != nil {
 			creator = c.GetEmail()
-		}
-
-		config := map[string]any{}
-		if cfg, ok := t.GetConfigOk(); ok && cfg != nil {
-			if req, ok := cfg.GetRequestOk(); ok && req != nil {
-				config["method"] = req.GetMethod()
-				config["url"] = req.GetUrl()
-			}
 		}
 
 		options := map[string]any{}
@@ -343,7 +336,7 @@ func (r *mqlDatadog) syntheticsTests() ([]any, error) {
 			"tags":      llx.ArrayData(tags, types.String),
 			"locations": llx.ArrayData(locations, types.String),
 			"monitorId": llx.IntData(t.GetMonitorId()),
-			"config":    llx.DictData(config),
+			"config":    llx.DictData(syntheticsTestConfig(t)),
 			"options":   llx.DictData(options),
 		})
 		if err != nil {
@@ -353,6 +346,61 @@ func (r *mqlDatadog) syntheticsTests() ([]any, error) {
 		all = append(all, res)
 	}
 	return all, nil
+}
+
+const syntheticsTestPageSize = int64(100)
+
+type syntheticsTestLister interface {
+	ListTests(ctx context.Context, o ...datadogV1.ListTestsOptionalParameters) (datadogV1.SyntheticsListTestsResponse, *http.Response, error)
+}
+
+// listSyntheticsTests walks every page of synthetics tests. The response is
+// returned with an error so the caller can classify a refusal.
+func listSyntheticsTests(ctx context.Context, api syntheticsTestLister) ([]datadogV1.SyntheticsTestDetailsWithoutSteps, *http.Response, error) {
+	return walkPagedList("synthetics tests", syntheticsTestPageSize,
+		func(t datadogV1.SyntheticsTestDetailsWithoutSteps) string { return t.GetPublicId() },
+		func(page int64) ([]datadogV1.SyntheticsTestDetailsWithoutSteps, int64, *http.Response, error) {
+			resp, httpResp, err := api.ListTests(ctx,
+				*datadogV1.NewListTestsOptionalParameters().
+					WithPageSize(syntheticsTestPageSize).
+					WithPageNumber(page))
+			if err != nil {
+				return nil, 0, httpResp, err
+			}
+			return resp.GetTests(), 0, httpResp, nil
+		})
+}
+
+// syntheticsTestConfig reads the target of a test's request. HTTP tests set
+// method and url; SSL, TCP, DNS, ICMP and gRPC tests set host and port
+// instead. Only the keys the request sets are present.
+func syntheticsTestConfig(t datadogV1.SyntheticsTestDetailsWithoutSteps) map[string]any {
+	config := map[string]any{}
+	cfg, ok := t.GetConfigOk()
+	if !ok || cfg == nil {
+		return config
+	}
+	req, ok := cfg.GetRequestOk()
+	if !ok || req == nil {
+		return config
+	}
+	if v, ok := req.GetMethodOk(); ok {
+		config["method"] = *v
+	}
+	if v, ok := req.GetUrlOk(); ok {
+		config["url"] = *v
+	}
+	if v, ok := req.GetHostOk(); ok {
+		config["host"] = *v
+	}
+	if port, ok := req.GetPortOk(); ok && port != nil {
+		if port.SyntheticsTestRequestNumericalPort != nil {
+			config["port"] = float64(*port.SyntheticsTestRequestNumericalPort)
+		} else if port.SyntheticsTestRequestVariablePort != nil {
+			config["port"] = *port.SyntheticsTestRequestVariablePort
+		}
+	}
+	return config
 }
 
 func (r *mqlDatadogSyntheticsTest) id() (string, error) {

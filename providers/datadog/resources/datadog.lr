@@ -854,8 +854,9 @@ datadog.syntheticsTest @defaults("publicId name type") {
   createdBy() datadog.user
   // Request configuration
   //
-  // Request under test. Keys: `method` (HTTP method, for example GET or POST)
-  // and `url` (the endpoint the test probes).
+  // Request under test. HTTP tests set `method` (for example GET or POST) and
+  // `url` (the endpoint the test probes). SSL, TCP, DNS, ICMP, and gRPC tests
+  // set `host` and `port` instead. A key is absent when the test does not set it.
   config dict
   // Execution options
   //
@@ -1346,7 +1347,9 @@ datadog.logsArchive @defaults("id name") {
   // Cloud storage destination configuration
   //
   // Keys vary by destinationType. For s3 and gcs: bucket and path. For
-  // azure: container, storageAccount, and path.
+  // azure: container, storageAccount, and path. An s3 destination with an
+  // encryption override also has `encryption`, a dict with `type` (NO_OVERRIDE,
+  // SSE_S3, or SSE_KMS) and, for SSE_KMS, the KMS `key` ARN.
   destination dict
 }
 
