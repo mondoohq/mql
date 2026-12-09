@@ -581,8 +581,12 @@ together.cluster @defaults("name gpuType numGpus region status") @maturity("prev
   // Number of CPU workers
   numCpuWorkers int
   // OIDC issuer URL for identity federation
+  //
+  // Null when the cluster reports no OIDC configuration.
   oidcIssuer string
   // OIDC client ID
+  //
+  // Null when the cluster reports no OIDC configuration.
   oidcClientId string
   // Token claim the cluster reads group membership from
   //
