@@ -63,6 +63,8 @@ const (
 	ResourceMongodbatlasAiModelApiKey           string = "mongodbatlas.aiModelApiKey"
 	ResourceMongodbatlasDataFederation          string = "mongodbatlas.dataFederation"
 	ResourceMongodbatlasDataFederationStore     string = "mongodbatlas.dataFederation.store"
+	ResourceMongodbatlasStreamWorkspace         string = "mongodbatlas.streamWorkspace"
+	ResourceMongodbatlasStreamConnection        string = "mongodbatlas.streamConnection"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -257,6 +259,14 @@ func init() {
 			// to override args, implement: initMongodbatlasDataFederationStore(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createMongodbatlasDataFederationStore,
 		},
+		"mongodbatlas.streamWorkspace": {
+			// to override args, implement: initMongodbatlasStreamWorkspace(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createMongodbatlasStreamWorkspace,
+		},
+		"mongodbatlas.streamConnection": {
+			// to override args, implement: initMongodbatlasStreamConnection(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createMongodbatlasStreamConnection,
+		},
 	}
 }
 
@@ -450,6 +460,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"mongodbatlas.dataFederations": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMongodbatlas).GetDataFederations()).ToDataRes(types.Array(types.Resource("mongodbatlas.dataFederation")))
+	},
+	"mongodbatlas.streamWorkspaces": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongodbatlas).GetStreamWorkspaces()).ToDataRes(types.Array(types.Resource("mongodbatlas.streamWorkspace")))
 	},
 	"mongodbatlas.aiModelApiKeys": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMongodbatlas).GetAiModelApiKeys()).ToDataRes(types.Array(types.Resource("mongodbatlas.aiModelApiKey")))
@@ -1729,6 +1742,78 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"mongodbatlas.dataFederation.store.additionalStorageClasses": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMongodbatlasDataFederationStore).GetAdditionalStorageClasses()).ToDataRes(types.Array(types.String))
 	},
+	"mongodbatlas.streamWorkspace.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongodbatlasStreamWorkspace).GetId()).ToDataRes(types.String)
+	},
+	"mongodbatlas.streamWorkspace.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongodbatlasStreamWorkspace).GetName()).ToDataRes(types.String)
+	},
+	"mongodbatlas.streamWorkspace.cloudProvider": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongodbatlasStreamWorkspace).GetCloudProvider()).ToDataRes(types.String)
+	},
+	"mongodbatlas.streamWorkspace.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongodbatlasStreamWorkspace).GetRegion()).ToDataRes(types.String)
+	},
+	"mongodbatlas.streamWorkspace.failoverRegions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongodbatlasStreamWorkspace).GetFailoverRegions()).ToDataRes(types.Array(types.Dict))
+	},
+	"mongodbatlas.streamWorkspace.hostnames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongodbatlasStreamWorkspace).GetHostnames()).ToDataRes(types.Array(types.String))
+	},
+	"mongodbatlas.streamWorkspace.tier": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongodbatlasStreamWorkspace).GetTier()).ToDataRes(types.String)
+	},
+	"mongodbatlas.streamWorkspace.maxTierSize": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongodbatlasStreamWorkspace).GetMaxTierSize()).ToDataRes(types.String)
+	},
+	"mongodbatlas.streamWorkspace.connections": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongodbatlasStreamWorkspace).GetConnections()).ToDataRes(types.Array(types.Resource("mongodbatlas.streamConnection")))
+	},
+	"mongodbatlas.streamConnection.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongodbatlasStreamConnection).GetId()).ToDataRes(types.String)
+	},
+	"mongodbatlas.streamConnection.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongodbatlasStreamConnection).GetName()).ToDataRes(types.String)
+	},
+	"mongodbatlas.streamConnection.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongodbatlasStreamConnection).GetType()).ToDataRes(types.String)
+	},
+	"mongodbatlas.streamConnection.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongodbatlasStreamConnection).GetState()).ToDataRes(types.String)
+	},
+	"mongodbatlas.streamConnection.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongodbatlasStreamConnection).GetRegion()).ToDataRes(types.String)
+	},
+	"mongodbatlas.streamConnection.errorMessage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongodbatlasStreamConnection).GetErrorMessage()).ToDataRes(types.String)
+	},
+	"mongodbatlas.streamConnection.bootstrapServers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongodbatlasStreamConnection).GetBootstrapServers()).ToDataRes(types.Array(types.String))
+	},
+	"mongodbatlas.streamConnection.securityProtocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongodbatlasStreamConnection).GetSecurityProtocol()).ToDataRes(types.String)
+	},
+	"mongodbatlas.streamConnection.brokerCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongodbatlasStreamConnection).GetBrokerCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"mongodbatlas.streamConnection.authenticationMechanism": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongodbatlasStreamConnection).GetAuthenticationMechanism()).ToDataRes(types.String)
+	},
+	"mongodbatlas.streamConnection.authenticationMethod": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongodbatlasStreamConnection).GetAuthenticationMethod()).ToDataRes(types.String)
+	},
+	"mongodbatlas.streamConnection.authenticationUsername": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongodbatlasStreamConnection).GetAuthenticationUsername()).ToDataRes(types.String)
+	},
+	"mongodbatlas.streamConnection.clientCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongodbatlasStreamConnection).GetClientCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"mongodbatlas.streamConnection.networkAccessType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongodbatlasStreamConnection).GetNetworkAccessType()).ToDataRes(types.String)
+	},
+	"mongodbatlas.streamConnection.cluster": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongodbatlasStreamConnection).GetCluster()).ToDataRes(types.Resource("mongodbatlas.cluster"))
+	},
 }
 
 func GetData(resource plugin.Resource, field string, args map[string]*llx.RawData) *plugin.DataRes {
@@ -1907,6 +1992,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"mongodbatlas.dataFederations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMongodbatlas).DataFederations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"mongodbatlas.streamWorkspaces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongodbatlas).StreamWorkspaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"mongodbatlas.aiModelApiKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3797,6 +3886,110 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlMongodbatlasDataFederationStore).AdditionalStorageClasses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"mongodbatlas.streamWorkspace.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongodbatlasStreamWorkspace).__id, ok = v.Value.(string)
+		return
+	},
+	"mongodbatlas.streamWorkspace.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongodbatlasStreamWorkspace).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongodbatlas.streamWorkspace.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongodbatlasStreamWorkspace).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongodbatlas.streamWorkspace.cloudProvider": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongodbatlasStreamWorkspace).CloudProvider, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongodbatlas.streamWorkspace.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongodbatlasStreamWorkspace).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongodbatlas.streamWorkspace.failoverRegions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongodbatlasStreamWorkspace).FailoverRegions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"mongodbatlas.streamWorkspace.hostnames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongodbatlasStreamWorkspace).Hostnames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"mongodbatlas.streamWorkspace.tier": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongodbatlasStreamWorkspace).Tier, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongodbatlas.streamWorkspace.maxTierSize": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongodbatlasStreamWorkspace).MaxTierSize, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongodbatlas.streamWorkspace.connections": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongodbatlasStreamWorkspace).Connections, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"mongodbatlas.streamConnection.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongodbatlasStreamConnection).__id, ok = v.Value.(string)
+		return
+	},
+	"mongodbatlas.streamConnection.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongodbatlasStreamConnection).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongodbatlas.streamConnection.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongodbatlasStreamConnection).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongodbatlas.streamConnection.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongodbatlasStreamConnection).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongodbatlas.streamConnection.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongodbatlasStreamConnection).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongodbatlas.streamConnection.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongodbatlasStreamConnection).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongodbatlas.streamConnection.errorMessage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongodbatlasStreamConnection).ErrorMessage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongodbatlas.streamConnection.bootstrapServers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongodbatlasStreamConnection).BootstrapServers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"mongodbatlas.streamConnection.securityProtocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongodbatlasStreamConnection).SecurityProtocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongodbatlas.streamConnection.brokerCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongodbatlasStreamConnection).BrokerCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"mongodbatlas.streamConnection.authenticationMechanism": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongodbatlasStreamConnection).AuthenticationMechanism, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongodbatlas.streamConnection.authenticationMethod": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongodbatlasStreamConnection).AuthenticationMethod, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongodbatlas.streamConnection.authenticationUsername": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongodbatlasStreamConnection).AuthenticationUsername, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongodbatlas.streamConnection.clientCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongodbatlasStreamConnection).ClientCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"mongodbatlas.streamConnection.networkAccessType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongodbatlasStreamConnection).NetworkAccessType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongodbatlas.streamConnection.cluster": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongodbatlasStreamConnection).Cluster, ok = plugin.RawToTValue[*mqlMongodbatlasCluster](v.Value, v.Error)
+		return
+	},
 }
 
 func SetData(resource plugin.Resource, field string, val *llx.RawData) error {
@@ -3867,6 +4060,7 @@ type mqlMongodbatlas struct {
 	UserSecurity                           plugin.TValue[*mqlMongodbatlasUserSecurityConfig]
 	MaintenanceWindow                      plugin.TValue[*mqlMongodbatlasMaintenanceWindowConfig]
 	DataFederations                        plugin.TValue[[]any]
+	StreamWorkspaces                       plugin.TValue[[]any]
 	AiModelApiKeys                         plugin.TValue[[]any]
 }
 
@@ -4470,6 +4664,22 @@ func (c *mqlMongodbatlas) GetDataFederations() *plugin.TValue[[]any] {
 		}
 
 		return c.dataFederations()
+	})
+}
+
+func (c *mqlMongodbatlas) GetStreamWorkspaces() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.StreamWorkspaces, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("mongodbatlas", c.__id, "streamWorkspaces")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.streamWorkspaces()
 	})
 }
 
@@ -8798,4 +9008,250 @@ func (c *mqlMongodbatlasDataFederationStore) GetClusterName() *plugin.TValue[str
 
 func (c *mqlMongodbatlasDataFederationStore) GetAdditionalStorageClasses() *plugin.TValue[[]any] {
 	return &c.AdditionalStorageClasses
+}
+
+// mqlMongodbatlasStreamWorkspace for the mongodbatlas.streamWorkspace resource
+type mqlMongodbatlasStreamWorkspace struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlMongodbatlasStreamWorkspaceInternal
+	Id              plugin.TValue[string]
+	Name            plugin.TValue[string]
+	CloudProvider   plugin.TValue[string]
+	Region          plugin.TValue[string]
+	FailoverRegions plugin.TValue[[]any]
+	Hostnames       plugin.TValue[[]any]
+	Tier            plugin.TValue[string]
+	MaxTierSize     plugin.TValue[string]
+	Connections     plugin.TValue[[]any]
+}
+
+// createMongodbatlasStreamWorkspace creates a new instance of this resource
+func createMongodbatlasStreamWorkspace(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlMongodbatlasStreamWorkspace{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("mongodbatlas.streamWorkspace", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlMongodbatlasStreamWorkspace) MqlName() string {
+	return "mongodbatlas.streamWorkspace"
+}
+
+func (c *mqlMongodbatlasStreamWorkspace) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlMongodbatlasStreamWorkspace) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlMongodbatlasStreamWorkspace) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlMongodbatlasStreamWorkspace) GetCloudProvider() *plugin.TValue[string] {
+	return &c.CloudProvider
+}
+
+func (c *mqlMongodbatlasStreamWorkspace) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlMongodbatlasStreamWorkspace) GetFailoverRegions() *plugin.TValue[[]any] {
+	return &c.FailoverRegions
+}
+
+func (c *mqlMongodbatlasStreamWorkspace) GetHostnames() *plugin.TValue[[]any] {
+	return &c.Hostnames
+}
+
+func (c *mqlMongodbatlasStreamWorkspace) GetTier() *plugin.TValue[string] {
+	return &c.Tier
+}
+
+func (c *mqlMongodbatlasStreamWorkspace) GetMaxTierSize() *plugin.TValue[string] {
+	return &c.MaxTierSize
+}
+
+func (c *mqlMongodbatlasStreamWorkspace) GetConnections() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Connections, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("mongodbatlas.streamWorkspace", c.__id, "connections")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.connections()
+	})
+}
+
+// mqlMongodbatlasStreamConnection for the mongodbatlas.streamConnection resource
+type mqlMongodbatlasStreamConnection struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlMongodbatlasStreamConnectionInternal
+	Id                      plugin.TValue[string]
+	Name                    plugin.TValue[string]
+	Type                    plugin.TValue[string]
+	State                   plugin.TValue[string]
+	Region                  plugin.TValue[string]
+	ErrorMessage            plugin.TValue[string]
+	BootstrapServers        plugin.TValue[[]any]
+	SecurityProtocol        plugin.TValue[string]
+	BrokerCertificates      plugin.TValue[[]any]
+	AuthenticationMechanism plugin.TValue[string]
+	AuthenticationMethod    plugin.TValue[string]
+	AuthenticationUsername  plugin.TValue[string]
+	ClientCertificates      plugin.TValue[[]any]
+	NetworkAccessType       plugin.TValue[string]
+	Cluster                 plugin.TValue[*mqlMongodbatlasCluster]
+}
+
+// createMongodbatlasStreamConnection creates a new instance of this resource
+func createMongodbatlasStreamConnection(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlMongodbatlasStreamConnection{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("mongodbatlas.streamConnection", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlMongodbatlasStreamConnection) MqlName() string {
+	return "mongodbatlas.streamConnection"
+}
+
+func (c *mqlMongodbatlasStreamConnection) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlMongodbatlasStreamConnection) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlMongodbatlasStreamConnection) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlMongodbatlasStreamConnection) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlMongodbatlasStreamConnection) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlMongodbatlasStreamConnection) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlMongodbatlasStreamConnection) GetErrorMessage() *plugin.TValue[string] {
+	return &c.ErrorMessage
+}
+
+func (c *mqlMongodbatlasStreamConnection) GetBootstrapServers() *plugin.TValue[[]any] {
+	return &c.BootstrapServers
+}
+
+func (c *mqlMongodbatlasStreamConnection) GetSecurityProtocol() *plugin.TValue[string] {
+	return &c.SecurityProtocol
+}
+
+func (c *mqlMongodbatlasStreamConnection) GetBrokerCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.BrokerCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("mongodbatlas.streamConnection", c.__id, "brokerCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.brokerCertificates()
+	})
+}
+
+func (c *mqlMongodbatlasStreamConnection) GetAuthenticationMechanism() *plugin.TValue[string] {
+	return &c.AuthenticationMechanism
+}
+
+func (c *mqlMongodbatlasStreamConnection) GetAuthenticationMethod() *plugin.TValue[string] {
+	return &c.AuthenticationMethod
+}
+
+func (c *mqlMongodbatlasStreamConnection) GetAuthenticationUsername() *plugin.TValue[string] {
+	return &c.AuthenticationUsername
+}
+
+func (c *mqlMongodbatlasStreamConnection) GetClientCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ClientCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("mongodbatlas.streamConnection", c.__id, "clientCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.clientCertificates()
+	})
+}
+
+func (c *mqlMongodbatlasStreamConnection) GetNetworkAccessType() *plugin.TValue[string] {
+	return &c.NetworkAccessType
+}
+
+func (c *mqlMongodbatlasStreamConnection) GetCluster() *plugin.TValue[*mqlMongodbatlasCluster] {
+	return plugin.GetOrCompute[*mqlMongodbatlasCluster](&c.Cluster, func() (*mqlMongodbatlasCluster, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("mongodbatlas.streamConnection", c.__id, "cluster")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlMongodbatlasCluster), nil
+			}
+		}
+
+		return c.cluster()
+	})
 }

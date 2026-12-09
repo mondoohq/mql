@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/mongodbatlas"
 option go_package = "go.mondoo.com/mql/providers/mongodbatlas/resources"
@@ -23,8 +24,9 @@ option root = "mongodbatlas"
 // projectUsers, projectTeams, and projectInvitations, its external
 // authentication through userSecurity, its detection and telemetry surface
 // through alertConfigs, thirdPartyIntegrations, and metricIntegrations, its
-// patching cadence through maintenanceWindow, and the data it federates out to
-// customer cloud storage through dataFederations.
+// patching cadence through maintenanceWindow, the data it federates out to
+// customer cloud storage through dataFederations, and the external systems
+// its stream processing reads from and writes to through streamWorkspaces.
 mongodbatlas @root {
   // Organization id
   organizationId() string
@@ -144,6 +146,13 @@ mongodbatlas @root {
   // provider access role, which is a data path that neither the cluster
   // settings nor the network settings describe.
   dataFederations() []mongodbatlas.dataFederation
+  // Atlas Stream Processing workspaces in the project
+  //
+  // Each workspace holds the connections its stream processors use to reach
+  // Kafka brokers, Atlas clusters, and other external systems, so it lists the
+  // transport and authentication of data leaving the project through stream
+  // processing.
+  streamWorkspaces() []mongodbatlas.streamWorkspace
   // AI model API keys registered on the organization
   //
   // Credentials Atlas holds for an embedding or reranking service. The key
@@ -1666,4 +1675,81 @@ private mongodbatlas.dataFederation.store @defaults("name provider bucket") {
   clusterName string
   // Additional storage classes the store reads from
   additionalStorageClasses []string
+}
+
+// MongoDB Atlas Stream Processing workspace
+//
+// A stream processing workspace (also called a stream processing instance) in
+// the project, keyed by name. Covers the cloud provider and region it processes
+// data in, the failover regions, the hostnames clients connect to, the
+// processing tier, and the connections its stream processors use. Select a
+// workspace by name, for example
+// `mongodbatlas.streamWorkspaces.where(name == "orders")`.
+mongodbatlas.streamWorkspace @defaults("name cloudProvider region") {
+  // Workspace id
+  id string
+  // Workspace name
+  name string
+  // Cloud provider the workspace processes data in
+  cloudProvider string
+  // Region the workspace processes data in
+  region string
+  // Regions the workspace fails over to, each as provider and region
+  failoverRegions []dict
+  // Hostnames clients connect to the workspace on
+  hostnames []string
+  // Processing tier (such as SP10, SP30, or SP50)
+  tier string
+  // Largest processing tier the workspace may scale to
+  maxTierSize string
+  // Connections the workspace's stream processors use
+  connections() []mongodbatlas.streamConnection
+}
+
+// MongoDB Atlas Stream Processing connection
+//
+// One connection in a stream processing workspace's connection registry, keyed
+// by name within the workspace. Covers the connection type (such as Kafka,
+// Cluster, Https, AWSLambda, or S3), its state, and for a Kafka
+// connection the bootstrap servers, the transport security protocol, the SASL
+// mechanism, the broker CA certificate trusted for TLS, the client certificate
+// presented for mutual TLS, and the networking path. A Cluster connection
+// references the Atlas cluster it reads. Passwords, client secrets, and private
+// keys are write-only in Atlas and never exposed. Find Kafka connections that
+// send data without TLS with
+// `mongodbatlas.streamWorkspaces { connections.where(type == "Kafka" && securityProtocol == "SASL_PLAINTEXT") }`.
+mongodbatlas.streamConnection @defaults("name type securityProtocol") {
+  // Connection id
+  id string
+  // Connection name
+  name string
+  // Connection type (such as Kafka, Cluster, Sample, Https, AWSLambda, or S3)
+  type string
+  // Connection state reported by Atlas
+  state string
+  // Region of the connection, for connection types that set one
+  region string
+  // Error Atlas reported for the connection, empty when it has none
+  errorMessage string
+  // Kafka bootstrap servers as host and port
+  bootstrapServers []string
+  // Kafka transport security protocol
+  //
+  // One of SASL_PLAINTEXT, SASL_SSL, or SSL. SASL_PLAINTEXT sends data and
+  // credentials to the brokers without TLS.
+  securityProtocol string
+  // CA certificates trusted when connecting to the Kafka brokers over TLS
+  brokerCertificates() []network.certificate
+  // Kafka SASL mechanism (such as PLAIN, SCRAM-256, SCRAM-512, or OAUTHBEARER)
+  authenticationMechanism string
+  // Kafka SASL OAUTHBEARER method (such as OIDC)
+  authenticationMethod string
+  // Kafka user name the connection authenticates as
+  authenticationUsername string
+  // Client certificates presented to the Kafka brokers for mutual TLS
+  clientCertificates() []network.certificate
+  // Networking path to the Kafka brokers (PUBLIC, VPC, PRIVATE_LINK, or TRANSIT_GATEWAY)
+  networkAccessType string
+  // Atlas cluster a Cluster connection reads from and writes to
+  cluster() mongodbatlas.cluster
 }
