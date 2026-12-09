@@ -18,8 +18,11 @@ fastly.service.backend.port 14.0.0
 fastly.service.backend.serviceId 14.0.0
 fastly.service.backend.serviceVersion 14.0.0
 fastly.service.backend.shield 14.0.0
+fastly.service.backend.sslCaCertificates 14.0.1
 fastly.service.backend.sslCertHostname 14.0.0
 fastly.service.backend.sslCheckCert 14.0.0
+fastly.service.backend.sslCiphers 14.0.1
+fastly.service.backend.sslClientCertificates 14.0.1
 fastly.service.backend.sslSNIHostname 14.0.0
 fastly.service.backend.useSSL 14.0.0
 fastly.service.backend.weight 14.0.0
