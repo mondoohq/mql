@@ -2500,6 +2500,7 @@ alicloud.slb.listener.backendServerPort 13.0.0
 alicloud.slb.listener.bandwidth 13.0.0
 alicloud.slb.listener.caCertificateId 13.0.0
 alicloud.slb.listener.config 13.0.0
+alicloud.slb.listener.customTlsCipherPolicy 14.10.2
 alicloud.slb.listener.description 13.0.0
 alicloud.slb.listener.enableHttp2 13.0.0
 alicloud.slb.listener.listenerPort 13.0.0
@@ -2545,6 +2546,16 @@ alicloud.slb.loadBalancer.vServerGroups 13.4.1
 alicloud.slb.loadBalancer.vpc 13.0.0
 alicloud.slb.loadBalancer.vswitch 13.0.0
 alicloud.slb.loadBalancers 13.0.0
+alicloud.slb.tlsCipherPolicies 14.10.2
+alicloud.slb.tlsCipherPolicy 14.10.2
+alicloud.slb.tlsCipherPolicy.ciphers 14.10.2
+alicloud.slb.tlsCipherPolicy.createTime 14.10.2
+alicloud.slb.tlsCipherPolicy.instanceId 14.10.2
+alicloud.slb.tlsCipherPolicy.listeners 14.10.2
+alicloud.slb.tlsCipherPolicy.name 14.10.2
+alicloud.slb.tlsCipherPolicy.regionId 14.10.2
+alicloud.slb.tlsCipherPolicy.status 14.10.2
+alicloud.slb.tlsCipherPolicy.tlsVersions 14.10.2
 alicloud.slb.vServerGroup 13.4.1
 alicloud.slb.vServerGroup.backends 13.4.1
 alicloud.slb.vServerGroup.createTime 13.4.1

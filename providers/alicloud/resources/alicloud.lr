@@ -3018,6 +3018,44 @@ alicloud.slb {
   // indistinguishable from an unrestricted listener, which the listener's own
   // fields cannot show.
   acls() []alicloud.slb.acl
+  // Custom TLS cipher policies across all enabled regions
+  //
+  // A custom policy fixes the TLS versions and cipher suites an HTTPS listener
+  // accepts. Built-in policies such as tls_cipher_policy_1_2 have no API
+  // listing and are not included.
+  tlsCipherPolicies() []alicloud.slb.tlsCipherPolicy
+}
+
+// Server Load Balancer custom TLS cipher policy
+//
+// A custom TLS policy for CLB HTTPS listeners, keyed by instanceId (for example
+// tls-bp17elso1h323r****) within its region. Exposes the TLS versions and
+// cipher suites the policy permits and the listeners that use it. Use it to
+// inventory which protocol versions and key exchanges a listener negotiates.
+alicloud.slb.tlsCipherPolicy @defaults("instanceId name tlsVersions status") {
+  // Region ID the policy resides in, for example cn-hangzhou
+  regionId string
+  // TLS policy ID, used as the lookup key within its region
+  instanceId string
+  // Name of the TLS policy
+  name string
+  // Status of the TLS policy
+  //
+  // One of configuring or normal.
+  status string
+  // Time the TLS policy was created
+  createTime time
+  // TLS versions the policy accepts, for example TLSv1.2 and TLSv1.3
+  tlsVersions []string
+  // Cipher suites the policy permits
+  //
+  // OpenSSL names for TLS 1.0 to 1.2 suites, such as ECDHE-RSA-AES128-GCM-SHA256,
+  // and IANA names for TLS 1.3 suites, such as TLS_AES_128_GCM_SHA256.
+  ciphers []string
+  // Listeners that use the policy
+  //
+  // Empty when no listener references the policy.
+  listeners() []alicloud.slb.listener
 }
 
 // Server Load Balancer access control list
@@ -3239,11 +3277,18 @@ alicloud.slb.listener {
   vServerGroup() alicloud.slb.vServerGroup
   // TLS security policy applied to an HTTPS listener
   //
-  // One of tls_cipher_policy_1_0, tls_cipher_policy_1_1,
+  // One of the built-in tls_cipher_policy_1_0, tls_cipher_policy_1_1,
   // tls_cipher_policy_1_2, tls_cipher_policy_1_2_strict, or
   // tls_cipher_policy_1_2_strict_with_1_3, each enabling a different set of
-  // TLS versions and cipher suites. Null for non-HTTPS listeners.
+  // TLS versions and cipher suites, or the ID of a custom policy, for example
+  // tls-bp17elso1h323r****. Null for non-HTTPS listeners.
   tlsCipherPolicy string
+  // Custom TLS cipher policy applied to an HTTPS listener
+  //
+  // The TLS versions and cipher suites of the custom policy that
+  // tlsCipherPolicy names. Null when the listener uses a built-in policy or is
+  // not an HTTPS listener.
+  customTlsCipherPolicy() alicloud.slb.tlsCipherPolicy
   // ID of the server certificate bound to an HTTPS listener
   serverCertificateId string
   // ID of the CA certificate used for mutual TLS on an HTTPS listener
