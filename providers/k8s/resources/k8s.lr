@@ -3404,9 +3404,9 @@ private k8s.ephemeralContainer @defaults("name") {
 // Object that holds sensitive data such as passwords, tokens, and keys,
 // selected by namespace and name. The type field reports the secret's purpose
 // (for example kubernetes.io/tls or kubernetes.io/dockerconfigjson),
-// certificates parses any X.509 certificates the secret carries, and usedBy
-// returns the pods that consume the secret through volumes, environment
-// variables, or image-pull references.
+// certificates parses the X.509 certificate chain of a kubernetes.io/tls
+// secret, and usedBy returns the pods that consume the secret through volumes,
+// environment variables, or image-pull references.
 private k8s.secret @defaults("namespace name created") @context("k8s.context") {
   // Mondoo ID for the Kubernetes object
   id string
@@ -3465,7 +3465,11 @@ private k8s.secret @defaults("namespace name created") @context("k8s.context") {
   // An immutable Secret's data cannot be changed after creation; it can only be
   // deleted and recreated. False when the field is unset.
   immutable() bool
-  // Secret certificates
+  // Certificates in the secret's tls.crt chain
+  //
+  // The X.509 certificates parsed from the tls.crt key of a kubernetes.io/tls
+  // secret. Other keys, such as ca.crt, are not read. Null for secrets of any
+  // other type and when tls.crt holds no parseable certificate.
   certificates() []network.certificate
   // Pods that reference this Secret through volumes, env, envFrom, or imagePullSecrets
   //
@@ -3503,12 +3507,15 @@ private k8s.secret @defaults("namespace name created") @context("k8s.context") {
   // for orphaned credentials.
   isUnused() bool
   // Whether the secret holds a TLS certificate that has expired
+  //
+  // True when any certificate in the tls.crt chain of a kubernetes.io/tls
+  // secret is past its notAfter. False for secrets of any other type.
   hasExpiredCertificate() bool
   // Earliest expiry among the secret's TLS certificates
   //
   // The notAfter of the soonest-expiring certificate in the tls.crt chain, so a
-  // single comparison covers the whole chain. Null when the secret holds no
-  // certificate.
+  // single comparison covers the whole chain. Null for secrets that are not of
+  // type kubernetes.io/tls and when tls.crt holds no parseable certificate.
   certificateExpiry() time
   // ExternalSecrets that write this Secret
   //
