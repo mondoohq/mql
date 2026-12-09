@@ -189,3 +189,141 @@ func TestResolveWifiSettingsUnreadableProfiles(t *testing.T) {
 	require.Error(t, err)
 	assert.ErrorIs(t, err, denied)
 }
+
+func TestResolveWifiCiphers(t *testing.T) {
+	// Measured: RouterOS CHR 7.25.3 arm64 under qemu, 2026-12-09. Profile and
+	// interface rows as /interface/wifi/.../print returned them through the
+	// API (passphrases dropped). The interfaces are bound to a radio-mac with
+	// no radio behind it, which RouterOS accepts and reports inactive.
+	measured := map[string][]map[string]string{
+		wifiSecurityMenu: {
+			{
+				"name": "pq-sec", "authentication-types": "wpa3-psk", "encryption": "ccmp-256,gcmp-256",
+				"group-encryption": "gcmp-256", "management-protection": "required", "management-encryption": "gmac-256",
+			},
+			{"name": "legacy-sec", "authentication-types": "wpa2-psk", "encryption": "tkip,ccmp", "group-encryption": "tkip"},
+			{"name": "bare-sec"},
+		},
+		wifiConfigurationMenu: {
+			{
+				"name": "pq-conf", "ssid": "pq", "security": "pq-sec", "security.encryption": "ccmp-256,gcmp-256",
+				"security.group-encryption": "gcmp-256", "security.management-protection": "required",
+				"security.management-encryption": "gmac-256", "security.authentication-types": "wpa3-psk",
+			},
+			{
+				"name": "inline-conf", "ssid": "inl", "security": "legacy-sec", "security.encryption": "ccmp-256",
+				"security.group-encryption": "tkip", "security.management-protection": "allowed",
+				"security.authentication-types": "wpa2-psk",
+			},
+		},
+	}
+	// Synthetic: the same profiles, as a device would report them if
+	// /interface/wifi/print and the configuration menu listed only the values
+	// set at that level; no device showed this.
+	sparse := map[string][]map[string]string{
+		wifiSecurityMenu: measured[wifiSecurityMenu],
+		wifiConfigurationMenu: {
+			{"name": "pq-conf", "ssid": "pq", "security": "pq-sec"},
+			{"name": "inline-conf", "ssid": "inl", "security": "legacy-sec", "security.encryption": "ccmp-256", "security.management-protection": "allowed"},
+		},
+	}
+
+	for _, tc := range []struct {
+		name       string
+		menus      map[string][]map[string]string
+		row        map[string]string
+		wantEnc    []any
+		wantGroup  string
+		wantMgmt   string
+		wantProt   string
+		wantProtOK bool
+	}{
+		{
+			// Measured: interface on a configuration profile whose security
+			// profile sets 256-bit ciphers and required protection.
+			name:  "256-bit profile",
+			menus: measured,
+			row: map[string]string{
+				"name": "wifi-pq", "configuration": "pq-conf", "configuration.ssid": "pq",
+				"security.encryption": "ccmp-256,gcmp-256", "security.group-encryption": "gcmp-256",
+				"security.management-protection": "required", "security.management-encryption": "gmac-256",
+				"security.authentication-types": "wpa3-psk",
+			},
+			wantEnc: []any{"ccmp-256", "gcmp-256"}, wantGroup: "gcmp-256", wantMgmt: "gmac-256",
+			wantProt: "required", wantProtOK: true,
+		},
+		{
+			// Measured: inline values on the configuration profile win over its
+			// security profile (tkip,ccmp); nothing sets management-encryption,
+			// so the cmac default applies.
+			name:  "inline configuration over security profile",
+			menus: measured,
+			row: map[string]string{
+				"name": "wifi-legacy", "configuration": "inline-conf", "configuration.ssid": "inl",
+				"security.encryption": "ccmp-256", "security.group-encryption": "tkip",
+				"security.management-protection": "allowed", "security.authentication-types": "wpa2-psk",
+			},
+			wantEnc: []any{"ccmp-256"}, wantGroup: "tkip", wantMgmt: "cmac",
+			wantProt: "allowed", wantProtOK: true,
+		},
+		{
+			// Measured: security profile and an inline group cipher on the
+			// interface win over the configuration profile.
+			name:  "interface overrides",
+			menus: measured,
+			row: map[string]string{
+				"name": "wifi-override", "configuration": "inline-conf", "configuration.ssid": "inl", "security": "pq-sec",
+				"security.encryption": "ccmp-256,gcmp-256", "security.group-encryption": "ccmp",
+				"security.management-protection": "required", "security.management-encryption": "gmac-256",
+				"security.authentication-types": "wpa3-psk",
+			},
+			wantEnc: []any{"ccmp-256", "gcmp-256"}, wantGroup: "ccmp", wantMgmt: "gmac-256",
+			wantProt: "required", wantProtOK: true,
+		},
+		{
+			// Measured: an empty security profile; documented defaults apply and
+			// management protection stays unset.
+			name:    "defaults",
+			menus:   measured,
+			row:     map[string]string{"name": "wifi-bare", "security": "bare-sec"},
+			wantEnc: []any{"ccmp"}, wantGroup: "ccmp", wantMgmt: "cmac",
+		},
+		{
+			// Synthetic: the interface row carries nothing inline, so the
+			// values come from the security profile of the configuration.
+			name:    "sparse rows through the security profile",
+			menus:   sparse,
+			row:     map[string]string{"name": "wifi-pq", "configuration": "pq-conf"},
+			wantEnc: []any{"ccmp-256", "gcmp-256"}, wantGroup: "gcmp-256", wantMgmt: "gmac-256",
+			wantProt: "required", wantProtOK: true,
+		},
+		{
+			// Synthetic: inline encryption on the configuration wins, the group
+			// cipher falls through to its security profile.
+			name:    "sparse rows mixing levels",
+			menus:   sparse,
+			row:     map[string]string{"name": "wifi-legacy", "configuration": "inline-conf"},
+			wantEnc: []any{"ccmp-256"}, wantGroup: "tkip", wantMgmt: "cmac",
+			wantProt: "allowed", wantProtOK: true,
+		},
+		{
+			// Synthetic: an empty value on the interface is not a setting and
+			// must not report an empty cipher.
+			name:    "empty interface value falls through",
+			menus:   sparse,
+			row:     map[string]string{"name": "wifi1", "security": "legacy-sec", "security.encryption": "", "security.management-protection": ""},
+			wantEnc: []any{"tkip", "ccmp"}, wantGroup: "tkip", wantMgmt: "cmac",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			menus := &fakeWifiMenus{rows: tc.menus}
+			got, err := resolveWifiSettings(tc.row, menus.print)
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantEnc, got.encryption)
+			assert.Equal(t, tc.wantGroup, got.groupEncryption)
+			assert.Equal(t, tc.wantMgmt, got.managementEncryption)
+			assert.Equal(t, tc.wantProtOK, got.managementProtectionSet)
+			assert.Equal(t, tc.wantProt, got.managementProtection)
+		})
+	}
+}

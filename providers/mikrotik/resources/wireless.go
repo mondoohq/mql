@@ -79,12 +79,48 @@ func (r *mqlMikrotikInterfaceWifi) authenticationTypes() ([]any, error) {
 	return s.authenticationTypes, nil
 }
 
+func (r *mqlMikrotikInterfaceWifi) encryption() ([]any, error) {
+	s, err := r.effectiveSettings()
+	if err != nil {
+		return nil, err
+	}
+	return s.encryption, nil
+}
+
+func (r *mqlMikrotikInterfaceWifi) groupEncryption() (string, error) {
+	s, err := r.effectiveSettings()
+	return s.groupEncryption, err
+}
+
+func (r *mqlMikrotikInterfaceWifi) managementEncryption() (string, error) {
+	s, err := r.effectiveSettings()
+	return s.managementEncryption, err
+}
+
+func (r *mqlMikrotikInterfaceWifi) managementProtection() (string, error) {
+	s, err := r.effectiveSettings()
+	if err != nil {
+		return "", err
+	}
+	if !s.managementProtectionSet {
+		r.ManagementProtection.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return s.managementProtection, nil
+}
+
 const (
 	wifiConfigurationMenu = "/interface/wifi/configuration"
 	wifiSecurityMenu      = "/interface/wifi/security"
 
 	// defaultWifiMode is the mode RouterOS uses when no level sets one.
 	defaultWifiMode = "ap"
+	// defaultWifiCipher is the unicast and multicast cipher RouterOS uses when
+	// no level sets security.encryption or security.group-encryption.
+	defaultWifiCipher = "ccmp"
+	// defaultWifiManagementCipher is the protected management frame cipher
+	// RouterOS uses when no level sets security.management-encryption.
+	defaultWifiManagementCipher = "cmac"
 )
 
 // wifiSettings holds the effective values of an /interface/wifi row after
@@ -93,6 +129,14 @@ type wifiSettings struct {
 	ssid                string
 	mode                string
 	authenticationTypes []any
+
+	encryption           []any
+	groupEncryption      string
+	managementEncryption string
+	// managementProtection is only meaningful when managementProtectionSet is
+	// true; RouterOS derives it from the authentication types otherwise.
+	managementProtection    string
+	managementProtectionSet bool
 }
 
 // wifiPrinter returns the rows of a RouterOS menu, as MikrotikConnection.Print does.
@@ -108,9 +152,12 @@ type wifiPrinter func(menu string) ([]map[string]string, error)
 //  3. the configuration profile assigned to the interface (configuration=<name>)
 //  4. a profile assigned to that configuration profile (its security=<name>)
 //
-// and otherwise falls back to the documented defaults: mode ap, and for
+// and otherwise falls back to the documented defaults: mode ap, ccmp for the
+// unicast and multicast ciphers, cmac for management frames, and for
 // authentication types an empty list (an open network) that a passphrase or an
-// EAP username and password extend.
+// EAP username and password extend. Management frame protection has no fixed
+// default (RouterOS derives it from the authentication types), so it stays
+// unset when no level sets it.
 //
 // It is correct whether /interface/wifi/print reports inherited values or only
 // those set on the interface: an inherited value already on the row wins at
@@ -167,6 +214,28 @@ func resolveWifiSettings(row map[string]string, readMenu wifiPrinter) (wifiSetti
 		res.mode = v
 	}
 	res.ssid, _ = configValue("ssid")
+
+	// cipher and protection properties: an empty value is not a setting, so it
+	// does not stop the search and never reports an empty cipher
+	nonEmptySecurityValue := func(prop, def string) string {
+		v, ok := firstSet(
+			nonEmpty(lookup(row, "security."+prop)),
+			nonEmpty(lookup(ifaceSec, prop)),
+			nonEmpty(lookup(conf, "security."+prop)),
+			nonEmpty(lookup(confSec, prop)),
+		)
+		if !ok {
+			return def
+		}
+		return v
+	}
+	res.encryption = splitList(nonEmptySecurityValue("encryption", defaultWifiCipher))
+	res.groupEncryption = nonEmptySecurityValue("group-encryption", defaultWifiCipher)
+	res.managementEncryption = nonEmptySecurityValue("management-encryption", defaultWifiManagementCipher)
+	if v := nonEmptySecurityValue("management-protection", ""); v != "" {
+		res.managementProtection = v
+		res.managementProtectionSet = true
+	}
 
 	if v, ok := securityValue("authentication-types"); ok {
 		res.authenticationTypes = splitList(v)
