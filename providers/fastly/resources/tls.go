@@ -13,6 +13,13 @@ type mqlFastlyTlsActivationInternal struct {
 	// cert is the certificate the activation serves, pulled inline with the
 	// activation so the certificate accessor needs no extra request.
 	cert *fastly.CustomTLSCertificate
+	// configurationID is the ID of the TLS configuration the activation uses.
+	configurationID string
+}
+
+type mqlFastlyTlsSubscriptionInternal struct {
+	// configurationID is the ID of the TLS configuration the subscription uses.
+	configurationID string
 }
 
 func newTLSSubscription(runtime *plugin.Runtime, s *fastly.TLSSubscription) (*mqlFastlyTlsSubscription, error) {
@@ -34,7 +41,22 @@ func newTLSSubscription(runtime *plugin.Runtime, s *fastly.TLSSubscription) (*mq
 	if err != nil {
 		return nil, err
 	}
-	return res.(*mqlFastlyTlsSubscription), nil
+	sub := res.(*mqlFastlyTlsSubscription)
+	sub.configurationID = tlsConfigurationID(s.Configuration)
+	return sub, nil
+}
+
+// configuration resolves the TLS configuration the subscription uses from the
+// account's configuration list.
+func (r *mqlFastlyTlsSubscription) configuration() (*mqlFastlyTlsConfiguration, error) {
+	cfg, err := lookupTLSConfiguration(r.MqlRuntime, r.configurationID)
+	if err != nil {
+		return nil, err
+	}
+	if cfg == nil {
+		r.Configuration.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return cfg, nil
 }
 
 func (r *mqlFastlyTlsSubscription) id() (string, error) {
@@ -84,6 +106,7 @@ func newTLSActivation(runtime *plugin.Runtime, a *fastly.TLSActivation) (*mqlFas
 	}
 	act := res.(*mqlFastlyTlsActivation)
 	act.cert = a.Certificate
+	act.configurationID = tlsConfigurationID(a.Configuration)
 	return act, nil
 }
 
@@ -99,6 +122,81 @@ func (r *mqlFastlyTlsActivation) certificate() (*mqlFastlyTlsCertificate, error)
 		return nil, nil
 	}
 	return newTLSCertificate(r.MqlRuntime, r.cert)
+}
+
+// configuration resolves the TLS configuration the activation uses from the
+// account's configuration list.
+func (r *mqlFastlyTlsActivation) configuration() (*mqlFastlyTlsConfiguration, error) {
+	cfg, err := lookupTLSConfiguration(r.MqlRuntime, r.configurationID)
+	if err != nil {
+		return nil, err
+	}
+	if cfg == nil {
+		r.Configuration.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return cfg, nil
+}
+
+func newTLSConfiguration(runtime *plugin.Runtime, c *fastly.CustomTLSConfiguration) (*mqlFastlyTlsConfiguration, error) {
+	res, err := CreateResource(runtime, ResourceFastlyTlsConfiguration, map[string]*llx.RawData{
+		"__id":          llx.StringData(c.ID),
+		"id":            llx.StringData(c.ID),
+		"name":          llx.StringData(c.Name),
+		"tlsProtocols":  stringSlice(c.TLSProtocols),
+		"httpProtocols": stringSlice(c.HTTPProtocols),
+		"default":       llx.BoolData(c.Default),
+		"bulk":          llx.BoolData(c.Bulk),
+		"createdAt":     llx.TimeDataPtr(c.CreatedAt),
+		"updatedAt":     llx.TimeDataPtr(c.UpdatedAt),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlFastlyTlsConfiguration), nil
+}
+
+func (r *mqlFastlyTlsConfiguration) id() (string, error) {
+	return r.Id.Data, nil
+}
+
+// lookupTLSConfiguration finds a TLS configuration by ID in the account's
+// configuration list, which is fetched once and cached on the root resource, so
+// resolving many activations costs one list walk rather than a request each.
+// It returns nil when id is empty or the list has no such configuration.
+func lookupTLSConfiguration(runtime *plugin.Runtime, id string) (*mqlFastlyTlsConfiguration, error) {
+	if id == "" {
+		return nil, nil
+	}
+	res, err := CreateResource(runtime, ResourceFastly, map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	configs := res.(*mqlFastly).GetTlsConfigurations()
+	if configs.Error != nil {
+		return nil, configs.Error
+	}
+	return findTLSConfiguration(configs.Data, id), nil
+}
+
+// findTLSConfiguration returns the configuration with the given ID from a list
+// of fastly.tls.configuration resources, or nil when none matches.
+func findTLSConfiguration(configs []any, id string) *mqlFastlyTlsConfiguration {
+	for _, c := range configs {
+		cfg, ok := c.(*mqlFastlyTlsConfiguration)
+		if ok && cfg.Id.Data == id {
+			return cfg
+		}
+	}
+	return nil
+}
+
+// tlsConfigurationID returns the ID of a TLS configuration relation, or empty
+// when the relation is absent.
+func tlsConfigurationID(c *fastly.TLSConfiguration) string {
+	if c == nil {
+		return ""
+	}
+	return c.ID
 }
 
 // tlsDomainNames extracts the hostnames from a list of TLS domains. A TLS

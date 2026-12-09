@@ -12,7 +12,8 @@ option root = "fastly"
 // A Fastly account, read through the Fastly API. `services` lists the delivery
 // and compute services, each with the domains it answers on and the backends it
 // forwards to. `tlsSubscriptions`, `tlsCertificates`, and `tlsActivations` cover
-// TLS for the account's domains, and `users` lists the account's users.
+// TLS for the account's domains, `tlsConfigurations` the TLS and HTTP protocol
+// versions offered to clients, and `users` lists the account's users.
 fastly @root {
 	// Services on the account
 	services() []fastly.service
@@ -22,6 +23,8 @@ fastly @root {
 	tlsCertificates() []fastly.tls.certificate
 	// TLS activations enabling TLS on the account's domains
 	tlsActivations() []fastly.tls.activation
+	// TLS configurations setting the protocol versions offered to clients
+	tlsConfigurations() []fastly.tls.configuration
 	// Users on the account
 	users() []fastly.user
 }
@@ -173,6 +176,8 @@ private fastly.tls.subscription @defaults("commonName state certificateAuthority
 	createdAt time
 	// Time the subscription was last updated
 	updatedAt time
+	// TLS configuration applied to the subscription's domains
+	configuration() fastly.tls.configuration
 }
 
 // Fastly TLS certificate
@@ -221,6 +226,34 @@ private fastly.tls.activation @defaults("domain") {
 	createdAt time
 	// Certificate served for the domain
 	certificate() fastly.tls.certificate
+	// TLS configuration that sets the protocol versions offered on the domain
+	configuration() fastly.tls.configuration
+}
+
+// Fastly TLS configuration
+//
+// The TLS and HTTP protocol versions Fastly offers clients on the domains served
+// under it. `tlsProtocols` lists the accepted TLS versions, for example 1.2 and
+// 1.3, and `httpProtocols` the HTTP versions, for example http/1.1 and http/2.
+// TLS activations and subscriptions name the configuration they use in their
+// `configuration` field.
+private fastly.tls.configuration @defaults("name tlsProtocols") {
+	// Configuration ID
+	id string
+	// Configuration name
+	name string
+	// TLS protocol versions accepted from clients, for example 1.2 and 1.3
+	tlsProtocols []string
+	// HTTP protocol versions offered to clients, for example http/1.1 and http/2
+	httpProtocols []string
+	// Whether this is the account's default TLS configuration
+	default bool
+	// Whether the configuration is used for Platform TLS, the bulk certificate service
+	bulk bool
+	// Time the configuration was created
+	createdAt time
+	// Time the configuration was last updated
+	updatedAt time
 }
 
 // Fastly user

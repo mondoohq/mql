@@ -1,6 +1,6 @@
 # Fastly Provider
 
-The `fastly` provider connects to a Fastly account through the [Fastly API](https://www.fastly.com/documentation/reference/api/) and inventories it with read-only calls. It exposes the account's services with the domains they answer on and the backends they forward to, the origin health checks, the managed TLS subscriptions, the TLS certificates served for the account's domains with their validity windows, the TLS activations that enable TLS on each domain, and the account's users, so you can audit a Fastly account for the hostnames it serves, the origins behind them, backends reached without TLS or without certificate verification, and certificates that are expiring.
+The `fastly` provider connects to a Fastly account through the [Fastly API](https://www.fastly.com/documentation/reference/api/) and inventories it with read-only calls. It exposes the account's services with the domains they answer on and the backends they forward to, the origin health checks, the managed TLS subscriptions, the TLS certificates served for the account's domains with their validity windows, the TLS activations that enable TLS on each domain, the TLS configurations that set the TLS and HTTP protocol versions offered to clients, and the account's users, so you can audit a Fastly account for the hostnames it serves, the origins behind them, backends reached without TLS or without certificate verification, and certificates that are expiring.
 
 ## Prerequisites
 
@@ -71,6 +71,20 @@ mql> fastly.tlsCertificates.where(notAfter < time.now + 30*time.day) { name issu
 mql> fastly.tlsActivations { domain certificate { issuedTo issuer notAfter } }
 ```
 
+**Domains that still accept TLS 1.0 or 1.1**
+
+`tlsProtocols` on a TLS configuration lists the TLS versions Fastly accepts from clients on the domains that use it.
+
+```shell
+mql> fastly.tlsActivations.where(configuration.tlsProtocols.any(_ == "1.0" || _ == "1.1")) { domain configuration { name tlsProtocols } }
+```
+
+**TLS configurations and the protocol versions they offer**
+
+```shell
+mql> fastly.tlsConfigurations { name default tlsProtocols httpProtocols }
+```
+
 **Managed TLS subscriptions that are not yet issued**
 
 ```shell
@@ -85,7 +99,7 @@ mql> fastly.users.where(twoFactorAuthEnabled == false) { login role }
 
 ## Resources
 
-The provider exposes the `fastly` account root with `services`, `tlsSubscriptions`, `tlsCertificates`, `tlsActivations`, and `users`. Each `fastly.service` carries its `domains`, `backends`, and `healthChecks`. A `fastly.service.backend` links to the `fastly.service.healthCheck` that gates its traffic, and a `fastly.tls.activation` links to the `fastly.tls.certificate` it serves. See the generated resource reference for every field.
+The provider exposes the `fastly` account root with `services`, `tlsSubscriptions`, `tlsCertificates`, `tlsActivations`, `tlsConfigurations`, and `users`. Each `fastly.service` carries its `domains`, `backends`, and `healthChecks`. A `fastly.service.backend` links to the `fastly.service.healthCheck` that gates its traffic, a `fastly.tls.activation` links to the `fastly.tls.certificate` it serves, and activations and subscriptions link to the `fastly.tls.configuration` that sets their TLS protocol versions. See the generated resource reference for every field.
 
 ## Verification
 
