@@ -9,21 +9,28 @@ import (
 	"go.mondoo.com/mql/mqlc/parser"
 )
 
-// Reads are the places where a piece of MQL reads the platform of the asset.
+// Reads are the places where a piece of MQL reads the platform name or the
+// family of the asset.
 type Reads struct {
 	// Names are the strings that the MQL compares asset.platform with, by ==
 	// or by !=. They are sorted and each name is there one time.
 	Names []string
-	// Unchecked is the number of places that read the platform in another
-	// form, so that Names does not show what they accept. Examples are a
-	// comparison with a regular expression, asset.platform.contains("x") and
-	// a block on asset, which can read the platform.
+	// Families are the strings that the MQL looks for in asset.family, with
+	// asset.family.contains("x"). They are sorted and each family is there
+	// one time.
+	Families []string
+	// Unchecked is the number of places that read the platform name or the
+	// family in another form, so that Names and Families do not show what
+	// they accept. Examples are a comparison with a regular expression,
+	// asset.platform.contains("x"), asset.family.contains(/x|y/) and a block
+	// on asset, which can read the two.
 	Unchecked int
 }
 
-// ReadsOf returns the places where the MQL reads the platform of the asset.
-// It reads the syntax of the MQL only. Thus it needs no provider schema, and
-// it does not follow a variable or a property that holds the platform.
+// ReadsOf returns the places where the MQL reads the platform name or the
+// family of the asset. It reads the syntax of the MQL only. Thus it needs no
+// provider schema, and it does not follow a variable or a property that
+// holds the value.
 func ReadsOf(mql string) (Reads, error) {
 	ast, err := parser.Parse(mql)
 	if err != nil {
@@ -43,6 +50,8 @@ func ReadsOf(mql string) (Reads, error) {
 
 	slices.Sort(reads.Names)
 	reads.Names = slices.Compact(reads.Names)
+	slices.Sort(reads.Families)
+	reads.Families = slices.Compact(reads.Families)
 	return reads, nil
 }
 
@@ -65,7 +74,11 @@ func (r *Reads) addOperand(operand *parser.Operand) {
 		r.Names = append(r.Names, name)
 		return
 	}
-	if readsPlatform(operand) {
+	if family, ok := containedFamily(operand); ok {
+		r.Families = append(r.Families, family)
+		return
+	}
+	if readsPlatformOrFamily(operand) {
 		r.Unchecked++
 	}
 
@@ -110,16 +123,28 @@ func comparedPlatformName(operand *parser.Operand) (string, bool) {
 	return "", false
 }
 
-// readsPlatform reports if the operand starts with asset.platform, or is a
-// block on asset.
-func readsPlatform(operand *parser.Operand) bool {
+// containedFamily returns the string of asset.family.contains("x").
+func containedFamily(operand *parser.Operand) (string, bool) {
+	if !isIdent(operand, "asset") || len(operand.Calls) != 3 || len(operand.Block) != 0 {
+		return "", false
+	}
+	calls := operand.Calls
+	if !isIdentCall(calls[0], "family") || !isIdentCall(calls[1], "contains") || len(calls[2].Function) != 1 {
+		return "", false
+	}
+	return stringOf(calls[2].Function[0].Value)
+}
+
+// readsPlatformOrFamily reports if the operand starts with asset.platform or
+// asset.family, or is a block on asset.
+func readsPlatformOrFamily(operand *parser.Operand) bool {
 	if !isIdent(operand, "asset") {
 		return false
 	}
 	if len(operand.Calls) == 0 {
 		return len(operand.Block) > 0
 	}
-	return isIdentCall(operand.Calls[0], "platform")
+	return isIdentCall(operand.Calls[0], "platform") || isIdentCall(operand.Calls[0], "family")
 }
 
 // isAssetPlatform reports if the expression is asset.platform and no more.

@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 // Package platforms holds the platforms that the providers of this repository
-// can set on an asset, and finds the platform names that a piece of MQL
-// compares asset.platform with. A check on policy content uses the two to
-// report a platform name that no provider sets.
+// can set on an asset, and finds the platform names and the families that a
+// piece of MQL reads from the asset. A check on policy content uses the two
+// to report a platform name or a family that no provider sets.
 package platforms
 
 import (
@@ -64,4 +64,15 @@ func Names(lists []plugin.PlatformList) []string {
 		}
 	}
 	return names
+}
+
+// Families returns the families of all the platforms in the lists.
+func Families(lists []plugin.PlatformList) []string {
+	var families []string
+	for _, list := range lists {
+		for _, platform := range list.Platforms {
+			families = append(families, platform.Family...)
+		}
+	}
+	return families
 }

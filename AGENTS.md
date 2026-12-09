@@ -107,7 +107,7 @@ SKIP_COMPILE=yes make providers/build/<p>
 git status --porcelain providers/<p>    # anything listed here belongs in the commit
 ```
 
-The same target writes `resources/<p>.platforms.json`, the platforms the provider can set on an asset (from `Platforms` in `config/config.go`). When that file changes, run `make providers/platforms` and commit `platforms/platforms.json` with it: the collected list of all providers, which a check on policy content reads to find a platform name that no provider sets.
+The same target writes `resources/<p>.platforms.json`, the platforms the provider can set on an asset (from `Platforms` in `config/config.go`). When that file changes, run `make providers/platforms` and commit `platforms/platforms.json` with it: the collected list of all providers, which a check on policy content reads to find a platform name or a family that no provider sets.
 
 **Schema-change report (ADR 040 part 5).** Codegen diffs the committed `*.resources.json` and logs each delta additive or breaking (type changed, resource/field/alias removed, became private or mandatory, list type changed, init signature moved). `WARN breaking schema change` isn't "fix your code", it means choose: deprecate-and-add instead of mutating (§5), or a migration lens once phase 2 lands. Say which in the PR. `--fail-on-breaking` gates it (off by default). Fires once, since generation writes the new schema and a second run compares new against new. Git holds the baseline: if you missed the warning, revert the generated files and regenerate.
 
@@ -210,7 +210,7 @@ Rules:
 - After the edit, run `SKIP_COMPILE=yes make providers/build/<p>` and then `make providers/platforms`. Commit `resources/<p>.platforms.json` and `platforms/platforms.json` with the code.
 - Never edit the two JSON files by hand. They are copies of the catalog.
 
-Why this matters: a check on policy content compares each `asset.platform == "<name>"` filter with these lists. A platform that is not in the catalog makes that check reject a correct filter. A catalog entry with a name that the provider does not set lets a filter pass that selects no asset. The same applies to the family, the kind and the runtime: the lists say which assets a filter on `asset.family`, `asset.kind` or `asset.runtime` can select, and an asset that disagrees with its entry makes them wrong.
+Why this matters: a check on policy content compares each `asset.platform == "<name>"` filter and each `asset.family.contains("<family>")` filter with these lists. A name or a family that is not in the catalog makes that check reject a correct filter. A catalog entry with a name or a family that the provider does not set lets a filter pass that selects no asset. The check does not read the kind and the runtime. Filters on `asset.kind` and `asset.runtime` select on them, so they must agree with the entry too.
 
 The bug is an absence, so look for it. Each platform that the first two commands print must take all four parts from a catalog entry. Each line that the third command prints changes a part outside the catalog:
 

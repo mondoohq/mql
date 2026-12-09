@@ -22,6 +22,11 @@ func TestAll(t *testing.T) {
 	// family of the tailscale platforms. No provider sets them as a platform.
 	assert.NotContains(t, names, "linux")
 	assert.NotContains(t, names, "tailscale")
+
+	families := Families(lists)
+	assert.Contains(t, families, "linux")
+	assert.Contains(t, families, "tailscale")
+	assert.NotContains(t, families, "ubuntu")
 }
 
 func TestRead(t *testing.T) {
@@ -53,4 +58,15 @@ func TestNames(t *testing.T) {
 		{Provider: "gamma", Platforms: []*plugin.PlatformInfo{{Name: "gamma-host"}}},
 	})
 	assert.Equal(t, []string{"alpha-org", "alpha-user", "gamma-host"}, names)
+}
+
+func TestFamilies(t *testing.T) {
+	families := Families([]plugin.PlatformList{
+		{Provider: "alpha", Platforms: []*plugin.PlatformInfo{
+			{Name: "alpha-org", Family: []string{"alpha"}},
+			{Name: "alpha-host", Family: []string{"alpha", "alpha-compute"}},
+		}},
+		{Provider: "beta", Platforms: []*plugin.PlatformInfo{{Name: "beta-org"}}},
+	})
+	assert.Equal(t, []string{"alpha", "alpha", "alpha-compute"}, families)
 }
