@@ -573,12 +573,12 @@ vault.pki.role @defaults("name keyType keyBits") {
   issuer() vault.pki.issuer
   // Key type of the certificates
   //
-  // One of rsa, ec, ed25519 or any. With any the role accepts every key
-  // type and size a request brings.
+  // One of rsa, ec, ed25519, ml-dsa or any. With any the role accepts every
+  // key type and size a request brings.
   keyType string
   // Key size in bits
   //
-  // Zero means the default of the key type.
+  // Zero means the default of the key type. Not used for ed25519 and ml-dsa.
   keyBits int
   // Size of the signature hash in bits
   //
