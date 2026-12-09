@@ -53,6 +53,9 @@ func (c *compiler) checkFieldValues(ref uint64, raw *llx.Primitive) error {
 	if err != nil || !limited {
 		return nil
 	}
+	if raw == nil {
+		return fmt.Errorf("cannot check the values of %s: the value to compare it with is missing", field)
+	}
 	data := raw.RawData()
 	return checkRawValue(field, allowed, data.Type, data.Value)
 }
