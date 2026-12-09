@@ -415,6 +415,7 @@ const (
 	ResourceAzureSubscriptionPolicyComplianceSummary                                                    string = "azure.subscription.policy.complianceSummary"
 	ResourceAzureSubscriptionIotService                                                                 string = "azure.subscription.iotService"
 	ResourceAzureSubscriptionIotServiceIotHub                                                           string = "azure.subscription.iotService.iotHub"
+	ResourceAzureSubscriptionIotServiceIotHubCertificate                                                string = "azure.subscription.iotService.iotHub.certificate"
 	ResourceAzureSubscriptionIotServiceIotHubIpFilterRule                                               string = "azure.subscription.iotService.iotHub.ipFilterRule"
 	ResourceAzureSubscriptionCacheService                                                               string = "azure.subscription.cacheService"
 	ResourceAzureSubscriptionCacheServiceRedisEnterpriseCluster                                         string = "azure.subscription.cacheService.redisEnterpriseCluster"
@@ -495,6 +496,7 @@ const (
 	ResourceAzureSubscriptionEventGridServiceDomain                                                     string = "azure.subscription.eventGridService.domain"
 	ResourceAzureSubscriptionEventGridServiceEventSubscription                                          string = "azure.subscription.eventGridService.eventSubscription"
 	ResourceAzureSubscriptionEventGridServiceNamespace                                                  string = "azure.subscription.eventGridService.namespace"
+	ResourceAzureSubscriptionEventGridServiceNamespaceCaCertificate                                     string = "azure.subscription.eventGridService.namespace.caCertificate"
 	ResourceAzureSubscriptionDnsService                                                                 string = "azure.subscription.dnsService"
 	ResourceAzureSubscriptionDnsServiceZone                                                             string = "azure.subscription.dnsService.zone"
 	ResourceAzureSubscriptionDnsServiceZoneRecordSet                                                    string = "azure.subscription.dnsService.zone.recordSet"
@@ -2269,6 +2271,10 @@ func init() {
 			Init:   initAzureSubscriptionIotServiceIotHub,
 			Create: createAzureSubscriptionIotServiceIotHub,
 		},
+		"azure.subscription.iotService.iotHub.certificate": {
+			// to override args, implement: initAzureSubscriptionIotServiceIotHubCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAzureSubscriptionIotServiceIotHubCertificate,
+		},
 		"azure.subscription.iotService.iotHub.ipFilterRule": {
 			// to override args, implement: initAzureSubscriptionIotServiceIotHubIpFilterRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAzureSubscriptionIotServiceIotHubIpFilterRule,
@@ -2588,6 +2594,10 @@ func init() {
 		"azure.subscription.eventGridService.namespace": {
 			// to override args, implement: initAzureSubscriptionEventGridServiceNamespace(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAzureSubscriptionEventGridServiceNamespace,
+		},
+		"azure.subscription.eventGridService.namespace.caCertificate": {
+			// to override args, implement: initAzureSubscriptionEventGridServiceNamespaceCaCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAzureSubscriptionEventGridServiceNamespaceCaCertificate,
 		},
 		"azure.subscription.dnsService": {
 			Init:   initAzureSubscriptionDnsService,
@@ -4761,6 +4771,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azure.subscription.computeService.diskEncryptionSet.activeKeySourceVaultId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionComputeServiceDiskEncryptionSet).GetActiveKeySourceVaultId()).ToDataRes(types.String)
 	},
+	"azure.subscription.computeService.diskEncryptionSet.activeKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionComputeServiceDiskEncryptionSet).GetActiveKey()).ToDataRes(types.Resource("azure.subscription.keyVaultService.key"))
+	},
+	"azure.subscription.computeService.diskEncryptionSet.activeKeyVault": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionComputeServiceDiskEncryptionSet).GetActiveKeyVault()).ToDataRes(types.Resource("azure.subscription.keyVaultService.vault"))
+	},
 	"azure.subscription.computeService.diskEncryptionSet.rotationToLatestKeyVersionEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionComputeServiceDiskEncryptionSet).GetRotationToLatestKeyVersionEnabled()).ToDataRes(types.Bool)
 	},
@@ -5703,6 +5719,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azure.subscription.databricksService.workspace.diskEncryptionSetId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionDatabricksServiceWorkspace).GetDiskEncryptionSetId()).ToDataRes(types.String)
 	},
+	"azure.subscription.databricksService.workspace.diskEncryptionSet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionDatabricksServiceWorkspace).GetDiskEncryptionSet()).ToDataRes(types.Resource("azure.subscription.computeService.diskEncryptionSet"))
+	},
 	"azure.subscription.databricksService.workspace.managedResourceGroupId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionDatabricksServiceWorkspace).GetManagedResourceGroupId()).ToDataRes(types.String)
 	},
@@ -5724,6 +5743,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azure.subscription.databricksService.workspace.managedDiskKeyVersion": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionDatabricksServiceWorkspace).GetManagedDiskKeyVersion()).ToDataRes(types.String)
 	},
+	"azure.subscription.databricksService.workspace.managedDiskKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionDatabricksServiceWorkspace).GetManagedDiskKey()).ToDataRes(types.Resource("azure.subscription.keyVaultService.key"))
+	},
 	"azure.subscription.databricksService.workspace.managedServicesKeySource": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionDatabricksServiceWorkspace).GetManagedServicesKeySource()).ToDataRes(types.String)
 	},
@@ -5735,6 +5757,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"azure.subscription.databricksService.workspace.managedServicesKeyVersion": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionDatabricksServiceWorkspace).GetManagedServicesKeyVersion()).ToDataRes(types.String)
+	},
+	"azure.subscription.databricksService.workspace.managedServicesKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionDatabricksServiceWorkspace).GetManagedServicesKey()).ToDataRes(types.Resource("azure.subscription.keyVaultService.key"))
 	},
 	"azure.subscription.databricksService.workspace.creationTime": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionDatabricksServiceWorkspace).GetCreationTime()).ToDataRes(types.Time)
@@ -6213,6 +6238,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azure.subscription.networkService.virtualNetworkGateway.vpnClientAddressPool": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionNetworkServiceVirtualNetworkGateway).GetVpnClientAddressPool()).ToDataRes(types.Array(types.String))
 	},
+	"azure.subscription.networkService.virtualNetworkGateway.vpnClientProtocols": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionNetworkServiceVirtualNetworkGateway).GetVpnClientProtocols()).ToDataRes(types.Array(types.String))
+	},
+	"azure.subscription.networkService.virtualNetworkGateway.vpnClientRootCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionNetworkServiceVirtualNetworkGateway).GetVpnClientRootCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"azure.subscription.networkService.virtualNetworkGateway.vpnClientRevokedCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionNetworkServiceVirtualNetworkGateway).GetVpnClientRevokedCertificates()).ToDataRes(types.Map(types.String, types.String))
+	},
 	"azure.subscription.networkService.virtualNetworkGateway.aadTenant": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionNetworkServiceVirtualNetworkGateway).GetAadTenant()).ToDataRes(types.String)
 	},
@@ -6440,6 +6474,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"azure.subscription.networkService.firewallPolicy.transportSecurityKeyVaultSecretId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionNetworkServiceFirewallPolicy).GetTransportSecurityKeyVaultSecretId()).ToDataRes(types.String)
+	},
+	"azure.subscription.networkService.firewallPolicy.transportSecurityKeyVaultSecret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionNetworkServiceFirewallPolicy).GetTransportSecurityKeyVaultSecret()).ToDataRes(types.Resource("azure.subscription.keyVaultService.secret"))
 	},
 	"azure.subscription.networkService.firewallPolicy.dnsProxyEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionNetworkServiceFirewallPolicy).GetDnsProxyEnabled()).ToDataRes(types.Bool)
@@ -6815,6 +6852,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"azure.subscription.networkService.virtualNetworkGateway.connection.ipsecPolicies": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionNetworkServiceVirtualNetworkGatewayConnection).GetIpsecPolicies()).ToDataRes(types.Array(types.Resource("azure.subscription.networkService.virtualNetworkGateway.connection.ipsecPolicy")))
+	},
+	"azure.subscription.networkService.virtualNetworkGateway.connection.authenticationType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionNetworkServiceVirtualNetworkGatewayConnection).GetAuthenticationType()).ToDataRes(types.String)
+	},
+	"azure.subscription.networkService.virtualNetworkGateway.connection.inboundAuthCertificateChain": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionNetworkServiceVirtualNetworkGatewayConnection).GetInboundAuthCertificateChain()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"azure.subscription.networkService.virtualNetworkGateway.connection.inboundAuthCertificateSubjectName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionNetworkServiceVirtualNetworkGatewayConnection).GetInboundAuthCertificateSubjectName()).ToDataRes(types.String)
+	},
+	"azure.subscription.networkService.virtualNetworkGateway.connection.outboundAuthCertificateSecret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionNetworkServiceVirtualNetworkGatewayConnection).GetOutboundAuthCertificateSecret()).ToDataRes(types.Resource("azure.subscription.keyVaultService.secret"))
 	},
 	"azure.subscription.networkService.virtualNetworkGateway.connection.ipsecPolicy.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionNetworkServiceVirtualNetworkGatewayConnectionIpsecPolicy).GetId()).ToDataRes(types.String)
@@ -8460,6 +8509,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azure.subscription.networkService.applicationGateway.backendHttpSettings.trustedRootCertificateIds": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewayBackendHttpSettings).GetTrustedRootCertificateIds()).ToDataRes(types.Array(types.String))
 	},
+	"azure.subscription.networkService.applicationGateway.backendHttpSettings.trustedRootCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewayBackendHttpSettings).GetTrustedRootCertificates()).ToDataRes(types.Array(types.Resource("azure.subscription.networkService.applicationGateway.trustedRootCertificate")))
+	},
 	"azure.subscription.networkService.applicationGateway.backendHttpSettings.cookieBasedAffinity": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewayBackendHttpSettings).GetCookieBasedAffinity()).ToDataRes(types.String)
 	},
@@ -8516,6 +8568,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"azure.subscription.networkService.applicationGateway.sslProfile.trustedClientCertificateIds": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslProfile).GetTrustedClientCertificateIds()).ToDataRes(types.Array(types.String))
+	},
+	"azure.subscription.networkService.applicationGateway.sslProfile.trustedClientCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslProfile).GetTrustedClientCertificates()).ToDataRes(types.Array(types.Resource("azure.subscription.networkService.applicationGateway.trustedClientCertificate")))
 	},
 	"azure.subscription.networkService.applicationGateway.sslProfile.provisioningState": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslProfile).GetProvisioningState()).ToDataRes(types.String)
@@ -10827,6 +10882,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azure.subscription.storageService.account.encryptionScope.keyVaultKeyUri": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionStorageServiceAccountEncryptionScope).GetKeyVaultKeyUri()).ToDataRes(types.String)
 	},
+	"azure.subscription.storageService.account.encryptionScope.key": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionStorageServiceAccountEncryptionScope).GetKey()).ToDataRes(types.Resource("azure.subscription.keyVaultService.key"))
+	},
 	"azure.subscription.storageService.account.encryptionScope.currentVersionedKeyIdentifier": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionStorageServiceAccountEncryptionScope).GetCurrentVersionedKeyIdentifier()).ToDataRes(types.String)
 	},
@@ -12129,6 +12187,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azure.subscription.webService.certificate.systemMetadata": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionWebServiceCertificate).GetSystemMetadata()).ToDataRes(types.Resource("azure.subscription.systemData"))
 	},
+	"azure.subscription.webService.certificate.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionWebServiceCertificate).GetCertificate()).ToDataRes(types.Resource("certificate"))
+	},
+	"azure.subscription.webService.certificate.keyVault": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionWebServiceCertificate).GetKeyVault()).ToDataRes(types.Resource("azure.subscription.keyVaultService.vault"))
+	},
+	"azure.subscription.webService.certificate.keyVaultSecretName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionWebServiceCertificate).GetKeyVaultSecretName()).ToDataRes(types.String)
+	},
+	"azure.subscription.webService.certificate.keyVaultSecretStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionWebServiceCertificate).GetKeyVaultSecretStatus()).ToDataRes(types.String)
+	},
+	"azure.subscription.webService.certificate.keyVaultSecret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionWebServiceCertificate).GetKeyVaultSecret()).ToDataRes(types.Resource("azure.subscription.keyVaultService.secret"))
+	},
 	"azure.subscription.webService.staticSite.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionWebServiceStaticSite).GetId()).ToDataRes(types.String)
 	},
@@ -12218,6 +12291,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"azure.subscription.webService.appsite.hostNameBinding.virtualIP": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionWebServiceAppsiteHostNameBinding).GetVirtualIP()).ToDataRes(types.String)
+	},
+	"azure.subscription.webService.appsite.hostNameBinding.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionWebServiceAppsiteHostNameBinding).GetCertificate()).ToDataRes(types.Resource("azure.subscription.webService.certificate"))
 	},
 	"azure.subscription.webService.appsite.hostNameBinding.systemMetadata": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionWebServiceAppsiteHostNameBinding).GetSystemMetadata()).ToDataRes(types.Resource("azure.subscription.systemData"))
@@ -14898,6 +14974,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azure.subscription.keyVaultService.certificate.policy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionKeyVaultServiceCertificate).GetPolicy()).ToDataRes(types.Resource("azure.subscription.keyVaultService.certificate.policy"))
 	},
+	"azure.subscription.keyVaultService.certificate.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionKeyVaultServiceCertificate).GetCertificate()).ToDataRes(types.Resource("certificate"))
+	},
+	"azure.subscription.keyVaultService.certificate.key": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionKeyVaultServiceCertificate).GetKey()).ToDataRes(types.Resource("azure.subscription.keyVaultService.key"))
+	},
+	"azure.subscription.keyVaultService.certificate.secret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionKeyVaultServiceCertificate).GetSecret()).ToDataRes(types.Resource("azure.subscription.keyVaultService.secret"))
+	},
 	"azure.subscription.keyVaultService.certificate.policy.x509CertificateProperties": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionKeyVaultServiceCertificatePolicy).GetX509CertificateProperties()).ToDataRes(types.Resource("azure.subscription.keyVaultService.certificate.policy.x509CertificateProperties"))
 	},
@@ -17391,6 +17476,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azure.subscription.aksService.cluster.linuxSshPublicKeys": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionAksServiceCluster).GetLinuxSshPublicKeys()).ToDataRes(types.Array(types.String))
 	},
+	"azure.subscription.aksService.cluster.linuxSshKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionAksServiceCluster).GetLinuxSshKeys()).ToDataRes(types.Array(types.Dict))
+	},
 	"azure.subscription.aksService.cluster.windowsAdminUsername": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionAksServiceCluster).GetWindowsAdminUsername()).ToDataRes(types.String)
 	},
@@ -18162,8 +18250,38 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azure.subscription.iotService.iotHub.ipFilterRules": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionIotServiceIotHub).GetIpFilterRules()).ToDataRes(types.Array(types.Resource("azure.subscription.iotService.iotHub.ipFilterRule")))
 	},
+	"azure.subscription.iotService.iotHub.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionIotServiceIotHub).GetCertificates()).ToDataRes(types.Array(types.Resource("azure.subscription.iotService.iotHub.certificate")))
+	},
 	"azure.subscription.iotService.iotHub.systemMetadata": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionIotServiceIotHub).GetSystemMetadata()).ToDataRes(types.Resource("azure.subscription.systemData"))
+	},
+	"azure.subscription.iotService.iotHub.certificate.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionIotServiceIotHubCertificate).GetId()).ToDataRes(types.String)
+	},
+	"azure.subscription.iotService.iotHub.certificate.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionIotServiceIotHubCertificate).GetName()).ToDataRes(types.String)
+	},
+	"azure.subscription.iotService.iotHub.certificate.subject": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionIotServiceIotHubCertificate).GetSubject()).ToDataRes(types.String)
+	},
+	"azure.subscription.iotService.iotHub.certificate.thumbprint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionIotServiceIotHubCertificate).GetThumbprint()).ToDataRes(types.String)
+	},
+	"azure.subscription.iotService.iotHub.certificate.isVerified": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionIotServiceIotHubCertificate).GetIsVerified()).ToDataRes(types.Bool)
+	},
+	"azure.subscription.iotService.iotHub.certificate.expiry": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionIotServiceIotHubCertificate).GetExpiry()).ToDataRes(types.Time)
+	},
+	"azure.subscription.iotService.iotHub.certificate.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionIotServiceIotHubCertificate).GetCreated()).ToDataRes(types.Time)
+	},
+	"azure.subscription.iotService.iotHub.certificate.updated": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionIotServiceIotHubCertificate).GetUpdated()).ToDataRes(types.Time)
+	},
+	"azure.subscription.iotService.iotHub.certificate.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionIotServiceIotHubCertificate).GetCertificate()).ToDataRes(types.Resource("certificate"))
 	},
 	"azure.subscription.iotService.iotHub.ipFilterRule.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionIotServiceIotHubIpFilterRule).GetName()).ToDataRes(types.String)
@@ -20145,6 +20263,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azure.subscription.serviceBusService.namespace.cmkKeys": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionServiceBusServiceNamespace).GetCmkKeys()).ToDataRes(types.Array(types.Dict))
 	},
+	"azure.subscription.serviceBusService.namespace.encryptionKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionServiceBusServiceNamespace).GetEncryptionKeys()).ToDataRes(types.Array(types.Resource("azure.subscription.keyVaultService.key")))
+	},
 	"azure.subscription.serviceBusService.namespace.networkRules": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionServiceBusServiceNamespace).GetNetworkRules()).ToDataRes(types.Resource("azure.subscription.serviceBusService.namespace.networkRules"))
 	},
@@ -20384,6 +20505,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"azure.subscription.eventHubService.namespace.cmkKeys": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionEventHubServiceNamespace).GetCmkKeys()).ToDataRes(types.Array(types.Dict))
+	},
+	"azure.subscription.eventHubService.namespace.encryptionKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionEventHubServiceNamespace).GetEncryptionKeys()).ToDataRes(types.Array(types.Resource("azure.subscription.keyVaultService.key")))
 	},
 	"azure.subscription.eventHubService.namespace.networkRules": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionEventHubServiceNamespace).GetNetworkRules()).ToDataRes(types.Resource("azure.subscription.eventHubService.namespace.networkRules"))
@@ -20756,6 +20880,30 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"azure.subscription.eventGridService.namespace.systemMetadata": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionEventGridServiceNamespace).GetSystemMetadata()).ToDataRes(types.Resource("azure.subscription.systemData"))
+	},
+	"azure.subscription.eventGridService.namespace.caCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionEventGridServiceNamespace).GetCaCertificates()).ToDataRes(types.Array(types.Resource("azure.subscription.eventGridService.namespace.caCertificate")))
+	},
+	"azure.subscription.eventGridService.namespace.caCertificate.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionEventGridServiceNamespaceCaCertificate).GetId()).ToDataRes(types.String)
+	},
+	"azure.subscription.eventGridService.namespace.caCertificate.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionEventGridServiceNamespaceCaCertificate).GetName()).ToDataRes(types.String)
+	},
+	"azure.subscription.eventGridService.namespace.caCertificate.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionEventGridServiceNamespaceCaCertificate).GetDescription()).ToDataRes(types.String)
+	},
+	"azure.subscription.eventGridService.namespace.caCertificate.issueTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionEventGridServiceNamespaceCaCertificate).GetIssueTime()).ToDataRes(types.Time)
+	},
+	"azure.subscription.eventGridService.namespace.caCertificate.expiryTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionEventGridServiceNamespaceCaCertificate).GetExpiryTime()).ToDataRes(types.Time)
+	},
+	"azure.subscription.eventGridService.namespace.caCertificate.provisioningState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionEventGridServiceNamespaceCaCertificate).GetProvisioningState()).ToDataRes(types.String)
+	},
+	"azure.subscription.eventGridService.namespace.caCertificate.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionEventGridServiceNamespaceCaCertificate).GetCertificate()).ToDataRes(types.Resource("certificate"))
 	},
 	"azure.subscription.dnsService.subscriptionId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionDnsService).GetSubscriptionId()).ToDataRes(types.String)
@@ -23880,6 +24028,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azure.subscription.appConfigurationService.configurationStore.cmkKeyIdentifier": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionAppConfigurationServiceConfigurationStore).GetCmkKeyIdentifier()).ToDataRes(types.String)
 	},
+	"azure.subscription.appConfigurationService.configurationStore.cmkKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionAppConfigurationServiceConfigurationStore).GetCmkKey()).ToDataRes(types.Resource("azure.subscription.keyVaultService.key"))
+	},
 	"azure.subscription.appConfigurationService.configurationStore.cmkIdentityClientId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionAppConfigurationServiceConfigurationStore).GetCmkIdentityClientId()).ToDataRes(types.String)
 	},
@@ -24510,6 +24661,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azure.subscription.cognitiveServicesService.account.encryptionScope.keyVaultKeyVersion": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountEncryptionScope).GetKeyVaultKeyVersion()).ToDataRes(types.String)
 	},
+	"azure.subscription.cognitiveServicesService.account.encryptionScope.key": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountEncryptionScope).GetKey()).ToDataRes(types.Resource("azure.subscription.keyVaultService.key"))
+	},
 	"azure.subscription.cognitiveServicesService.account.encryptionScope.keyIdentityClientId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountEncryptionScope).GetKeyIdentityClientId()).ToDataRes(types.String)
 	},
@@ -25026,6 +25180,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azure.subscription.kustoService.cluster.cmkKeyVersion": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionKustoServiceCluster).GetCmkKeyVersion()).ToDataRes(types.String)
 	},
+	"azure.subscription.kustoService.cluster.cmkKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionKustoServiceCluster).GetCmkKey()).ToDataRes(types.Resource("azure.subscription.keyVaultService.key"))
+	},
 	"azure.subscription.kustoService.cluster.cmkFederatedIdentityClientId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionKustoServiceCluster).GetCmkFederatedIdentityClientId()).ToDataRes(types.String)
 	},
@@ -25076,6 +25233,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"azure.subscription.kustoService.cluster.database.cmkKeyVersion": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionKustoServiceClusterDatabase).GetCmkKeyVersion()).ToDataRes(types.String)
+	},
+	"azure.subscription.kustoService.cluster.database.cmkKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionKustoServiceClusterDatabase).GetCmkKey()).ToDataRes(types.Resource("azure.subscription.keyVaultService.key"))
 	},
 	"azure.subscription.kustoService.cluster.database.leaderClusterResourceId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionKustoServiceClusterDatabase).GetLeaderClusterResourceId()).ToDataRes(types.String)
@@ -25295,6 +25455,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"azure.subscription.automationService.account.cmkKeyVaultUri": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionAutomationServiceAccount).GetCmkKeyVaultUri()).ToDataRes(types.String)
+	},
+	"azure.subscription.automationService.account.cmkKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionAutomationServiceAccount).GetCmkKey()).ToDataRes(types.Resource("azure.subscription.keyVaultService.key"))
 	},
 	"azure.subscription.automationService.account.creationTime": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionAutomationServiceAccount).GetCreationTime()).ToDataRes(types.Time)
@@ -28902,6 +29065,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAzureSubscriptionComputeServiceDiskEncryptionSet).ActiveKeySourceVaultId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"azure.subscription.computeService.diskEncryptionSet.activeKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionComputeServiceDiskEncryptionSet).ActiveKey, ok = plugin.RawToTValue[*mqlAzureSubscriptionKeyVaultServiceKey](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.computeService.diskEncryptionSet.activeKeyVault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionComputeServiceDiskEncryptionSet).ActiveKeyVault, ok = plugin.RawToTValue[*mqlAzureSubscriptionKeyVaultServiceVault](v.Value, v.Error)
+		return
+	},
 	"azure.subscription.computeService.diskEncryptionSet.rotationToLatestKeyVersionEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionComputeServiceDiskEncryptionSet).RotationToLatestKeyVersionEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -30226,6 +30397,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAzureSubscriptionDatabricksServiceWorkspace).DiskEncryptionSetId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"azure.subscription.databricksService.workspace.diskEncryptionSet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionDatabricksServiceWorkspace).DiskEncryptionSet, ok = plugin.RawToTValue[*mqlAzureSubscriptionComputeServiceDiskEncryptionSet](v.Value, v.Error)
+		return
+	},
 	"azure.subscription.databricksService.workspace.managedResourceGroupId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionDatabricksServiceWorkspace).ManagedResourceGroupId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -30254,6 +30429,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAzureSubscriptionDatabricksServiceWorkspace).ManagedDiskKeyVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"azure.subscription.databricksService.workspace.managedDiskKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionDatabricksServiceWorkspace).ManagedDiskKey, ok = plugin.RawToTValue[*mqlAzureSubscriptionKeyVaultServiceKey](v.Value, v.Error)
+		return
+	},
 	"azure.subscription.databricksService.workspace.managedServicesKeySource": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionDatabricksServiceWorkspace).ManagedServicesKeySource, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -30268,6 +30447,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"azure.subscription.databricksService.workspace.managedServicesKeyVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionDatabricksServiceWorkspace).ManagedServicesKeyVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.databricksService.workspace.managedServicesKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionDatabricksServiceWorkspace).ManagedServicesKey, ok = plugin.RawToTValue[*mqlAzureSubscriptionKeyVaultServiceKey](v.Value, v.Error)
 		return
 	},
 	"azure.subscription.databricksService.workspace.creationTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -30946,6 +31129,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAzureSubscriptionNetworkServiceVirtualNetworkGateway).VpnClientAddressPool, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"azure.subscription.networkService.virtualNetworkGateway.vpnClientProtocols": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionNetworkServiceVirtualNetworkGateway).VpnClientProtocols, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.networkService.virtualNetworkGateway.vpnClientRootCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionNetworkServiceVirtualNetworkGateway).VpnClientRootCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.networkService.virtualNetworkGateway.vpnClientRevokedCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionNetworkServiceVirtualNetworkGateway).VpnClientRevokedCertificates, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
 	"azure.subscription.networkService.virtualNetworkGateway.aadTenant": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionNetworkServiceVirtualNetworkGateway).AadTenant, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -31276,6 +31471,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"azure.subscription.networkService.firewallPolicy.transportSecurityKeyVaultSecretId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionNetworkServiceFirewallPolicy).TransportSecurityKeyVaultSecretId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.networkService.firewallPolicy.transportSecurityKeyVaultSecret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionNetworkServiceFirewallPolicy).TransportSecurityKeyVaultSecret, ok = plugin.RawToTValue[*mqlAzureSubscriptionKeyVaultServiceSecret](v.Value, v.Error)
 		return
 	},
 	"azure.subscription.networkService.firewallPolicy.dnsProxyEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -31820,6 +32019,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"azure.subscription.networkService.virtualNetworkGateway.connection.ipsecPolicies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionNetworkServiceVirtualNetworkGatewayConnection).IpsecPolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.networkService.virtualNetworkGateway.connection.authenticationType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionNetworkServiceVirtualNetworkGatewayConnection).AuthenticationType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.networkService.virtualNetworkGateway.connection.inboundAuthCertificateChain": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionNetworkServiceVirtualNetworkGatewayConnection).InboundAuthCertificateChain, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.networkService.virtualNetworkGateway.connection.inboundAuthCertificateSubjectName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionNetworkServiceVirtualNetworkGatewayConnection).InboundAuthCertificateSubjectName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.networkService.virtualNetworkGateway.connection.outboundAuthCertificateSecret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionNetworkServiceVirtualNetworkGatewayConnection).OutboundAuthCertificateSecret, ok = plugin.RawToTValue[*mqlAzureSubscriptionKeyVaultServiceSecret](v.Value, v.Error)
 		return
 	},
 	"azure.subscription.networkService.virtualNetworkGateway.connection.ipsecPolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -34178,6 +34393,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewayBackendHttpSettings).TrustedRootCertificateIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"azure.subscription.networkService.applicationGateway.backendHttpSettings.trustedRootCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewayBackendHttpSettings).TrustedRootCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"azure.subscription.networkService.applicationGateway.backendHttpSettings.cookieBasedAffinity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewayBackendHttpSettings).CookieBasedAffinity, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -34260,6 +34479,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"azure.subscription.networkService.applicationGateway.sslProfile.trustedClientCertificateIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslProfile).TrustedClientCertificateIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.networkService.applicationGateway.sslProfile.trustedClientCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslProfile).TrustedClientCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"azure.subscription.networkService.applicationGateway.sslProfile.provisioningState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -37602,6 +37825,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAzureSubscriptionStorageServiceAccountEncryptionScope).KeyVaultKeyUri, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"azure.subscription.storageService.account.encryptionScope.key": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionStorageServiceAccountEncryptionScope).Key, ok = plugin.RawToTValue[*mqlAzureSubscriptionKeyVaultServiceKey](v.Value, v.Error)
+		return
+	},
 	"azure.subscription.storageService.account.encryptionScope.currentVersionedKeyIdentifier": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionStorageServiceAccountEncryptionScope).CurrentVersionedKeyIdentifier, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -39482,6 +39709,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAzureSubscriptionWebServiceCertificate).SystemMetadata, ok = plugin.RawToTValue[*mqlAzureSubscriptionSystemData](v.Value, v.Error)
 		return
 	},
+	"azure.subscription.webService.certificate.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionWebServiceCertificate).Certificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.webService.certificate.keyVault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionWebServiceCertificate).KeyVault, ok = plugin.RawToTValue[*mqlAzureSubscriptionKeyVaultServiceVault](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.webService.certificate.keyVaultSecretName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionWebServiceCertificate).KeyVaultSecretName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.webService.certificate.keyVaultSecretStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionWebServiceCertificate).KeyVaultSecretStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.webService.certificate.keyVaultSecret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionWebServiceCertificate).KeyVaultSecret, ok = plugin.RawToTValue[*mqlAzureSubscriptionKeyVaultServiceSecret](v.Value, v.Error)
+		return
+	},
 	"azure.subscription.webService.staticSite.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionWebServiceStaticSite).__id, ok = v.Value.(string)
 		return
@@ -39608,6 +39855,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"azure.subscription.webService.appsite.hostNameBinding.virtualIP": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionWebServiceAppsiteHostNameBinding).VirtualIP, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.webService.appsite.hostNameBinding.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionWebServiceAppsiteHostNameBinding).Certificate, ok = plugin.RawToTValue[*mqlAzureSubscriptionWebServiceCertificate](v.Value, v.Error)
 		return
 	},
 	"azure.subscription.webService.appsite.hostNameBinding.systemMetadata": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -43478,6 +43729,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAzureSubscriptionKeyVaultServiceCertificate).Policy, ok = plugin.RawToTValue[*mqlAzureSubscriptionKeyVaultServiceCertificatePolicy](v.Value, v.Error)
 		return
 	},
+	"azure.subscription.keyVaultService.certificate.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionKeyVaultServiceCertificate).Certificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.keyVaultService.certificate.key": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionKeyVaultServiceCertificate).Key, ok = plugin.RawToTValue[*mqlAzureSubscriptionKeyVaultServiceKey](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.keyVaultService.certificate.secret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionKeyVaultServiceCertificate).Secret, ok = plugin.RawToTValue[*mqlAzureSubscriptionKeyVaultServiceSecret](v.Value, v.Error)
+		return
+	},
 	"azure.subscription.keyVaultService.certificate.policy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionKeyVaultServiceCertificatePolicy).__id, ok = v.Value.(string)
 		return
@@ -47142,6 +47405,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAzureSubscriptionAksServiceCluster).LinuxSshPublicKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"azure.subscription.aksService.cluster.linuxSshKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionAksServiceCluster).LinuxSshKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"azure.subscription.aksService.cluster.windowsAdminUsername": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionAksServiceCluster).WindowsAdminUsername, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -48258,8 +48525,52 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAzureSubscriptionIotServiceIotHub).IpFilterRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"azure.subscription.iotService.iotHub.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionIotServiceIotHub).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"azure.subscription.iotService.iotHub.systemMetadata": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionIotServiceIotHub).SystemMetadata, ok = plugin.RawToTValue[*mqlAzureSubscriptionSystemData](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.iotService.iotHub.certificate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionIotServiceIotHubCertificate).__id, ok = v.Value.(string)
+		return
+	},
+	"azure.subscription.iotService.iotHub.certificate.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionIotServiceIotHubCertificate).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.iotService.iotHub.certificate.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionIotServiceIotHubCertificate).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.iotService.iotHub.certificate.subject": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionIotServiceIotHubCertificate).Subject, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.iotService.iotHub.certificate.thumbprint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionIotServiceIotHubCertificate).Thumbprint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.iotService.iotHub.certificate.isVerified": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionIotServiceIotHubCertificate).IsVerified, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.iotService.iotHub.certificate.expiry": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionIotServiceIotHubCertificate).Expiry, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.iotService.iotHub.certificate.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionIotServiceIotHubCertificate).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.iotService.iotHub.certificate.updated": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionIotServiceIotHubCertificate).Updated, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.iotService.iotHub.certificate.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionIotServiceIotHubCertificate).Certificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
 		return
 	},
 	"azure.subscription.iotService.iotHub.ipFilterRule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -51146,6 +51457,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAzureSubscriptionServiceBusServiceNamespace).CmkKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"azure.subscription.serviceBusService.namespace.encryptionKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionServiceBusServiceNamespace).EncryptionKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"azure.subscription.serviceBusService.namespace.networkRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionServiceBusServiceNamespace).NetworkRules, ok = plugin.RawToTValue[*mqlAzureSubscriptionServiceBusServiceNamespaceNetworkRules](v.Value, v.Error)
 		return
@@ -51496,6 +51811,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"azure.subscription.eventHubService.namespace.cmkKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionEventHubServiceNamespace).CmkKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.eventHubService.namespace.encryptionKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionEventHubServiceNamespace).EncryptionKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"azure.subscription.eventHubService.namespace.networkRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -52036,6 +52355,42 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"azure.subscription.eventGridService.namespace.systemMetadata": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionEventGridServiceNamespace).SystemMetadata, ok = plugin.RawToTValue[*mqlAzureSubscriptionSystemData](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.eventGridService.namespace.caCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionEventGridServiceNamespace).CaCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.eventGridService.namespace.caCertificate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionEventGridServiceNamespaceCaCertificate).__id, ok = v.Value.(string)
+		return
+	},
+	"azure.subscription.eventGridService.namespace.caCertificate.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionEventGridServiceNamespaceCaCertificate).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.eventGridService.namespace.caCertificate.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionEventGridServiceNamespaceCaCertificate).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.eventGridService.namespace.caCertificate.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionEventGridServiceNamespaceCaCertificate).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.eventGridService.namespace.caCertificate.issueTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionEventGridServiceNamespaceCaCertificate).IssueTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.eventGridService.namespace.caCertificate.expiryTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionEventGridServiceNamespaceCaCertificate).ExpiryTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.eventGridService.namespace.caCertificate.provisioningState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionEventGridServiceNamespaceCaCertificate).ProvisioningState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.eventGridService.namespace.caCertificate.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionEventGridServiceNamespaceCaCertificate).Certificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
 		return
 	},
 	"azure.subscription.dnsService.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -56558,6 +56913,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAzureSubscriptionAppConfigurationServiceConfigurationStore).CmkKeyIdentifier, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"azure.subscription.appConfigurationService.configurationStore.cmkKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionAppConfigurationServiceConfigurationStore).CmkKey, ok = plugin.RawToTValue[*mqlAzureSubscriptionKeyVaultServiceKey](v.Value, v.Error)
+		return
+	},
 	"azure.subscription.appConfigurationService.configurationStore.cmkIdentityClientId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionAppConfigurationServiceConfigurationStore).CmkIdentityClientId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -57466,6 +57825,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountEncryptionScope).KeyVaultKeyVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"azure.subscription.cognitiveServicesService.account.encryptionScope.key": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountEncryptionScope).Key, ok = plugin.RawToTValue[*mqlAzureSubscriptionKeyVaultServiceKey](v.Value, v.Error)
+		return
+	},
 	"azure.subscription.cognitiveServicesService.account.encryptionScope.keyIdentityClientId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionCognitiveServicesServiceAccountEncryptionScope).KeyIdentityClientId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -58210,6 +58573,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAzureSubscriptionKustoServiceCluster).CmkKeyVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"azure.subscription.kustoService.cluster.cmkKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionKustoServiceCluster).CmkKey, ok = plugin.RawToTValue[*mqlAzureSubscriptionKeyVaultServiceKey](v.Value, v.Error)
+		return
+	},
 	"azure.subscription.kustoService.cluster.cmkFederatedIdentityClientId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionKustoServiceCluster).CmkFederatedIdentityClientId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -58280,6 +58647,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"azure.subscription.kustoService.cluster.database.cmkKeyVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionKustoServiceClusterDatabase).CmkKeyVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.kustoService.cluster.database.cmkKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionKustoServiceClusterDatabase).CmkKey, ok = plugin.RawToTValue[*mqlAzureSubscriptionKeyVaultServiceKey](v.Value, v.Error)
 		return
 	},
 	"azure.subscription.kustoService.cluster.database.leaderClusterResourceId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -58604,6 +58975,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"azure.subscription.automationService.account.cmkKeyVaultUri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionAutomationServiceAccount).CmkKeyVaultUri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.automationService.account.cmkKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionAutomationServiceAccount).CmkKey, ok = plugin.RawToTValue[*mqlAzureSubscriptionKeyVaultServiceKey](v.Value, v.Error)
 		return
 	},
 	"azure.subscription.automationService.account.creationTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -65759,6 +66134,8 @@ type mqlAzureSubscriptionComputeServiceDiskEncryptionSet struct {
 	EncryptionType                    plugin.TValue[string]
 	ActiveKeyUrl                      plugin.TValue[string]
 	ActiveKeySourceVaultId            plugin.TValue[string]
+	ActiveKey                         plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceKey]
+	ActiveKeyVault                    plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceVault]
 	RotationToLatestKeyVersionEnabled plugin.TValue[bool]
 	LastKeyRotationTimestamp          plugin.TValue[*time.Time]
 	ProvisioningState                 plugin.TValue[string]
@@ -65834,6 +66211,38 @@ func (c *mqlAzureSubscriptionComputeServiceDiskEncryptionSet) GetActiveKeyUrl() 
 
 func (c *mqlAzureSubscriptionComputeServiceDiskEncryptionSet) GetActiveKeySourceVaultId() *plugin.TValue[string] {
 	return &c.ActiveKeySourceVaultId
+}
+
+func (c *mqlAzureSubscriptionComputeServiceDiskEncryptionSet) GetActiveKey() *plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceKey] {
+	return plugin.GetOrCompute[*mqlAzureSubscriptionKeyVaultServiceKey](&c.ActiveKey, func() (*mqlAzureSubscriptionKeyVaultServiceKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.computeService.diskEncryptionSet", c.__id, "activeKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAzureSubscriptionKeyVaultServiceKey), nil
+			}
+		}
+
+		return c.activeKey()
+	})
+}
+
+func (c *mqlAzureSubscriptionComputeServiceDiskEncryptionSet) GetActiveKeyVault() *plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceVault] {
+	return plugin.GetOrCompute[*mqlAzureSubscriptionKeyVaultServiceVault](&c.ActiveKeyVault, func() (*mqlAzureSubscriptionKeyVaultServiceVault, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.computeService.diskEncryptionSet", c.__id, "activeKeyVault")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAzureSubscriptionKeyVaultServiceVault), nil
+			}
+		}
+
+		return c.activeKeyVault()
+	})
 }
 
 func (c *mqlAzureSubscriptionComputeServiceDiskEncryptionSet) GetRotationToLatestKeyVersionEnabled() *plugin.TValue[bool] {
@@ -68443,6 +68852,7 @@ type mqlAzureSubscriptionDatabricksServiceWorkspace struct {
 	CreatedBy                       plugin.TValue[any]
 	UpdatedBy                       plugin.TValue[any]
 	DiskEncryptionSetId             plugin.TValue[string]
+	DiskEncryptionSet               plugin.TValue[*mqlAzureSubscriptionComputeServiceDiskEncryptionSet]
 	ManagedResourceGroupId          plugin.TValue[string]
 	ProvisioningState               plugin.TValue[string]
 	WorkspaceId                     plugin.TValue[string]
@@ -68450,10 +68860,12 @@ type mqlAzureSubscriptionDatabricksServiceWorkspace struct {
 	ManagedDiskKeyVaultUri          plugin.TValue[string]
 	ManagedDiskKeyName              plugin.TValue[string]
 	ManagedDiskKeyVersion           plugin.TValue[string]
+	ManagedDiskKey                  plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceKey]
 	ManagedServicesKeySource        plugin.TValue[string]
 	ManagedServicesKeyVaultUri      plugin.TValue[string]
 	ManagedServicesKeyName          plugin.TValue[string]
 	ManagedServicesKeyVersion       plugin.TValue[string]
+	ManagedServicesKey              plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceKey]
 	CreationTime                    plugin.TValue[*time.Time]
 	SystemMetadata                  plugin.TValue[*mqlAzureSubscriptionSystemData]
 }
@@ -68619,6 +69031,22 @@ func (c *mqlAzureSubscriptionDatabricksServiceWorkspace) GetDiskEncryptionSetId(
 	return &c.DiskEncryptionSetId
 }
 
+func (c *mqlAzureSubscriptionDatabricksServiceWorkspace) GetDiskEncryptionSet() *plugin.TValue[*mqlAzureSubscriptionComputeServiceDiskEncryptionSet] {
+	return plugin.GetOrCompute[*mqlAzureSubscriptionComputeServiceDiskEncryptionSet](&c.DiskEncryptionSet, func() (*mqlAzureSubscriptionComputeServiceDiskEncryptionSet, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.databricksService.workspace", c.__id, "diskEncryptionSet")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAzureSubscriptionComputeServiceDiskEncryptionSet), nil
+			}
+		}
+
+		return c.diskEncryptionSet()
+	})
+}
+
 func (c *mqlAzureSubscriptionDatabricksServiceWorkspace) GetManagedResourceGroupId() *plugin.TValue[string] {
 	return &c.ManagedResourceGroupId
 }
@@ -68647,6 +69075,22 @@ func (c *mqlAzureSubscriptionDatabricksServiceWorkspace) GetManagedDiskKeyVersio
 	return &c.ManagedDiskKeyVersion
 }
 
+func (c *mqlAzureSubscriptionDatabricksServiceWorkspace) GetManagedDiskKey() *plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceKey] {
+	return plugin.GetOrCompute[*mqlAzureSubscriptionKeyVaultServiceKey](&c.ManagedDiskKey, func() (*mqlAzureSubscriptionKeyVaultServiceKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.databricksService.workspace", c.__id, "managedDiskKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAzureSubscriptionKeyVaultServiceKey), nil
+			}
+		}
+
+		return c.managedDiskKey()
+	})
+}
+
 func (c *mqlAzureSubscriptionDatabricksServiceWorkspace) GetManagedServicesKeySource() *plugin.TValue[string] {
 	return &c.ManagedServicesKeySource
 }
@@ -68661,6 +69105,22 @@ func (c *mqlAzureSubscriptionDatabricksServiceWorkspace) GetManagedServicesKeyNa
 
 func (c *mqlAzureSubscriptionDatabricksServiceWorkspace) GetManagedServicesKeyVersion() *plugin.TValue[string] {
 	return &c.ManagedServicesKeyVersion
+}
+
+func (c *mqlAzureSubscriptionDatabricksServiceWorkspace) GetManagedServicesKey() *plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceKey] {
+	return plugin.GetOrCompute[*mqlAzureSubscriptionKeyVaultServiceKey](&c.ManagedServicesKey, func() (*mqlAzureSubscriptionKeyVaultServiceKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.databricksService.workspace", c.__id, "managedServicesKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAzureSubscriptionKeyVaultServiceKey), nil
+			}
+		}
+
+		return c.managedServicesKey()
+	})
 }
 
 func (c *mqlAzureSubscriptionDatabricksServiceWorkspace) GetCreationTime() *plugin.TValue[*time.Time] {
@@ -70453,6 +70913,9 @@ type mqlAzureSubscriptionNetworkServiceVirtualNetworkGateway struct {
 	VpnClientIpsecPolicies          plugin.TValue[[]any]
 	VpnClientAuthenticationTypes    plugin.TValue[[]any]
 	VpnClientAddressPool            plugin.TValue[[]any]
+	VpnClientProtocols              plugin.TValue[[]any]
+	VpnClientRootCertificates       plugin.TValue[[]any]
+	VpnClientRevokedCertificates    plugin.TValue[map[string]any]
 	AadTenant                       plugin.TValue[string]
 	AadAudience                     plugin.TValue[string]
 	AadIssuer                       plugin.TValue[string]
@@ -70667,6 +71130,30 @@ func (c *mqlAzureSubscriptionNetworkServiceVirtualNetworkGateway) GetVpnClientAu
 
 func (c *mqlAzureSubscriptionNetworkServiceVirtualNetworkGateway) GetVpnClientAddressPool() *plugin.TValue[[]any] {
 	return &c.VpnClientAddressPool
+}
+
+func (c *mqlAzureSubscriptionNetworkServiceVirtualNetworkGateway) GetVpnClientProtocols() *plugin.TValue[[]any] {
+	return &c.VpnClientProtocols
+}
+
+func (c *mqlAzureSubscriptionNetworkServiceVirtualNetworkGateway) GetVpnClientRootCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.VpnClientRootCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.networkService.virtualNetworkGateway", c.__id, "vpnClientRootCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.vpnClientRootCertificates()
+	})
+}
+
+func (c *mqlAzureSubscriptionNetworkServiceVirtualNetworkGateway) GetVpnClientRevokedCertificates() *plugin.TValue[map[string]any] {
+	return &c.VpnClientRevokedCertificates
 }
 
 func (c *mqlAzureSubscriptionNetworkServiceVirtualNetworkGateway) GetAadTenant() *plugin.TValue[string] {
@@ -71405,6 +71892,7 @@ type mqlAzureSubscriptionNetworkServiceFirewallPolicy struct {
 	ThreatIntelAllowedIpAddresses        plugin.TValue[[]any]
 	TransportSecurityCertificateName     plugin.TValue[string]
 	TransportSecurityKeyVaultSecretId    plugin.TValue[string]
+	TransportSecurityKeyVaultSecret      plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceSecret]
 	DnsProxyEnabled                      plugin.TValue[bool]
 	DnsRequireProxyForNetworkRules       plugin.TValue[bool]
 	DnsServers                           plugin.TValue[[]any]
@@ -71514,6 +72002,22 @@ func (c *mqlAzureSubscriptionNetworkServiceFirewallPolicy) GetTransportSecurityC
 
 func (c *mqlAzureSubscriptionNetworkServiceFirewallPolicy) GetTransportSecurityKeyVaultSecretId() *plugin.TValue[string] {
 	return &c.TransportSecurityKeyVaultSecretId
+}
+
+func (c *mqlAzureSubscriptionNetworkServiceFirewallPolicy) GetTransportSecurityKeyVaultSecret() *plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceSecret] {
+	return plugin.GetOrCompute[*mqlAzureSubscriptionKeyVaultServiceSecret](&c.TransportSecurityKeyVaultSecret, func() (*mqlAzureSubscriptionKeyVaultServiceSecret, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.networkService.firewallPolicy", c.__id, "transportSecurityKeyVaultSecret")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAzureSubscriptionKeyVaultServiceSecret), nil
+			}
+		}
+
+		return c.transportSecurityKeyVaultSecret()
+	})
 }
 
 func (c *mqlAzureSubscriptionNetworkServiceFirewallPolicy) GetDnsProxyEnabled() *plugin.TValue[bool] {
@@ -72615,29 +73119,33 @@ type mqlAzureSubscriptionNetworkServiceVirtualNetworkGatewayConnection struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAzureSubscriptionNetworkServiceVirtualNetworkGatewayConnectionInternal
-	Id                             plugin.TValue[string]
-	Name                           plugin.TValue[string]
-	Type                           plugin.TValue[string]
-	Etag                           plugin.TValue[string]
-	Location                       plugin.TValue[string]
-	Tags                           plugin.TValue[map[string]any]
-	Properties                     plugin.TValue[any]
-	ConnectionType                 plugin.TValue[string]
-	ConnectionStatus               plugin.TValue[string]
-	ConnectionMode                 plugin.TValue[string]
-	ConnectionProtocol             plugin.TValue[string]
-	ProvisioningState              plugin.TValue[string]
-	EnableBgp                      plugin.TValue[bool]
-	UsePolicyBasedTrafficSelectors plugin.TValue[bool]
-	UseLocalAzureIpAddress         plugin.TValue[bool]
-	DpdTimeoutSeconds              plugin.TValue[int64]
-	RoutingWeight                  plugin.TValue[int64]
-	RoutingConfiguration           plugin.TValue[any]
-	IngressBytesTransferred        plugin.TValue[int64]
-	EgressBytesTransferred         plugin.TValue[int64]
-	LocalNetworkGateway2           plugin.TValue[*mqlAzureSubscriptionNetworkServiceLocalNetworkGateway]
-	VirtualNetworkGateway2         plugin.TValue[*mqlAzureSubscriptionNetworkServiceVirtualNetworkGateway]
-	IpsecPolicies                  plugin.TValue[[]any]
+	Id                                plugin.TValue[string]
+	Name                              plugin.TValue[string]
+	Type                              plugin.TValue[string]
+	Etag                              plugin.TValue[string]
+	Location                          plugin.TValue[string]
+	Tags                              plugin.TValue[map[string]any]
+	Properties                        plugin.TValue[any]
+	ConnectionType                    plugin.TValue[string]
+	ConnectionStatus                  plugin.TValue[string]
+	ConnectionMode                    plugin.TValue[string]
+	ConnectionProtocol                plugin.TValue[string]
+	ProvisioningState                 plugin.TValue[string]
+	EnableBgp                         plugin.TValue[bool]
+	UsePolicyBasedTrafficSelectors    plugin.TValue[bool]
+	UseLocalAzureIpAddress            plugin.TValue[bool]
+	DpdTimeoutSeconds                 plugin.TValue[int64]
+	RoutingWeight                     plugin.TValue[int64]
+	RoutingConfiguration              plugin.TValue[any]
+	IngressBytesTransferred           plugin.TValue[int64]
+	EgressBytesTransferred            plugin.TValue[int64]
+	LocalNetworkGateway2              plugin.TValue[*mqlAzureSubscriptionNetworkServiceLocalNetworkGateway]
+	VirtualNetworkGateway2            plugin.TValue[*mqlAzureSubscriptionNetworkServiceVirtualNetworkGateway]
+	IpsecPolicies                     plugin.TValue[[]any]
+	AuthenticationType                plugin.TValue[string]
+	InboundAuthCertificateChain       plugin.TValue[[]any]
+	InboundAuthCertificateSubjectName plugin.TValue[string]
+	OutboundAuthCertificateSecret     plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceSecret]
 }
 
 // createAzureSubscriptionNetworkServiceVirtualNetworkGatewayConnection creates a new instance of this resource
@@ -72802,6 +73310,46 @@ func (c *mqlAzureSubscriptionNetworkServiceVirtualNetworkGatewayConnection) GetI
 		}
 
 		return c.ipsecPolicies()
+	})
+}
+
+func (c *mqlAzureSubscriptionNetworkServiceVirtualNetworkGatewayConnection) GetAuthenticationType() *plugin.TValue[string] {
+	return &c.AuthenticationType
+}
+
+func (c *mqlAzureSubscriptionNetworkServiceVirtualNetworkGatewayConnection) GetInboundAuthCertificateChain() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.InboundAuthCertificateChain, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.networkService.virtualNetworkGateway.connection", c.__id, "inboundAuthCertificateChain")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.inboundAuthCertificateChain()
+	})
+}
+
+func (c *mqlAzureSubscriptionNetworkServiceVirtualNetworkGatewayConnection) GetInboundAuthCertificateSubjectName() *plugin.TValue[string] {
+	return &c.InboundAuthCertificateSubjectName
+}
+
+func (c *mqlAzureSubscriptionNetworkServiceVirtualNetworkGatewayConnection) GetOutboundAuthCertificateSecret() *plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceSecret] {
+	return plugin.GetOrCompute[*mqlAzureSubscriptionKeyVaultServiceSecret](&c.OutboundAuthCertificateSecret, func() (*mqlAzureSubscriptionKeyVaultServiceSecret, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.networkService.virtualNetworkGateway.connection", c.__id, "outboundAuthCertificateSecret")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAzureSubscriptionKeyVaultServiceSecret), nil
+			}
+		}
+
+		return c.outboundAuthCertificateSecret()
 	})
 }
 
@@ -78343,6 +78891,7 @@ type mqlAzureSubscriptionNetworkServiceApplicationGatewayBackendHttpSettings str
 	ValidateSNI                    plugin.TValue[bool]
 	TrustedRootCertificateNames    plugin.TValue[[]any]
 	TrustedRootCertificateIds      plugin.TValue[[]any]
+	TrustedRootCertificates        plugin.TValue[[]any]
 	CookieBasedAffinity            plugin.TValue[string]
 	RequestTimeout                 plugin.TValue[int64]
 	ProvisioningState              plugin.TValue[string]
@@ -78427,6 +78976,22 @@ func (c *mqlAzureSubscriptionNetworkServiceApplicationGatewayBackendHttpSettings
 
 func (c *mqlAzureSubscriptionNetworkServiceApplicationGatewayBackendHttpSettings) GetTrustedRootCertificateIds() *plugin.TValue[[]any] {
 	return &c.TrustedRootCertificateIds
+}
+
+func (c *mqlAzureSubscriptionNetworkServiceApplicationGatewayBackendHttpSettings) GetTrustedRootCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TrustedRootCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.networkService.applicationGateway.backendHttpSettings", c.__id, "trustedRootCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.trustedRootCertificates()
+	})
 }
 
 func (c *mqlAzureSubscriptionNetworkServiceApplicationGatewayBackendHttpSettings) GetCookieBasedAffinity() *plugin.TValue[string] {
@@ -78517,6 +79082,7 @@ type mqlAzureSubscriptionNetworkServiceApplicationGatewaySslProfile struct {
 	VerifyClientRevocation        plugin.TValue[string]
 	TrustedClientCertificateNames plugin.TValue[[]any]
 	TrustedClientCertificateIds   plugin.TValue[[]any]
+	TrustedClientCertificates     plugin.TValue[[]any]
 	ProvisioningState             plugin.TValue[string]
 }
 
@@ -78615,6 +79181,22 @@ func (c *mqlAzureSubscriptionNetworkServiceApplicationGatewaySslProfile) GetTrus
 
 func (c *mqlAzureSubscriptionNetworkServiceApplicationGatewaySslProfile) GetTrustedClientCertificateIds() *plugin.TValue[[]any] {
 	return &c.TrustedClientCertificateIds
+}
+
+func (c *mqlAzureSubscriptionNetworkServiceApplicationGatewaySslProfile) GetTrustedClientCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TrustedClientCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.networkService.applicationGateway.sslProfile", c.__id, "trustedClientCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.trustedClientCertificates()
+	})
 }
 
 func (c *mqlAzureSubscriptionNetworkServiceApplicationGatewaySslProfile) GetProvisioningState() *plugin.TValue[string] {
@@ -86254,6 +86836,7 @@ type mqlAzureSubscriptionStorageServiceAccountEncryptionScope struct {
 	State                           plugin.TValue[string]
 	RequireInfrastructureEncryption plugin.TValue[bool]
 	KeyVaultKeyUri                  plugin.TValue[string]
+	Key                             plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceKey]
 	CurrentVersionedKeyIdentifier   plugin.TValue[string]
 	LastKeyRotationTimestamp        plugin.TValue[*time.Time]
 	CreationTime                    plugin.TValue[*time.Time]
@@ -86324,6 +86907,22 @@ func (c *mqlAzureSubscriptionStorageServiceAccountEncryptionScope) GetRequireInf
 
 func (c *mqlAzureSubscriptionStorageServiceAccountEncryptionScope) GetKeyVaultKeyUri() *plugin.TValue[string] {
 	return &c.KeyVaultKeyUri
+}
+
+func (c *mqlAzureSubscriptionStorageServiceAccountEncryptionScope) GetKey() *plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceKey] {
+	return plugin.GetOrCompute[*mqlAzureSubscriptionKeyVaultServiceKey](&c.Key, func() (*mqlAzureSubscriptionKeyVaultServiceKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.storageService.account.encryptionScope", c.__id, "key")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAzureSubscriptionKeyVaultServiceKey), nil
+			}
+		}
+
+		return c.key()
+	})
 }
 
 func (c *mqlAzureSubscriptionStorageServiceAccountEncryptionScope) GetCurrentVersionedKeyIdentifier() *plugin.TValue[string] {
@@ -90602,19 +91201,24 @@ type mqlAzureSubscriptionWebServiceCertificate struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAzureSubscriptionWebServiceCertificateInternal
-	Id             plugin.TValue[string]
-	Name           plugin.TValue[string]
-	Location       plugin.TValue[string]
-	Tags           plugin.TValue[map[string]any]
-	Properties     plugin.TValue[any]
-	Thumbprint     plugin.TValue[string]
-	SubjectName    plugin.TValue[string]
-	Issuer         plugin.TValue[string]
-	IssueDate      plugin.TValue[*time.Time]
-	ExpirationDate plugin.TValue[*time.Time]
-	HostNames      plugin.TValue[[]any]
-	Valid          plugin.TValue[bool]
-	SystemMetadata plugin.TValue[*mqlAzureSubscriptionSystemData]
+	Id                   plugin.TValue[string]
+	Name                 plugin.TValue[string]
+	Location             plugin.TValue[string]
+	Tags                 plugin.TValue[map[string]any]
+	Properties           plugin.TValue[any]
+	Thumbprint           plugin.TValue[string]
+	SubjectName          plugin.TValue[string]
+	Issuer               plugin.TValue[string]
+	IssueDate            plugin.TValue[*time.Time]
+	ExpirationDate       plugin.TValue[*time.Time]
+	HostNames            plugin.TValue[[]any]
+	Valid                plugin.TValue[bool]
+	SystemMetadata       plugin.TValue[*mqlAzureSubscriptionSystemData]
+	Certificate          plugin.TValue[plugin.Resource]
+	KeyVault             plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceVault]
+	KeyVaultSecretName   plugin.TValue[string]
+	KeyVaultSecretStatus plugin.TValue[string]
+	KeyVaultSecret       plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceSecret]
 }
 
 // createAzureSubscriptionWebServiceCertificate creates a new instance of this resource
@@ -90715,6 +91319,62 @@ func (c *mqlAzureSubscriptionWebServiceCertificate) GetSystemMetadata() *plugin.
 		}
 
 		return c.systemMetadata()
+	})
+}
+
+func (c *mqlAzureSubscriptionWebServiceCertificate) GetCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.Certificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.webService.certificate", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.certificate()
+	})
+}
+
+func (c *mqlAzureSubscriptionWebServiceCertificate) GetKeyVault() *plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceVault] {
+	return plugin.GetOrCompute[*mqlAzureSubscriptionKeyVaultServiceVault](&c.KeyVault, func() (*mqlAzureSubscriptionKeyVaultServiceVault, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.webService.certificate", c.__id, "keyVault")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAzureSubscriptionKeyVaultServiceVault), nil
+			}
+		}
+
+		return c.keyVault()
+	})
+}
+
+func (c *mqlAzureSubscriptionWebServiceCertificate) GetKeyVaultSecretName() *plugin.TValue[string] {
+	return &c.KeyVaultSecretName
+}
+
+func (c *mqlAzureSubscriptionWebServiceCertificate) GetKeyVaultSecretStatus() *plugin.TValue[string] {
+	return &c.KeyVaultSecretStatus
+}
+
+func (c *mqlAzureSubscriptionWebServiceCertificate) GetKeyVaultSecret() *plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceSecret] {
+	return plugin.GetOrCompute[*mqlAzureSubscriptionKeyVaultServiceSecret](&c.KeyVaultSecret, func() (*mqlAzureSubscriptionKeyVaultServiceSecret, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.webService.certificate", c.__id, "keyVaultSecret")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAzureSubscriptionKeyVaultServiceSecret), nil
+			}
+		}
+
+		return c.keyVaultSecret()
 	})
 }
 
@@ -90905,6 +91565,7 @@ type mqlAzureSubscriptionWebServiceAppsiteHostNameBinding struct {
 	SslState       plugin.TValue[string]
 	Thumbprint     plugin.TValue[string]
 	VirtualIP      plugin.TValue[string]
+	Certificate    plugin.TValue[*mqlAzureSubscriptionWebServiceCertificate]
 	SystemMetadata plugin.TValue[*mqlAzureSubscriptionSystemData]
 }
 
@@ -90967,6 +91628,22 @@ func (c *mqlAzureSubscriptionWebServiceAppsiteHostNameBinding) GetThumbprint() *
 
 func (c *mqlAzureSubscriptionWebServiceAppsiteHostNameBinding) GetVirtualIP() *plugin.TValue[string] {
 	return &c.VirtualIP
+}
+
+func (c *mqlAzureSubscriptionWebServiceAppsiteHostNameBinding) GetCertificate() *plugin.TValue[*mqlAzureSubscriptionWebServiceCertificate] {
+	return plugin.GetOrCompute[*mqlAzureSubscriptionWebServiceCertificate](&c.Certificate, func() (*mqlAzureSubscriptionWebServiceCertificate, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.webService.appsite.hostNameBinding", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAzureSubscriptionWebServiceCertificate), nil
+			}
+		}
+
+		return c.certificate()
+	})
 }
 
 func (c *mqlAzureSubscriptionWebServiceAppsiteHostNameBinding) GetSystemMetadata() *plugin.TValue[*mqlAzureSubscriptionSystemData] {
@@ -100333,7 +101010,7 @@ func (c *mqlAzureSubscriptionKeyVaultServiceKeyRotationPolicyObjectAction) GetTi
 type mqlAzureSubscriptionKeyVaultServiceCertificate struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlAzureSubscriptionKeyVaultServiceCertificateInternal it will be used here
+	mqlAzureSubscriptionKeyVaultServiceCertificateInternal
 	Id            plugin.TValue[string]
 	Tags          plugin.TValue[map[string]any]
 	X5t           plugin.TValue[string]
@@ -100347,6 +101024,9 @@ type mqlAzureSubscriptionKeyVaultServiceCertificate struct {
 	Version       plugin.TValue[string]
 	Versions      plugin.TValue[[]any]
 	Policy        plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceCertificatePolicy]
+	Certificate   plugin.TValue[plugin.Resource]
+	Key           plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceKey]
+	Secret        plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceSecret]
 }
 
 // createAzureSubscriptionKeyVaultServiceCertificate creates a new instance of this resource
@@ -100463,6 +101143,54 @@ func (c *mqlAzureSubscriptionKeyVaultServiceCertificate) GetPolicy() *plugin.TVa
 		}
 
 		return c.policy()
+	})
+}
+
+func (c *mqlAzureSubscriptionKeyVaultServiceCertificate) GetCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.Certificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.keyVaultService.certificate", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.certificate()
+	})
+}
+
+func (c *mqlAzureSubscriptionKeyVaultServiceCertificate) GetKey() *plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceKey] {
+	return plugin.GetOrCompute[*mqlAzureSubscriptionKeyVaultServiceKey](&c.Key, func() (*mqlAzureSubscriptionKeyVaultServiceKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.keyVaultService.certificate", c.__id, "key")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAzureSubscriptionKeyVaultServiceKey), nil
+			}
+		}
+
+		return c.key()
+	})
+}
+
+func (c *mqlAzureSubscriptionKeyVaultServiceCertificate) GetSecret() *plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceSecret] {
+	return plugin.GetOrCompute[*mqlAzureSubscriptionKeyVaultServiceSecret](&c.Secret, func() (*mqlAzureSubscriptionKeyVaultServiceSecret, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.keyVaultService.certificate", c.__id, "secret")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAzureSubscriptionKeyVaultServiceSecret), nil
+			}
+		}
+
+		return c.secret()
 	})
 }
 
@@ -109158,6 +109886,7 @@ type mqlAzureSubscriptionAksServiceCluster struct {
 	ServicePrincipalClientId           plugin.TValue[string]
 	LinuxAdminUsername                 plugin.TValue[string]
 	LinuxSshPublicKeys                 plugin.TValue[[]any]
+	LinuxSshKeys                       plugin.TValue[[]any]
 	WindowsAdminUsername               plugin.TValue[string]
 	TrustedAccessRoleBindings          plugin.TValue[[]any]
 	DiagnosticSettings                 plugin.TValue[[]any]
@@ -109606,6 +110335,10 @@ func (c *mqlAzureSubscriptionAksServiceCluster) GetLinuxAdminUsername() *plugin.
 
 func (c *mqlAzureSubscriptionAksServiceCluster) GetLinuxSshPublicKeys() *plugin.TValue[[]any] {
 	return &c.LinuxSshPublicKeys
+}
+
+func (c *mqlAzureSubscriptionAksServiceCluster) GetLinuxSshKeys() *plugin.TValue[[]any] {
+	return &c.LinuxSshKeys
 }
 
 func (c *mqlAzureSubscriptionAksServiceCluster) GetWindowsAdminUsername() *plugin.TValue[string] {
@@ -112087,6 +112820,7 @@ type mqlAzureSubscriptionIotServiceIotHub struct {
 	DiagnosticSettings            plugin.TValue[[]any]
 	DiagnosticSettingsCategories  plugin.TValue[[]any]
 	IpFilterRules                 plugin.TValue[[]any]
+	Certificates                  plugin.TValue[[]any]
 	SystemMetadata                plugin.TValue[*mqlAzureSubscriptionSystemData]
 }
 
@@ -112295,6 +113029,22 @@ func (c *mqlAzureSubscriptionIotServiceIotHub) GetIpFilterRules() *plugin.TValue
 	})
 }
 
+func (c *mqlAzureSubscriptionIotServiceIotHub) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.iotService.iotHub", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
+	})
+}
+
 func (c *mqlAzureSubscriptionIotServiceIotHub) GetSystemMetadata() *plugin.TValue[*mqlAzureSubscriptionSystemData] {
 	return plugin.GetOrCompute[*mqlAzureSubscriptionSystemData](&c.SystemMetadata, func() (*mqlAzureSubscriptionSystemData, error) {
 		if c.MqlRuntime.HasRecording {
@@ -112308,6 +113058,107 @@ func (c *mqlAzureSubscriptionIotServiceIotHub) GetSystemMetadata() *plugin.TValu
 		}
 
 		return c.systemMetadata()
+	})
+}
+
+// mqlAzureSubscriptionIotServiceIotHubCertificate for the azure.subscription.iotService.iotHub.certificate resource
+type mqlAzureSubscriptionIotServiceIotHubCertificate struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAzureSubscriptionIotServiceIotHubCertificateInternal
+	Id          plugin.TValue[string]
+	Name        plugin.TValue[string]
+	Subject     plugin.TValue[string]
+	Thumbprint  plugin.TValue[string]
+	IsVerified  plugin.TValue[bool]
+	Expiry      plugin.TValue[*time.Time]
+	Created     plugin.TValue[*time.Time]
+	Updated     plugin.TValue[*time.Time]
+	Certificate plugin.TValue[plugin.Resource]
+}
+
+// createAzureSubscriptionIotServiceIotHubCertificate creates a new instance of this resource
+func createAzureSubscriptionIotServiceIotHubCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAzureSubscriptionIotServiceIotHubCertificate{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("azure.subscription.iotService.iotHub.certificate", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAzureSubscriptionIotServiceIotHubCertificate) MqlName() string {
+	return "azure.subscription.iotService.iotHub.certificate"
+}
+
+func (c *mqlAzureSubscriptionIotServiceIotHubCertificate) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAzureSubscriptionIotServiceIotHubCertificate) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAzureSubscriptionIotServiceIotHubCertificate) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAzureSubscriptionIotServiceIotHubCertificate) GetSubject() *plugin.TValue[string] {
+	return &c.Subject
+}
+
+func (c *mqlAzureSubscriptionIotServiceIotHubCertificate) GetThumbprint() *plugin.TValue[string] {
+	return &c.Thumbprint
+}
+
+func (c *mqlAzureSubscriptionIotServiceIotHubCertificate) GetIsVerified() *plugin.TValue[bool] {
+	return &c.IsVerified
+}
+
+func (c *mqlAzureSubscriptionIotServiceIotHubCertificate) GetExpiry() *plugin.TValue[*time.Time] {
+	return &c.Expiry
+}
+
+func (c *mqlAzureSubscriptionIotServiceIotHubCertificate) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
+func (c *mqlAzureSubscriptionIotServiceIotHubCertificate) GetUpdated() *plugin.TValue[*time.Time] {
+	return &c.Updated
+}
+
+func (c *mqlAzureSubscriptionIotServiceIotHubCertificate) GetCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.Certificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.iotService.iotHub.certificate", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.certificate()
 	})
 }
 
@@ -119692,6 +120543,7 @@ type mqlAzureSubscriptionServiceBusServiceNamespace struct {
 	CmkKeySource                    plugin.TValue[string]
 	RequireInfrastructureEncryption plugin.TValue[bool]
 	CmkKeys                         plugin.TValue[[]any]
+	EncryptionKeys                  plugin.TValue[[]any]
 	NetworkRules                    plugin.TValue[*mqlAzureSubscriptionServiceBusServiceNamespaceNetworkRules]
 	Queues                          plugin.TValue[[]any]
 	Topics                          plugin.TValue[[]any]
@@ -119799,6 +120651,22 @@ func (c *mqlAzureSubscriptionServiceBusServiceNamespace) GetRequireInfrastructur
 
 func (c *mqlAzureSubscriptionServiceBusServiceNamespace) GetCmkKeys() *plugin.TValue[[]any] {
 	return &c.CmkKeys
+}
+
+func (c *mqlAzureSubscriptionServiceBusServiceNamespace) GetEncryptionKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.EncryptionKeys, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.serviceBusService.namespace", c.__id, "encryptionKeys")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.encryptionKeys()
+	})
 }
 
 func (c *mqlAzureSubscriptionServiceBusServiceNamespace) GetNetworkRules() *plugin.TValue[*mqlAzureSubscriptionServiceBusServiceNamespaceNetworkRules] {
@@ -120606,6 +121474,7 @@ type mqlAzureSubscriptionEventHubServiceNamespace struct {
 	CmkKeySource                    plugin.TValue[string]
 	RequireInfrastructureEncryption plugin.TValue[bool]
 	CmkKeys                         plugin.TValue[[]any]
+	EncryptionKeys                  plugin.TValue[[]any]
 	NetworkRules                    plugin.TValue[*mqlAzureSubscriptionEventHubServiceNamespaceNetworkRules]
 	EventHubs                       plugin.TValue[[]any]
 	AuthorizationRules              plugin.TValue[[]any]
@@ -120722,6 +121591,22 @@ func (c *mqlAzureSubscriptionEventHubServiceNamespace) GetRequireInfrastructureE
 
 func (c *mqlAzureSubscriptionEventHubServiceNamespace) GetCmkKeys() *plugin.TValue[[]any] {
 	return &c.CmkKeys
+}
+
+func (c *mqlAzureSubscriptionEventHubServiceNamespace) GetEncryptionKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.EncryptionKeys, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.eventHubService.namespace", c.__id, "encryptionKeys")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.encryptionKeys()
+	})
 }
 
 func (c *mqlAzureSubscriptionEventHubServiceNamespace) GetNetworkRules() *plugin.TValue[*mqlAzureSubscriptionEventHubServiceNamespaceNetworkRules] {
@@ -121939,6 +122824,7 @@ type mqlAzureSubscriptionEventGridServiceNamespace struct {
 	IsZoneRedundant                            plugin.TValue[bool]
 	IdentityType                               plugin.TValue[string]
 	SystemMetadata                             plugin.TValue[*mqlAzureSubscriptionSystemData]
+	CaCertificates                             plugin.TValue[[]any]
 }
 
 // createAzureSubscriptionEventGridServiceNamespace creates a new instance of this resource
@@ -122058,6 +122944,113 @@ func (c *mqlAzureSubscriptionEventGridServiceNamespace) GetSystemMetadata() *plu
 		}
 
 		return c.systemMetadata()
+	})
+}
+
+func (c *mqlAzureSubscriptionEventGridServiceNamespace) GetCaCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CaCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.eventGridService.namespace", c.__id, "caCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.caCertificates()
+	})
+}
+
+// mqlAzureSubscriptionEventGridServiceNamespaceCaCertificate for the azure.subscription.eventGridService.namespace.caCertificate resource
+type mqlAzureSubscriptionEventGridServiceNamespaceCaCertificate struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAzureSubscriptionEventGridServiceNamespaceCaCertificateInternal
+	Id                plugin.TValue[string]
+	Name              plugin.TValue[string]
+	Description       plugin.TValue[string]
+	IssueTime         plugin.TValue[*time.Time]
+	ExpiryTime        plugin.TValue[*time.Time]
+	ProvisioningState plugin.TValue[string]
+	Certificate       plugin.TValue[plugin.Resource]
+}
+
+// createAzureSubscriptionEventGridServiceNamespaceCaCertificate creates a new instance of this resource
+func createAzureSubscriptionEventGridServiceNamespaceCaCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAzureSubscriptionEventGridServiceNamespaceCaCertificate{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("azure.subscription.eventGridService.namespace.caCertificate", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAzureSubscriptionEventGridServiceNamespaceCaCertificate) MqlName() string {
+	return "azure.subscription.eventGridService.namespace.caCertificate"
+}
+
+func (c *mqlAzureSubscriptionEventGridServiceNamespaceCaCertificate) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAzureSubscriptionEventGridServiceNamespaceCaCertificate) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAzureSubscriptionEventGridServiceNamespaceCaCertificate) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAzureSubscriptionEventGridServiceNamespaceCaCertificate) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAzureSubscriptionEventGridServiceNamespaceCaCertificate) GetIssueTime() *plugin.TValue[*time.Time] {
+	return &c.IssueTime
+}
+
+func (c *mqlAzureSubscriptionEventGridServiceNamespaceCaCertificate) GetExpiryTime() *plugin.TValue[*time.Time] {
+	return &c.ExpiryTime
+}
+
+func (c *mqlAzureSubscriptionEventGridServiceNamespaceCaCertificate) GetProvisioningState() *plugin.TValue[string] {
+	return &c.ProvisioningState
+}
+
+func (c *mqlAzureSubscriptionEventGridServiceNamespaceCaCertificate) GetCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.Certificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.eventGridService.namespace.caCertificate", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.certificate()
 	})
 }
 
@@ -132867,6 +133860,7 @@ type mqlAzureSubscriptionAppConfigurationServiceConfigurationStore struct {
 	PublicNetworkAccess                             plugin.TValue[string]
 	DisableLocalAuth                                plugin.TValue[bool]
 	CmkKeyIdentifier                                plugin.TValue[string]
+	CmkKey                                          plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceKey]
 	CmkIdentityClientId                             plugin.TValue[string]
 	SoftDeleteRetentionInDays                       plugin.TValue[int64]
 	EnablePurgeProtection                           plugin.TValue[bool]
@@ -132960,6 +133954,22 @@ func (c *mqlAzureSubscriptionAppConfigurationServiceConfigurationStore) GetDisab
 
 func (c *mqlAzureSubscriptionAppConfigurationServiceConfigurationStore) GetCmkKeyIdentifier() *plugin.TValue[string] {
 	return &c.CmkKeyIdentifier
+}
+
+func (c *mqlAzureSubscriptionAppConfigurationServiceConfigurationStore) GetCmkKey() *plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceKey] {
+	return plugin.GetOrCompute[*mqlAzureSubscriptionKeyVaultServiceKey](&c.CmkKey, func() (*mqlAzureSubscriptionKeyVaultServiceKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.appConfigurationService.configurationStore", c.__id, "cmkKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAzureSubscriptionKeyVaultServiceKey), nil
+			}
+		}
+
+		return c.cmkKey()
+	})
 }
 
 func (c *mqlAzureSubscriptionAppConfigurationServiceConfigurationStore) GetCmkIdentityClientId() *plugin.TValue[string] {
@@ -135097,6 +136107,7 @@ type mqlAzureSubscriptionCognitiveServicesServiceAccountEncryptionScope struct {
 	KeyVaultKeyName     plugin.TValue[string]
 	KeyVaultUri         plugin.TValue[string]
 	KeyVaultKeyVersion  plugin.TValue[string]
+	Key                 plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceKey]
 	KeyIdentityClientId plugin.TValue[string]
 	ProvisioningState   plugin.TValue[string]
 	Tags                plugin.TValue[map[string]any]
@@ -135167,6 +136178,22 @@ func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountEncryptionScope) Get
 
 func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountEncryptionScope) GetKeyVaultKeyVersion() *plugin.TValue[string] {
 	return &c.KeyVaultKeyVersion
+}
+
+func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountEncryptionScope) GetKey() *plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceKey] {
+	return plugin.GetOrCompute[*mqlAzureSubscriptionKeyVaultServiceKey](&c.Key, func() (*mqlAzureSubscriptionKeyVaultServiceKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.cognitiveServicesService.account.encryptionScope", c.__id, "key")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAzureSubscriptionKeyVaultServiceKey), nil
+			}
+		}
+
+		return c.key()
+	})
 }
 
 func (c *mqlAzureSubscriptionCognitiveServicesServiceAccountEncryptionScope) GetKeyIdentityClientId() *plugin.TValue[string] {
@@ -136767,6 +137794,7 @@ type mqlAzureSubscriptionKustoServiceCluster struct {
 	CmkKeyName                    plugin.TValue[string]
 	CmkKeyVaultUri                plugin.TValue[string]
 	CmkKeyVersion                 plugin.TValue[string]
+	CmkKey                        plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceKey]
 	CmkFederatedIdentityClientId  plugin.TValue[string]
 	Databases                     plugin.TValue[[]any]
 	PrincipalAssignments          plugin.TValue[[]any]
@@ -136913,6 +137941,22 @@ func (c *mqlAzureSubscriptionKustoServiceCluster) GetCmkKeyVersion() *plugin.TVa
 	return &c.CmkKeyVersion
 }
 
+func (c *mqlAzureSubscriptionKustoServiceCluster) GetCmkKey() *plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceKey] {
+	return plugin.GetOrCompute[*mqlAzureSubscriptionKeyVaultServiceKey](&c.CmkKey, func() (*mqlAzureSubscriptionKeyVaultServiceKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.kustoService.cluster", c.__id, "cmkKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAzureSubscriptionKeyVaultServiceKey), nil
+			}
+		}
+
+		return c.cmkKey()
+	})
+}
+
 func (c *mqlAzureSubscriptionKustoServiceCluster) GetCmkFederatedIdentityClientId() *plugin.TValue[string] {
 	return &c.CmkFederatedIdentityClientId
 }
@@ -137028,6 +138072,7 @@ type mqlAzureSubscriptionKustoServiceClusterDatabase struct {
 	CmkKeyName              plugin.TValue[string]
 	CmkKeyVaultUri          plugin.TValue[string]
 	CmkKeyVersion           plugin.TValue[string]
+	CmkKey                  plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceKey]
 	LeaderClusterResourceId plugin.TValue[string]
 	OriginalDatabaseName    plugin.TValue[string]
 	LeaderCluster           plugin.TValue[*mqlAzureSubscriptionKustoServiceCluster]
@@ -137111,6 +138156,22 @@ func (c *mqlAzureSubscriptionKustoServiceClusterDatabase) GetCmkKeyVaultUri() *p
 
 func (c *mqlAzureSubscriptionKustoServiceClusterDatabase) GetCmkKeyVersion() *plugin.TValue[string] {
 	return &c.CmkKeyVersion
+}
+
+func (c *mqlAzureSubscriptionKustoServiceClusterDatabase) GetCmkKey() *plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceKey] {
+	return plugin.GetOrCompute[*mqlAzureSubscriptionKeyVaultServiceKey](&c.CmkKey, func() (*mqlAzureSubscriptionKeyVaultServiceKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.kustoService.cluster.database", c.__id, "cmkKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAzureSubscriptionKeyVaultServiceKey), nil
+			}
+		}
+
+		return c.cmkKey()
+	})
 }
 
 func (c *mqlAzureSubscriptionKustoServiceClusterDatabase) GetLeaderClusterResourceId() *plugin.TValue[string] {
@@ -137868,6 +138929,7 @@ type mqlAzureSubscriptionAutomationServiceAccount struct {
 	CmkKeySource        plugin.TValue[string]
 	CmkKeyName          plugin.TValue[string]
 	CmkKeyVaultUri      plugin.TValue[string]
+	CmkKey              plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceKey]
 	CreationTime        plugin.TValue[*time.Time]
 	LastModifiedTime    plugin.TValue[*time.Time]
 	Variables           plugin.TValue[[]any]
@@ -137970,6 +139032,22 @@ func (c *mqlAzureSubscriptionAutomationServiceAccount) GetCmkKeyName() *plugin.T
 
 func (c *mqlAzureSubscriptionAutomationServiceAccount) GetCmkKeyVaultUri() *plugin.TValue[string] {
 	return &c.CmkKeyVaultUri
+}
+
+func (c *mqlAzureSubscriptionAutomationServiceAccount) GetCmkKey() *plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceKey] {
+	return plugin.GetOrCompute[*mqlAzureSubscriptionKeyVaultServiceKey](&c.CmkKey, func() (*mqlAzureSubscriptionKeyVaultServiceKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.automationService.account", c.__id, "cmkKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAzureSubscriptionKeyVaultServiceKey), nil
+			}
+		}
+
+		return c.cmkKey()
+	})
 }
 
 func (c *mqlAzureSubscriptionAutomationServiceAccount) GetCreationTime() *plugin.TValue[*time.Time] {

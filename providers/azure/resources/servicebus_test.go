@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -65,4 +66,31 @@ func TestCreateServiceBusNamespaceRawDataNoTLSVersion(t *testing.T) {
 	raw, err := createServiceBusNamespaceRawData(azureTestRuntime(), ns)
 	require.NoError(t, err)
 	assert.Equal(t, "", raw["minimumTlsVersion"].Value)
+}
+
+func TestServiceBusNamespaceEncryptionKeyURIs(t *testing.T) {
+	t.Run("customer-managed keys", func(t *testing.T) {
+		// Synthetic: the encryption block as the Service Bus REST reference
+		// documents it; no target showed this.
+		var props armservicebus.SBNamespaceProperties
+		require.NoError(t, json.Unmarshal([]byte(`{
+			"encryption": {
+				"keySource": "Microsoft.KeyVault",
+				"keyVaultProperties": [
+					{"keyName": "sb-cmk", "keyVaultUri": "https://sbvault.vault.azure.net/", "keyVersion": "0123abcd"},
+					{"keyName": "sb-cmk2", "keyVaultUri": "https://sbvault.vault.azure.net/"}
+				]
+			}
+		}`), &props))
+		assert.Equal(t, []string{
+			"https://sbvault.vault.azure.net/keys/sb-cmk/0123abcd",
+			"https://sbvault.vault.azure.net/keys/sb-cmk2",
+		}, serviceBusNamespaceEncryptionKeyURIs(&props))
+	})
+
+	t.Run("Microsoft-managed keys", func(t *testing.T) {
+		// Synthetic: a namespace without an encryption block.
+		assert.Empty(t, serviceBusNamespaceEncryptionKeyURIs(&armservicebus.SBNamespaceProperties{}))
+		assert.Empty(t, serviceBusNamespaceEncryptionKeyURIs(nil))
+	})
 }

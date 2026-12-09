@@ -107,7 +107,7 @@ func automationAccountToMql(runtime *plugin.Runtime, acct *armautomation.Account
 		return nil, err
 	}
 
-	var state, cmkKeySource, cmkKeyName, cmkKeyVaultURI string
+	var state, cmkKeySource, cmkKeyName, cmkKeyVaultURI, cmkKeyVersion string
 	var publicNetworkAccess *bool
 	var disableLocalAuth bool
 	var creationTime, lastModifiedTime *llx.RawData
@@ -122,6 +122,7 @@ func automationAccountToMql(runtime *plugin.Runtime, acct *armautomation.Account
 			if kv := enc.KeyVaultProperties; kv != nil {
 				cmkKeyName = convert.ToValue(kv.KeyName)
 				cmkKeyVaultURI = convert.ToValue(kv.KeyvaultURI)
+				cmkKeyVersion = convert.ToValue(kv.KeyVersion)
 			}
 		}
 	}
@@ -169,11 +170,17 @@ func automationAccountToMql(runtime *plugin.Runtime, acct *armautomation.Account
 		return nil, err
 	}
 	mqlAccount.cacheSystemData = sysData
+	mqlAccount.cacheCmkKeyVersion = cmkKeyVersion
 	return mqlAccount, nil
 }
 
 type mqlAzureSubscriptionAutomationServiceAccountInternal struct {
-	cacheSystemData any
+	cacheSystemData    any
+	cacheCmkKeyVersion string
+}
+
+func (a *mqlAzureSubscriptionAutomationServiceAccount) cmkKey() (*mqlAzureSubscriptionKeyVaultServiceKey, error) {
+	return keyVaultKeyField(a.MqlRuntime, keyVaultKeyURI(a.CmkKeyVaultUri.Data, a.CmkKeyName.Data, a.cacheCmkKeyVersion), &a.CmkKey)
 }
 
 type mqlAzureSubscriptionAutomationServiceAccountVariableInternal struct {

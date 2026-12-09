@@ -283,3 +283,77 @@ func iotHubIPFilterRuleID(hubID string, index int, name *string) string {
 	}
 	return fmt.Sprintf("%s/ipFilterRules/#%d", hubID, index)
 }
+
+// certificates lists the X.509 CA certificates registered on the hub. The
+// API returns the whole set in one response.
+func (a *mqlAzureSubscriptionIotServiceIotHub) certificates() ([]any, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
+	resourceID, err := ParseResourceID(a.Id.Data)
+	if err != nil {
+		return nil, err
+	}
+	client, err := armiothub.NewCertificatesClient(resourceID.SubscriptionID, conn.Token(), &arm.ClientOptions{
+		ClientOptions: conn.ClientOptions(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	resp, err := client.ListByIotHub(context.Background(), resourceID.ResourceGroup, a.Name.Data, nil)
+	if err != nil {
+		return nil, classifyAzureRefusal(err, "Microsoft.Devices/IotHubs/certificates/Read")
+	}
+	res := []any{}
+	for _, c := range resp.Value {
+		if c == nil || c.ID == nil {
+			continue
+		}
+		mqlCert, err := CreateResource(a.MqlRuntime, ResourceAzureSubscriptionIotServiceIotHubCertificate, iotHubCertificateArgs(c))
+		if err != nil {
+			return nil, err
+		}
+		cert := mqlCert.(*mqlAzureSubscriptionIotServiceIotHubCertificate)
+		if c.Properties != nil {
+			cert.cacheCertificate = convert.ToValue(c.Properties.Certificate)
+		}
+		res = append(res, cert)
+	}
+	return res, nil
+}
+
+// iotHubCertificateArgs maps a CA certificate onto its fields. A certificate
+// without properties reports null rather than zero values.
+func iotHubCertificateArgs(c *armiothub.CertificateDescription) map[string]*llx.RawData {
+	args := map[string]*llx.RawData{
+		"id":         llx.StringDataPtr(c.ID),
+		"name":       llx.StringDataPtr(c.Name),
+		"subject":    llx.NilData,
+		"thumbprint": llx.NilData,
+		"isVerified": llx.NilData,
+		"expiry":     llx.NilData,
+		"created":    llx.NilData,
+		"updated":    llx.NilData,
+	}
+	if p := c.Properties; p != nil {
+		args["subject"] = llx.StringDataPtr(p.Subject)
+		args["thumbprint"] = llx.StringDataPtr(p.Thumbprint)
+		args["isVerified"] = llx.BoolDataPtr(p.IsVerified)
+		args["expiry"] = llx.TimeDataPtr(p.Expiry)
+		args["created"] = llx.TimeDataPtr(p.Created)
+		args["updated"] = llx.TimeDataPtr(p.Updated)
+	}
+	return args
+}
+
+type mqlAzureSubscriptionIotServiceIotHubCertificateInternal struct {
+	cacheCertificate string
+}
+
+func (a *mqlAzureSubscriptionIotServiceIotHubCertificate) id() (string, error) {
+	return a.Id.Data, nil
+}
+
+// certificate parses the certificate content IoT Hub returns, which is PEM or
+// base64 DER depending on how the certificate was uploaded.
+func (a *mqlAzureSubscriptionIotServiceIotHubCertificate) certificate() (plugin.Resource, error) {
+	return azureCertificateResource(a.MqlRuntime, a.cacheCertificate, &a.Certificate)
+}

@@ -418,6 +418,7 @@ func (a *mqlAzureSubscriptionAksService) clusters() ([]any, error) {
 					"servicePrincipalClientId":          llx.StringData(servicePrincipalClientId),
 					"linuxAdminUsername":                llx.StringData(linuxAdminUsername),
 					"linuxSshPublicKeys":                llx.ArrayData(linuxSshPublicKeys, types.String),
+					"linuxSshKeys":                      llx.ArrayData(aksLinuxSSHKeys(linuxSshPublicKeys), types.Dict),
 					"windowsAdminUsername":              llx.StringData(windowsAdminUsername),
 
 					"kubernetesResourceObjectEncryption": llx.StringDataPtr(aksKubernetesResourceObjectEncryption(entry.Properties.SecurityProfile)),

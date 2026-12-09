@@ -195,3 +195,7 @@ type mqlAzureSubscriptionAppConfigurationServiceConfigurationStoreInternal struc
 func (a *mqlAzureSubscriptionAppConfigurationServiceConfigurationStore) privateEndpointConnections() ([]any, error) {
 	return azurePrivateEndpointConnectionsToMql(a.MqlRuntime, a.cachePrivateEndpointConnections)
 }
+
+func (a *mqlAzureSubscriptionAppConfigurationServiceConfigurationStore) cmkKey() (*mqlAzureSubscriptionKeyVaultServiceKey, error) {
+	return keyVaultKeyField(a.MqlRuntime, a.CmkKeyIdentifier.Data, &a.CmkKey)
+}

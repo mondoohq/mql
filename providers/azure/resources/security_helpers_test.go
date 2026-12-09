@@ -104,3 +104,36 @@ func TestNaiveConcatenationIsRejectedByTheParser(t *testing.T) {
 	_, err = parseKeyVaultId(fixed)
 	require.NoError(t, err)
 }
+
+func TestKeyVaultKeyURIs(t *testing.T) {
+	type ref struct{ vault, name, version *string }
+	parts := func(r *ref) (*string, *string, *string) { return r.vault, r.name, r.version }
+
+	t.Run("one identifier per usable reference, in order", func(t *testing.T) {
+		// Synthetic: two keys, the shape of a namespace with a key per region.
+		refs := []*ref{
+			{vault: new("https://a.vault.azure.net/"), name: new("k1"), version: new("v1")},
+			nil,
+			{vault: new("https://b.vault.azure.net"), name: new("k2")},
+		}
+		assert.Equal(t, []string{
+			"https://a.vault.azure.net/keys/k1/v1",
+			"https://b.vault.azure.net/keys/k2",
+		}, keyVaultKeyURIs(refs, parts))
+	})
+
+	t.Run("a reference without a vault or a name is skipped", func(t *testing.T) {
+		// Synthetic: partially filled references; no target showed this.
+		refs := []*ref{
+			{name: new("k1")},
+			{vault: new("https://a.vault.azure.net/")},
+		}
+		assert.Empty(t, keyVaultKeyURIs(refs, parts))
+	})
+
+	t.Run("no references", func(t *testing.T) {
+		got := keyVaultKeyURIs([]*ref(nil), parts)
+		require.NotNil(t, got)
+		assert.Empty(t, got)
+	})
+}

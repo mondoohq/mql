@@ -202,3 +202,20 @@ func TestAzureAccessDeniedAndFeatureUnavailableAreDistinct(t *testing.T) {
 	assert.False(t, isAzureAccessDenied(serverError))
 	assert.False(t, isAzureFeatureUnavailable(serverError))
 }
+
+func TestAksLinuxSSHKeys(t *testing.T) {
+	// Synthetic: keys from ssh-keygen (OpenSSH 10.2, `-t ed25519` and
+	// `-t rsa -b 3072`), the format the AKS linuxProfile carries; no cluster was
+	// scanned.
+	ed25519Key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILYZFhFcH+Ie0SVCZnxXHGoe2WlWCqbguPIaVe1bUPQz"
+	rsaKey := "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDERNeo+pAvTZWRzN+jvIUQWXu2MxmYVNsAKEw3rA9hZs5suJKq9vrJKDsFV0SI2IUzjhWjjYCGt9Cq3QIVM465Fc21BG5/Yt0KUaJreUBwULkxDmZ/EJSBdFIyC6hDL8Cn4ebQMCuB9cuSQeM5MDa6Bnz0v7w633lClneuO83sTDk+mEY8dwPF7huAhlc8I+ROdIXmhIQktA3/SaMir8ADLiyq7bc6Qxoo0EVpZyCYhHnHEeGiTaR3DhXJmDAojuOBrpuExVjLdbifhV5YU7z3FQRdWyMy9irWKnZTWuscKRe2bArbX4kjQf17E3ZKTyLMinAViTRLM3We3tK3YYbnE/F4aoD534Y+YI1rhkQmut9Rr8pCTYpXgqGIwXGEOrBIkISo5O5FT4Cx9I3QVS7e3R7qHlt2fw4ayw6xJOLNrkzAnIJNKNxX7lRRTaVMjF/XG/k9p2APk6/wux3wnwupIpoowkJmQZ0ntkghXtE/8nWgHxy4Oiim08TfBNK8kF8= azureuser"
+
+	got := aksLinuxSSHKeys([]any{ed25519Key, rsaKey, "not a key"})
+	require.Len(t, got, 3)
+	assert.Equal(t, map[string]any{"keyData": ed25519Key, "algorithm": "ssh-ed25519", "bits": int64(256)}, got[0])
+	assert.Equal(t, map[string]any{"keyData": rsaKey, "algorithm": "ssh-rsa", "bits": int64(3072)}, got[1])
+	// A key that does not parse reports no algorithm or size rather than "" and 0.
+	assert.Equal(t, map[string]any{"keyData": "not a key"}, got[2])
+
+	assert.Empty(t, aksLinuxSSHKeys([]any{}))
+}

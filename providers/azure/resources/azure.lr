@@ -1680,9 +1680,24 @@ azure.subscription.computeService.diskEncryptionSet @defaults("name location enc
   // Encryption type (EncryptionAtRestWithCustomerKey, EncryptionAtRestWithPlatformAndCustomerKeys, ConfidentialVmEncryptedWithCustomerKey)
   encryptionType string
   // Active key vault key URL
-  activeKeyUrl string
+  //
+  // Deprecated in favor of activeKey, which resolves the Key Vault key the
+  // URL names.
+  activeKeyUrl @maturity("deprecated") @replaced_by("azure.subscription.computeService.diskEncryptionSet.activeKey") string
   // Active key source vault ID
-  activeKeySourceVaultId string
+  //
+  // Deprecated in favor of activeKeyVault, which resolves the vault the ID
+  // names.
+  activeKeySourceVaultId @maturity("deprecated") @replaced_by("azure.subscription.computeService.diskEncryptionSet.activeKeyVault") string
+  // Key Vault key that encrypts the disks using this set
+  //
+  // The key's type, size, curve, expiry and rotation policy. Null when the
+  // set carries no active key.
+  activeKey() azure.subscription.keyVaultService.key
+  // Key Vault holding the active key
+  //
+  // Null when the set carries no source vault, as for a key in a managed HSM.
+  activeKeyVault() azure.subscription.keyVaultService.vault
   // Whether auto key rotation to latest key version is enabled
   rotationToLatestKeyVersionEnabled bool
   // Last key rotation timestamp
@@ -2623,7 +2638,14 @@ azure.subscription.databricksService.workspace @defaults("id name location publi
   // updated since creation.
   updatedBy dict
   // ARM resource ID of the managed disk encryption set used for managed disks
-  diskEncryptionSetId string
+  //
+  // Deprecated in favor of diskEncryptionSet, which resolves the set the ID
+  // names.
+  diskEncryptionSetId @maturity("deprecated") @replaced_by("azure.subscription.databricksService.workspace.diskEncryptionSet") string
+  // Disk encryption set used for the workspace's managed disks
+  //
+  // Null when the managed disks use Microsoft-managed keys.
+  diskEncryptionSet() azure.subscription.computeService.diskEncryptionSet
   // Managed resource group ARM resource ID
   managedResourceGroupId string
   // Provisioning state
@@ -2638,6 +2660,12 @@ azure.subscription.databricksService.workspace @defaults("id name location publi
   managedDiskKeyName string
   // Managed-disk CMK key version
   managedDiskKeyVersion string
+  // Key Vault key encrypting the workspace's managed disks
+  //
+  // Resolved from managedDiskKeyVaultUri, managedDiskKeyName, and
+  // managedDiskKeyVersion. Null when the managed disks use platform-managed
+  // keys.
+  managedDiskKey() azure.subscription.keyVaultService.key
   // CMK key source for managed services ("Default" or "Microsoft.Keyvault")
   managedServicesKeySource string
   // Key Vault URI for the managed-services CMK (empty if platform-managed)
@@ -2646,6 +2674,12 @@ azure.subscription.databricksService.workspace @defaults("id name location publi
   managedServicesKeyName string
   // Managed-services CMK key version
   managedServicesKeyVersion string
+  // Key Vault key encrypting the workspace's managed services
+  //
+  // Resolved from managedServicesKeyVaultUri, managedServicesKeyName, and
+  // managedServicesKeyVersion. Null when the managed services use
+  // platform-managed keys.
+  managedServicesKey() azure.subscription.keyVaultService.key
   // When the workspace was created
   creationTime time
   // Creation and last-modification provenance recorded by Azure Resource Manager
@@ -3067,6 +3101,19 @@ azure.subscription.networkService.virtualNetworkGateway @defaults("id name locat
   vpnClientAuthenticationTypes []string
   // Address pool (CIDRs) assigned to point-to-site VPN clients
   vpnClientAddressPool []string
+  // Tunneling protocols offered to point-to-site clients ("IkeV2", "SSTP", "OpenVPN"); empty when P2S is not configured
+  vpnClientProtocols []string
+  // Root certificates that point-to-site client certificates must chain to
+  //
+  // The X.509 certificates uploaded for certificate authentication, with
+  // their subject, issuer, validity dates, key algorithm and signature
+  // algorithm. Empty when P2S certificate authentication is not configured.
+  vpnClientRootCertificates() []network.certificate
+  // Revoked point-to-site client certificates
+  //
+  // Thumbprints of the client certificates that may no longer connect,
+  // keyed by the name each revocation was given.
+  vpnClientRevokedCertificates map[string]string
   // Microsoft Entra tenant URL used for Entra-based point-to-site authentication
   aadTenant string
   // Microsoft Entra audience (application ID) used for Entra-based point-to-site authentication
@@ -3297,7 +3344,15 @@ azure.subscription.networkService.firewallPolicy @defaults("id name location") {
   // The intermediate CA the firewall signs interception certificates
   // with. Whoever can read this secret can mint certificates every
   // client behind the firewall trusts.
-  transportSecurityKeyVaultSecretId string
+  //
+  // Deprecated in favor of transportSecurityKeyVaultSecret, which resolves
+  // the secret the ID names.
+  transportSecurityKeyVaultSecretId @maturity("deprecated") @replaced_by("azure.subscription.networkService.firewallPolicy.transportSecurityKeyVaultSecret") string
+  // Key Vault secret holding the TLS inspection CA certificate
+  //
+  // Its expiry, enablement and content type. Null when TLS inspection is not
+  // configured.
+  transportSecurityKeyVaultSecret() azure.subscription.keyVaultService.secret
   // Whether the firewall acts as a DNS proxy
   //
   // When enabled the firewall resolves DNS on behalf of the virtual
@@ -3678,6 +3733,23 @@ private azure.subscription.networkService.virtualNetworkGateway.connection @defa
   virtualNetworkGateway2() azure.subscription.networkService.virtualNetworkGateway
   // Custom IPsec/IKE cryptographic policies negotiated for this connection; empty when the connection uses Azure defaults
   ipsecPolicies() []azure.subscription.networkService.virtualNetworkGateway.connection.ipsecPolicy
+  // How the IKE peers authenticate ("PSK" or "Certificate")
+  //
+  // Empty when the connection does not set it, in which case a pre-shared
+  // key is used.
+  authenticationType string
+  // Certificates that the peer's certificate must chain to
+  //
+  // The inbound authentication chain of a certificate-authenticated
+  // connection, with each certificate's key and signature algorithms. Empty
+  // when the connection uses a pre-shared key.
+  inboundAuthCertificateChain() []network.certificate
+  // Subject name the peer's certificate must carry; empty when the connection uses a pre-shared key
+  inboundAuthCertificateSubjectName string
+  // Key Vault secret holding the certificate the gateway presents to the peer
+  //
+  // Null when the connection uses a pre-shared key.
+  outboundAuthCertificateSecret() azure.subscription.keyVaultService.secret
 }
 
 // IPsec/IKE policy of a virtual network gateway
@@ -5442,7 +5514,15 @@ private azure.subscription.networkService.applicationGateway.backendHttpSettings
   // Names of trusted root certificates used to validate the backend server certificate
   trustedRootCertificateNames []string
   // ARM resource IDs of trusted root certificates used to validate the backend server certificate
-  trustedRootCertificateIds []string
+  //
+  // Deprecated in favor of trustedRootCertificates, which resolves each ID
+  // to the gateway's trusted root certificate.
+  trustedRootCertificateIds @maturity("deprecated") @replaced_by("azure.subscription.networkService.applicationGateway.backendHttpSettings.trustedRootCertificates") []string
+  // Trusted root certificates used to validate the backend server certificate
+  //
+  // Each carries the parsed certificates, so the key and signature
+  // algorithms of the roots the gateway trusts can be audited.
+  trustedRootCertificates() []azure.subscription.networkService.applicationGateway.trustedRootCertificate
   // Cookie-based session affinity setting ("Enabled" or "Disabled")
   cookieBasedAffinity string
   // Request timeout in seconds for connections to the backend
@@ -5505,7 +5585,15 @@ private azure.subscription.networkService.applicationGateway.sslProfile @default
   // Names of trusted client certificates used to validate client certificates
   trustedClientCertificateNames []string
   // ARM resource IDs of trusted client certificates used to validate client certificates
-  trustedClientCertificateIds []string
+  //
+  // Deprecated in favor of trustedClientCertificates, which resolves each ID
+  // to the gateway's trusted client certificate.
+  trustedClientCertificateIds @maturity("deprecated") @replaced_by("azure.subscription.networkService.applicationGateway.sslProfile.trustedClientCertificates") []string
+  // Trusted client certificate authorities used to validate client certificates
+  //
+  // Each carries the parsed certificates, so the key and signature
+  // algorithms of the authorities the profile trusts can be audited.
+  trustedClientCertificates() []azure.subscription.networkService.applicationGateway.trustedClientCertificate
   // Provisioning state of the SSL profile
   provisioningState string
 }
@@ -7958,7 +8046,15 @@ private azure.subscription.storageService.account.encryptionScope @defaults("nam
   // Whether infrastructure encryption is required
   requireInfrastructureEncryption bool
   // Key Vault key URI (if source is Microsoft.KeyVault)
-  keyVaultKeyUri string
+  //
+  // Deprecated in favor of key, which resolves the Key Vault key the URI
+  // names.
+  keyVaultKeyUri @maturity("deprecated") @replaced_by("azure.subscription.storageService.account.encryptionScope.key") string
+  // Key Vault key protecting the scope
+  //
+  // The key's type, size, curve, expiry and rotation policy. Null when the
+  // scope uses Microsoft-managed keys.
+  key() azure.subscription.keyVaultService.key
   // Current versioned key identifier
   currentVersionedKeyIdentifier string
   // When the key was last rotated
@@ -9286,6 +9382,26 @@ private azure.subscription.webService.certificate @defaults("id name") {
   valid bool
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
+  // Parsed X.509 certificate
+  //
+  // Public key algorithm and size, signature algorithm, subject, issuer and
+  // validity dates. Null when App Service returns no certificate data.
+  certificate() network.certificate
+  // Key Vault the certificate is imported from
+  //
+  // Null when the certificate was uploaded directly or is App Service managed.
+  keyVault() azure.subscription.keyVaultService.vault
+  // Name of the Key Vault secret the certificate is imported from; empty when not imported from Key Vault
+  keyVaultSecretName string
+  // Status of the Key Vault import
+  //
+  // For example "Initialized", "Succeeded", "AzureServiceUnauthorizedToAccessKeyVault",
+  // or "KeyVaultSecretDoesNotExist". Empty when not imported from Key Vault.
+  keyVaultSecretStatus string
+  // Key Vault secret the certificate is imported from
+  //
+  // Null when the certificate was uploaded directly or is App Service managed.
+  keyVaultSecret() azure.subscription.keyVaultService.secret
 }
 
 // Azure Static Web App
@@ -9368,6 +9484,12 @@ private azure.subscription.webService.appsite.hostNameBinding @defaults("id name
   thumbprint string
   // Virtual IP address assigned to the hostname
   virtualIP string
+  // App Service certificate bound to the hostname
+  //
+  // The certificate in the subscription whose thumbprint matches. Null when
+  // the binding has no TLS certificate or the certificate is not visible in
+  // this subscription.
+  certificate() azure.subscription.webService.certificate
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
 }
@@ -12017,6 +12139,23 @@ private azure.subscription.keyVaultService.certificate @defaults("id certName") 
   versions() []azure.subscription.keyVaultService.certificate
   // Certificate policy
   policy() azure.subscription.keyVaultService.certificate.policy
+  // X.509 certificate the vault holds
+  //
+  // The issued certificate with its subject, issuer, validity dates, public
+  // key algorithm and size, and signature algorithm. The policy describes
+  // what the next renewal requests; this is what the certificate in use
+  // was issued with.
+  certificate() network.certificate
+  // Key Vault key backing the certificate
+  //
+  // The addressable key holding the certificate's private key, with its type,
+  // size, curve, and whether it is exportable.
+  key() azure.subscription.keyVaultService.key
+  // Key Vault secret backing the certificate
+  //
+  // The addressable secret through which the certificate and its private key
+  // are retrieved, for example by Application Gateway or App Service.
+  secret() azure.subscription.keyVaultService.secret
 }
 
 // Azure Key Vault certificate policy
@@ -14718,6 +14857,12 @@ azure.subscription.aksService.cluster @defaults("name location kubernetesVersion
   // Kubernetes API and therefore outside Kubernetes RBAC. Empty when the
   // cluster carries no Linux profile.
   linuxSshPublicKeys []string
+  // SSH public keys on the Linux nodes with their algorithm and size
+  //
+  // One entry per key in linuxSshPublicKeys, with the raw `keyData`, the
+  // `algorithm` (for example ssh-rsa, ecdsa-sha2-nistp256, ssh-ed25519) and
+  // the key size in `bits`. Empty when the cluster carries no Linux profile.
+  linuxSshKeys []dict
   // Administrator account provisioned on the Windows nodes; empty when the cluster carries no Windows profile
   windowsAdminUsername string
   // Trusted Access role bindings granting other Azure resources a role in the Kubernetes API
@@ -15560,8 +15705,44 @@ private azure.subscription.iotService.iotHub @defaults("id name location") {
   diagnosticSettingsCategories() []azure.subscription.monitorService.diagnosticSettingsCategory
   // Legacy IP filter rules, applied in order; the first matching rule decides
   ipFilterRules() []azure.subscription.iotService.iotHub.ipFilterRule
+  // X.509 CA certificates registered on the hub
+  //
+  // The certificate authorities that device certificates chain to when
+  // devices authenticate with X.509 CA certificates.
+  certificates() []azure.subscription.iotService.iotHub.certificate
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
+}
+
+// X.509 CA certificate registered on an IoT hub
+//
+// A certificate authority that devices authenticate against, selected by
+// `name`. `isVerified` says whether proof of possession of the CA's private
+// key was completed. `certificate` holds the parsed certificate with its key
+// and signature algorithms, which decide how long the devices it enrolls can
+// stay in service.
+private azure.subscription.iotService.iotHub.certificate @defaults("name subject expiry isVerified") {
+  // Certificate resource ID
+  id string
+  // Certificate name
+  name string
+  // Subject name of the certificate
+  subject string
+  // Thumbprint of the certificate
+  thumbprint string
+  // Whether proof of possession of the CA's private key was completed
+  isVerified bool
+  // When the certificate expires
+  expiry time
+  // When the certificate was registered
+  created time
+  // When the certificate was last updated
+  updated time
+  // Parsed X.509 certificate
+  //
+  // Subject, issuer, validity dates, public key algorithm and size, and
+  // signature algorithm. Null when the hub returns no certificate content.
+  certificate() network.certificate
 }
 
 // IoT hub IP filter rule
@@ -17572,6 +17753,11 @@ azure.subscription.serviceBusService.namespace @defaults("id name location") {
   // Each entry has keys `keyName`, `keyVaultUri`, `keyVersion`, and
   // `identity` (the user-assigned identity used to reach the vault).
   cmkKeys []dict
+  // Key Vault keys that encrypt the namespace
+  //
+  // One key per entry in cmkKeys, with its type, size, curve, expiry and
+  // rotation policy. Empty when the namespace uses Microsoft-managed keys.
+  encryptionKeys() []azure.subscription.keyVaultService.key
   // Namespace network rules (default action, public network access, IP / VNet rules, trusted-service access)
   networkRules() azure.subscription.serviceBusService.namespace.networkRules
   // Queues in this namespace
@@ -17834,6 +18020,11 @@ azure.subscription.eventHubService.namespace @defaults("id name location") {
   // `keyName`, `keyVaultUri`, `keyVersion`, and an `identity` used to
   // reach the key.
   cmkKeys []dict
+  // Key Vault keys that encrypt the namespace
+  //
+  // One key per entry in cmkKeys, with its type, size, curve, expiry and
+  // rotation policy. Empty when the namespace uses Microsoft-managed keys.
+  encryptionKeys() []azure.subscription.keyVaultService.key
   // Namespace network rules (default action, public network access, IP / VNet rules, trusted-service access)
   networkRules() azure.subscription.eventHubService.namespace.networkRules
   // Event Hubs in this namespace
@@ -18242,6 +18433,36 @@ azure.subscription.eventGridService.namespace @defaults("name location publicNet
   identityType string
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
+  // CA certificates that MQTT client certificates are validated against
+  //
+  // Empty when the namespace authenticates no clients by CA certificate chain.
+  caCertificates() []azure.subscription.eventGridService.namespace.caCertificate
+}
+
+// CA certificate of an Event Grid namespace
+//
+// A certificate authority that MQTT clients authenticate against when the
+// namespace validates client certificates by chain, selected by `name`.
+// `certificate` holds the parsed certificate with its key and signature
+// algorithms.
+private azure.subscription.eventGridService.namespace.caCertificate @defaults("name expiryTime") {
+  // CA certificate resource ID
+  id string
+  // CA certificate name
+  name string
+  // Description of the CA certificate
+  description string
+  // When the certificate was issued
+  issueTime time
+  // When the certificate expires
+  expiryTime time
+  // Provisioning state of the CA certificate
+  provisioningState string
+  // Parsed X.509 certificate
+  //
+  // Subject, issuer, validity dates, public key algorithm and size, and
+  // signature algorithm. Null when the namespace returns no certificate data.
+  certificate() network.certificate
 }
 
 // ===== Azure DNS Service =====
@@ -21772,7 +21993,15 @@ azure.subscription.appConfigurationService.configurationStore @defaults("id name
   // Whether access-key (local) authentication is disabled, leaving Microsoft Entra ID as the only method
   disableLocalAuth bool
   // Key Vault key identifier of the customer-managed key encrypting the store; empty when Microsoft-managed keys are used
-  cmkKeyIdentifier string
+  //
+  // Deprecated in favor of cmkKey, which resolves the Key Vault key the
+  // identifier names.
+  cmkKeyIdentifier @maturity("deprecated") @replaced_by("azure.subscription.appConfigurationService.configurationStore.cmkKey") string
+  // Customer-managed Key Vault key encrypting the store
+  //
+  // The key's type, size, curve, expiry and rotation policy. Null when the
+  // store uses Microsoft-managed keys.
+  cmkKey() azure.subscription.keyVaultService.key
   // Client ID of the user-assigned identity used to access the customer-managed key
   cmkIdentityClientId string
   // Number of days a soft-deleted store is retained before permanent deletion
@@ -22495,6 +22724,11 @@ private azure.subscription.cognitiveServicesService.account.encryptionScope @def
   keyVaultUri string
   // Version of the customer-managed key; empty when the scope tracks the latest version
   keyVaultKeyVersion string
+  // Customer-managed Key Vault key protecting the scope
+  //
+  // Resolved from keyVaultUri, keyVaultKeyName, and keyVaultKeyVersion. Null
+  // when the scope uses platform-managed keys.
+  key() azure.subscription.keyVaultService.key
   // Client ID of the managed identity used to reach the customer-managed key
   keyIdentityClientId string
   // Provisioning state of the scope
@@ -23055,6 +23289,11 @@ azure.subscription.kustoService.cluster @defaults("id name location publicNetwor
   cmkKeyVaultUri string
   // Version of the customer-managed encryption key; empty means the latest version is used
   cmkKeyVersion string
+  // Customer-managed Key Vault key encrypting the cluster
+  //
+  // Resolved from cmkKeyVaultUri, cmkKeyName, and cmkKeyVersion. Null when
+  // the cluster uses platform-managed keys.
+  cmkKey() azure.subscription.keyVaultService.key
   // Client ID of the multi-tenant Microsoft Entra application used for cross-tenant customer-managed key access; empty for same-tenant keys
   cmkFederatedIdentityClientId string
   // Databases hosted on the cluster
@@ -23102,6 +23341,11 @@ azure.subscription.kustoService.cluster.database @defaults("name kind hotCachePe
   cmkKeyVaultUri string
   // Version of the database's customer-managed encryption key; empty means the latest version is used
   cmkKeyVersion string
+  // Customer-managed Key Vault key encrypting the database
+  //
+  // Resolved from cmkKeyVaultUri, cmkKeyName, and cmkKeyVersion. Null when
+  // the database uses cluster- or platform-managed keys.
+  cmkKey() azure.subscription.keyVaultService.key
   // For a read-only following database, the resource ID of the leader cluster sharing the data
   leaderClusterResourceId string
   // For a read-only following database, the database name as it exists on the leader cluster
@@ -23351,6 +23595,11 @@ azure.subscription.automationService.account @defaults("id name location publicN
   cmkKeyName string
   // Key Vault URI holding the customer-managed encryption key
   cmkKeyVaultUri string
+  // Customer-managed Key Vault key encrypting the account
+  //
+  // Resolved from cmkKeyVaultUri, cmkKeyName, and the key version. Null when
+  // the account uses platform-managed keys.
+  cmkKey() azure.subscription.keyVaultService.key
   // When the account was created
   creationTime time
   // When the account was last modified

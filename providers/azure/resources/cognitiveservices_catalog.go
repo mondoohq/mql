@@ -717,3 +717,7 @@ func (a *mqlAzureSubscriptionCognitiveServicesServiceAccountCapabilityHost) syst
 func (a *mqlAzureSubscriptionCognitiveServicesServiceAccountCapabilityHost) customerSubnet() (*mqlAzureSubscriptionNetworkServiceSubnet, error) {
 	return cognitiveServicesResolveSubnet(a.MqlRuntime, &a.CustomerSubnet, a.CustomerSubnetId.Data)
 }
+
+func (a *mqlAzureSubscriptionCognitiveServicesServiceAccountEncryptionScope) key() (*mqlAzureSubscriptionKeyVaultServiceKey, error) {
+	return keyVaultKeyField(a.MqlRuntime, keyVaultKeyURI(a.KeyVaultUri.Data, a.KeyVaultKeyName.Data, a.KeyVaultKeyVersion.Data), &a.Key)
+}

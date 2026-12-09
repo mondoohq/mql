@@ -1873,6 +1873,8 @@ func (a *mqlAzureSubscriptionNetworkService) virtualNetworkGateways() ([]any, er
 				}
 				vpnClientAuthTypes := []any{}
 				vpnClientAddressPool := []any{}
+				vpnClientProtocols := []any{}
+				vpnClientRevoked := map[string]any{}
 				var aadTenant, aadAudience, aadIssuer string
 				radiusConfigured := false
 				if vc := vng.Properties.VPNClientConfiguration; vc != nil {
@@ -1884,6 +1886,12 @@ func (a *mqlAzureSubscriptionNetworkService) virtualNetworkGateways() ([]any, er
 					if vc.VPNClientAddressPool != nil {
 						vpnClientAddressPool = strPtrsToAny(vc.VPNClientAddressPool.AddressPrefixes)
 					}
+					for _, p := range vc.VPNClientProtocols {
+						if p != nil {
+							vpnClientProtocols = append(vpnClientProtocols, string(*p))
+						}
+					}
+					vpnClientRevoked = vnetGatewayRevokedCertificateThumbprints(vc.VPNClientRevokedCertificates)
 					aadTenant = convert.ToValue(vc.AADTenant)
 					aadAudience = convert.ToValue(vc.AADAudience)
 					aadIssuer = convert.ToValue(vc.AADIssuer)
@@ -1891,6 +1899,8 @@ func (a *mqlAzureSubscriptionNetworkService) virtualNetworkGateways() ([]any, er
 				}
 				args["vpnClientAuthenticationTypes"] = llx.ArrayData(vpnClientAuthTypes, types.String)
 				args["vpnClientAddressPool"] = llx.ArrayData(vpnClientAddressPool, types.String)
+				args["vpnClientProtocols"] = llx.ArrayData(vpnClientProtocols, types.String)
+				args["vpnClientRevokedCertificates"] = llx.MapData(vpnClientRevoked, types.String)
 				args["aadTenant"] = llx.StringData(aadTenant)
 				args["aadAudience"] = llx.StringData(aadAudience)
 				args["aadIssuer"] = llx.StringData(aadIssuer)
@@ -3267,14 +3277,17 @@ func (a *mqlAzureSubscriptionNetworkServiceVirtualNetworkGateway) connections() 
 			if err != nil {
 				return nil, err
 			}
+			authType, inboundSubject := vnetGatewayConnectionAuthentication(cn.Properties)
 			args := map[string]*llx.RawData{
-				"id":         llx.StringDataPtr(cn.ID),
-				"type":       llx.StringDataPtr(cn.Type),
-				"name":       llx.StringDataPtr(cn.Name),
-				"etag":       llx.StringDataPtr(cn.Etag),
-				"location":   llx.StringDataPtr(cn.Location),
-				"tags":       llx.MapData(convert.PtrMapStrToInterface(cn.Tags), types.String),
-				"properties": llx.DictData(props),
+				"id":                                llx.StringDataPtr(cn.ID),
+				"type":                              llx.StringDataPtr(cn.Type),
+				"name":                              llx.StringDataPtr(cn.Name),
+				"etag":                              llx.StringDataPtr(cn.Etag),
+				"location":                          llx.StringDataPtr(cn.Location),
+				"tags":                              llx.MapData(convert.PtrMapStrToInterface(cn.Tags), types.String),
+				"properties":                        llx.DictData(props),
+				"authenticationType":                llx.StringData(authType),
+				"inboundAuthCertificateSubjectName": llx.StringData(inboundSubject),
 			}
 			if cn.Properties != nil {
 				args["connectionType"] = llx.StringDataPtr((*string)(cn.Properties.ConnectionType))
@@ -4521,6 +4534,14 @@ func (a *mqlAzureSubscriptionNetworkServiceApplicationGatewayBackendHttpSettings
 	return a.Id.Data, nil
 }
 
+// trustedRootCertificates resolves the settings' trusted root certificate IDs
+// among the parent gateway's trusted root certificates, which the gateway
+// creates with its backend HTTP settings.
+func (a *mqlAzureSubscriptionNetworkServiceApplicationGatewayBackendHttpSettings) trustedRootCertificates() ([]any, error) {
+	return appGatewayCachedResources(a.MqlRuntime, ResourceAzureSubscriptionNetworkServiceApplicationGatewayTrustedRootCertificate,
+		"trusted root certificate", a.TrustedRootCertificateIds.Data)
+}
+
 func azureAppGatewaySSLProfileToMql(runtime *plugin.Runtime, p *network.ApplicationGatewaySSLProfile, trustedClientCertNames map[string]string) (*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslProfile, error) {
 	provisioningState := ""
 	verifyClientAuthMode := ""
@@ -4581,6 +4602,34 @@ func azureAppGatewaySSLProfileToMql(runtime *plugin.Runtime, p *network.Applicat
 
 func (a *mqlAzureSubscriptionNetworkServiceApplicationGatewaySslProfile) id() (string, error) {
 	return a.Id.Data, nil
+}
+
+// trustedClientCertificates resolves the profile's trusted client certificate
+// IDs among the parent gateway's trusted client certificates, which the gateway
+// creates with its SSL profiles.
+func (a *mqlAzureSubscriptionNetworkServiceApplicationGatewaySslProfile) trustedClientCertificates() ([]any, error) {
+	return appGatewayCachedResources(a.MqlRuntime, ResourceAzureSubscriptionNetworkServiceApplicationGatewayTrustedClientCertificate,
+		"trusted client certificate", a.TrustedClientCertificateIds.Data)
+}
+
+// appGatewayCachedResources looks up sub-resources of an application gateway
+// by ARM ID. The gateway creates all of its sub-resources when it is listed,
+// so a reference that is not cached points outside the gateway, which ARM does
+// not allow; it is reported as an error rather than dropped.
+func appGatewayCachedResources(runtime *plugin.Runtime, resourceName, what string, ids []any) ([]any, error) {
+	res := make([]any, 0, len(ids))
+	for _, raw := range ids {
+		id, ok := raw.(string)
+		if !ok || id == "" {
+			continue
+		}
+		r := cachedResource(runtime, resourceName, id)
+		if r == nil {
+			return nil, fmt.Errorf("application gateway %s %q not found", what, id)
+		}
+		res = append(res, r)
+	}
+	return res, nil
 }
 
 func azureAppGatewayTrustedRootCertToMql(runtime *plugin.Runtime, c *network.ApplicationGatewayTrustedRootCertificate) (*mqlAzureSubscriptionNetworkServiceApplicationGatewayTrustedRootCertificate, error) {
@@ -6912,6 +6961,14 @@ type mqlAzureSubscriptionNetworkServiceFirewallPolicyInternal struct {
 	cacheIntrusionDetection *network.FirewallPolicyIntrusionDetection
 }
 
+func (a *mqlAzureSubscriptionNetworkServiceFirewallPolicy) transportSecurityKeyVaultSecret() (*mqlAzureSubscriptionKeyVaultServiceSecret, error) {
+	if a.TransportSecurityKeyVaultSecretId.Data == "" {
+		a.TransportSecurityKeyVaultSecret.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return newKeyVaultSecretResource(a.MqlRuntime, a.TransportSecurityKeyVaultSecretId.Data)
+}
+
 func (a *mqlAzureSubscriptionNetworkServiceFirewallPolicy) intrusionDetectionMode() (string, error) {
 	if a.cacheIntrusionDetection == nil || a.cacheIntrusionDetection.Mode == nil {
 		return "", nil
@@ -7082,6 +7139,54 @@ type mqlAzureSubscriptionNetworkServiceVirtualNetworkGatewayConnectionInternal s
 	cacheProperties *network.VirtualNetworkGatewayConnectionPropertiesFormat
 }
 
+// vnetGatewayConnectionAuthentication returns the IKE authentication type and
+// the subject name a certificate-authenticated peer must present. Both are
+// empty when the connection does not set them.
+func vnetGatewayConnectionAuthentication(props *network.VirtualNetworkGatewayConnectionPropertiesFormat) (authType, inboundSubject string) {
+	if props == nil {
+		return "", ""
+	}
+	if props.AuthenticationType != nil {
+		authType = string(*props.AuthenticationType)
+	}
+	if ca := props.CertificateAuthentication; ca != nil {
+		inboundSubject = convert.ToValue(ca.InboundAuthCertificateSubjectName)
+	}
+	return authType, inboundSubject
+}
+
+// inboundAuthCertificateChain decodes the certificates a certificate-
+// authenticated peer's certificate must chain to.
+func (a *mqlAzureSubscriptionNetworkServiceVirtualNetworkGatewayConnection) inboundAuthCertificateChain() ([]any, error) {
+	res := []any{}
+	if a.cacheProperties == nil || a.cacheProperties.CertificateAuthentication == nil {
+		return res, nil
+	}
+	for _, c := range a.cacheProperties.CertificateAuthentication.InboundAuthCertificateChain {
+		if c == nil {
+			continue
+		}
+		certs, err := azureCertificateResources(a.MqlRuntime, *c)
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, certs...)
+	}
+	return res, nil
+}
+
+func (a *mqlAzureSubscriptionNetworkServiceVirtualNetworkGatewayConnection) outboundAuthCertificateSecret() (*mqlAzureSubscriptionKeyVaultServiceSecret, error) {
+	var secretID string
+	if a.cacheProperties != nil && a.cacheProperties.CertificateAuthentication != nil {
+		secretID = convert.ToValue(a.cacheProperties.CertificateAuthentication.OutboundAuthCertificate)
+	}
+	if secretID == "" {
+		a.OutboundAuthCertificateSecret.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return newKeyVaultSecretResource(a.MqlRuntime, secretID)
+}
+
 func (a *mqlAzureSubscriptionNetworkServiceVirtualNetworkGatewayConnection) localNetworkGateway2() (*mqlAzureSubscriptionNetworkServiceLocalNetworkGateway, error) {
 	if a.cacheProperties == nil || a.cacheProperties.LocalNetworkGateway2 == nil || a.cacheProperties.LocalNetworkGateway2.ID == nil {
 		a.LocalNetworkGateway2.State = plugin.StateIsSet | plugin.StateIsNull
@@ -7165,6 +7270,43 @@ func (a *mqlAzureSubscriptionNetworkServiceVirtualNetworkGateway) vpnClientIpsec
 		return []any{}, nil
 	}
 	return ipsecPolicyResources(a.MqlRuntime, a.Id.Data+"/vpnClientIpsecPolicies", a.cacheProperties.VPNClientConfiguration.VPNClientIPSecPolicies)
+}
+
+// vpnClientRootCertificates decodes the point-to-site root certificates that
+// client certificates must chain to.
+func (a *mqlAzureSubscriptionNetworkServiceVirtualNetworkGateway) vpnClientRootCertificates() ([]any, error) {
+	res := []any{}
+	if a.cacheProperties == nil || a.cacheProperties.VPNClientConfiguration == nil {
+		return res, nil
+	}
+	for _, rc := range a.cacheProperties.VPNClientConfiguration.VPNClientRootCertificates {
+		if rc == nil || rc.Properties == nil {
+			continue
+		}
+		certs, err := azureCertificateResources(a.MqlRuntime, convert.ToValue(rc.Properties.PublicCertData))
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, certs...)
+	}
+	return res, nil
+}
+
+// vnetGatewayRevokedCertificateThumbprints maps each revoked point-to-site
+// client certificate's name to its thumbprint.
+func vnetGatewayRevokedCertificateThumbprints(certs []*network.VPNClientRevokedCertificate) map[string]any {
+	res := map[string]any{}
+	for _, c := range certs {
+		if c == nil || c.Name == nil {
+			continue
+		}
+		thumbprint := ""
+		if c.Properties != nil {
+			thumbprint = convert.ToValue(c.Properties.Thumbprint)
+		}
+		res[*c.Name] = thumbprint
+	}
+	return res
 }
 
 func (a *mqlAzureSubscriptionNetworkServiceVirtualNetworkGateway) gatewayDefaultSite() (*mqlAzureSubscriptionNetworkServiceLocalNetworkGateway, error) {

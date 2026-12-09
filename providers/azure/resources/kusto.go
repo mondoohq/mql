@@ -912,3 +912,11 @@ func (a *mqlAzureSubscriptionKustoServiceClusterDatabase) dataConnections() ([]a
 	}
 	return res, nil
 }
+
+func (a *mqlAzureSubscriptionKustoServiceCluster) cmkKey() (*mqlAzureSubscriptionKeyVaultServiceKey, error) {
+	return keyVaultKeyField(a.MqlRuntime, keyVaultKeyURI(a.CmkKeyVaultUri.Data, a.CmkKeyName.Data, a.CmkKeyVersion.Data), &a.CmkKey)
+}
+
+func (a *mqlAzureSubscriptionKustoServiceClusterDatabase) cmkKey() (*mqlAzureSubscriptionKeyVaultServiceKey, error) {
+	return keyVaultKeyField(a.MqlRuntime, keyVaultKeyURI(a.CmkKeyVaultUri.Data, a.CmkKeyName.Data, a.CmkKeyVersion.Data), &a.CmkKey)
+}

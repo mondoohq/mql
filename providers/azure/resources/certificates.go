@@ -166,3 +166,23 @@ func azureCertificateResources(runtime *plugin.Runtime, data string) ([]any, err
 	}
 	return items, nil
 }
+
+// azureCertificateResource decodes Azure certificate data that holds a single
+// certificate into a certificate resource of the network provider. Empty data
+// sets field to null. When the data holds a chain, the first certificate,
+// which Azure returns as the leaf, is the one reported.
+func azureCertificateResource(runtime *plugin.Runtime, data string, field *plugin.TValue[plugin.Resource]) (plugin.Resource, error) {
+	items, err := azureCertificateResources(runtime, data)
+	if err != nil {
+		return nil, err
+	}
+	if len(items) == 0 {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, ok := items[0].(plugin.Resource)
+	if !ok {
+		return nil, errors.New("unexpected certificate data type")
+	}
+	return res, nil
+}
