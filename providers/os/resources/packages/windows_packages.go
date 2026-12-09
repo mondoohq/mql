@@ -113,17 +113,11 @@ const (
 )
 
 // installedAppsScript reads the machine-wide Uninstall keys plus the calling
-// identity's own HKCU, then extends the same read to every other user profile
-// Windows knows about (HKLM\...\ProfileList) whose hive is currently live
-// under HKEY_USERS. A profile with no active logon session has no live hive to
-// read remotely -- reaching NTUSER.DAT would mean `reg load`/`reg unload` on
-// the target for a session this code does not own, so that case is simply
-// skipped rather than attempted. This is why an unattended/SYSTEM scan over a
-// remote connection still only sees software installed while a user was
-// logged in; the local native path (getLocalInstalledApps) additionally loads
-// NTUSER.DAT for logged-off users via a function-scoped userHiveHandler,
-// unloaded again as soon as that profile's two key reads are done (see
-// getProfileInstalledApps).
+// identity's own HKCU, then extends the same read to SYSTEM's hive and to every
+// other user profile Windows knows about (HKLM\...\ProfileList) whose hive is
+// currently live under HKEY_USERS. A profile with no live hive is read from
+// its NTUSER.DAT by getUnloadedProfileInstalledApps, which parses a copy of
+// the file instead of running `reg load` on the target.
 //
 // Each entry carries the InstallScope ("machine" or "user") and InstallUser
 // (SID, "user" entries only) it was read under, computed here rather than
@@ -167,6 +161,10 @@ $roots.Add(@{ Path = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\
 $roots.Add(@{ Path = 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*'; Scope = $hkcuScope; Sid = $hkcuSid })
 $roots.Add(@{ Path = 'HKLM:\SOFTWARE\Wow6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'; Scope = 'machine'; Sid = '' })
 $roots.Add(@{ Path = 'HKCU:\SOFTWARE\Wow6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'; Scope = $hkcuScope; Sid = $hkcuSid })
+if ($callingSid -ne 'S-1-5-18') {
+    $roots.Add(@{ Path = "Registry::HKEY_USERS\S-1-5-18\Software\Microsoft\Windows\CurrentVersion\Uninstall\*"; Scope = 'machine'; Sid = ''; Raw = 1 })
+    $roots.Add(@{ Path = "Registry::HKEY_USERS\S-1-5-18\Software\Wow6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*"; Scope = 'machine'; Sid = ''; Raw = 1 })
+}
 
 $plKey = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList', $false)
 if ($plKey) {
@@ -553,6 +551,12 @@ func (w *WinPkgManager) getLocalInstalledApps() ([]Package, error) {
 		"HKLM\\SOFTWARE\\Wow6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall",
 		"HKCU\\SOFTWARE\\Wow6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall",
 	}
+	if callingSid != systemSID {
+		pkgs = append(pkgs,
+			`HKEY_USERS\`+systemSID+`\Software\Microsoft\Windows\CurrentVersion\Uninstall`,
+			`HKEY_USERS\`+systemSID+`\Software\Wow6432Node\Microsoft\Windows\CurrentVersion\Uninstall`,
+		)
+	}
 	packages := []Package{}
 	for _, r := range pkgs {
 		arch := archForRegistryPath(r, w.platform.Arch)
@@ -637,6 +641,10 @@ func currentUserSID() string {
 	}
 	return u.Uid
 }
+
+// systemSID is LocalSystem. Its hive is always loaded and holds what software
+// installed as SYSTEM registers per user, such as a portable winget package.
+const systemSID = "S-1-5-18"
 
 // wellKnownSystemSIDs are service accounts and the profile template whose
 // registry hives are never a signal for user-installed software: LocalSystem,
@@ -1229,6 +1237,7 @@ func (w *WinPkgManager) getInstalledApps() ([]Package, error) {
 	if err != nil {
 		return nil, err
 	}
+	packages = append(packages, w.getUnloadedProfileInstalledApps(packages)...)
 	w.msiUpgradeCodes = w.msiUpgradeCodesRemote(packages)
 	// Get-ItemProperty already returns REG_EXPAND_SZ values expanded, so
 	// there is nothing left to expand. File versions for the file-version
