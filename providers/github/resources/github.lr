@@ -1534,7 +1534,7 @@ private github.repository.pages @defaults("status cname httpsEnforced") {
   // Date the HTTPS certificate expires (YYYY-MM-DD)
   //
   // Deprecated in favor of httpsCertificateExpiration, which carries the same date as a time.
-  httpsCertificateExpiresAt @maturity("deprecated") string
+  httpsCertificateExpiresAt @maturity("deprecated") @replaced_by("github.repository.pages.httpsCertificateExpiration") string
   // Date the HTTPS certificate expires
   //
   // Midnight UTC of the expiry date GitHub reports. Null when no certificate is

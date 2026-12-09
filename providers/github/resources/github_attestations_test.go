@@ -102,7 +102,7 @@ func TestDecodeAttestationBundle(t *testing.T) {
 func TestAttestationsResponseDecode(t *testing.T) {
 	var resp ghAttestationsResponse
 	require.NoError(t, json.Unmarshal([]byte(`{"attestations":[
-		{"repository_id": 212613049, "bundle_url": "https://example.blob.core.windows.net/a.json.sn", "initiator": "user", "bundle": null},
+		{"repository_id": 1001, "bundle_url": "https://example.blob.core.windows.net/a.json.sn", "initiator": "user", "bundle": null},
 		{"repository_id": 1, "initiator": "github", "bundle": {"mediaType": "m"}}
 	]}`), &resp))
 	require.Len(t, resp.Attestations, 2)
@@ -122,9 +122,9 @@ func TestAttestationsPath(t *testing.T) {
 func TestCheckBundleURL(t *testing.T) {
 	// Synthetic: the URL shapes a bundle_url or a redirect could take.
 	for raw, ok := range map[string]bool{
-		"https://tmaproduction.blob.core.windows.net/bundles/x?sig=abc": true,
-		"https://ghes.example.com/storage/attestations/1":               true,
-		"http://tmaproduction.blob.core.windows.net/bundles/x":          false,
+		"https://example.blob.core.windows.net/bundles/x?sig=abc": true,
+		"https://ghes.example.com/storage/attestations/1":         true,
+		"http://example.blob.core.windows.net/bundles/x":          false,
 		"file:///etc/passwd":              false,
 		"https://user:pass@example.com/x": false,
 		"https:///x":                      false,
