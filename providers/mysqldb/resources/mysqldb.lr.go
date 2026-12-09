@@ -28,6 +28,7 @@ const (
 	ResourceMysqldbTable                  string = "mysqldb.table"
 	ResourceMysqldbTableColumn            string = "mysqldb.table.column"
 	ResourceMysqldbReplicationChannel     string = "mysqldb.replicationChannel"
+	ResourceMysqldbTlsChannel             string = "mysqldb.tlsChannel"
 	ResourceMysqldbKeyringComponentStatus string = "mysqldb.keyringComponentStatus"
 	ResourceMysqldbAuditLogFilter         string = "mysqldb.auditLogFilter"
 	ResourceMysqldbAuditLogUser           string = "mysqldb.auditLogUser"
@@ -84,6 +85,10 @@ func init() {
 		"mysqldb.replicationChannel": {
 			// to override args, implement: initMysqldbReplicationChannel(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createMysqldbReplicationChannel,
+		},
+		"mysqldb.tlsChannel": {
+			// to override args, implement: initMysqldbTlsChannel(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createMysqldbTlsChannel,
 		},
 		"mysqldb.keyringComponentStatus": {
 			// to override args, implement: initMysqldbKeyringComponentStatus(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -234,6 +239,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"mysqldb.instance.keyringComponentStatus": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMysqldbInstance).GetKeyringComponentStatus()).ToDataRes(types.Resource("mysqldb.keyringComponentStatus"))
 	},
+	"mysqldb.instance.tlsChannels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMysqldbInstance).GetTlsChannels()).ToDataRes(types.Array(types.Resource("mysqldb.tlsChannel")))
+	},
 	"mysqldb.instance.auditLogFilters": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMysqldbInstance).GetAuditLogFilters()).ToDataRes(types.Array(types.Resource("mysqldb.auditLogFilter")))
 	},
@@ -272,6 +280,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"mysqldb.user.sslType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMysqldbUser).GetSslType()).ToDataRes(types.String)
+	},
+	"mysqldb.user.requiredCipher": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMysqldbUser).GetRequiredCipher()).ToDataRes(types.String)
+	},
+	"mysqldb.user.requiredIssuer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMysqldbUser).GetRequiredIssuer()).ToDataRes(types.String)
+	},
+	"mysqldb.user.requiredSubject": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMysqldbUser).GetRequiredSubject()).ToDataRes(types.String)
 	},
 	"mysqldb.user.maxConnections": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMysqldbUser).GetMaxConnections()).ToDataRes(types.Int)
@@ -441,6 +458,66 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"mysqldb.replicationChannel.sslCaFile": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMysqldbReplicationChannel).GetSslCaFile()).ToDataRes(types.String)
 	},
+	"mysqldb.replicationChannel.sslCaPath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMysqldbReplicationChannel).GetSslCaPath()).ToDataRes(types.String)
+	},
+	"mysqldb.replicationChannel.sslCrlFile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMysqldbReplicationChannel).GetSslCrlFile()).ToDataRes(types.String)
+	},
+	"mysqldb.replicationChannel.sslCrlPath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMysqldbReplicationChannel).GetSslCrlPath()).ToDataRes(types.String)
+	},
+	"mysqldb.replicationChannel.tlsVersions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMysqldbReplicationChannel).GetTlsVersions()).ToDataRes(types.Array(types.String))
+	},
+	"mysqldb.replicationChannel.tlsCiphersuites": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMysqldbReplicationChannel).GetTlsCiphersuites()).ToDataRes(types.Array(types.String))
+	},
+	"mysqldb.replicationChannel.tlsCiphersuitesConfigured": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMysqldbReplicationChannel).GetTlsCiphersuitesConfigured()).ToDataRes(types.Bool)
+	},
+	"mysqldb.tlsChannel.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMysqldbTlsChannel).GetName()).ToDataRes(types.String)
+	},
+	"mysqldb.tlsChannel.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMysqldbTlsChannel).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"mysqldb.tlsChannel.tlsVersions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMysqldbTlsChannel).GetTlsVersions()).ToDataRes(types.Array(types.String))
+	},
+	"mysqldb.tlsChannel.sslCiphers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMysqldbTlsChannel).GetSslCiphers()).ToDataRes(types.Array(types.String))
+	},
+	"mysqldb.tlsChannel.tlsCiphersuites": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMysqldbTlsChannel).GetTlsCiphersuites()).ToDataRes(types.Array(types.String))
+	},
+	"mysqldb.tlsChannel.caFile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMysqldbTlsChannel).GetCaFile()).ToDataRes(types.String)
+	},
+	"mysqldb.tlsChannel.caPath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMysqldbTlsChannel).GetCaPath()).ToDataRes(types.String)
+	},
+	"mysqldb.tlsChannel.certFile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMysqldbTlsChannel).GetCertFile()).ToDataRes(types.String)
+	},
+	"mysqldb.tlsChannel.keyFile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMysqldbTlsChannel).GetKeyFile()).ToDataRes(types.String)
+	},
+	"mysqldb.tlsChannel.crlFile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMysqldbTlsChannel).GetCrlFile()).ToDataRes(types.String)
+	},
+	"mysqldb.tlsChannel.crlPath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMysqldbTlsChannel).GetCrlPath()).ToDataRes(types.String)
+	},
+	"mysqldb.tlsChannel.certificateNotBefore": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMysqldbTlsChannel).GetCertificateNotBefore()).ToDataRes(types.Time)
+	},
+	"mysqldb.tlsChannel.certificateNotAfter": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMysqldbTlsChannel).GetCertificateNotAfter()).ToDataRes(types.Time)
+	},
+	"mysqldb.tlsChannel.properties": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMysqldbTlsChannel).GetProperties()).ToDataRes(types.Map(types.String, types.String))
+	},
 	"mysqldb.keyringComponentStatus.componentName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMysqldbKeyringComponentStatus).GetComponentName()).ToDataRes(types.String)
 	},
@@ -597,6 +674,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlMysqldbInstance).KeyringComponentStatus, ok = plugin.RawToTValue[*mqlMysqldbKeyringComponentStatus](v.Value, v.Error)
 		return
 	},
+	"mysqldb.instance.tlsChannels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMysqldbInstance).TlsChannels, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"mysqldb.instance.auditLogFilters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMysqldbInstance).AuditLogFilters, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -651,6 +732,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"mysqldb.user.sslType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMysqldbUser).SslType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mysqldb.user.requiredCipher": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMysqldbUser).RequiredCipher, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mysqldb.user.requiredIssuer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMysqldbUser).RequiredIssuer, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mysqldb.user.requiredSubject": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMysqldbUser).RequiredSubject, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"mysqldb.user.maxConnections": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -913,6 +1006,90 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlMysqldbReplicationChannel).SslCaFile, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"mysqldb.replicationChannel.sslCaPath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMysqldbReplicationChannel).SslCaPath, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mysqldb.replicationChannel.sslCrlFile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMysqldbReplicationChannel).SslCrlFile, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mysqldb.replicationChannel.sslCrlPath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMysqldbReplicationChannel).SslCrlPath, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mysqldb.replicationChannel.tlsVersions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMysqldbReplicationChannel).TlsVersions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"mysqldb.replicationChannel.tlsCiphersuites": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMysqldbReplicationChannel).TlsCiphersuites, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"mysqldb.replicationChannel.tlsCiphersuitesConfigured": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMysqldbReplicationChannel).TlsCiphersuitesConfigured, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"mysqldb.tlsChannel.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMysqldbTlsChannel).__id, ok = v.Value.(string)
+		return
+	},
+	"mysqldb.tlsChannel.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMysqldbTlsChannel).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mysqldb.tlsChannel.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMysqldbTlsChannel).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"mysqldb.tlsChannel.tlsVersions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMysqldbTlsChannel).TlsVersions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"mysqldb.tlsChannel.sslCiphers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMysqldbTlsChannel).SslCiphers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"mysqldb.tlsChannel.tlsCiphersuites": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMysqldbTlsChannel).TlsCiphersuites, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"mysqldb.tlsChannel.caFile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMysqldbTlsChannel).CaFile, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mysqldb.tlsChannel.caPath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMysqldbTlsChannel).CaPath, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mysqldb.tlsChannel.certFile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMysqldbTlsChannel).CertFile, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mysqldb.tlsChannel.keyFile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMysqldbTlsChannel).KeyFile, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mysqldb.tlsChannel.crlFile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMysqldbTlsChannel).CrlFile, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mysqldb.tlsChannel.crlPath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMysqldbTlsChannel).CrlPath, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mysqldb.tlsChannel.certificateNotBefore": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMysqldbTlsChannel).CertificateNotBefore, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"mysqldb.tlsChannel.certificateNotAfter": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMysqldbTlsChannel).CertificateNotAfter, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"mysqldb.tlsChannel.properties": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMysqldbTlsChannel).Properties, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
 	"mysqldb.keyringComponentStatus.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMysqldbKeyringComponentStatus).__id, ok = v.Value.(string)
 		return
@@ -1084,6 +1261,7 @@ type mqlMysqldbInstance struct {
 	Components                plugin.TValue[[]any]
 	ReplicationChannels       plugin.TValue[[]any]
 	KeyringComponentStatus    plugin.TValue[*mqlMysqldbKeyringComponentStatus]
+	TlsChannels               plugin.TValue[[]any]
 	AuditLogFilters           plugin.TValue[[]any]
 	AuditLogUsers             plugin.TValue[[]any]
 }
@@ -1292,6 +1470,22 @@ func (c *mqlMysqldbInstance) GetKeyringComponentStatus() *plugin.TValue[*mqlMysq
 	})
 }
 
+func (c *mqlMysqldbInstance) GetTlsChannels() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TlsChannels, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("mysqldb.instance", c.__id, "tlsChannels")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.tlsChannels()
+	})
+}
+
 func (c *mqlMysqldbInstance) GetAuditLogFilters() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.AuditLogFilters, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -1340,6 +1534,9 @@ type mqlMysqldbUser struct {
 	PasswordLifetime    plugin.TValue[int64]
 	PasswordLastChanged plugin.TValue[*time.Time]
 	SslType             plugin.TValue[string]
+	RequiredCipher      plugin.TValue[string]
+	RequiredIssuer      plugin.TValue[string]
+	RequiredSubject     plugin.TValue[string]
 	MaxConnections      plugin.TValue[int64]
 	MaxUserConnections  plugin.TValue[int64]
 	IsRole              plugin.TValue[bool]
@@ -1421,6 +1618,18 @@ func (c *mqlMysqldbUser) GetPasswordLastChanged() *plugin.TValue[*time.Time] {
 
 func (c *mqlMysqldbUser) GetSslType() *plugin.TValue[string] {
 	return &c.SslType
+}
+
+func (c *mqlMysqldbUser) GetRequiredCipher() *plugin.TValue[string] {
+	return &c.RequiredCipher
+}
+
+func (c *mqlMysqldbUser) GetRequiredIssuer() *plugin.TValue[string] {
+	return &c.RequiredIssuer
+}
+
+func (c *mqlMysqldbUser) GetRequiredSubject() *plugin.TValue[string] {
+	return &c.RequiredSubject
 }
 
 func (c *mqlMysqldbUser) GetMaxConnections() *plugin.TValue[int64] {
@@ -2059,14 +2268,20 @@ type mqlMysqldbReplicationChannel struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlMysqldbReplicationChannelInternal it will be used here
-	Channel             plugin.TValue[string]
-	SourceHost          plugin.TValue[string]
-	SslAllowed          plugin.TValue[bool]
-	SslVerifyServerCert plugin.TValue[bool]
-	SslCipher           plugin.TValue[string]
-	SslCert             plugin.TValue[string]
-	SslKey              plugin.TValue[string]
-	SslCaFile           plugin.TValue[string]
+	Channel                   plugin.TValue[string]
+	SourceHost                plugin.TValue[string]
+	SslAllowed                plugin.TValue[bool]
+	SslVerifyServerCert       plugin.TValue[bool]
+	SslCipher                 plugin.TValue[string]
+	SslCert                   plugin.TValue[string]
+	SslKey                    plugin.TValue[string]
+	SslCaFile                 plugin.TValue[string]
+	SslCaPath                 plugin.TValue[string]
+	SslCrlFile                plugin.TValue[string]
+	SslCrlPath                plugin.TValue[string]
+	TlsVersions               plugin.TValue[[]any]
+	TlsCiphersuites           plugin.TValue[[]any]
+	TlsCiphersuitesConfigured plugin.TValue[bool]
 }
 
 // createMysqldbReplicationChannel creates a new instance of this resource
@@ -2131,6 +2346,139 @@ func (c *mqlMysqldbReplicationChannel) GetSslKey() *plugin.TValue[string] {
 
 func (c *mqlMysqldbReplicationChannel) GetSslCaFile() *plugin.TValue[string] {
 	return &c.SslCaFile
+}
+
+func (c *mqlMysqldbReplicationChannel) GetSslCaPath() *plugin.TValue[string] {
+	return &c.SslCaPath
+}
+
+func (c *mqlMysqldbReplicationChannel) GetSslCrlFile() *plugin.TValue[string] {
+	return &c.SslCrlFile
+}
+
+func (c *mqlMysqldbReplicationChannel) GetSslCrlPath() *plugin.TValue[string] {
+	return &c.SslCrlPath
+}
+
+func (c *mqlMysqldbReplicationChannel) GetTlsVersions() *plugin.TValue[[]any] {
+	return &c.TlsVersions
+}
+
+func (c *mqlMysqldbReplicationChannel) GetTlsCiphersuites() *plugin.TValue[[]any] {
+	return &c.TlsCiphersuites
+}
+
+func (c *mqlMysqldbReplicationChannel) GetTlsCiphersuitesConfigured() *plugin.TValue[bool] {
+	return &c.TlsCiphersuitesConfigured
+}
+
+// mqlMysqldbTlsChannel for the mysqldb.tlsChannel resource
+type mqlMysqldbTlsChannel struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlMysqldbTlsChannelInternal it will be used here
+	Name                 plugin.TValue[string]
+	Enabled              plugin.TValue[bool]
+	TlsVersions          plugin.TValue[[]any]
+	SslCiphers           plugin.TValue[[]any]
+	TlsCiphersuites      plugin.TValue[[]any]
+	CaFile               plugin.TValue[string]
+	CaPath               plugin.TValue[string]
+	CertFile             plugin.TValue[string]
+	KeyFile              plugin.TValue[string]
+	CrlFile              plugin.TValue[string]
+	CrlPath              plugin.TValue[string]
+	CertificateNotBefore plugin.TValue[*time.Time]
+	CertificateNotAfter  plugin.TValue[*time.Time]
+	Properties           plugin.TValue[map[string]any]
+}
+
+// createMysqldbTlsChannel creates a new instance of this resource
+func createMysqldbTlsChannel(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlMysqldbTlsChannel{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("mysqldb.tlsChannel", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlMysqldbTlsChannel) MqlName() string {
+	return "mysqldb.tlsChannel"
+}
+
+func (c *mqlMysqldbTlsChannel) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlMysqldbTlsChannel) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlMysqldbTlsChannel) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlMysqldbTlsChannel) GetTlsVersions() *plugin.TValue[[]any] {
+	return &c.TlsVersions
+}
+
+func (c *mqlMysqldbTlsChannel) GetSslCiphers() *plugin.TValue[[]any] {
+	return &c.SslCiphers
+}
+
+func (c *mqlMysqldbTlsChannel) GetTlsCiphersuites() *plugin.TValue[[]any] {
+	return &c.TlsCiphersuites
+}
+
+func (c *mqlMysqldbTlsChannel) GetCaFile() *plugin.TValue[string] {
+	return &c.CaFile
+}
+
+func (c *mqlMysqldbTlsChannel) GetCaPath() *plugin.TValue[string] {
+	return &c.CaPath
+}
+
+func (c *mqlMysqldbTlsChannel) GetCertFile() *plugin.TValue[string] {
+	return &c.CertFile
+}
+
+func (c *mqlMysqldbTlsChannel) GetKeyFile() *plugin.TValue[string] {
+	return &c.KeyFile
+}
+
+func (c *mqlMysqldbTlsChannel) GetCrlFile() *plugin.TValue[string] {
+	return &c.CrlFile
+}
+
+func (c *mqlMysqldbTlsChannel) GetCrlPath() *plugin.TValue[string] {
+	return &c.CrlPath
+}
+
+func (c *mqlMysqldbTlsChannel) GetCertificateNotBefore() *plugin.TValue[*time.Time] {
+	return &c.CertificateNotBefore
+}
+
+func (c *mqlMysqldbTlsChannel) GetCertificateNotAfter() *plugin.TValue[*time.Time] {
+	return &c.CertificateNotAfter
+}
+
+func (c *mqlMysqldbTlsChannel) GetProperties() *plugin.TValue[map[string]any] {
+	return &c.Properties
 }
 
 // mqlMysqldbKeyringComponentStatus for the mysqldb.keyringComponentStatus resource

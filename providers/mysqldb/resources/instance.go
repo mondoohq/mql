@@ -8,6 +8,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"time"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -262,11 +263,10 @@ func (r *mqlMysqldbInstance) replicationChannels() ([]any, error) {
 	}
 	// performance_schema.replication_connection_configuration is MySQL/Percona;
 	// MariaDB exposes replication state differently. A missing table means no
-	// channels. A refusal is not an answer.
+	// channels. A refusal is not an answer. The columns are read by name: the
+	// TLS ones were added across 5.7 and 8.0 releases.
 	rows, err := db.QueryContext(mysqldbContext(),
-		`SELECT CHANNEL_NAME, HOST, SSL_ALLOWED, SSL_VERIFY_SERVER_CERTIFICATE,
-			SSL_CIPHER, SSL_CERTIFICATE, SSL_KEY, SSL_CA_FILE
-		 FROM performance_schema.replication_connection_configuration`)
+		`SELECT * FROM performance_schema.replication_connection_configuration`)
 	if err != nil {
 		if isMissingTable(err) {
 			return []any{}, nil
@@ -278,23 +278,17 @@ func (r *mqlMysqldbInstance) replicationChannels() ([]any, error) {
 	}
 	defer rows.Close()
 
+	cols, err := rows.Columns()
+	if err != nil {
+		return nil, err
+	}
 	list := []any{}
 	for rows.Next() {
-		var channel, host, sslAllowed, sslVerify string
-		var cipher, cert, key, caFile sql.NullString
-		if err := rows.Scan(&channel, &host, &sslAllowed, &sslVerify, &cipher, &cert, &key, &caFile); err != nil {
+		row, err := scanNamedRow(rows, cols)
+		if err != nil {
 			return nil, err
 		}
-		res, err := r.newReplicationChannel(replicationChannelRow{
-			channel:             channel,
-			host:                host,
-			sslAllowed:          isYes(sslAllowed),
-			sslVerifyServerCert: isYes(sslVerify),
-			sslCipher:           cipher.String,
-			sslCert:             cert.String,
-			sslKey:              key.String,
-			sslCaFile:           caFile.String,
-		})
+		res, err := r.newReplicationChannel(mysqlChannelFromConfiguration(row))
 		if err != nil {
 			return nil, err
 		}
@@ -303,8 +297,53 @@ func (r *mqlMysqldbInstance) replicationChannels() ([]any, error) {
 	return list, rows.Err()
 }
 
+// scanNamedRow scans the current row into a map keyed by column name.
+func scanNamedRow(rows *sql.Rows, cols []string) (map[string]sql.NullString, error) {
+	vals := make([]sql.NullString, len(cols))
+	ptrs := make([]any, len(cols))
+	for i := range vals {
+		ptrs[i] = &vals[i]
+	}
+	if err := rows.Scan(ptrs...); err != nil {
+		return nil, err
+	}
+	row := make(map[string]sql.NullString, len(cols))
+	for i, c := range cols {
+		row[c] = vals[i]
+	}
+	return row, nil
+}
+
+// mysqlChannelFromConfiguration maps one row of
+// performance_schema.replication_connection_configuration, keyed by column
+// name, to a channel. TLS_VERSION and TLS_CIPHERSUITES stay invalid when the
+// server has no such column.
+func mysqlChannelFromConfiguration(row map[string]sql.NullString) replicationChannelRow {
+	return replicationChannelRow{
+		channel:             row["CHANNEL_NAME"].String,
+		host:                row["HOST"].String,
+		sslAllowed:          isYes(row["SSL_ALLOWED"].String),
+		sslVerifyServerCert: isYes(row["SSL_VERIFY_SERVER_CERTIFICATE"].String),
+		sslCipher:           row["SSL_CIPHER"].String,
+		sslCert:             row["SSL_CERTIFICATE"].String,
+		sslKey:              row["SSL_KEY"].String,
+		sslCaFile:           row["SSL_CA_FILE"].String,
+		sslCaPath:           row["SSL_CA_PATH"].String,
+		sslCrlFile:          row["SSL_CRL_FILE"].String,
+		sslCrlPath:          row["SSL_CRL_PATH"].String,
+		tlsVersion:          row["TLS_VERSION"],
+		tlsCiphersuites:     row["TLS_CIPHERSUITES"],
+		hasTLSCiphersuites:  hasColumn(row, "TLS_CIPHERSUITES"),
+	}
+}
+
+func hasColumn(row map[string]sql.NullString, col string) bool {
+	_, ok := row[col]
+	return ok
+}
+
 func (r *mqlMysqldbInstance) newReplicationChannel(ch replicationChannelRow) (plugin.Resource, error) {
-	return CreateResource(r.MqlRuntime, "mysqldb.replicationChannel", map[string]*llx.RawData{
+	args := map[string]*llx.RawData{
 		"__id":                llx.StringData(r.__id + "/replchannel/" + ch.channel),
 		"channel":             llx.StringData(ch.channel),
 		"sourceHost":          llx.StringData(ch.host),
@@ -314,7 +353,23 @@ func (r *mqlMysqldbInstance) newReplicationChannel(ch replicationChannelRow) (pl
 		"sslCert":             llx.StringData(ch.sslCert),
 		"sslKey":              llx.StringData(ch.sslKey),
 		"sslCaFile":           llx.StringData(ch.sslCaFile),
-	})
+		"sslCaPath":           llx.StringData(ch.sslCaPath),
+		"sslCrlFile":          llx.StringData(ch.sslCrlFile),
+		"sslCrlPath":          llx.StringData(ch.sslCrlPath),
+	}
+	if ch.tlsVersion.Valid {
+		args["tlsVersions"] = llx.ArrayData(splitCipherList(ch.tlsVersion.String, ","), types.String)
+	} else {
+		args["tlsVersions"] = llx.NilData
+	}
+	if ch.hasTLSCiphersuites {
+		args["tlsCiphersuites"] = llx.ArrayData(splitCipherList(ch.tlsCiphersuites.String, ":"), types.String)
+		args["tlsCiphersuitesConfigured"] = llx.BoolData(ch.tlsCiphersuites.Valid)
+	} else {
+		args["tlsCiphersuites"] = llx.NilData
+		args["tlsCiphersuitesConfigured"] = llx.NilData
+	}
+	return CreateResource(r.MqlRuntime, "mysqldb.replicationChannel", args)
 }
 
 // sslAvailable reports whether the server accepts TLS connections. have_ssl
@@ -395,6 +450,13 @@ type replicationChannelRow struct {
 	channel, host                         string
 	sslAllowed, sslVerifyServerCert       bool
 	sslCipher, sslCert, sslKey, sslCaFile string
+	sslCaPath, sslCrlFile, sslCrlPath     string
+	// TLS_VERSION; invalid where the server has no such setting (MariaDB)
+	tlsVersion sql.NullString
+	// TLS_CIPHERSUITES, where NULL means the default suites;
+	// hasTLSCiphersuites is false where the server has no such column
+	tlsCiphersuites    sql.NullString
+	hasTLSCiphersuites bool
 }
 
 // mariadbChannelFromStatus maps one row of SHOW ALL SLAVES STATUS, keyed by
@@ -411,6 +473,9 @@ func mariadbChannelFromStatus(row map[string]string) replicationChannelRow {
 		sslCert:             row["Master_SSL_Cert"],
 		sslKey:              row["Master_SSL_Key"],
 		sslCaFile:           row["Master_SSL_CA_File"],
+		sslCaPath:           row["Master_SSL_CA_Path"],
+		sslCrlFile:          row["Master_SSL_Crl"],
+		sslCrlPath:          row["Master_SSL_Crlpath"],
 	}
 }
 
@@ -467,4 +532,101 @@ func (r *mqlMysqldbInstance) mariadbReplicationChannels() ([]any, error) {
 		list = append(list, res)
 	}
 	return list, rows.Err()
+}
+
+const tlsChannelStatusPermission = "SELECT ON performance_schema.tls_channel_status"
+
+func (r *mqlMysqldbInstance) tlsChannels() ([]any, error) {
+	db, err := mysqldbClient(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	// The table exists from MySQL 8.0.21; MariaDB has none.
+	rows, err := db.QueryContext(mysqldbContext(),
+		`SELECT CHANNEL, PROPERTY, VALUE FROM performance_schema.tls_channel_status`)
+	if err != nil {
+		if isMissingTable(err) {
+			r.TlsChannels.State = plugin.StateIsSet | plugin.StateIsNull
+			return nil, nil
+		}
+		if isAccessDenied(err) {
+			return nil, llx.Forbidden(err, llx.WithPermissions(tlsChannelStatusPermission))
+		}
+		return nil, err
+	}
+	defer rows.Close()
+
+	var names []string
+	channels := map[string]map[string]string{}
+	for rows.Next() {
+		var channel, property string
+		var value sql.NullString
+		if err := rows.Scan(&channel, &property, &value); err != nil {
+			return nil, err
+		}
+		props, ok := channels[channel]
+		if !ok {
+			props = map[string]string{}
+			channels[channel] = props
+			names = append(names, channel)
+		}
+		props[property] = value.String
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	slices.Sort(names)
+
+	list := []any{}
+	for _, name := range names {
+		args := tlsChannelArgs(name, channels[name])
+		args["__id"] = llx.StringData(r.__id + "/tlsChannel/" + name)
+		res, err := CreateResource(r.MqlRuntime, "mysqldb.tlsChannel", args)
+		if err != nil {
+			return nil, err
+		}
+		list = append(list, res)
+	}
+	return list, nil
+}
+
+// tlsChannelArgs maps the PROPERTY to VALUE rows of one channel in
+// performance_schema.tls_channel_status to the tlsChannel fields.
+func tlsChannelArgs(name string, props map[string]string) map[string]*llx.RawData {
+	properties := make(map[string]any, len(props))
+	for k, v := range props {
+		properties[k] = v
+	}
+	return map[string]*llx.RawData{
+		"name":                 llx.StringData(name),
+		"enabled":              llx.BoolData(isYes(strings.ToUpper(props["Enabled"]))),
+		"tlsVersions":          llx.ArrayData(splitCipherList(props["Current_tls_version"], ","), types.String),
+		"sslCiphers":           llx.ArrayData(splitCipherList(props["Current_tls_cipher"], ":, \t"), types.String),
+		"tlsCiphersuites":      llx.ArrayData(splitCipherList(props["Current_tls_ciphersuites"], ":"), types.String),
+		"caFile":               llx.StringData(props["Current_tls_ca"]),
+		"caPath":               llx.StringData(props["Current_tls_capath"]),
+		"certFile":             llx.StringData(props["Current_tls_cert"]),
+		"keyFile":              llx.StringData(props["Current_tls_key"]),
+		"crlFile":              llx.StringData(props["Current_tls_crl"]),
+		"crlPath":              llx.StringData(props["Current_tls_crlpath"]),
+		"certificateNotBefore": llx.TimeDataPtr(parseCertificateTime(props["Ssl_server_not_before"])),
+		"certificateNotAfter":  llx.TimeDataPtr(parseCertificateTime(props["Ssl_server_not_after"])),
+		"properties":           llx.MapData(properties, types.String),
+	}
+}
+
+// parseCertificateTime parses a certificate validity bound as the server
+// prints it (OpenSSL's ASN1_TIME_print), for example "Dec  6 20:20:31 2036
+// GMT". It returns nil for an empty value, which the server reports when the
+// channel has no certificate loaded, and for a value in another format.
+func parseCertificateTime(value string) *time.Time {
+	if value == "" {
+		return nil
+	}
+	t, err := time.Parse("Jan _2 15:04:05 2006 MST", value)
+	if err != nil {
+		return nil
+	}
+	t = t.UTC()
+	return &t
 }
