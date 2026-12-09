@@ -25,11 +25,11 @@ func (r *mqlMongodbatlas) userSecurity() (*mqlMongodbatlasUserSecurityConfig, er
 	sec, httpResp, err := atlasClient(r.MqlRuntime).LDAPConfigurationAPI.
 		GetUserSecurity(context.Background(), pid).Execute()
 	if err != nil {
-		if isAccessDenied(httpResp) || (httpResp != nil && httpResp.StatusCode == http.StatusNotFound) {
+		if nullOnDenied(httpResp) || (httpResp != nil && httpResp.StatusCode == http.StatusNotFound) {
 			r.UserSecurity.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}
-		return nil, err
+		return nil, atlasError(httpResp, err)
 	}
 	res, err := newMqlMongodbatlasUserSecurityConfig(r.MqlRuntime, pid, sec)
 	if err != nil {
@@ -118,12 +118,12 @@ func (r *mqlMongodbatlasDatabaseUser) certificates() ([]any, error) {
 			// A denied read leaves the certificate state unknown. Reporting no
 			// certificates would read as "this user cannot authenticate", which
 			// is a different and unverified claim.
-			if isAccessDenied(httpResp) {
+			if nullOnDenied(httpResp) {
 				r.Certificates.State = plugin.StateIsSet | plugin.StateIsNull
 				out = nil
 				return 0, nil
 			}
-			return 0, err
+			return 0, atlasError(httpResp, err)
 		}
 		results := resp.GetResults()
 		for i := range results {
@@ -162,11 +162,11 @@ func (r *mqlMongodbatlas) maintenanceWindow() (*mqlMongodbatlasMaintenanceWindow
 	w, httpResp, err := atlasClient(r.MqlRuntime).MaintenanceWindowsAPI.
 		GetMaintenanceWindow(context.Background(), pid).Execute()
 	if err != nil {
-		if isAccessDenied(httpResp) || (httpResp != nil && httpResp.StatusCode == http.StatusNotFound) {
+		if nullOnDenied(httpResp) || (httpResp != nil && httpResp.StatusCode == http.StatusNotFound) {
 			r.MaintenanceWindow.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}
-		return nil, err
+		return nil, atlasError(httpResp, err)
 	}
 
 	var protectedStart, protectedEnd *int

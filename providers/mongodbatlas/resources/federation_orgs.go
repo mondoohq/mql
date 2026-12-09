@@ -38,12 +38,12 @@ func (r *mqlMongodbatlasFederationConfig) connectedOrgConfigs() ([]any, error) {
 			ListConnectedOrgConfigs(ctx, fedID).
 			ItemsPerPage(pageSize).PageNum(page).Execute()
 		if err != nil {
-			if isAccessDenied(httpResp) {
+			if nullOnDenied(httpResp) {
 				r.ConnectedOrgConfigs.State = plugin.StateIsSet | plugin.StateIsNull
 				out = nil
 				return 0, nil
 			}
-			return 0, err
+			return 0, atlasError(httpResp, err)
 		}
 		results := resp.GetResults()
 		for i := range results {
@@ -96,10 +96,10 @@ func resolveIdentityProvider(runtime *plugin.Runtime, fedID, idpID string) (*mql
 	idp, httpResp, err := atlasClient(runtime).FederatedAuthenticationAPI.
 		GetIdentityProvider(context.Background(), fedID, idpID).Execute()
 	if err != nil {
-		if isAccessDenied(httpResp) || (httpResp != nil && httpResp.StatusCode == http.StatusNotFound) {
+		if nullOnDenied(httpResp) || (httpResp != nil && httpResp.StatusCode == http.StatusNotFound) {
 			return nil, nil
 		}
-		return nil, err
+		return nil, atlasError(httpResp, err)
 	}
 	return newMqlMongodbatlasIdentityProvider(runtime, fedID, *idp)
 }
@@ -163,11 +163,11 @@ func (r *mqlMongodbatlasConnectedOrgConfig) roleMappings() ([]any, error) {
 		if err != nil {
 			// An unread mapping set is not an absent one, and "no mapping
 			// grants ORG_OWNER" is precisely the assertion this feeds.
-			if isAccessDenied(httpResp) {
+			if nullOnDenied(httpResp) {
 				r.RoleMappings.State = plugin.StateIsSet | plugin.StateIsNull
 				return nil, nil
 			}
-			return nil, err
+			return nil, atlasError(httpResp, err)
 		}
 		mappings = resp.GetResults()
 	}

@@ -29,12 +29,12 @@ func (r *mqlMongodbatlas) projectUsers() ([]any, error) {
 			ListGroupUsers(ctx, pid).
 			ItemsPerPage(pageSize).PageNum(page).Execute()
 		if err != nil {
-			if isAccessDenied(httpResp) {
+			if nullOnDenied(httpResp) {
 				r.ProjectUsers.State = plugin.StateIsSet | plugin.StateIsNull
 				out = nil
 				return 0, nil
 			}
-			return 0, err
+			return 0, atlasError(httpResp, err)
 		}
 		results := resp.GetResults()
 		for i := range results {
@@ -92,12 +92,12 @@ func (r *mqlMongodbatlas) projectTeams() ([]any, error) {
 			ListGroupTeams(ctx, pid).
 			ItemsPerPage(pageSize).PageNum(page).Execute()
 		if err != nil {
-			if isAccessDenied(httpResp) {
+			if nullOnDenied(httpResp) {
 				r.ProjectTeams.State = plugin.StateIsSet | plugin.StateIsNull
 				out = nil
 				return 0, nil
 			}
-			return 0, err
+			return 0, atlasError(httpResp, err)
 		}
 		results := resp.GetResults()
 		for i := range results {
@@ -157,11 +157,11 @@ func (r *mqlMongodbatlas) projectInvitations() ([]any, error) {
 	// set of outstanding invitations for the project.
 	invites, httpResp, err := client.ProjectsAPI.ListGroupInvites(ctx, pid).Execute()
 	if err != nil {
-		if isAccessDenied(httpResp) {
+		if nullOnDenied(httpResp) {
 			r.ProjectInvitations.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}
-		return nil, err
+		return nil, atlasError(httpResp, err)
 	}
 
 	out := []any{}

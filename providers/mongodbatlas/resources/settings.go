@@ -14,9 +14,32 @@ import (
 
 // isAccessDenied reports whether the API response indicates the credential is
 // not authorized to read the resource (a feature-gated or elevated-privilege
-// endpoint). Such resources degrade to null rather than failing the scan.
+// endpoint). Atlas answers 401 as well as 403 for a role that lacks the
+// endpoint.
 func isAccessDenied(resp *http.Response) bool {
 	return resp != nil && (resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden)
+}
+
+// nullOnDenied reports whether a refused read renders null, as it did before
+// structured errors (ADR 046 §9). With structured errors on, a refusal is never
+// a null: the call site returns atlasError instead.
+func nullOnDenied(resp *http.Response) bool {
+	return !plugin.StructuredErrors() && isAccessDenied(resp)
+}
+
+// atlasError classifies a failed Atlas call. A 403 is a refusal and becomes
+// llx.Forbidden. A 401 stays unclassified: Atlas sends it both for a role that
+// lacks the endpoint (its documented example is NOT_ORG_GROUP_CREATOR) and for
+// a credential it does not accept, so neither Forbidden nor Unauthenticated is
+// known to be true.
+func atlasError(resp *http.Response, err error) error {
+	if err == nil {
+		return nil
+	}
+	if resp != nil && resp.StatusCode == http.StatusForbidden {
+		return llx.Forbidden(err)
+	}
+	return err
 }
 
 // projectConfigFields maps the project settings payload onto the
@@ -69,11 +92,11 @@ func (r *mqlMongodbatlas) auditing() (*mqlMongodbatlasAuditConfig, error) {
 	}
 	a, httpResp, err := atlasClient(r.MqlRuntime).AuditingAPI.GetGroupAuditLog(context.Background(), pid).Execute()
 	if err != nil {
-		if isAccessDenied(httpResp) || (httpResp != nil && httpResp.StatusCode == http.StatusNotFound) {
+		if nullOnDenied(httpResp) || (httpResp != nil && httpResp.StatusCode == http.StatusNotFound) {
 			r.Auditing.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}
-		return nil, err
+		return nil, atlasError(httpResp, err)
 	}
 	res, err := CreateResource(r.MqlRuntime, "mongodbatlas.auditConfig", map[string]*llx.RawData{
 		"__id":                      llx.StringData("mongodbatlas.auditConfig/" + pid),
@@ -95,11 +118,11 @@ func (r *mqlMongodbatlas) encryptionAtRest() (*mqlMongodbatlasEncryptionConfig, 
 	}
 	e, httpResp, err := atlasClient(r.MqlRuntime).EncryptionAtRestUsingCustomerKeyManagementAPI.GetEncryptionAtRest(context.Background(), pid).Execute()
 	if err != nil {
-		if isAccessDenied(httpResp) || (httpResp != nil && httpResp.StatusCode == http.StatusNotFound) {
+		if nullOnDenied(httpResp) || (httpResp != nil && httpResp.StatusCode == http.StatusNotFound) {
 			r.EncryptionAtRest.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}
-		return nil, err
+		return nil, atlasError(httpResp, err)
 	}
 	aws := e.GetAwsKms()
 	azure := e.GetAzureKeyVault()

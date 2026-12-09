@@ -49,12 +49,12 @@ func (r *mqlMongodbatlas) thirdPartyIntegrations() ([]any, error) {
 			ListGroupIntegrations(ctx, pid).
 			ItemsPerPage(pageSize).PageNum(page).Execute()
 		if err != nil {
-			if isAccessDenied(httpResp) {
+			if nullOnDenied(httpResp) {
 				r.ThirdPartyIntegrations.State = plugin.StateIsSet | plugin.StateIsNull
 				out = nil
 				return 0, nil
 			}
-			return 0, err
+			return 0, atlasError(httpResp, err)
 		}
 		results := resp.GetResults()
 		for i := range results {
@@ -110,12 +110,12 @@ func (r *mqlMongodbatlas) metricIntegrations() ([]any, error) {
 			ListGroupMetricIntegrations(ctx, pid).
 			ItemsPerPage(pageSize).PageNum(page).Execute()
 		if err != nil {
-			if isAccessDenied(httpResp) {
+			if nullOnDenied(httpResp) {
 				r.MetricIntegrations.State = plugin.StateIsSet | plugin.StateIsNull
 				out = nil
 				return 0, nil
 			}
-			return 0, err
+			return 0, atlasError(httpResp, err)
 		}
 		results := resp.GetResults()
 		for i := range results {

@@ -38,12 +38,12 @@ func (r *mqlMongodbatlas) aiModelApiKeys() ([]any, error) {
 			// A project-scoped credential has no organization privilege, and
 			// the feature is not enabled everywhere. Neither says the
 			// organization holds no keys.
-			if isAccessDenied(httpResp) {
+			if nullOnDenied(httpResp) {
 				r.AiModelApiKeys.State = plugin.StateIsSet | plugin.StateIsNull
 				out = nil
 				return 0, nil
 			}
-			return 0, err
+			return 0, atlasError(httpResp, err)
 		}
 		results := resp.GetResults()
 		for i := range results {

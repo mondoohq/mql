@@ -18,7 +18,7 @@ import (
 // The distinction matters: an empty list is the claim "no agent can reach this
 // deployment", which a denied read has not established.
 func mcpUnavailable(resp *http.Response) bool {
-	return isAccessDenied(resp) || (resp != nil && resp.StatusCode == http.StatusNotFound)
+	return nullOnDenied(resp) || (resp != nil && resp.StatusCode == http.StatusNotFound)
 }
 
 type mqlMongodbatlasMcpConfigurationInternal struct {
@@ -98,7 +98,7 @@ func (r *mqlMongodbatlas) mcpConfigurations() ([]any, error) {
 				r.McpConfigurations.State = plugin.StateIsSet | plugin.StateIsNull
 				return nil, nil
 			}
-			return nil, err
+			return nil, atlasError(httpResp, err)
 		}
 
 		results := resp.GetResults()
@@ -146,7 +146,7 @@ func (r *mqlMongodbatlas) projectMcpConfigurations() ([]any, error) {
 				r.ProjectMcpConfigurations.State = plugin.StateIsSet | plugin.StateIsNull
 				return nil, nil
 			}
-			return nil, err
+			return nil, atlasError(httpResp, err)
 		}
 
 		results := resp.GetResults()
