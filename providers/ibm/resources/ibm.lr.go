@@ -62,6 +62,8 @@ const (
 	ResourceIbmCosBucket                       string = "ibm.cos.bucket"
 	ResourceIbmKmsInstance                     string = "ibm.kms.instance"
 	ResourceIbmKmsKey                          string = "ibm.kms.key"
+	ResourceIbmKmsKmipAdapter                  string = "ibm.kms.kmipAdapter"
+	ResourceIbmKmsKmipClientCertificate        string = "ibm.kms.kmipClientCertificate"
 	ResourceIbmKmsKeyRegistration              string = "ibm.kms.key.registration"
 	ResourceIbmAtrackerTarget                  string = "ibm.atracker.target"
 	ResourceIbmAtrackerRoute                   string = "ibm.atracker.route"
@@ -271,6 +273,14 @@ func init() {
 		"ibm.kms.key": {
 			// to override args, implement: initIbmKmsKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createIbmKmsKey,
+		},
+		"ibm.kms.kmipAdapter": {
+			// to override args, implement: initIbmKmsKmipAdapter(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createIbmKmsKmipAdapter,
+		},
+		"ibm.kms.kmipClientCertificate": {
+			// to override args, implement: initIbmKmsKmipClientCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createIbmKmsKmipClientCertificate,
 		},
 		"ibm.kms.key.registration": {
 			// to override args, implement: initIbmKmsKeyRegistration(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -2220,6 +2230,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ibm.kms.instance.keys": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmKmsInstance).GetKeys()).ToDataRes(types.Array(types.Resource("ibm.kms.key")))
 	},
+	"ibm.kms.instance.kmipAdapters": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmKmsInstance).GetKmipAdapters()).ToDataRes(types.Array(types.Resource("ibm.kms.kmipAdapter")))
+	},
 	"ibm.kms.instance.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmKmsInstance).GetTags()).ToDataRes(types.Array(types.String))
 	},
@@ -2285,6 +2298,51 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"ibm.kms.key.registrations": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmKmsKey).GetRegistrations()).ToDataRes(types.Array(types.Resource("ibm.kms.key.registration")))
+	},
+	"ibm.kms.kmipAdapter.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmKmsKmipAdapter).GetId()).ToDataRes(types.String)
+	},
+	"ibm.kms.kmipAdapter.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmKmsKmipAdapter).GetName()).ToDataRes(types.String)
+	},
+	"ibm.kms.kmipAdapter.profile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmKmsKmipAdapter).GetProfile()).ToDataRes(types.String)
+	},
+	"ibm.kms.kmipAdapter.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmKmsKmipAdapter).GetDescription()).ToDataRes(types.String)
+	},
+	"ibm.kms.kmipAdapter.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmKmsKmipAdapter).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"ibm.kms.kmipAdapter.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmKmsKmipAdapter).GetCreatedBy()).ToDataRes(types.String)
+	},
+	"ibm.kms.kmipAdapter.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmKmsKmipAdapter).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"ibm.kms.kmipAdapter.updatedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmKmsKmipAdapter).GetUpdatedBy()).ToDataRes(types.String)
+	},
+	"ibm.kms.kmipAdapter.rootKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmKmsKmipAdapter).GetRootKey()).ToDataRes(types.Resource("ibm.kms.key"))
+	},
+	"ibm.kms.kmipAdapter.clientCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmKmsKmipAdapter).GetClientCertificates()).ToDataRes(types.Array(types.Resource("ibm.kms.kmipClientCertificate")))
+	},
+	"ibm.kms.kmipClientCertificate.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmKmsKmipClientCertificate).GetId()).ToDataRes(types.String)
+	},
+	"ibm.kms.kmipClientCertificate.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmKmsKmipClientCertificate).GetName()).ToDataRes(types.String)
+	},
+	"ibm.kms.kmipClientCertificate.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmKmsKmipClientCertificate).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"ibm.kms.kmipClientCertificate.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmKmsKmipClientCertificate).GetCreatedBy()).ToDataRes(types.String)
+	},
+	"ibm.kms.kmipClientCertificate.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmKmsKmipClientCertificate).GetCertificate()).ToDataRes(types.Resource("certificate"))
 	},
 	"ibm.kms.key.registration.resourceCrn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmKmsKeyRegistration).GetResourceCrn()).ToDataRes(types.String)
@@ -2432,6 +2490,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"ibm.database.backupEncryptionKey": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmDatabase).GetBackupEncryptionKey()).ToDataRes(types.Resource("ibm.kms.key"))
+	},
+	"ibm.database.caCertificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmDatabase).GetCaCertificate()).ToDataRes(types.Resource("certificate"))
 	},
 	"ibm.database.resourceGroup": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmDatabase).GetResourceGroup()).ToDataRes(types.Resource("ibm.resourceGroup"))
@@ -2657,6 +2718,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"ibm.cis.zone.certificates": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmCisZone).GetCertificates()).ToDataRes(types.Array(types.Resource("ibm.cis.certificate")))
+	},
+	"ibm.cis.zone.originPullCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCisZone).GetOriginPullCertificates()).ToDataRes(types.Array(types.Resource("ibm.cis.certificate")))
 	},
 	"ibm.cis.certificate.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmCisCertificate).GetId()).ToDataRes(types.String)
@@ -5543,6 +5607,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlIbmKmsInstance).Keys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"ibm.kms.instance.kmipAdapters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmKmsInstance).KmipAdapters, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"ibm.kms.instance.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlIbmKmsInstance).Tags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -5633,6 +5701,74 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ibm.kms.key.registrations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlIbmKmsKey).Registrations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.kms.kmipAdapter.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmKmsKmipAdapter).__id, ok = v.Value.(string)
+		return
+	},
+	"ibm.kms.kmipAdapter.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmKmsKmipAdapter).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.kms.kmipAdapter.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmKmsKmipAdapter).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.kms.kmipAdapter.profile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmKmsKmipAdapter).Profile, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.kms.kmipAdapter.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmKmsKmipAdapter).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.kms.kmipAdapter.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmKmsKmipAdapter).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ibm.kms.kmipAdapter.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmKmsKmipAdapter).CreatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.kms.kmipAdapter.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmKmsKmipAdapter).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ibm.kms.kmipAdapter.updatedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmKmsKmipAdapter).UpdatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.kms.kmipAdapter.rootKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmKmsKmipAdapter).RootKey, ok = plugin.RawToTValue[*mqlIbmKmsKey](v.Value, v.Error)
+		return
+	},
+	"ibm.kms.kmipAdapter.clientCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmKmsKmipAdapter).ClientCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.kms.kmipClientCertificate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmKmsKmipClientCertificate).__id, ok = v.Value.(string)
+		return
+	},
+	"ibm.kms.kmipClientCertificate.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmKmsKmipClientCertificate).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.kms.kmipClientCertificate.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmKmsKmipClientCertificate).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.kms.kmipClientCertificate.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmKmsKmipClientCertificate).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ibm.kms.kmipClientCertificate.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmKmsKmipClientCertificate).CreatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.kms.kmipClientCertificate.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmKmsKmipClientCertificate).Certificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
 		return
 	},
 	"ibm.kms.key.registration.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -5853,6 +5989,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ibm.database.backupEncryptionKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlIbmDatabase).BackupEncryptionKey, ok = plugin.RawToTValue[*mqlIbmKmsKey](v.Value, v.Error)
+		return
+	},
+	"ibm.database.caCertificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmDatabase).CaCertificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
 		return
 	},
 	"ibm.database.resourceGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -6169,6 +6309,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ibm.cis.zone.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlIbmCisZone).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.cis.zone.originPullCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCisZone).OriginPullCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"ibm.cis.certificate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -12881,6 +13025,7 @@ type mqlIbmKmsInstance struct {
 	EnforceToken                 plugin.TValue[bool]
 	ResourceGroup                plugin.TValue[*mqlIbmResourceGroup]
 	Keys                         plugin.TValue[[]any]
+	KmipAdapters                 plugin.TValue[[]any]
 	Tags                         plugin.TValue[[]any]
 	AccessTags                   plugin.TValue[[]any]
 }
@@ -13044,6 +13189,22 @@ func (c *mqlIbmKmsInstance) GetKeys() *plugin.TValue[[]any] {
 		}
 
 		return c.keys()
+	})
+}
+
+func (c *mqlIbmKmsInstance) GetKmipAdapters() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.KmipAdapters, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.kms.instance", c.__id, "kmipAdapters")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.kmipAdapters()
 	})
 }
 
@@ -13223,6 +13384,195 @@ func (c *mqlIbmKmsKey) GetRegistrations() *plugin.TValue[[]any] {
 		}
 
 		return c.registrations()
+	})
+}
+
+// mqlIbmKmsKmipAdapter for the ibm.kms.kmipAdapter resource
+type mqlIbmKmsKmipAdapter struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlIbmKmsKmipAdapterInternal
+	Id                 plugin.TValue[string]
+	Name               plugin.TValue[string]
+	Profile            plugin.TValue[string]
+	Description        plugin.TValue[string]
+	CreatedAt          plugin.TValue[*time.Time]
+	CreatedBy          plugin.TValue[string]
+	UpdatedAt          plugin.TValue[*time.Time]
+	UpdatedBy          plugin.TValue[string]
+	RootKey            plugin.TValue[*mqlIbmKmsKey]
+	ClientCertificates plugin.TValue[[]any]
+}
+
+// createIbmKmsKmipAdapter creates a new instance of this resource
+func createIbmKmsKmipAdapter(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlIbmKmsKmipAdapter{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ibm.kms.kmipAdapter", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlIbmKmsKmipAdapter) MqlName() string {
+	return "ibm.kms.kmipAdapter"
+}
+
+func (c *mqlIbmKmsKmipAdapter) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlIbmKmsKmipAdapter) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlIbmKmsKmipAdapter) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlIbmKmsKmipAdapter) GetProfile() *plugin.TValue[string] {
+	return &c.Profile
+}
+
+func (c *mqlIbmKmsKmipAdapter) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlIbmKmsKmipAdapter) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlIbmKmsKmipAdapter) GetCreatedBy() *plugin.TValue[string] {
+	return &c.CreatedBy
+}
+
+func (c *mqlIbmKmsKmipAdapter) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlIbmKmsKmipAdapter) GetUpdatedBy() *plugin.TValue[string] {
+	return &c.UpdatedBy
+}
+
+func (c *mqlIbmKmsKmipAdapter) GetRootKey() *plugin.TValue[*mqlIbmKmsKey] {
+	return plugin.GetOrCompute[*mqlIbmKmsKey](&c.RootKey, func() (*mqlIbmKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.kms.kmipAdapter", c.__id, "rootKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlIbmKmsKey), nil
+			}
+		}
+
+		return c.rootKey()
+	})
+}
+
+func (c *mqlIbmKmsKmipAdapter) GetClientCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ClientCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.kms.kmipAdapter", c.__id, "clientCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.clientCertificates()
+	})
+}
+
+// mqlIbmKmsKmipClientCertificate for the ibm.kms.kmipClientCertificate resource
+type mqlIbmKmsKmipClientCertificate struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlIbmKmsKmipClientCertificateInternal
+	Id          plugin.TValue[string]
+	Name        plugin.TValue[string]
+	CreatedAt   plugin.TValue[*time.Time]
+	CreatedBy   plugin.TValue[string]
+	Certificate plugin.TValue[plugin.Resource]
+}
+
+// createIbmKmsKmipClientCertificate creates a new instance of this resource
+func createIbmKmsKmipClientCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlIbmKmsKmipClientCertificate{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ibm.kms.kmipClientCertificate", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlIbmKmsKmipClientCertificate) MqlName() string {
+	return "ibm.kms.kmipClientCertificate"
+}
+
+func (c *mqlIbmKmsKmipClientCertificate) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlIbmKmsKmipClientCertificate) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlIbmKmsKmipClientCertificate) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlIbmKmsKmipClientCertificate) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlIbmKmsKmipClientCertificate) GetCreatedBy() *plugin.TValue[string] {
+	return &c.CreatedBy
+}
+
+func (c *mqlIbmKmsKmipClientCertificate) GetCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.Certificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.kms.kmipClientCertificate", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.certificate()
 	})
 }
 
@@ -13671,6 +14021,7 @@ type mqlIbmDatabase struct {
 	CreatedAt              plugin.TValue[*time.Time]
 	DiskEncryptionKey      plugin.TValue[*mqlIbmKmsKey]
 	BackupEncryptionKey    plugin.TValue[*mqlIbmKmsKey]
+	CaCertificate          plugin.TValue[plugin.Resource]
 	ResourceGroup          plugin.TValue[*mqlIbmResourceGroup]
 	CbrRules               plugin.TValue[[]any]
 	Tags                   plugin.TValue[[]any]
@@ -13802,6 +14153,22 @@ func (c *mqlIbmDatabase) GetBackupEncryptionKey() *plugin.TValue[*mqlIbmKmsKey] 
 		}
 
 		return c.backupEncryptionKey()
+	})
+}
+
+func (c *mqlIbmDatabase) GetCaCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.CaCertificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.database", c.__id, "caCertificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.caCertificate()
 	})
 }
 
@@ -14336,6 +14703,7 @@ type mqlIbmCisZone struct {
 	AuthenticatedOriginPulls plugin.TValue[string]
 	DnssecStatus             plugin.TValue[string]
 	Certificates             plugin.TValue[[]any]
+	OriginPullCertificates   plugin.TValue[[]any]
 }
 
 // createIbmCisZone creates a new instance of this resource
@@ -14533,6 +14901,22 @@ func (c *mqlIbmCisZone) GetCertificates() *plugin.TValue[[]any] {
 		}
 
 		return c.certificates()
+	})
+}
+
+func (c *mqlIbmCisZone) GetOriginPullCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.OriginPullCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ibm.cis.zone", c.__id, "originPullCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.originPullCertificates()
 	})
 }
 

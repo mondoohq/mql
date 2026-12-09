@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"sort"
 	"strings"
 
 	"github.com/IBM/cloud-databases-go-sdk/clouddatabasesv5"
@@ -191,3 +192,67 @@ func (r *mqlIbmDatabase) resourceGroup() (*mqlIbmResourceGroup, error) {
 
 func (r *mqlIbmDatabase) tags() ([]any, error)       { return userTags(r.MqlRuntime, r.Id.Data) }
 func (r *mqlIbmDatabase) accessTags() ([]any, error) { return accessTags(r.MqlRuntime, r.Id.Data) }
+
+// databaseConnectionUser is the user whose connection information is read
+// for the CA certificate. The certificate is the deployment's, the same for
+// every user.
+const databaseConnectionUser = "admin"
+
+// caCertificate parses the CA certificate from the deployment's connection
+// information, read for the public endpoint, or for the private endpoint
+// when public endpoints are disabled.
+func (r *mqlIbmDatabase) caCertificate() (plugin.Resource, error) {
+	d, err := r.deployment()
+	if err != nil {
+		return nil, err
+	}
+	endpoint := ""
+	switch {
+	case isTrue(d.EnablePublicEndpoints):
+		endpoint = "public"
+	case isTrue(d.EnablePrivateEndpoints):
+		endpoint = "private"
+	}
+	if endpoint == "" {
+		nullResource(&r.CaCertificate)
+		return nil, nil
+	}
+	svc, err := r.client()
+	if err != nil {
+		return nil, err
+	}
+	var res map[string]any
+	err = getJSONQuery(svc.Service, "/deployments/{id}/users/{user_type}/{user_id}/connections/{endpoint_type}", map[string]string{
+		"id":            r.Id.Data,
+		"user_type":     "database",
+		"user_id":       databaseConnectionUser,
+		"endpoint_type": endpoint,
+	}, nil, &res)
+	if err != nil {
+		return nil, classifyError(err, r.permission())
+	}
+	return parsedCertificate(r.MqlRuntime, connectionCACertificate(res), &r.CaCertificate)
+}
+
+// connectionCACertificate returns the first certificate in a connection
+// response as PEM. The response nests one entry per connection method
+// (postgres, cli, https, ...), each with its own copy of the deployment's
+// certificate under certificate.certificate_base64; their order varies by
+// database type, so the methods are read in sorted order.
+func connectionCACertificate(res map[string]any) string {
+	conn, _ := res["connection"].(map[string]any)
+	names := make([]string, 0, len(conn))
+	for name := range conn {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		method, _ := conn[name].(map[string]any)
+		cert, _ := method["certificate"].(map[string]any)
+		b64, _ := cert["certificate_base64"].(string)
+		if p := certificatePEMFromBase64(b64); p != "" {
+			return p
+		}
+	}
+	return ""
+}

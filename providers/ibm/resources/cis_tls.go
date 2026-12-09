@@ -4,7 +4,6 @@
 package resources
 
 import (
-	"errors"
 	"strconv"
 	"time"
 
@@ -235,6 +234,17 @@ type cisOriginCertificate struct {
 	RequestType string   `json:"request_type"`
 }
 
+// cisOriginPullCertificate is a client certificate the edge presents to
+// origin servers for zone-wide authenticated origin pulls.
+type cisOriginPullCertificate struct {
+	ID          string `json:"id"`
+	Certificate string `json:"certificate"`
+	Issuer      string `json:"issuer"`
+	Signature   string `json:"signature"`
+	Status      string `json:"status"`
+	ExpiresOn   string `json:"expires_on"`
+}
+
 // cisCertificate is one ibm.cis.certificate.
 type cisCertificate struct {
 	ID        string
@@ -318,6 +328,28 @@ func originCertificates(certs []cisOriginCertificate) []cisCertificate {
 	return out
 }
 
+func originPullCertificates(certs []cisOriginPullCertificate) []cisCertificate {
+	out := make([]cisCertificate, 0, len(certs))
+	for _, c := range certs {
+		out = append(out, cisCertificate{
+			ID: c.ID, Kind: "originPull", Status: c.Status, Issuer: c.Issuer,
+			Signature: c.Signature, ExpiresOn: c.ExpiresOn, PEM: c.Certificate,
+		})
+	}
+	return out
+}
+
+// listCisOriginPullCertificates reads the zone-wide authenticated origin pull
+// certificates. The API returns them in one response, without paging.
+func listCisOriginPullCertificates(svc *sslcertificateapiv1.SslCertificateApiV1) ([]cisCertificate, error) {
+	params := map[string]string{"crn": derefStr(svc.Crn), "zone_identifier": derefStr(svc.ZoneIdentifier)}
+	var res cisCertPage[cisOriginPullCertificate]
+	if err := getJSONQuery(svc.Service, "/v1/{crn}/zones/{zone_identifier}/origin_tls_client_auth", params, nil, &res); err != nil {
+		return nil, classifyError(err, "internet-svcs.security.read")
+	}
+	return originPullCertificates(res.Result), nil
+}
+
 // listCisCertificates reads the edge, custom, and origin certificates of a
 // zone.
 func listCisCertificates(svc *sslcertificateapiv1.SslCertificateApiV1) ([]cisCertificate, error) {
@@ -369,11 +401,19 @@ type mqlIbmCisCertificateInternal struct {
 }
 
 func (r *mqlIbmCisZone) certificates() ([]any, error) {
+	return r.certificateResources(listCisCertificates)
+}
+
+func (r *mqlIbmCisZone) originPullCertificates() ([]any, error) {
+	return r.certificateResources(listCisOriginPullCertificates)
+}
+
+func (r *mqlIbmCisZone) certificateResources(list func(*sslcertificateapiv1.SslCertificateApiV1) ([]cisCertificate, error)) ([]any, error) {
 	svc, err := conn(r.MqlRuntime).CisSsl(r.cacheInstanceCRN, r.Id.Data)
 	if err != nil {
 		return nil, err
 	}
-	certs, err := listCisCertificates(svc)
+	certs, err := list(svc)
 	if err != nil {
 		return nil, err
 	}
@@ -389,31 +429,8 @@ func (r *mqlIbmCisZone) certificates() ([]any, error) {
 	return out, nil
 }
 
-// certificate parses an origin certificate's PEM; null for a certificate the
-// API returns without one.
+// certificate parses an origin or origin pull certificate's PEM; null for a
+// certificate the API returns without one.
 func (r *mqlIbmCisCertificate) certificate() (plugin.Resource, error) {
-	if r.cachePEM == "" {
-		nullResource(&r.Certificate)
-		return nil, nil
-	}
-	certs, err := r.MqlRuntime.CreateSharedResource("certificates", map[string]*llx.RawData{
-		"pem": llx.StringData(r.cachePEM),
-	})
-	if err != nil {
-		return nil, err
-	}
-	list, err := r.MqlRuntime.GetSharedData("certificates", certs.MqlID(), "list")
-	if err != nil {
-		return nil, err
-	}
-	items, ok := list.Value.([]any)
-	if !ok || len(items) == 0 {
-		nullResource(&r.Certificate)
-		return nil, nil
-	}
-	res, ok := items[0].(plugin.Resource)
-	if !ok {
-		return nil, errors.New("unexpected certificate data type")
-	}
-	return res, nil
+	return parsedCertificate(r.MqlRuntime, r.cachePEM, &r.Certificate)
 }

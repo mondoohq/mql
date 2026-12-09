@@ -249,6 +249,42 @@ func TestListCisCertificatesEscapesCrn(t *testing.T) {
 	assert.Equal(t, "/v1/"+url.PathEscape(testCisCRN)+"/zones/"+testCisZone+"/ssl/certificate_packs", raw[0])
 }
 
+func TestListCisOriginPullCertificates(t *testing.T) {
+	// Synthetic: one uploaded zone-wide origin pull certificate, shaped after
+	// the SDK's CertificatePack model; no target showed this.
+	base := "/v1/" + testCisCRN + "/zones/" + testCisZone + "/"
+	var urls []*url.URL
+	u := cisServer(t, byPath(t, map[string]string{
+		base + "origin_tls_client_auth": `{"success": true, "errors": [], "messages": [],
+			"result": [{"id": "aop-1", "certificate": "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n",
+				"issuer": "Example CA", "signature": "ECDSAWithSHA384", "status": "active",
+				"expires_on": "2027-06-01T00:00:00Z", "uploaded_on": "2026-06-01T00:00:00Z"}]}`,
+	}), &urls)
+
+	certs, err := listCisOriginPullCertificates(cisSslClient(t, u))
+	require.NoError(t, err)
+	require.Len(t, certs, 1)
+	require.Len(t, urls, 1)
+	assert.Empty(t, urls[0].RawQuery, "the listing is not paged")
+
+	args := cisCertificateArgs(testCisCRN, testCisZone, certs[0])
+	assert.Equal(t, "ibm.cis.certificate/"+testCisCRN+"/"+testCisZone+"/originPull/aop-1", args["__id"].Value)
+	assert.Equal(t, "originPull", args["kind"].Value)
+	assert.Equal(t, "Example CA", args["issuer"].Value)
+	assert.Equal(t, "ECDSAWithSHA384", args["signature"].Value)
+	assert.Equal(t, "active", args["status"].Value)
+	assert.Equal(t, time.Date(2027, 6, 1, 0, 0, 0, 0, time.UTC), *args["expiresOn"].Value.(*time.Time))
+	assert.Contains(t, certs[0].PEM, "BEGIN CERTIFICATE")
+}
+
+func TestListCisOriginPullCertificatesRefused(t *testing.T) {
+	// Synthetic: the listing is refused; the refusal is an error, not an empty list.
+	u := cisServer(t, refuseAll, nil)
+	_, err := listCisOriginPullCertificates(cisSslClient(t, u))
+	require.Error(t, err)
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.KindOf(err))
+}
+
 func TestCisTimeData(t *testing.T) {
 	// Synthetic: the formats the certificate APIs use; no target showed this.
 	assert.Equal(t, time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), *cisTimeData("2026-01-02T03:04:05Z").Value.(*time.Time))
