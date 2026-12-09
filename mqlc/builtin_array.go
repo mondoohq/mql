@@ -51,6 +51,11 @@ func compileArrayWhere(c *compiler, typ types.Type, ref uint64, id string, call 
 			return types.Nil, errors.New("cannot find block for standalone compilation of array.where")
 		}
 		blockValueRef := block.TailRef(refs.block)
+		if value := c.Result.CodeV2.Chunk(blockValueRef); value.Call == llx.Chunk_PRIMITIVE {
+			if err := c.checkFieldValues(ref, value.Primitive, fieldValueIsEqual); err != nil {
+				return types.Nil, err
+			}
+		}
 
 		blockTyp := c.Result.CodeV2.DereferencedBlockType(block)
 		childType := typ.Child()
@@ -189,10 +194,6 @@ func compileArrayUnique(c *compiler, typ types.Type, ref uint64, id string, call
 }
 
 func compileArrayContains(c *compiler, typ types.Type, ref uint64, id string, call *parser.Call) (types.Type, error) {
-	if err := c.checkContainedFieldValue(ref, call); err != nil {
-		return types.Nil, err
-	}
-
 	_, err := compileArrayWhere(c, typ, ref, "where", call)
 	if err != nil {
 		return types.Nil, err

@@ -50,6 +50,8 @@ func TestFieldValues_Rejected(t *testing.T) {
 		{"list contains only", `asset.family.containsOnly(["linux", "made-up"])`, `"made-up" is not a value of asset.family`},
 		{"list contains all", `asset.family.containsAll(["linux", "made-up"])`, `"made-up" is not a value of asset.family`},
 		{"list contains none", `asset.family.containsNone(["made-up"])`, `"made-up" is not a value of asset.family`},
+		{"list where with a value", `asset.family.where("made-up") != []`, `"made-up" is not a value of asset.family`},
+		{"list none with a value", `asset.family.none("made-up")`, `"made-up" is not a value of asset.family`},
 		{"integer that is not a value", `user(name: "root").uid == 5`, `5 is not a value of user.uid`},
 		{"integer on the left", `5 != user(name: "root").uid`, `5 is not a value of user.uid`},
 	}
