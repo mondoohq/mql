@@ -376,13 +376,31 @@ func (k openPGPKeys) addKeyring(data []byte) {
 // whose primary key fingerprint (upper-case hex) is in revoked, subkeys
 // included.
 func (k openPGPKeys) addKeyringExcept(data []byte, revoked map[string]bool) {
-	var entities openpgp.EntityList
-	var err error
-	if bytes.Contains(data, []byte("-----BEGIN PGP PUBLIC KEY BLOCK-----")) {
-		entities, err = openpgp.ReadArmoredKeyRing(bytes.NewReader(data))
-	} else {
-		entities, err = openpgp.ReadKeyRing(bytes.NewReader(data))
+	if !bytes.Contains(data, []byte(armoredKeyBegin)) {
+		k.addEntities(data, openpgp.ReadKeyRing, revoked)
+		return
 	}
+	// A distribution may ship its old and new key as separate armored blocks in
+	// one file, and the library reads only the first block of a stream.
+	for _, block := range armoredKeyBlocks(data) {
+		k.addEntities(block, openpgp.ReadArmoredKeyRing, revoked)
+	}
+}
+
+const armoredKeyBegin = "-----BEGIN PGP PUBLIC KEY BLOCK-----"
+
+// armoredKeyBlocks splits data into one slice per armored public key block.
+func armoredKeyBlocks(data []byte) [][]byte {
+	var blocks [][]byte
+	parts := bytes.Split(data, []byte(armoredKeyBegin))
+	for _, part := range parts[1:] {
+		blocks = append(blocks, append([]byte(armoredKeyBegin), part...))
+	}
+	return blocks
+}
+
+func (k openPGPKeys) addEntities(data []byte, read func(io.Reader) (openpgp.EntityList, error), revoked map[string]bool) {
+	entities, err := read(bytes.NewReader(data))
 	if err != nil && len(entities) == 0 {
 		// A keyring with a key the library cannot parse would lose every key
 		// in it; read the public key packets one by one instead.
@@ -400,11 +418,21 @@ func (k openPGPKeys) addKeyringExcept(data []byte, revoked map[string]bool) {
 	}
 }
 
+// addKeyPackets reads the public key packets of data one by one, from every
+// armored block if the data is armored.
 func (k openPGPKeys) addKeyPackets(data []byte, revoked map[string]bool) {
-	var r io.Reader = bytes.NewReader(data)
-	if block, err := armor.Decode(bytes.NewReader(data)); err == nil {
-		r = block.Body
+	if bytes.Contains(data, []byte(armoredKeyBegin)) {
+		for _, block := range armoredKeyBlocks(data) {
+			if b, err := armor.Decode(bytes.NewReader(block)); err == nil {
+				k.addPacketStream(b.Body, revoked)
+			}
+		}
+		return
 	}
+	k.addPacketStream(bytes.NewReader(data), revoked)
+}
+
+func (k openPGPKeys) addPacketStream(r io.Reader, revoked map[string]bool) {
 	pr := packet.NewReader(r)
 	for {
 		// Next skips packets of unknown or unsupported types itself; an error

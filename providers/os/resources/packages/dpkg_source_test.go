@@ -489,3 +489,40 @@ func TestDpkgStatusKeepsMaintainers(t *testing.T) {
 	assert.Equal(t, "Debian GCC Maintainers <debian-gcc@lists.debian.org>", pkgs[0].maintainer)
 	assert.Equal(t, unknownSource(), dpkgSource(&pkgs[0], nil, true, "debian"))
 }
+
+func TestOpenPGPKeysMultipleArmoredBlocks(t *testing.T) {
+	// AlmaLinux 8 ships its expired 2021 key and its 2023 key as two armored
+	// blocks in one file.
+	data, err := os.ReadFile(path.Join(rpmFixtures, "keys", "alma8-RPM-GPG-KEY-AlmaLinux"))
+	require.NoError(t, err)
+
+	t.Run("every block is read", func(t *testing.T) {
+		keys := openPGPKeys{}
+		keys.addKeyring(data)
+		for _, id := range []string{"488FCF7C3ABB34F8", "51D6647EC21AD6EA", "2AE81E8ACED7258B"} {
+			assert.Contains(t, keys, id)
+		}
+		assert.True(t, keys.signedBy([]string{"2AE81E8ACED7258B"}))
+		assert.True(t, keys.hasKeyID("ced7258b"))
+	})
+
+	t.Run("the packet fallback reads every block", func(t *testing.T) {
+		keys := openPGPKeys{}
+		keys.addKeyPackets(data, nil)
+		for _, id := range []string{"488FCF7C3ABB34F8", "51D6647EC21AD6EA", "2AE81E8ACED7258B"} {
+			assert.Contains(t, keys, id)
+		}
+	})
+
+	t.Run("a revoked key in the second block drops only that key", func(t *testing.T) {
+		all := openPGPKeys{}
+		all.addKeyring(data)
+		revoked := map[string]bool{hexString(all["2AE81E8ACED7258B"].Fingerprint): true}
+
+		keys := openPGPKeys{}
+		keys.addKeyringExcept(data, revoked)
+		assert.NotContains(t, keys, "2AE81E8ACED7258B")
+		assert.Contains(t, keys, "488FCF7C3ABB34F8")
+		assert.Contains(t, keys, "51D6647EC21AD6EA")
+	})
+}
