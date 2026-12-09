@@ -9,6 +9,7 @@ kustomize.generator.files 13.0.0
 kustomize.generator.literals 13.0.0
 kustomize.generator.name 13.0.0
 kustomize.generator.namespace 13.0.0
+kustomize.generator.secretType 14.0.16
 kustomize.generator.type 13.0.0
 kustomize.image 13.0.0
 kustomize.image.digest 13.0.0
@@ -63,6 +64,8 @@ kustomize.replacementTarget.name 13.0.0
 kustomize.resource 13.0.0
 kustomize.resource.annotations 13.0.0
 kustomize.resource.apiVersion 13.0.0
+kustomize.resource.caCertificates 14.0.16
+kustomize.resource.certificates 14.0.16
 kustomize.resource.kind 13.0.0
 kustomize.resource.labels 13.0.0
 kustomize.resource.manifest 13.0.0

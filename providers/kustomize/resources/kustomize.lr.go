@@ -251,6 +251,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"kustomize.generator.namespace": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlKustomizeGenerator).GetNamespace()).ToDataRes(types.String)
 	},
+	"kustomize.generator.secretType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKustomizeGenerator).GetSecretType()).ToDataRes(types.String)
+	},
 	"kustomize.image.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlKustomizeImage).GetName()).ToDataRes(types.String)
 	},
@@ -286,6 +289,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"kustomize.resource.manifest": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlKustomizeResource).GetManifest()).ToDataRes(types.Dict)
+	},
+	"kustomize.resource.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKustomizeResource).GetCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"kustomize.resource.caCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKustomizeResource).GetCaCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
 	},
 	"kustomize.replacement.path": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlKustomizeReplacement).GetPath()).ToDataRes(types.String)
@@ -495,6 +504,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlKustomizeGenerator).Namespace, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"kustomize.generator.secretType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKustomizeGenerator).SecretType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"kustomize.image.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlKustomizeImage).__id, ok = v.Value.(string)
 		return
@@ -549,6 +562,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"kustomize.resource.manifest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlKustomizeResource).Manifest, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"kustomize.resource.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKustomizeResource).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"kustomize.resource.caCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKustomizeResource).CaCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"kustomize.replacement.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1037,13 +1058,14 @@ type mqlKustomizeGenerator struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlKustomizeGeneratorInternal it will be used here
-	Name      plugin.TValue[string]
-	Type      plugin.TValue[string]
-	Literals  plugin.TValue[[]any]
-	Files     plugin.TValue[[]any]
-	Envs      plugin.TValue[[]any]
-	Behavior  plugin.TValue[string]
-	Namespace plugin.TValue[string]
+	Name       plugin.TValue[string]
+	Type       plugin.TValue[string]
+	Literals   plugin.TValue[[]any]
+	Files      plugin.TValue[[]any]
+	Envs       plugin.TValue[[]any]
+	Behavior   plugin.TValue[string]
+	Namespace  plugin.TValue[string]
+	SecretType plugin.TValue[string]
 }
 
 // createKustomizeGenerator creates a new instance of this resource
@@ -1104,6 +1126,10 @@ func (c *mqlKustomizeGenerator) GetBehavior() *plugin.TValue[string] {
 
 func (c *mqlKustomizeGenerator) GetNamespace() *plugin.TValue[string] {
 	return &c.Namespace
+}
+
+func (c *mqlKustomizeGenerator) GetSecretType() *plugin.TValue[string] {
+	return &c.SecretType
 }
 
 // mqlKustomizeImage for the kustomize.image resource
@@ -1175,13 +1201,15 @@ type mqlKustomizeResource struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlKustomizeResourceInternal it will be used here
-	ApiVersion  plugin.TValue[string]
-	Kind        plugin.TValue[string]
-	Name        plugin.TValue[string]
-	Namespace   plugin.TValue[string]
-	Labels      plugin.TValue[map[string]any]
-	Annotations plugin.TValue[map[string]any]
-	Manifest    plugin.TValue[any]
+	ApiVersion     plugin.TValue[string]
+	Kind           plugin.TValue[string]
+	Name           plugin.TValue[string]
+	Namespace      plugin.TValue[string]
+	Labels         plugin.TValue[map[string]any]
+	Annotations    plugin.TValue[map[string]any]
+	Manifest       plugin.TValue[any]
+	Certificates   plugin.TValue[[]any]
+	CaCertificates plugin.TValue[[]any]
 }
 
 // createKustomizeResource creates a new instance of this resource
@@ -1242,6 +1270,38 @@ func (c *mqlKustomizeResource) GetAnnotations() *plugin.TValue[map[string]any] {
 
 func (c *mqlKustomizeResource) GetManifest() *plugin.TValue[any] {
 	return &c.Manifest
+}
+
+func (c *mqlKustomizeResource) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("kustomize.resource", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
+	})
+}
+
+func (c *mqlKustomizeResource) GetCaCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CaCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("kustomize.resource", c.__id, "caCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.caCertificates()
+	})
 }
 
 // mqlKustomizeReplacement for the kustomize.replacement resource

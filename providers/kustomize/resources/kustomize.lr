@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/kustomize"
 option go_package = "go.mondoo.com/mql/providers/kustomize/resources"
@@ -164,6 +165,12 @@ private kustomize.generator @defaults("name type") {
   behavior string
   // Namespace
   namespace string
+  // Secret type set by a secret generator
+  //
+  // The `type` of the Secret the generator produces, for example
+  // `kubernetes.io/tls`. Empty for a ConfigMap generator, and for a secret
+  // generator that sets no type, which Kubernetes treats as `Opaque`.
+  secretType string
 }
 
 // Kustomize image override
@@ -199,7 +206,10 @@ kustomize.image @defaults("name newTag") {
 // name, namespace, labels, and annotations reflect the final state
 // after every patch, transformer, and name/namespace prefix has been
 // applied, so policy checks run against what actually gets deployed
-// rather than the pre-transformation sources.
+// rather than the pre-transformation sources. For a Secret or ConfigMap,
+// certificates and caCertificates parse the X.509 certificates it carries,
+// so their key and signature algorithms and expiry can be checked before
+// deployment.
 private kustomize.resource @defaults("kind name") {
   // Kubernetes API version
   apiVersion string
@@ -221,6 +231,20 @@ private kustomize.resource @defaults("kind name") {
   // on). Drill into it to audit fields not surfaced as named accessors,
   // for example `manifest["spec"]["replicas"]`.
   manifest dict
+  // Certificates in a Secret's tls.crt key
+  //
+  // The X.509 certificates parsed from the `tls.crt` key of a rendered v1
+  // Secret of any type, read from `data` (base64) or `stringData`. Empty for
+  // other kinds and when the key is absent. Blocks that do not parse are
+  // skipped, so a single bad block does not hide the others.
+  certificates() []network.certificate
+  // CA certificates in a Secret's or ConfigMap's ca.crt key
+  //
+  // The X.509 certificates parsed from the `ca.crt` key of a rendered v1
+  // Secret (`data` or `stringData`) or ConfigMap (`data` or `binaryData`).
+  // Empty for other kinds and when the key is absent. Blocks that do not
+  // parse are skipped, so a single bad block does not hide the others.
+  caCertificates() []network.certificate
 }
 
 // Kustomize replacement
