@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/mongo"
 option go_package = "go.mondoo.com/mql/providers/mongo/resources"
@@ -21,9 +22,12 @@ mongo @root {}
 // security-relevant configuration read from the command-line options and
 // server parameters: whether authentication and role-based access control are
 // enabled (`authenticationEnabled`, `authorizationEnabled`), the cluster
-// authentication mode, TLS posture (`tlsMode`, `tlsDisabledProtocols`,
+// authentication mode, TLS posture (`tlsMode`, `tlsDisabledProtocolVersions`,
 // `tlsFIPSMode`, the certificate, CA and CRL files, certificate validation
-// settings, and the OpenSSL cipher lists), the accepted authentication
+// settings, and the OpenSSL cipher lists), the TLS version, cipher suite, key
+// exchange group and certificate chain of the scan's own connection
+// (`tlsVersion`, `tlsCipherSuite`, `tlsKeyExchangeGroup`, `tlsCertificates`),
+// the accepted authentication
 // mechanisms, encryption at rest (`encryptionEnabled`,
 // `encryptionCipherMode`) and its KMIP key management, whether server-side
 // JavaScript is enabled, the bound addresses and port, and auditing/logging
@@ -53,8 +57,17 @@ mongo.instance @defaults("version") {
   clusterAuthMode string
   // TLS mode: disabled, allowTLS, preferTLS, or requireTLS
   tlsMode string
-  // TLS protocol versions explicitly disabled (net.tls.disabledProtocols)
-  tlsDisabledProtocols string
+  // TLS protocol versions explicitly disabled
+  //
+  // Deprecated in favor of `tlsDisabledProtocolVersions`, which splits the
+  // comma-separated net.tls.disabledProtocols value into a list.
+  tlsDisabledProtocols @maturity("deprecated") @replaced_by("mongo.instance.tlsDisabledProtocolVersions") string
+  // TLS protocol versions explicitly disabled
+  //
+  // From net.tls.disabledProtocols, split at commas, for example
+  // `["TLS1_0", "TLS1_1"]`. Empty when the option is unset, which leaves the
+  // server default (TLS 1.0 disabled when the system supports TLS 1.1 or later).
+  tlsDisabledProtocolVersions []string
   // Whether FIPS mode is enabled for TLS
   tlsFIPSMode bool
   // Path of the certificate and private key file the server presents for TLS
@@ -137,6 +150,34 @@ mongo.instance @defaults("version") {
   // The opensslDiffieHellmanParameters server parameter. Empty means the
   // server's built-in parameters. Null on builds that do not use OpenSSL.
   opensslDiffieHellmanParameters() string
+  // TLS protocol version of the scan connection
+  //
+  // Version the server negotiates with the scan's TLS settings, for example
+  // "TLS 1.2" or "TLS 1.3". Null when the connection does not use TLS, or when
+  // the connection string names more than one host, a mongodb+srv record, or
+  // a Unix domain socket.
+  tlsVersion() string
+  // TLS cipher suite of the scan connection
+  //
+  // IANA name of the cipher suite negotiated with the server, for example
+  // "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384" or "TLS_AES_256_GCM_SHA384". Null
+  // under the same conditions as `tlsVersion`.
+  tlsCipherSuite() string
+  // TLS key exchange group of the scan connection
+  //
+  // IANA name of the named group negotiated with the server, for example
+  // "X25519MLKEM768", "x25519", "secp256r1", or "secp384r1". The scan offers
+  // the hybrid post-quantum group X25519MLKEM768 alongside the classical
+  // groups, so a classical group means the server did not select the hybrid
+  // one. Null under the same conditions as `tlsVersion`, or for a TLS 1.2
+  // session with RSA key exchange, which uses no named group.
+  tlsKeyExchangeGroup() string
+  // TLS certificate chain the server presented
+  //
+  // Certificates the server sent on the scan connection, leaf first, with
+  // their subject, issuer, public key and signature algorithms, and validity.
+  // Null under the same conditions as `tlsVersion`.
+  tlsCertificates() []network.certificate
   // Authentication mechanisms the server accepts
   //
   // The authenticationMechanisms server parameter, for example SCRAM-SHA-1,

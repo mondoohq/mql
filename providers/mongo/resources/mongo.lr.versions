@@ -41,12 +41,17 @@ mongo.instance.tlsCAFile 14.0.17
 mongo.instance.tlsCRLFile 14.0.17
 mongo.instance.tlsCertificateKeyFile 14.0.17
 mongo.instance.tlsCertificateSelector 14.0.17
+mongo.instance.tlsCertificates 14.0.17
+mongo.instance.tlsCipherSuite 14.0.17
 mongo.instance.tlsClusterCAFile 14.0.17
 mongo.instance.tlsClusterCertificateSelector 14.0.17
 mongo.instance.tlsClusterFile 14.0.17
+mongo.instance.tlsDisabledProtocolVersions 14.0.17
 mongo.instance.tlsDisabledProtocols 13.0.0
 mongo.instance.tlsFIPSMode 13.0.0
+mongo.instance.tlsKeyExchangeGroup 14.0.17
 mongo.instance.tlsMode 13.0.0
+mongo.instance.tlsVersion 14.0.17
 mongo.instance.users 13.0.0
 mongo.instance.version 13.0.0
 mongo.parameter 13.0.0

@@ -4,6 +4,8 @@
 package resources
 
 import (
+	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"reflect"
 	"testing"
@@ -36,11 +38,13 @@ func TestSetCmdLineErrorCoversEveryDerivedField(t *testing.T) {
 		"clusterAuthMode":       res.ClusterAuthMode.Error,
 		"tlsMode":               res.TlsMode.Error,
 		"tlsDisabledProtocols":  res.TlsDisabledProtocols.Error,
-		"tlsFIPSMode":           res.TlsFIPSMode.Error,
-		"javascriptEnabled":     res.JavascriptEnabled.Error,
-		"auditLogDestination":   res.AuditLogDestination.Error,
-		"logVerbosity":          res.LogVerbosity.Error,
-		"logAppend":             res.LogAppend.Error,
+
+		"tlsDisabledProtocolVersions": res.TlsDisabledProtocolVersions.Error,
+		"tlsFIPSMode":                 res.TlsFIPSMode.Error,
+		"javascriptEnabled":           res.JavascriptEnabled.Error,
+		"auditLogDestination":         res.AuditLogDestination.Error,
+		"logVerbosity":                res.LogVerbosity.Error,
+		"logAppend":                   res.LogAppend.Error,
 
 		"tlsCertificateKeyFile":                  res.TlsCertificateKeyFile.Error,
 		"tlsCertificateSelector":                 res.TlsCertificateSelector.Error,
@@ -140,6 +144,51 @@ func TestSetTLSFileArgs(t *testing.T) {
 		equal(t, "", args["tlsCertificateKeyFile"].Value)
 		equal(t, false, args["tlsAllowInvalidCertificates"].Value)
 	})
+}
+
+func TestSetTLSProtocolArgs(t *testing.T) {
+	t.Run("two versions", func(t *testing.T) {
+		// Measured: mongodb-enterprise-server 8.0, getCmdLineOpts on
+		// 2026-12-09 (the net.tls block of TestSetTLSFileArgs).
+		args := map[string]*llx.RawData{}
+		setTLSProtocolArgs(args, bson.M{"disabledProtocols": "TLS1_0,TLS1_1"})
+		equal(t, "TLS1_0,TLS1_1", args["tlsDisabledProtocols"].Value)
+		equal(t, []any{"TLS1_0", "TLS1_1"}, args["tlsDisabledProtocolVersions"].Value)
+	})
+
+	t.Run("spaces and a trailing comma", func(t *testing.T) {
+		// Synthetic: hand-written option values; no target showed this.
+		args := map[string]*llx.RawData{}
+		setTLSProtocolArgs(args, bson.M{"disabledProtocols": " TLS1_0 , TLS1_2,"})
+		equal(t, []any{"TLS1_0", "TLS1_2"}, args["tlsDisabledProtocolVersions"].Value)
+	})
+
+	t.Run("unset", func(t *testing.T) {
+		// Measured: a server started without a config file has no TLS block.
+		args := map[string]*llx.RawData{}
+		setTLSProtocolArgs(args, nil)
+		equal(t, "", args["tlsDisabledProtocols"].Value)
+		equal(t, []any{}, args["tlsDisabledProtocolVersions"].Value)
+	})
+}
+
+func TestPemBundle(t *testing.T) {
+	// Synthetic: DER bytes stand in for a chain; only order and framing matter.
+	chain := []*x509.Certificate{{Raw: []byte{0x01}}, nil, {Raw: []byte{0x02}}, {}}
+	bundle := pemBundle(chain)
+	var got [][]byte
+	rest := []byte(bundle)
+	for {
+		var block *pem.Block
+		block, rest = pem.Decode(rest)
+		if block == nil {
+			break
+		}
+		equal(t, "CERTIFICATE", block.Type)
+		got = append(got, block.Bytes)
+	}
+	equal(t, [][]byte{{0x01}, {0x02}}, got)
+	equal(t, "", pemBundle(nil))
 }
 
 func TestSetEncryptionArgs(t *testing.T) {
