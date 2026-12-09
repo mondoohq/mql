@@ -820,6 +820,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"proxmox.corosync.totem": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlProxmoxCorosync).GetTotem()).ToDataRes(types.Dict)
 	},
+	"proxmox.corosync.transport": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProxmoxCorosync).GetTransport()).ToDataRes(types.String)
+	},
+	"proxmox.corosync.secureAuthentication": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProxmoxCorosync).GetSecureAuthentication()).ToDataRes(types.Bool)
+	},
+	"proxmox.corosync.cryptoCipher": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProxmoxCorosync).GetCryptoCipher()).ToDataRes(types.String)
+	},
+	"proxmox.corosync.cryptoHash": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProxmoxCorosync).GetCryptoHash()).ToDataRes(types.String)
+	},
+	"proxmox.corosync.cryptoModel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProxmoxCorosync).GetCryptoModel()).ToDataRes(types.String)
+	},
 	"proxmox.corosync.configDigest": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlProxmoxCorosync).GetConfigDigest()).ToDataRes(types.String)
 	},
@@ -3355,6 +3370,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"proxmox.corosync.totem": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlProxmoxCorosync).Totem, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"proxmox.corosync.transport": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProxmoxCorosync).Transport, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"proxmox.corosync.secureAuthentication": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProxmoxCorosync).SecureAuthentication, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"proxmox.corosync.cryptoCipher": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProxmoxCorosync).CryptoCipher, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"proxmox.corosync.cryptoHash": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProxmoxCorosync).CryptoHash, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"proxmox.corosync.cryptoModel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProxmoxCorosync).CryptoModel, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"proxmox.corosync.configDigest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -7775,11 +7810,16 @@ type mqlProxmoxCorosync struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlProxmoxCorosyncInternal it will be used here
-	Nodes         plugin.TValue[[]any]
-	PreferredNode plugin.TValue[string]
-	Totem         plugin.TValue[any]
-	ConfigDigest  plugin.TValue[string]
-	Qdevice       plugin.TValue[any]
+	Nodes                plugin.TValue[[]any]
+	PreferredNode        plugin.TValue[string]
+	Totem                plugin.TValue[any]
+	Transport            plugin.TValue[string]
+	SecureAuthentication plugin.TValue[bool]
+	CryptoCipher         plugin.TValue[string]
+	CryptoHash           plugin.TValue[string]
+	CryptoModel          plugin.TValue[string]
+	ConfigDigest         plugin.TValue[string]
+	Qdevice              plugin.TValue[any]
 }
 
 // createProxmoxCorosync creates a new instance of this resource
@@ -7844,6 +7884,36 @@ func (c *mqlProxmoxCorosync) GetPreferredNode() *plugin.TValue[string] {
 func (c *mqlProxmoxCorosync) GetTotem() *plugin.TValue[any] {
 	return plugin.GetOrCompute[any](&c.Totem, func() (any, error) {
 		return c.totem()
+	})
+}
+
+func (c *mqlProxmoxCorosync) GetTransport() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Transport, func() (string, error) {
+		return c.transport()
+	})
+}
+
+func (c *mqlProxmoxCorosync) GetSecureAuthentication() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.SecureAuthentication, func() (bool, error) {
+		return c.secureAuthentication()
+	})
+}
+
+func (c *mqlProxmoxCorosync) GetCryptoCipher() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CryptoCipher, func() (string, error) {
+		return c.cryptoCipher()
+	})
+}
+
+func (c *mqlProxmoxCorosync) GetCryptoHash() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CryptoHash, func() (string, error) {
+		return c.cryptoHash()
+	})
+}
+
+func (c *mqlProxmoxCorosync) GetCryptoModel() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CryptoModel, func() (string, error) {
+		return c.cryptoModel()
 	})
 }
 

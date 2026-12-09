@@ -288,6 +288,9 @@ proxmox.container.uptime 0.1.9
 proxmox.containers 0.1.9
 proxmox.corosync 0.3.6
 proxmox.corosync.configDigest 0.3.6
+proxmox.corosync.cryptoCipher 14.1.4
+proxmox.corosync.cryptoHash 14.1.4
+proxmox.corosync.cryptoModel 14.1.4
 proxmox.corosync.node 0.3.6
 proxmox.corosync.node.apiAddress 0.3.6
 proxmox.corosync.node.certificateFingerprint 0.3.6
@@ -299,7 +302,9 @@ proxmox.corosync.node.ring1Address 0.3.6
 proxmox.corosync.nodes 0.3.6
 proxmox.corosync.preferredNode 0.3.6
 proxmox.corosync.qdevice 0.3.6
+proxmox.corosync.secureAuthentication 14.1.4
 proxmox.corosync.totem 0.3.6
+proxmox.corosync.transport 14.1.4
 proxmox.dns 0.1.1
 proxmox.dns.dns1 0.1.1
 proxmox.dns.dns2 0.1.1
