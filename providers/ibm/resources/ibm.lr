@@ -1593,6 +1593,8 @@ private ibm.kms.instance @defaults("name region service") {
   resourceGroup() ibm.resourceGroup
   // Keys in the instance
   keys() []ibm.kms.key
+  // KMIP adapters of the instance, which let KMIP clients such as storage arrays and VMware vSphere fetch keys
+  kmipAdapters() []ibm.kms.kmipAdapter
   // User tags, for example env:prod
   tags() []string
   // Access management tags, which IAM policies can grant access by
@@ -1647,6 +1649,50 @@ private ibm.kms.key @defaults("name standardKey state") {
   instance() ibm.kms.instance
   // Resources protected by the key
   registrations() []ibm.kms.key.registration
+}
+
+// IBM Cloud key management KMIP adapter
+//
+// A KMIP adapter of a Key Protect or Hyper Protect Crypto Services instance,
+// with its profile, the root key that protects the keys KMIP clients create,
+// and the client certificates that authenticate those clients. Each client
+// certificate parses into a certificate with its key and signature
+// algorithms and its validity period.
+private ibm.kms.kmipAdapter @defaults("name profile") {
+  // Adapter ID
+  id string
+  // Adapter name
+  name string
+  // Adapter profile, for example native_1.0
+  profile string
+  // Adapter description
+  description string
+  // Creation timestamp
+  createdAt time
+  // IAM ID of the identity that created the adapter
+  createdBy string
+  // Last update timestamp
+  updatedAt time
+  // IAM ID of the identity that last updated the adapter
+  updatedBy string
+  // Root key that protects the keys KMIP clients create through the adapter; null when the profile names none or the key is not listed
+  rootKey() ibm.kms.key
+  // Client certificates that authenticate KMIP clients to the adapter
+  clientCertificates() []ibm.kms.kmipClientCertificate
+}
+
+// IBM Cloud key management KMIP client certificate
+private ibm.kms.kmipClientCertificate @defaults("name") {
+  // Certificate resource ID
+  id string
+  // Certificate name
+  name string
+  // Creation timestamp
+  createdAt time
+  // IAM ID of the identity that added the certificate
+  createdBy string
+  // Parsed client certificate; null when its PEM does not parse
+  certificate() network.certificate
 }
 
 // IBM Cloud key management key registration
@@ -1786,6 +1832,10 @@ private ibm.database @defaults("name type version region") {
   diskEncryptionKey() ibm.kms.key
   // Key Protect or Hyper Protect Crypto Services key encrypting the backups; null when IBM manages the key
   backupEncryptionKey() ibm.kms.key
+  // Certificate authority that clients verify the deployment's TLS certificate against
+  //
+  // Read from the connection information of the public endpoint, or of the private endpoint when public endpoints are disabled. Null when the deployment has neither, or its connection information carries no certificate.
+  caCertificate() network.certificate
   // Resource group of the deployment
   resourceGroup() ibm.resourceGroup
   // Context-based restrictions rules that cover the whole deployment, in any enforcement mode
@@ -1837,9 +1887,13 @@ private ibm.kubernetes.cluster @defaults("name region state") {
   // Whether Kubernetes secrets are encrypted with a root key from Key Protect or Hyper Protect Crypto Services
   kmsEnabled() bool
   // Key management instance that holds the root key, as the API reports it; empty without a KMS provider
-  kmsInstanceId() string
+  //
+  // Deprecated in favor of kmsInstance, which resolves the same instance.
+  kmsInstanceId() @maturity("deprecated") @replaced_by("ibm.kubernetes.cluster.kmsInstance") string
   // ID of the root key encrypting the Kubernetes secrets; empty without a KMS provider
-  kmsRootKeyId() string
+  //
+  // Deprecated in favor of kmsKey, which resolves the same key.
+  kmsRootKeyId() @maturity("deprecated") @replaced_by("ibm.kubernetes.cluster.kmsKey") string
   // Key management instance that holds the root key; null without a KMS provider or when the instance is not in the account
   kmsInstance() ibm.kms.instance
   // Root key encrypting the Kubernetes secrets; null without a KMS provider or when the key is not listed
@@ -1973,6 +2027,10 @@ private ibm.cis.zone @defaults("name status") {
   dnssecStatus() string
   // Edge, custom, and origin certificates of the zone
   certificates() []ibm.cis.certificate
+  // Client certificates the edge presents to origin servers for zone-wide authenticated origin pulls
+  //
+  // Listed with kind `originPull`. Empty when no certificate was uploaded, in which case the edge presents the shared IBM Cloud Internet Services certificate.
+  originPullCertificates() []ibm.cis.certificate
 }
 
 // IBM Cloud Internet Services certificate
@@ -1980,14 +2038,15 @@ private ibm.cis.zone @defaults("name status") {
 // A TLS certificate of a Cloud Internet Services zone. The `kind` field says
 // what the certificate is for: `edge` for a certificate the edge presents to
 // clients and that IBM Cloud orders, `custom` for one uploaded to the edge,
-// and `origin` for a certificate the CIS origin certificate authority issued
-// for an origin server. Edge certificates are listed one per certificate of
+// `origin` for a certificate the CIS origin certificate authority issued
+// for an origin server, and `originPull` for a client certificate the edge
+// presents to origin servers. Edge certificates are listed one per certificate of
 // a certificate pack; a pack that holds no certificate yet, such as one
 // pending validation, is listed once with its status.
 private ibm.cis.certificate @defaults("kind hosts status expiresOn") {
   // Certificate ID; for an edge certificate pack without certificates, the pack ID
   id string
-  // Kind of certificate: edge, custom, or origin
+  // Kind of certificate: edge, custom, origin, or originPull
   kind string
   // Certificate type
   //
@@ -2006,6 +2065,8 @@ private ibm.cis.certificate @defaults("kind hosts status expiresOn") {
   // Expiration timestamp
   expiresOn time
   // Parsed certificate; null for edge and custom certificates, whose PEM the API does not return
+  //
+  // Set for origin and originPull certificates.
   certificate() network.certificate
 }
 

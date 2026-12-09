@@ -147,6 +147,7 @@ ibm.cis.zone.modifiedAt 14.0.3
 ibm.cis.zone.name 14.0.3
 ibm.cis.zone.nameServers 14.0.3
 ibm.cis.zone.opportunisticEncryption 14.2.1
+ibm.cis.zone.originPullCertificates 14.3.1
 ibm.cis.zone.paused 14.0.3
 ibm.cis.zone.ssl 14.0.3
 ibm.cis.zone.status 14.0.3
@@ -191,6 +192,7 @@ ibm.database 14.0.1
 ibm.database.accessTags 14.0.1
 ibm.database.allowlist 14.0.1
 ibm.database.backupEncryptionKey 14.0.1
+ibm.database.caCertificate 14.3.1
 ibm.database.cbrRules 14.0.15
 ibm.database.createdAt 14.0.1
 ibm.database.diskEncryptionKey 14.0.1
@@ -327,6 +329,7 @@ ibm.kms.instance.importRootKey 14.0.1
 ibm.kms.instance.importStandardKey 14.0.1
 ibm.kms.instance.keyCreateImportAccessEnabled 14.0.1
 ibm.kms.instance.keys 14.0.1
+ibm.kms.instance.kmipAdapters 14.3.1
 ibm.kms.instance.metricsEnabled 14.0.1
 ibm.kms.instance.name 14.0.1
 ibm.kms.instance.region 14.0.1
@@ -361,6 +364,23 @@ ibm.kms.key.rotationIntervalMonth 14.0.1
 ibm.kms.key.standardKey 14.0.1
 ibm.kms.key.state 14.0.1
 ibm.kms.key.updatedAt 14.0.1
+ibm.kms.kmipAdapter 14.3.1
+ibm.kms.kmipAdapter.clientCertificates 14.3.1
+ibm.kms.kmipAdapter.createdAt 14.3.1
+ibm.kms.kmipAdapter.createdBy 14.3.1
+ibm.kms.kmipAdapter.description 14.3.1
+ibm.kms.kmipAdapter.id 14.3.1
+ibm.kms.kmipAdapter.name 14.3.1
+ibm.kms.kmipAdapter.profile 14.3.1
+ibm.kms.kmipAdapter.rootKey 14.3.1
+ibm.kms.kmipAdapter.updatedAt 14.3.1
+ibm.kms.kmipAdapter.updatedBy 14.3.1
+ibm.kms.kmipClientCertificate 14.3.1
+ibm.kms.kmipClientCertificate.certificate 14.3.1
+ibm.kms.kmipClientCertificate.createdAt 14.3.1
+ibm.kms.kmipClientCertificate.createdBy 14.3.1
+ibm.kms.kmipClientCertificate.id 14.3.1
+ibm.kms.kmipClientCertificate.name 14.3.1
 ibm.kmsInstances 14.0.1
 ibm.kmsKeys 14.0.1
 ibm.kubernetes.cluster 14.0.3
