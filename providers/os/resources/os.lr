@@ -14153,6 +14153,81 @@ cryptoPolicy.scope @defaults("name") {
   protocols []string
 }
 
+// OpenSSL configuration file
+//
+// The OpenSSL configuration (openssl.cnf) with the files it includes, and the
+// system-wide TLS defaults it sets for every program that makes TLS
+// connections with OpenSSL and does not set its own. The file is the first of
+// /etc/pki/tls/openssl.cnf, /etc/ssl/openssl.cnf, /usr/lib/ssl/openssl.cnf,
+// /usr/local/ssl/openssl.cnf, /usr/local/etc/ssl/openssl.cnf and Homebrew's
+// openssl@3 configuration that exists; select another with
+// `openssl.conf("/opt/app/openssl.cnf")`. `systemDefault` holds the commands
+// of the section that the `openssl_conf`, `ssl_conf` and `system_default`
+// settings lead to, such as MinProtocol, CipherString, Ciphersuites, Groups
+// and SignatureAlgorithms. The other fields read those commands the way a TLS
+// connection applies them. Every field but `file` is null when the file does
+// not exist.
+openssl.conf @defaults("file.path minProtocol") {
+  init(path? string)
+  // Configuration file
+  file() file
+  // Configuration file and the files it includes
+  //
+  // A `.include` names a file, or a directory whose files ending in .cnf or
+  // .conf are read in name order. A relative path is followed only when
+  // `.pragma includedir` names the directory it resolves against, since
+  // OpenSSL otherwise resolves it against the working directory of each
+  // program. An included file that does not exist is skipped, as OpenSSL
+  // skips it.
+  files() []file
+  // Sections of the configuration, by name
+  //
+  // Each section maps its names to their values, after includes are
+  // expanded and quotes, escapes and comments are removed. The unnamed
+  // section at the top of the file is `default`. A name set twice in a
+  // section keeps its last value, as OpenSSL reads it. $variable references
+  // are kept as written.
+  sections() map[string]dict
+  // Name of the section that holds the system-wide TLS defaults
+  //
+  // Null when the configuration sets none, which leaves the defaults
+  // compiled into OpenSSL, as on a stock Debian or Ubuntu install.
+  systemDefaultSection() string
+  // System-wide TLS defaults: the commands of the system_default section
+  //
+  // Command names as written, such as `MinProtocol` or `TLS.MinProtocol`,
+  // with their values. Empty when the configuration sets no system-wide
+  // defaults.
+  systemDefault() map[string]string
+  // Lowest TLS version a connection negotiates (MinProtocol), such as TLSv1.2
+  //
+  // The last MinProtocol command, with or without a prefix such as `TLS.`,
+  // that names a TLS version: a DTLS version, as `DTLS.MinProtocol` sets
+  // it, does not apply to TLS. Null when no command sets it.
+  minProtocol() string
+  // Highest TLS version a connection negotiates (MaxProtocol), such as TLSv1.3
+  //
+  // Read like minProtocol. Null when no command sets it.
+  maxProtocol() string
+  // TLS 1.2 and earlier cipher rule string (CipherString), such as DEFAULT:@SECLEVEL=2
+  cipherString() string
+  // TLS 1.3 cipher suites (Ciphersuites), such as TLS_AES_256_GCM_SHA384
+  ciphersuites() []string
+  // Key exchange groups (Groups, or its other name Curves), such as X25519MLKEM768
+  //
+  // In the order configured, with groups arranged in tuples listed one
+  // after another. The `*` (send a key share) and `?` (ignore if unknown)
+  // markers are removed; an entry that removes a group from DEFAULT keeps
+  // its leading `-`. Null when no command sets them, which leaves
+  // OpenSSL's built-in list.
+  groups() []string
+  // Signature algorithms (SignatureAlgorithms), such as ed25519 or mldsa65
+  //
+  // In the order configured, without the `?` (ignore if unknown) marker.
+  // Null when no command sets them.
+  signatureAlgorithms() []string
+}
+
 // GNOME settings from dconf system databases
 //
 // What the dconf databases of the system provide to GSettings, read as dconf
@@ -31795,6 +31870,70 @@ private java.keystore.entry @defaults("alias isTrustedCertificate") {
 java.truststores {
   []java.keystore(paths)
   // Paths of the trust stores that were found
+  paths() []string
+}
+
+// Java security properties of a Java runtime
+//
+// The security properties a Java runtime loads from its java.security file:
+// the protocols, algorithms and key sizes it refuses for TLS, certificate
+// paths and signed JARs, and the security providers it uses. Select a file
+// with `java.securityConfig("/opt/java/openjdk/conf/security/java.security")`,
+// or reach the file of every runtime on the asset with `java.securityConfigs`.
+// `properties` are the effective values: an `include` property (Java 24 and
+// later) inlines the file it names, and when security.useSystemPropertiesFile
+// is true, as the Red Hat builds of OpenJDK ship it, the crypto-policies
+// back end /etc/crypto-policies/back-ends/java.config is applied on top.
+// Values a program sets with -Djava.security.properties or in code are not
+// visible in the files.
+java.securityConfig @defaults("path") {
+  init(path string)
+  // Path of the java.security file
+  path string
+  // java.security file, for ownership and permission checks
+  file() file
+  // java.security file, the files it includes, and the system properties file when applied
+  files() []file
+  // Security properties, by name
+  //
+  // A later definition replaces an earlier one. Values are as written, a
+  // ${property} reference unexpanded. Null when the file does not exist.
+  properties() map[string]string
+  // Protocols, cipher suites, groups and algorithms TLS refuses (jdk.tls.disabledAlgorithms)
+  //
+  // The entries as written, each with its constraints, such as `TLSv1.1`,
+  // `TLS_RSA_*`, `DH keySize < 1024` or `include jdk.disabled.namedCurves`.
+  // Null when the property is not set.
+  tlsDisabledAlgorithms() []string
+  // Algorithms TLS negotiates only when nothing else is available (jdk.tls.legacyAlgorithms)
+  //
+  // Null when the property is not set.
+  tlsLegacyAlgorithms() []string
+  // Algorithms refused in certificate path validation (jdk.certpath.disabledAlgorithms)
+  //
+  // The entries as written, each with its constraints, such as
+  // `SHA1 jdkCA & usage TLSServer`. Null when the property is not set.
+  certpathDisabledAlgorithms() []string
+  // Algorithms refused for signed JARs (jdk.jar.disabledAlgorithms)
+  //
+  // Null when the property is not set.
+  jarDisabledAlgorithms() []string
+  // Security providers in preference order (security.provider.N)
+  //
+  // The name or class of each provider, followed by its configuration
+  // argument when it takes one, such as `SunPKCS11 ${java.home}/conf/security/nss.cfg`.
+  providers() []string
+}
+
+// Java security properties of every Java runtime on the asset
+//
+// Finds the java.security file of each JDK or JRE in the locations
+// `java.truststores` searches and reads it. A file that several runtime
+// names lead to, such as a Debian JDK's link into /etc/java-21-openjdk, is
+// reported once.
+java.securityConfigs {
+  []java.securityConfig(paths)
+  // Paths of the java.security files that were found
   paths() []string
 }
 
