@@ -216,11 +216,17 @@ func helloExtension(handshake []byte, typ string) ([]byte, bool) {
 }
 
 func TestHelloTLSMsg_SignatureAlgorithms(t *testing.T) {
-	// The schemes every version offers, in the order of the probes before
-	// ML-DSA was added; a change here changes what every server sees.
+	// The schemes every version offers; a change here changes what every
+	// server sees. Measured: openssl s_server, OpenSSL 3.5.10 (Homebrew),
+	// 2026-12-09, with only an Ed25519, an Ed448, a P-521 ECDSA or an RSA-PSS
+	// certificate, failed every TLS 1.2 and TLS 1.3 probe until the probes
+	// offered ed25519 (0x0807), ed448 (0x0808), ecdsa_secp521r1_sha512
+	// (0x0603) and rsa_pss_pss_sha256/384/512 (0x0809-0x080b).
 	classic := []byte{
 		0x04, 0x03, 0x08, 0x04, 0x04, 0x01, 0x05, 0x03, 0x08, 0x05,
-		0x05, 0x01, 0x08, 0x06, 0x06, 0x01, 0x02, 0x01,
+		0x05, 0x01, 0x08, 0x06, 0x06, 0x01,
+		0x06, 0x03, 0x08, 0x07, 0x08, 0x08, 0x08, 0x09, 0x08, 0x0a, 0x08, 0x0b,
+		0x02, 0x01,
 	}
 	// Measured: the signature_algorithms extension of an openssl s_client
 	// -tls1_3 ClientHello, OpenSSL 3.5.10 (Alpine 3.22), 2026-12-03, sent
@@ -265,6 +271,39 @@ func TestHelloTLSMsg_SignatureAlgorithms(t *testing.T) {
 		require.NoError(t, err)
 		_, ok := helloExtension(msg[5:], EXTENSION_SignatureAlgorithms)
 		assert.False(t, ok)
+	})
+}
+
+func TestHelloTLSMsg_SupportedGroups(t *testing.T) {
+	hello := func(t *testing.T, version string) []string {
+		s := New("tcp", "example.com", "127.0.0.1", 443)
+		msg, _, err := s.helloTLSMsg(&ScanConfig{
+			version:       version,
+			ciphersFilter: func(string) bool { return true },
+		})
+		require.NoError(t, err)
+		// strip the record header
+		return offeredGroups(msg[5:])
+	}
+
+	t.Run("tls1.2 offers secp521r1", func(t *testing.T) {
+		// Measured: openssl s_server with only a P-521 ECDSA certificate,
+		// OpenSSL 3.5.10 (Homebrew), 2026-12-09, answers a TLS 1.2 s_client
+		// offering x25519:P-256:P-384 with a handshake_failure alert and
+		// completes the handshake once P-521 is offered too.
+		groups := hello(t, "tls1.2")
+		assert.Equal(t, []string{"\xfa\xfa", "\x00\x1d", "\x00\x17", "\x00\x18", "\x00\x19"}, groups)
+	})
+
+	t.Run("tls1.3 offers the pure ML-KEM groups", func(t *testing.T) {
+		// Measured: openssl s_server -tls1_3 -groups MLKEM1024, OpenSSL
+		// 3.5.10 (Homebrew), 2026-12-09, failed the default TLS 1.3 probe
+		// until MLKEM1024 (0x0202) was offered, then answered with a
+		// HelloRetryRequest naming it.
+		groups := hello(t, "tls1.3")
+		for _, g := range []string{"\x02\x00", "\x02\x01", "\x02\x02"} {
+			assert.Contains(t, groups, g, NAMED_GROUPS[g])
+		}
 	})
 }
 
@@ -354,9 +393,9 @@ func TestParseServerHello_HelloRetryRequest(t *testing.T) {
 	t.Run("unknown group keeps its ID", func(t *testing.T) {
 		// Synthetic: a group ID missing from NAMED_GROUPS.
 		s := New("tcp", "", "127.0.0.1", 0)
-		_, err := s.parseServerHello(body(helloRetryRequest("\x02\x00")), "tls1.2", &ScanConfig{version: "tls1.3"})
+		_, err := s.parseServerHello(body(helloRetryRequest("\x0a\x0a")), "tls1.2", &ScanConfig{version: "tls1.3"})
 		require.NoError(t, err)
-		assert.Equal(t, map[string]bool{"0x0200": true}, s.Findings.Groups)
+		assert.Equal(t, map[string]bool{"0x0a0a": true}, s.Findings.Groups)
 	})
 
 	t.Run("without key_share", func(t *testing.T) {
