@@ -363,14 +363,11 @@ func (r *mqlAlicloudAlbListener) securityPolicy() (*mqlAlicloudAlbSecurityPolicy
 	}
 	alb, err := CreateResource(r.MqlRuntime, "alicloud.alb", map[string]*llx.RawData{})
 	if err != nil {
-		r.SecurityPolicy.State = plugin.StateIsSet | plugin.StateIsNull
-		return nil, nil
+		return nil, err
 	}
 	policies := alb.(*mqlAlicloudAlb).GetSecurityPolicies()
 	if policies.Error != nil {
-		log.Debug().Err(policies.Error).Msg("alicloud> could not resolve an ALB listener security policy")
-		r.SecurityPolicy.State = plugin.StateIsSet | plugin.StateIsNull
-		return nil, nil
+		return nil, policies.Error
 	}
 	for _, entry := range policies.Data {
 		policy, ok := entry.(*mqlAlicloudAlbSecurityPolicy)
@@ -475,14 +472,11 @@ func (r *mqlAlicloudNlbListener) securityPolicy() (*mqlAlicloudNlbSecurityPolicy
 	}
 	nlb, err := CreateResource(r.MqlRuntime, "alicloud.nlb", map[string]*llx.RawData{})
 	if err != nil {
-		r.SecurityPolicy.State = plugin.StateIsSet | plugin.StateIsNull
-		return nil, nil
+		return nil, err
 	}
 	policies := nlb.(*mqlAlicloudNlb).GetSecurityPolicies()
 	if policies.Error != nil {
-		log.Debug().Err(policies.Error).Msg("alicloud> could not resolve an NLB listener security policy")
-		r.SecurityPolicy.State = plugin.StateIsSet | plugin.StateIsNull
-		return nil, nil
+		return nil, policies.Error
 	}
 	for _, entry := range policies.Data {
 		policy, ok := entry.(*mqlAlicloudNlbSecurityPolicy)

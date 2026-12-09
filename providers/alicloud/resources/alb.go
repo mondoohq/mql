@@ -5,6 +5,7 @@ package resources
 
 import (
 	"fmt"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -341,7 +342,7 @@ func (r *mqlAlicloudAlbLoadBalancer) listeners() ([]any, error) {
 }
 
 // mqlAlicloudAlbListenerInternal caches the forward server-group ids and
-// memoizes the GetListenerAttribute detail (for certificates and mTLS state).
+// memoizes the GetListenerAttribute detail (for the mTLS state).
 type mqlAlicloudAlbListenerInternal struct {
 	// parentLoadBalancer is the load balancer the listener was listed from. A
 	// listener exists only as a child of its load balancer, so carrying the
@@ -419,7 +420,7 @@ func (r *mqlAlicloudAlbListener) id() (string, error) {
 	return r.region + "/" + r.listenerId, nil
 }
 
-// listenerAttribute lazily fetches GetListenerAttribute (certificates, mTLS). A
+// listenerAttribute lazily fetches GetListenerAttribute (mTLS state). A
 // transient error is not cached and is returned.
 func (r *mqlAlicloudAlbListener) listenerAttribute() (*albclient.GetListenerAttributeResponseBody, error) {
 	if r.attrFetched.Load() {
@@ -448,19 +449,75 @@ func (r *mqlAlicloudAlbListener) listenerAttribute() (*albclient.GetListenerAttr
 	return r.attr, nil
 }
 
+// albListenerCertificatePageSize is the largest page ListListenerCertificates
+// accepts.
+const albListenerCertificatePageSize = 100
+
+// certificateIds lists every server certificate the listener presents: the
+// default certificate and the additional (SNI) certificates. GetListenerAttribute
+// returns only the default certificate, so the list comes from
+// ListListenerCertificates, which answers only for HTTPS and QUIC listeners.
 func (r *mqlAlicloudAlbListener) certificateIds() ([]any, error) {
-	attr, err := r.listenerAttribute()
-	if err != nil || attr == nil {
-		return []any{}, err
+	if !albListenerPresentsCertificates(r.Protocol.Data) {
+		return []any{}, nil
 	}
-	res := []any{}
-	for _, c := range attr.Certificates {
-		if c == nil || c.CertificateId == nil {
-			continue
+	conn := r.MqlRuntime.Connection.(*connection.AlicloudConnection)
+	client, err := conn.AlbClient(r.region)
+	if err != nil {
+		return nil, err
+	}
+	return collectAlbListenerCertificateIds(func(token *string) (*albclient.ListListenerCertificatesResponseBody, error) {
+		resp, err := client.ListListenerCertificates(&albclient.ListListenerCertificatesRequest{
+			ListenerId:      new(r.listenerId),
+			CertificateType: new("Server"),
+			MaxResults:      tea.Int32(albListenerCertificatePageSize),
+			NextToken:       token,
+		})
+		if err != nil {
+			return nil, classifyAlicloudError(err, "alb:ListListenerCertificates")
 		}
-		res = append(res, tea.StringValue(c.CertificateId))
+		if resp == nil {
+			return nil, nil
+		}
+		return resp.Body, nil
+	})
+}
+
+// albListenerPresentsCertificates reports whether a listener protocol carries
+// server certificates. Only HTTPS and QUIC listeners do.
+func albListenerPresentsCertificates(protocol string) bool {
+	switch strings.ToUpper(protocol) {
+	case "HTTPS", "QUIC":
+		return true
 	}
-	return res, nil
+	return false
+}
+
+// collectAlbListenerCertificateIds walks the ListListenerCertificates pages and
+// returns the server certificate IDs in the order the API lists them. Entries
+// of another certificate type are skipped.
+func collectAlbListenerCertificateIds(fetch func(token *string) (*albclient.ListListenerCertificatesResponseBody, error)) ([]any, error) {
+	ids, err := modelStudioTokenList(func(token *string) ([]any, *string, error) {
+		body, err := fetch(token)
+		if err != nil || body == nil {
+			return nil, nil, err
+		}
+		page := []any{}
+		for _, c := range body.Certificates {
+			if c == nil || tea.StringValue(c.CertificateId) == "" {
+				continue
+			}
+			if t := tea.StringValue(c.CertificateType); t != "" && !strings.EqualFold(t, "Server") {
+				continue
+			}
+			page = append(page, tea.StringValue(c.CertificateId))
+		}
+		return page, body.NextToken, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return ids, nil
 }
 
 func (r *mqlAlicloudAlbListener) mutualTlsEnabled() (bool, error) {
