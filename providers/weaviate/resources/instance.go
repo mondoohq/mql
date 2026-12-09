@@ -4,6 +4,10 @@
 package resources
 
 import (
+	"context"
+
+	"github.com/weaviate/weaviate-go-client/v5/weaviate"
+	"github.com/weaviate/weaviate-go-client/v5/weaviate/misc"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/types"
@@ -28,15 +32,14 @@ func initWeaviateInstance(runtime *plugin.Runtime, args map[string]*llx.RawData)
 		return nil, nil, err
 	}
 
-	// OIDC is configured when the well-known endpoint returns a document; a
-	// non-configured server answers 404, surfaced here as an error.
-	oidcEnabled := false
-	oidcIssuer := ""
-	oidcClientID := ""
-	if oidc, err := client.Misc().OpenIDConfigurationGetter().Do(ctx); err == nil && oidc != nil {
-		oidcEnabled = true
-		oidcIssuer = oidc.Href
-		oidcClientID = oidc.ClientID
+	oidc, err := openIDConfiguration(ctx, client)
+	if err != nil {
+		return nil, nil, err
+	}
+	var oidcIssuer, oidcClientID *string
+	if oidc != nil {
+		oidcIssuer = nonEmpty(oidc.Href)
+		oidcClientID = nonEmpty(oidc.ClientID)
 	}
 
 	// RBAC is enabled when the roles endpoint exists. A 401/403 means it exists
@@ -56,11 +59,28 @@ func initWeaviateInstance(runtime *plugin.Runtime, args map[string]*llx.RawData)
 		return nil, nil, err
 	}
 	args["anonymousAccessEnabled"] = llx.BoolData(anonymous)
-	args["oidcEnabled"] = llx.BoolData(oidcEnabled)
-	args["oidcIssuer"] = llx.StringData(oidcIssuer)
-	args["oidcClientId"] = llx.StringData(oidcClientID)
+	args["oidcEnabled"] = llx.BoolData(oidc != nil)
+	args["oidcIssuer"] = llx.StringDataPtr(oidcIssuer)
+	args["oidcClientId"] = llx.StringDataPtr(oidcClientID)
 	args["rbacEnabled"] = llx.BoolData(rbacEnabled)
 	return args, nil, nil
+}
+
+// openIDConfiguration reads the server's OpenID Connect configuration. The
+// client answers a 404, the reply of a server without OIDC, with no
+// configuration and no error, so a nil configuration means OIDC is off. Any
+// other failure is returned: a server error or timeout says nothing about
+// whether OIDC is configured. Without structured errors a refusal reads as
+// OIDC being off, as it did in v13.
+func openIDConfiguration(ctx context.Context, client *weaviate.Client) (*misc.OpenIDConfiguration, error) {
+	oidc, err := client.Misc().OpenIDConfigurationGetter().Do(ctx)
+	if err != nil {
+		if !plugin.StructuredErrors() && isForbidden(err) {
+			return nil, nil
+		}
+		return nil, classifyError(err)
+	}
+	return oidc, nil
 }
 
 func (r *mqlWeaviateInstance) collections() ([]any, error) {
