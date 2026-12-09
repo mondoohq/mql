@@ -139,7 +139,7 @@ func checkRawString(field string, values []string, text string, match fieldValue
 	if len(values) == 0 {
 		return nil
 	}
-	if match == fieldValueIsPart && !isPartOfOne(values, text) {
+	if match == fieldValueIsPart && !slices.ContainsFunc(values, valuePart(text).isIn) {
 		return fmt.Errorf("%q is not a part of a value of %s", text, field)
 	}
 	if match == fieldValueIsEqual && !slices.Contains(values, text) {
@@ -165,14 +165,11 @@ func checkRawInt(field string, values []int64, raw *llx.Primitive) error {
 	return fmt.Errorf("%d is not a value of %s", number, field)
 }
 
-// isPartOfOne reports if one of the values contains the part.
-func isPartOfOne(values []string, part string) bool {
-	for _, value := range values {
-		if strings.Contains(value, part) {
-			return true
-		}
-	}
-	return false
+// valuePart is a raw string that must be a part of a value.
+type valuePart string
+
+func (p valuePart) isIn(value string) bool {
+	return strings.Contains(value, string(p))
 }
 
 // fieldOfRef returns "<resource>.<field>" when the chunk of the ref reads a
