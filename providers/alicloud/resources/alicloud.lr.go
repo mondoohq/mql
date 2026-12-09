@@ -65,6 +65,7 @@ const (
 	ResourceAlicloudOssBucketCorsRule             string = "alicloud.oss.bucket.corsRule"
 	ResourceAlicloudOssBucketReplicationRule      string = "alicloud.oss.bucket.replicationRule"
 	ResourceAlicloudSlb                           string = "alicloud.slb"
+	ResourceAlicloudSlbTlsCipherPolicy            string = "alicloud.slb.tlsCipherPolicy"
 	ResourceAlicloudSlbAcl                        string = "alicloud.slb.acl"
 	ResourceAlicloudSlbLoadBalancer               string = "alicloud.slb.loadBalancer"
 	ResourceAlicloudSlbListener                   string = "alicloud.slb.listener"
@@ -410,6 +411,10 @@ func init() {
 		"alicloud.slb": {
 			// to override args, implement: initAlicloudSlb(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAlicloudSlb,
+		},
+		"alicloud.slb.tlsCipherPolicy": {
+			// to override args, implement: initAlicloudSlbTlsCipherPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAlicloudSlbTlsCipherPolicy,
 		},
 		"alicloud.slb.acl": {
 			// to override args, implement: initAlicloudSlbAcl(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -3539,6 +3544,33 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"alicloud.slb.acls": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudSlb).GetAcls()).ToDataRes(types.Array(types.Resource("alicloud.slb.acl")))
 	},
+	"alicloud.slb.tlsCipherPolicies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSlb).GetTlsCipherPolicies()).ToDataRes(types.Array(types.Resource("alicloud.slb.tlsCipherPolicy")))
+	},
+	"alicloud.slb.tlsCipherPolicy.regionId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSlbTlsCipherPolicy).GetRegionId()).ToDataRes(types.String)
+	},
+	"alicloud.slb.tlsCipherPolicy.instanceId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSlbTlsCipherPolicy).GetInstanceId()).ToDataRes(types.String)
+	},
+	"alicloud.slb.tlsCipherPolicy.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSlbTlsCipherPolicy).GetName()).ToDataRes(types.String)
+	},
+	"alicloud.slb.tlsCipherPolicy.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSlbTlsCipherPolicy).GetStatus()).ToDataRes(types.String)
+	},
+	"alicloud.slb.tlsCipherPolicy.createTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSlbTlsCipherPolicy).GetCreateTime()).ToDataRes(types.Time)
+	},
+	"alicloud.slb.tlsCipherPolicy.tlsVersions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSlbTlsCipherPolicy).GetTlsVersions()).ToDataRes(types.Array(types.String))
+	},
+	"alicloud.slb.tlsCipherPolicy.ciphers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSlbTlsCipherPolicy).GetCiphers()).ToDataRes(types.Array(types.String))
+	},
+	"alicloud.slb.tlsCipherPolicy.listeners": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSlbTlsCipherPolicy).GetListeners()).ToDataRes(types.Array(types.Resource("alicloud.slb.listener")))
+	},
 	"alicloud.slb.acl.regionId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudSlbAcl).GetRegionId()).ToDataRes(types.String)
 	},
@@ -3712,6 +3744,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"alicloud.slb.listener.tlsCipherPolicy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudSlbListener).GetTlsCipherPolicy()).ToDataRes(types.String)
+	},
+	"alicloud.slb.listener.customTlsCipherPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSlbListener).GetCustomTlsCipherPolicy()).ToDataRes(types.Resource("alicloud.slb.tlsCipherPolicy"))
 	},
 	"alicloud.slb.listener.serverCertificateId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudSlbListener).GetServerCertificateId()).ToDataRes(types.String)
@@ -13214,6 +13249,46 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAlicloudSlb).Acls, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"alicloud.slb.tlsCipherPolicies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSlb).TlsCipherPolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"alicloud.slb.tlsCipherPolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSlbTlsCipherPolicy).__id, ok = v.Value.(string)
+		return
+	},
+	"alicloud.slb.tlsCipherPolicy.regionId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSlbTlsCipherPolicy).RegionId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.slb.tlsCipherPolicy.instanceId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSlbTlsCipherPolicy).InstanceId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.slb.tlsCipherPolicy.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSlbTlsCipherPolicy).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.slb.tlsCipherPolicy.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSlbTlsCipherPolicy).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.slb.tlsCipherPolicy.createTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSlbTlsCipherPolicy).CreateTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"alicloud.slb.tlsCipherPolicy.tlsVersions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSlbTlsCipherPolicy).TlsVersions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"alicloud.slb.tlsCipherPolicy.ciphers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSlbTlsCipherPolicy).Ciphers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"alicloud.slb.tlsCipherPolicy.listeners": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSlbTlsCipherPolicy).Listeners, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"alicloud.slb.acl.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudSlbAcl).__id, ok = v.Value.(string)
 		return
@@ -13456,6 +13531,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"alicloud.slb.listener.tlsCipherPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudSlbListener).TlsCipherPolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.slb.listener.customTlsCipherPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSlbListener).CustomTlsCipherPolicy, ok = plugin.RawToTValue[*mqlAlicloudSlbTlsCipherPolicy](v.Value, v.Error)
 		return
 	},
 	"alicloud.slb.listener.serverCertificateId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -29886,8 +29965,9 @@ type mqlAlicloudSlb struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlAlicloudSlbInternal it will be used here
-	LoadBalancers plugin.TValue[[]any]
-	Acls          plugin.TValue[[]any]
+	LoadBalancers     plugin.TValue[[]any]
+	Acls              plugin.TValue[[]any]
+	TlsCipherPolicies plugin.TValue[[]any]
 }
 
 // createAlicloudSlb creates a new instance of this resource
@@ -29956,6 +30036,118 @@ func (c *mqlAlicloudSlb) GetAcls() *plugin.TValue[[]any] {
 		}
 
 		return c.acls()
+	})
+}
+
+func (c *mqlAlicloudSlb) GetTlsCipherPolicies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TlsCipherPolicies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("alicloud.slb", c.__id, "tlsCipherPolicies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.tlsCipherPolicies()
+	})
+}
+
+// mqlAlicloudSlbTlsCipherPolicy for the alicloud.slb.tlsCipherPolicy resource
+type mqlAlicloudSlbTlsCipherPolicy struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAlicloudSlbTlsCipherPolicyInternal
+	RegionId    plugin.TValue[string]
+	InstanceId  plugin.TValue[string]
+	Name        plugin.TValue[string]
+	Status      plugin.TValue[string]
+	CreateTime  plugin.TValue[*time.Time]
+	TlsVersions plugin.TValue[[]any]
+	Ciphers     plugin.TValue[[]any]
+	Listeners   plugin.TValue[[]any]
+}
+
+// createAlicloudSlbTlsCipherPolicy creates a new instance of this resource
+func createAlicloudSlbTlsCipherPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAlicloudSlbTlsCipherPolicy{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("alicloud.slb.tlsCipherPolicy", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAlicloudSlbTlsCipherPolicy) MqlName() string {
+	return "alicloud.slb.tlsCipherPolicy"
+}
+
+func (c *mqlAlicloudSlbTlsCipherPolicy) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAlicloudSlbTlsCipherPolicy) GetRegionId() *plugin.TValue[string] {
+	return &c.RegionId
+}
+
+func (c *mqlAlicloudSlbTlsCipherPolicy) GetInstanceId() *plugin.TValue[string] {
+	return &c.InstanceId
+}
+
+func (c *mqlAlicloudSlbTlsCipherPolicy) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAlicloudSlbTlsCipherPolicy) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAlicloudSlbTlsCipherPolicy) GetCreateTime() *plugin.TValue[*time.Time] {
+	return &c.CreateTime
+}
+
+func (c *mqlAlicloudSlbTlsCipherPolicy) GetTlsVersions() *plugin.TValue[[]any] {
+	return &c.TlsVersions
+}
+
+func (c *mqlAlicloudSlbTlsCipherPolicy) GetCiphers() *plugin.TValue[[]any] {
+	return &c.Ciphers
+}
+
+func (c *mqlAlicloudSlbTlsCipherPolicy) GetListeners() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Listeners, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("alicloud.slb.tlsCipherPolicy", c.__id, "listeners")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.listeners()
 	})
 }
 
@@ -30355,27 +30547,28 @@ type mqlAlicloudSlbListener struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAlicloudSlbListenerInternal
-	LoadBalancerId      plugin.TValue[string]
-	LoadBalancer        plugin.TValue[*mqlAlicloudSlbLoadBalancer]
-	Protocol            plugin.TValue[string]
-	ListenerPort        plugin.TValue[int64]
-	BackendServerPort   plugin.TValue[int64]
-	Status              plugin.TValue[string]
-	Bandwidth           plugin.TValue[int64]
-	Scheduler           plugin.TValue[string]
-	Description         plugin.TValue[string]
-	AclStatus           plugin.TValue[string]
-	AclType             plugin.TValue[string]
-	AclId               plugin.TValue[string]
-	AclIds              plugin.TValue[[]any]
-	Acls                plugin.TValue[[]any]
-	VServerGroupId      plugin.TValue[string]
-	VServerGroup        plugin.TValue[*mqlAlicloudSlbVServerGroup]
-	TlsCipherPolicy     plugin.TValue[string]
-	ServerCertificateId plugin.TValue[string]
-	CaCertificateId     plugin.TValue[string]
-	EnableHttp2         plugin.TValue[string]
-	Config              plugin.TValue[any]
+	LoadBalancerId        plugin.TValue[string]
+	LoadBalancer          plugin.TValue[*mqlAlicloudSlbLoadBalancer]
+	Protocol              plugin.TValue[string]
+	ListenerPort          plugin.TValue[int64]
+	BackendServerPort     plugin.TValue[int64]
+	Status                plugin.TValue[string]
+	Bandwidth             plugin.TValue[int64]
+	Scheduler             plugin.TValue[string]
+	Description           plugin.TValue[string]
+	AclStatus             plugin.TValue[string]
+	AclType               plugin.TValue[string]
+	AclId                 plugin.TValue[string]
+	AclIds                plugin.TValue[[]any]
+	Acls                  plugin.TValue[[]any]
+	VServerGroupId        plugin.TValue[string]
+	VServerGroup          plugin.TValue[*mqlAlicloudSlbVServerGroup]
+	TlsCipherPolicy       plugin.TValue[string]
+	CustomTlsCipherPolicy plugin.TValue[*mqlAlicloudSlbTlsCipherPolicy]
+	ServerCertificateId   plugin.TValue[string]
+	CaCertificateId       plugin.TValue[string]
+	EnableHttp2           plugin.TValue[string]
+	Config                plugin.TValue[any]
 }
 
 // createAlicloudSlbListener creates a new instance of this resource
@@ -30517,6 +30710,22 @@ func (c *mqlAlicloudSlbListener) GetVServerGroup() *plugin.TValue[*mqlAlicloudSl
 
 func (c *mqlAlicloudSlbListener) GetTlsCipherPolicy() *plugin.TValue[string] {
 	return &c.TlsCipherPolicy
+}
+
+func (c *mqlAlicloudSlbListener) GetCustomTlsCipherPolicy() *plugin.TValue[*mqlAlicloudSlbTlsCipherPolicy] {
+	return plugin.GetOrCompute[*mqlAlicloudSlbTlsCipherPolicy](&c.CustomTlsCipherPolicy, func() (*mqlAlicloudSlbTlsCipherPolicy, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("alicloud.slb.listener", c.__id, "customTlsCipherPolicy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAlicloudSlbTlsCipherPolicy), nil
+			}
+		}
+
+		return c.customTlsCipherPolicy()
+	})
 }
 
 func (c *mqlAlicloudSlbListener) GetServerCertificateId() *plugin.TValue[string] {
