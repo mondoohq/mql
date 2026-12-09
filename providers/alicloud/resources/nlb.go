@@ -5,6 +5,7 @@ package resources
 
 import (
 	"fmt"
+	"strings"
 
 	nlbclient "github.com/alibabacloud-go/nlb-20220430/v4/client"
 	tea "github.com/alibabacloud-go/tea/tea"
@@ -289,6 +290,9 @@ type mqlAlicloudNlbListenerInternal struct {
 	region             string
 	listenerId         string
 	cacheServerGroupId string
+	// cacheCertificateIds holds the certificate IDs ListListeners returned,
+	// which name only the default certificate.
+	cacheCertificateIds []any
 }
 
 func (r *mqlAlicloudNlbListener) loadBalancer() (*mqlAlicloudNlbLoadBalancer, error) {
@@ -320,7 +324,6 @@ func newNlbListener(runtime *plugin.Runtime, region string, l *nlbclient.ListLis
 		"status":               llx.StringDataPtr(l.ListenerStatus),
 		"description":          llx.StringDataPtr(l.ListenerDescription),
 		"securityPolicyId":     llx.StringDataPtr(l.SecurityPolicyId),
-		"certificateIds":       llx.ArrayData(strPtrsToAny(l.CertificateIds), types.String),
 		"caCertificateIds":     llx.ArrayData(strPtrsToAny(l.CaCertificateIds), types.String),
 		"caEnabled":            llx.BoolDataPtr(l.CaEnabled),
 		"idleTimeout":          llx.IntData(int64(tea.Int32Value(l.IdleTimeout))),
@@ -337,7 +340,83 @@ func newNlbListener(runtime *plugin.Runtime, region string, l *nlbclient.ListLis
 	mqlListener.region = region
 	mqlListener.listenerId = listenerID
 	mqlListener.cacheServerGroupId = tea.StringValue(l.ServerGroupId)
+	mqlListener.cacheCertificateIds = strPtrsToAny(l.CertificateIds)
 	return mqlListener, nil
+}
+
+// nlbListenerCertificatePageSize is the largest page ListListenerCertificates
+// accepts.
+const nlbListenerCertificatePageSize = 50
+
+// certificateIds lists every server certificate the listener presents: the
+// default certificate and the additional (SNI) certificates. ListListeners
+// returns only the default certificate, so the list comes from
+// ListListenerCertificates, which answers only for TCPSSL listeners.
+func (r *mqlAlicloudNlbListener) certificateIds() ([]any, error) {
+	if !strings.EqualFold(r.Protocol.Data, "TCPSSL") {
+		return []any{}, nil
+	}
+	conn := r.MqlRuntime.Connection.(*connection.AlicloudConnection)
+	client, err := conn.NlbClient(r.region)
+	if err != nil {
+		return nil, err
+	}
+	ids, err := collectNlbListenerCertificateIds(func(token *string) (*nlbclient.ListListenerCertificatesResponseBody, error) {
+		resp, err := client.ListListenerCertificates(&nlbclient.ListListenerCertificatesRequest{
+			RegionId:   new(r.region),
+			ListenerId: new(r.listenerId),
+			CertType:   new("Server"),
+			MaxResults: tea.Int32(nlbListenerCertificatePageSize),
+			NextToken:  token,
+		})
+		if err != nil {
+			return nil, classifyAlicloudError(err, "nlb:ListListenerCertificates")
+		}
+		if resp == nil {
+			return nil, nil
+		}
+		return resp.Body, nil
+	})
+	if err != nil {
+		if !plugin.StructuredErrors() && nlbIsRefusal(err) {
+			return r.cacheCertificateIds, nil
+		}
+		return nil, err
+	}
+	return ids, nil
+}
+
+// nlbIsRefusal reports whether err is a refused call: the credential may not
+// read the certificates, or the service is not open to the account.
+func nlbIsRefusal(err error) bool {
+	switch llx.KindOf(err) {
+	case llx.ErrorKind_ERROR_KIND_UNAUTHENTICATED, llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.ErrorKind_ERROR_KIND_NOT_APPLICABLE:
+		return true
+	}
+	return false
+}
+
+// collectNlbListenerCertificateIds walks the ListListenerCertificates pages and
+// returns the server certificate IDs in the order the API lists them. Entries
+// of another certificate type are skipped.
+func collectNlbListenerCertificateIds(fetch func(token *string) (*nlbclient.ListListenerCertificatesResponseBody, error)) ([]any, error) {
+	return modelStudioTokenList(func(token *string) ([]any, *string, error) {
+		body, err := fetch(token)
+		if err != nil || body == nil {
+			return nil, nil, err
+		}
+		page := []any{}
+		for _, c := range body.Certificates {
+			if c == nil || tea.StringValue(c.CertificateId) == "" {
+				continue
+			}
+			if t := tea.StringValue(c.CertificateType); t != "" && !strings.EqualFold(t, "Server") {
+				continue
+			}
+			page = append(page, tea.StringValue(c.CertificateId))
+		}
+		return page, body.NextToken, nil
+	})
 }
 
 func (r *mqlAlicloudNlbListener) id() (string, error) {

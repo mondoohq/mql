@@ -6527,7 +6527,10 @@ alicloud.nlb.listener {
   // Resolves custom and built-in policies. Null for a non-TCPSSL listener.
   securityPolicy() alicloud.nlb.securityPolicy
   // Server certificate IDs presented by a TCPSSL listener
-  certificateIds []string
+  //
+  // The default certificate and every additional certificate the listener
+  // selects by SNI. Empty for listeners of other protocols.
+  certificateIds() []string
   // CA certificate IDs used for mutual TLS on a TCPSSL listener
   caCertificateIds []string
   // Whether mutual TLS (client certificate authentication) is enabled
