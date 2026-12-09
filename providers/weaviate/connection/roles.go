@@ -67,6 +67,16 @@ func (p *Permission) ActionName() string {
 	return *p.Action
 }
 
+// Role returns one role the server defines, with its permissions. The server
+// answers 404 for a name it does not define.
+func (c *WeaviateConnection) Role(ctx context.Context, name string) (*Role, error) {
+	var role Role
+	if err := c.getJSON(ctx, "/v1/authz/roles/"+url.PathEscape(name), &role); err != nil {
+		return nil, err
+	}
+	return &role, nil
+}
+
 // GroupRoles returns the roles granted to one group, each with its permissions.
 func (c *WeaviateConnection) GroupRoles(ctx context.Context, groupType, groupID string) ([]*Role, error) {
 	path := "/v1/authz/groups/" + url.PathEscape(groupID) + "/roles/" + url.PathEscape(groupType) +
