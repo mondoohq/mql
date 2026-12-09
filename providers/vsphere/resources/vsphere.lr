@@ -159,6 +159,8 @@ vsphere @root {
   applianceTimeSync() string
   // NTP servers configured on the vCenter Server Appliance; null on a standalone ESXi host
   applianceNtpServers() []string
+  // Global TLS configuration of the vCenter Server Appliance services; null on a standalone ESXi host or on vCenter before 8.0 Update 3
+  applianceTls() vsphere.appliance.tls
   // Remote syslog forwarding targets configured on the vCenter Server Appliance
   loggingForwarding() []vsphere.logging.forwarding
   // Tag categories defined in vCenter (the namespaces that group tags)
@@ -248,6 +250,35 @@ private vsphere.appliance.localAccountsPolicy @defaults("maxDays minDays warnDay
   minDays int
   // Number of days before password expiration that the user is warned
   warnDays int
+}
+
+// vCenter Appliance TLS Configuration
+//
+// Global TLS configuration of the vCenter Server Appliance services, available
+// from vCenter 8.0 Update 3. `profile` is the standard TLS profile selected
+// globally (for example COMPATIBLE or NIST_2024), and `manualActive` reports
+// whether manual TLS parameters replace that profile. `protocolVersions` and
+// `curves` are the parameters in effect: the manual parameters when
+// `manualActive` is true, otherwise those of the selected profile. Together
+// they list which TLS versions, cipher suites, and key exchange groups the
+// appliance accepts.
+private vsphere.appliance.tls @defaults("profile manualActive") {
+  // Name of the standard TLS profile selected globally, such as COMPATIBLE or NIST_2024
+  profile string
+  // Whether manual TLS parameters are active in place of the standard profile
+  manualActive bool
+  // TLS protocol versions in effect, each with its cipher suites
+  protocolVersions []vsphere.appliance.tls.protocolVersion
+  // Elliptic curves and key exchange groups in effect, in IANA form
+  curves []string
+}
+
+// vCenter Appliance TLS protocol version and its cipher suites
+private vsphere.appliance.tls.protocolVersion @defaults("version") {
+  // TLS protocol version, such as tls1.2 or tls1.3
+  version string
+  // Cipher suites enabled for this protocol version
+  ciphers []string
 }
 
 // vCenter Appliance Remote Syslog Forwarding
