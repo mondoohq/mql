@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/opcua"
 option go_package = "go.mondoo.com/mql/providers/opcua/resources"
@@ -20,6 +21,90 @@ opcua @root {
   root() opcua.node
   // List of all nodes
   nodes() []opcua.node
+  // Endpoints the server advertises
+  //
+  // Every endpoint returned by the server's GetEndpoints service, one per
+  // combination of endpoint URL, security policy, message security mode, and
+  // transport profile. Together they list every asymmetric algorithm suite a
+  // client may negotiate, including deprecated policies the server still
+  // offers, for example
+  // `opcua.endpoints.where(securityPolicyUri == "http://opcfoundation.org/UA/SecurityPolicy#Basic128Rsa15")`.
+  endpoints() []opcua.endpoint
+}
+
+// OPC UA endpoint
+//
+// Endpoint the server advertises for opening a secure channel. The security
+// policy URI fixes the asymmetric and symmetric algorithms that protect the
+// channel, the security mode says whether messages are signed, signed and
+// encrypted, or sent in the clear, and the certificate is the server's
+// application instance certificate presented on that endpoint. The user token
+// policies list how clients may authenticate on it.
+private opcua.endpoint @defaults("url securityPolicyUri securityMode") {
+  // Endpoint URL
+  url string
+  // Security policy URI
+  //
+  // URI of the security policy that protects the secure channel, for example
+  // http://opcfoundation.org/UA/SecurityPolicy#Basic256Sha256 or
+  // http://opcfoundation.org/UA/SecurityPolicy#None.
+  securityPolicyUri string
+  // Message security mode
+  //
+  // One of None, Sign, SignAndEncrypt, or Invalid.
+  securityMode string
+  // Security level the server assigns to the endpoint
+  //
+  // Relative ranking published by the server, where a higher value means the
+  // server considers the endpoint more secure. Only comparable between
+  // endpoints of the same server.
+  securityLevel int
+  // Transport profile URI
+  //
+  // URI of the transport and encoding used on the endpoint, for example
+  // http://opcfoundation.org/UA-Profile/Transport/uatcp-uasc-uabinary.
+  transportProfileUri string
+  // Server application instance certificate
+  //
+  // Certificate the server presents on this endpoint, with its public key
+  // algorithm and size, signature algorithm, subject, and validity. Null when
+  // the endpoint carries no certificate, which is common for endpoints whose
+  // security policy is None.
+  certificate() network.certificate
+  // User token policies
+  //
+  // Ways a client may authenticate on this endpoint, such as anonymous access,
+  // username and password, or a user certificate.
+  userTokenPolicies() []opcua.endpoint.userTokenPolicy
+}
+
+// OPC UA user token policy
+//
+// Authentication method an endpoint accepts. The token type says how the user
+// proves its identity, and the security policy URI says which algorithms
+// encrypt or sign the token, such as a password, on its way to the server.
+private opcua.endpoint.userTokenPolicy @defaults("policyId tokenType") {
+  // Identifier of the policy, unique within its endpoint
+  policyId string
+  // Token type
+  //
+  // One of Anonymous, UserName, Certificate, or IssuedToken.
+  tokenType string
+  // Issued token type URI
+  //
+  // URI of the kind of issued token accepted, for example a JSON Web Token.
+  // Empty unless the token type is IssuedToken.
+  issuedTokenType string
+  // Issuer endpoint URL
+  //
+  // URL of the authorization service that issues the tokens. Empty unless the
+  // token type is IssuedToken.
+  issuerEndpointUrl string
+  // Security policy URI
+  //
+  // URI of the security policy used to encrypt or sign the token. Empty when
+  // the token is protected by the security policy of its endpoint.
+  securityPolicyUri string
 }
 
 // OPC UA server information
