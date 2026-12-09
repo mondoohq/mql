@@ -2,6 +2,21 @@
 # SPDX-License-Identifier: BUSL-1.1
 
 opcua 9.0.0
+opcua.endpoint 14.0.16
+opcua.endpoint.certificate 14.0.16
+opcua.endpoint.securityLevel 14.0.16
+opcua.endpoint.securityMode 14.0.16
+opcua.endpoint.securityPolicyUri 14.0.16
+opcua.endpoint.transportProfileUri 14.0.16
+opcua.endpoint.url 14.0.16
+opcua.endpoint.userTokenPolicies 14.0.16
+opcua.endpoint.userTokenPolicy 14.0.16
+opcua.endpoint.userTokenPolicy.issuedTokenType 14.0.16
+opcua.endpoint.userTokenPolicy.issuerEndpointUrl 14.0.16
+opcua.endpoint.userTokenPolicy.policyId 14.0.16
+opcua.endpoint.userTokenPolicy.securityPolicyUri 14.0.16
+opcua.endpoint.userTokenPolicy.tokenType 14.0.16
+opcua.endpoints 14.0.16
 opcua.namespace 9.0.0
 opcua.namespace.id 9.0.0
 opcua.namespace.name 9.0.0
