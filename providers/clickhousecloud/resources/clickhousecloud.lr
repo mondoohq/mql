@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/clickhousecloud"
 option go_package = "go.mondoo.com/mql/providers/clickhousecloud/resources"
@@ -34,6 +35,27 @@ clickhousecloud.organization @defaults("name") {
   apiKeys() []clickhousecloud.apiKey
   // Members of the organization
   members() []clickhousecloud.member
+  // Private endpoints registered on the organization
+  privateEndpoints() []clickhousecloud.privateEndpoint
+  // Managed Postgres services in the organization
+  postgresServices() []clickhousecloud.postgresService
+}
+
+// ClickHouse Cloud private endpoint
+//
+// A private endpoint (AWS PrivateLink, GCP Private Service Connect, or Azure
+// Private Link) registered on the organization, with its cloud provider,
+// region, and description. Services that accept connections through it list it
+// in their privateEndpoints field.
+clickhousecloud.privateEndpoint @defaults("id cloudProvider region") {
+  // Private endpoint ID, as assigned by the cloud provider
+  id string
+  // Description of the private endpoint
+  description string
+  // Cloud provider the private endpoint is in: "aws", "gcp", or "azure"
+  cloudProvider string
+  // Region the private endpoint is in
+  region string
 }
 
 // ClickHouse Cloud service
@@ -76,7 +98,14 @@ clickhousecloud.service @defaults("name state") {
   // Whether the service has private endpoints attached
   hasPrivateEndpoints bool
   // IDs of the private endpoints attached to the service
-  privateEndpointIds []string
+  //
+  // Deprecated in favor of privateEndpoints.
+  privateEndpointIds @maturity("deprecated") []string
+  // Private endpoints the service accepts connections through
+  //
+  // An endpoint ID the organization no longer lists still appears, with only
+  // its id set.
+  privateEndpoints() []clickhousecloud.privateEndpoint
   // Whether the service is read-only
   isReadonly bool
   // Minimum replica memory in GB the service can scale down to
@@ -91,6 +120,74 @@ clickhousecloud.service @defaults("name state") {
   idleTimeoutMinutes int
   // Release channel the service follows, for example "default" or "fast"
   releaseChannel string
+  // ClickPipes that ingest data into the service
+  clickPipes() []clickhousecloud.clickPipe
+}
+
+// ClickHouse Cloud ClickPipe
+//
+// A ClickPipe that ingests data into a service from an external source (Kafka,
+// object storage, Kinesis, Pub/Sub, Postgres, MySQL, BigQuery, or MongoDB),
+// with the transport security of the connection to that source: the
+// authentication method, whether TLS is disabled or certificate verification is
+// skipped, and the CA certificates trusted for the source and its schema
+// registry. The name field selects the pipe, for example
+// clickhousecloud.organization.services.clickPipes.where(name == "orders").
+clickhousecloud.clickPipe @defaults("name sourceType state") {
+  // ClickPipe ID
+  id string
+  // ClickPipe name
+  name string
+  // Lifecycle state, for example "Running", "Stopped", "Paused", or "Failed"
+  state string
+  // Source kind: "kafka", "objectStorage", "kinesis", "pubsub", "postgres", "mysql", "bigquery", or "mongodb"
+  sourceType string
+  // Platform of the source within its kind
+  //
+  // For example "msk", "confluent", or "redpanda" for Kafka, "rdspostgres" or
+  // "supabase" for Postgres, and "s3" or "gcs" for object storage. Empty when the
+  // source kind has no platform variants.
+  sourcePlatform string
+  // Authentication method the pipe uses with the source
+  //
+  // For example "PLAIN", "SCRAM-SHA-256", "SCRAM-SHA-512", "MUTUAL_TLS",
+  // "IAM_ROLE", "IAM_USER", or "SERVICE_ACCOUNT_WORKLOAD_IDENTITY" for Kafka,
+  // and "basic", "IAM_ROLE", or "SERVICE_ACCOUNT_WORKLOAD_IDENTITY" for
+  // Postgres and MySQL. "PLAIN" sends the password in clear text to the broker
+  // unless the connection uses TLS.
+  authentication string
+  // AWS IAM role ARN the pipe assumes to read the source, when it uses IAM role authentication
+  iamRole string
+  // Kafka bootstrap brokers, as host:port entries
+  brokers []string
+  // Host name of the Postgres or MySQL source
+  host string
+  // Port of the Postgres or MySQL source
+  port int
+  // Whether TLS is disabled for the connection to the source
+  //
+  // Set for Postgres, MySQL, and MongoDB sources, null for source kinds without
+  // the setting. True means data and credentials cross the network unencrypted.
+  disableTls bool
+  // Whether the source's TLS certificate is accepted without verification
+  //
+  // Set for Postgres, MySQL, and MongoDB sources, null for source kinds without
+  // the setting. True leaves the connection open to an impersonated source.
+  skipCertVerification bool
+  // Host name the source's TLS certificate is verified against, when it differs from the connection host
+  tlsHost string
+  // CA certificates trusted to validate the source's TLS certificate
+  //
+  // Empty when the pipe trusts the default CA set.
+  caCertificates() []network.certificate
+  // URL of the Kafka schema registry the pipe reads schemas from
+  schemaRegistryUrl string
+  // CA certificates trusted to validate the Kafka schema registry's TLS certificate
+  schemaRegistryCaCertificates() []network.certificate
+  // Time the ClickPipe was created
+  createdAt time
+  // Time the ClickPipe was last updated
+  updatedAt time
 }
 
 // ClickHouse Cloud IP allow-list entry
@@ -161,4 +258,67 @@ clickhousecloud.member @defaults("email role") {
   name string
   // Organization role, for example "admin" or "developer"
   role string
+}
+
+// ClickHouse Cloud managed Postgres service
+//
+// A managed Postgres service in the organization: its cloud provider, region,
+// Postgres version, high-availability setup, and deletion protection, the IPv4
+// allow-list, the minimum TLS version clients may negotiate, and the CA
+// certificates that sign its server certificate. The name field selects the
+// service, for example
+// clickhousecloud.organization.postgresServices.where(name == "app-db").
+clickhousecloud.postgresService @defaults("name state") {
+  // Postgres service ID
+  id string
+  // Postgres service name
+  name string
+  // Cloud provider hosting the service: "aws" or "gcp"
+  cloudProvider string
+  // Region the service runs in
+  region string
+  // Postgres major version, for example "17"
+  postgresVersion string
+  // VM size, for example "r8gd.large"
+  size string
+  // High-availability type: "none", "async", or "sync"
+  haType string
+  // Number of hot standby instances
+  standbyCount int
+  // Service state, for example "running", "stopped", or "creating"
+  state string
+  // Whether the service is the primary service in its data warehouse
+  isPrimary bool
+  // Whether deletion protection is turned on
+  deletionProtection bool
+  // Tags on the service
+  tags map[string]string
+  // Time the service was created
+  createdAt time
+  // Host name clients connect to
+  hostname() string
+  // The IPv4 allow-list controlling which sources may connect
+  //
+  // IPv6 rules are not returned by the API, so an empty list does not prove that
+  // no source may connect.
+  ipAccessList() []clickhousecloud.postgresService.ipAccess
+  // Minimum TLS version clients may use, for example "TLSv1.2" or "TLSv1.3"
+  //
+  // The ssl_min_protocol_version setting. Empty when the service does not set it
+  // and the Postgres default applies.
+  sslMinProtocolVersion() string
+  // Postgres server settings configured on the service, keyed by parameter name
+  settings() dict
+  // CA certificates that sign the service's server certificate
+  caCertificates() []network.certificate
+}
+
+// ClickHouse Cloud Postgres IP allow-list entry
+clickhousecloud.postgresService.ipAccess @defaults("source portRange") {
+  // Permitted source, an IPv4 address or CIDR, for example "203.0.113.0/24"
+  source string
+  // Port or port range the entry permits, for example "5432", "6432", or "5432..6432"
+  portRange string
+  // Human-readable description of the entry
+  description string
 }

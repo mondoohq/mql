@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -98,7 +99,11 @@ func (c *ClickhousecloudConnection) Context() context.Context {
 
 // PermissionError marks an authorization failure so privilege-gated reads can
 // degrade gracefully.
-type PermissionError struct{ msg string }
+type PermissionError struct {
+	msg string
+	// StatusCode is the HTTP status the API answered with, 401 or 403.
+	StatusCode int
+}
 
 func (e *PermissionError) Error() string { return e.msg }
 
@@ -109,26 +114,31 @@ func IsPermissionError(err error) bool {
 	return errors.As(err, &pe)
 }
 
-// apiEnvelope is the wrapper every ClickHouse Cloud API response uses.
+// apiEnvelope is the wrapper every ClickHouse Cloud JSON response uses. Paged
+// list endpoints add nextCursor.
 type apiEnvelope struct {
-	Result json.RawMessage `json:"result"`
+	Result     json.RawMessage `json:"result"`
+	NextCursor *string         `json:"nextCursor"`
 }
 
-// Get performs a GET against the organization-scoped API and decodes the
-// response's `result` field into out. Paths are relative to the org, for
-// example "/services" or "/keys".
-func (c *ClickhousecloudConnection) Get(ctx context.Context, path string, out any) error {
-	url := c.apiURL + "/organizations/" + c.orgID + path
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+// do performs a GET against the organization-scoped API and returns the raw
+// response body. Paths are relative to the org, for example "/services" or
+// "/keys"; query holds optional query parameters.
+func (c *ClickhousecloudConnection) do(ctx context.Context, path string, query url.Values, accept string) ([]byte, error) {
+	u := c.apiURL + "/organizations/" + c.orgID + path
+	if len(query) > 0 {
+		u += "?" + query.Encode()
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	req.SetBasicAuth(c.keyID, c.keySecret)
-	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Accept", accept)
 
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer resp.Body.Close()
 	// Cap the body but detect the cap so a truncated response surfaces as a clear
@@ -136,19 +146,32 @@ func (c *ClickhousecloudConnection) Get(ctx context.Context, path string, out an
 	const maxBody = 16 << 20
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if len(body) > maxBody {
-		return fmt.Errorf("clickhousecloud: response for %s exceeds %d bytes", path, maxBody)
+		return nil, fmt.Errorf("clickhousecloud: response for %s exceeds %d bytes", path, maxBody)
 	}
 
 	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
-		return &PermissionError{msg: fmt.Sprintf("clickhousecloud: not authorized for %s (HTTP %d)", path, resp.StatusCode)}
+		return nil, &PermissionError{
+			msg:        fmt.Sprintf("clickhousecloud: not authorized for %s (HTTP %d)", path, resp.StatusCode),
+			StatusCode: resp.StatusCode,
+		}
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("clickhousecloud: GET %s returned HTTP %d: %s", path, resp.StatusCode, strings.TrimSpace(string(body)))
+		return nil, fmt.Errorf("clickhousecloud: GET %s returned HTTP %d: %s", path, resp.StatusCode, strings.TrimSpace(string(body)))
 	}
+	return body, nil
+}
 
+// Get performs a GET against the organization-scoped API and decodes the
+// response's `result` field into out. Paths are relative to the org, for
+// example "/services" or "/keys".
+func (c *ClickhousecloudConnection) Get(ctx context.Context, path string, out any) error {
+	body, err := c.do(ctx, path, nil, "application/json")
+	if err != nil {
+		return err
+	}
 	var env apiEnvelope
 	if err := json.Unmarshal(body, &env); err != nil {
 		return fmt.Errorf("clickhousecloud: cannot decode response for %s: %w", path, err)
@@ -157,4 +180,49 @@ func (c *ClickhousecloudConnection) Get(ctx context.Context, path string, out an
 		return nil
 	}
 	return json.Unmarshal(env.Result, out)
+}
+
+// GetPages walks a cursor-paged list endpoint and hands each page's `result`
+// array to page. It stops when the API returns no nextCursor, and fails rather
+// than loop when the API repeats a cursor.
+func (c *ClickhousecloudConnection) GetPages(ctx context.Context, path string, page func(result json.RawMessage) error) error {
+	seen := map[string]bool{}
+	cursor := ""
+	for {
+		var query url.Values
+		if cursor != "" {
+			query = url.Values{"cursor": {cursor}}
+		}
+		body, err := c.do(ctx, path, query, "application/json")
+		if err != nil {
+			return err
+		}
+		var env apiEnvelope
+		if err := json.Unmarshal(body, &env); err != nil {
+			return fmt.Errorf("clickhousecloud: cannot decode response for %s: %w", path, err)
+		}
+		if len(env.Result) > 0 {
+			if err := page(env.Result); err != nil {
+				return err
+			}
+		}
+		if env.NextCursor == nil || *env.NextCursor == "" {
+			return nil
+		}
+		cursor = *env.NextCursor
+		if seen[cursor] {
+			return fmt.Errorf("clickhousecloud: %s returned cursor %q twice", path, cursor)
+		}
+		seen[cursor] = true
+	}
+}
+
+// GetPEM performs a GET for an endpoint that answers with a PEM file rather
+// than a JSON envelope, and returns the file as text.
+func (c *ClickhousecloudConnection) GetPEM(ctx context.Context, path string) (string, error) {
+	body, err := c.do(ctx, path, nil, "application/x-pem-file")
+	if err != nil {
+		return "", err
+	}
+	return string(body), nil
 }

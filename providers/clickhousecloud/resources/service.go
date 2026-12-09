@@ -95,9 +95,16 @@ func (r *mqlClickhousecloudOrganization) services() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		serviceWithOrg(res, r)
 		list = append(list, res)
 	}
 	return list, nil
+}
+
+// mqlClickhousecloudServiceInternal carries the organization the service was
+// listed under.
+type mqlClickhousecloudServiceInternal struct {
+	cacheOrg *mqlClickhousecloudOrganization
 }
 
 // ipAccessOpenToAllIps reports whether the allow-list's sources, taken
