@@ -417,6 +417,8 @@ const (
 	ResourceAzureSubscriptionIotServiceIotHub                                                           string = "azure.subscription.iotService.iotHub"
 	ResourceAzureSubscriptionIotServiceIotHubIpFilterRule                                               string = "azure.subscription.iotService.iotHub.ipFilterRule"
 	ResourceAzureSubscriptionCacheService                                                               string = "azure.subscription.cacheService"
+	ResourceAzureSubscriptionCacheServiceRedisEnterpriseCluster                                         string = "azure.subscription.cacheService.redisEnterpriseCluster"
+	ResourceAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase                                 string = "azure.subscription.cacheService.redisEnterpriseCluster.database"
 	ResourceAzureSubscriptionCacheServiceRedisInstance                                                  string = "azure.subscription.cacheService.redisInstance"
 	ResourceAzureSubscriptionCacheServiceRedisInstanceAccessPolicy                                      string = "azure.subscription.cacheService.redisInstance.accessPolicy"
 	ResourceAzureSubscriptionCacheServiceRedisInstanceAccessPolicyAssignment                            string = "azure.subscription.cacheService.redisInstance.accessPolicyAssignment"
@@ -2274,6 +2276,14 @@ func init() {
 		"azure.subscription.cacheService": {
 			Init:   initAzureSubscriptionCacheService,
 			Create: createAzureSubscriptionCacheService,
+		},
+		"azure.subscription.cacheService.redisEnterpriseCluster": {
+			Init:   initAzureSubscriptionCacheServiceRedisEnterpriseCluster,
+			Create: createAzureSubscriptionCacheServiceRedisEnterpriseCluster,
+		},
+		"azure.subscription.cacheService.redisEnterpriseCluster.database": {
+			// to override args, implement: initAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase,
 		},
 		"azure.subscription.cacheService.redisInstance": {
 			Init:   initAzureSubscriptionCacheServiceRedisInstance,
@@ -18169,6 +18179,117 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"azure.subscription.cacheService.redis": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionCacheService).GetRedis()).ToDataRes(types.Array(types.Resource("azure.subscription.cacheService.redisInstance")))
+	},
+	"azure.subscription.cacheService.redisEnterpriseClusters": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCacheService).GetRedisEnterpriseClusters()).ToDataRes(types.Array(types.Resource("azure.subscription.cacheService.redisEnterpriseCluster")))
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).GetId()).ToDataRes(types.String)
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).GetName()).ToDataRes(types.String)
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).GetLocation()).ToDataRes(types.String)
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).GetType()).ToDataRes(types.String)
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.kind": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).GetKind()).ToDataRes(types.String)
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.zones": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).GetZones()).ToDataRes(types.Array(types.String))
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.hostName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).GetHostName()).ToDataRes(types.String)
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.minimumTlsVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).GetMinimumTlsVersion()).ToDataRes(types.String)
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.publicNetworkAccess": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).GetPublicNetworkAccess()).ToDataRes(types.String)
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.highAvailability": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).GetHighAvailability()).ToDataRes(types.String)
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.redundancyMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).GetRedundancyMode()).ToDataRes(types.String)
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.redisVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).GetRedisVersion()).ToDataRes(types.String)
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.provisioningState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).GetProvisioningState()).ToDataRes(types.String)
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.resourceState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).GetResourceState()).ToDataRes(types.String)
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.skuData": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).GetSkuData()).ToDataRes(types.Resource("azure.subscription.resourceSku"))
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.resourceIdentity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).GetResourceIdentity()).ToDataRes(types.Resource("azure.subscription.resourceIdentity"))
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.encryptionKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).GetEncryptionKey()).ToDataRes(types.Resource("azure.subscription.keyVaultService.key"))
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.encryptionKeyIdentityType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).GetEncryptionKeyIdentityType()).ToDataRes(types.String)
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.encryptionKeyIdentity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).GetEncryptionKeyIdentity()).ToDataRes(types.Resource("azure.subscription.managedIdentity"))
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.databases": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).GetDatabases()).ToDataRes(types.Array(types.Resource("azure.subscription.cacheService.redisEnterpriseCluster.database")))
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.database.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase).GetId()).ToDataRes(types.String)
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.database.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase).GetName()).ToDataRes(types.String)
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.database.clientProtocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase).GetClientProtocol()).ToDataRes(types.String)
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.database.port": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase).GetPort()).ToDataRes(types.Int)
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.database.accessKeysAuthentication": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase).GetAccessKeysAuthentication()).ToDataRes(types.String)
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.database.clusteringPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase).GetClusteringPolicy()).ToDataRes(types.String)
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.database.evictionPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase).GetEvictionPolicy()).ToDataRes(types.String)
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.database.deferUpgrade": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase).GetDeferUpgrade()).ToDataRes(types.String)
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.database.redisVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase).GetRedisVersion()).ToDataRes(types.String)
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.database.provisioningState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase).GetProvisioningState()).ToDataRes(types.String)
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.database.resourceState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase).GetResourceState()).ToDataRes(types.String)
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.database.aofEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase).GetAofEnabled()).ToDataRes(types.Bool)
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.database.aofFrequency": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase).GetAofFrequency()).ToDataRes(types.String)
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.database.rdbEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase).GetRdbEnabled()).ToDataRes(types.Bool)
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.database.rdbFrequency": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase).GetRdbFrequency()).ToDataRes(types.String)
 	},
 	"azure.subscription.cacheService.redisInstance.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionCacheServiceRedisInstance).GetId()).ToDataRes(types.String)
@@ -48167,6 +48288,162 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"azure.subscription.cacheService.redis": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionCacheService).Redis, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cacheService.redisEnterpriseClusters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCacheService).RedisEnterpriseClusters, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).__id, ok = v.Value.(string)
+		return
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.kind": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).Kind, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.zones": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).Zones, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.hostName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).HostName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.minimumTlsVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).MinimumTlsVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.publicNetworkAccess": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).PublicNetworkAccess, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.highAvailability": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).HighAvailability, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.redundancyMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).RedundancyMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.redisVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).RedisVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.provisioningState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).ProvisioningState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.resourceState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).ResourceState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.skuData": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).SkuData, ok = plugin.RawToTValue[*mqlAzureSubscriptionResourceSku](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.resourceIdentity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).ResourceIdentity, ok = plugin.RawToTValue[*mqlAzureSubscriptionResourceIdentity](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.encryptionKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).EncryptionKey, ok = plugin.RawToTValue[*mqlAzureSubscriptionKeyVaultServiceKey](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.encryptionKeyIdentityType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).EncryptionKeyIdentityType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.encryptionKeyIdentity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).EncryptionKeyIdentity, ok = plugin.RawToTValue[*mqlAzureSubscriptionManagedIdentity](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.databases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).Databases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.database.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase).__id, ok = v.Value.(string)
+		return
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.database.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.database.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.database.clientProtocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase).ClientProtocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.database.port": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase).Port, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.database.accessKeysAuthentication": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase).AccessKeysAuthentication, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.database.clusteringPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase).ClusteringPolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.database.evictionPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase).EvictionPolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.database.deferUpgrade": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase).DeferUpgrade, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.database.redisVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase).RedisVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.database.provisioningState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase).ProvisioningState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.database.resourceState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase).ResourceState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.database.aofEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase).AofEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.database.aofFrequency": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase).AofFrequency, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.database.rdbEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase).RdbEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.database.rdbFrequency": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase).RdbFrequency, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"azure.subscription.cacheService.redisInstance.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -112093,8 +112370,9 @@ type mqlAzureSubscriptionCacheService struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlAzureSubscriptionCacheServiceInternal it will be used here
-	SubscriptionId plugin.TValue[string]
-	Redis          plugin.TValue[[]any]
+	SubscriptionId          plugin.TValue[string]
+	Redis                   plugin.TValue[[]any]
+	RedisEnterpriseClusters plugin.TValue[[]any]
 }
 
 // createAzureSubscriptionCacheService creates a new instance of this resource
@@ -112152,6 +112430,326 @@ func (c *mqlAzureSubscriptionCacheService) GetRedis() *plugin.TValue[[]any] {
 
 		return c.redis()
 	})
+}
+
+func (c *mqlAzureSubscriptionCacheService) GetRedisEnterpriseClusters() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RedisEnterpriseClusters, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.cacheService", c.__id, "redisEnterpriseClusters")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.redisEnterpriseClusters()
+	})
+}
+
+// mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster for the azure.subscription.cacheService.redisEnterpriseCluster resource
+type mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterInternal
+	Id                        plugin.TValue[string]
+	Name                      plugin.TValue[string]
+	Location                  plugin.TValue[string]
+	Type                      plugin.TValue[string]
+	Kind                      plugin.TValue[string]
+	Tags                      plugin.TValue[map[string]any]
+	Zones                     plugin.TValue[[]any]
+	HostName                  plugin.TValue[string]
+	MinimumTlsVersion         plugin.TValue[string]
+	PublicNetworkAccess       plugin.TValue[string]
+	HighAvailability          plugin.TValue[string]
+	RedundancyMode            plugin.TValue[string]
+	RedisVersion              plugin.TValue[string]
+	ProvisioningState         plugin.TValue[string]
+	ResourceState             plugin.TValue[string]
+	SkuData                   plugin.TValue[*mqlAzureSubscriptionResourceSku]
+	ResourceIdentity          plugin.TValue[*mqlAzureSubscriptionResourceIdentity]
+	EncryptionKey             plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceKey]
+	EncryptionKeyIdentityType plugin.TValue[string]
+	EncryptionKeyIdentity     plugin.TValue[*mqlAzureSubscriptionManagedIdentity]
+	Databases                 plugin.TValue[[]any]
+}
+
+// createAzureSubscriptionCacheServiceRedisEnterpriseCluster creates a new instance of this resource
+func createAzureSubscriptionCacheServiceRedisEnterpriseCluster(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("azure.subscription.cacheService.redisEnterpriseCluster", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster) MqlName() string {
+	return "azure.subscription.cacheService.redisEnterpriseCluster"
+}
+
+func (c *mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster) GetLocation() *plugin.TValue[string] {
+	return &c.Location
+}
+
+func (c *mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster) GetKind() *plugin.TValue[string] {
+	return &c.Kind
+}
+
+func (c *mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+func (c *mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster) GetZones() *plugin.TValue[[]any] {
+	return &c.Zones
+}
+
+func (c *mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster) GetHostName() *plugin.TValue[string] {
+	return &c.HostName
+}
+
+func (c *mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster) GetMinimumTlsVersion() *plugin.TValue[string] {
+	return &c.MinimumTlsVersion
+}
+
+func (c *mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster) GetPublicNetworkAccess() *plugin.TValue[string] {
+	return &c.PublicNetworkAccess
+}
+
+func (c *mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster) GetHighAvailability() *plugin.TValue[string] {
+	return &c.HighAvailability
+}
+
+func (c *mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster) GetRedundancyMode() *plugin.TValue[string] {
+	return &c.RedundancyMode
+}
+
+func (c *mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster) GetRedisVersion() *plugin.TValue[string] {
+	return &c.RedisVersion
+}
+
+func (c *mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster) GetProvisioningState() *plugin.TValue[string] {
+	return &c.ProvisioningState
+}
+
+func (c *mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster) GetResourceState() *plugin.TValue[string] {
+	return &c.ResourceState
+}
+
+func (c *mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster) GetSkuData() *plugin.TValue[*mqlAzureSubscriptionResourceSku] {
+	return &c.SkuData
+}
+
+func (c *mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster) GetResourceIdentity() *plugin.TValue[*mqlAzureSubscriptionResourceIdentity] {
+	return &c.ResourceIdentity
+}
+
+func (c *mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster) GetEncryptionKey() *plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceKey] {
+	return plugin.GetOrCompute[*mqlAzureSubscriptionKeyVaultServiceKey](&c.EncryptionKey, func() (*mqlAzureSubscriptionKeyVaultServiceKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.cacheService.redisEnterpriseCluster", c.__id, "encryptionKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAzureSubscriptionKeyVaultServiceKey), nil
+			}
+		}
+
+		return c.encryptionKey()
+	})
+}
+
+func (c *mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster) GetEncryptionKeyIdentityType() *plugin.TValue[string] {
+	return &c.EncryptionKeyIdentityType
+}
+
+func (c *mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster) GetEncryptionKeyIdentity() *plugin.TValue[*mqlAzureSubscriptionManagedIdentity] {
+	return plugin.GetOrCompute[*mqlAzureSubscriptionManagedIdentity](&c.EncryptionKeyIdentity, func() (*mqlAzureSubscriptionManagedIdentity, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.cacheService.redisEnterpriseCluster", c.__id, "encryptionKeyIdentity")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAzureSubscriptionManagedIdentity), nil
+			}
+		}
+
+		return c.encryptionKeyIdentity()
+	})
+}
+
+func (c *mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster) GetDatabases() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Databases, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.cacheService.redisEnterpriseCluster", c.__id, "databases")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.databases()
+	})
+}
+
+// mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase for the azure.subscription.cacheService.redisEnterpriseCluster.database resource
+type mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabaseInternal it will be used here
+	Id                       plugin.TValue[string]
+	Name                     plugin.TValue[string]
+	ClientProtocol           plugin.TValue[string]
+	Port                     plugin.TValue[int64]
+	AccessKeysAuthentication plugin.TValue[string]
+	ClusteringPolicy         plugin.TValue[string]
+	EvictionPolicy           plugin.TValue[string]
+	DeferUpgrade             plugin.TValue[string]
+	RedisVersion             plugin.TValue[string]
+	ProvisioningState        plugin.TValue[string]
+	ResourceState            plugin.TValue[string]
+	AofEnabled               plugin.TValue[bool]
+	AofFrequency             plugin.TValue[string]
+	RdbEnabled               plugin.TValue[bool]
+	RdbFrequency             plugin.TValue[string]
+}
+
+// createAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase creates a new instance of this resource
+func createAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("azure.subscription.cacheService.redisEnterpriseCluster.database", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase) MqlName() string {
+	return "azure.subscription.cacheService.redisEnterpriseCluster.database"
+}
+
+func (c *mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase) GetClientProtocol() *plugin.TValue[string] {
+	return &c.ClientProtocol
+}
+
+func (c *mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase) GetPort() *plugin.TValue[int64] {
+	return &c.Port
+}
+
+func (c *mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase) GetAccessKeysAuthentication() *plugin.TValue[string] {
+	return &c.AccessKeysAuthentication
+}
+
+func (c *mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase) GetClusteringPolicy() *plugin.TValue[string] {
+	return &c.ClusteringPolicy
+}
+
+func (c *mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase) GetEvictionPolicy() *plugin.TValue[string] {
+	return &c.EvictionPolicy
+}
+
+func (c *mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase) GetDeferUpgrade() *plugin.TValue[string] {
+	return &c.DeferUpgrade
+}
+
+func (c *mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase) GetRedisVersion() *plugin.TValue[string] {
+	return &c.RedisVersion
+}
+
+func (c *mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase) GetProvisioningState() *plugin.TValue[string] {
+	return &c.ProvisioningState
+}
+
+func (c *mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase) GetResourceState() *plugin.TValue[string] {
+	return &c.ResourceState
+}
+
+func (c *mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase) GetAofEnabled() *plugin.TValue[bool] {
+	return &c.AofEnabled
+}
+
+func (c *mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase) GetAofFrequency() *plugin.TValue[string] {
+	return &c.AofFrequency
+}
+
+func (c *mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase) GetRdbEnabled() *plugin.TValue[bool] {
+	return &c.RdbEnabled
+}
+
+func (c *mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterDatabase) GetRdbFrequency() *plugin.TValue[string] {
+	return &c.RdbFrequency
 }
 
 // mqlAzureSubscriptionCacheServiceRedisInstance for the azure.subscription.cacheService.redisInstance resource

@@ -15580,6 +15580,131 @@ private azure.subscription.cacheService @defaults("subscriptionId") {
   subscriptionId string
   // List of redis caches
   redis() []azure.subscription.cacheService.redisInstance
+  // Azure Managed Redis clusters in the subscription
+  redisEnterpriseClusters() []azure.subscription.cacheService.redisEnterpriseCluster
+}
+
+// Azure Managed Redis cluster
+//
+// Azure Managed Redis (and Azure Cache for Redis Enterprise) cluster, the
+// Microsoft.Cache/redisEnterprise resource. Covers the transport-security
+// settings: minimumTlsVersion and, per database, whether clients connect
+// over TLS or plaintext (`databases`, `clientProtocol`). Also covers the
+// network exposure (publicNetworkAccess), the high-availability and
+// redundancy settings, the SKU, the managed identity, and the
+// customer-managed key that encrypts data at rest (encryptionKey).
+azure.subscription.cacheService.redisEnterpriseCluster @defaults("name location minimumTlsVersion") {
+  // ARM resource ID of the cluster
+  id string
+  // Name of the cluster
+  name string
+  // Azure region the cluster runs in
+  location string
+  // ARM resource type
+  type string
+  // Cluster generation
+  //
+  // Either v1 (Azure Cache for Redis Enterprise) or v2 (Azure Managed Redis).
+  kind string
+  // Tags of the cluster
+  tags map[string]string
+  // Availability zones the cluster is placed in
+  zones []string
+  // DNS name of the cluster endpoint
+  hostName string
+  // Minimum TLS version clients must negotiate
+  //
+  // One of 1.0, 1.1, or 1.2. TLS 1.0 and 1.1 are retired for this service, so
+  // newer clusters report 1.2, and Azure may add newer versions.
+  minimumTlsVersion string
+  // Whether the cluster accepts traffic from public networks
+  //
+  // Enabled or Disabled. Null for clusters created with an old API version
+  // that predates the setting.
+  publicNetworkAccess string
+  // Whether the data set is replicated within the cluster
+  //
+  // Enabled or Disabled. Disabled lowers the availability SLA and risks data loss.
+  highAvailability string
+  // Redundancy strategy of the cluster
+  //
+  // One of None, LR (local redundancy), or ZR (zone redundancy).
+  redundancyMode string
+  // Major Redis version the cluster supports, for example 7
+  redisVersion string
+  // Provisioning state of the cluster
+  provisioningState string
+  // Resource state of the cluster, for example Running or Disabled
+  resourceState string
+  // Billable SKU the cluster is provisioned at
+  skuData azure.subscription.resourceSku
+  // Managed identity attached to the cluster
+  resourceIdentity azure.subscription.resourceIdentity
+  // Key Vault key that encrypts the cluster's data at rest
+  //
+  // Null when the cluster uses Microsoft-managed keys.
+  encryptionKey() azure.subscription.keyVaultService.key
+  // Kind of identity the cluster uses to reach its encryption key
+  //
+  // Either userAssignedIdentity or systemAssignedIdentity. Null when the
+  // cluster uses Microsoft-managed keys.
+  encryptionKeyIdentityType string
+  // Managed identity the cluster uses to reach its encryption key
+  //
+  // The user-assigned identity named in the key settings, or the cluster's
+  // system-assigned identity. Null when the cluster uses Microsoft-managed keys.
+  encryptionKeyIdentity() azure.subscription.managedIdentity
+  // Databases hosted on the cluster
+  databases() []azure.subscription.cacheService.redisEnterpriseCluster.database
+}
+
+// Azure Managed Redis database
+//
+// A database on an Azure Managed Redis cluster. Covers the client protocol
+// (TLS-encrypted or plaintext), the TCP port, whether access-key
+// authentication is allowed, the clustering and eviction policies, and the
+// AOF and RDB persistence settings.
+private azure.subscription.cacheService.redisEnterpriseCluster.database @defaults("name clientProtocol port") {
+  // ARM resource ID of the database
+  id string
+  // Name of the database
+  name string
+  // Protocol clients connect with
+  //
+  // Either Encrypted (TLS) or Plaintext. Plaintext sends commands, data, and
+  // access keys unencrypted.
+  clientProtocol string
+  // TCP port of the database endpoint
+  port int
+  // Whether clients can authenticate with the database access keys
+  //
+  // Enabled or Disabled. Disabled leaves Microsoft Entra ID as the only way
+  // to authenticate.
+  accessKeysAuthentication string
+  // Clustering policy
+  //
+  // One of OSSCluster, EnterpriseCluster, or NoCluster.
+  clusteringPolicy string
+  // Redis eviction policy, for example VolatileLRU or NoEviction
+  evictionPolicy string
+  // Whether Redis version upgrades are deferred
+  //
+  // Either Deferred or NotDeferred.
+  deferUpgrade string
+  // Redis version the database runs, for example 7.4
+  redisVersion string
+  // Provisioning state of the database
+  provisioningState string
+  // Resource state of the database, for example Running
+  resourceState string
+  // Whether append-only-file (AOF) persistence is enabled
+  aofEnabled bool
+  // How often AOF persistence writes to disk, for example 1s
+  aofFrequency string
+  // Whether RDB snapshot persistence is enabled
+  rdbEnabled bool
+  // How often an RDB snapshot is taken, for example 6h
+  rdbFrequency string
 }
 
 // Azure Cache for Redis instance
