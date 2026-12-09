@@ -112,9 +112,11 @@ func createRuntimeForAsset(asset *inventory.Asset, upstream *upstream.UpstreamCo
 // Where the default branch cannot be told (see OnDefaultBranch), a run counts
 // as a feature-branch run.
 func discoveredAssetCategory(env *execruntime.RuntimeEnv, rootCategory inventory.AssetCategory) inventory.AssetCategory {
-	if rootCategory != inventory.AssetCategory_CATEGORY_CICD ||
-		env == nil || !env.IsAutomatedEnv() || env.Id == execruntime.K8S_OPERATOR ||
-		env.OnDefaultBranch() {
+	rootIsCICD := rootCategory == inventory.AssetCategory_CATEGORY_CICD
+	sourceControlCI := env != nil && env.IsAutomatedEnv() && env.Id != execruntime.K8S_OPERATOR
+	onDefaultBranch := sourceControlCI && env.OnDefaultBranch()
+
+	if !rootIsCICD || !sourceControlCI || onDefaultBranch {
 		return inventory.AssetCategory_CATEGORY_INVENTORY
 	}
 	return inventory.AssetCategory_CATEGORY_CICD
