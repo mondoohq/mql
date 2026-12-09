@@ -57,10 +57,12 @@ func (r *mqlGitlabProjectRunner) loadDetails() (*gitlab.RunnerDetails, error) {
 				r.details, r.detailsErr = nil, err
 				return
 			}
-			gitlabRunnerScopeWarn.Do(func() {
-				log.Warn().Int("status", resp.StatusCode).
-					Msg("gitlab token cannot read /runners/:id; runner detail fields will report zero values")
-			})
+			if resp != nil {
+				gitlabRunnerScopeWarn.Do(func() {
+					log.Warn().Int("status", resp.StatusCode).
+						Msg("gitlab token cannot read /runners/:id; runner detail fields will report zero values")
+				})
+			}
 			r.details, r.detailsErr = nil, nil
 			return
 		}

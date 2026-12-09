@@ -128,10 +128,12 @@ func (u *mqlGitlabUser) fetchUser() (*gitlab.User, error) {
 			}
 			return nil, err
 		}
-		gitlabUserScopeWarn.Do(func() {
-			log.Warn().Int("status", resp.StatusCode).
-				Msg("gitlab token cannot read /users/:id; admin-scoped user fields (isAdmin, isAuditor, lastSignInAt, ...) will return zero values")
-		})
+		if resp != nil {
+			gitlabUserScopeWarn.Do(func() {
+				log.Warn().Int("status", resp.StatusCode).
+					Msg("gitlab token cannot read /users/:id; admin-scoped user fields (isAdmin, isAuditor, lastSignInAt, ...) will return zero values")
+			})
+		}
 		u.fetched.Store(true)
 		return nil, nil
 	}
