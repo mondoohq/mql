@@ -157,6 +157,78 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"mongo.instance.tlsFIPSMode": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMongoInstance).GetTlsFIPSMode()).ToDataRes(types.Bool)
 	},
+	"mongo.instance.tlsCertificateKeyFile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongoInstance).GetTlsCertificateKeyFile()).ToDataRes(types.String)
+	},
+	"mongo.instance.tlsCertificateSelector": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongoInstance).GetTlsCertificateSelector()).ToDataRes(types.String)
+	},
+	"mongo.instance.tlsCAFile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongoInstance).GetTlsCAFile()).ToDataRes(types.String)
+	},
+	"mongo.instance.tlsCRLFile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongoInstance).GetTlsCRLFile()).ToDataRes(types.String)
+	},
+	"mongo.instance.tlsClusterFile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongoInstance).GetTlsClusterFile()).ToDataRes(types.String)
+	},
+	"mongo.instance.tlsClusterCertificateSelector": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongoInstance).GetTlsClusterCertificateSelector()).ToDataRes(types.String)
+	},
+	"mongo.instance.tlsClusterCAFile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongoInstance).GetTlsClusterCAFile()).ToDataRes(types.String)
+	},
+	"mongo.instance.tlsAllowConnectionsWithoutCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongoInstance).GetTlsAllowConnectionsWithoutCertificates()).ToDataRes(types.Bool)
+	},
+	"mongo.instance.tlsAllowInvalidCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongoInstance).GetTlsAllowInvalidCertificates()).ToDataRes(types.Bool)
+	},
+	"mongo.instance.tlsAllowInvalidHostnames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongoInstance).GetTlsAllowInvalidHostnames()).ToDataRes(types.Bool)
+	},
+	"mongo.instance.encryptionEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongoInstance).GetEncryptionEnabled()).ToDataRes(types.Bool)
+	},
+	"mongo.instance.encryptionCipherMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongoInstance).GetEncryptionCipherMode()).ToDataRes(types.String)
+	},
+	"mongo.instance.encryptionKeyFile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongoInstance).GetEncryptionKeyFile()).ToDataRes(types.String)
+	},
+	"mongo.instance.kmipServerNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongoInstance).GetKmipServerNames()).ToDataRes(types.Array(types.String))
+	},
+	"mongo.instance.kmipKeyIdentifier": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongoInstance).GetKmipKeyIdentifier()).ToDataRes(types.String)
+	},
+	"mongo.instance.kmipClientCertificateFile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongoInstance).GetKmipClientCertificateFile()).ToDataRes(types.String)
+	},
+	"mongo.instance.kmipClientCertificateSelector": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongoInstance).GetKmipClientCertificateSelector()).ToDataRes(types.String)
+	},
+	"mongo.instance.kmipServerCAFile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongoInstance).GetKmipServerCAFile()).ToDataRes(types.String)
+	},
+	"mongo.instance.opensslCipherConfig": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongoInstance).GetOpensslCipherConfig()).ToDataRes(types.String)
+	},
+	"mongo.instance.opensslCipherSuiteConfig": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongoInstance).GetOpensslCipherSuiteConfig()).ToDataRes(types.String)
+	},
+	"mongo.instance.opensslDiffieHellmanParameters": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongoInstance).GetOpensslDiffieHellmanParameters()).ToDataRes(types.String)
+	},
+	"mongo.instance.authenticationMechanisms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongoInstance).GetAuthenticationMechanisms()).ToDataRes(types.Array(types.String))
+	},
+	"mongo.instance.scramIterationCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongoInstance).GetScramIterationCount()).ToDataRes(types.Int)
+	},
+	"mongo.instance.scramSHA256IterationCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongoInstance).GetScramSHA256IterationCount()).ToDataRes(types.Int)
+	},
 	"mongo.instance.javascriptEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMongoInstance).GetJavascriptEnabled()).ToDataRes(types.Bool)
 	},
@@ -308,6 +380,102 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"mongo.instance.tlsFIPSMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMongoInstance).TlsFIPSMode, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"mongo.instance.tlsCertificateKeyFile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongoInstance).TlsCertificateKeyFile, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongo.instance.tlsCertificateSelector": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongoInstance).TlsCertificateSelector, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongo.instance.tlsCAFile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongoInstance).TlsCAFile, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongo.instance.tlsCRLFile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongoInstance).TlsCRLFile, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongo.instance.tlsClusterFile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongoInstance).TlsClusterFile, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongo.instance.tlsClusterCertificateSelector": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongoInstance).TlsClusterCertificateSelector, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongo.instance.tlsClusterCAFile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongoInstance).TlsClusterCAFile, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongo.instance.tlsAllowConnectionsWithoutCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongoInstance).TlsAllowConnectionsWithoutCertificates, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"mongo.instance.tlsAllowInvalidCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongoInstance).TlsAllowInvalidCertificates, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"mongo.instance.tlsAllowInvalidHostnames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongoInstance).TlsAllowInvalidHostnames, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"mongo.instance.encryptionEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongoInstance).EncryptionEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"mongo.instance.encryptionCipherMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongoInstance).EncryptionCipherMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongo.instance.encryptionKeyFile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongoInstance).EncryptionKeyFile, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongo.instance.kmipServerNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongoInstance).KmipServerNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"mongo.instance.kmipKeyIdentifier": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongoInstance).KmipKeyIdentifier, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongo.instance.kmipClientCertificateFile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongoInstance).KmipClientCertificateFile, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongo.instance.kmipClientCertificateSelector": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongoInstance).KmipClientCertificateSelector, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongo.instance.kmipServerCAFile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongoInstance).KmipServerCAFile, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongo.instance.opensslCipherConfig": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongoInstance).OpensslCipherConfig, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongo.instance.opensslCipherSuiteConfig": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongoInstance).OpensslCipherSuiteConfig, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongo.instance.opensslDiffieHellmanParameters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongoInstance).OpensslDiffieHellmanParameters, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongo.instance.authenticationMechanisms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongoInstance).AuthenticationMechanisms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"mongo.instance.scramIterationCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongoInstance).ScramIterationCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"mongo.instance.scramSHA256IterationCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongoInstance).ScramSHA256IterationCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"mongo.instance.javascriptEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -526,25 +694,49 @@ func (c *mqlMongo) MqlID() string {
 type mqlMongoInstance struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlMongoInstanceInternal it will be used here
-	Version               plugin.TValue[string]
-	GitVersion            plugin.TValue[string]
-	Port                  plugin.TValue[int64]
-	BindIp                plugin.TValue[string]
-	AuthenticationEnabled plugin.TValue[bool]
-	AuthorizationEnabled  plugin.TValue[bool]
-	ClusterAuthMode       plugin.TValue[string]
-	TlsMode               plugin.TValue[string]
-	TlsDisabledProtocols  plugin.TValue[string]
-	TlsFIPSMode           plugin.TValue[bool]
-	JavascriptEnabled     plugin.TValue[bool]
-	AuditLogDestination   plugin.TValue[string]
-	LogVerbosity          plugin.TValue[int64]
-	LogAppend             plugin.TValue[bool]
-	Parameters            plugin.TValue[[]any]
-	Users                 plugin.TValue[[]any]
-	Roles                 plugin.TValue[[]any]
-	Databases             plugin.TValue[[]any]
+	mqlMongoInstanceInternal
+	Version                                plugin.TValue[string]
+	GitVersion                             plugin.TValue[string]
+	Port                                   plugin.TValue[int64]
+	BindIp                                 plugin.TValue[string]
+	AuthenticationEnabled                  plugin.TValue[bool]
+	AuthorizationEnabled                   plugin.TValue[bool]
+	ClusterAuthMode                        plugin.TValue[string]
+	TlsMode                                plugin.TValue[string]
+	TlsDisabledProtocols                   plugin.TValue[string]
+	TlsFIPSMode                            plugin.TValue[bool]
+	TlsCertificateKeyFile                  plugin.TValue[string]
+	TlsCertificateSelector                 plugin.TValue[string]
+	TlsCAFile                              plugin.TValue[string]
+	TlsCRLFile                             plugin.TValue[string]
+	TlsClusterFile                         plugin.TValue[string]
+	TlsClusterCertificateSelector          plugin.TValue[string]
+	TlsClusterCAFile                       plugin.TValue[string]
+	TlsAllowConnectionsWithoutCertificates plugin.TValue[bool]
+	TlsAllowInvalidCertificates            plugin.TValue[bool]
+	TlsAllowInvalidHostnames               plugin.TValue[bool]
+	EncryptionEnabled                      plugin.TValue[bool]
+	EncryptionCipherMode                   plugin.TValue[string]
+	EncryptionKeyFile                      plugin.TValue[string]
+	KmipServerNames                        plugin.TValue[[]any]
+	KmipKeyIdentifier                      plugin.TValue[string]
+	KmipClientCertificateFile              plugin.TValue[string]
+	KmipClientCertificateSelector          plugin.TValue[string]
+	KmipServerCAFile                       plugin.TValue[string]
+	OpensslCipherConfig                    plugin.TValue[string]
+	OpensslCipherSuiteConfig               plugin.TValue[string]
+	OpensslDiffieHellmanParameters         plugin.TValue[string]
+	AuthenticationMechanisms               plugin.TValue[[]any]
+	ScramIterationCount                    plugin.TValue[int64]
+	ScramSHA256IterationCount              plugin.TValue[int64]
+	JavascriptEnabled                      plugin.TValue[bool]
+	AuditLogDestination                    plugin.TValue[string]
+	LogVerbosity                           plugin.TValue[int64]
+	LogAppend                              plugin.TValue[bool]
+	Parameters                             plugin.TValue[[]any]
+	Users                                  plugin.TValue[[]any]
+	Roles                                  plugin.TValue[[]any]
+	Databases                              plugin.TValue[[]any]
 }
 
 // createMongoInstance creates a new instance of this resource
@@ -617,6 +809,114 @@ func (c *mqlMongoInstance) GetTlsDisabledProtocols() *plugin.TValue[string] {
 
 func (c *mqlMongoInstance) GetTlsFIPSMode() *plugin.TValue[bool] {
 	return &c.TlsFIPSMode
+}
+
+func (c *mqlMongoInstance) GetTlsCertificateKeyFile() *plugin.TValue[string] {
+	return &c.TlsCertificateKeyFile
+}
+
+func (c *mqlMongoInstance) GetTlsCertificateSelector() *plugin.TValue[string] {
+	return &c.TlsCertificateSelector
+}
+
+func (c *mqlMongoInstance) GetTlsCAFile() *plugin.TValue[string] {
+	return &c.TlsCAFile
+}
+
+func (c *mqlMongoInstance) GetTlsCRLFile() *plugin.TValue[string] {
+	return &c.TlsCRLFile
+}
+
+func (c *mqlMongoInstance) GetTlsClusterFile() *plugin.TValue[string] {
+	return &c.TlsClusterFile
+}
+
+func (c *mqlMongoInstance) GetTlsClusterCertificateSelector() *plugin.TValue[string] {
+	return &c.TlsClusterCertificateSelector
+}
+
+func (c *mqlMongoInstance) GetTlsClusterCAFile() *plugin.TValue[string] {
+	return &c.TlsClusterCAFile
+}
+
+func (c *mqlMongoInstance) GetTlsAllowConnectionsWithoutCertificates() *plugin.TValue[bool] {
+	return &c.TlsAllowConnectionsWithoutCertificates
+}
+
+func (c *mqlMongoInstance) GetTlsAllowInvalidCertificates() *plugin.TValue[bool] {
+	return &c.TlsAllowInvalidCertificates
+}
+
+func (c *mqlMongoInstance) GetTlsAllowInvalidHostnames() *plugin.TValue[bool] {
+	return &c.TlsAllowInvalidHostnames
+}
+
+func (c *mqlMongoInstance) GetEncryptionEnabled() *plugin.TValue[bool] {
+	return &c.EncryptionEnabled
+}
+
+func (c *mqlMongoInstance) GetEncryptionCipherMode() *plugin.TValue[string] {
+	return &c.EncryptionCipherMode
+}
+
+func (c *mqlMongoInstance) GetEncryptionKeyFile() *plugin.TValue[string] {
+	return &c.EncryptionKeyFile
+}
+
+func (c *mqlMongoInstance) GetKmipServerNames() *plugin.TValue[[]any] {
+	return &c.KmipServerNames
+}
+
+func (c *mqlMongoInstance) GetKmipKeyIdentifier() *plugin.TValue[string] {
+	return &c.KmipKeyIdentifier
+}
+
+func (c *mqlMongoInstance) GetKmipClientCertificateFile() *plugin.TValue[string] {
+	return &c.KmipClientCertificateFile
+}
+
+func (c *mqlMongoInstance) GetKmipClientCertificateSelector() *plugin.TValue[string] {
+	return &c.KmipClientCertificateSelector
+}
+
+func (c *mqlMongoInstance) GetKmipServerCAFile() *plugin.TValue[string] {
+	return &c.KmipServerCAFile
+}
+
+func (c *mqlMongoInstance) GetOpensslCipherConfig() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.OpensslCipherConfig, func() (string, error) {
+		return c.opensslCipherConfig()
+	})
+}
+
+func (c *mqlMongoInstance) GetOpensslCipherSuiteConfig() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.OpensslCipherSuiteConfig, func() (string, error) {
+		return c.opensslCipherSuiteConfig()
+	})
+}
+
+func (c *mqlMongoInstance) GetOpensslDiffieHellmanParameters() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.OpensslDiffieHellmanParameters, func() (string, error) {
+		return c.opensslDiffieHellmanParameters()
+	})
+}
+
+func (c *mqlMongoInstance) GetAuthenticationMechanisms() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AuthenticationMechanisms, func() ([]any, error) {
+		return c.authenticationMechanisms()
+	})
+}
+
+func (c *mqlMongoInstance) GetScramIterationCount() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.ScramIterationCount, func() (int64, error) {
+		return c.scramIterationCount()
+	})
+}
+
+func (c *mqlMongoInstance) GetScramSHA256IterationCount() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.ScramSHA256IterationCount, func() (int64, error) {
+		return c.scramSHA256IterationCount()
+	})
 }
 
 func (c *mqlMongoInstance) GetJavascriptEnabled() *plugin.TValue[bool] {

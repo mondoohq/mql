@@ -5,6 +5,7 @@ package resources
 
 import (
 	"sort"
+	"strings"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -81,6 +82,8 @@ func initMongoInstance(runtime *plugin.Runtime, args map[string]*llx.RawData) (m
 	args["tlsMode"] = llx.StringData(tlsMode)
 	args["tlsDisabledProtocols"] = llx.StringData(toStr(tls["disabledProtocols"]))
 	args["tlsFIPSMode"] = llx.BoolData(toBool(tls["FIPSMode"]))
+	setTLSFileArgs(args, tls)
+	setEncryptionArgs(args, asMap(deepGet(parsed, "security")))
 	args["javascriptEnabled"] = llx.BoolData(jsEnabled)
 	args["auditLogDestination"] = llx.StringData(toStr(deepGet(parsed, "auditLog", "destination")))
 	args["logVerbosity"] = llx.IntData(toInt(deepGet(parsed, "systemLog", "verbosity")))
@@ -113,6 +116,82 @@ var cmdLineFields = map[string]types.Type{
 	"auditLogDestination":   types.String,
 	"logVerbosity":          types.Int,
 	"logAppend":             types.Bool,
+
+	"tlsCertificateKeyFile":                  types.String,
+	"tlsCertificateSelector":                 types.String,
+	"tlsCAFile":                              types.String,
+	"tlsCRLFile":                             types.String,
+	"tlsClusterFile":                         types.String,
+	"tlsClusterCertificateSelector":          types.String,
+	"tlsClusterCAFile":                       types.String,
+	"tlsAllowConnectionsWithoutCertificates": types.Bool,
+	"tlsAllowInvalidCertificates":            types.Bool,
+	"tlsAllowInvalidHostnames":               types.Bool,
+
+	"encryptionEnabled":             types.Bool,
+	"encryptionCipherMode":          types.String,
+	"encryptionKeyFile":             types.String,
+	"kmipServerNames":               types.Array(types.String),
+	"kmipKeyIdentifier":             types.String,
+	"kmipClientCertificateFile":     types.String,
+	"kmipClientCertificateSelector": types.String,
+	"kmipServerCAFile":              types.String,
+}
+
+// setTLSFileArgs sets the certificate, CA and validation fields from the
+// net.tls (or legacy net.ssl) block of getCmdLineOpts. The legacy block names
+// the server certificate PEMKeyFile; every other key is spelled the same in
+// both.
+func setTLSFileArgs(args map[string]*llx.RawData, tls bson.M) {
+	keyFile := toStr(tls["certificateKeyFile"])
+	if keyFile == "" {
+		keyFile = toStr(tls["PEMKeyFile"])
+	}
+	args["tlsCertificateKeyFile"] = llx.StringData(keyFile)
+	args["tlsCertificateSelector"] = llx.StringData(toStr(tls["certificateSelector"]))
+	args["tlsCAFile"] = llx.StringData(toStr(tls["CAFile"]))
+	args["tlsCRLFile"] = llx.StringData(toStr(tls["CRLFile"]))
+	args["tlsClusterFile"] = llx.StringData(toStr(tls["clusterFile"]))
+	args["tlsClusterCertificateSelector"] = llx.StringData(toStr(tls["clusterCertificateSelector"]))
+	args["tlsClusterCAFile"] = llx.StringData(toStr(tls["clusterCAFile"]))
+	args["tlsAllowConnectionsWithoutCertificates"] = llx.BoolData(toBool(tls["allowConnectionsWithoutCertificates"]))
+	args["tlsAllowInvalidCertificates"] = llx.BoolData(toBool(tls["allowInvalidCertificates"]))
+	args["tlsAllowInvalidHostnames"] = llx.BoolData(toBool(tls["allowInvalidHostnames"]))
+}
+
+// defaultEncryptionCipherMode is the cipher the server uses for encryption at
+// rest when security.encryptionCipherMode is unset.
+const defaultEncryptionCipherMode = "AES256-CBC"
+
+// setEncryptionArgs sets the encryption-at-rest and KMIP fields from the
+// security block of getCmdLineOpts.
+func setEncryptionArgs(args map[string]*llx.RawData, security bson.M) {
+	enabled := toBool(security["enableEncryption"])
+	mode := toStr(security["encryptionCipherMode"])
+	if enabled && mode == "" {
+		mode = defaultEncryptionCipherMode
+	}
+	args["encryptionEnabled"] = llx.BoolData(enabled)
+	args["encryptionCipherMode"] = llx.StringData(mode)
+	args["encryptionKeyFile"] = llx.StringData(toStr(security["encryptionKeyFile"]))
+
+	kmip := asMap(security["kmip"])
+	args["kmipServerNames"] = llx.ArrayData(splitList(toStr(kmip["serverName"])), types.String)
+	args["kmipKeyIdentifier"] = llx.StringData(toStr(kmip["keyIdentifier"]))
+	args["kmipClientCertificateFile"] = llx.StringData(toStr(kmip["clientCertificateFile"]))
+	args["kmipClientCertificateSelector"] = llx.StringData(toStr(kmip["clientCertificateSelector"]))
+	args["kmipServerCAFile"] = llx.StringData(toStr(kmip["serverCAFile"]))
+}
+
+// splitList splits a comma-separated option value, dropping blanks.
+func splitList(s string) []any {
+	out := []any{}
+	for _, part := range strings.Split(s, ",") {
+		if part = strings.TrimSpace(part); part != "" {
+			out = append(out, part)
+		}
+	}
+	return out
 }
 
 // setCmdLineError replaces every getCmdLineOpts-derived field with err.
@@ -122,11 +201,102 @@ func setCmdLineError(args map[string]*llx.RawData, err error) {
 	}
 }
 
-func (r *mqlMongoInstance) parameters() ([]any, error) {
+// serverParameters runs getParameter '*' once per instance and caches the
+// answer, or the classified refusal, for every field that reads it.
+func (r *mqlMongoInstance) serverParameters() (bson.M, error) {
+	r.paramsLock.Lock()
+	defer r.paramsLock.Unlock()
+	if r.paramsFetched {
+		return r.params, r.paramsErr
+	}
 	conn := mongoConnection(r.MqlRuntime)
 	var res bson.M
 	if err := conn.RunAdminCommand(bson.D{{Key: "getParameter", Value: "*"}}, &res); err != nil {
-		return nil, classifyRefusal(err, "getParameter")
+		r.paramsErr = classifyRefusal(err, "getParameter")
+	} else {
+		r.params = res
+	}
+	r.paramsFetched = true
+	return r.params, r.paramsErr
+}
+
+// stringParameter reads a string server parameter. A parameter the server
+// does not have (the OpenSSL ones on Windows and macOS builds) is null.
+func (r *mqlMongoInstance) stringParameter(field *plugin.TValue[string], name string) (string, error) {
+	params, err := r.serverParameters()
+	if err != nil {
+		return "", err
+	}
+	v, ok := params[name]
+	if !ok || v == nil {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return toStr(v), nil
+}
+
+// intParameter reads an integer server parameter, null when absent.
+func (r *mqlMongoInstance) intParameter(field *plugin.TValue[int64], name string) (int64, error) {
+	params, err := r.serverParameters()
+	if err != nil {
+		return 0, err
+	}
+	v, ok := params[name]
+	if !ok || v == nil {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
+	}
+	return toInt(v), nil
+}
+
+func (r *mqlMongoInstance) opensslCipherConfig() (string, error) {
+	return r.stringParameter(&r.OpensslCipherConfig, "opensslCipherConfig")
+}
+
+func (r *mqlMongoInstance) opensslCipherSuiteConfig() (string, error) {
+	return r.stringParameter(&r.OpensslCipherSuiteConfig, "opensslCipherSuiteConfig")
+}
+
+func (r *mqlMongoInstance) opensslDiffieHellmanParameters() (string, error) {
+	return r.stringParameter(&r.OpensslDiffieHellmanParameters, "opensslDiffieHellmanParameters")
+}
+
+func (r *mqlMongoInstance) scramIterationCount() (int64, error) {
+	return r.intParameter(&r.ScramIterationCount, "scramIterationCount")
+}
+
+func (r *mqlMongoInstance) scramSHA256IterationCount() (int64, error) {
+	return r.intParameter(&r.ScramSHA256IterationCount, "scramSHA256IterationCount")
+}
+
+func (r *mqlMongoInstance) authenticationMechanisms() ([]any, error) {
+	params, err := r.serverParameters()
+	if err != nil {
+		return nil, err
+	}
+	return stringList(params["authenticationMechanisms"]), nil
+}
+
+// stringList reads a parameter that is a list of strings. The server reports
+// authenticationMechanisms as an array; a comma-separated string is accepted
+// too, the form it takes in a configuration file.
+func stringList(v any) []any {
+	if s, ok := v.(string); ok {
+		return splitList(s)
+	}
+	out := []any{}
+	for _, e := range asArray(v) {
+		if s := toStr(e); s != "" {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func (r *mqlMongoInstance) parameters() ([]any, error) {
+	res, err := r.serverParameters()
+	if err != nil {
+		return nil, err
 	}
 
 	// Sort keys for stable output.

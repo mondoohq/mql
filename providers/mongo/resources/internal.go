@@ -3,6 +3,12 @@
 
 package resources
 
+import (
+	"sync"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
+)
+
 // roleRef is a role grant (role name + the database it is defined in).
 type roleRef struct {
 	role string
@@ -17,4 +23,13 @@ type mqlMongoUserInternal struct {
 
 	cacheEffectiveRefs []roleRef
 	effectiveResolved  bool
+}
+
+// mqlMongoInstanceInternal caches the getParameter '*' answer shared by
+// parameters() and the typed parameter fields.
+type mqlMongoInstanceInternal struct {
+	paramsLock    sync.Mutex
+	paramsFetched bool
+	params        bson.M
+	paramsErr     error
 }
