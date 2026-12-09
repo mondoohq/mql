@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/nmap"
 option go_package = "go.mondoo.com/mql/providers/nmap/resources"
@@ -110,6 +111,18 @@ private nmap.port @defaults("port service"){
   // One of open, closed, filtered, unfiltered, open|filtered, or
   // closed|filtered.
   state string
+  // Service tunnel
+  //
+  // `ssl` when service detection found the service wrapped in TLS or SSL,
+  // otherwise empty.
+  tunnel string
+  // TLS server certificate
+  //
+  // Certificate the service presented during a TLS handshake, read by the
+  // ssl-cert script, with its public key algorithm and size, signature
+  // algorithm, subject, issuer and validity. Null for a port that did not
+  // complete a TLS handshake.
+  certificate() network.certificate
 }
 
 // Nmap version and build information

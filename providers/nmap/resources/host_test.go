@@ -4,10 +4,16 @@
 package resources
 
 import (
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/pem"
+	"encoding/xml"
+	"os"
 	"testing"
 
 	"github.com/Ullaakut/nmap/v3"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestHostScanName(t *testing.T) {
@@ -75,4 +81,58 @@ func TestHostScanName(t *testing.T) {
 			assert.Equal(t, tt.expected, hostScanName(tt.addresses))
 		})
 	}
+}
+
+func TestSslCertPEM(t *testing.T) {
+	t.Run("ssl-cert script output", func(t *testing.T) {
+		// Measured: nmap 7.993 (macOS arm64), 2026-12-09, `nmap -sT -sV -n
+		// --script ssl-cert` against `openssl s_server` with a self-signed
+		// RSA 2048 certificate for CN nmap-rsa.test. The port element is the
+		// scan's XML with the servicefp attribute and the fingerprint-strings
+		// script removed.
+		data, err := os.ReadFile("testdata/ssl-cert-port.xml")
+		require.NoError(t, err)
+		var port nmap.Port
+		require.NoError(t, xml.Unmarshal(data, &port))
+
+		got, err := sslCertPEM(port.Scripts)
+		require.NoError(t, err)
+		block, rest := pem.Decode([]byte(got))
+		require.NotNil(t, block, "decoded PEM: %q", got)
+		assert.Equal(t, "CERTIFICATE", block.Type)
+		assert.Empty(t, rest)
+		cert, err := x509.ParseCertificate(block.Bytes)
+		require.NoError(t, err)
+		assert.Equal(t, "nmap-rsa.test", cert.Subject.CommonName)
+		assert.Equal(t, x509.SHA256WithRSA, cert.SignatureAlgorithm)
+		pub, ok := cert.PublicKey.(*rsa.PublicKey)
+		require.True(t, ok)
+		assert.Equal(t, 2048, pub.N.BitLen())
+	})
+
+	t.Run("no scripts", func(t *testing.T) {
+		// Synthetic: a port without a TLS service, where ssl-cert does not run.
+		got, err := sslCertPEM(nil)
+		require.NoError(t, err)
+		assert.Empty(t, got)
+	})
+
+	t.Run("ssl-cert without pem", func(t *testing.T) {
+		// Synthetic: other scripts and an ssl-cert result without a pem element;
+		// no target showed this.
+		got, err := sslCertPEM([]nmap.Script{
+			{ID: "http-title", Elements: []nmap.Element{{Key: "pem", Value: "not this one"}}},
+			{ID: "ssl-cert", Elements: []nmap.Element{{Key: "sha1", Value: "5d1b0f39"}}},
+		})
+		require.NoError(t, err)
+		assert.Empty(t, got)
+	})
+
+	t.Run("malformed script output", func(t *testing.T) {
+		// Synthetic: an element value that is not valid XML text.
+		_, err := sslCertPEM([]nmap.Script{
+			{ID: "ssl-cert", Elements: []nmap.Element{{Key: "pem", Value: "&bogus;"}}},
+		})
+		assert.Error(t, err)
+	})
 }

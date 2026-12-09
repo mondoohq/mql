@@ -1,0 +1,34 @@
+<port protocol="tcp" portid="19443"><state state="open" reason="syn-ack" reason_ttl="0"/><service name="unknown" tunnel="ssl" method="table" conf="3"/>
+<script id="ssl-cert" output="Subject: commonName=nmap-rsa.test&#xa;Issuer: commonName=nmap-rsa.test&#xa;Public Key type: rsa&#xa;Public Key bits: 2048&#xa;Signature Algorithm: sha256WithRSAEncryption&#xa;Not valid before: 2026-12-09T23:24:16&#xa;Not valid after:  2027-01-08T23:24:16&#xa;MD5:     da15 488a b148 96bc 7db8 0992 2371 6035&#xa;SHA-1:   5d1b 0f39 c08b 0ad0 2ce9 b160 afde 4d57 b552 5a9e&#xa;SHA-256: 8ffc 8ec7 c820 b5cf 816b af37 57ee 6528 e1ff 5ac9 4641 c9a4 8712 83fd 0b24 47b2"><table key="subject">
+<elem key="commonName">nmap-rsa.test</elem>
+</table>
+<table key="issuer">
+<elem key="commonName">nmap-rsa.test</elem>
+</table>
+<table key="pubkey">
+<elem key="type">rsa</elem>
+<elem key="bits">2048</elem>
+<elem key="modulus">ADAC1C7575AFF80716604F96D18B38F58367B53E66680682E3C166C879095453B9D6E119A650AACEEE361715FB0E98C9E58D67BDE70223FB32E1179099E05EAD69F9F40B720840D85942BC2086CF01DB2EB97EEDC50527D3BC238BDFE2256BA223A9BBD179687B36A0FA7F884A77CA0E90F6668C174015B682B2C1FF3CF99677DAF025DCCD153BDD7C73A78AABB53185163CB983196AB522E8613DD049D0BADA230623ED9EBA257B69208F83301A9608455F2E6C13D8D097C03EF79A1C9F27CFAE4B347B3782FA7A30F8A10C513DC058FDBC15AA7ABAD4F0F0E209CC167D1AEE5B23BA1D9625E5E535B37C86DD7BDA41682347E103F515C299FC98EA4631DF77</elem>
+<elem key="exponent">65537</elem>
+</table>
+<table key="extensions">
+<table>
+<elem key="name">X509v3 Subject Key Identifier</elem>
+<elem key="value">FB:EB:F5:C8:D7:D2:17:72:00:20:ED:4B:FC:64:A1:20:5A:40:19:3C</elem>
+</table>
+<table>
+<elem key="name">X509v3 Basic Constraints</elem>
+<elem key="value">CA:TRUE</elem>
+<elem key="critical">true</elem>
+</table>
+</table>
+<elem key="sig_algo">sha256WithRSAEncryption</elem>
+<table key="validity">
+<elem key="notBefore">2026-12-09T23:24:16</elem>
+<elem key="notAfter">2027-01-08T23:24:16</elem>
+</table>
+<elem key="md5">da15488ab14896bc7db8099223716035</elem>
+<elem key="sha1">5d1b0f39c08b0ad02ce9b160afde4d57b5525a9e</elem>
+<elem key="sha256">8ffc8ec7c820b5cf816baf3757ee6528e1ff5ac94641c9a4871283fd0b2447b2</elem>
+<elem key="pem">-&#45;&#45;&#45;&#45;BEGIN CERTIFICATE-&#45;&#45;&#45;&#45;&#xa;MIIC8DCCAdigAwIBAgIUMKFsGX+5OutHBAUnEH4GQFG6be4wDQYJKoZIhvcNAQEL&#xa;BQAwGDEWMBQGA1UEAwwNbm1hcC1yc2EudGVzdDAeFw0yNjEyMDkyMzI0MTZaFw0y&#xa;NzAxMDgyMzI0MTZaMBgxFjAUBgNVBAMMDW5tYXAtcnNhLnRlc3QwggEiMA0GCSqG&#xa;SIb3DQEBAQUAA4IBDwAwggEKAoIBAQCtrBx1da/4BxZgT5bRizj1g2e1PmZoBoLj&#xa;wWbIeQlUU7nW4RmmUKrO7jYXFfsOmMnljWe95wIj+zLhF5CZ4F6tafn0C3IIQNhZ&#xa;Qrwghs8B2y65fu3FBSfTvCOL3+Ila6IjqbvReWh7NqD6f4hKd8oOkPZmjBdAFbaC&#xa;ssH/PPmWd9rwJdzNFTvdfHOniqu1MYUWPLmDGWq1IuhhPdBJ0LraIwYj7Z66JXtp&#xa;II+DMBqWCEVfLmwT2NCXwD73mhyfJ8+uSzR7N4L6ejD4oQxRPcBY/bwVqnq61PDw&#xa;4gnMFn0a7lsjuh2WJeXlNbN8ht172kFoI0fhA/UVwpn8mOpGMd93AgMBAAGjMjAw&#xa;MB0GA1UdDgQWBBT76/XI19IXcgAg7Uv8ZKEgWkAZPDAPBgNVHRMBAf8EBTADAQH/&#xa;MA0GCSqGSIb3DQEBCwUAA4IBAQBJqWdUoNlzkKLpoYVCGna8sDq6f13HcCObyubX&#xa;Np5GRfAHh7Nm6qdW0TKMpeiHqT8fUIGCq87aoPQqRnjTiHKUiZs7kd5WPpVGP5Jd&#xa;tNLz57d2KTXQ98cbaX7FJjaw8REDr6rNab4lDVFg4ssfREKaYQQpw1zh6gWey976&#xa;pl22+s1CyULnO2LTjmaPBU4EiNsZyTFG0pkO9lep4hbAw3qdoq+2EqOcu//Mlbwz&#xa;Yg/BMLbreGwe7XBXTvX4eJSmjb2kBwGHrggwsJwA6wsO0pPGnmHouvyGeKTID0d0&#xa;s02cfhrQNfwf+eERIKlkQrHFHhQmyX0FbLSXcdTOLf7Jp/ku&#xa;-&#45;&#45;&#45;&#45;END CERTIFICATE-&#45;&#45;&#45;&#45;&#xa;</elem>
+</script></port>
