@@ -46,6 +46,33 @@ func skipGradientaiAgent(f connection.GeneralDiscoveryFilters, a *godo.Agent) bo
 	return f.IsFilteredOut(a.Region, a.Tags)
 }
 
+// skipApp filters on region only; apps carry no tags, so an include-tag filter
+// drops every app. App Platform regions use their own coarse slugs ("nyc",
+// "ams") rather than the datacenter slugs ("nyc1", "ams3") the rest of the
+// account uses, so the app matches a region filter on its slug or on any
+// datacenter the region spans. Without that, `regions=nyc1` would drop every
+// app in nyc.
+func skipApp(f connection.GeneralDiscoveryFilters, app *godo.App) bool {
+	regions := []string{}
+	if app.Region != nil {
+		if app.Region.Slug != "" {
+			regions = append(regions, app.Region.Slug)
+		}
+		for _, dc := range app.Region.DataCenters {
+			if dc != "" {
+				regions = append(regions, dc)
+			}
+		}
+	}
+	return f.IsFilteredOutInRegions(regions, nil)
+}
+
+// skipFunctionNamespace filters on region only; namespaces carry no tags, so
+// an include-tag filter drops every namespace.
+func skipFunctionNamespace(f connection.GeneralDiscoveryFilters, ns *godo.FunctionsNamespace) bool {
+	return f.IsFilteredOut(ns.Region, nil)
+}
+
 // skipSpacesBucket filters on region only. DigitalOcean Spaces does not support
 // bucket tagging, so a bucket carries no tags and an include-tag filter drops
 // every bucket.

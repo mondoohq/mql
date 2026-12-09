@@ -58,6 +58,20 @@ var Platforms = []*plugin.PlatformInfo{
 		Kind:    []string{"api"},
 		Runtime: []string{"digitalocean"},
 	},
+	{
+		Name:    "digitalocean-app",
+		Title:   "DigitalOcean App Platform App",
+		Family:  []string{"digitalocean"},
+		Kind:    []string{"api"},
+		Runtime: []string{"digitalocean"},
+	},
+	{
+		Name:    "digitalocean-function-namespace",
+		Title:   "DigitalOcean Functions Namespace",
+		Family:  []string{"digitalocean"},
+		Kind:    []string{"api"},
+		Runtime: []string{"digitalocean"},
+	},
 }
 
 var platformsByName = plugin.PlatformsByName(Platforms)

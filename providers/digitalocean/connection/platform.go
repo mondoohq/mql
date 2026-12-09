@@ -18,6 +18,8 @@ const (
 	DiscoveryFirewalls        = "firewalls"
 	DiscoverySpacesBuckets    = "spaces-buckets"
 	DiscoveryGradientaiAgents = "gradientai-agents"
+	DiscoveryApps             = "apps"
+	DiscoveryFunctions        = "functions"
 )
 
 // Connection options that scope a connection to a single discovered
@@ -39,6 +41,10 @@ const (
 	// bucket is addressed by (region, name) on the S3-compatible API.
 	OptionSpacesRegion    = "spaces-region"
 	OptionGradientaiAgent = "gradientai-agent"
+	OptionApp             = "app"
+	// OptionFunctionNamespace holds the namespace id used in API paths
+	// (fn-...), which is what Functions.GetNamespace takes.
+	OptionFunctionNamespace = "function-namespace"
 )
 
 const platformIDBase = "//platformid.api.mondoo.app/runtime/digitalocean"
@@ -86,6 +92,16 @@ func GradientaiAgentPlatform() *inventory.Platform {
 	return basePlatform("digitalocean-gradientai-agent")
 }
 
+// AppPlatform is a single App Platform app.
+func AppPlatform() *inventory.Platform {
+	return basePlatform("digitalocean-app")
+}
+
+// FunctionNamespacePlatform is a single Functions namespace.
+func FunctionNamespacePlatform() *inventory.Platform {
+	return basePlatform("digitalocean-function-namespace")
+}
+
 // NewAccountIdentifier builds the platform id for the account root. The
 // UUID may be empty when the token isn't permitted to read the account.
 func NewAccountIdentifier(accountUUID string) string {
@@ -123,6 +139,14 @@ func NewGradientaiAgentIdentifier(accountUUID, uuid string) string {
 	return childIdentifier(accountUUID, "gradientai-agent", uuid)
 }
 
+func NewAppIdentifier(accountUUID, id string) string {
+	return childIdentifier(accountUUID, "app", id)
+}
+
+func NewFunctionNamespaceIdentifier(accountUUID, namespace string) string {
+	return childIdentifier(accountUUID, "function-namespace", namespace)
+}
+
 // SubAssetPlatform reports the specific platform, platform id, and asset
 // name when this connection is scoped to a single discovered sub-asset.
 // It returns (nil, "", "") for a plain account connection. The account
@@ -150,6 +174,12 @@ func (c *DigitaloceanConnection) SubAssetPlatform() (*inventory.Platform, string
 	}
 	if uuid := opts[OptionGradientaiAgent]; uuid != "" {
 		return GradientaiAgentPlatform(), NewGradientaiAgentIdentifier(accountUUID, uuid), "DigitalOcean GradientAI Agent " + uuid
+	}
+	if id := opts[OptionApp]; id != "" {
+		return AppPlatform(), NewAppIdentifier(accountUUID, id), "DigitalOcean App " + id
+	}
+	if ns := opts[OptionFunctionNamespace]; ns != "" {
+		return FunctionNamespacePlatform(), NewFunctionNamespaceIdentifier(accountUUID, ns), "DigitalOcean Functions Namespace " + ns
 	}
 	return nil, "", ""
 }

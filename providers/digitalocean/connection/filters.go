@@ -60,18 +60,30 @@ func (f GeneralDiscoveryFilters) HasFilters() bool {
 // resource, so a resource that carries no tags cannot satisfy an include-tag
 // filter and is dropped by one.
 func (f GeneralDiscoveryFilters) IsFilteredOut(region string, tags []string) bool {
-	return f.isFilteredOutByRegion(region) || f.isFilteredOutByTags(tags)
+	if region == "" {
+		return f.IsFilteredOutInRegions(nil, tags)
+	}
+	return f.IsFilteredOutInRegions([]string{region}, tags)
 }
 
-// isFilteredOutByRegion reports whether the region fails the region filters.
-func (f GeneralDiscoveryFilters) isFilteredOutByRegion(region string) bool {
-	if region == "" {
+// IsFilteredOutInRegions is IsFilteredOut for a resource known by several
+// region names, such as an App Platform app whose region "nyc" spans the
+// datacenters "nyc1" and "nyc3". An include filter keeps it when any of the
+// names is listed; an exclude filter drops it when any of them is. No names
+// means no region dimension, which region filters leave alone.
+func (f GeneralDiscoveryFilters) IsFilteredOutInRegions(regions []string, tags []string) bool {
+	return f.isFilteredOutByRegions(regions) || f.isFilteredOutByTags(tags)
+}
+
+// isFilteredOutByRegions reports whether the region names fail the region filters.
+func (f GeneralDiscoveryFilters) isFilteredOutByRegions(regions []string) bool {
+	if len(regions) == 0 {
 		return false
 	}
-	if len(f.Regions) > 0 && !slices.Contains(f.Regions, region) {
+	if len(f.Regions) > 0 && !containsAny(regions, f.Regions) {
 		return true
 	}
-	return slices.Contains(f.ExcludeRegions, region)
+	return containsAny(regions, f.ExcludeRegions)
 }
 
 // isFilteredOutByTags reports whether the tag set fails the tag filters. An

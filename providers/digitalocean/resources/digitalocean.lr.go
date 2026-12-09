@@ -361,7 +361,7 @@ func init() {
 			Create: createDigitaloceanReservedIp,
 		},
 		"digitalocean.app": {
-			// to override args, implement: initDigitaloceanApp(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initDigitaloceanApp,
 			Create: createDigitaloceanApp,
 		},
 		"digitalocean.app.component": {
@@ -433,7 +433,7 @@ func init() {
 			Create: createDigitaloceanSize,
 		},
 		"digitalocean.function.namespace": {
-			// to override args, implement: initDigitaloceanFunctionNamespace(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initDigitaloceanFunctionNamespace,
 			Create: createDigitaloceanFunctionNamespace,
 		},
 		"digitalocean.function.accessKey": {

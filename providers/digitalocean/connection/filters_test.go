@@ -137,3 +137,66 @@ func TestIsFilteredOut(t *testing.T) {
 		})
 	}
 }
+
+// Synthetic: an App Platform region as the DigitalOcean API reference shapes
+// it (slug "nyc" spanning datacenters "nyc1" and "nyc3"); no live account was
+// available to measure one.
+func TestIsFilteredOutInRegions(t *testing.T) {
+	nyc := []string{"nyc", "nyc1", "nyc3"}
+	tests := []struct {
+		name     string
+		filters  GeneralDiscoveryFilters
+		regions  []string
+		tags     []string
+		expected bool
+	}{
+		{
+			name:     "include filter on a datacenter keeps the app",
+			filters:  GeneralDiscoveryFilters{Regions: []string{"nyc1"}},
+			regions:  nyc,
+			expected: false,
+		},
+		{
+			name:     "include filter on the app region slug keeps the app",
+			filters:  GeneralDiscoveryFilters{Regions: []string{"nyc"}},
+			regions:  nyc,
+			expected: false,
+		},
+		{
+			name:     "include filter matching no name drops the app",
+			filters:  GeneralDiscoveryFilters{Regions: []string{"sfo3"}},
+			regions:  nyc,
+			expected: true,
+		},
+		{
+			name:     "exclude filter on any datacenter drops the app",
+			filters:  GeneralDiscoveryFilters{ExcludeRegions: []string{"nyc3"}},
+			regions:  nyc,
+			expected: true,
+		},
+		{
+			name:     "exclude filter on another region keeps the app",
+			filters:  GeneralDiscoveryFilters{ExcludeRegions: []string{"ams3"}},
+			regions:  nyc,
+			expected: false,
+		},
+		{
+			name:     "no region names leaves region filters alone",
+			filters:  GeneralDiscoveryFilters{Regions: []string{"nyc1"}},
+			regions:  nil,
+			expected: false,
+		},
+		{
+			name:     "an untagged resource cannot match an include-tag filter",
+			filters:  GeneralDiscoveryFilters{Tags: []string{"production"}},
+			regions:  nyc,
+			expected: true,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			assert.Equal(t, test.expected, test.filters.IsFilteredOutInRegions(test.regions, test.tags))
+		})
+	}
+}
