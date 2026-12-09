@@ -8,11 +8,13 @@ import (
 	"io"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/kballard/go-shellquote"
 	"github.com/moby/moby/client"
 	"github.com/spf13/afero"
+	"go.mondoo.com/mql/providers/os/connection/local/statutil"
 	"go.mondoo.com/mql/providers/os/connection/ssh/cat"
 )
 
@@ -22,6 +24,13 @@ type FS struct {
 	Connection   *ContainerConnection
 	catFS        *cat.Fs
 	runner       cat.CommandRunner
+	// links keeps the readlink answers, like the stats catFS keeps
+	links sync.Map
+}
+
+type readlinkResult struct {
+	target string
+	err    error
 }
 
 func (fs *FS) Name() string {
@@ -110,7 +119,15 @@ var _ afero.LinkReader = (*FS)(nil)
 // resolving it. The Docker archive API cannot read /proc, so the links
 // there (a process's open file descriptors, its cwd) are read inside the
 // container.
+//
+// Each answer readlink gives is kept for the life of the connection, except
+// for paths under /proc, /sys and /dev, which change while the scan runs. A
+// command that fails to run is not kept.
 func (fs *FS) ReadlinkIfPossible(name string) (string, error) {
+	if r, ok := fs.links.Load(name); ok {
+		res := r.(readlinkResult)
+		return res.target, res.err
+	}
 	cmd, err := fs.runner.RunCommand(shellquote.Join("readlink", argPath(name)))
 	if err != nil {
 		return "", &os.PathError{Op: "readlink", Path: name, Err: err}
@@ -119,10 +136,14 @@ func (fs *FS) ReadlinkIfPossible(name string) (string, error) {
 	if err != nil {
 		return "", &os.PathError{Op: "readlink", Path: name, Err: err}
 	}
+	res := readlinkResult{target: strings.TrimSuffix(string(out), "\n")}
 	if cmd.ExitStatus != 0 {
-		return "", &os.PathError{Op: "readlink", Path: name, Err: os.ErrInvalid}
+		res = readlinkResult{err: &os.PathError{Op: "readlink", Path: name, Err: os.ErrInvalid}}
 	}
-	return strings.TrimSuffix(string(out), "\n"), nil
+	if !statutil.IsVolatilePath(name) {
+		fs.links.Store(name, res)
+	}
+	return res.target, res.err
 }
 
 // argPath keeps a path that starts with a dash from being parsed as an
