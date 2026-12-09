@@ -23,7 +23,7 @@ const (
 	pythonBundleUpgradeCode = "{F96F59BD-3E48-5E4E-B1A4-6CAFADEFEAE8}"
 	pythonVersion           = "3.13.15150.0"
 	pythonPublisher         = "Python Software Foundation"
-	pythonUserSid           = "S-1-5-21-1881327433-3187247732-2614697556-1000"
+	pythonUserSid           = "S-1-5-21-1000000001-2000000001-3000000001-1000"
 )
 
 var pythonMSIPackages = []struct{ component, productKey, packed string }{
@@ -152,7 +152,7 @@ func TestBurnBundleNameStem(t *testing.T) {
 }
 
 func TestMsiInstallContextsFromKeys(t *testing.T) {
-	const user = "S-1-5-21-1055753122-2441703785-2551084625-1000"
+	const user = "S-1-5-21-1000000002-2000000002-3000000002-1000"
 	got := msiInstallContextsFromKeys(func(sub string) ([]registry.RegistryKeyChild, error) {
 		switch sub {
 		case "":
