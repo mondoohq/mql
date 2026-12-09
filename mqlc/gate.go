@@ -1,13 +1,50 @@
 // Copyright Mondoo, Inc. 2024, 2026
 // SPDX-License-Identifier: BUSL-1.1
 
-package parser
+package mqlc
 
 import (
 	"strings"
+
+	"github.com/alecthomas/participle/lexer"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/mqlc/parser"
 )
 
-// Conjuncts returns the parts of src that must all be true for src to be
+// CompileGate compiles the gate of a query: its leading parts that compile
+// with the schema of conf. The parts of a query are its statements and the
+// sides of an `&&` at the top level of a statement. A query is true only when
+// all of its parts are true, so when the gate is false, the query is false
+// too.
+//
+// A client that cannot compile a query, because a later part reads a provider
+// that is not installed, can run the gate with the providers that it has. It
+// needs the provider only when the gate is true.
+//
+// The gate never has all parts of the query. CompileGate returns nil when the
+// query has one part, or when its first part does not compile.
+func CompileGate(input string, props PropsHandler, conf CompilerConfig) *llx.CodeBundle {
+	parts := conjuncts(input)
+	n := 0
+	for n < len(parts)-1 {
+		if _, err := Compile(parts[n], props, conf); err != nil {
+			break
+		}
+		n++
+	}
+	if n == 0 {
+		return nil
+	}
+	res, err := Compile(strings.Join(parts[:n], "\n"), props, conf)
+	if err != nil {
+		return nil
+	}
+	return res
+}
+
+var conjunctLexer = lexer.Must(lexer.Regexp(parser.LexerRegex))
+
+// conjuncts returns the parts of src that must all be true for src to be
 // true, in the order of the text. A part is a statement, or a side of an `&&`
 // at the top level of a statement.
 //
@@ -20,8 +57,8 @@ import (
 //
 // It returns src as the only part when src does not parse, or when it cannot
 // find the parts with certainty.
-func Conjuncts(src string) []string {
-	ast, err := Parse(src)
+func conjuncts(src string) []string {
+	ast, err := parser.Parse(src)
 	if err != nil || len(ast.Expressions) == 0 {
 		return []string{src}
 	}
@@ -55,7 +92,7 @@ type conjunctToken struct {
 // conjunctTokens lexes src. It merges `&&`, `||` and the other operators
 // that the lexer emits as two tokens, as the parser reads them.
 func conjunctTokens(src string) ([]conjunctToken, error) {
-	lex, err := mqlLexer.Lex(strings.NewReader(src))
+	lex, err := conjunctLexer.Lex(strings.NewReader(src))
 	if err != nil {
 		return nil, err
 	}
@@ -69,10 +106,10 @@ func conjunctTokens(src string) ([]conjunctToken, error) {
 		if t.EOF() {
 			return res, nil
 		}
-		if t.Type == Comment {
+		if t.Type == parser.Comment {
 			continue
 		}
-		tok := conjunctToken{value: t.Value, start: t.Pos.Offset, end: t.Pos.Offset + len(t.Value), call: t.Type == CallType}
+		tok := conjunctToken{value: t.Value, start: t.Pos.Offset, end: t.Pos.Offset + len(t.Value), call: t.Type == parser.CallType}
 		if tok.call && strings.ContainsAny(t.Value, ")]}") {
 			depth--
 		}
@@ -80,7 +117,7 @@ func conjunctTokens(src string) ([]conjunctToken, error) {
 		if tok.call && strings.ContainsAny(t.Value, "([{") {
 			depth++
 		}
-		if t.Type == Op && len(res) > 0 {
+		if t.Type == parser.Op && len(res) > 0 {
 			last := &res[len(res)-1]
 			if !last.call && len(last.value) == 1 && isTwoCharOp(last.value+t.Value) && last.end == tok.start {
 				last.value += t.Value
@@ -146,7 +183,7 @@ func isStatementBreak(src string, prev conjunctToken, next conjunctToken) bool {
 // statementCount returns the number of statements in src, or -1 when src
 // does not parse.
 func statementCount(src string) int {
-	ast, err := Parse(src)
+	ast, err := parser.Parse(src)
 	if err != nil {
 		return -1
 	}

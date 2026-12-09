@@ -1,7 +1,7 @@
 // Copyright Mondoo, Inc. 2024, 2026
 // SPDX-License-Identifier: BUSL-1.1
 
-package parser
+package mqlc
 
 import (
 	"testing"
@@ -108,7 +108,7 @@ func TestConjuncts(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, Conjuncts(tc.src))
+			assert.Equal(t, tc.want, conjuncts(tc.src))
 		})
 	}
 }
