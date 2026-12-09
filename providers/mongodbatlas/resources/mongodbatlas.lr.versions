@@ -533,12 +533,14 @@ mongodbatlas.thirdPartyIntegration.username 13.4.1
 mongodbatlas.thirdPartyIntegrations 13.4.1
 mongodbatlas.userSecurity 13.4.1
 mongodbatlas.userSecurityConfig 13.4.1
+mongodbatlas.userSecurityConfig.customerX509CaCertificates 14.1.2
 mongodbatlas.userSecurityConfig.customerX509CasConfigured 13.4.1
 mongodbatlas.userSecurityConfig.ldapAuthenticationEnabled 13.4.1
 mongodbatlas.userSecurityConfig.ldapAuthorizationEnabled 13.4.1
 mongodbatlas.userSecurityConfig.ldapAuthzQueryTemplate 13.4.1
 mongodbatlas.userSecurityConfig.ldapBindUsername 13.4.1
 mongodbatlas.userSecurityConfig.ldapCaCertificateConfigured 13.4.1
+mongodbatlas.userSecurityConfig.ldapCaCertificates 14.1.2
 mongodbatlas.userSecurityConfig.ldapHostname 13.4.1
 mongodbatlas.userSecurityConfig.ldapPort 13.4.1
 mongodbatlas.userSecurityConfig.ldapUserToDnMappings 13.4.1

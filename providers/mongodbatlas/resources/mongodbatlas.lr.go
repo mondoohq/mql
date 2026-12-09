@@ -1358,11 +1358,17 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"mongodbatlas.userSecurityConfig.ldapCaCertificateConfigured": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMongodbatlasUserSecurityConfig).GetLdapCaCertificateConfigured()).ToDataRes(types.Bool)
 	},
+	"mongodbatlas.userSecurityConfig.ldapCaCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongodbatlasUserSecurityConfig).GetLdapCaCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
 	"mongodbatlas.userSecurityConfig.ldapUserToDnMappings": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMongodbatlasUserSecurityConfig).GetLdapUserToDnMappings()).ToDataRes(types.Array(types.Dict))
 	},
 	"mongodbatlas.userSecurityConfig.customerX509CasConfigured": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMongodbatlasUserSecurityConfig).GetCustomerX509CasConfigured()).ToDataRes(types.Bool)
+	},
+	"mongodbatlas.userSecurityConfig.customerX509CaCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongodbatlasUserSecurityConfig).GetCustomerX509CaCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
 	},
 	"mongodbatlas.maintenanceWindowConfig.dayOfWeek": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMongodbatlasMaintenanceWindowConfig).GetDayOfWeek()).ToDataRes(types.Int)
@@ -3318,12 +3324,20 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlMongodbatlasUserSecurityConfig).LdapCaCertificateConfigured, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"mongodbatlas.userSecurityConfig.ldapCaCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongodbatlasUserSecurityConfig).LdapCaCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"mongodbatlas.userSecurityConfig.ldapUserToDnMappings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMongodbatlasUserSecurityConfig).LdapUserToDnMappings, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"mongodbatlas.userSecurityConfig.customerX509CasConfigured": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMongodbatlasUserSecurityConfig).CustomerX509CasConfigured, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"mongodbatlas.userSecurityConfig.customerX509CaCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongodbatlasUserSecurityConfig).CustomerX509CaCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"mongodbatlas.maintenanceWindowConfig.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -7634,7 +7648,7 @@ func (c *mqlMongodbatlasDatabaseUserCertificate) GetNotAfter() *plugin.TValue[*t
 type mqlMongodbatlasUserSecurityConfig struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlMongodbatlasUserSecurityConfigInternal it will be used here
+	mqlMongodbatlasUserSecurityConfigInternal
 	LdapAuthenticationEnabled   plugin.TValue[bool]
 	LdapAuthorizationEnabled    plugin.TValue[bool]
 	LdapHostname                plugin.TValue[string]
@@ -7642,8 +7656,10 @@ type mqlMongodbatlasUserSecurityConfig struct {
 	LdapBindUsername            plugin.TValue[string]
 	LdapAuthzQueryTemplate      plugin.TValue[string]
 	LdapCaCertificateConfigured plugin.TValue[bool]
+	LdapCaCertificates          plugin.TValue[[]any]
 	LdapUserToDnMappings        plugin.TValue[[]any]
 	CustomerX509CasConfigured   plugin.TValue[bool]
+	CustomerX509CaCertificates  plugin.TValue[[]any]
 }
 
 // createMongodbatlasUserSecurityConfig creates a new instance of this resource
@@ -7706,12 +7722,44 @@ func (c *mqlMongodbatlasUserSecurityConfig) GetLdapCaCertificateConfigured() *pl
 	return &c.LdapCaCertificateConfigured
 }
 
+func (c *mqlMongodbatlasUserSecurityConfig) GetLdapCaCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.LdapCaCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("mongodbatlas.userSecurityConfig", c.__id, "ldapCaCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.ldapCaCertificates()
+	})
+}
+
 func (c *mqlMongodbatlasUserSecurityConfig) GetLdapUserToDnMappings() *plugin.TValue[[]any] {
 	return &c.LdapUserToDnMappings
 }
 
 func (c *mqlMongodbatlasUserSecurityConfig) GetCustomerX509CasConfigured() *plugin.TValue[bool] {
 	return &c.CustomerX509CasConfigured
+}
+
+func (c *mqlMongodbatlasUserSecurityConfig) GetCustomerX509CaCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CustomerX509CaCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("mongodbatlas.userSecurityConfig", c.__id, "customerX509CaCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.customerX509CaCertificates()
+	})
 }
 
 // mqlMongodbatlasMaintenanceWindowConfig for the mongodbatlas.maintenanceWindowConfig resource
