@@ -2969,7 +2969,9 @@ private apache2.conf.location @defaults("path") {
 // where distributions keep the parts worth auditing: named.conf.options
 // and named.conf.local on Debian and Ubuntu, /etc/named.conf.local on
 // Red Hat. Covers the global options block, every zone declared at the
-// top level or inside a view, named address-match lists, and TSIG keys.
+// top level or inside a view, named address-match lists, TSIG keys,
+// DNSSEC policies, and the TLS configurations of DNS over TLS and HTTPS
+// listeners.
 // The files field lists every file that contributed, so permission and
 // ownership checks reach the whole configuration rather than the entry
 // point. Pass a path, as in `bind9("/etc/named.conf")`, to read a config
@@ -3079,6 +3081,27 @@ bind9 {
   // The category name maps to its channel list, so `queries` mapping to
   // a channel is what says query logging is on.
   logCategories() map[string][]string
+  // DNSSEC key and signing policies declared with dnssec-policy
+  //
+  // Each policy lists the keys named generates for the zones that use it,
+  // with their algorithm and size, so this is where the algorithm of the next
+  // key rollover is set. The built-in default and insecure policies are not
+  // declared and so not listed; a zone that uses one reports it as its
+  // dnssecPolicy.
+  dnssecPolicies() []bind9.dnssecPolicy
+  // TLS configurations declared with tls
+  //
+  // The protocol versions, cipher lists and certificate files used for DNS
+  // over TLS and DNS over HTTPS listeners and for encrypted zone transfers
+  // and forwarding.
+  tlsConfigs() []bind9.tlsConfig
+  // Every listen-on and listen-on-v6 statement of the options block
+  //
+  // One entry per statement, so a server answering plain DNS on one port and
+  // DNS over TLS or HTTPS on another reports each listener with its TLS
+  // configuration. Empty when the options block declares none, in which case
+  // BIND listens for plain DNS on every address.
+  listeners() []bind9.listener
 }
 
 // BIND 9 zone
@@ -3112,6 +3135,13 @@ private bind9.zone @defaults("name type view") {
   alsoNotify []string
   // Every scalar statement in the zone declaration, as written
   params map[string]string
+  // DNSSEC policy the zone is signed with
+  //
+  // The dnssec-policy of the zone, or when it sets none, of its view, or of
+  // the options block. A zone using the built-in default or insecure policy
+  // reports that policy. Null when no policy applies or the one that applies
+  // is none, which leaves the zone unsigned by named.
+  dnssecPolicy() bind9.dnssecPolicy
 }
 
 // BIND 9 address-match list
@@ -3216,6 +3246,141 @@ private bind9.dnssecKey @defaults("zone keyTag isKeySigningKey") {
   // a file that does not exist, which is a different thing from a key with
   // no private half defined at all. The key material is never read.
   privateFile() file
+}
+
+// BIND 9 DNSSEC policy
+//
+// One dnssec-policy statement, or the built-in default or insecure policy
+// when a zone uses it. The keys field lists the keys named generates for the
+// zones under the policy, with role, algorithm, size and lifetime, so an
+// algorithm migration is configured here rather than in the key files on
+// disk. Select a policy by name, for example
+// `bind9.dnssecPolicies.where(name == "standard")`.
+private bind9.dnssecPolicy @defaults("name") {
+  // Policy name
+  name string
+  // Whether this is one of BIND's built-in policies, default or insecure
+  builtin bool
+  // Keys the policy generates, in the order written
+  //
+  // Empty for the insecure policy, which takes a zone's signatures away.
+  keys []bind9.dnssecPolicyKey
+  // Every scalar statement of the policy, as written
+  //
+  // For example signatures-validity or nsec3param. Empty for a built-in
+  // policy, whose timing settings differ between BIND releases.
+  params map[string]string
+  // Zones that use this policy, directly or through their view or the options block
+  zones() []bind9.zone
+}
+
+// BIND 9 DNSSEC policy key
+//
+// One line of the keys block of a dnssec-policy, for example
+// `ksk lifetime unlimited algorithm ecdsap256sha256;`.
+private bind9.dnssecPolicyKey @defaults("role algorithm length") {
+  // Key role: "ksk", "zsk", or "csk"
+  role string
+  // DNSSEC algorithm number, for example 13 for ECDSAP256SHA256
+  //
+  // 0 when algorithmName is not a number or a mnemonic BIND 9.20 knows.
+  algorithm int
+  // Algorithm as written in the policy, a mnemonic such as "rsasha256" or a number
+  algorithmName string
+  // Key size in bits
+  //
+  // 0 when the line leaves it to the algorithm's default, which is 2048 for
+  // RSA. ECDSA and EdDSA keys have a fixed size.
+  length int
+  // Key lifetime as written: "unlimited", an ISO 8601 duration such as "P90D", or a value such as "30d"
+  lifetime string
+  // Name of the key-store the key is kept in, empty when the key is kept in the key directory
+  keyStore string
+}
+
+// BIND 9 TLS configuration
+//
+// One tls statement, or the built-in ephemeral configuration when a listener
+// uses it. Protocol versions, cipher lists, and the certificate, key and CA
+// files for DNS over TLS, DNS over HTTPS, and encrypted transfers. Select one
+// by name, for example `bind9.tlsConfigs.where(name == "local-tls")`.
+private bind9.tlsConfig @defaults("name protocols") {
+  // Name of the tls statement
+  name string
+  // Whether this is the built-in ephemeral configuration
+  //
+  // named generates a self-signed certificate at startup for it and
+  // declares no files.
+  builtin bool
+  // TLS protocol versions allowed (protocols), for example "TLSv1.2" or "TLSv1.3"
+  //
+  // Empty when the statement leaves the versions to BIND's default.
+  protocols []string
+  // OpenSSL cipher list for TLS 1.2 and earlier (ciphers)
+  ciphers string
+  // TLS 1.3 cipher suites (cipher-suites)
+  cipherSuites string
+  // Whether the server's cipher order wins over the client's (prefer-server-ciphers)
+  //
+  // Null when the statement does not set it.
+  preferServerCiphers bool
+  // Whether TLS session tickets are issued (session-tickets)
+  //
+  // Null when the statement does not set it.
+  sessionTickets bool
+  // Name the remote server's certificate is checked against (remote-hostname)
+  remoteHostname string
+  // Certificate file (cert-file)
+  //
+  // Null when the statement declares none.
+  certificateFile() file
+  // Private key file (key-file)
+  //
+  // Null when the statement declares none. Its contents are never read.
+  keyFile() file
+  // CA bundle remote certificates are verified against (ca-file)
+  //
+  // Null when the statement declares none.
+  caFile() file
+  // Diffie-Hellman parameters file (dhparam-file)
+  //
+  // Null when the statement declares none.
+  dhparamFile() file
+  // Certificates in the certificate file
+  //
+  // Empty when the statement declares no certificate file or the file does
+  // not exist.
+  certificates() []network.certificate
+  // Certificates in the CA bundle
+  //
+  // Empty when the statement declares no CA file or the file does not exist.
+  caCertificates() []network.certificate
+}
+
+// BIND 9 listener
+//
+// One listen-on or listen-on-v6 statement, with the port, the addresses and
+// the TLS and HTTP configuration it serves. A DNS over TLS listener names a
+// tls configuration; a DNS over HTTPS listener names both a tls and an http
+// configuration.
+private bind9.listener @defaults("ipv6 port addresses") {
+  // Whether this is a listen-on-v6 statement
+  ipv6 bool
+  // Port the listener is bound to
+  //
+  // 0 when the statement sets none, in which case BIND uses the port,
+  // tls-port, or https-port option.
+  port int
+  // Addresses the listener is bound to, e.g. "any" or "127.0.0.1"
+  addresses []string
+  // TLS configuration the listener serves
+  //
+  // Null for a plain DNS listener, including one that says `tls none`.
+  tlsConfig() bind9.tlsConfig
+  // Name of the http statement of a DNS over HTTPS listener, empty otherwise
+  http string
+  // PROXYv2 mode of the listener, "plain" or "encrypted", empty when unset
+  proxy string
 }
 
 // Nginx HTTP Server
