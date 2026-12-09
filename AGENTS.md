@@ -185,6 +185,32 @@ Delete bad tests you find in files you edit and name them in the PR. Never delet
 
 Capture the raw values before you tear the target down. A fixture is still synthesized, for example a PE image built from the measured version resource, and that's fine as long as a comment says so. Measured data catches what invented data hides: on every real Windows host the PE fixed file version equals the `ProductVersion` string, so only a synthetic case can tell the two apart, and only real hosts showed that `clr.dll`'s fixed product version is a constant `4.0.30319.0`.
 
+### Step 3.8: Platform catalog gate
+
+Each provider has a catalog of the platforms that it can set on an asset: `Platforms` in `config/config.go`, usually `connection.Platforms` in `connection/platforms.go`. **The catalog is written by hand.** Nothing derives it from the code that sets `asset.Platform`, and no test compares the two. You keep it current.
+
+Add or change the catalog entry in the same commit when you do one of these:
+
+- You add a provider. Its catalog has one entry for each platform that the provider can set.
+- You add a discovery target, a connection type or a detection path that gives an asset a new `Platform.Name`.
+- You rename a platform, or you change its family, kind or runtime.
+- You remove a platform. Remove its entry too.
+
+Rules:
+
+- Set the platform of an asset from its catalog entry: `PlatformByName("<name>").Apply(p)`. Do not write the name, family, kind and runtime inline. An inline platform is the usual cause of a missing entry.
+- After the edit, run `SKIP_COMPILE=yes make providers/build/<p>` and then `make providers/platforms`. Commit `resources/<p>.platforms.json` and `platforms/platforms.json` with the code.
+- Never edit the two JSON files by hand. They are copies of the catalog.
+
+Why this matters: a check on policy content compares each `asset.platform == "<name>"` filter with these lists. A platform that is not in the catalog makes that check reject a correct filter. A catalog entry with a name that the provider does not set lets a filter pass that selects no asset.
+
+The bug is an absence, so look for it. Each platform that this prints must take its name from a catalog entry:
+
+```bash
+grep -rn "inventory.Platform{" providers/<provider> --include='*.go' | grep -v _test
+grep -rn "PlatformByName(" providers/<provider> --include='*.go' | grep -v _test
+```
+
 ### Step 4: Verification
 
 Unit tests complement interactive verification, they don't replace it. After each provider change:
@@ -286,6 +312,7 @@ A shorthand means one thing across all providers, because the CLI's pre-scan put
 - [ ] `gofmt -w` on all changed `.go` files
 - [ ] CLI flag records current: `make test/cli-flags` (see "CLI flags")
 - [ ] Generated files current: `SKIP_COMPILE=yes make providers/build/<p>` per changed provider, then `git status --porcelain` (`.lr.go`, `.lr.versions`, `.resources.json`, `.permissions.json`, `.platforms.json`); `make providers/platforms` when a `.platforms.json` changed; `make mql/generate` only when core or `.proto` changed
+- [ ] Every platform that the change can set on an asset has an entry in the provider's `Platforms` catalog, written by hand, and the two generated lists are committed (Step 3.8)
 - [ ] `go mod tidy` inside `providers/<name>/` (at the repo root for `os`, `core`, `network`, `iac`) shows no diff
 - [ ] `make test/lint` and `make test/go/plain` pass; `go test -v ./providers/<provider>/...` if the provider has tests
 - [ ] Verified interactively (`mql shell <provider>`, queries from the ticket)
