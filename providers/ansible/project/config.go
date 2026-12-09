@@ -33,8 +33,10 @@ func loadConfig(path string) *Config {
 		HostKeyChecking: true,
 	}
 
-	if defaults, ok := cfg.Sections["defaults"]; ok {
-		if v, ok := boolValue(defaults["host_key_checking"]); ok {
+	// The ssh connection plugin reads host_key_checking from [defaults] and
+	// then [ssh_connection]; the last section that sets it wins.
+	for _, section := range []string{"defaults", "ssh_connection"} {
+		if v, ok := boolValue(cfg.Sections[section]["host_key_checking"]); ok {
 			cfg.HostKeyChecking = v
 		}
 	}
@@ -50,7 +52,8 @@ func loadConfig(path string) *Config {
 }
 
 // parseINI parses a standard INI document ([section] headers with key = value
-// lines) into per-section maps. Values are kept as strings.
+// lines) into per-section maps. Values are kept as strings. Like Ansible's
+// config parser, a `;` preceded by whitespace starts an inline comment.
 func parseINI(data []byte) map[string]map[string]any {
 	sections := map[string]map[string]any{}
 	current := "default"
@@ -69,7 +72,7 @@ func parseINI(data []byte) map[string]map[string]any {
 			continue
 		}
 		if k, v, ok := splitKV(line, "="); ok {
-			sections[current][k] = v
+			sections[current][k] = stripInlineComment(v)
 		}
 	}
 
@@ -80,17 +83,29 @@ func parseINI(data []byte) map[string]map[string]any {
 	return sections
 }
 
-// boolValue interprets the common Ansible boolean spellings.
+// stripInlineComment removes a trailing `;` comment from an INI value. As in
+// Python's configparser, the `;` only starts a comment when whitespace
+// precedes it.
+func stripInlineComment(v string) string {
+	for i := 1; i < len(v); i++ {
+		if v[i] == ';' && (v[i-1] == ' ' || v[i-1] == '\t') {
+			return strings.TrimSpace(v[:i])
+		}
+	}
+	return v
+}
+
+// boolValue converts a setting the way Ansible converts boolean config
+// options (non-strict): the true spellings give true, any other value gives
+// false. The second result is false when the setting is absent.
 func boolValue(v any) (bool, bool) {
 	s, ok := v.(string)
 	if !ok {
 		return false, false
 	}
 	switch strings.ToLower(strings.TrimSpace(s)) {
-	case "true", "yes", "on", "1":
+	case "y", "yes", "on", "1", "true", "t":
 		return true, true
-	case "false", "no", "off", "0":
-		return false, true
 	}
-	return false, false
+	return false, true
 }
