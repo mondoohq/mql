@@ -44,14 +44,16 @@ The provider connects to the account as a single asset and can expand it into ch
 
 | Target | Expands into |
 |---|---|
-| `auto` (default) | The account asset |
-| `all` | Everything below |
+| `auto` (default) | The account asset and everything below |
+| `all` | The account asset and everything below |
 | `databases` | Managed database clusters |
 | `kubernetes` | DOKS clusters |
 | `loadbalancers` | Load balancers |
 | `firewalls` | Cloud firewalls |
 | `spaces-buckets` | Spaces buckets (requires Spaces credentials) |
 | `gradientai-agents` | GradientAI agents |
+| `apps` | App Platform apps |
+| `functions` | Functions namespaces |
 
 ```bash
 cnspec shell digitalocean --discover all

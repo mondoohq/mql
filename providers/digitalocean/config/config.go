@@ -47,6 +47,8 @@ Notes:
 				connection.DiscoveryFirewalls,
 				connection.DiscoverySpacesBuckets,
 				connection.DiscoveryGradientaiAgents,
+				connection.DiscoveryApps,
+				connection.DiscoveryFunctions,
 			},
 			Flags: []plugin.Flag{
 				{

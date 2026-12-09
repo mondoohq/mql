@@ -2506,6 +2506,7 @@ digitalocean.reservedIp @defaults("ip region") {
 // deployment history, active deployment, configured alerts, and running
 // instances to audit what an app runs and how it is exposed.
 digitalocean.app @defaults("id name") {
+  init(id? string)
   // App ID
   id string
   // App name
@@ -3317,6 +3318,7 @@ digitalocean.size @defaults("slug vcpus memory priceMonthly") {
 // queryable, making this the entry point for inventorying serverless
 // workloads and auditing the credentials that reach them.
 digitalocean.function.namespace @defaults("namespace label region") {
+  init(namespace? string)
   // Namespace UUID
   uuid string
   // Internal namespace identifier used in API paths

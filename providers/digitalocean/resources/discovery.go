@@ -225,6 +225,51 @@ func Discover(runtime *plugin.Runtime) (*inventory.Inventory, error) {
 		}
 	}
 
+	if stringx.Contains(targets, connection.DiscoveryApps) {
+		apps, err := paginate(ctx, client.Apps.List)
+		if err != nil {
+			return nil, err
+		}
+		for _, app := range apps {
+			if app == nil || skipApp(conn.Filters.General, app) {
+				continue
+			}
+			name := app.ID
+			if app.Spec != nil && app.Spec.Name != "" {
+				name = app.Spec.Name
+			}
+			assets = append(assets, childAsset(
+				connection.AppPlatform(),
+				connection.NewAppIdentifier(accountUUID, app.ID),
+				"DigitalOcean App "+name,
+				map[string]string{connection.OptionApp: app.ID},
+			))
+		}
+	}
+
+	if stringx.Contains(targets, connection.DiscoveryFunctions) {
+		namespaces, _, err := client.Functions.ListNamespaces(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for i := range namespaces {
+			ns := &namespaces[i]
+			if skipFunctionNamespace(conn.Filters.General, ns) {
+				continue
+			}
+			name := ns.Label
+			if name == "" {
+				name = ns.Namespace
+			}
+			assets = append(assets, childAsset(
+				connection.FunctionNamespacePlatform(),
+				connection.NewFunctionNamespaceIdentifier(accountUUID, ns.Namespace),
+				"DigitalOcean Functions Namespace "+name,
+				map[string]string{connection.OptionFunctionNamespace: ns.Namespace},
+			))
+		}
+	}
+
 	return &inventory.Inventory{Spec: &inventory.InventorySpec{Assets: assets}}, nil
 }
 
@@ -239,6 +284,8 @@ func resolveDiscoveryTargets(targets []string) []string {
 			connection.DiscoveryFirewalls,
 			connection.DiscoverySpacesBuckets,
 			connection.DiscoveryGradientaiAgents,
+			connection.DiscoveryApps,
+			connection.DiscoveryFunctions,
 		}
 	}
 	return targets
