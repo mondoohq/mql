@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/activedirectory"
 option go_package = "go.mondoo.com/mql/providers/activedirectory/resources"
@@ -18,7 +19,9 @@ option root = "activedirectory"
 // objects under CN=Public Key Services), DNS-integrated zones, and the
 // hardening signals auditors check on the contacted DC: LDAP signing,
 // LDAP channel binding, SMB signing, SMBv1 still accepted, SMB3 encryption,
-// SMB null / guest sessions, the highest negotiated SMB dialect, plus
+// SMB null / guest sessions, the highest negotiated SMB dialect, the TLS
+// version, cipher suite, key exchange group, and certificate of the LDAP
+// connection, plus
 // metadata used by attack-path tooling (LAPS schema extension, machine-
 // account quota, AD Recycle Bin, schema version) and the dangerous-ACL
 // delegations across critical objects.
@@ -89,6 +92,34 @@ activedirectory @defaults("domain functionalLevel") @root {
   smbHighestDialect() string
   // Whether LDAP channel binding is required (LdapEnforceChannelBinding == 2 via remote registry)
   ldapChannelBindingRequired() bool
+  // TLS protocol version of the LDAP connection
+  //
+  // Version negotiated with the domain controller on the LDAPS or StartTLS
+  // connection, for example "TLS 1.2" or "TLS 1.3". The scan offers TLS 1.2
+  // and later, so this is the highest version both sides accept. Null when
+  // the connection uses plain LDAP.
+  ldapTlsVersion() string
+  // TLS cipher suite of the LDAP connection
+  //
+  // IANA name of the cipher suite negotiated with the domain controller, for
+  // example "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384" or "TLS_AES_256_GCM_SHA384".
+  // Null when the connection uses plain LDAP.
+  ldapTlsCipherSuite() string
+  // TLS key exchange group of the LDAP connection
+  //
+  // IANA name of the named group negotiated with the domain controller, for
+  // example "X25519MLKEM768", "x25519", "secp256r1", or "secp384r1". The scan
+  // offers the hybrid post-quantum group X25519MLKEM768 alongside the
+  // classical groups, so a classical group means the domain controller did
+  // not select the hybrid one. Null when the connection uses plain LDAP, or
+  // for a TLS 1.2 session with RSA key exchange, which uses no named group.
+  ldapTlsKeyExchangeGroup() string
+  // TLS certificate of the domain controller
+  //
+  // Leaf certificate the domain controller presented on the LDAP connection,
+  // with its subject, issuer, signature algorithm, key usage, and validity.
+  // Null when the connection uses plain LDAP.
+  ldapTlsCertificate() network.certificate
 }
 
 // Active Directory domain controller
