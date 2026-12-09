@@ -181,7 +181,11 @@ mikrotik.interface.wifi.channelWidth 13.0.0
 mikrotik.interface.wifi.comment 13.0.0
 mikrotik.interface.wifi.defaultName 13.0.0
 mikrotik.interface.wifi.disabled 13.0.0
+mikrotik.interface.wifi.encryption 14.3.3
+mikrotik.interface.wifi.groupEncryption 14.3.3
 mikrotik.interface.wifi.macAddress 13.0.0
+mikrotik.interface.wifi.managementEncryption 14.3.3
+mikrotik.interface.wifi.managementProtection 14.3.3
 mikrotik.interface.wifi.masterInterface 13.0.0
 mikrotik.interface.wifi.mode 13.0.0
 mikrotik.interface.wifi.name 13.0.0

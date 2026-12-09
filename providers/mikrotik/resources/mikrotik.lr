@@ -497,6 +497,31 @@ mikrotik.interface.wifi @defaults("name ssid channelBand disabled") {
   // wpa2-psk (wpa-psk and wpa2-psk in station modes), an EAP username and
   // password add wpa-eap and wpa2-eap, and an empty list means an open network.
   authenticationTypes() []string
+  // Effective unicast (pairwise) ciphers
+  //
+  // One or more of tkip, ccmp, gcmp, ccmp-256, or gcmp-256, from
+  // security.encryption, resolved in the same order as authenticationTypes.
+  // Defaults to ccmp when no level sets it.
+  encryption() []string
+  // Effective multicast (group) cipher
+  //
+  // One of tkip, ccmp, gcmp, ccmp-256, or gcmp-256, from
+  // security.group-encryption, resolved in the same order as
+  // authenticationTypes. Defaults to ccmp when no level sets it.
+  groupEncryption() string
+  // Effective cipher for protected management frames
+  //
+  // One of cmac, gmac, cmac-256, or gmac-256, from
+  // security.management-encryption, resolved in the same order as
+  // authenticationTypes. Defaults to cmac when no level sets it.
+  managementEncryption() string
+  // Configured 802.11w management frame protection
+  //
+  // One of disabled, allowed, or required, from
+  // security.management-protection, resolved in the same order as
+  // authenticationTypes. Null when no level sets it: RouterOS then derives it
+  // from the authentication types (WPA2 allows it, WPA3 requires it).
+  managementProtection() string
   // Whether the interface is currently running
   running bool
   // Whether the interface is disabled

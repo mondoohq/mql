@@ -917,6 +917,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"mikrotik.interface.wifi.authenticationTypes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMikrotikInterfaceWifi).GetAuthenticationTypes()).ToDataRes(types.Array(types.String))
 	},
+	"mikrotik.interface.wifi.encryption": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMikrotikInterfaceWifi).GetEncryption()).ToDataRes(types.Array(types.String))
+	},
+	"mikrotik.interface.wifi.groupEncryption": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMikrotikInterfaceWifi).GetGroupEncryption()).ToDataRes(types.String)
+	},
+	"mikrotik.interface.wifi.managementEncryption": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMikrotikInterfaceWifi).GetManagementEncryption()).ToDataRes(types.String)
+	},
+	"mikrotik.interface.wifi.managementProtection": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMikrotikInterfaceWifi).GetManagementProtection()).ToDataRes(types.String)
+	},
 	"mikrotik.interface.wifi.running": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMikrotikInterfaceWifi).GetRunning()).ToDataRes(types.Bool)
 	},
@@ -3366,6 +3378,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"mikrotik.interface.wifi.authenticationTypes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMikrotikInterfaceWifi).AuthenticationTypes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"mikrotik.interface.wifi.encryption": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotikInterfaceWifi).Encryption, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"mikrotik.interface.wifi.groupEncryption": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotikInterfaceWifi).GroupEncryption, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mikrotik.interface.wifi.managementEncryption": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotikInterfaceWifi).ManagementEncryption, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mikrotik.interface.wifi.managementProtection": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotikInterfaceWifi).ManagementProtection, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"mikrotik.interface.wifi.running": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -7821,19 +7849,23 @@ type mqlMikrotikInterfaceWifi struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlMikrotikInterfaceWifiInternal
-	Name                plugin.TValue[string]
-	DefaultName         plugin.TValue[string]
-	MacAddress          plugin.TValue[string]
-	Ssid                plugin.TValue[string]
-	Mode                plugin.TValue[string]
-	ChannelBand         plugin.TValue[string]
-	ChannelFrequency    plugin.TValue[string]
-	ChannelWidth        plugin.TValue[string]
-	AuthenticationTypes plugin.TValue[[]any]
-	Running             plugin.TValue[bool]
-	Disabled            plugin.TValue[bool]
-	Comment             plugin.TValue[string]
-	MasterInterface     plugin.TValue[*mqlMikrotikInterface]
+	Name                 plugin.TValue[string]
+	DefaultName          plugin.TValue[string]
+	MacAddress           plugin.TValue[string]
+	Ssid                 plugin.TValue[string]
+	Mode                 plugin.TValue[string]
+	ChannelBand          plugin.TValue[string]
+	ChannelFrequency     plugin.TValue[string]
+	ChannelWidth         plugin.TValue[string]
+	AuthenticationTypes  plugin.TValue[[]any]
+	Encryption           plugin.TValue[[]any]
+	GroupEncryption      plugin.TValue[string]
+	ManagementEncryption plugin.TValue[string]
+	ManagementProtection plugin.TValue[string]
+	Running              plugin.TValue[bool]
+	Disabled             plugin.TValue[bool]
+	Comment              plugin.TValue[string]
+	MasterInterface      plugin.TValue[*mqlMikrotikInterface]
 }
 
 // createMikrotikInterfaceWifi creates a new instance of this resource
@@ -7907,6 +7939,30 @@ func (c *mqlMikrotikInterfaceWifi) GetChannelWidth() *plugin.TValue[string] {
 func (c *mqlMikrotikInterfaceWifi) GetAuthenticationTypes() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.AuthenticationTypes, func() ([]any, error) {
 		return c.authenticationTypes()
+	})
+}
+
+func (c *mqlMikrotikInterfaceWifi) GetEncryption() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Encryption, func() ([]any, error) {
+		return c.encryption()
+	})
+}
+
+func (c *mqlMikrotikInterfaceWifi) GetGroupEncryption() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.GroupEncryption, func() (string, error) {
+		return c.groupEncryption()
+	})
+}
+
+func (c *mqlMikrotikInterfaceWifi) GetManagementEncryption() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ManagementEncryption, func() (string, error) {
+		return c.managementEncryption()
+	})
+}
+
+func (c *mqlMikrotikInterfaceWifi) GetManagementProtection() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ManagementProtection, func() (string, error) {
+		return c.managementProtection()
 	})
 }
 
