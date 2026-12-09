@@ -4,7 +4,12 @@
 package resources
 
 import (
+	"bytes"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/pem"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -241,4 +246,117 @@ func (r *mqlHelmResource) template() (*mqlHelmTemplate, error) {
 	// without an owner). Report null rather than a husk.
 	r.Template.State = plugin.StateIsNull | plugin.StateIsSet
 	return nil, nil
+}
+
+func (r *mqlHelmResource) certificates() ([]any, error) {
+	certs := manifestCertificates(r.Manifest.Data)
+	if len(certs) == 0 {
+		return []any{}, nil
+	}
+
+	var buf bytes.Buffer
+	for _, cert := range certs {
+		if err := pem.Encode(&buf, &pem.Block{Type: "CERTIFICATE", Bytes: cert.Raw}); err != nil {
+			return nil, err
+		}
+	}
+	c, err := r.MqlRuntime.CreateSharedResource("certificates", map[string]*llx.RawData{
+		"pem": llx.StringData(buf.String()),
+	})
+	if err != nil {
+		return nil, err
+	}
+	list, err := r.MqlRuntime.GetSharedData("certificates", c.MqlID(), "list")
+	if err != nil {
+		return nil, err
+	}
+	return list.Value.([]any), nil
+}
+
+// manifestCertificates collects the X.509 certificates held in the string
+// values of a rendered manifest, walking maps in key order so the result is
+// stable. A certificate that appears more than once is returned once.
+func manifestCertificates(manifest any) []*x509.Certificate {
+	var out []*x509.Certificate
+	seen := map[string]struct{}{}
+	add := func(certs []*x509.Certificate) {
+		for _, cert := range certs {
+			if _, ok := seen[string(cert.Raw)]; ok {
+				continue
+			}
+			seen[string(cert.Raw)] = struct{}{}
+			out = append(out, cert)
+		}
+	}
+
+	var walk func(v any)
+	walk = func(v any) {
+		switch t := v.(type) {
+		case map[string]any:
+			keys := make([]string, 0, len(t))
+			for k := range t {
+				keys = append(keys, k)
+			}
+			sort.Strings(keys)
+			for _, k := range keys {
+				walk(t[k])
+			}
+		case []any:
+			for _, e := range t {
+				walk(e)
+			}
+		case string:
+			add(stringCertificates(t))
+		}
+	}
+	walk(manifest)
+	return out
+}
+
+// stringCertificates reads the certificates in one manifest string: PEM text,
+// or base64 that decodes to PEM text or to DER (one certificate or several
+// concatenated). Blocks that are not certificates or do not parse are skipped.
+func stringCertificates(s string) []*x509.Certificate {
+	if strings.Contains(s, pemBegin) {
+		return pemCertificates([]byte(s))
+	}
+	// Kubernetes base64 values may be wrapped; the decoder ignores \r and \n.
+	decoded, err := base64.StdEncoding.DecodeString(strings.TrimSpace(s))
+	if err != nil || len(decoded) == 0 {
+		return nil
+	}
+	if bytes.Contains(decoded, []byte(pemBegin)) {
+		return pemCertificates(decoded)
+	}
+	// A DER certificate is an ASN.1 SEQUENCE.
+	if decoded[0] != 0x30 {
+		return nil
+	}
+	certs, err := x509.ParseCertificates(decoded)
+	if err != nil {
+		return nil
+	}
+	return certs
+}
+
+const pemBegin = "-----BEGIN "
+
+func pemCertificates(raw []byte) []*x509.Certificate {
+	var out []*x509.Certificate
+	rest := raw
+	for {
+		var block *pem.Block
+		block, rest = pem.Decode(rest)
+		if block == nil {
+			return out
+		}
+		if block.Type != "CERTIFICATE" {
+			continue
+		}
+		cert, err := x509.ParseCertificate(block.Bytes)
+		if err != nil {
+			continue
+		}
+		out = append(out, cert)
+	}
 }
