@@ -48,6 +48,10 @@ var (
 	// Windows package manager on Compute Engine images. Not (yet) in the formal
 	// purl-spec registry.
 	TypeGooGet Type = "googet"
+	// TypeScoop is a pkg:scoop purl for apps installed by Scoop, a Windows
+	// package manager. The namespace is the bucket the app's manifest came
+	// from. Not (yet) in the formal purl-spec registry.
+	TypeScoop Type = "scoop"
 	// TypeFlatpak is a pkg:flatpak purl.
 	//
 	// The namespace is the REMOTE the application was installed from, not a
@@ -104,6 +108,7 @@ var (
 		TypeBrew:          {},
 		TypeChocolatey:    {},
 		TypeGooGet:        {},
+		TypeScoop:         {},
 		TypeGithub:        {},
 	}
 )

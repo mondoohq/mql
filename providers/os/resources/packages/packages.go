@@ -291,6 +291,8 @@ func ResolveSystemPkgManagers(conn shared.Connection) ([]OperatingSystemPkgManag
 		if hasGooGet(conn.FileSystem()) {
 			pms = append(pms, &GooGetPkgManager{conn: conn})
 		}
+		// Scoop apps have no Uninstall entry or AppX registration either.
+		pms = append(pms, &ScoopPkgManager{conn: conn, platform: asset.Platform})
 	// Flatcar Container Linux is the continuation of CoreOS Container Linux
 	// and keeps its design: /usr is immutable and the image ships no package
 	// manager and no package database at all (verified on a live

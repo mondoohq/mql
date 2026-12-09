@@ -1624,6 +1624,7 @@ package @defaults("name version") {
   //   googet    the files googet recorded as installed for the package,
   //             without directories; none for packages that install
   //             through a script, such as the Compute Engine drivers
+  //   scoop     the app's version directory, apps\<app>\<version>
   //
   // Empty on package managers with no such record, among them flatpak, snap,
   // homebrew, nix, gentoo, and the NetBSD and OpenBSD package tools.
@@ -1681,7 +1682,8 @@ package @defaults("name version") {
   // Uninstall registry key: HKEY_LOCAL_MACHINE is "machine"; HKCU or a
   // specific user's hive under HKEY_USERS is "user". Windows appx packages,
   // the .NET Framework runtime, and hotfixes are always "machine", since
-  // none of those sources carry per-user attribution. On macOS, "user" for an
+  // none of those sources carry per-user attribution. Scoop apps are "user" in
+  // a profile's Scoop and "machine" in the global one. On macOS, "user" for an
   // application inside a user's home directory. Empty on platforms with no
   // such concept. Query-only: not carried into the SBOM output.
   installScope string
@@ -1745,8 +1747,8 @@ package @defaults("name version") {
 // The channel a package arrived through and the repository, store or
 // installer that delivered it. `channel` is one of "os" (provided by the
 // operating system vendor), "vendor-repository", "app-store", "homebrew",
-// "installer", "direct", "snap", "flatpak", "chocolatey", "winget", or
-// "unknown".
+// "installer", "direct", "snap", "flatpak", "chocolatey", "winget", "scoop",
+// or "unknown".
 private package.source @defaults("channel name") {
   // How the package reached the system, e.g. "app-store", "homebrew", "direct"
   //
@@ -1757,7 +1759,7 @@ private package.source @defaults("channel name") {
   // a Windows MSI or setup program. "direct" for software copied in or
   // installed from a file: an application dragged from a disk image, a .deb,
   // .rpm or .apk installed by hand, an Arch package built locally or from the
-  // AUR. "snap", "flatpak", "chocolatey" and "winget" for
+  // AUR. "snap", "flatpak", "chocolatey", "winget" and "scoop" for
   // those package managers. "unknown" when no record on the system answers.
   channel string
   // Repository, store, cask or installer that delivered the package
@@ -1766,10 +1768,10 @@ private package.source @defaults("channel name") {
   // "nginx", "Docker"), the dnf repository id ("baseos", "docker-ce-stable"),
   // the apk repository's tag ("testing") or address without scheme, the pacman
   // repository ("core", "extra"),
-  // "mac-app-store", "microsoft-store", the Homebrew formula or cask, or the
+  // "mac-app-store", "microsoft-store", the Homebrew formula or cask, the
   // installer package identifier, the winget package identifier ("7zip.7zip"),
-  // or the Chocolatey package id ("git.install"). Empty when the channel has
-  // none.
+  // the Chocolatey package id ("git.install"), or the Scoop bucket ("main").
+  // Empty when the channel has none.
   name string
   // Address of the repository, without credentials
   //

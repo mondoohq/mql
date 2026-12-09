@@ -226,6 +226,7 @@ One value per way software reaches a system. `os` is the channel of every
 | `direct` | copied in by hand: an app dragged from a `.dmg` or `.zip`, a `.deb` or `.rpm` installed from a file | empty |
 | `snap`, `flatpak`, `chocolatey` | that package manager | the snap, the flatpak remote, the package |
 | `winget` | a program winget installed or took over | the winget package identifier, e.g. `7zip.7zip` |
+| `scoop` | an app Scoop installed | the bucket, e.g. `main`, `extras` |
 | `unknown` | no record answers | empty |
 
 `url` is set for the repository channels. It keeps only scheme, host and path,
@@ -403,6 +404,30 @@ connection's file system, over at most 4096 record folders and at most 1 MiB per
 above (9 record folders) a query for `source` took 17.9 s instead of 17.0 s
 without the Chocolatey reader (median of three), and the plain inventory of all
 185 packages stayed byte-identical; every Uninstall entry read as listed here.
+
+**Amendment 2026-12-08: Scoop.** Scoop extracts each app into a directory
+of its own and writes no Uninstall entry and no AppX registration, so its apps
+are a package format of their own, `scoop`, read from Scoop's records on disk:
+`channel: "scoop"`, `name: <bucket>`, `osProvided: false`. The global Scoop is
+`C:\ProgramData\scoop` (machine scope) and each profile under `C:\Users` has
+its own in `<profile>\scoop` (user scope, the user being the profile's SID from
+`ProfileList`). An app's version is the one in the manifest behind
+`apps\<app>\current`, a junction; when the junction is missing or does not
+resolve, as on a mounted volume, or the manifest says `nightly`, it is the
+version directory whose install record was written last. That is Scoop's own
+rule (`Select-CurrentVersion` and `Get-InstalledVersion` in `lib/versions.ps1`).
+The version directory holds `scoop-install.json` (bucket, architecture, hold)
+and `scoop-manifest.json` (version, description, license), or `install.json`
+and `manifest.json` from Scoop before 0.6.0; only the first of each pair is
+read, as Scoop does, because an app may ship a `manifest.json` of its own. An
+app without an install record is a failed install and is left out, like one
+whose records do not parse or are over 1 MiB. The address an app was installed
+from (`url` in the install record) is not reported: it is not a repository and
+can carry credentials. The PURL is `pkg:scoop/<bucket>/<app>@<version>`, with
+the bucket as namespace because an app name only identifies software within
+its bucket. Custom roots (`SCOOP`, `SCOOP_GLOBAL`, `root_path` in Scoop's
+config) are not read. Verified against fixtures built from Scoop's source; no
+Windows host with Scoop has been measured yet.
 
 **Amendment 2026-11-27: apk and pacman.** Both package managers record
 nothing about the repository an installed package came from, so both follow

@@ -27,6 +27,7 @@ const (
 	ChannelFlatpak          = "flatpak"
 	ChannelChocolatey       = "chocolatey"
 	ChannelWinget           = "winget"
+	ChannelScoop            = "scoop"
 	ChannelUnknown          = "unknown"
 )
 
