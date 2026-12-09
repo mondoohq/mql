@@ -82,6 +82,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/identitystore v1.50.4
 	github.com/aws/aws-sdk-go-v2/service/imagebuilder v1.70.3
 	github.com/aws/aws-sdk-go-v2/service/inspector2 v1.65.3
+	github.com/aws/aws-sdk-go-v2/service/iot v1.84.15
 	github.com/aws/aws-sdk-go-v2/service/kafka v1.66.3
 	github.com/aws/aws-sdk-go-v2/service/kendra v1.69.15
 	github.com/aws/aws-sdk-go-v2/service/keyspaces v1.37.12

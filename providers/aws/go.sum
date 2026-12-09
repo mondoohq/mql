@@ -217,6 +217,8 @@ github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.15 h1:ds6Pm/S5
 github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.15/go.mod h1:WqaHpxUhwzsE+NYp2TQitKclpwhi1XYp6wMsdg+yd/k=
 github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.20.15 h1:5w2E7ndu7XOt62yvu2vGm/Rv7WDn1oQjrJ7Dt1NTVTM=
 github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.20.15/go.mod h1:1WgfBCsJYL6E7T2QkkE8kQvo7uG+5+z2LpaQ9L6pjZs=
+github.com/aws/aws-sdk-go-v2/service/iot v1.84.15 h1:JhfXYWxvCSPgxNiT6IHvqHT7C2EOebNXWMU6GtylsdA=
+github.com/aws/aws-sdk-go-v2/service/iot v1.84.15/go.mod h1:wOCdA1TgHAC0JbPsnV6X38/dOslSnZciHkIYqNmXJuI=
 github.com/aws/aws-sdk-go-v2/service/kafka v1.66.3 h1:9t0PhvdGA3l8LqmLF4dVqC4ENGHFs0VEcKIFXEqAPiw=
 github.com/aws/aws-sdk-go-v2/service/kafka v1.66.3/go.mod h1:13UxvRtr9IirV5+fFu3WHRv1FQfRbpOlm8XrbsLs/x8=
 github.com/aws/aws-sdk-go-v2/service/kendra v1.69.15 h1:E/wbuNyIDW6hMb9mjv5svtseicBCGtEcT2H5Gg1WDhg=
