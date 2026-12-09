@@ -200,7 +200,10 @@ arista.eos.user @defaults("name privilege") {
   format string
   // The secret (password) assigned to this user
   secret string
-  // User's sshkey
+  // Primary SSH public key of the user
+  //
+  // The key from `username <name> ssh-key <key>`. A key added with
+  // `ssh-key secondary` is not included.
   sshkey string
   // Whether the account can no longer authenticate
   //

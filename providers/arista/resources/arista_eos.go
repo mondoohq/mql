@@ -216,19 +216,22 @@ func (a *mqlAristaEos) systemConfig() (map[string]any, error) {
 }
 
 func (a *mqlAristaEos) users() ([]any, error) {
-	eos := aristaClient(a.MqlRuntime)
-	users := eos.Users()
+	rc, err := fetchRunningConfig(a.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	users := eos.ParseUsers(rc)
 
 	mqlUsers := make([]any, len(users))
 	for i, user := range users {
 		mqlUser, err := CreateResource(a.MqlRuntime, "arista.eos.user", map[string]*llx.RawData{
-			"name":       llx.StringData(user.UserName()),
-			"privilege":  llx.StringData(user.Privilege()),
-			"role":       llx.StringData(user.Role()),
-			"nopassword": llx.StringData(user.Nopassword()),
-			"format":     llx.StringData(user.Format()),
-			"secret":     llx.StringData(user.Secret()),
-			"sshkey":     llx.StringData(user.SSHKey()),
+			"name":       llx.StringData(user.Name),
+			"privilege":  llx.StringData(user.Privilege),
+			"role":       llx.StringData(user.Role),
+			"nopassword": llx.StringData(strconv.FormatBool(user.NoPassword)),
+			"format":     llx.StringData(user.SecretFormat),
+			"secret":     llx.StringData(user.Secret),
+			"sshkey":     llx.StringData(user.SSHKey),
 		})
 		if err != nil {
 			return nil, err
