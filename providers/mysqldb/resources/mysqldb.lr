@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/mysqldb"
 option go_package = "go.mondoo.com/mql/providers/mysqldb/resources"
@@ -24,7 +25,11 @@ mysqldb @root {}
 // `tlsVersion`, `sqlMode`, `secureFilePriv`, `localInfile`, `bindAddress`).
 // Principals and objects are reachable through `users`, `schemas`, `plugins`,
 // `components`, and `replicationChannels`; the TLS context in effect on each
-// connection interface through `tlsChannels`.
+// connection interface through `tlsChannels`. `serverCertificates`,
+// `negotiatedTlsVersion`, `negotiatedCipherSuite`, and
+// `negotiatedKeyExchangeGroup` describe the TLS session of the scan's own
+// connection, for example
+// `mysqldb.instance.serverCertificates.first.publicKeyAlgorithm`.
 mysqldb.instance @defaults("version flavor") {
   // Full server version, for example 8.0.40
   version @maturity("deprecated") @replaced_by("asset.version") string
@@ -114,6 +119,33 @@ mysqldb.instance @defaults("version flavor") {
   // changes applied with ALTER INSTANCE RELOAD TLS. Null on servers without the
   // table (MariaDB, older MySQL).
   tlsChannels() []mysqldb.tlsChannel
+  // Certificate chain the server presented to the scan
+  //
+  // Certificates from the TLS handshake of the scan's own connection, leaf
+  // first, with their key algorithm and size, signature algorithm, and
+  // validity. Null when the connection is not encrypted (tls-mode false, or
+  // tls-mode preferred against a server that does not offer TLS).
+  serverCertificates() []network.certificate
+  // TLS protocol version of the scan's connection
+  //
+  // Version negotiated with the server, for example "TLS 1.2" or "TLS 1.3".
+  // Null when the connection is not encrypted.
+  negotiatedTlsVersion() string
+  // TLS cipher suite of the scan's connection
+  //
+  // IANA name of the cipher suite negotiated with the server, for example
+  // "TLS_AES_128_GCM_SHA256" or "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384". Null
+  // when the connection is not encrypted.
+  negotiatedCipherSuite() string
+  // TLS key exchange group of the scan's connection
+  //
+  // IANA name of the named group negotiated with the server over TLS 1.3, for
+  // example "X25519MLKEM768", "x25519", or "secp384r1". The scan offers the
+  // hybrid post-quantum group X25519MLKEM768 alongside the classical groups,
+  // so a classical group means the server did not select the hybrid one. Null
+  // when the connection is not encrypted, and for a TLS 1.2 session, whose key
+  // exchange is classical whatever the group.
+  negotiatedKeyExchangeGroup() string
   // Audit log filters defined for MySQL Enterprise Audit
   //
   // Rows of the audit_log_filter table in the audit_log_database schema
@@ -374,8 +406,18 @@ mysqldb.replicationChannel @defaults("channel") {
   sslAllowed bool
   // Whether the channel verifies the source server certificate
   sslVerifyServerCert bool
-  // Cipher list the channel allows for its TLS connection, or empty for the default
-  sslCipher string
+  // Cipher list the channel allows for its TLS connection
+  //
+  // Deprecated in favor of sslCiphers, which holds the same value split into
+  // its entries.
+  sslCipher @maturity("deprecated") string
+  // Cipher list the channel allows for its TLS connection
+  //
+  // The SSL_CIPHER value split into its entries, in order, for example
+  // `["ECDHE-RSA-AES256-GCM-SHA384", "ECDHE-RSA-AES128-GCM-SHA256"]`. OpenSSL
+  // keywords and modifiers are kept as written. Empty when the channel uses
+  // the default list.
+  sslCiphers []string
   // Client certificate file the channel presents to the source, or empty when none is set
   sslCert string
   // Private key file for the client certificate, or empty when none is set

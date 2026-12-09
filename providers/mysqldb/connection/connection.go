@@ -66,6 +66,9 @@ type MysqldbConnection struct {
 	accessOnce sync.Once
 	access     *CallerAccess
 	accessErr  error
+
+	tlsMu      sync.Mutex
+	tlsSession *TLSSession
 }
 
 func NewMysqldbConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*MysqldbConnection, error) {
@@ -204,7 +207,11 @@ func (c *MysqldbConnection) tlsConfig() (*tls.Config, bool, error) {
 	// skip-verify, and preferred without a CA to verify against, encrypt
 	// without authenticating the server, as their names say
 	skipVerify := mode == "skip-verify" || (mode == "preferred" && c.tlsCA == "")
-	cfg := &tls.Config{ServerName: c.tlsServerName, InsecureSkipVerify: skipVerify}
+	cfg := &tls.Config{
+		ServerName:         c.tlsServerName,
+		InsecureSkipVerify: skipVerify,
+		VerifyConnection:   c.recordTLSSession,
+	}
 
 	if c.tlsCA != "" && !skipVerify {
 		pem, err := os.ReadFile(c.tlsCA)
