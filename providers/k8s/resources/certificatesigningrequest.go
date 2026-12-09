@@ -92,3 +92,34 @@ func (k *mqlK8sCertificatesigningrequest) ownerReferences() ([]any, error) {
 func (k *mqlK8sCertificatesigningrequest) managedFields() ([]any, error) {
 	return k8sManagedFields(k.MqlRuntime, k.obj)
 }
+
+func (k *mqlK8sCertificatesigningrequest) issuedCertificates() ([]any, error) {
+	return certificateList(k.MqlRuntime, k.obj.Status.Certificate)
+}
+
+func (k *mqlK8sCertificatesigningrequest) requestPublicKeyAlgorithm() (string, error) {
+	key, ok := parseCertificateRequestKey(k.obj.Spec.Request)
+	if !ok {
+		k.RequestPublicKeyAlgorithm.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return key.publicKey.Algorithm, nil
+}
+
+func (k *mqlK8sCertificatesigningrequest) requestPublicKeyBits() (int64, error) {
+	key, ok := parseCertificateRequestKey(k.obj.Spec.Request)
+	if !ok {
+		k.RequestPublicKeyBits.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
+	}
+	return key.publicKey.Bits, nil
+}
+
+func (k *mqlK8sCertificatesigningrequest) requestSignatureAlgorithm() (string, error) {
+	key, ok := parseCertificateRequestKey(k.obj.Spec.Request)
+	if !ok {
+		k.RequestSignatureAlgorithm.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return key.signatureAlgorithm, nil
+}

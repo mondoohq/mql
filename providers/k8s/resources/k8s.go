@@ -7,8 +7,10 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
+	"go.mondoo.com/mql/providers/k8s/connection/shared"
 )
 
 type mqlK8sInternal struct {
@@ -69,4 +71,39 @@ func (k *mqlK8s) serverVersion() (any, error) {
 	}
 
 	return convert.JsonToDict(kt.ServerVersion())
+}
+
+// apiServerTls returns the network.tls resource of the API server endpoint
+// the connection talks to. The network provider makes its own TLS
+// connections to the endpoint, so the API server must be reachable directly
+// from the scanner. Null for connections without a live API server and for
+// an API server reached over plain http.
+func (k *mqlK8s) apiServerTls() (plugin.Resource, error) {
+	kt, err := k8sProvider(k.MqlRuntime.Connection)
+	if err != nil {
+		return nil, err
+	}
+	conn, ok := kt.(shared.APIServerConnection)
+	if !ok {
+		k.ApiServerTls.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	endpoint, ok := conn.APIServerEndpoint()
+	if !ok {
+		k.ApiServerTls.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+
+	socket, err := k.MqlRuntime.CreateSharedResource("socket", map[string]*llx.RawData{
+		"protocol": llx.StringData("tcp"),
+		"port":     llx.IntData(endpoint.Port),
+		"address":  llx.StringData(endpoint.Host),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return k.MqlRuntime.CreateSharedResource("tls", map[string]*llx.RawData{
+		"socket":     llx.ResourceData(socket, "socket"),
+		"domainName": llx.StringData(endpoint.ServerName),
+	})
 }

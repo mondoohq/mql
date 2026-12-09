@@ -4,10 +4,6 @@
 package resources
 
 import (
-	"crypto/ecdsa"
-	"crypto/ed25519"
-	"crypto/mldsa"
-	"crypto/rsa"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/asn1"
@@ -26,8 +22,6 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/network/resources/certificates"
 	"go.mondoo.com/mql/types"
-	"golang.org/x/crypto/cryptobyte"
-	cryptobyte_asn1 "golang.org/x/crypto/cryptobyte/asn1"
 )
 
 func pkixnameToMql(runtime *plugin.Runtime, name pkix.Name, id string) (*mqlPkixName, error) {
@@ -238,114 +232,6 @@ func certificateHasSCTs(cert *x509.Certificate) bool {
 	return false
 }
 
-func publicKeyBitSize(cert *x509.Certificate) int64 {
-	switch key := cert.PublicKey.(type) {
-	case *rsa.PublicKey:
-		return int64(key.N.BitLen())
-	case *ecdsa.PublicKey:
-		return int64(key.Curve.Params().BitSize)
-	case ed25519.PublicKey:
-		return 256
-	case *mldsa.PublicKey:
-		// The encoded public key size, as for Ed25519 above.
-		return int64(key.Parameters().PublicKeySize() * 8)
-	default:
-		return 0
-	}
-}
-
-// keyAlgorithm names a public key algorithm that crypto/x509 does not
-// recognize. curve is set when the algorithm fixes the curve of its key.
-type keyAlgorithm struct {
-	name  string
-	curve string
-}
-
-// keyOnlyAlgorithms maps subject public key OIDs that name no signature
-// algorithm, or that name the key differently from the signature. ML-DSA is
-// listed for a Go built against the FIPS 140-3 module v1.0.0, which does not
-// parse it; the name matches what crypto/x509 reports otherwise.
-var keyOnlyAlgorithms = map[string]keyAlgorithm{
-	// RFC 8410
-	"1.3.101.110": {name: "X25519", curve: "X25519"},
-	"1.3.101.111": {name: "X448", curve: "X448"},
-	"1.3.101.113": {name: "Ed448", curve: "Ed448"},
-	// RFC 9881
-	"2.16.840.1.101.3.4.3.17": {name: "ML-DSA"},
-	"2.16.840.1.101.3.4.3.18": {name: "ML-DSA"},
-	"2.16.840.1.101.3.4.3.19": {name: "ML-DSA"},
-	// RFC 9935
-	"2.16.840.1.101.3.4.4.1": {name: "ML-KEM-512"},
-	"2.16.840.1.101.3.4.4.2": {name: "ML-KEM-768"},
-	"2.16.840.1.101.3.4.4.3": {name: "ML-KEM-1024"},
-}
-
-// signatureOnlyAlgorithms maps signature OIDs whose name differs from the
-// name of the key, or that name no key.
-var signatureOnlyAlgorithms = map[string]string{
-	// RFC 8410
-	"1.3.101.113": "Ed448",
-	// RFC 9881, for a Go built against the FIPS 140-3 module v1.0.0
-	"2.16.840.1.101.3.4.3.17": "ML-DSA-44",
-	"2.16.840.1.101.3.4.3.18": "ML-DSA-65",
-	"2.16.840.1.101.3.4.3.19": "ML-DSA-87",
-}
-
-// keyAndSignatureAlgorithms maps OIDs that name both the public key and the
-// signature algorithm, under the same name.
-var keyAndSignatureAlgorithms = map[string]string{
-	// SLH-DSA, RFC 9909
-	"2.16.840.1.101.3.4.3.20": "SLH-DSA-SHA2-128s",
-	"2.16.840.1.101.3.4.3.21": "SLH-DSA-SHA2-128f",
-	"2.16.840.1.101.3.4.3.22": "SLH-DSA-SHA2-192s",
-	"2.16.840.1.101.3.4.3.23": "SLH-DSA-SHA2-192f",
-	"2.16.840.1.101.3.4.3.24": "SLH-DSA-SHA2-256s",
-	"2.16.840.1.101.3.4.3.25": "SLH-DSA-SHA2-256f",
-	"2.16.840.1.101.3.4.3.26": "SLH-DSA-SHAKE-128s",
-	"2.16.840.1.101.3.4.3.27": "SLH-DSA-SHAKE-128f",
-	"2.16.840.1.101.3.4.3.28": "SLH-DSA-SHAKE-192s",
-	"2.16.840.1.101.3.4.3.29": "SLH-DSA-SHAKE-192f",
-	"2.16.840.1.101.3.4.3.30": "SLH-DSA-SHAKE-256s",
-	"2.16.840.1.101.3.4.3.31": "SLH-DSA-SHAKE-256f",
-	// Composite ML-DSA, RFC 10073
-	"1.3.6.1.5.5.7.6.37": "MLDSA44-RSA2048-PSS-SHA256",
-	"1.3.6.1.5.5.7.6.38": "MLDSA44-RSA2048-PKCS15-SHA256",
-	"1.3.6.1.5.5.7.6.39": "MLDSA44-Ed25519-SHA512",
-	"1.3.6.1.5.5.7.6.40": "MLDSA44-ECDSA-P256-SHA256",
-	"1.3.6.1.5.5.7.6.41": "MLDSA65-RSA3072-PSS-SHA512",
-	"1.3.6.1.5.5.7.6.42": "MLDSA65-RSA3072-PKCS15-SHA512",
-	"1.3.6.1.5.5.7.6.43": "MLDSA65-RSA4096-PSS-SHA512",
-	"1.3.6.1.5.5.7.6.44": "MLDSA65-RSA4096-PKCS15-SHA512",
-	"1.3.6.1.5.5.7.6.45": "MLDSA65-ECDSA-P256-SHA512",
-	"1.3.6.1.5.5.7.6.46": "MLDSA65-ECDSA-P384-SHA512",
-	"1.3.6.1.5.5.7.6.47": "MLDSA65-ECDSA-brainpoolP256r1-SHA512",
-	"1.3.6.1.5.5.7.6.48": "MLDSA65-Ed25519-SHA512",
-	"1.3.6.1.5.5.7.6.49": "MLDSA87-ECDSA-P384-SHA512",
-	"1.3.6.1.5.5.7.6.50": "MLDSA87-ECDSA-brainpoolP384r1-SHA512",
-	"1.3.6.1.5.5.7.6.51": "MLDSA87-Ed448-SHAKE256",
-	"1.3.6.1.5.5.7.6.52": "MLDSA87-RSA3072-PSS-SHA512",
-	"1.3.6.1.5.5.7.6.53": "MLDSA87-RSA4096-PSS-SHA512",
-	"1.3.6.1.5.5.7.6.54": "MLDSA87-ECDSA-P521-SHA512",
-}
-
-func lookupKeyAlgorithm(oid string) (keyAlgorithm, bool) {
-	if alg, ok := keyOnlyAlgorithms[oid]; ok {
-		return alg, true
-	}
-	if name, ok := keyAndSignatureAlgorithms[oid]; ok {
-		return keyAlgorithm{name: name}, true
-	}
-	return keyAlgorithm{}, false
-}
-
-func lookupSignatureAlgorithm(oid string) (string, bool) {
-	if name, ok := signatureOnlyAlgorithms[oid]; ok {
-		return name, true
-	}
-	name, ok := keyAndSignatureAlgorithms[oid]
-	return name, ok
-}
-
 // certPublicKey describes a certificate's subject public key.
 type certPublicKey struct {
 	algorithm string
@@ -354,74 +240,17 @@ type certPublicKey struct {
 	curve string
 }
 
-// publicKeyOf reports the public key algorithm, size and curve. Keys that
-// crypto/x509 parses keep the names it gives them. For the others the
-// algorithm is read from the subjectPublicKeyInfo OID, and the size is that
-// of the encoded public key, as for Ed25519 and ML-DSA.
+func publicKeyBitSize(cert *x509.Certificate) int64 {
+	return certificates.PublicKeyBits(cert.PublicKey)
+}
+
 func publicKeyOf(cert *x509.Certificate) certPublicKey {
-	if cert.PublicKeyAlgorithm != x509.UnknownPublicKeyAlgorithm {
-		res := certPublicKey{
-			algorithm: cert.PublicKeyAlgorithm.String(),
-			bits:      publicKeyBitSize(cert),
-		}
-		switch key := cert.PublicKey.(type) {
-		case *ecdsa.PublicKey:
-			res.curve = key.Curve.Params().Name
-		case ed25519.PublicKey:
-			res.curve = "Ed25519"
-		}
-		return res
-	}
-
-	oid, key, ok := parseSubjectPublicKeyInfo(cert.RawSubjectPublicKeyInfo)
-	if !ok {
-		return certPublicKey{algorithm: cert.PublicKeyAlgorithm.String()}
-	}
-	alg, ok := lookupKeyAlgorithm(oid.String())
-	if !ok {
-		return certPublicKey{algorithm: oid.String()}
-	}
-	return certPublicKey{algorithm: alg.name, bits: int64(len(key) * 8), curve: alg.curve}
+	pub := certificates.PublicKey(cert.PublicKeyAlgorithm, cert.PublicKey, cert.RawSubjectPublicKeyInfo)
+	return certPublicKey{algorithm: pub.Algorithm, bits: pub.Bits, curve: pub.Curve}
 }
 
-// parseSubjectPublicKeyInfo reads the algorithm OID and the public key bytes
-// of a DER SubjectPublicKeyInfo (RFC 5280, 4.1).
-func parseSubjectPublicKeyInfo(der []byte) (asn1.ObjectIdentifier, []byte, bool) {
-	input := cryptobyte.String(der)
-	var spki, algID cryptobyte.String
-	var oid asn1.ObjectIdentifier
-	var key asn1.BitString
-	if !input.ReadASN1(&spki, cryptobyte_asn1.SEQUENCE) ||
-		!spki.ReadASN1(&algID, cryptobyte_asn1.SEQUENCE) ||
-		!algID.ReadASN1ObjectIdentifier(&oid) ||
-		!spki.ReadASN1BitString(&key) {
-		return nil, nil, false
-	}
-	return oid, key.Bytes, true
-}
-
-// signingAlgorithmOf names the algorithm the certificate is signed with.
-// crypto/x509 does not recognize SLH-DSA, composite ML-DSA or Ed448
-// signatures; for those the OID is read from the certificate's outer
-// signatureAlgorithm (RFC 5280, 4.1.1.2).
 func signingAlgorithmOf(cert *x509.Certificate) string {
-	if cert.SignatureAlgorithm != x509.UnknownSignatureAlgorithm {
-		return cert.SignatureAlgorithm.String()
-	}
-
-	input := cryptobyte.String(cert.Raw)
-	var certificate, algID cryptobyte.String
-	var oid asn1.ObjectIdentifier
-	if !input.ReadASN1(&certificate, cryptobyte_asn1.SEQUENCE) ||
-		!certificate.SkipASN1(cryptobyte_asn1.SEQUENCE) ||
-		!certificate.ReadASN1(&algID, cryptobyte_asn1.SEQUENCE) ||
-		!algID.ReadASN1ObjectIdentifier(&oid) {
-		return cert.SignatureAlgorithm.String()
-	}
-	if name, ok := lookupSignatureAlgorithm(oid.String()); ok {
-		return name
-	}
-	return oid.String()
+	return certificates.SignatureAlgorithm(cert.SignatureAlgorithm, cert.Raw)
 }
 
 type mqlCertificateInternal struct {

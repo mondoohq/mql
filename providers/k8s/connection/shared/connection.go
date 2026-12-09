@@ -79,6 +79,25 @@ type AllNamespacesLister interface {
 	AllNamespacesResources(kind string) (*ResourceResult, error)
 }
 
+// APIServerEndpoint is the TLS endpoint of the API server a connection talks
+// to.
+type APIServerEndpoint struct {
+	Host string
+	Port int64
+	// ServerName is the name the client sends in TLS SNI and verifies the
+	// certificate against. Empty when Host is an IP address and the
+	// configuration names no server.
+	ServerName string
+}
+
+// APIServerConnection is implemented by connections that talk to a live API
+// server. Manifest and admission review connections have none.
+type APIServerConnection interface {
+	// APIServerEndpoint returns the API server's TLS endpoint, and false when
+	// the API server is not reached over https.
+	APIServerEndpoint() (APIServerEndpoint, bool)
+}
+
 type ClusterInfo struct {
 	Name string
 }

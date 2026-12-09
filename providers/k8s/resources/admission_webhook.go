@@ -14,6 +14,7 @@ import (
 
 type mqlK8sAdmissionWebhookInternal struct {
 	serviceRef *admissionregistrationv1.ServiceReference
+	caBundle   []byte
 }
 
 // admissionWebhookSpec holds the fields validating and mutating webhooks share.
@@ -172,6 +173,7 @@ func newAdmissionWebhooks(runtime *plugin.Runtime, configurationId string, specs
 			return nil, err
 		}
 		r.(*mqlK8sAdmissionWebhook).serviceRef = specs[i].clientConfig.Service
+		r.(*mqlK8sAdmissionWebhook).caBundle = specs[i].clientConfig.CABundle
 		out = append(out, r)
 	}
 	return out, nil
@@ -218,4 +220,8 @@ func (k *mqlK8sAdmissionMutatingwebhookconfiguration) registeredWebhooks() ([]an
 		specs = append(specs, mutatingWebhookSpec(&k.obj.Webhooks[i]))
 	}
 	return newAdmissionWebhooks(k.MqlRuntime, k.Id.Data, specs)
+}
+
+func (k *mqlK8sAdmissionWebhook) caCertificates() ([]any, error) {
+	return certificateList(k.MqlRuntime, k.caBundle)
 }

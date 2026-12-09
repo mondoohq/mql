@@ -144,6 +144,7 @@ k8s.admission.validatingwebhookconfiguration.uid 11.1.63
 k8s.admission.validatingwebhookconfiguration.webhooks 11.1.63
 k8s.admission.webhook 14.4.2
 k8s.admission.webhook.admissionReviewVersions 14.4.2
+k8s.admission.webhook.caCertificates 14.7.2
 k8s.admission.webhook.failurePolicy 14.4.2
 k8s.admission.webhook.hasCaBundle 14.4.2
 k8s.admission.webhook.matchConditions 14.4.2
@@ -169,6 +170,7 @@ k8s.admissionrequest.userInfo 9.0.0
 k8s.admissionreview 9.0.0
 k8s.admissionreview.request 9.0.0
 k8s.apiResources 9.0.0
+k8s.apiServerTls 14.7.2
 k8s.apiServices 13.0.16
 k8s.apiresource 9.0.0
 k8s.apiresource.categories 9.0.0
@@ -182,6 +184,7 @@ k8s.apiresource.version 9.0.0
 k8s.apiservice 13.0.16
 k8s.apiservice.annotations 13.0.16
 k8s.apiservice.caBundle 13.0.16
+k8s.apiservice.caCertificates 14.7.2
 k8s.apiservice.conditions 13.0.16
 k8s.apiservice.context 13.6.1
 k8s.apiservice.created 13.0.16
@@ -262,6 +265,7 @@ k8s.certificatesigningrequest.finalizers 14.4.2
 k8s.certificatesigningrequest.generation 14.4.2
 k8s.certificatesigningrequest.groups 13.0.16
 k8s.certificatesigningrequest.id 13.0.16
+k8s.certificatesigningrequest.issuedCertificates 14.7.2
 k8s.certificatesigningrequest.kind 13.0.16
 k8s.certificatesigningrequest.labels 13.0.16
 k8s.certificatesigningrequest.managedFields 13.2.2
@@ -269,6 +273,9 @@ k8s.certificatesigningrequest.manifest 13.0.16
 k8s.certificatesigningrequest.name 13.0.16
 k8s.certificatesigningrequest.ownerReferences 13.2.2
 k8s.certificatesigningrequest.request 13.0.16
+k8s.certificatesigningrequest.requestPublicKeyAlgorithm 14.7.2
+k8s.certificatesigningrequest.requestPublicKeyBits 14.7.2
+k8s.certificatesigningrequest.requestSignatureAlgorithm 14.7.2
 k8s.certificatesigningrequest.requesterUid 13.0.16
 k8s.certificatesigningrequest.resourceVersion 13.0.16
 k8s.certificatesigningrequest.signerName 13.0.16
@@ -503,6 +510,7 @@ k8s.customresourcedefinition.conditions 14.4.2
 k8s.customresourcedefinition.context 14.4.2
 k8s.customresourcedefinition.conversionReviewVersions 14.4.2
 k8s.customresourcedefinition.conversionStrategy 14.4.2
+k8s.customresourcedefinition.conversionWebhookCaCertificates 14.7.2
 k8s.customresourcedefinition.conversionWebhookService 14.4.2
 k8s.customresourcedefinition.conversionWebhookServicePath 14.4.2
 k8s.customresourcedefinition.conversionWebhookServicePort 14.4.2
@@ -890,11 +898,13 @@ k8s.externalSecrets 14.5.1
 k8s.gateway 13.0.16
 k8s.gateway.addresses 13.0.16
 k8s.gateway.annotations 13.0.16
+k8s.gateway.backendClientCertificateSecret 14.7.2
 k8s.gateway.conditions 13.0.16
 k8s.gateway.context 13.6.1
 k8s.gateway.created 13.0.16
 k8s.gateway.deletionTimestamp 14.4.2
 k8s.gateway.finalizers 14.4.2
+k8s.gateway.frontendCaCertificates 14.7.2
 k8s.gateway.gatewayClass 13.0.16
 k8s.gateway.gatewayClassName 13.0.16
 k8s.gateway.generation 14.4.2
@@ -917,6 +927,16 @@ k8s.gateway.resourceVersion 13.0.16
 k8s.gateway.services 14.5.1
 k8s.gateway.statusAddresses 13.0.16
 k8s.gateway.tcpRoutes 14.5.1
+k8s.gateway.tlsListener 14.7.2
+k8s.gateway.tlsListener.certificateSecrets 14.7.2
+k8s.gateway.tlsListener.certificates 14.7.2
+k8s.gateway.tlsListener.hostname 14.7.2
+k8s.gateway.tlsListener.mode 14.7.2
+k8s.gateway.tlsListener.name 14.7.2
+k8s.gateway.tlsListener.options 14.7.2
+k8s.gateway.tlsListener.port 14.7.2
+k8s.gateway.tlsListener.protocol 14.7.2
+k8s.gateway.tlsListeners 14.7.2
 k8s.gateway.tlsRoutes 14.5.1
 k8s.gateway.udpRoutes 14.5.1
 k8s.gateway.uid 13.0.16
@@ -1299,6 +1319,7 @@ k8s.listenerSet.name 14.4.2
 k8s.listenerSet.namespace 14.4.2
 k8s.listenerSet.ownerReferences 14.4.2
 k8s.listenerSet.resourceVersion 14.4.2
+k8s.listenerSet.tlsListeners 14.7.2
 k8s.listenerSet.uid 14.4.2
 k8s.listenerSets 14.4.2
 k8s.managedField 13.2.2
@@ -2209,6 +2230,7 @@ k8s.runtimeclass.scheduling 13.10.1
 k8s.runtimeclass.uid 13.10.1
 k8s.secret 9.0.0
 k8s.secret.annotations 9.0.0
+k8s.secret.caCertificates 14.7.2
 k8s.secret.certificateExpiry 13.3.4
 k8s.secret.certificates 9.0.2
 k8s.secret.context 13.6.1
@@ -2230,6 +2252,8 @@ k8s.secret.manifest 9.0.0
 k8s.secret.name 9.0.0
 k8s.secret.namespace 9.0.0
 k8s.secret.ownerReferences 13.2.2
+k8s.secret.privateKeyAlgorithm 14.7.2
+k8s.secret.privateKeyBits 14.7.2
 k8s.secret.resourceVersion 9.0.0
 k8s.secret.secretProviderClasses 14.5.1
 k8s.secret.serviceAccount 14.6.1

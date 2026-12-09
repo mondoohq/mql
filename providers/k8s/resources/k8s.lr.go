@@ -85,6 +85,7 @@ const (
 	ResourceK8sAddon                                     string = "k8s.addon"
 	ResourceK8sGatewayclass                              string = "k8s.gatewayclass"
 	ResourceK8sGateway                                   string = "k8s.gateway"
+	ResourceK8sGatewayTlsListener                        string = "k8s.gateway.tlsListener"
 	ResourceK8sBackendTLSPolicy                          string = "k8s.backendTLSPolicy"
 	ResourceK8sBackendTLSPolicyTargetRef                 string = "k8s.backendTLSPolicy.targetRef"
 	ResourceK8sBackendTLSPolicyCaCertificateRef          string = "k8s.backendTLSPolicy.caCertificateRef"
@@ -399,6 +400,10 @@ func init() {
 			Init:   initK8sGateway,
 			Create: createK8sGateway,
 		},
+		"k8s.gateway.tlsListener": {
+			// to override args, implement: initK8sGatewayTlsListener(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createK8sGatewayTlsListener,
+		},
 		"k8s.backendTLSPolicy": {
 			Init:   initK8sBackendTLSPolicy,
 			Create: createK8sBackendTLSPolicy,
@@ -600,6 +605,9 @@ func CreateResource(runtime *plugin.Runtime, name string, args map[string]*llx.R
 var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.serverVersion": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8s).GetServerVersion()).ToDataRes(types.Dict)
+	},
+	"k8s.apiServerTls": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8s).GetApiServerTls()).ToDataRes(types.Resource("tls"))
 	},
 	"k8s.apiResources": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8s).GetApiResources()).ToDataRes(types.Array(types.Resource("k8s.apiresource")))
@@ -3691,6 +3699,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.secret.certificates": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sSecret).GetCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
 	},
+	"k8s.secret.caCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sSecret).GetCaCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"k8s.secret.privateKeyAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sSecret).GetPrivateKeyAlgorithm()).ToDataRes(types.String)
+	},
+	"k8s.secret.privateKeyBits": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sSecret).GetPrivateKeyBits()).ToDataRes(types.Int)
+	},
 	"k8s.secret.usedBy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sSecret).GetUsedBy()).ToDataRes(types.Array(types.Resource("k8s.pod")))
 	},
@@ -5128,6 +5145,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.customresourcedefinition.conversionReviewVersions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sCustomresourcedefinition).GetConversionReviewVersions()).ToDataRes(types.Array(types.String))
 	},
+	"k8s.customresourcedefinition.conversionWebhookCaCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCustomresourcedefinition).GetConversionWebhookCaCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
 	"k8s.customresourcedefinition.preserveUnknownFields": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sCustomresourcedefinition).GetPreserveUnknownFields()).ToDataRes(types.Bool)
 	},
@@ -6001,6 +6021,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.admission.webhook.hasCaBundle": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sAdmissionWebhook).GetHasCaBundle()).ToDataRes(types.Bool)
 	},
+	"k8s.admission.webhook.caCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionWebhook).GetCaCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
 	"k8s.admission.webhook.rules": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sAdmissionWebhook).GetRules()).ToDataRes(types.Array(types.Dict))
 	},
@@ -6226,8 +6249,41 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.gateway.udpRoutes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sGateway).GetUdpRoutes()).ToDataRes(types.Array(types.Resource("k8s.udproute")))
 	},
+	"k8s.gateway.tlsListeners": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sGateway).GetTlsListeners()).ToDataRes(types.Array(types.Resource("k8s.gateway.tlsListener")))
+	},
+	"k8s.gateway.frontendCaCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sGateway).GetFrontendCaCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"k8s.gateway.backendClientCertificateSecret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sGateway).GetBackendClientCertificateSecret()).ToDataRes(types.Resource("k8s.secret"))
+	},
 	"k8s.gateway.context": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sGateway).GetContext()).ToDataRes(types.Resource("k8s.context"))
+	},
+	"k8s.gateway.tlsListener.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sGatewayTlsListener).GetName()).ToDataRes(types.String)
+	},
+	"k8s.gateway.tlsListener.hostname": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sGatewayTlsListener).GetHostname()).ToDataRes(types.String)
+	},
+	"k8s.gateway.tlsListener.port": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sGatewayTlsListener).GetPort()).ToDataRes(types.Int)
+	},
+	"k8s.gateway.tlsListener.protocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sGatewayTlsListener).GetProtocol()).ToDataRes(types.String)
+	},
+	"k8s.gateway.tlsListener.mode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sGatewayTlsListener).GetMode()).ToDataRes(types.String)
+	},
+	"k8s.gateway.tlsListener.options": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sGatewayTlsListener).GetOptions()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"k8s.gateway.tlsListener.certificateSecrets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sGatewayTlsListener).GetCertificateSecrets()).ToDataRes(types.Array(types.Resource("k8s.secret")))
+	},
+	"k8s.gateway.tlsListener.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sGatewayTlsListener).GetCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
 	},
 	"k8s.backendTLSPolicy.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sBackendTLSPolicy).GetId()).ToDataRes(types.String)
@@ -6363,6 +6419,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.listenerSet.listenerStatus": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sListenerSet).GetListenerStatus()).ToDataRes(types.Array(types.Dict))
+	},
+	"k8s.listenerSet.tlsListeners": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sListenerSet).GetTlsListeners()).ToDataRes(types.Array(types.Resource("k8s.gateway.tlsListener")))
 	},
 	"k8s.listenerSet.conditions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sListenerSet).GetConditions()).ToDataRes(types.Array(types.Dict))
@@ -7360,6 +7419,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.certificatesigningrequest.request": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sCertificatesigningrequest).GetRequest()).ToDataRes(types.String)
 	},
+	"k8s.certificatesigningrequest.requestPublicKeyAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCertificatesigningrequest).GetRequestPublicKeyAlgorithm()).ToDataRes(types.String)
+	},
+	"k8s.certificatesigningrequest.requestPublicKeyBits": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCertificatesigningrequest).GetRequestPublicKeyBits()).ToDataRes(types.Int)
+	},
+	"k8s.certificatesigningrequest.requestSignatureAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCertificatesigningrequest).GetRequestSignatureAlgorithm()).ToDataRes(types.String)
+	},
 	"k8s.certificatesigningrequest.signerName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sCertificatesigningrequest).GetSignerName()).ToDataRes(types.String)
 	},
@@ -7380,6 +7448,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.certificatesigningrequest.certificate": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sCertificatesigningrequest).GetCertificate()).ToDataRes(types.String)
+	},
+	"k8s.certificatesigningrequest.issuedCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCertificatesigningrequest).GetIssuedCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
 	},
 	"k8s.certificatesigningrequest.conditions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sCertificatesigningrequest).GetConditions()).ToDataRes(types.Array(types.Dict))
@@ -7557,6 +7628,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.apiservice.caBundle": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sApiservice).GetCaBundle()).ToDataRes(types.String)
+	},
+	"k8s.apiservice.caCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sApiservice).GetCaCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
 	},
 	"k8s.apiservice.groupPriorityMinimum": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sApiservice).GetGroupPriorityMinimum()).ToDataRes(types.Int)
@@ -8035,6 +8109,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.serverVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8s).ServerVersion, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"k8s.apiServerTls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8s).ApiServerTls, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
 		return
 	},
 	"k8s.apiResources": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -12237,6 +12315,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sSecret).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"k8s.secret.caCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecret).CaCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.secret.privateKeyAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecret).PrivateKeyAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.secret.privateKeyBits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecret).PrivateKeyBits, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
 	"k8s.secret.usedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sSecret).UsedBy, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -14265,6 +14355,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sCustomresourcedefinition).ConversionReviewVersions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"k8s.customresourcedefinition.conversionWebhookCaCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCustomresourcedefinition).ConversionWebhookCaCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"k8s.customresourcedefinition.preserveUnknownFields": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sCustomresourcedefinition).PreserveUnknownFields, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -15493,6 +15587,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sAdmissionWebhook).HasCaBundle, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"k8s.admission.webhook.caCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionWebhook).CaCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"k8s.admission.webhook.rules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sAdmissionWebhook).Rules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -15809,8 +15907,56 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sGateway).UdpRoutes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"k8s.gateway.tlsListeners": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sGateway).TlsListeners, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.gateway.frontendCaCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sGateway).FrontendCaCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.gateway.backendClientCertificateSecret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sGateway).BackendClientCertificateSecret, ok = plugin.RawToTValue[*mqlK8sSecret](v.Value, v.Error)
+		return
+	},
 	"k8s.gateway.context": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sGateway).Context, ok = plugin.RawToTValue[*mqlK8sContext](v.Value, v.Error)
+		return
+	},
+	"k8s.gateway.tlsListener.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sGatewayTlsListener).__id, ok = v.Value.(string)
+		return
+	},
+	"k8s.gateway.tlsListener.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sGatewayTlsListener).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.gateway.tlsListener.hostname": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sGatewayTlsListener).Hostname, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.gateway.tlsListener.port": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sGatewayTlsListener).Port, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"k8s.gateway.tlsListener.protocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sGatewayTlsListener).Protocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.gateway.tlsListener.mode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sGatewayTlsListener).Mode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.gateway.tlsListener.options": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sGatewayTlsListener).Options, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"k8s.gateway.tlsListener.certificateSecrets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sGatewayTlsListener).CertificateSecrets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.gateway.tlsListener.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sGatewayTlsListener).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"k8s.backendTLSPolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -16007,6 +16153,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.listenerSet.listenerStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sListenerSet).ListenerStatus, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.listenerSet.tlsListeners": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sListenerSet).TlsListeners, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"k8s.listenerSet.conditions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -17397,6 +17547,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sCertificatesigningrequest).Request, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"k8s.certificatesigningrequest.requestPublicKeyAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCertificatesigningrequest).RequestPublicKeyAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.certificatesigningrequest.requestPublicKeyBits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCertificatesigningrequest).RequestPublicKeyBits, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"k8s.certificatesigningrequest.requestSignatureAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCertificatesigningrequest).RequestSignatureAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"k8s.certificatesigningrequest.signerName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sCertificatesigningrequest).SignerName, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -17423,6 +17585,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.certificatesigningrequest.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sCertificatesigningrequest).Certificate, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.certificatesigningrequest.issuedCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCertificatesigningrequest).IssuedCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"k8s.certificatesigningrequest.conditions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -17675,6 +17841,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.apiservice.caBundle": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sApiservice).CaBundle, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.apiservice.caCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sApiservice).CaCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"k8s.apiservice.groupPriorityMinimum": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -18355,6 +18525,7 @@ type mqlK8s struct {
 	__id       string
 	mqlK8sInternal
 	ServerVersion                     plugin.TValue[any]
+	ApiServerTls                      plugin.TValue[plugin.Resource]
 	ApiResources                      plugin.TValue[[]any]
 	Namespaces                        plugin.TValue[[]any]
 	Nodes                             plugin.TValue[[]any]
@@ -18462,6 +18633,22 @@ func (c *mqlK8s) MqlID() string {
 func (c *mqlK8s) GetServerVersion() *plugin.TValue[any] {
 	return plugin.GetOrCompute[any](&c.ServerVersion, func() (any, error) {
 		return c.serverVersion()
+	})
+}
+
+func (c *mqlK8s) GetApiServerTls() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.ApiServerTls, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s", c.__id, "apiServerTls")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.apiServerTls()
 	})
 }
 
@@ -28340,6 +28527,9 @@ type mqlK8sSecret struct {
 	Type                  plugin.TValue[string]
 	Immutable             plugin.TValue[bool]
 	Certificates          plugin.TValue[[]any]
+	CaCertificates        plugin.TValue[[]any]
+	PrivateKeyAlgorithm   plugin.TValue[string]
+	PrivateKeyBits        plugin.TValue[int64]
 	UsedBy                plugin.TValue[[]any]
 	IsServiceAccountToken plugin.TValue[bool]
 	ServiceAccount        plugin.TValue[*mqlK8sServiceaccount]
@@ -28509,6 +28699,34 @@ func (c *mqlK8sSecret) GetCertificates() *plugin.TValue[[]any] {
 		}
 
 		return c.certificates()
+	})
+}
+
+func (c *mqlK8sSecret) GetCaCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CaCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.secret", c.__id, "caCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.caCertificates()
+	})
+}
+
+func (c *mqlK8sSecret) GetPrivateKeyAlgorithm() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.PrivateKeyAlgorithm, func() (string, error) {
+		return c.privateKeyAlgorithm()
+	})
+}
+
+func (c *mqlK8sSecret) GetPrivateKeyBits() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.PrivateKeyBits, func() (int64, error) {
+		return c.privateKeyBits()
 	})
 }
 
@@ -33471,32 +33689,33 @@ type mqlK8sCustomresourcedefinition struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlK8sCustomresourcedefinitionInternal
-	Id                           plugin.TValue[string]
-	Uid                          plugin.TValue[string]
-	ResourceVersion              plugin.TValue[string]
-	Labels                       plugin.TValue[map[string]any]
-	Annotations                  plugin.TValue[map[string]any]
-	OwnerReferences              plugin.TValue[[]any]
-	ManagedFields                plugin.TValue[[]any]
-	Name                         plugin.TValue[string]
-	Kind                         plugin.TValue[string]
-	Created                      plugin.TValue[*time.Time]
-	Manifest                     plugin.TValue[any]
-	Group                        plugin.TValue[string]
-	Names                        plugin.TValue[any]
-	Scope                        plugin.TValue[string]
-	Versions                     plugin.TValue[[]any]
-	StoredVersions               plugin.TValue[[]any]
-	ConversionStrategy           plugin.TValue[string]
-	ConversionWebhookService     plugin.TValue[*mqlK8sService]
-	ConversionWebhookUrl         plugin.TValue[string]
-	ConversionWebhookServicePath plugin.TValue[string]
-	ConversionWebhookServicePort plugin.TValue[int64]
-	ConversionReviewVersions     plugin.TValue[[]any]
-	PreserveUnknownFields        plugin.TValue[bool]
-	Conditions                   plugin.TValue[[]any]
-	Instances                    plugin.TValue[[]any]
-	Context                      plugin.TValue[*mqlK8sContext]
+	Id                              plugin.TValue[string]
+	Uid                             plugin.TValue[string]
+	ResourceVersion                 plugin.TValue[string]
+	Labels                          plugin.TValue[map[string]any]
+	Annotations                     plugin.TValue[map[string]any]
+	OwnerReferences                 plugin.TValue[[]any]
+	ManagedFields                   plugin.TValue[[]any]
+	Name                            plugin.TValue[string]
+	Kind                            plugin.TValue[string]
+	Created                         plugin.TValue[*time.Time]
+	Manifest                        plugin.TValue[any]
+	Group                           plugin.TValue[string]
+	Names                           plugin.TValue[any]
+	Scope                           plugin.TValue[string]
+	Versions                        plugin.TValue[[]any]
+	StoredVersions                  plugin.TValue[[]any]
+	ConversionStrategy              plugin.TValue[string]
+	ConversionWebhookService        plugin.TValue[*mqlK8sService]
+	ConversionWebhookUrl            plugin.TValue[string]
+	ConversionWebhookServicePath    plugin.TValue[string]
+	ConversionWebhookServicePort    plugin.TValue[int64]
+	ConversionReviewVersions        plugin.TValue[[]any]
+	ConversionWebhookCaCertificates plugin.TValue[[]any]
+	PreserveUnknownFields           plugin.TValue[bool]
+	Conditions                      plugin.TValue[[]any]
+	Instances                       plugin.TValue[[]any]
+	Context                         plugin.TValue[*mqlK8sContext]
 }
 
 // createK8sCustomresourcedefinition creates a new instance of this resource
@@ -33676,6 +33895,22 @@ func (c *mqlK8sCustomresourcedefinition) GetConversionWebhookServicePort() *plug
 
 func (c *mqlK8sCustomresourcedefinition) GetConversionReviewVersions() *plugin.TValue[[]any] {
 	return &c.ConversionReviewVersions
+}
+
+func (c *mqlK8sCustomresourcedefinition) GetConversionWebhookCaCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ConversionWebhookCaCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.customresourcedefinition", c.__id, "conversionWebhookCaCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.conversionWebhookCaCertificates()
+	})
 }
 
 func (c *mqlK8sCustomresourcedefinition) GetPreserveUnknownFields() *plugin.TValue[bool] {
@@ -36657,6 +36892,7 @@ type mqlK8sAdmissionWebhook struct {
 	ServicePath             plugin.TValue[string]
 	ServicePort             plugin.TValue[int64]
 	HasCaBundle             plugin.TValue[bool]
+	CaCertificates          plugin.TValue[[]any]
 	Rules                   plugin.TValue[[]any]
 	FailurePolicy           plugin.TValue[string]
 	MatchPolicy             plugin.TValue[string]
@@ -36735,6 +36971,22 @@ func (c *mqlK8sAdmissionWebhook) GetServicePort() *plugin.TValue[int64] {
 
 func (c *mqlK8sAdmissionWebhook) GetHasCaBundle() *plugin.TValue[bool] {
 	return &c.HasCaBundle
+}
+
+func (c *mqlK8sAdmissionWebhook) GetCaCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CaCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.admission.webhook", c.__id, "caCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.caCertificates()
+	})
 }
 
 func (c *mqlK8sAdmissionWebhook) GetRules() *plugin.TValue[[]any] {
@@ -37134,38 +37386,41 @@ type mqlK8sGateway struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlK8sGatewayInternal
-	Id                plugin.TValue[string]
-	Uid               plugin.TValue[string]
-	ResourceVersion   plugin.TValue[string]
-	Labels            plugin.TValue[map[string]any]
-	Annotations       plugin.TValue[map[string]any]
-	OwnerReferences   plugin.TValue[[]any]
-	ManagedFields     plugin.TValue[[]any]
-	Finalizers        plugin.TValue[[]any]
-	DeletionTimestamp plugin.TValue[*time.Time]
-	Generation        plugin.TValue[int64]
-	Name              plugin.TValue[string]
-	Namespace         plugin.TValue[string]
-	Kind              plugin.TValue[string]
-	Created           plugin.TValue[*time.Time]
-	Manifest          plugin.TValue[any]
-	GatewayClassName  plugin.TValue[string]
-	GatewayClass      plugin.TValue[*mqlK8sGatewayclass]
-	Listeners         plugin.TValue[[]any]
-	Addresses         plugin.TValue[[]any]
-	Infrastructure    plugin.TValue[any]
-	StatusAddresses   plugin.TValue[[]any]
-	ListenerStatus    plugin.TValue[[]any]
-	Conditions        plugin.TValue[[]any]
-	Services          plugin.TValue[[]any]
-	Pods              plugin.TValue[[]any]
-	NetworkExposures  plugin.TValue[[]any]
-	HttpRoutes        plugin.TValue[[]any]
-	GrpcRoutes        plugin.TValue[[]any]
-	TlsRoutes         plugin.TValue[[]any]
-	TcpRoutes         plugin.TValue[[]any]
-	UdpRoutes         plugin.TValue[[]any]
-	Context           plugin.TValue[*mqlK8sContext]
+	Id                             plugin.TValue[string]
+	Uid                            plugin.TValue[string]
+	ResourceVersion                plugin.TValue[string]
+	Labels                         plugin.TValue[map[string]any]
+	Annotations                    plugin.TValue[map[string]any]
+	OwnerReferences                plugin.TValue[[]any]
+	ManagedFields                  plugin.TValue[[]any]
+	Finalizers                     plugin.TValue[[]any]
+	DeletionTimestamp              plugin.TValue[*time.Time]
+	Generation                     plugin.TValue[int64]
+	Name                           plugin.TValue[string]
+	Namespace                      plugin.TValue[string]
+	Kind                           plugin.TValue[string]
+	Created                        plugin.TValue[*time.Time]
+	Manifest                       plugin.TValue[any]
+	GatewayClassName               plugin.TValue[string]
+	GatewayClass                   plugin.TValue[*mqlK8sGatewayclass]
+	Listeners                      plugin.TValue[[]any]
+	Addresses                      plugin.TValue[[]any]
+	Infrastructure                 plugin.TValue[any]
+	StatusAddresses                plugin.TValue[[]any]
+	ListenerStatus                 plugin.TValue[[]any]
+	Conditions                     plugin.TValue[[]any]
+	Services                       plugin.TValue[[]any]
+	Pods                           plugin.TValue[[]any]
+	NetworkExposures               plugin.TValue[[]any]
+	HttpRoutes                     plugin.TValue[[]any]
+	GrpcRoutes                     plugin.TValue[[]any]
+	TlsRoutes                      plugin.TValue[[]any]
+	TcpRoutes                      plugin.TValue[[]any]
+	UdpRoutes                      plugin.TValue[[]any]
+	TlsListeners                   plugin.TValue[[]any]
+	FrontendCaCertificates         plugin.TValue[[]any]
+	BackendClientCertificateSecret plugin.TValue[*mqlK8sSecret]
+	Context                        plugin.TValue[*mqlK8sContext]
 }
 
 // createK8sGateway creates a new instance of this resource
@@ -37473,6 +37728,54 @@ func (c *mqlK8sGateway) GetUdpRoutes() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlK8sGateway) GetTlsListeners() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TlsListeners, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.gateway", c.__id, "tlsListeners")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.tlsListeners()
+	})
+}
+
+func (c *mqlK8sGateway) GetFrontendCaCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.FrontendCaCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.gateway", c.__id, "frontendCaCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.frontendCaCertificates()
+	})
+}
+
+func (c *mqlK8sGateway) GetBackendClientCertificateSecret() *plugin.TValue[*mqlK8sSecret] {
+	return plugin.GetOrCompute[*mqlK8sSecret](&c.BackendClientCertificateSecret, func() (*mqlK8sSecret, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.gateway", c.__id, "backendClientCertificateSecret")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sSecret), nil
+			}
+		}
+
+		return c.backendClientCertificateSecret()
+	})
+}
+
 func (c *mqlK8sGateway) GetContext() *plugin.TValue[*mqlK8sContext] {
 	return plugin.GetOrCompute[*mqlK8sContext](&c.Context, func() (*mqlK8sContext, error) {
 		if c.MqlRuntime.HasRecording {
@@ -37486,6 +37789,109 @@ func (c *mqlK8sGateway) GetContext() *plugin.TValue[*mqlK8sContext] {
 		}
 
 		return c.context()
+	})
+}
+
+// mqlK8sGatewayTlsListener for the k8s.gateway.tlsListener resource
+type mqlK8sGatewayTlsListener struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlK8sGatewayTlsListenerInternal
+	Name               plugin.TValue[string]
+	Hostname           plugin.TValue[string]
+	Port               plugin.TValue[int64]
+	Protocol           plugin.TValue[string]
+	Mode               plugin.TValue[string]
+	Options            plugin.TValue[map[string]any]
+	CertificateSecrets plugin.TValue[[]any]
+	Certificates       plugin.TValue[[]any]
+}
+
+// createK8sGatewayTlsListener creates a new instance of this resource
+func createK8sGatewayTlsListener(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlK8sGatewayTlsListener{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("k8s.gateway.tlsListener", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlK8sGatewayTlsListener) MqlName() string {
+	return "k8s.gateway.tlsListener"
+}
+
+func (c *mqlK8sGatewayTlsListener) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlK8sGatewayTlsListener) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlK8sGatewayTlsListener) GetHostname() *plugin.TValue[string] {
+	return &c.Hostname
+}
+
+func (c *mqlK8sGatewayTlsListener) GetPort() *plugin.TValue[int64] {
+	return &c.Port
+}
+
+func (c *mqlK8sGatewayTlsListener) GetProtocol() *plugin.TValue[string] {
+	return &c.Protocol
+}
+
+func (c *mqlK8sGatewayTlsListener) GetMode() *plugin.TValue[string] {
+	return &c.Mode
+}
+
+func (c *mqlK8sGatewayTlsListener) GetOptions() *plugin.TValue[map[string]any] {
+	return &c.Options
+}
+
+func (c *mqlK8sGatewayTlsListener) GetCertificateSecrets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CertificateSecrets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.gateway.tlsListener", c.__id, "certificateSecrets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificateSecrets()
+	})
+}
+
+func (c *mqlK8sGatewayTlsListener) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.gateway.tlsListener", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
 	})
 }
 
@@ -37883,6 +38289,7 @@ type mqlK8sListenerSet struct {
 	Gateway         plugin.TValue[*mqlK8sGateway]
 	Listeners       plugin.TValue[[]any]
 	ListenerStatus  plugin.TValue[[]any]
+	TlsListeners    plugin.TValue[[]any]
 	Conditions      plugin.TValue[[]any]
 	Context         plugin.TValue[*mqlK8sContext]
 }
@@ -38024,6 +38431,22 @@ func (c *mqlK8sListenerSet) GetListeners() *plugin.TValue[[]any] {
 
 func (c *mqlK8sListenerSet) GetListenerStatus() *plugin.TValue[[]any] {
 	return &c.ListenerStatus
+}
+
+func (c *mqlK8sListenerSet) GetTlsListeners() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TlsListeners, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.listenerSet", c.__id, "tlsListeners")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.tlsListeners()
+	})
 }
 
 func (c *mqlK8sListenerSet) GetConditions() *plugin.TValue[[]any] {
@@ -41278,30 +41701,34 @@ type mqlK8sCertificatesigningrequest struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlK8sCertificatesigningrequestInternal
-	Id                plugin.TValue[string]
-	Uid               plugin.TValue[string]
-	ResourceVersion   plugin.TValue[string]
-	Labels            plugin.TValue[map[string]any]
-	Annotations       plugin.TValue[map[string]any]
-	OwnerReferences   plugin.TValue[[]any]
-	ManagedFields     plugin.TValue[[]any]
-	Finalizers        plugin.TValue[[]any]
-	DeletionTimestamp plugin.TValue[*time.Time]
-	Generation        plugin.TValue[int64]
-	Name              plugin.TValue[string]
-	Kind              plugin.TValue[string]
-	Created           plugin.TValue[*time.Time]
-	Manifest          plugin.TValue[any]
-	Request           plugin.TValue[string]
-	SignerName        plugin.TValue[string]
-	ExpirationSeconds plugin.TValue[int64]
-	Usages            plugin.TValue[[]any]
-	Username          plugin.TValue[string]
-	RequesterUid      plugin.TValue[string]
-	Groups            plugin.TValue[[]any]
-	Certificate       plugin.TValue[string]
-	Conditions        plugin.TValue[[]any]
-	Context           plugin.TValue[*mqlK8sContext]
+	Id                        plugin.TValue[string]
+	Uid                       plugin.TValue[string]
+	ResourceVersion           plugin.TValue[string]
+	Labels                    plugin.TValue[map[string]any]
+	Annotations               plugin.TValue[map[string]any]
+	OwnerReferences           plugin.TValue[[]any]
+	ManagedFields             plugin.TValue[[]any]
+	Finalizers                plugin.TValue[[]any]
+	DeletionTimestamp         plugin.TValue[*time.Time]
+	Generation                plugin.TValue[int64]
+	Name                      plugin.TValue[string]
+	Kind                      plugin.TValue[string]
+	Created                   plugin.TValue[*time.Time]
+	Manifest                  plugin.TValue[any]
+	Request                   plugin.TValue[string]
+	RequestPublicKeyAlgorithm plugin.TValue[string]
+	RequestPublicKeyBits      plugin.TValue[int64]
+	RequestSignatureAlgorithm plugin.TValue[string]
+	SignerName                plugin.TValue[string]
+	ExpirationSeconds         plugin.TValue[int64]
+	Usages                    plugin.TValue[[]any]
+	Username                  plugin.TValue[string]
+	RequesterUid              plugin.TValue[string]
+	Groups                    plugin.TValue[[]any]
+	Certificate               plugin.TValue[string]
+	IssuedCertificates        plugin.TValue[[]any]
+	Conditions                plugin.TValue[[]any]
+	Context                   plugin.TValue[*mqlK8sContext]
 }
 
 // createK8sCertificatesigningrequest creates a new instance of this resource
@@ -41437,6 +41864,24 @@ func (c *mqlK8sCertificatesigningrequest) GetRequest() *plugin.TValue[string] {
 	return &c.Request
 }
 
+func (c *mqlK8sCertificatesigningrequest) GetRequestPublicKeyAlgorithm() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.RequestPublicKeyAlgorithm, func() (string, error) {
+		return c.requestPublicKeyAlgorithm()
+	})
+}
+
+func (c *mqlK8sCertificatesigningrequest) GetRequestPublicKeyBits() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.RequestPublicKeyBits, func() (int64, error) {
+		return c.requestPublicKeyBits()
+	})
+}
+
+func (c *mqlK8sCertificatesigningrequest) GetRequestSignatureAlgorithm() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.RequestSignatureAlgorithm, func() (string, error) {
+		return c.requestSignatureAlgorithm()
+	})
+}
+
 func (c *mqlK8sCertificatesigningrequest) GetSignerName() *plugin.TValue[string] {
 	return &c.SignerName
 }
@@ -41463,6 +41908,22 @@ func (c *mqlK8sCertificatesigningrequest) GetGroups() *plugin.TValue[[]any] {
 
 func (c *mqlK8sCertificatesigningrequest) GetCertificate() *plugin.TValue[string] {
 	return &c.Certificate
+}
+
+func (c *mqlK8sCertificatesigningrequest) GetIssuedCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IssuedCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.certificatesigningrequest", c.__id, "issuedCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.issuedCertificates()
+	})
 }
 
 func (c *mqlK8sCertificatesigningrequest) GetConditions() *plugin.TValue[[]any] {
@@ -41950,6 +42411,7 @@ type mqlK8sApiservice struct {
 	Version               plugin.TValue[string]
 	InsecureSkipTLSVerify plugin.TValue[bool]
 	CaBundle              plugin.TValue[string]
+	CaCertificates        plugin.TValue[[]any]
 	GroupPriorityMinimum  plugin.TValue[int64]
 	VersionPriority       plugin.TValue[int64]
 	ServiceName           plugin.TValue[string]
@@ -42103,6 +42565,22 @@ func (c *mqlK8sApiservice) GetInsecureSkipTLSVerify() *plugin.TValue[bool] {
 
 func (c *mqlK8sApiservice) GetCaBundle() *plugin.TValue[string] {
 	return &c.CaBundle
+}
+
+func (c *mqlK8sApiservice) GetCaCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CaCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.apiservice", c.__id, "caCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.caCertificates()
+	})
 }
 
 func (c *mqlK8sApiservice) GetGroupPriorityMinimum() *plugin.TValue[int64] {

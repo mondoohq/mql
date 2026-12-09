@@ -5,6 +5,12 @@ package resources
 
 import (
 	"bytes"
+	"crypto"
+	"crypto/dsa" //nolint:staticcheck // DSA keys are still found in ssh-auth secrets
+	"crypto/ecdsa"
+	"crypto/ed25519"
+	"crypto/mldsa"
+	"crypto/rsa"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
@@ -15,6 +21,8 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
+	"go.mondoo.com/mql/providers/network/resources/certificates"
+	"golang.org/x/crypto/ssh"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -149,27 +157,7 @@ func (k *mqlK8sSecret) certificates() ([]any, error) {
 	if len(certs) == 0 {
 		return nil, nil
 	}
-
-	var buf bytes.Buffer
-	for _, cert := range certs {
-		if err := pem.Encode(&buf, &pem.Block{Type: "CERTIFICATE", Bytes: cert.Raw}); err != nil {
-			return nil, err
-		}
-	}
-
-	c, err := k.MqlRuntime.CreateSharedResource("certificates", map[string]*llx.RawData{
-		"pem": llx.StringData(buf.String()),
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	list, err := k.MqlRuntime.GetSharedData("certificates", c.MqlID(), "list")
-	if err != nil {
-		return nil, err
-	}
-
-	return list.Value.([]any), nil
+	return certificateResources(k.MqlRuntime, certs)
 }
 
 func (k *mqlK8sSecret) usedBy() ([]any, error) {
@@ -226,4 +214,121 @@ func (k *mqlK8sSecret) managedFields() ([]any, error) {
 
 func (k *mqlK8sSecret) immutable() (bool, error) {
 	return k.obj.Immutable != nil && *k.obj.Immutable, nil
+}
+
+// secretValue returns the value of a key from data, or from stringData,
+// which a manifest may use instead.
+func (k *mqlK8sSecret) secretValue(key string) ([]byte, bool) {
+	if k.obj == nil {
+		return nil, false
+	}
+	if v, ok := k.obj.Data[key]; ok {
+		return v, true
+	}
+	if v, ok := k.obj.StringData[key]; ok {
+		return []byte(v), true
+	}
+	return nil, false
+}
+
+func (k *mqlK8sSecret) caCertificates() ([]any, error) {
+	raw, _ := k.secretValue("ca.crt")
+	return certificateList(k.MqlRuntime, raw)
+}
+
+// privateKey returns the PEM private key of a kubernetes.io/tls or
+// kubernetes.io/ssh-auth secret.
+func (k *mqlK8sSecret) privateKey() ([]byte, bool) {
+	if k.obj == nil {
+		return nil, false
+	}
+	switch k.obj.Type {
+	case corev1.SecretTypeTLS:
+		return k.secretValue(corev1.TLSPrivateKeyKey)
+	case corev1.SecretTypeSSHAuth:
+		return k.secretValue(corev1.SSHAuthPrivateKey)
+	}
+	return nil, false
+}
+
+func (k *mqlK8sSecret) privateKeyAlgorithm() (string, error) {
+	raw, _ := k.privateKey()
+	algorithm, _, ok := privateKeyAlgorithmBits(raw)
+	if !ok {
+		k.PrivateKeyAlgorithm.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return algorithm, nil
+}
+
+func (k *mqlK8sSecret) privateKeyBits() (int64, error) {
+	raw, _ := k.privateKey()
+	_, bits, ok := privateKeyAlgorithmBits(raw)
+	if !ok {
+		k.PrivateKeyBits.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
+	}
+	return bits, nil
+}
+
+// privateKeyAlgorithmBits reads the algorithm and size of the first private
+// key in a PEM document, skipping blocks that hold no key, such as the EC
+// PARAMETERS block openssl writes before an EC key. A passphrase-protected
+// OpenSSH key is read from its public half, which is stored unencrypted. ok is
+// false when no key parses or its algorithm is not recognized.
+func privateKeyAlgorithmBits(raw []byte) (string, int64, bool) {
+	rest := raw
+	for {
+		var block *pem.Block
+		block, rest = pem.Decode(rest)
+		if block == nil {
+			return "", 0, false
+		}
+		if !strings.HasSuffix(block.Type, "PRIVATE KEY") {
+			continue
+		}
+
+		var pub crypto.PublicKey
+		key, err := ssh.ParseRawPrivateKey(pem.EncodeToMemory(block))
+		if err != nil {
+			var missing *ssh.PassphraseMissingError
+			if !errors.As(err, &missing) || missing.PublicKey == nil {
+				return "", 0, false
+			}
+			cpk, ok := missing.PublicKey.(ssh.CryptoPublicKey)
+			if !ok {
+				return "", 0, false
+			}
+			pub = cpk.CryptoPublicKey()
+		} else {
+			signer, ok := key.(crypto.Signer)
+			if !ok {
+				// ssh returns ed25519 keys as a pointer, which is not a Signer
+				if _, isEd := key.(*ed25519.PrivateKey); isEd {
+					return "Ed25519", 256, true
+				}
+				return "", 0, false
+			}
+			pub = signer.Public()
+		}
+		return publicKeyAlgorithmBits(pub)
+	}
+}
+
+// publicKeyAlgorithmBits names a public key's algorithm the way
+// network.certificate does, with its size in bits.
+func publicKeyAlgorithmBits(pub crypto.PublicKey) (string, int64, bool) {
+	switch k := pub.(type) {
+	case *rsa.PublicKey:
+		return "RSA", int64(k.N.BitLen()), true
+	case *ecdsa.PublicKey:
+		return "ECDSA", int64(k.Curve.Params().BitSize), true
+	case ed25519.PublicKey:
+		return "Ed25519", 256, true
+	case *dsa.PublicKey:
+		return "DSA", int64(k.P.BitLen()), true
+	case *mldsa.PublicKey:
+		return "ML-DSA", certificates.PublicKeyBits(k), true
+	}
+	return "", 0, false
 }

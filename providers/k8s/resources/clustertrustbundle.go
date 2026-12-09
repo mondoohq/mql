@@ -4,9 +4,6 @@
 package resources
 
 import (
-	"bytes"
-	"encoding/pem"
-
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
@@ -108,27 +105,5 @@ func initK8sClusterTrustBundle(runtime *plugin.Runtime, args map[string]*llx.Raw
 // so blocks that are not certificates or that fail to parse are skipped
 // rather than failing the field.
 func (k *mqlK8sClusterTrustBundle) certificates() ([]any, error) {
-	certs := parsePEMCertificates([]byte(k.obj.Spec.TrustBundle))
-	if len(certs) == 0 {
-		return []any{}, nil
-	}
-
-	var buf bytes.Buffer
-	for _, cert := range certs {
-		if err := pem.Encode(&buf, &pem.Block{Type: "CERTIFICATE", Bytes: cert.Raw}); err != nil {
-			return nil, err
-		}
-	}
-
-	c, err := k.MqlRuntime.CreateSharedResource("certificates", map[string]*llx.RawData{
-		"pem": llx.StringData(buf.String()),
-	})
-	if err != nil {
-		return nil, err
-	}
-	list, err := k.MqlRuntime.GetSharedData("certificates", c.MqlID(), "list")
-	if err != nil {
-		return nil, err
-	}
-	return list.Value.([]any), nil
+	return certificateList(k.MqlRuntime, []byte(k.obj.Spec.TrustBundle))
 }
