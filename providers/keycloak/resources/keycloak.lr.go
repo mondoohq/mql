@@ -537,6 +537,39 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"keycloak.client.pkceCodeChallengeMethod": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlKeycloakClient).GetPkceCodeChallengeMethod()).ToDataRes(types.String)
 	},
+	"keycloak.client.jwtCredentialCertificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKeycloakClient).GetJwtCredentialCertificate()).ToDataRes(types.Resource("certificate"))
+	},
+	"keycloak.client.samlSignatureAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKeycloakClient).GetSamlSignatureAlgorithm()).ToDataRes(types.String)
+	},
+	"keycloak.client.samlServerSignature": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKeycloakClient).GetSamlServerSignature()).ToDataRes(types.Bool)
+	},
+	"keycloak.client.samlAssertionSignature": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKeycloakClient).GetSamlAssertionSignature()).ToDataRes(types.Bool)
+	},
+	"keycloak.client.samlClientSignature": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKeycloakClient).GetSamlClientSignature()).ToDataRes(types.Bool)
+	},
+	"keycloak.client.samlEncrypt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKeycloakClient).GetSamlEncrypt()).ToDataRes(types.Bool)
+	},
+	"keycloak.client.samlEncryptionAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKeycloakClient).GetSamlEncryptionAlgorithm()).ToDataRes(types.String)
+	},
+	"keycloak.client.samlEncryptionKeyAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKeycloakClient).GetSamlEncryptionKeyAlgorithm()).ToDataRes(types.String)
+	},
+	"keycloak.client.samlEncryptionDigestMethod": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKeycloakClient).GetSamlEncryptionDigestMethod()).ToDataRes(types.String)
+	},
+	"keycloak.client.samlSigningCertificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKeycloakClient).GetSamlSigningCertificate()).ToDataRes(types.Resource("certificate"))
+	},
+	"keycloak.client.samlEncryptionCertificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKeycloakClient).GetSamlEncryptionCertificate()).ToDataRes(types.Resource("certificate"))
+	},
 	"keycloak.client.attributes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlKeycloakClient).GetAttributes()).ToDataRes(types.Map(types.String, types.String))
 	},
@@ -849,6 +882,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"keycloak.identityProvider.defaultScope": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlKeycloakIdentityProvider).GetDefaultScope()).ToDataRes(types.String)
 	},
+	"keycloak.identityProvider.signatureAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKeycloakIdentityProvider).GetSignatureAlgorithm()).ToDataRes(types.String)
+	},
+	"keycloak.identityProvider.wantAuthnRequestsSigned": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKeycloakIdentityProvider).GetWantAuthnRequestsSigned()).ToDataRes(types.Bool)
+	},
+	"keycloak.identityProvider.wantAssertionsSigned": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKeycloakIdentityProvider).GetWantAssertionsSigned()).ToDataRes(types.Bool)
+	},
+	"keycloak.identityProvider.wantAssertionsEncrypted": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKeycloakIdentityProvider).GetWantAssertionsEncrypted()).ToDataRes(types.Bool)
+	},
+	"keycloak.identityProvider.encryptionAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKeycloakIdentityProvider).GetEncryptionAlgorithm()).ToDataRes(types.String)
+	},
+	"keycloak.identityProvider.signingCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKeycloakIdentityProvider).GetSigningCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
 	"keycloak.identityProvider.config": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlKeycloakIdentityProvider).GetConfig()).ToDataRes(types.Map(types.String, types.String))
 	},
@@ -1007,6 +1058,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"keycloak.realm.key.isActive": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlKeycloakRealmKey).GetIsActive()).ToDataRes(types.Bool)
+	},
+	"keycloak.realm.key.x509Certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKeycloakRealmKey).GetX509Certificate()).ToDataRes(types.Resource("certificate"))
+	},
+	"keycloak.realm.key.keyProvider": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKeycloakRealmKey).GetKeyProvider()).ToDataRes(types.Resource("keycloak.component"))
 	},
 	"keycloak.realm.key.realm": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlKeycloakRealmKey).GetRealm()).ToDataRes(types.Resource("keycloak.realm"))
@@ -1583,6 +1640,50 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlKeycloakClient).PkceCodeChallengeMethod, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"keycloak.client.jwtCredentialCertificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKeycloakClient).JwtCredentialCertificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
+	"keycloak.client.samlSignatureAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKeycloakClient).SamlSignatureAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"keycloak.client.samlServerSignature": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKeycloakClient).SamlServerSignature, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"keycloak.client.samlAssertionSignature": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKeycloakClient).SamlAssertionSignature, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"keycloak.client.samlClientSignature": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKeycloakClient).SamlClientSignature, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"keycloak.client.samlEncrypt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKeycloakClient).SamlEncrypt, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"keycloak.client.samlEncryptionAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKeycloakClient).SamlEncryptionAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"keycloak.client.samlEncryptionKeyAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKeycloakClient).SamlEncryptionKeyAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"keycloak.client.samlEncryptionDigestMethod": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKeycloakClient).SamlEncryptionDigestMethod, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"keycloak.client.samlSigningCertificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKeycloakClient).SamlSigningCertificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
+	"keycloak.client.samlEncryptionCertificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKeycloakClient).SamlEncryptionCertificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
 	"keycloak.client.attributes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlKeycloakClient).Attributes, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
@@ -2023,6 +2124,30 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlKeycloakIdentityProvider).DefaultScope, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"keycloak.identityProvider.signatureAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKeycloakIdentityProvider).SignatureAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"keycloak.identityProvider.wantAuthnRequestsSigned": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKeycloakIdentityProvider).WantAuthnRequestsSigned, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"keycloak.identityProvider.wantAssertionsSigned": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKeycloakIdentityProvider).WantAssertionsSigned, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"keycloak.identityProvider.wantAssertionsEncrypted": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKeycloakIdentityProvider).WantAssertionsEncrypted, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"keycloak.identityProvider.encryptionAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKeycloakIdentityProvider).EncryptionAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"keycloak.identityProvider.signingCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKeycloakIdentityProvider).SigningCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"keycloak.identityProvider.config": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlKeycloakIdentityProvider).Config, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
@@ -2249,6 +2374,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"keycloak.realm.key.isActive": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlKeycloakRealmKey).IsActive, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"keycloak.realm.key.x509Certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKeycloakRealmKey).X509Certificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
+	"keycloak.realm.key.keyProvider": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKeycloakRealmKey).KeyProvider, ok = plugin.RawToTValue[*mqlKeycloakComponent](v.Value, v.Error)
 		return
 	},
 	"keycloak.realm.key.realm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3299,6 +3432,17 @@ type mqlKeycloakClient struct {
 	FullScopeAllowed                   plugin.TValue[bool]
 	AuthenticationFlowBindingOverrides plugin.TValue[map[string]any]
 	PkceCodeChallengeMethod            plugin.TValue[string]
+	JwtCredentialCertificate           plugin.TValue[plugin.Resource]
+	SamlSignatureAlgorithm             plugin.TValue[string]
+	SamlServerSignature                plugin.TValue[bool]
+	SamlAssertionSignature             plugin.TValue[bool]
+	SamlClientSignature                plugin.TValue[bool]
+	SamlEncrypt                        plugin.TValue[bool]
+	SamlEncryptionAlgorithm            plugin.TValue[string]
+	SamlEncryptionKeyAlgorithm         plugin.TValue[string]
+	SamlEncryptionDigestMethod         plugin.TValue[string]
+	SamlSigningCertificate             plugin.TValue[plugin.Resource]
+	SamlEncryptionCertificate          plugin.TValue[plugin.Resource]
 	Attributes                         plugin.TValue[map[string]any]
 	DefaultClientScopes                plugin.TValue[[]any]
 	OptionalClientScopes               plugin.TValue[[]any]
@@ -3455,6 +3599,86 @@ func (c *mqlKeycloakClient) GetAuthenticationFlowBindingOverrides() *plugin.TVal
 
 func (c *mqlKeycloakClient) GetPkceCodeChallengeMethod() *plugin.TValue[string] {
 	return &c.PkceCodeChallengeMethod
+}
+
+func (c *mqlKeycloakClient) GetJwtCredentialCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.JwtCredentialCertificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("keycloak.client", c.__id, "jwtCredentialCertificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.jwtCredentialCertificate()
+	})
+}
+
+func (c *mqlKeycloakClient) GetSamlSignatureAlgorithm() *plugin.TValue[string] {
+	return &c.SamlSignatureAlgorithm
+}
+
+func (c *mqlKeycloakClient) GetSamlServerSignature() *plugin.TValue[bool] {
+	return &c.SamlServerSignature
+}
+
+func (c *mqlKeycloakClient) GetSamlAssertionSignature() *plugin.TValue[bool] {
+	return &c.SamlAssertionSignature
+}
+
+func (c *mqlKeycloakClient) GetSamlClientSignature() *plugin.TValue[bool] {
+	return &c.SamlClientSignature
+}
+
+func (c *mqlKeycloakClient) GetSamlEncrypt() *plugin.TValue[bool] {
+	return &c.SamlEncrypt
+}
+
+func (c *mqlKeycloakClient) GetSamlEncryptionAlgorithm() *plugin.TValue[string] {
+	return &c.SamlEncryptionAlgorithm
+}
+
+func (c *mqlKeycloakClient) GetSamlEncryptionKeyAlgorithm() *plugin.TValue[string] {
+	return &c.SamlEncryptionKeyAlgorithm
+}
+
+func (c *mqlKeycloakClient) GetSamlEncryptionDigestMethod() *plugin.TValue[string] {
+	return &c.SamlEncryptionDigestMethod
+}
+
+func (c *mqlKeycloakClient) GetSamlSigningCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.SamlSigningCertificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("keycloak.client", c.__id, "samlSigningCertificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.samlSigningCertificate()
+	})
+}
+
+func (c *mqlKeycloakClient) GetSamlEncryptionCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.SamlEncryptionCertificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("keycloak.client", c.__id, "samlEncryptionCertificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.samlEncryptionCertificate()
+	})
 }
 
 func (c *mqlKeycloakClient) GetAttributes() *plugin.TValue[map[string]any] {
@@ -4401,6 +4625,12 @@ type mqlKeycloakIdentityProvider struct {
 	ClientAuthMethod         plugin.TValue[string]
 	PkceEnabled              plugin.TValue[bool]
 	DefaultScope             plugin.TValue[string]
+	SignatureAlgorithm       plugin.TValue[string]
+	WantAuthnRequestsSigned  plugin.TValue[bool]
+	WantAssertionsSigned     plugin.TValue[bool]
+	WantAssertionsEncrypted  plugin.TValue[bool]
+	EncryptionAlgorithm      plugin.TValue[string]
+	SigningCertificates      plugin.TValue[[]any]
 	Config                   plugin.TValue[map[string]any]
 	FirstBrokerLoginFlowRef  plugin.TValue[*mqlKeycloakAuthenticationFlow]
 	PostBrokerLoginFlowRef   plugin.TValue[*mqlKeycloakAuthenticationFlow]
@@ -4534,6 +4764,42 @@ func (c *mqlKeycloakIdentityProvider) GetPkceEnabled() *plugin.TValue[bool] {
 
 func (c *mqlKeycloakIdentityProvider) GetDefaultScope() *plugin.TValue[string] {
 	return &c.DefaultScope
+}
+
+func (c *mqlKeycloakIdentityProvider) GetSignatureAlgorithm() *plugin.TValue[string] {
+	return &c.SignatureAlgorithm
+}
+
+func (c *mqlKeycloakIdentityProvider) GetWantAuthnRequestsSigned() *plugin.TValue[bool] {
+	return &c.WantAuthnRequestsSigned
+}
+
+func (c *mqlKeycloakIdentityProvider) GetWantAssertionsSigned() *plugin.TValue[bool] {
+	return &c.WantAssertionsSigned
+}
+
+func (c *mqlKeycloakIdentityProvider) GetWantAssertionsEncrypted() *plugin.TValue[bool] {
+	return &c.WantAssertionsEncrypted
+}
+
+func (c *mqlKeycloakIdentityProvider) GetEncryptionAlgorithm() *plugin.TValue[string] {
+	return &c.EncryptionAlgorithm
+}
+
+func (c *mqlKeycloakIdentityProvider) GetSigningCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SigningCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("keycloak.identityProvider", c.__id, "signingCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.signingCertificates()
+	})
 }
 
 func (c *mqlKeycloakIdentityProvider) GetConfig() *plugin.TValue[map[string]any] {
@@ -4980,6 +5246,8 @@ type mqlKeycloakRealmKey struct {
 	Certificate      plugin.TValue[string]
 	PublicKey        plugin.TValue[string]
 	IsActive         plugin.TValue[bool]
+	X509Certificate  plugin.TValue[plugin.Resource]
+	KeyProvider      plugin.TValue[*mqlKeycloakComponent]
 	Realm            plugin.TValue[*mqlKeycloakRealm]
 }
 
@@ -5058,6 +5326,38 @@ func (c *mqlKeycloakRealmKey) GetPublicKey() *plugin.TValue[string] {
 
 func (c *mqlKeycloakRealmKey) GetIsActive() *plugin.TValue[bool] {
 	return &c.IsActive
+}
+
+func (c *mqlKeycloakRealmKey) GetX509Certificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.X509Certificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("keycloak.realm.key", c.__id, "x509Certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.x509Certificate()
+	})
+}
+
+func (c *mqlKeycloakRealmKey) GetKeyProvider() *plugin.TValue[*mqlKeycloakComponent] {
+	return plugin.GetOrCompute[*mqlKeycloakComponent](&c.KeyProvider, func() (*mqlKeycloakComponent, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("keycloak.realm.key", c.__id, "keyProvider")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlKeycloakComponent), nil
+			}
+		}
+
+		return c.keyProvider()
+	})
 }
 
 func (c *mqlKeycloakRealmKey) GetRealm() *plugin.TValue[*mqlKeycloakRealm] {

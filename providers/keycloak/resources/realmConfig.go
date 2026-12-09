@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/keycloak/connection"
 	"go.mondoo.com/mql/types"
 )
@@ -36,7 +37,8 @@ type realmKeyRecord struct {
 }
 
 type mqlKeycloakRealmKeyInternal struct {
-	parentRealm *mqlKeycloakRealm
+	parentRealm     *mqlKeycloakRealm
+	cacheProviderID string
 }
 
 func (r *mqlKeycloakRealm) keys() ([]any, error) {
@@ -71,6 +73,7 @@ func (r *mqlKeycloakRealm) keys() ([]any, error) {
 
 		key := created.(*mqlKeycloakRealmKey)
 		key.parentRealm = r
+		key.cacheProviderID = rec.ProviderID
 		res = append(res, key)
 	}
 	return res, nil
@@ -93,6 +96,31 @@ func (k *mqlKeycloakRealmKey) realm() (*mqlKeycloakRealm, error) {
 		return nil, nil
 	}
 	return k.parentRealm, nil
+}
+
+func (k *mqlKeycloakRealmKey) x509Certificate() (plugin.Resource, error) {
+	return singleCertificate(k.MqlRuntime, &k.X509Certificate, k.Certificate.Data)
+}
+
+// keyProvider resolves the key's provider through the realm's component
+// list, which one call fetches for every key of the realm.
+func (k *mqlKeycloakRealmKey) keyProvider() (*mqlKeycloakComponent, error) {
+	if k.parentRealm == nil || k.cacheProviderID == "" {
+		setNullResource(&k.KeyProvider)
+		return nil, nil
+	}
+	components := k.parentRealm.GetComponents()
+	if components.Error != nil {
+		return nil, components.Error
+	}
+	for _, it := range components.Data {
+		component, ok := it.(*mqlKeycloakComponent)
+		if ok && component.Id.Data == k.cacheProviderID {
+			return component, nil
+		}
+	}
+	setNullResource(&k.KeyProvider)
+	return nil, nil
 }
 
 // --- events configuration -------------------------------------------------

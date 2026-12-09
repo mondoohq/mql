@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/keycloak"
 option go_package = "go.mondoo.com/mql/providers/keycloak/resources"
@@ -405,11 +406,71 @@ keycloak.client @defaults("clientId enabled publicClient") {
   // a method, an intercepted authorization code can be redeemed by whoever
   // holds it.
   pkceCodeChallengeMethod string
+  // Certificate the client signs its authentication JWTs with
+  //
+  // Keycloak verifies a client-jwt client assertion against this certificate
+  // when the client does not publish a JWKS URL. Null when the client has
+  // none.
+  jwtCredentialCertificate() network.certificate
+  // Algorithm Keycloak signs SAML documents and assertions for the client with
+  //
+  // One of RSA_SHA1, RSA_SHA256, RSA_SHA256_MGF1, RSA_SHA512, RSA_SHA512_MGF1,
+  // DSA_SHA1 or the ECDSA variants. RSA_SHA256 when the client sets none,
+  // which is the algorithm Keycloak then uses. Null for a client that does
+  // not speak SAML.
+  samlSignatureAlgorithm string
+  // Whether Keycloak signs the SAML documents it sends the client
+  //
+  // Null for a client that does not speak SAML.
+  samlServerSignature bool
+  // Whether Keycloak signs the assertions inside its SAML responses
+  //
+  // Null for a client that does not speak SAML.
+  samlAssertionSignature bool
+  // Whether the client must sign its SAML requests
+  //
+  // Without it, Keycloak accepts an unsigned authentication or logout request
+  // that claims to come from the client. Null for a client that does not
+  // speak SAML.
+  samlClientSignature bool
+  // Whether Keycloak encrypts the assertions it sends the client
+  //
+  // Null for a client that does not speak SAML.
+  samlEncrypt bool
+  // Algorithm that encrypts the assertion content
+  //
+  // An XML Encryption URI, such as
+  // `http://www.w3.org/2009/xmlenc11#aes256-gcm`. Empty when the client sets
+  // none and Keycloak's default applies. Null for a client that does not
+  // speak SAML.
+  samlEncryptionAlgorithm string
+  // Algorithm that encrypts the assertion's content key for the client
+  //
+  // An XML Encryption URI, such as
+  // `http://www.w3.org/2009/xmlenc11#rsa-oaep`. Empty when the client sets
+  // none and Keycloak's default applies. Null for a client that does not
+  // speak SAML.
+  samlEncryptionKeyAlgorithm string
+  // Digest method of RSA-OAEP key transport for the client
+  //
+  // Empty when the client sets none and Keycloak's default applies. Null for
+  // a client that does not speak SAML.
+  samlEncryptionDigestMethod string
+  // Certificate the client signs its SAML requests with
+  //
+  // Keycloak checks the client's signature against it when
+  // samlClientSignature is on. Null when the client has none.
+  samlSigningCertificate() network.certificate
+  // Certificate Keycloak encrypts assertions for the client with
+  //
+  // Null when the client has none.
+  samlEncryptionCertificate() network.certificate
   // Client-specific settings that are not modeled as fields
   //
   // Keyed by the attribute name Keycloak stores, such as
   // `post.logout.redirect.uris`, `access.token.lifespan` or
-  // `oauth2.device.authorization.grant.enabled`.
+  // `oauth2.device.authorization.grant.enabled`. Private keys Keycloak keeps
+  // among the attributes, such as `saml.signing.private.key`, are left out.
   attributes map[string]string
   // Names of the scopes every token for this client carries
   defaultClientScopes []string
@@ -781,6 +842,37 @@ private keycloak.identityProvider @defaults("alias providerId enabled") {
   pkceEnabled bool
   // Scopes the realm requests from the provider
   defaultScope string
+  // Algorithm the realm signs its SAML requests to the provider with
+  //
+  // One of RSA_SHA1, RSA_SHA256, RSA_SHA256_MGF1, RSA_SHA512, RSA_SHA512_MGF1,
+  // DSA_SHA1 or the ECDSA variants. Empty when none is set. Null for a
+  // provider that does not speak SAML.
+  signatureAlgorithm string
+  // Whether the realm signs the authentication requests it sends the provider
+  //
+  // Null for a provider that does not speak SAML.
+  wantAuthnRequestsSigned bool
+  // Whether the realm requires the provider to sign its assertions
+  //
+  // A signed response with unsigned assertions lets an assertion be lifted
+  // into another response. Null for a provider that does not speak SAML.
+  wantAssertionsSigned bool
+  // Whether the realm requires the provider to encrypt its assertions
+  //
+  // Null for a provider that does not speak SAML.
+  wantAssertionsEncrypted bool
+  // Key transport algorithm of the realm key that decrypts the provider's assertions
+  //
+  // Either RSA-OAEP or RSA1_5, which selects the realm encryption key Keycloak
+  // advertises to the provider. RSA1_5 is open to padding oracle attacks.
+  // Empty when none is set. Null for a provider that does not speak SAML.
+  encryptionAlgorithm string
+  // Certificates the provider's SAML signatures are checked against
+  //
+  // Keycloak accepts a signature made with any of them, so a certificate left
+  // in the list after a rotation still verifies. Empty when none is set, null
+  // for a provider that does not speak SAML.
+  signingCertificates() []network.certificate
   // Full provider configuration as Keycloak stores it
   //
   // Keyed by the setting name, with the value as a string. Every value
@@ -949,9 +1041,9 @@ private keycloak.component @defaults("name providerId providerType") {
 //
 // A cryptographic key the realm holds for signing or encrypting tokens. The
 // `status` field reports whether the realm still signs with it, and
-// `algorithm` with `certificate` reports how strong that signature is. A realm
-// that signs with HS256 shares the signing secret with every client that
-// validates it, so any one of them can forge a token for the rest.
+// `algorithm` with `x509Certificate` reports how strong that signature is. A
+// realm that signs with HS256 shares the signing secret with every client
+// that validates it, so any one of them can forge a token for the rest.
 private keycloak.realm.key @defaults("algorithm status use") {
   // Key identifier, which appears in a token header as kid
   kid string
@@ -968,13 +1060,17 @@ private keycloak.realm.key @defaults("algorithm status use") {
   // neither.
   status string
   // ID of the realm key provider component that holds the key
-  providerId string
+  //
+  // Deprecated in favor of keyProvider.
+  providerId @maturity("deprecated") @replaced_by("keycloak.realm.key.keyProvider") string
   // Priority of the providing component
   //
   // When several active keys share an algorithm, the realm signs with the key
   // whose provider has the highest priority.
   providerPriority int
   // Public certificate of the key, when it has one
+  //
+  // Base64-encoded DER. The parsed certificate is in x509Certificate.
   certificate string
   // Public key, when the key has one
   //
@@ -983,6 +1079,18 @@ private keycloak.realm.key @defaults("algorithm status use") {
   publicKey string
   // Whether the realm signs new tokens with this key
   isActive bool
+  // Parsed public certificate of the key
+  //
+  // Reports the subject, expiry, public key algorithm and size, and signature
+  // algorithm of the certificate in the certificate field. Null for keys
+  // without a certificate, such as HMAC and AES keys.
+  x509Certificate() network.certificate
+  // Realm key provider component that holds the key
+  //
+  // Its config carries the provider's settings, such as the key size and
+  // whether the provider is active. Null when the component is not in the
+  // realm's component list.
+  keyProvider() keycloak.component
   // Realm the key belongs to
   realm() keycloak.realm
 }
