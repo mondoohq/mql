@@ -951,8 +951,12 @@ func sniMsg(domainName string) []byte {
 // signature_algorithms extension (RFC 8446 4.2.3): ecdsa_secp256r1_sha256,
 // rsa_pss_rsae_sha256, rsa_pkcs1_sha256, ecdsa_secp384r1_sha384,
 // rsa_pss_rsae_sha384, rsa_pkcs1_sha384, rsa_pss_rsae_sha512,
-// rsa_pkcs1_sha512 and rsa_pkcs1_sha1.
-const signatureSchemes = "\x04\x03\x08\x04\x04\x01\x05\x03\x08\x05\x05\x01\x08\x06\x06\x01\x02\x01"
+// rsa_pkcs1_sha512, ecdsa_secp521r1_sha512, ed25519, ed448,
+// rsa_pss_pss_sha256, rsa_pss_pss_sha384, rsa_pss_pss_sha512 and
+// rsa_pkcs1_sha1. A server whose only certificate is signed with a scheme
+// missing here has none in common with the probe and fails the handshake.
+const signatureSchemes = "\x04\x03\x08\x04\x04\x01\x05\x03\x08\x05\x05\x01\x08\x06\x06\x01" +
+	"\x06\x03\x08\x07\x08\x08\x08\x09\x08\x0a\x08\x0b\x02\x01"
 
 // signatureSchemesMLDSA are mldsa44, mldsa65 and mldsa87 (IANA TLS
 // SignatureScheme registry, draft-ietf-tls-mldsa), which TLS 1.3 probes offer
@@ -1021,8 +1025,11 @@ func (s *Tester) helloTLSMsg(conf *ScanConfig) ([]byte, int, error) {
 		extensions.WriteString("\x00\x0f\x00\x01\x01")
 		// add ec_points_format
 		extensions.WriteString("\x00\x0b\x00\x02\x01\x00")
-		// add elliptic_curve
-		extensions.WriteString("\x00\x0a\x00\x0a\x00\x08\xfa\xfa\x00\x1d\x00\x17\x00\x18")
+		// add elliptic_curve: GREASE, x25519, secp256r1, secp384r1 and
+		// secp521r1. In TLS 1.2 the curve of an ECDSA certificate must be in
+		// this list (RFC 8422 5.1.1), so leaving out secp521r1 fails the
+		// handshake with a server that only has a P-521 certificate.
+		extensions.WriteString("\x00\x0a\x00\x0c\x00\x0a\xfa\xfa\x00\x1d\x00\x17\x00\x18\x00\x19")
 
 	case "tls1.3":
 		org, n1 := filterCipherMsg(TLS10_CIPHERS, conf.ciphersFilter, conf.excludedIDs)
@@ -1045,10 +1052,11 @@ func (s *Tester) helloTLSMsg(conf *ScanConfig) ([]byte, int, error) {
 
 		// supported_groups: x25519, secp256r1 and secp384r1, then the hybrid
 		// post-quantum groups X25519MLKEM768, SecP256r1MLKEM768 and
-		// SecP384r1MLKEM1024. Only x25519 and secp256r1 get a key share below,
-		// so a server that requires any other of these groups answers with a
+		// SecP384r1MLKEM1024, then the pure ML-KEM groups MLKEM1024, MLKEM768
+		// and MLKEM512. Only x25519 and secp256r1 get a key share below, so a
+		// server that requires any other of these groups answers with a
 		// HelloRetryRequest naming it instead of failing the handshake.
-		extensions.WriteString("\x00\x0a\x00\x0e\x00\x0c\x00\x1d\x00\x17\x00\x18\x11\xec\x11\xeb\x11\xed")
+		extensions.WriteString("\x00\x0a\x00\x14\x00\x12\x00\x1d\x00\x17\x00\x18\x11\xec\x11\xeb\x11\xed\x02\x02\x02\x01\x02\x00")
 
 		// This is a pre-generated public/private key pair using the x25519 curve:
 		// It was generated from the command line with:
@@ -1367,6 +1375,9 @@ var NAMED_GROUPS = map[string]string{
 	"\x01\x02": "ffdhe4096",
 	"\x01\x03": "ffdhe6144",
 	"\x01\x04": "ffdhe8192",
+	"\x02\x00": "MLKEM512",
+	"\x02\x01": "MLKEM768",
+	"\x02\x02": "MLKEM1024",
 	"\x11\xeb": "SecP256r1MLKEM768",
 	"\x11\xec": "X25519MLKEM768",
 	"\x11\xed": "SecP384r1MLKEM1024",

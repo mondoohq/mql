@@ -550,7 +550,12 @@ private openpgp.publicKey {
   version int
   // Key fingerprint
   fingerprint string
-  // Public key algorithm (e.g., RSA, ECDSA, Ed25519)
+  // Public key algorithm
+  //
+  // One of rsa, rsa_encrypt_only, rsa_sign_only, elgamal, dsa, ecdh, ecdsa,
+  // eddsa (the legacy EdDSA algorithm), x25519, x448, ed25519, ed448,
+  // mldsa65_ed25519, mldsa87_ed448, slhdsa_shake128s, slhdsa_shake128f,
+  // slhdsa_shake256s, mlkem768_x25519, or mlkem1024_x448.
   keyAlgorithm string
   // Key bit length
   bitLength int
@@ -590,7 +595,11 @@ private openpgp.signature {
   // positive_cert, subkey_binding, primary_key_binding, direct_signature,
   // key_revocation, subkey_revocation, or cert_revocation.
   signatureType string
-  // Public-key algorithm of the signing key (e.g., RSA, ECDSA, Ed25519)
+  // Public-key algorithm of the signing key
+  //
+  // One of rsa, rsa_sign_only, dsa, ecdsa, eddsa (the legacy EdDSA
+  // algorithm), ed25519, ed448, mldsa65_ed25519, mldsa87_ed448,
+  // slhdsa_shake128s, slhdsa_shake128f, or slhdsa_shake256s.
   keyAlgorithm string
   // Creation time
   creationTime time

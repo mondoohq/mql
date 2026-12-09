@@ -133,7 +133,30 @@ func pgpAlgoString(algorithm packet.PublicKeyAlgorithm) string {
 	case packet.PubKeyAlgoECDSA:
 		pubKeyAlgo = "ecdsa"
 	case packet.PubKeyAlgoEdDSA:
+		// EdDSALegacy in RFC 9580
 		pubKeyAlgo = "eddsa"
+	case packet.PubKeyAlgoX25519:
+		pubKeyAlgo = "x25519"
+	case packet.PubKeyAlgoX448:
+		pubKeyAlgo = "x448"
+	case packet.PubKeyAlgoEd25519:
+		pubKeyAlgo = "ed25519"
+	case packet.PubKeyAlgoEd448:
+		pubKeyAlgo = "ed448"
+	case packet.PubKeyAlgoMldsa65Ed25519:
+		pubKeyAlgo = "mldsa65_ed25519"
+	case packet.PubKeyAlgoMldsa87Ed448:
+		pubKeyAlgo = "mldsa87_ed448"
+	case packet.PubKeyAlgoSlhdsaShake128s:
+		pubKeyAlgo = "slhdsa_shake128s"
+	case packet.PubKeyAlgoSlhdsaShake128f:
+		pubKeyAlgo = "slhdsa_shake128f"
+	case packet.PubKeyAlgoSlhdsaShake256s:
+		pubKeyAlgo = "slhdsa_shake256s"
+	case packet.PubKeyAlgoMlkem768X25519:
+		pubKeyAlgo = "mlkem768_x25519"
+	case packet.PubKeyAlgoMlkem1024X448:
+		pubKeyAlgo = "mlkem1024_x448"
 	}
 
 	return pubKeyAlgo
