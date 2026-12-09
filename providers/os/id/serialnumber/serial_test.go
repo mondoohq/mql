@@ -26,6 +26,10 @@ func TestIsValidSerialNumber(t *testing.T) {
 		{"0", false},
 		{"00000000", false},
 		{"OEM", false},
+		{"N/A", false},
+		{"n/a", false},
+		{"NA", false},
+		{"Unknown", false},
 		// genuine-looking serials
 		{"VMware-56 4d 1a 2b", true},
 		{"PF2ABCDE", true},
