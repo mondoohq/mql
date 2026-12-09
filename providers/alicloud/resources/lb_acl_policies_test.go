@@ -4,9 +4,13 @@
 package resources
 
 import (
+	"encoding/json"
 	"testing"
 
+	albclient "github.com/alibabacloud-go/alb-20200616/v2/client"
+	nlbclient "github.com/alibabacloud-go/nlb-20220430/v4/client"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestTlsAllowsLegacy(t *testing.T) {
@@ -81,6 +85,74 @@ func TestAclCoversAllAddresses(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			assert.Equal(t, test.expected, aclCoversAllAddresses(test.entries))
+		})
+	}
+}
+
+func TestAlbSystemPolicyArgs(t *testing.T) {
+	// Synthetic: response body shaped after the ListSystemSecurityPolicies API
+	// reference (repeated TLSVersions and Ciphers); no live account was queried.
+	raw := `{"RequestId":"r","SecurityPolicies":[{
+		"SecurityPolicyId":"tls_cipher_policy_1_0",
+		"TLSVersions":["TLSv1.0","TLSv1.1","TLSv1.2"],
+		"Ciphers":["ECDHE-ECDSA-AES128-GCM-SHA256","AES128-SHA",""]}]}`
+	var body albclient.ListSystemSecurityPoliciesResponseBody
+	require.NoError(t, json.Unmarshal([]byte(raw), &body))
+	require.Len(t, body.SecurityPolicies, 1)
+
+	args := albSystemPolicyArgs("cn-hangzhou", body.SecurityPolicies[0])
+	assert.Equal(t, "cn-hangzhou/tls_cipher_policy_1_0", args["__id"].Value)
+	assert.Equal(t, "tls_cipher_policy_1_0", args["securityPolicyId"].Value)
+	assert.Equal(t, true, args["builtIn"].Value)
+	assert.Equal(t, []any{"TLSv1.0", "TLSv1.1", "TLSv1.2"}, args["tlsVersions"].Value)
+	// blank cipher entries are dropped
+	assert.Equal(t, []any{"ECDHE-ECDSA-AES128-GCM-SHA256", "AES128-SHA"}, args["ciphers"].Value)
+	assert.Equal(t, true, args["allowsLegacyTls"].Value)
+	// the API returns no name, status or resource group for built-in policies
+	assert.Nil(t, args["securityPolicyName"].Value)
+	assert.Nil(t, args["status"].Value)
+	assert.Nil(t, args["resourceGroupId"].Value)
+}
+
+func TestNlbSystemPolicyArgs(t *testing.T) {
+	// Synthetic: response body shaped after the ListSystemSecurityPolicy API
+	// reference (comma-separated TlsVersion and Ciphers); no live account was
+	// queried.
+	raw := `{"RequestId":"r","SecurityPolicies":[{
+		"SecurityPolicyId":"tls_cipher_policy_1_2_strict_with_1_3",
+		"SecurityPolicyName":"tls_cipher_policy_1_2_strict_with_1_3",
+		"TlsVersion":"TLSv1.2,TLSv1.3",
+		"Ciphers":"TLS_AES_128_GCM_SHA256,ECDHE-RSA-AES256-GCM-SHA384"}]}`
+	var body nlbclient.ListSystemSecurityPolicyResponseBody
+	require.NoError(t, json.Unmarshal([]byte(raw), &body))
+	require.Len(t, body.SecurityPolicies, 1)
+
+	args := nlbSystemPolicyArgs("eu-central-1", body.SecurityPolicies[0])
+	assert.Equal(t, "eu-central-1/tls_cipher_policy_1_2_strict_with_1_3", args["__id"].Value)
+	assert.Equal(t, "tls_cipher_policy_1_2_strict_with_1_3", args["securityPolicyName"].Value)
+	assert.Equal(t, true, args["builtIn"].Value)
+	assert.Equal(t, []any{"TLSv1.2", "TLSv1.3"}, args["tlsVersions"].Value)
+	assert.Equal(t, []any{"TLS_AES_128_GCM_SHA256", "ECDHE-RSA-AES256-GCM-SHA384"}, args["ciphers"].Value)
+	assert.Equal(t, false, args["allowsLegacyTls"].Value)
+	assert.Nil(t, args["status"].Value)
+	assert.Nil(t, args["resourceGroupId"].Value)
+}
+
+func TestMatchesSystemPolicy(t *testing.T) {
+	// Synthetic: built-in ids repeat in every region.
+	tests := []struct {
+		name                                           string
+		policyRegion, policyID, listenerRegion, wanted string
+		expected                                       bool
+	}{
+		{"same region and id", "cn-hangzhou", "tls_cipher_policy_1_0", "cn-hangzhou", "tls_cipher_policy_1_0", true},
+		{"same id, other region", "cn-beijing", "tls_cipher_policy_1_0", "cn-hangzhou", "tls_cipher_policy_1_0", false},
+		{"other id", "cn-hangzhou", "tls_cipher_policy_1_1", "cn-hangzhou", "tls_cipher_policy_1_0", false},
+		{"listener names no policy", "cn-hangzhou", "", "cn-hangzhou", "", false},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			assert.Equal(t, test.expected, matchesSystemPolicy(test.policyRegion, test.policyID, test.listenerRegion, test.wanted))
 		})
 	}
 }

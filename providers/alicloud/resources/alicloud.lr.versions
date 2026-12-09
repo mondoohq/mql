@@ -195,6 +195,7 @@ alicloud.alb.loadBalancers 13.0.1
 alicloud.alb.securityPolicies 13.5.1
 alicloud.alb.securityPolicy 13.5.1
 alicloud.alb.securityPolicy.allowsLegacyTls 13.5.1
+alicloud.alb.securityPolicy.builtIn 14.10.2
 alicloud.alb.securityPolicy.ciphers 13.5.1
 alicloud.alb.securityPolicy.regionId 13.5.1
 alicloud.alb.securityPolicy.resourceGroup 13.5.1
@@ -236,6 +237,7 @@ alicloud.alb.serverGroup.tags 13.0.1
 alicloud.alb.serverGroup.type 13.0.1
 alicloud.alb.serverGroup.vpc 13.0.1
 alicloud.alb.serverGroups 13.0.1
+alicloud.alb.systemSecurityPolicies 14.10.2
 alicloud.antiddos 13.0.1
 alicloud.antiddos.instance 13.0.1
 alicloud.antiddos.instance.createTime 13.0.1
@@ -1603,6 +1605,7 @@ alicloud.nlb.loadBalancers 13.0.1
 alicloud.nlb.securityPolicies 13.5.1
 alicloud.nlb.securityPolicy 13.5.1
 alicloud.nlb.securityPolicy.allowsLegacyTls 13.5.1
+alicloud.nlb.securityPolicy.builtIn 14.10.2
 alicloud.nlb.securityPolicy.ciphers 13.5.1
 alicloud.nlb.securityPolicy.regionId 13.5.1
 alicloud.nlb.securityPolicy.resourceGroup 13.5.1
@@ -1643,6 +1646,7 @@ alicloud.nlb.serverGroup.tags 13.0.1
 alicloud.nlb.serverGroup.type 13.0.1
 alicloud.nlb.serverGroup.vpc 13.0.1
 alicloud.nlb.serverGroups 13.0.1
+alicloud.nlb.systemSecurityPolicies 14.10.2
 alicloud.oss 13.0.0
 alicloud.oss.bucket 13.0.0
 alicloud.oss.bucket.acl 13.0.0

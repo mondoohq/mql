@@ -6088,25 +6088,37 @@ alicloud.alb {
   // Custom TLS security policies across all enabled regions
   //
   // A security policy fixes the TLS versions and cipher suites a listener
-  // accepts. Only custom policies are listed; a listener using one of the
-  // built-in policies names it by id and has no entry here.
+  // accepts. Only custom policies are listed; the built-in policies are in
+  // systemSecurityPolicies.
   securityPolicies() []alicloud.alb.securityPolicy
+  // Built-in TLS security policies across all enabled regions
+  //
+  // The policies Alibaba Cloud predefines, such as tls_cipher_policy_1_0 or
+  // tls_cipher_policy_1_2_strict_with_1_3, with the TLS versions and cipher
+  // suites each permits. One entry per policy and region.
+  systemSecurityPolicies() []alicloud.alb.securityPolicy
 }
 
 // Application Load Balancer TLS security policy
 //
-// A custom TLS security policy, keyed by securityPolicyId within its region.
-// Exposes the TLS versions and cipher suites the policy permits. Use it to find
-// a listener that still accepts TLS 1.0 or 1.1.
-alicloud.alb.securityPolicy @defaults("securityPolicyName tlsVersions status") {
+// A custom or built-in TLS security policy, keyed by securityPolicyId within its
+// region. Exposes the TLS versions and cipher suites the policy permits. Use it
+// to find a listener that still accepts TLS 1.0 or 1.1.
+alicloud.alb.securityPolicy @defaults("securityPolicyId securityPolicyName tlsVersions status") {
   // Region ID the policy resides in, for example cn-hangzhou
   regionId string
   // Security policy ID, used as the lookup key within its region
   securityPolicyId string
   // Name of the security policy
+  //
+  // Null for a built-in policy, which securityPolicyId names.
   securityPolicyName string
   // Lifecycle status of the policy, for example Available or Configuring
+  //
+  // Null for a built-in policy, which the API reports without a status.
   status string
+  // Whether the policy is one of the built-in policies Alibaba Cloud predefines
+  builtIn bool
   // TLS versions the policy accepts, for example TLSv1.2 and TLSv1.3
   tlsVersions []string
   // Cipher suites the policy permits
@@ -6117,11 +6129,11 @@ alicloud.alb.securityPolicy @defaults("securityPolicyName tlsVersions status") {
   // bound to such a policy accepts connections that a current client would
   // refuse to make.
   allowsLegacyTls bool
-  // ID of the resource group the policy belongs to
+  // ID of the resource group the policy belongs to, null for a built-in policy
   resourceGroupId string
   // Resource group that contains the policy
   resourceGroup() alicloud.resourceManager.resourceGroup
-  // Tags applied to the policy
+  // Tags applied to the policy, empty for a built-in policy
   tags map[string]string
 }
 
@@ -6233,8 +6245,7 @@ alicloud.alb.listener {
   securityPolicyId string
   // TLS security policy applied to the listener
   //
-  // Null for a non-TLS listener and for a listener using one of the built-in
-  // policies, which are not enumerable; securityPolicyId names those.
+  // Resolves custom and built-in policies. Null for a non-TLS listener.
   securityPolicy() alicloud.alb.securityPolicy
   // Whether HTTP/2 is enabled
   http2Enabled bool
@@ -6363,16 +6374,22 @@ alicloud.nlb {
   // Custom TLS security policies across all enabled regions
   //
   // A security policy fixes the TLS versions and cipher suites a TCPSSL
-  // listener accepts. Only custom policies are listed; a listener using one of
-  // the built-in policies names it by id and has no entry here.
+  // listener accepts. Only custom policies are listed; the built-in policies
+  // are in systemSecurityPolicies.
   securityPolicies() []alicloud.nlb.securityPolicy
+  // Built-in TLS security policies across all enabled regions
+  //
+  // The policies Alibaba Cloud predefines, such as tls_cipher_policy_1_0 or
+  // tls_cipher_policy_1_2_strict_with_1_3, with the TLS versions and cipher
+  // suites each permits on a TCPSSL listener. One entry per policy and region.
+  systemSecurityPolicies() []alicloud.nlb.securityPolicy
 }
 
 // Network Load Balancer TLS security policy
 //
-// A custom TLS security policy, keyed by securityPolicyId within its region.
-// Exposes the TLS versions and cipher suites the policy permits on a TCPSSL
-// listener. Use it to find a listener that still accepts TLS 1.0 or 1.1.
+// A custom or built-in TLS security policy, keyed by securityPolicyId within its
+// region. Exposes the TLS versions and cipher suites the policy permits on a
+// TCPSSL listener. Use it to find a listener that still accepts TLS 1.0 or 1.1.
 alicloud.nlb.securityPolicy @defaults("securityPolicyName tlsVersions status") {
   // Region ID the policy resides in, for example cn-hangzhou
   regionId string
@@ -6381,7 +6398,11 @@ alicloud.nlb.securityPolicy @defaults("securityPolicyName tlsVersions status") {
   // Name of the security policy
   securityPolicyName string
   // Lifecycle status of the policy, for example Available or Configuring
+  //
+  // Null for a built-in policy, which the API reports without a status.
   status string
+  // Whether the policy is one of the built-in policies Alibaba Cloud predefines
+  builtIn bool
   // TLS versions the policy accepts, for example TLSv1.2 and TLSv1.3
   tlsVersions []string
   // Cipher suites the policy permits
@@ -6392,11 +6413,11 @@ alicloud.nlb.securityPolicy @defaults("securityPolicyName tlsVersions status") {
   // bound to such a policy accepts connections that a current client would
   // refuse to make.
   allowsLegacyTls bool
-  // ID of the resource group the policy belongs to
+  // ID of the resource group the policy belongs to, null for a built-in policy
   resourceGroupId string
   // Resource group that contains the policy
   resourceGroup() alicloud.resourceManager.resourceGroup
-  // Tags applied to the policy
+  // Tags applied to the policy, empty for a built-in policy
   tags map[string]string
 }
 
@@ -6503,8 +6524,7 @@ alicloud.nlb.listener {
   securityPolicyId string
   // TLS security policy applied to the listener
   //
-  // Null for a non-TCPSSL listener and for a listener using one of the built-in
-  // policies, which are not enumerable; securityPolicyId names those.
+  // Resolves custom and built-in policies. Null for a non-TCPSSL listener.
   securityPolicy() alicloud.nlb.securityPolicy
   // Server certificate IDs presented by a TCPSSL listener
   certificateIds []string
