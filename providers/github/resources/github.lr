@@ -17,7 +17,7 @@ private github @root {}
 // Git commit
 //
 // Examine a single Git commit. Provides the `sha`, commit `message`, `author`,
-// `committer`, and `signatureVerification` (GPG signature details).
+// `committer`, and `signatureVerification` (signature verification details).
 private git.commit @defaults("sha") {
   // Git commit SHA
   sha string
@@ -27,7 +27,10 @@ private git.commit @defaults("sha") {
   author git.commitAuthor
   // Git commit committer
   committer git.commitAuthor
-  // The GPG signature of the commit if there is one
+  // Signature verification result of the commit
+  //
+  // Covers GPG, SSH, and S/MIME signatures. An unsigned commit reports
+  // `verified` as false with the reason `unsigned`.
   signatureVerification git.gpgSignature
 }
 
@@ -46,21 +49,29 @@ private git.commitAuthor @defaults("name email") {
   date time
 }
 
-// Git GPG signature
+// Git commit signature verification
 //
-// Examine the GPG signature attached to a Git commit. Provides the `verified`
-// flag, the `reason` for the verification result, the raw `payload`, and the
-// cryptographic `signature` value.
+// Verification result of the signature attached to a Git commit, whatever its
+// format: GPG, SSH, or S/MIME (X.509), despite the resource name. Provides the
+// `verified` flag, the `reason` for the verification result, the signed
+// `payload`, and the `signature` itself, whose armor header names the format
+// (`-----BEGIN PGP SIGNATURE-----`, `-----BEGIN SSH SIGNATURE-----`, or
+// `-----BEGIN SIGNED MESSAGE-----` for S/MIME).
 private git.gpgSignature @defaults("sha") {
-  // GPG signature shasum
+  // SHA of the signed commit
   sha string
-  // GPG signature reason
+  // Reason for the verification result
+  //
+  // For example `valid`, `unsigned`, `unknown_key`, `expired_key`,
+  // `bad_email`, or `unknown_signature_type`.
   reason string
-  // Whether GPG signature is verified
+  // Whether GitHub verified the signature
   verified bool
-  // GPG signature payload
+  // Signed payload, empty for an unsigned commit
   payload string
-  // Cryptographic signature value over the payload
+  // Signature over the payload, empty for an unsigned commit
+  //
+  // The armor header names the format: GPG, SSH, or S/MIME.
   signature string
 }
 
@@ -3362,7 +3373,7 @@ private github.gpgKey @defaults("keyId canSignCommits expired") {
   id int
   // Long key ID of the GPG key
   keyId string
-  // Armored public key
+  // Public key packet, base64 encoded without ASCII armor
   publicKey string
   // Email addresses attached to the key, mapped to whether GitHub verified each one
   emails map[string]bool
