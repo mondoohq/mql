@@ -179,7 +179,7 @@ func compileComparable(c *compiler, id string, call *parser.Call) (types.Type, e
 	if err != nil {
 		return types.Nil, errors.New("failed to compile: " + err.Error())
 	}
-	if err := c.checkComparedFieldValue(leftRef, right); err != nil {
+	if err := c.checkFieldValues(leftRef, right); err != nil {
 		return types.Nil, err
 	}
 

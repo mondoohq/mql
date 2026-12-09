@@ -293,8 +293,8 @@ type CompilerConfig struct {
 	// exactly: nothing is marked and the runtime keeps propagating null.
 	Strict bool
 
-	// FieldValues limits the values of a field, by "<resource>.<field>", for
-	// example "asset.platform". The compile fails when the MQL uses such a
+	// FieldValues limits the values of a field, by the label of the field as
+	// the compiler writes it for a result, for example "asset.platform". The compile fails when the MQL uses such a
 	// field with a raw value that is not one of them: in an operator, in
 	// contains, in, notIn, and in the contains functions of a list. Empty by
 	// default: the compiler then accepts each value, as it always did. A lint
