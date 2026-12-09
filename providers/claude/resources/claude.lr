@@ -2377,8 +2377,10 @@ claude.organization.federationIssuer @defaults("id name issuerUrl") {
   jwksPollingDisabledAt time
   // Result of the most recent attempt to fetch the issuer's keys
   //
-  // Keys include `status` and the timestamps of the last attempt, so a
-  // trust anchor whose key fetch has been failing is visible here.
+  // Keys are `consecutive_failures` (fetch failures since the last success),
+  // `last_fetched_at` (when the last successful fetch completed) and
+  // `next_poll_at` (when the next fetch is scheduled, null while polling is
+  // paused), so a trust anchor whose key fetch has been failing is visible here.
   pollStatus dict
   // Key material configuration for the issuer
   //
