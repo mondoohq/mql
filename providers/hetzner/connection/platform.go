@@ -16,6 +16,7 @@ const (
 	DiscoveryAll           = "all"
 	DiscoveryFirewalls     = "firewalls"
 	DiscoveryLoadBalancers = "loadbalancers"
+	DiscoveryStorageBoxes  = "storageboxes"
 )
 
 // Connection options that scope a connection to a single discovered
@@ -26,6 +27,7 @@ const (
 const (
 	OptionFirewall     = "firewall"
 	OptionLoadBalancer = "loadbalancer"
+	OptionStorageBox   = "storagebox"
 )
 
 func childPlatform(name, segment string) *inventory.Platform {
@@ -46,6 +48,11 @@ func LoadBalancerPlatform() *inventory.Platform {
 	return childPlatform("hetzner-loadbalancer", "loadbalancer")
 }
 
+// StorageBoxPlatform is a single Hetzner Storage Box.
+func StorageBoxPlatform() *inventory.Platform {
+	return childPlatform("hetzner-storagebox", "storagebox")
+}
+
 // NewFirewallIdentifier builds the platform id for a firewall, anchored
 // on the project identifier so it stays stable and unique per project.
 func (c *HetznerConnection) NewFirewallIdentifier(id string) string {
@@ -58,6 +65,12 @@ func (c *HetznerConnection) NewLoadBalancerIdentifier(id string) string {
 	return c.Identifier() + "/loadbalancer/" + id
 }
 
+// NewStorageBoxIdentifier builds the platform id for a Storage Box,
+// anchored on the project identifier.
+func (c *HetznerConnection) NewStorageBoxIdentifier(id string) string {
+	return c.Identifier() + "/storagebox/" + id
+}
+
 // SubAssetPlatform reports the specific platform, platform id, and asset
 // name when this connection is scoped to a single discovered sub-asset.
 // It returns (nil, "", "") for a plain project connection.
@@ -68,6 +81,9 @@ func (c *HetznerConnection) SubAssetPlatform() (*inventory.Platform, string, str
 	}
 	if id := opts[OptionLoadBalancer]; id != "" {
 		return LoadBalancerPlatform(), c.NewLoadBalancerIdentifier(id), "Hetzner Load Balancer " + id
+	}
+	if id := opts[OptionStorageBox]; id != "" {
+		return StorageBoxPlatform(), c.NewStorageBoxIdentifier(id), "Hetzner Storage Box " + id
 	}
 	return nil, "", ""
 }

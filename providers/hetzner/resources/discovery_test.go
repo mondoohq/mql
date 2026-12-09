@@ -38,3 +38,17 @@ func TestChildConfig(t *testing.T) {
 		assert.NotContains(t, conf.Options, connection.OptionLoadBalancer)
 	})
 }
+
+// Synthetic: the target lists a user can pass to --discover.
+func TestResolveDiscoveryTargets(t *testing.T) {
+	every := []string{
+		connection.DiscoveryFirewalls,
+		connection.DiscoveryLoadBalancers,
+		connection.DiscoveryStorageBoxes,
+	}
+	assert.ElementsMatch(t, every, resolveDiscoveryTargets([]string{connection.DiscoveryAuto}))
+	assert.ElementsMatch(t, every, resolveDiscoveryTargets([]string{connection.DiscoveryAll}))
+	assert.Equal(t,
+		[]string{connection.DiscoveryStorageBoxes},
+		resolveDiscoveryTargets([]string{connection.DiscoveryStorageBoxes}))
+}
