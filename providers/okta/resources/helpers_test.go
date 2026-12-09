@@ -5,11 +5,15 @@ package resources
 
 import (
 	"encoding/json"
+	"errors"
+	"net/http"
 	"testing"
 	"time"
 
 	"github.com/okta/okta-sdk-golang/v6/okta"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/types"
 )
 
@@ -286,4 +290,52 @@ func TestOktaInt64(t *testing.T) {
 			assert.Equal(t, int64(n), *got)
 		}
 	}
+}
+
+func TestOktaClassifiedError(t *testing.T) {
+	// Synthetic: canned responses through the real SDK client; the error
+	// bodies follow Okta's documented error model.
+	tests := []struct {
+		name   string
+		rt     stubRoundTripper
+		want   error
+		scoped bool
+	}{
+		{"403 is forbidden", stubRoundTripper{status: http.StatusForbidden, body: `{"errorCode":"E0000006"}`}, llx.ErrForbidden, true},
+		{"410 is gone", stubRoundTripper{status: http.StatusGone, body: `{}`}, llx.ErrGone, false},
+		{"401 E0000015 is not applicable", stubRoundTripper{status: http.StatusUnauthorized, body: `{"errorCode":"E0000015"}`}, llx.ErrNotApplicable, false},
+		{"401 invalid token is unauthenticated", stubRoundTripper{status: http.StatusUnauthorized, body: `{"errorCode":"E0000011"}`}, llx.ErrUnauthenticated, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			resp, err := oktaCall(t, tt.rt)
+			require.Error(t, err)
+			got := oktaClassifiedError(resp, err, "okta.idps.read")
+			assert.ErrorIs(t, got, tt.want)
+			if tt.scoped {
+				var lerr *llx.Error
+				require.True(t, errors.As(got, &lerr))
+				assert.Equal(t, []string{"okta.idps.read"}, lerr.Permissions)
+			}
+		})
+	}
+
+	t.Run("404 and 500 stay unclassified", func(t *testing.T) {
+		for _, status := range []int{http.StatusNotFound, http.StatusInternalServerError} {
+			resp, err := oktaCall(t, stubRoundTripper{status: status, body: `{}`})
+			require.Error(t, err)
+			assert.Same(t, err, oktaClassifiedError(resp, err, "okta.idps.read"))
+		}
+	})
+
+	t.Run("transport error stays unclassified", func(t *testing.T) {
+		resp, err := oktaCall(t, stubRoundTripper{transportErr: errors.New("connection refused")})
+		require.Error(t, err)
+		assert.Equal(t, err, oktaClassifiedError(resp, err, "okta.idps.read"))
+		assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNSPECIFIED, llx.KindOf(oktaClassifiedError(resp, err, "okta.idps.read")))
+	})
+
+	t.Run("nil error", func(t *testing.T) {
+		assert.NoError(t, oktaClassifiedError(nil, nil, "okta.idps.read"))
+	})
 }

@@ -343,3 +343,25 @@ func isOktaStatus(resp *okta.APIResponse, status int) bool {
 func isOktaNotFound(resp *okta.APIResponse) bool {
 	return isOktaStatus(resp, http.StatusNotFound)
 }
+
+// oktaClassifiedError wraps an API error in the kind of refusal it stands for
+// (ADR 046), naming the OAuth scope the call needed, or returns it unchanged
+// when the response does not say. A 404 stays unclassified: on an endpoint
+// scoped to one object it can mean the object is gone as much as the feature.
+func oktaClassifiedError(resp *okta.APIResponse, err error, scope string) error {
+	if err == nil || resp == nil || resp.Response == nil {
+		return err
+	}
+	switch resp.StatusCode {
+	case http.StatusForbidden:
+		return llx.Forbidden(err, llx.WithPermissions(scope))
+	case http.StatusGone:
+		return llx.Gone(err)
+	case http.StatusUnauthorized:
+		if oktaErrorCode(err) == oktaErrCodeFeatureNotEnabled {
+			return llx.NotApplicable(err)
+		}
+		return llx.Unauthenticated(err)
+	}
+	return err
+}
