@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/gitlab"
 option go_package = "go.mondoo.com/mql/providers/gitlab/resources"
@@ -76,6 +77,13 @@ gitlab.settings @defaults("requireTwoFactorAuthentication") @root {
   notifyOnUnknownSignIn bool
   // Whether an external authorization service gates project access
   externalAuthorizationServiceEnabled bool
+  // Client certificate presented to the external authorization service
+  //
+  // The certificate GitLab presents over mutual TLS when it asks the external
+  // authorization service for a classification decision, with its subject,
+  // issuer, expiry, key algorithm and size, and signature algorithm. Null when
+  // no client certificate is configured. Its private key is never read.
+  externalAuthClientCertificate() network.certificate
   // Whether webhooks and integrations may send requests to the local network (SSRF exposure)
   allowLocalRequestsFromWebHooksAndServices bool
   // Whether system hooks may send requests to the local network (SSRF exposure)
@@ -686,6 +694,23 @@ private gitlab.user.sshKey @defaults("id title createdAt") {
   title string
   // Public SSH key
   key string
+  // Key algorithm parsed from the public key
+  //
+  // The key type as it appears in the public key, for example ssh-ed25519,
+  // ssh-rsa, ecdsa-sha2-nistp256 or ssh-dss. Empty when the public key cannot
+  // be parsed.
+  algorithm string
+  // Key size in bits parsed from the public key
+  //
+  // The modulus size for RSA and DSA keys or the curve size for ECDSA keys.
+  // Ed25519 keys report 256. 0 when the public key cannot be parsed or the
+  // size cannot be determined.
+  bits int
+  // Time the key was last used
+  //
+  // Null when the key has never been used. GitLab refreshes this at most once
+  // a day, so recent use can lag by up to a day.
+  lastUsedAt time
   // Key creation time
   createdAt time
   // Key expiration time
@@ -2725,6 +2750,18 @@ private gitlab.project.deployKey @defaults("id title canPush") {
   title string
   // Public SSH key
   key string
+  // Key algorithm parsed from the public key
+  //
+  // The key type as it appears in the public key, for example ssh-ed25519,
+  // ssh-rsa, ecdsa-sha2-nistp256 or ssh-dss. Empty when the public key cannot
+  // be parsed.
+  algorithm string
+  // Key size in bits parsed from the public key
+  //
+  // The modulus size for RSA and DSA keys or the curve size for ECDSA keys.
+  // Ed25519 keys report 256. 0 when the public key cannot be parsed or the
+  // size cannot be determined.
+  bits int
   // MD5 fingerprint of the key
   fingerprint string
   // SHA256 fingerprint of the key
@@ -3500,6 +3537,18 @@ private gitlab.group.sshCertificate @defaults("title createdAt") {
   title string
   // Public key of the certificate authority
   key string
+  // Key algorithm parsed from the certificate authority's public key
+  //
+  // The key type as it appears in the public key, for example ssh-ed25519,
+  // ssh-rsa or ecdsa-sha2-nistp256. Empty when the public key cannot be
+  // parsed.
+  algorithm string
+  // Key size in bits parsed from the certificate authority's public key
+  //
+  // The modulus size for RSA keys or the curve size for ECDSA keys. Ed25519
+  // keys report 256. 0 when the public key cannot be parsed or the size
+  // cannot be determined.
+  bits int
   // Time the certificate authority was added
   createdAt time
 }
@@ -4007,7 +4056,8 @@ private gitlab.project.pagesSetting.deployment @defaults("url pathPrefix") {
 // Custom domain serving a project's GitLab Pages site, with whether its
 // ownership is `verified`, whether its certificate is managed through Let's
 // Encrypt, and the subject and expiry of the certificate it serves. The
-// certificate's private key is never reported.
+// served chain is parsed in `certificates`. The certificate's private key is
+// never reported.
 private gitlab.project.pagesDomain @defaults("domain verified certificateExpiresAt") {
   // Domain name
   domain string
@@ -4031,6 +4081,12 @@ private gitlab.project.pagesDomain @defaults("domain verified certificateExpires
   //
   // Null when the domain has no certificate.
   certificateExpired bool
+  // Certificate chain the domain serves
+  //
+  // Leaf certificate first, followed by any intermediates uploaded with it,
+  // each with its subject, issuer, expiry, key algorithm and size, and
+  // signature algorithm. Empty when the domain has no certificate.
+  certificates() []network.certificate
 }
 
 // Pending GitLab invitation
@@ -4182,7 +4238,8 @@ private gitlab.user.impersonationToken @defaults("name active expiresAt") {
 // GitLab attestation signing certificate
 //
 // Certificate authority GitLab uses to sign the project's build attestations,
-// with whether it is the `active` one and when it expires.
+// with whether it is the `active` one, when it expires, and the parsed
+// `certificate` with its key and signature algorithms.
 private gitlab.project.attestationSigningCertificate @defaults("id active expiresAt") {
   // Certificate ID
   id int
@@ -4192,6 +4249,12 @@ private gitlab.project.attestationSigningCertificate @defaults("id active expire
   expiresAt time
   // Time the certificate was created
   createdAt time
+  // Parsed signing certificate
+  //
+  // Subject, issuer, validity, key algorithm and size, and signature
+  // algorithm of the certificate authority. Null when GitLab returns no
+  // certificate.
+  certificate() network.certificate
 }
 
 // GitLab project dependency

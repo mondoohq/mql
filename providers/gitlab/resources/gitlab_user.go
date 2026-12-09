@@ -489,13 +489,15 @@ func (u *mqlGitlabUser) sshKeys() ([]any, error) {
 	var mqlKeys []any
 	for _, key := range allKeys {
 		keyInfo := map[string]*llx.RawData{
-			"id":        llx.IntData(key.ID),
-			"title":     llx.StringData(key.Title),
-			"key":       llx.StringData(key.Key),
-			"createdAt": llx.TimeDataPtr(key.CreatedAt),
-			"expiresAt": llx.TimeDataPtr(key.ExpiresAt),
-			"usageType": llx.StringData(key.UsageType),
+			"id":         llx.IntData(key.ID),
+			"title":      llx.StringData(key.Title),
+			"key":        llx.StringData(key.Key),
+			"createdAt":  llx.TimeDataPtr(key.CreatedAt),
+			"expiresAt":  llx.TimeDataPtr(key.ExpiresAt),
+			"lastUsedAt": llx.TimeDataPtr(key.LastUsedAt),
+			"usageType":  llx.StringData(key.UsageType),
 		}
+		keyInfo["algorithm"], keyInfo["bits"] = sshKeyArgs(key.Key)
 		mqlKey, err := CreateResource(u.MqlRuntime, "gitlab.user.sshKey", keyInfo)
 		if err != nil {
 			return nil, err

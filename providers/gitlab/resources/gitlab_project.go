@@ -2785,6 +2785,7 @@ func (p *mqlGitlabProject) deployKeys() ([]any, error) {
 			"lastUsedAt":        llx.TimeDataPtr(key.LastUsedAt),
 			"usageType":         llx.StringData(key.UsageType),
 		}
+		keyInfo["algorithm"], keyInfo["bits"] = sshKeyArgs(key.Key)
 
 		mqlKey, err := CreateResource(p.MqlRuntime, "gitlab.project.deployKey", keyInfo)
 		if err != nil {

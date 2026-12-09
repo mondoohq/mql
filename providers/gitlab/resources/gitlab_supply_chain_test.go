@@ -43,9 +43,10 @@ func TestPagesDomainCertificate(t *testing.T) {
 	})
 
 	t.Run("project listing without expiration reads the expiry from the PEM", func(t *testing.T) {
-		// Synthetic: GET /projects/:id/pages/domains serializes the
-		// certificate as subject, expired, certificate and certificate_text,
-		// with no expiration. The certificate is generated here.
+		// Measured: gitlab.com, 2026-12-09. GET /projects/:id/pages/domains
+		// serialized the certificate as subject, expired, certificate (the
+		// whole uploaded chain) and certificate_text, with no expiration.
+		// The certificate is generated here.
 		notAfter := time.Date(2027, 3, 4, 5, 6, 7, 0, time.UTC)
 		certPEM := testCertificatePEM(t, notAfter)
 		body, err := json.Marshal([]map[string]any{{

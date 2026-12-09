@@ -336,11 +336,14 @@ func (g *mqlGitlabGroup) sshCertificates() ([]any, error) {
 
 	res := make([]any, 0, len(all))
 	for _, certificate := range all {
+		algorithm, bits := sshKeyArgs(certificate.Key)
 		mqlCertificate, err := CreateResource(g.MqlRuntime, "gitlab.group.sshCertificate", map[string]*llx.RawData{
 			"__id":      llx.StringData(groupScopedID("gitlab.group.sshCertificate", g.Id.Data, strconv.FormatInt(certificate.ID, 10))),
 			"id":        llx.IntData(certificate.ID),
 			"title":     llx.StringData(certificate.Title),
 			"key":       llx.StringData(certificate.Key),
+			"algorithm": algorithm,
+			"bits":      bits,
 			"createdAt": llx.TimeDataPtr(certificate.CreatedAt),
 		})
 		if err != nil {

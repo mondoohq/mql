@@ -638,6 +638,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gitlab.settings.externalAuthorizationServiceEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGitlabSettings).GetExternalAuthorizationServiceEnabled()).ToDataRes(types.Bool)
 	},
+	"gitlab.settings.externalAuthClientCertificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabSettings).GetExternalAuthClientCertificate()).ToDataRes(types.Resource("certificate"))
+	},
 	"gitlab.settings.allowLocalRequestsFromWebHooksAndServices": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGitlabSettings).GetAllowLocalRequestsFromWebHooksAndServices()).ToDataRes(types.Bool)
 	},
@@ -1105,6 +1108,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gitlab.user.sshKey.key": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGitlabUserSshKey).GetKey()).ToDataRes(types.String)
+	},
+	"gitlab.user.sshKey.algorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabUserSshKey).GetAlgorithm()).ToDataRes(types.String)
+	},
+	"gitlab.user.sshKey.bits": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabUserSshKey).GetBits()).ToDataRes(types.Int)
+	},
+	"gitlab.user.sshKey.lastUsedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabUserSshKey).GetLastUsedAt()).ToDataRes(types.Time)
 	},
 	"gitlab.user.sshKey.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGitlabUserSshKey).GetCreatedAt()).ToDataRes(types.Time)
@@ -3095,6 +3107,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gitlab.project.deployKey.key": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGitlabProjectDeployKey).GetKey()).ToDataRes(types.String)
 	},
+	"gitlab.project.deployKey.algorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabProjectDeployKey).GetAlgorithm()).ToDataRes(types.String)
+	},
+	"gitlab.project.deployKey.bits": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabProjectDeployKey).GetBits()).ToDataRes(types.Int)
+	},
 	"gitlab.project.deployKey.fingerprint": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGitlabProjectDeployKey).GetFingerprint()).ToDataRes(types.String)
 	},
@@ -3698,6 +3716,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gitlab.group.sshCertificate.key": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGitlabGroupSshCertificate).GetKey()).ToDataRes(types.String)
 	},
+	"gitlab.group.sshCertificate.algorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabGroupSshCertificate).GetAlgorithm()).ToDataRes(types.String)
+	},
+	"gitlab.group.sshCertificate.bits": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabGroupSshCertificate).GetBits()).ToDataRes(types.Int)
+	},
 	"gitlab.group.sshCertificate.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGitlabGroupSshCertificate).GetCreatedAt()).ToDataRes(types.Time)
 	},
@@ -4085,6 +4109,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gitlab.project.pagesDomain.certificateExpired": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGitlabProjectPagesDomain).GetCertificateExpired()).ToDataRes(types.Bool)
 	},
+	"gitlab.project.pagesDomain.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabProjectPagesDomain).GetCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
 	"gitlab.pendingInvitation.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGitlabPendingInvitation).GetId()).ToDataRes(types.Int)
 	},
@@ -4225,6 +4252,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gitlab.project.attestationSigningCertificate.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGitlabProjectAttestationSigningCertificate).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gitlab.project.attestationSigningCertificate.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabProjectAttestationSigningCertificate).GetCertificate()).ToDataRes(types.Resource("certificate"))
 	},
 	"gitlab.project.dependency.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGitlabProjectDependency).GetName()).ToDataRes(types.String)
@@ -4433,6 +4463,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gitlab.settings.externalAuthorizationServiceEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGitlabSettings).ExternalAuthorizationServiceEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gitlab.settings.externalAuthClientCertificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabSettings).ExternalAuthClientCertificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
 		return
 	},
 	"gitlab.settings.allowLocalRequestsFromWebHooksAndServices": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -5077,6 +5111,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gitlab.user.sshKey.key": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGitlabUserSshKey).Key, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gitlab.user.sshKey.algorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabUserSshKey).Algorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gitlab.user.sshKey.bits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabUserSshKey).Bits, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gitlab.user.sshKey.lastUsedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabUserSshKey).LastUsedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"gitlab.user.sshKey.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -7879,6 +7925,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGitlabProjectDeployKey).Key, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gitlab.project.deployKey.algorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabProjectDeployKey).Algorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gitlab.project.deployKey.bits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabProjectDeployKey).Bits, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
 	"gitlab.project.deployKey.fingerprint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGitlabProjectDeployKey).Fingerprint, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -8775,6 +8829,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGitlabGroupSshCertificate).Key, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gitlab.group.sshCertificate.algorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabGroupSshCertificate).Algorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gitlab.group.sshCertificate.bits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabGroupSshCertificate).Bits, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
 	"gitlab.group.sshCertificate.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGitlabGroupSshCertificate).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
@@ -9363,6 +9425,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGitlabProjectPagesDomain).CertificateExpired, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"gitlab.project.pagesDomain.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabProjectPagesDomain).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"gitlab.pendingInvitation.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGitlabPendingInvitation).__id, ok = v.Value.(string)
 		return
@@ -9575,6 +9641,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGitlabProjectAttestationSigningCertificate).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"gitlab.project.attestationSigningCertificate.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabProjectAttestationSigningCertificate).Certificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
 	"gitlab.project.dependency.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGitlabProjectDependency).__id, ok = v.Value.(string)
 		return
@@ -9743,7 +9813,7 @@ func SetAllData(resource plugin.Resource, args map[string]*llx.RawData) error {
 type mqlGitlabSettings struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlGitlabSettingsInternal it will be used here
+	mqlGitlabSettingsInternal
 	Id                                                     plugin.TValue[int64]
 	UpdatedAt                                              plugin.TValue[*time.Time]
 	RequireTwoFactorAuthentication                         plugin.TValue[bool]
@@ -9769,6 +9839,7 @@ type mqlGitlabSettings struct {
 	DisabledOauthSignInSources                             plugin.TValue[[]any]
 	NotifyOnUnknownSignIn                                  plugin.TValue[bool]
 	ExternalAuthorizationServiceEnabled                    plugin.TValue[bool]
+	ExternalAuthClientCertificate                          plugin.TValue[plugin.Resource]
 	AllowLocalRequestsFromWebHooksAndServices              plugin.TValue[bool]
 	AllowLocalRequestsFromSystemHooks                      plugin.TValue[bool]
 	ProtectedCiVariables                                   plugin.TValue[bool]
@@ -10002,6 +10073,22 @@ func (c *mqlGitlabSettings) GetNotifyOnUnknownSignIn() *plugin.TValue[bool] {
 
 func (c *mqlGitlabSettings) GetExternalAuthorizationServiceEnabled() *plugin.TValue[bool] {
 	return &c.ExternalAuthorizationServiceEnabled
+}
+
+func (c *mqlGitlabSettings) GetExternalAuthClientCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.ExternalAuthClientCertificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gitlab.settings", c.__id, "externalAuthClientCertificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.externalAuthClientCertificate()
+	})
 }
 
 func (c *mqlGitlabSettings) GetAllowLocalRequestsFromWebHooksAndServices() *plugin.TValue[bool] {
@@ -11062,14 +11149,17 @@ type mqlGitlabUserSshKey struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlGitlabUserSshKeyInternal
-	Id        plugin.TValue[int64]
-	Title     plugin.TValue[string]
-	Key       plugin.TValue[string]
-	CreatedAt plugin.TValue[*time.Time]
-	ExpiresAt plugin.TValue[*time.Time]
-	UsageType plugin.TValue[string]
-	DaysOld   plugin.TValue[int64]
-	User      plugin.TValue[*mqlGitlabUser]
+	Id         plugin.TValue[int64]
+	Title      plugin.TValue[string]
+	Key        plugin.TValue[string]
+	Algorithm  plugin.TValue[string]
+	Bits       plugin.TValue[int64]
+	LastUsedAt plugin.TValue[*time.Time]
+	CreatedAt  plugin.TValue[*time.Time]
+	ExpiresAt  plugin.TValue[*time.Time]
+	UsageType  plugin.TValue[string]
+	DaysOld    plugin.TValue[int64]
+	User       plugin.TValue[*mqlGitlabUser]
 }
 
 // createGitlabUserSshKey creates a new instance of this resource
@@ -11119,6 +11209,18 @@ func (c *mqlGitlabUserSshKey) GetTitle() *plugin.TValue[string] {
 
 func (c *mqlGitlabUserSshKey) GetKey() *plugin.TValue[string] {
 	return &c.Key
+}
+
+func (c *mqlGitlabUserSshKey) GetAlgorithm() *plugin.TValue[string] {
+	return &c.Algorithm
+}
+
+func (c *mqlGitlabUserSshKey) GetBits() *plugin.TValue[int64] {
+	return &c.Bits
+}
+
+func (c *mqlGitlabUserSshKey) GetLastUsedAt() *plugin.TValue[*time.Time] {
+	return &c.LastUsedAt
 }
 
 func (c *mqlGitlabUserSshKey) GetCreatedAt() *plugin.TValue[*time.Time] {
@@ -17396,6 +17498,8 @@ type mqlGitlabProjectDeployKey struct {
 	Id                plugin.TValue[int64]
 	Title             plugin.TValue[string]
 	Key               plugin.TValue[string]
+	Algorithm         plugin.TValue[string]
+	Bits              plugin.TValue[int64]
 	Fingerprint       plugin.TValue[string]
 	FingerprintSHA256 plugin.TValue[string]
 	CreatedAt         plugin.TValue[*time.Time]
@@ -17454,6 +17558,14 @@ func (c *mqlGitlabProjectDeployKey) GetTitle() *plugin.TValue[string] {
 
 func (c *mqlGitlabProjectDeployKey) GetKey() *plugin.TValue[string] {
 	return &c.Key
+}
+
+func (c *mqlGitlabProjectDeployKey) GetAlgorithm() *plugin.TValue[string] {
+	return &c.Algorithm
+}
+
+func (c *mqlGitlabProjectDeployKey) GetBits() *plugin.TValue[int64] {
+	return &c.Bits
 }
 
 func (c *mqlGitlabProjectDeployKey) GetFingerprint() *plugin.TValue[string] {
@@ -19667,6 +19779,8 @@ type mqlGitlabGroupSshCertificate struct {
 	Id        plugin.TValue[int64]
 	Title     plugin.TValue[string]
 	Key       plugin.TValue[string]
+	Algorithm plugin.TValue[string]
+	Bits      plugin.TValue[int64]
 	CreatedAt plugin.TValue[*time.Time]
 }
 
@@ -19717,6 +19831,14 @@ func (c *mqlGitlabGroupSshCertificate) GetTitle() *plugin.TValue[string] {
 
 func (c *mqlGitlabGroupSshCertificate) GetKey() *plugin.TValue[string] {
 	return &c.Key
+}
+
+func (c *mqlGitlabGroupSshCertificate) GetAlgorithm() *plugin.TValue[string] {
+	return &c.Algorithm
+}
+
+func (c *mqlGitlabGroupSshCertificate) GetBits() *plugin.TValue[int64] {
+	return &c.Bits
 }
 
 func (c *mqlGitlabGroupSshCertificate) GetCreatedAt() *plugin.TValue[*time.Time] {
@@ -21133,7 +21255,7 @@ func (c *mqlGitlabProjectPagesSettingDeployment) GetRootDirectory() *plugin.TVal
 type mqlGitlabProjectPagesDomain struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlGitlabProjectPagesDomainInternal it will be used here
+	mqlGitlabProjectPagesDomainInternal
 	Domain               plugin.TValue[string]
 	Url                  plugin.TValue[string]
 	Verified             plugin.TValue[bool]
@@ -21142,6 +21264,7 @@ type mqlGitlabProjectPagesDomain struct {
 	CertificateSubject   plugin.TValue[string]
 	CertificateExpiresAt plugin.TValue[*time.Time]
 	CertificateExpired   plugin.TValue[bool]
+	Certificates         plugin.TValue[[]any]
 }
 
 // createGitlabProjectPagesDomain creates a new instance of this resource
@@ -21206,6 +21329,22 @@ func (c *mqlGitlabProjectPagesDomain) GetCertificateExpiresAt() *plugin.TValue[*
 
 func (c *mqlGitlabProjectPagesDomain) GetCertificateExpired() *plugin.TValue[bool] {
 	return &c.CertificateExpired
+}
+
+func (c *mqlGitlabProjectPagesDomain) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gitlab.project.pagesDomain", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
+	})
 }
 
 // mqlGitlabPendingInvitation for the gitlab.pendingInvitation resource
@@ -21646,11 +21785,12 @@ func (c *mqlGitlabUserImpersonationToken) GetLastUsedAt() *plugin.TValue[*time.T
 type mqlGitlabProjectAttestationSigningCertificate struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlGitlabProjectAttestationSigningCertificateInternal it will be used here
-	Id        plugin.TValue[int64]
-	Active    plugin.TValue[bool]
-	ExpiresAt plugin.TValue[*time.Time]
-	CreatedAt plugin.TValue[*time.Time]
+	mqlGitlabProjectAttestationSigningCertificateInternal
+	Id          plugin.TValue[int64]
+	Active      plugin.TValue[bool]
+	ExpiresAt   plugin.TValue[*time.Time]
+	CreatedAt   plugin.TValue[*time.Time]
+	Certificate plugin.TValue[plugin.Resource]
 }
 
 // createGitlabProjectAttestationSigningCertificate creates a new instance of this resource
@@ -21699,6 +21839,22 @@ func (c *mqlGitlabProjectAttestationSigningCertificate) GetExpiresAt() *plugin.T
 
 func (c *mqlGitlabProjectAttestationSigningCertificate) GetCreatedAt() *plugin.TValue[*time.Time] {
 	return &c.CreatedAt
+}
+
+func (c *mqlGitlabProjectAttestationSigningCertificate) GetCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.Certificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gitlab.project.attestationSigningCertificate", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.certificate()
+	})
 }
 
 // mqlGitlabProjectDependency for the gitlab.project.dependency resource
