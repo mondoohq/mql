@@ -4,10 +4,10 @@
 package resources
 
 import (
+	"encoding/pem"
 	"testing"
 
 	"cloud.google.com/go/kms/apiv1/kmspb"
-	"encoding/pem"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

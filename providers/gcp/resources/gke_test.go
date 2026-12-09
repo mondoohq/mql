@@ -4,11 +4,11 @@
 package resources
 
 import (
+	"encoding/base64"
 	"testing"
 	"time"
 
 	"cloud.google.com/go/container/apiv1/containerpb"
-	"encoding/base64"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
