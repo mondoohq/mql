@@ -85,6 +85,7 @@ helm.ociRef.tag 13.0.10
 helm.resource 13.0.0
 helm.resource.annotations 13.0.0
 helm.resource.apiVersion 13.0.0
+helm.resource.certificates 14.0.16
 helm.resource.hookDeletePolicies 13.1.1
 helm.resource.hookTypes 13.1.1
 helm.resource.hookWeight 13.1.1

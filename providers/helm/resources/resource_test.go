@@ -4,7 +4,16 @@
 package resources
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/base64"
+	"encoding/pem"
+	"math/big"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -452,4 +461,113 @@ metadata:
 		names[r.(*mqlHelmResource).Name.Data] = true
 	}
 	assert.True(t, names["good"] && names["also-good"])
+}
+
+// testCertificate builds a self-signed certificate for the certificate
+// extraction tests.
+func testCertificate(t *testing.T, cn string) *x509.Certificate {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		Subject:      pkix.Name{CommonName: cn},
+		NotBefore:    time.Now(),
+		NotAfter:     time.Now().Add(time.Hour),
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	require.NoError(t, err)
+	cert, err := x509.ParseCertificate(der)
+	require.NoError(t, err)
+	return cert
+}
+
+func testPEM(certs ...*x509.Certificate) string {
+	var out []byte
+	for _, c := range certs {
+		out = append(out, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: c.Raw})...)
+	}
+	return string(out)
+}
+
+func commonNames(certs []*x509.Certificate) []string {
+	out := []string{}
+	for _, c := range certs {
+		out = append(out, c.Subject.CommonName)
+	}
+	return out
+}
+
+func TestManifestCertificates(t *testing.T) {
+	ca := testCertificate(t, "ca")
+	leaf := testCertificate(t, "leaf")
+	other := testCertificate(t, "other")
+	b64 := base64.StdEncoding.EncodeToString
+
+	t.Run("TLS secret data, base64 PEM", func(t *testing.T) {
+		// Synthetic: the shape genCA/genSignedCert output takes once piped through b64enc.
+		manifest := map[string]any{
+			"kind": "Secret",
+			"type": "kubernetes.io/tls",
+			"data": map[string]any{
+				"tls.crt": b64([]byte(testPEM(leaf))),
+				"tls.key": b64([]byte("-----BEGIN EC PRIVATE KEY-----\nAAAA\n-----END EC PRIVATE KEY-----\n")),
+				"ca.crt":  b64([]byte(testPEM(ca))),
+			},
+		}
+		// Keys are walked in order: ca.crt before tls.crt.
+		assert.Equal(t, []string{"ca", "leaf"}, commonNames(manifestCertificates(manifest)))
+	})
+
+	t.Run("webhook caBundle in a list", func(t *testing.T) {
+		// Synthetic: two webhooks share one CA bundle, listed once.
+		bundle := b64([]byte(testPEM(ca)))
+		manifest := map[string]any{
+			"kind": "ValidatingWebhookConfiguration",
+			"webhooks": []any{
+				map[string]any{"clientConfig": map[string]any{"caBundle": bundle}},
+				map[string]any{"clientConfig": map[string]any{"caBundle": bundle}},
+			},
+		}
+		assert.Equal(t, []string{"ca"}, commonNames(manifestCertificates(manifest)))
+	})
+
+	t.Run("plain PEM chain in ConfigMap data", func(t *testing.T) {
+		// Synthetic: a bundle with a private key block between two certificates.
+		content := testPEM(leaf) + "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n" + testPEM(ca)
+		manifest := map[string]any{"data": map[string]any{"bundle.pem": content}}
+		assert.Equal(t, []string{"leaf", "ca"}, commonNames(manifestCertificates(manifest)))
+	})
+
+	t.Run("base64 DER, single and concatenated", func(t *testing.T) {
+		// Synthetic: DER in a Secret's data, wrapped across lines.
+		wrapped := b64(append(append([]byte{}, leaf.Raw...), other.Raw...))
+		wrapped = wrapped[:40] + "\n" + wrapped[40:]
+		manifest := map[string]any{"data": map[string]any{
+			"a.der": b64(ca.Raw),
+			"b.der": wrapped,
+		}}
+		assert.Equal(t, []string{"ca", "leaf", "other"}, commonNames(manifestCertificates(manifest)))
+	})
+
+	t.Run("bad block does not hide the good one", func(t *testing.T) {
+		// Synthetic: a truncated certificate block before a valid one.
+		bad := "-----BEGIN CERTIFICATE-----\nMIIBAAAA\n-----END CERTIFICATE-----\n"
+		manifest := map[string]any{"data": map[string]any{"ca.crt": bad + testPEM(ca)}}
+		assert.Equal(t, []string{"ca"}, commonNames(manifestCertificates(manifest)))
+	})
+
+	t.Run("no certificates", func(t *testing.T) {
+		// Synthetic: base64 values that are not certificates, numbers, booleans.
+		manifest := map[string]any{
+			"kind": "Deployment",
+			"spec": map[string]any{"replicas": float64(3), "paused": false},
+			"data": map[string]any{
+				"password": b64([]byte("hunter2")),
+				"seq":      b64([]byte{0x30, 0x03, 0x02, 0x01, 0x01}),
+			},
+		}
+		assert.Empty(t, manifestCertificates(manifest))
+		assert.Empty(t, manifestCertificates(nil))
+	})
 }

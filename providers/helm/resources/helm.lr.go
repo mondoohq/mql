@@ -377,6 +377,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"helm.resource.isCRD": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHelmResource).GetIsCRD()).ToDataRes(types.Bool)
 	},
+	"helm.resource.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHelmResource).GetCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
 	"helm.file.path": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHelmFile).GetPath()).ToDataRes(types.String)
 	},
@@ -759,6 +762,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"helm.resource.isCRD": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlHelmResource).IsCRD, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"helm.resource.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHelmResource).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"helm.file.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1686,6 +1693,7 @@ type mqlHelmResource struct {
 	HookWeight         plugin.TValue[int64]
 	HookDeletePolicies plugin.TValue[[]any]
 	IsCRD              plugin.TValue[bool]
+	Certificates       plugin.TValue[[]any]
 }
 
 // createHelmResource creates a new instance of this resource
@@ -1782,6 +1790,22 @@ func (c *mqlHelmResource) GetHookDeletePolicies() *plugin.TValue[[]any] {
 
 func (c *mqlHelmResource) GetIsCRD() *plugin.TValue[bool] {
 	return &c.IsCRD
+}
+
+func (c *mqlHelmResource) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("helm.resource", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
+	})
 }
 
 // mqlHelmFile for the helm.file resource

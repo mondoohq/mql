@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/helm"
 option go_package = "go.mondoo.com/mql/providers/helm/resources"
@@ -366,6 +367,18 @@ private helm.resource @defaults("kind name") {
   // True for resources produced by helm.chart.crds, the CRDs Helm installs
   // ahead of templating. False for normally rendered resources.
   isCRD bool
+  // X.509 certificates in the rendered manifest
+  //
+  // Every certificate found in a string value anywhere in the manifest, read as
+  // PEM text (a ConfigMap's data, a Secret's stringData) or as base64-encoded
+  // PEM or DER (a Secret's data, a webhook's or APIService's caBundle). Covers
+  // the certificates a chart mints at render time with genCA, genSelfSignedCert
+  // and genSignedCert, for example
+  // `helm.charts { resources { certificates { publicKeyAlgorithm publicKeyBits } } }`.
+  // A certificate that appears more than once is listed once. Blocks that do not
+  // parse are skipped, so a single bad block does not hide the others. Empty
+  // when the manifest holds no certificate.
+  certificates() []network.certificate
 }
 
 // File within a Helm chart
