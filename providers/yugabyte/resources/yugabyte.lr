@@ -111,7 +111,7 @@ yugabyte.flag @defaults("name value") {
 // YugabyteDB YSQL API
 //
 // The PostgreSQL-compatible SQL interface: its version, whether it enforces
-// authentication and TLS, the settings of the connected tablet server, the
+// authentication and serves TLS, the settings of the connected tablet server, the
 // roles, host-based authentication rules, and databases, and the extensions,
 // tables, functions, and table privileges of the connected database.
 yugabyte.ysql @defaults("version authenticationEnabled") {
@@ -124,11 +124,15 @@ yugabyte.ysql @defaults("version authenticationEnabled") {
   // authentication rules say. A tablet server whose flags cannot be read
   // fails this field rather than answering from the reachable ones.
   authenticationEnabled() bool
-  // Whether YSQL and YCQL clients must use TLS
+  // Whether YSQL and YCQL serve TLS to clients
   //
   // True when every tablet server runs with the
-  // use_client_to_server_encryption flag. A tablet server whose flags cannot
-  // be read fails this field rather than answering from the reachable ones.
+  // use_client_to_server_encryption flag. This means TLS is offered, not that
+  // it is required: whether clients must use it also depends on the
+  // allow_insecure_connections flag, which defaults to true and then lets
+  // clients connect without TLS, and for YSQL on the hostssl and host entries
+  // of hbaRules. A tablet server whose flags cannot be read fails this field
+  // rather than answering from the reachable ones.
   tlsEnabled() bool
   // Runtime settings of the YSQL server of the connected tablet server
   settings() []yugabyte.ysql.setting
@@ -323,7 +327,7 @@ yugabyte.ysql.grant @defaults("grantee privilege schema object") {
 // YugabyteDB YCQL API
 //
 // The Cassandra-compatible query interface: whether it enforces
-// authentication and TLS, its roles, and its keyspaces.
+// authentication and serves TLS, its roles, and its keyspaces.
 yugabyte.ycql @defaults("authenticationEnabled tlsEnabled") {
   // Whether YCQL requires authentication
   //
@@ -331,11 +335,15 @@ yugabyte.ycql @defaults("authenticationEnabled tlsEnabled") {
   // flag. A tablet server whose flags cannot be read fails this field rather
   // than answering from the reachable ones.
   authenticationEnabled() bool
-  // Whether YSQL and YCQL clients must use TLS
+  // Whether YSQL and YCQL serve TLS to clients
   //
   // True when every tablet server runs with the
-  // use_client_to_server_encryption flag. A tablet server whose flags cannot
-  // be read fails this field rather than answering from the reachable ones.
+  // use_client_to_server_encryption flag. This means TLS is offered, not that
+  // it is required: whether clients must use it also depends on the
+  // allow_insecure_connections flag, which defaults to true and then lets
+  // clients connect without TLS, and for YSQL on the hostssl and host entries
+  // of hbaRules. A tablet server whose flags cannot be read fails this field
+  // rather than answering from the reachable ones.
   tlsEnabled() bool
   // Roles, from system_auth.roles
   roles() []yugabyte.ycql.role
