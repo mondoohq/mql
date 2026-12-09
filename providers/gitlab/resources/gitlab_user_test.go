@@ -5,6 +5,7 @@ package resources
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"testing"
@@ -119,4 +120,54 @@ func TestUserScimIdentitiesAndCommitEmail(t *testing.T) {
 	denied2 := denied.GetScimIdentities()
 	require.NoError(t, denied2.Error)
 	assert.NotZero(t, denied2.State&plugin.StateIsNull, "unreadable identities must read null, not an empty list")
+}
+
+func TestUserSshKeysRefusal(t *testing.T) {
+	newUser := func(t *testing.T, status int, body string) *mqlGitlabUser {
+		t.Helper()
+		runtime := newTestGroupRuntime(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			assert.Equal(t, "/api/v4/users/10/keys", r.URL.Path)
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(status)
+			fmt.Fprint(w, body)
+		}))
+		// id, username and name are set so init does not fetch /users/10.
+		res, err := CreateResource(runtime, "gitlab.user", map[string]*llx.RawData{
+			"id":       llx.IntData(10),
+			"username": llx.StringData("dev"),
+			"name":     llx.StringData("Dev"),
+		})
+		require.NoError(t, err)
+		return res.(*mqlGitlabUser)
+	}
+
+	// Synthetic: a token that may not list another user's keys; no target
+	// showed this.
+	t.Run("403 is a refusal with structured errors", func(t *testing.T) {
+		withStructuredErrors(t, true)
+		keys := newUser(t, http.StatusForbidden, `{"message": "403 Forbidden"}`).GetSshKeys()
+		require.Error(t, keys.Error)
+		assert.True(t, errors.Is(keys.Error, llx.ErrForbidden))
+	})
+
+	t.Run("403 reads as no keys without structured errors", func(t *testing.T) {
+		withStructuredErrors(t, false)
+		keys := newUser(t, http.StatusForbidden, `{"message": "403 Forbidden"}`).GetSshKeys()
+		require.NoError(t, keys.Error)
+		assert.Empty(t, keys.Data)
+	})
+
+	t.Run("404 reads as no keys", func(t *testing.T) {
+		withStructuredErrors(t, true)
+		keys := newUser(t, http.StatusNotFound, `{"message": "404 User Not Found"}`).GetSshKeys()
+		require.NoError(t, keys.Error)
+		assert.Empty(t, keys.Data)
+	})
+
+	t.Run("keys are listed", func(t *testing.T) {
+		keys := newUser(t, http.StatusOK, `[{"id": 3, "title": "laptop", "key": "ssh-ed25519 AAAA dev@laptop", "usage_type": "auth"}]`).GetSshKeys()
+		require.NoError(t, keys.Error)
+		require.Len(t, keys.Data, 1)
+		assert.EqualValues(t, 3, keys.Data[0].(*mqlGitlabUserSshKey).Id.Data)
+	})
 }

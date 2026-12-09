@@ -448,8 +448,9 @@ func (k *mqlGitlabUserSshKey) user() (*mqlGitlabUser, error) {
 	return mqlUser.(*mqlGitlabUser), nil
 }
 
-// sshKeys lists SSH keys registered to this user. Requires admin or self-access;
-// if the caller lacks permission GitLab returns 403/404 and we surface an empty list.
+// sshKeys lists SSH keys registered to this user. Requires admin or self-access.
+// A 403 is a refusal (llx.Forbidden when structured errors are on), a 404 an
+// empty list.
 func (u *mqlGitlabUser) sshKeys() ([]any, error) {
 	conn := u.MqlRuntime.Connection.(*connection.GitLabConnection)
 
@@ -463,10 +464,10 @@ func (u *mqlGitlabUser) sshKeys() ([]any, error) {
 			PerPage: perPage,
 		})
 		if err != nil {
-			if resp != nil && (resp.StatusCode == 403 || resp.StatusCode == 404) {
-				return []any{}, nil // no permission to list keys for this user
+			if err = gatedError(err); err != nil {
+				return nil, err
 			}
-			return nil, err
+			return []any{}, nil
 		}
 
 		allKeys = append(allKeys, keys...)

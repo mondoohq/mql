@@ -4,7 +4,14 @@
 package resources
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/json"
+	"encoding/pem"
+	"math/big"
 	"testing"
 	"time"
 
@@ -34,6 +41,85 @@ func TestPagesDomainCertificate(t *testing.T) {
 		assert.Equal(t, &expiry, expiresAt.Value)
 		assert.Equal(t, true, expired.Value)
 	})
+
+	t.Run("project listing without expiration reads the expiry from the PEM", func(t *testing.T) {
+		// Synthetic: GET /projects/:id/pages/domains serializes the
+		// certificate as subject, expired, certificate and certificate_text,
+		// with no expiration. The certificate is generated here.
+		notAfter := time.Date(2027, 3, 4, 5, 6, 7, 0, time.UTC)
+		certPEM := testCertificatePEM(t, notAfter)
+		body, err := json.Marshal([]map[string]any{{
+			"domain":   "www.example.com",
+			"verified": true,
+			"certificate": map[string]any{
+				"subject":          "/CN=www.example.com",
+				"expired":          false,
+				"certificate":      certPEM,
+				"certificate_text": "Certificate: ...",
+			},
+		}})
+		require.NoError(t, err)
+		var domains []*gitlab.PagesDomain
+		require.NoError(t, json.Unmarshal(body, &domains))
+		require.Len(t, domains, 1)
+		require.Nil(t, domains[0].Certificate.Expiration)
+
+		subject, expiresAt, expired := pagesDomainCertificate(domains[0].Certificate)
+		assert.Equal(t, "/CN=www.example.com", subject.Value)
+		require.NotNil(t, expiresAt.Value)
+		assert.True(t, notAfter.Equal(*expiresAt.Value.(*time.Time)))
+		assert.Equal(t, false, expired.Value)
+	})
+
+	t.Run("an unparseable certificate reads a null expiry", func(t *testing.T) {
+		// Synthetic: a certificate field that holds no PEM certificate.
+		_, expiresAt, _ := pagesDomainCertificate(gitlab.PagesDomainCertificate{
+			Subject:     "/CN=www.example.com",
+			Certificate: "not a certificate",
+		})
+		assert.Nil(t, expiresAt.Value)
+	})
+}
+
+func TestPemCertificateNotAfter(t *testing.T) {
+	// Synthetic: generated certificates.
+	leafExpiry := time.Date(2027, 3, 4, 5, 6, 7, 0, time.UTC)
+	caExpiry := time.Date(2035, 1, 1, 0, 0, 0, 0, time.UTC)
+	keyBlock := string(pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: []byte{1}}))
+
+	t.Run("the first certificate of a chain wins", func(t *testing.T) {
+		got := pemCertificateNotAfter(testCertificatePEM(t, leafExpiry) + testCertificatePEM(t, caExpiry))
+		require.NotNil(t, got)
+		assert.True(t, leafExpiry.Equal(*got))
+	})
+
+	t.Run("blocks before the certificate are skipped", func(t *testing.T) {
+		got := pemCertificateNotAfter(keyBlock + testCertificatePEM(t, leafExpiry))
+		require.NotNil(t, got)
+		assert.True(t, leafExpiry.Equal(*got))
+	})
+
+	t.Run("no certificate", func(t *testing.T) {
+		assert.Nil(t, pemCertificateNotAfter(""))
+		assert.Nil(t, pemCertificateNotAfter(keyBlock))
+		assert.Nil(t, pemCertificateNotAfter(string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: []byte("garbage")}))))
+	})
+}
+
+// testCertificatePEM returns a self-signed certificate that expires at notAfter.
+func testCertificatePEM(t *testing.T, notAfter time.Time) string {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		Subject:      pkix.Name{CommonName: "www.example.com"},
+		NotBefore:    notAfter.Add(-24 * time.Hour),
+		NotAfter:     notAfter,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	require.NoError(t, err)
+	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
 }
 
 func TestDependencyIDDistinguishesDeclarations(t *testing.T) {
