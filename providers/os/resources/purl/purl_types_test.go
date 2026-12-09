@@ -61,7 +61,7 @@ func TestValidTypeString(t *testing.T) {
 			// declared and shipped by snap_packages.go while missing from
 			// KnownTypes, so every caller gating on ValidTypeString rejected a
 			// package mql itself had produced.
-			"snap", "flatpak", "cos", "windows-driver", "github",
+			"snap", "flatpak", "cos", "windows-driver", "github", "scoop",
 		}
 
 		for _, validType := range validTypes {

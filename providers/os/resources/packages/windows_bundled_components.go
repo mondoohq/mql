@@ -1034,8 +1034,7 @@ func (w *WinPkgManager) remoteComponentHints() componentHints {
 // componentRegistry is the subset of *registry.RegistryHandler the offline
 // hints need.
 type componentRegistry interface {
-	GetNativeRegistryKeyItems(registryId, path string) ([]registry.RegistryKeyItem, error)
-	GetNativeRegistryKeyChildren(registryId, path string) ([]registry.RegistryKeyChild, error)
+	profileListRegistry
 	LoadUserHive(sid, filepath string) error
 	GetUserHiveKeyItems(sid, path string) ([]registry.RegistryKeyItem, error)
 }
@@ -1085,11 +1084,36 @@ func offlineComponentHints(reg componentRegistry, userHivePath func(profileDir s
 		log.Debug().Err(err).Msg("could not read the services from the SYSTEM hive")
 	}
 
+	for _, prof := range offlineProfileList(reg) {
+		p := componentProfile{Dir: prof.Path}
+		if hive, ok := userHivePath(prof.Path); ok {
+			if err := reg.LoadUserHive(prof.SID, hive); err != nil {
+				log.Debug().Err(err).Str("sid", prof.SID).Msg("could not load the user hive")
+			} else if uitems, err := reg.GetUserHiveKeyItems(prof.SID, "Environment"); err == nil {
+				p.Path = itemString(uitems, "Path")
+			}
+		}
+		h.Profiles = append(h.Profiles, p)
+	}
+	return h
+}
+
+// profileListRegistry is the subset of *registry.RegistryHandler that reads a
+// loaded SOFTWARE hive.
+type profileListRegistry interface {
+	GetNativeRegistryKeyItems(registryId, path string) ([]registry.RegistryKeyItem, error)
+	GetNativeRegistryKeyChildren(registryId, path string) ([]registry.RegistryKeyChild, error)
+}
+
+// offlineProfileList reads the user profiles from the ProfileList of a loaded
+// SOFTWARE hive, skipping the service accounts and entries that are not a SID.
+func offlineProfileList(reg profileListRegistry) []windowsProfile {
 	children, err := reg.GetNativeRegistryKeyChildren(registry.Software, `Microsoft\Windows NT\CurrentVersion\ProfileList`)
 	if err != nil {
 		log.Debug().Err(err).Msg("could not read the profile list from the SOFTWARE hive")
-		return h
+		return nil
 	}
+	var out []windowsProfile
 	for _, ch := range children {
 		if isWellKnownSystemSID(ch.Name) || !isValidSID(ch.Name) {
 			continue
@@ -1102,18 +1126,9 @@ func offlineComponentHints(reg componentRegistry, userHivePath func(profileDir s
 		if dir == "" {
 			continue
 		}
-		dir = expandComponentEnv(dir, "")
-		p := componentProfile{Dir: dir}
-		if hive, ok := userHivePath(dir); ok {
-			if err := reg.LoadUserHive(ch.Name, hive); err != nil {
-				log.Debug().Err(err).Str("sid", ch.Name).Msg("could not load the user hive")
-			} else if uitems, err := reg.GetUserHiveKeyItems(ch.Name, "Environment"); err == nil {
-				p.Path = itemString(uitems, "Path")
-			}
-		}
-		h.Profiles = append(h.Profiles, p)
+		out = append(out, windowsProfile{SID: ch.Name, Path: expandComponentEnv(dir, "")})
 	}
-	return h
+	return out
 }
 
 func leftPad3(n int64) string {
