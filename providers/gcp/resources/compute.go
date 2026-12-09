@@ -4670,8 +4670,7 @@ func (g *mqlGcpProjectComputeServiceInstance) hasInstanceSshKeys() (bool, error)
 	if md.Error != nil {
 		return false, md.Error
 	}
-	s, _ := md.Data["ssh-keys"].(string)
-	return s != "", nil
+	return instanceMetadataSSHKeys(md.Data) != "", nil
 }
 
 func (g *mqlGcpProjectComputeServiceInstance) instanceSshKeys() ([]any, error) {
@@ -4679,8 +4678,7 @@ func (g *mqlGcpProjectComputeServiceInstance) instanceSshKeys() ([]any, error) {
 	if md.Error != nil {
 		return nil, md.Error
 	}
-	raw, _ := md.Data["ssh-keys"].(string)
-	return parseInstanceSSHKeys(raw), nil
+	return parseInstanceSSHKeys(instanceMetadataSSHKeys(md.Data)), nil
 }
 
 func (g *mqlGcpProjectComputeServiceInstance) osLoginEnabled() (bool, error) {
