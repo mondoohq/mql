@@ -543,10 +543,15 @@ activedirectory.trust @defaults("targetDomain trustType trustDirection") {
   // Whether selective authentication is used
   selectiveAuthentication bool
   // Whether the trust uses AES encryption
+  //
+  // True when msDS-SupportedEncryptionTypes on the trusted-domain object
+  // enables AES128 or AES256. When that attribute is not set, true when the
+  // trust attributes enable AES keys.
   aesEncryption bool
   // Whether the trust uses RC4 encryption (weak)
   //
-  // True when RC4 is negotiated for the trust. Windows trusts default to
+  // True when msDS-SupportedEncryptionTypes on the trusted-domain object
+  // enables RC4. When that attribute is not set, Windows trusts default to
   // RC4 unless AES keys are enabled on the trust, and MIT trusts report
   // RC4 from their own encryption flag.
   rc4Encryption bool
@@ -671,13 +676,15 @@ activedirectory.certificateAuthority @defaults("name") {
   dnsHostname string
   // CA type
   //
-  // One of Enterprise Root (the CA certificate is self-signed),
+  // One of Enterprise Root (the CA certificate names itself as issuer),
   // Enterprise Subordinate (issued by another CA), or Enterprise when
-  // the CA certificate cannot be parsed to determine the role.
+  // the CA certificate is missing or cannot be parsed to determine the role.
   caType string
   // Certificate template CN names published on this CA
   certificateTemplates []string
   // CA certificate expiration
+  //
+  // Null when the CA certificate is missing or cannot be parsed.
   certificateExpiration time
   // Whether the CA is exposed to ESC7
   //
