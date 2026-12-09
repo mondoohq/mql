@@ -68,7 +68,9 @@ talos.kernelParameter @defaults("key current") {
 // Every resource of the type on the node, in the type's default namespace.
 // The type is a full type or an alias, as `talosctl get` accepts it, such as
 // `talos.resources(type: "SecurityStates.talos.dev")` or
-// `talos.resources(type: "timeserverstatus")`.
+// `talos.resources(type: "timeserverstatus")`. For a type the Talos API marks
+// sensitive, such as OSRootSecrets.secrets.talos.dev, each resource's spec is
+// withheld, since it holds keys, tokens or passphrases.
 talos.resources {
   []talos.resource
   init(type string)
@@ -93,5 +95,8 @@ private talos.resource @defaults("type id") {
   // Resource metadata, such as labels, annotations and timestamps
   metadata dict
   // Resource spec
+  //
+  // Null for a type the Talos API marks sensitive, such as
+  // OSRootSecrets.secrets.talos.dev, whose spec holds keys, tokens or passphrases.
   spec dict
 }

@@ -9,8 +9,10 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"sync"
 
 	"github.com/cosi-project/runtime/pkg/resource"
+	"github.com/cosi-project/runtime/pkg/resource/meta/spec"
 	"github.com/cosi-project/runtime/pkg/state"
 	"github.com/siderolabs/talos/pkg/machinery/client"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
@@ -44,6 +46,11 @@ type TalosConnection struct {
 	asset  *inventory.Asset
 	client *client.Client
 	node   string
+
+	sensitiveMu sync.Mutex
+	// sensitive records, for each resolved resource type, whether its
+	// definition marks it sensitive.
+	sensitive map[resource.Type]bool
 }
 
 func NewTalosConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*TalosConnection, error) {
@@ -169,11 +176,41 @@ func (c *TalosConnection) ResolveType(typ string) (resource.Type, resource.Names
 	if err != nil {
 		return "", "", wrap(err)
 	}
-	spec := rd.TypedSpec()
+	def := rd.TypedSpec()
 	if ns == "" {
-		ns = spec.DefaultNamespace
+		ns = def.DefaultNamespace
 	}
-	return spec.Type, ns, nil
+	c.sensitiveMu.Lock()
+	if c.sensitive == nil {
+		c.sensitive = map[resource.Type]bool{}
+	}
+	c.sensitive[def.Type] = IsSensitive(def)
+	c.sensitiveMu.Unlock()
+	return def.Type, ns, nil
+}
+
+// IsSensitive reports whether a resource definition marks its resources as
+// secret, such as the CA keys and tokens of OSRootSecrets.secrets.talos.dev.
+func IsSensitive(def *spec.ResourceDefinitionSpec) bool {
+	return def != nil && def.Sensitivity == spec.Sensitive
+}
+
+// Sensitive reports whether resources of the type are secret. It resolves the
+// type when ResolveType has not seen it yet.
+func (c *TalosConnection) Sensitive(typ resource.Type) (bool, error) {
+	c.sensitiveMu.Lock()
+	s, ok := c.sensitive[typ]
+	c.sensitiveMu.Unlock()
+	if ok {
+		return s, nil
+	}
+	resolved, _, err := c.ResolveType(typ)
+	if err != nil {
+		return false, err
+	}
+	c.sensitiveMu.Lock()
+	defer c.sensitiveMu.Unlock()
+	return c.sensitive[resolved], nil
 }
 
 // List returns every resource of the type in the namespace.
