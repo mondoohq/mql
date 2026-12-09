@@ -4930,7 +4930,9 @@ azure.subscription.networkService.applicationGateway.sslCertificate.publicCertDa
 azure.subscription.networkService.applicationGateway.sslCertificates 13.12.2
 azure.subscription.networkService.applicationGateway.sslCipherSuites 13.1.8
 azure.subscription.networkService.applicationGateway.sslMinProtocolVersion 13.1.8
+azure.subscription.networkService.applicationGateway.sslPolicyName 14.21.3
 azure.subscription.networkService.applicationGateway.sslPolicyType 13.1.8
+azure.subscription.networkService.applicationGateway.sslPredefinedPolicy 14.21.3
 azure.subscription.networkService.applicationGateway.sslProfile 13.29.1
 azure.subscription.networkService.applicationGateway.sslProfile.id 13.29.1
 azure.subscription.networkService.applicationGateway.sslProfile.name 13.29.1
@@ -4939,6 +4941,7 @@ azure.subscription.networkService.applicationGateway.sslProfile.sslCipherSuites 
 azure.subscription.networkService.applicationGateway.sslProfile.sslMinProtocolVersion 13.29.1
 azure.subscription.networkService.applicationGateway.sslProfile.sslPolicyName 13.29.1
 azure.subscription.networkService.applicationGateway.sslProfile.sslPolicyType 13.29.1
+azure.subscription.networkService.applicationGateway.sslProfile.sslPredefinedPolicy 14.21.3
 azure.subscription.networkService.applicationGateway.sslProfile.trustedClientCertificateIds 13.29.1
 azure.subscription.networkService.applicationGateway.sslProfile.trustedClientCertificateNames 13.29.1
 azure.subscription.networkService.applicationGateway.sslProfile.verifyClientAuthMode 13.29.1
@@ -4968,6 +4971,12 @@ azure.subscription.networkService.applicationGateway.type 9.0.13
 azure.subscription.networkService.applicationGateway.userAssignedIdentities 13.23.1
 azure.subscription.networkService.applicationGateway.wafConfiguration 11.3.3
 azure.subscription.networkService.applicationGateway.zones 14.12.1
+azure.subscription.networkService.applicationGatewaySslPredefinedPolicies 14.21.3
+azure.subscription.networkService.applicationGatewaySslPredefinedPolicy 14.21.3
+azure.subscription.networkService.applicationGatewaySslPredefinedPolicy.cipherSuites 14.21.3
+azure.subscription.networkService.applicationGatewaySslPredefinedPolicy.id 14.21.3
+azure.subscription.networkService.applicationGatewaySslPredefinedPolicy.minProtocolVersion 14.21.3
+azure.subscription.networkService.applicationGatewaySslPredefinedPolicy.name 14.21.3
 azure.subscription.networkService.applicationGateways 9.0.1
 azure.subscription.networkService.applicationSecurityGroups 9.0.8
 azure.subscription.networkService.backendAddressPool 9.0.8
