@@ -224,14 +224,19 @@ func (c *PveConnection) GetNodeTime(node string) (*TimeInfo, error) {
 // Node certificates
 // ---------------------------------------------------------------------------
 
+// CertInfo is one entry of /nodes/{node}/certificates/info. PVE leaves out
+// notbefore/notafter when it cannot parse a validity date, and
+// public-key-type/public-key-bits when it cannot load the public key, so
+// those are pointers: an absent value must not read as 1970 or as a
+// zero-bit key.
 type CertInfo struct {
 	Filename      string   `json:"filename"`
 	Fingerprint   string   `json:"fingerprint"`
 	Issuer        string   `json:"issuer"`
-	NotAfter      int64    `json:"notafter"`
-	NotBefore     int64    `json:"notbefore"`
-	PublicKeyBits int      `json:"public-key-bits"`
-	PublicKeyType string   `json:"public-key-type"`
+	NotAfter      *int64   `json:"notafter"`
+	NotBefore     *int64   `json:"notbefore"`
+	PublicKeyBits *int64   `json:"public-key-bits"`
+	PublicKeyType *string  `json:"public-key-type"`
 	San           []string `json:"san"`
 	Subject       string   `json:"subject"`
 }

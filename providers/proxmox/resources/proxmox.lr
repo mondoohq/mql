@@ -1446,7 +1446,11 @@ proxmox.certificate @defaults("subject notAfter") {
   notBefore time
   // Public key size in bits
   publicKeyBits int
-  // Public key type (rsa, ec)
+  // Public key algorithm
+  //
+  // OpenSSL short name of the key algorithm, for example `rsaEncryption`,
+  // `id-ecPublicKey`, `ED25519` or `ED448`. Null when the node cannot load
+  // the public key.
   publicKeyType string
   // Subject Alternative Names
   san []string
