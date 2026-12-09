@@ -2686,6 +2686,8 @@ private azure.subscription.networkService {
   applicationGateways() []azure.subscription.networkService.applicationGateway
   // List of application firewall policies
   applicationFirewallPolicies() []azure.subscription.networkService.applicationFirewallPolicy
+  // Predefined SSL policies that application gateways in this subscription can use
+  applicationGatewaySslPredefinedPolicies() []azure.subscription.networkService.applicationGatewaySslPredefinedPolicy
   // List of private endpoints
   privateEndpoints() []azure.subscription.networkService.privateEndpoint
   // List of Private Link services (provider-side resources exposing services through Private Link)
@@ -5146,6 +5148,17 @@ azure.subscription.networkService.applicationGateway @defaults("id name location
   resourceGuid string
   // SSL policy type ("Predefined", "Custom", "CustomV2")
   sslPolicyType string
+  // Predefined SSL policy name, when `sslPolicyType` is Predefined
+  //
+  // For example "AppGwSslPolicy20220101". Empty for a Custom or CustomV2
+  // policy, and for a gateway without an SSL policy, which uses
+  // `defaultPredefinedSslPolicy`.
+  sslPolicyName string
+  // Predefined SSL policy the gateway uses, when `sslPolicyType` is Predefined
+  //
+  // The protocol version and cipher suites that `sslPolicyName` stands for.
+  // Null for a Custom or CustomV2 policy and for a gateway without an SSL policy.
+  sslPredefinedPolicy() azure.subscription.networkService.applicationGatewaySslPredefinedPolicy
   // Minimum SSL/TLS protocol version ("TLSv1_0", "TLSv1_1", "TLSv1_2", "TLSv1_3")
   sslMinProtocolVersion string
   // SSL cipher suites enabled on the application gateway
@@ -5438,6 +5451,24 @@ private azure.subscription.networkService.applicationGateway.backendHttpSettings
   provisioningState string
 }
 
+// Azure Application Gateway predefined SSL policy
+//
+// A predefined SSL policy that Azure offers for Application Gateway
+// listeners, selected by `name`, for example "AppGwSslPolicy20220101".
+// `minProtocolVersion` is the oldest TLS version the policy accepts and
+// `cipherSuites` lists the cipher suites it enables, in order of preference,
+// including their key exchange (RSA, DHE, ECDHE).
+private azure.subscription.networkService.applicationGatewaySslPredefinedPolicy @defaults("name minProtocolVersion") {
+  // ARM resource ID
+  id string
+  // Predefined SSL policy name
+  name string
+  // Minimum SSL/TLS protocol version ("TLSv1_0", "TLSv1_1", "TLSv1_2", or "TLSv1_3")
+  minProtocolVersion string
+  // SSL cipher suites the policy enables, in order of preference
+  cipherSuites []string
+}
+
 // Azure Application Gateway SSL profile
 //
 // Single SSL profile on an Application Gateway, which defines
@@ -5456,6 +5487,11 @@ private azure.subscription.networkService.applicationGateway.sslProfile @default
   sslPolicyType string
   // Predefined SSL policy name, when `sslPolicyType` is Predefined
   sslPolicyName string
+  // Predefined SSL policy the profile uses, when `sslPolicyType` is Predefined
+  //
+  // The protocol version and cipher suites that `sslPolicyName` stands for.
+  // Null for a Custom or CustomV2 policy.
+  sslPredefinedPolicy() azure.subscription.networkService.applicationGatewaySslPredefinedPolicy
   // Minimum SSL/TLS protocol version ("TLSv1_0", "TLSv1_1", "TLSv1_2", or "TLSv1_3")
   sslMinProtocolVersion string
   // SSL cipher suites enabled for the profile

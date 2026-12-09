@@ -477,3 +477,79 @@ func TestApplyPredefinedSSLPolicy(t *testing.T) {
 		assert.Equal(t, []any{}, gotCiphers)
 	})
 }
+
+func TestPredefinedSSLPolicyArgs(t *testing.T) {
+	const subId = "00000000-0000-0000-0000-000000000000"
+
+	// Measured: `az network application-gateway ssl-policy predefined list`,
+	// Azure public cloud, 2026-12-09 (subscription id replaced). Azure leaves
+	// the resource group segment empty.
+	t.Run("measured policy", func(t *testing.T) {
+		id := "/subscriptions/" + subId + "/resourceGroups//providers/Microsoft.Network/ApplicationGatewayAvailableSslOptions/default/ApplicationGatewaySslPredefinedPolicy/AppGwSslPolicy20220101S"
+		name := "AppGwSslPolicy20220101S"
+		minProto := network.ApplicationGatewaySSLProtocol("TLSv1_2")
+		measured := []string{
+			"TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384",
+			"TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256",
+			"TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384",
+			"TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256",
+		}
+		suites := []*network.ApplicationGatewaySSLCipherSuite{nil}
+		want := []any{}
+		for _, c := range measured {
+			cs := network.ApplicationGatewaySSLCipherSuite(c)
+			suites = append(suites, &cs)
+			want = append(want, c)
+		}
+		args := predefinedSSLPolicyArgs(subId, &network.ApplicationGatewaySSLPredefinedPolicy{
+			ID:   &id,
+			Name: &name,
+			Properties: &network.ApplicationGatewaySSLPredefinedPolicyPropertiesFormat{
+				MinProtocolVersion: &minProto,
+				CipherSuites:       suites,
+			},
+		})
+		assert.Equal(t, id, args["__id"].Value)
+		assert.Equal(t, id, args["id"].Value)
+		assert.Equal(t, name, args["name"].Value)
+		assert.Equal(t, "TLSv1_2", args["minProtocolVersion"].Value)
+		assert.Equal(t, want, args["cipherSuites"].Value)
+	})
+
+	// Synthetic: a policy without properties reports a null minimum version and
+	// no cipher suites; no target showed this.
+	t.Run("absent properties", func(t *testing.T) {
+		name := "AppGwSslPolicy20150501"
+		args := predefinedSSLPolicyArgs(subId, &network.ApplicationGatewaySSLPredefinedPolicy{Name: &name})
+		assert.Nil(t, args["minProtocolVersion"].Value)
+		assert.Equal(t, []any{}, args["cipherSuites"].Value)
+	})
+
+	// Synthetic: without an id from Azure, two policies still get distinct
+	// cache ids; no target showed this.
+	t.Run("missing id falls back per name", func(t *testing.T) {
+		a, b := "AppGwSslPolicy20170401", "AppGwSslPolicy20170401S"
+		argsA := predefinedSSLPolicyArgs(subId, &network.ApplicationGatewaySSLPredefinedPolicy{Name: &a})
+		argsB := predefinedSSLPolicyArgs(subId, &network.ApplicationGatewaySSLPredefinedPolicy{Name: &b})
+		assert.NotEqual(t, argsA["__id"].Value, argsB["__id"].Value)
+		assert.Contains(t, argsA["__id"].Value, subId)
+	})
+}
+
+// Synthetic: only a Predefined policy with a name refers to a predefined
+// policy; the others resolve to null without listing the policies. No target
+// showed this.
+func TestAppGwSslPredefinedPolicyOfNotPredefined(t *testing.T) {
+	for _, tc := range []struct{ policyType, policyName string }{
+		{"CustomV2", ""},
+		{"Custom", "AppGwSslPolicy20220101"},
+		{"Predefined", ""},
+		{"", ""},
+	} {
+		field := plugin.TValue[*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslPredefinedPolicy]{}
+		got, err := appGwSslPredefinedPolicyOf(nil, &field, "/subscriptions/x/resourceGroups/rg/providers/Microsoft.Network/applicationGateways/gw", tc.policyType, tc.policyName)
+		require.NoError(t, err)
+		assert.Nil(t, got)
+		assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, field.State, tc)
+	}
+}

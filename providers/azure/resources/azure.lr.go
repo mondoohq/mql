@@ -129,6 +129,7 @@ const (
 	ResourceAzureSubscriptionNetworkServiceApplicationGatewayListener                                   string = "azure.subscription.networkService.applicationGateway.listener"
 	ResourceAzureSubscriptionNetworkServiceApplicationGatewaySslCertificate                             string = "azure.subscription.networkService.applicationGateway.sslCertificate"
 	ResourceAzureSubscriptionNetworkServiceApplicationGatewayBackendHttpSettings                        string = "azure.subscription.networkService.applicationGateway.backendHttpSettings"
+	ResourceAzureSubscriptionNetworkServiceApplicationGatewaySslPredefinedPolicy                        string = "azure.subscription.networkService.applicationGatewaySslPredefinedPolicy"
 	ResourceAzureSubscriptionNetworkServiceApplicationGatewaySslProfile                                 string = "azure.subscription.networkService.applicationGateway.sslProfile"
 	ResourceAzureSubscriptionNetworkServiceApplicationGatewayTrustedRootCertificate                     string = "azure.subscription.networkService.applicationGateway.trustedRootCertificate"
 	ResourceAzureSubscriptionNetworkServiceApplicationGatewayTrustedClientCertificate                   string = "azure.subscription.networkService.applicationGateway.trustedClientCertificate"
@@ -1121,6 +1122,10 @@ func init() {
 		"azure.subscription.networkService.applicationGateway.backendHttpSettings": {
 			// to override args, implement: initAzureSubscriptionNetworkServiceApplicationGatewayBackendHttpSettings(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAzureSubscriptionNetworkServiceApplicationGatewayBackendHttpSettings,
+		},
+		"azure.subscription.networkService.applicationGatewaySslPredefinedPolicy": {
+			// to override args, implement: initAzureSubscriptionNetworkServiceApplicationGatewaySslPredefinedPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAzureSubscriptionNetworkServiceApplicationGatewaySslPredefinedPolicy,
 		},
 		"azure.subscription.networkService.applicationGateway.sslProfile": {
 			// to override args, implement: initAzureSubscriptionNetworkServiceApplicationGatewaySslProfile(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -5775,6 +5780,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azure.subscription.networkService.applicationFirewallPolicies": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionNetworkService).GetApplicationFirewallPolicies()).ToDataRes(types.Array(types.Resource("azure.subscription.networkService.applicationFirewallPolicy")))
 	},
+	"azure.subscription.networkService.applicationGatewaySslPredefinedPolicies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionNetworkService).GetApplicationGatewaySslPredefinedPolicies()).ToDataRes(types.Array(types.Resource("azure.subscription.networkService.applicationGatewaySslPredefinedPolicy")))
+	},
 	"azure.subscription.networkService.privateEndpoints": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionNetworkService).GetPrivateEndpoints()).ToDataRes(types.Array(types.Resource("azure.subscription.networkService.privateEndpoint")))
 	},
@@ -8175,6 +8183,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azure.subscription.networkService.applicationGateway.sslPolicyType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionNetworkServiceApplicationGateway).GetSslPolicyType()).ToDataRes(types.String)
 	},
+	"azure.subscription.networkService.applicationGateway.sslPolicyName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionNetworkServiceApplicationGateway).GetSslPolicyName()).ToDataRes(types.String)
+	},
+	"azure.subscription.networkService.applicationGateway.sslPredefinedPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionNetworkServiceApplicationGateway).GetSslPredefinedPolicy()).ToDataRes(types.Resource("azure.subscription.networkService.applicationGatewaySslPredefinedPolicy"))
+	},
 	"azure.subscription.networkService.applicationGateway.sslMinProtocolVersion": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionNetworkServiceApplicationGateway).GetSslMinProtocolVersion()).ToDataRes(types.String)
 	},
@@ -8445,6 +8459,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azure.subscription.networkService.applicationGateway.backendHttpSettings.provisioningState": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewayBackendHttpSettings).GetProvisioningState()).ToDataRes(types.String)
 	},
+	"azure.subscription.networkService.applicationGatewaySslPredefinedPolicy.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslPredefinedPolicy).GetId()).ToDataRes(types.String)
+	},
+	"azure.subscription.networkService.applicationGatewaySslPredefinedPolicy.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslPredefinedPolicy).GetName()).ToDataRes(types.String)
+	},
+	"azure.subscription.networkService.applicationGatewaySslPredefinedPolicy.minProtocolVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslPredefinedPolicy).GetMinProtocolVersion()).ToDataRes(types.String)
+	},
+	"azure.subscription.networkService.applicationGatewaySslPredefinedPolicy.cipherSuites": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslPredefinedPolicy).GetCipherSuites()).ToDataRes(types.Array(types.String))
+	},
 	"azure.subscription.networkService.applicationGateway.sslProfile.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslProfile).GetId()).ToDataRes(types.String)
 	},
@@ -8456,6 +8482,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"azure.subscription.networkService.applicationGateway.sslProfile.sslPolicyName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslProfile).GetSslPolicyName()).ToDataRes(types.String)
+	},
+	"azure.subscription.networkService.applicationGateway.sslProfile.sslPredefinedPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslProfile).GetSslPredefinedPolicy()).ToDataRes(types.Resource("azure.subscription.networkService.applicationGatewaySslPredefinedPolicy"))
 	},
 	"azure.subscription.networkService.applicationGateway.sslProfile.sslMinProtocolVersion": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslProfile).GetSslMinProtocolVersion()).ToDataRes(types.String)
@@ -30196,6 +30225,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAzureSubscriptionNetworkService).ApplicationFirewallPolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"azure.subscription.networkService.applicationGatewaySslPredefinedPolicies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionNetworkService).ApplicationGatewaySslPredefinedPolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"azure.subscription.networkService.privateEndpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionNetworkService).PrivateEndpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -33640,6 +33673,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAzureSubscriptionNetworkServiceApplicationGateway).SslPolicyType, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"azure.subscription.networkService.applicationGateway.sslPolicyName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionNetworkServiceApplicationGateway).SslPolicyName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.networkService.applicationGateway.sslPredefinedPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionNetworkServiceApplicationGateway).SslPredefinedPolicy, ok = plugin.RawToTValue[*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslPredefinedPolicy](v.Value, v.Error)
+		return
+	},
 	"azure.subscription.networkService.applicationGateway.sslMinProtocolVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionNetworkServiceApplicationGateway).SslMinProtocolVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -34028,6 +34069,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewayBackendHttpSettings).ProvisioningState, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"azure.subscription.networkService.applicationGatewaySslPredefinedPolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslPredefinedPolicy).__id, ok = v.Value.(string)
+		return
+	},
+	"azure.subscription.networkService.applicationGatewaySslPredefinedPolicy.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslPredefinedPolicy).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.networkService.applicationGatewaySslPredefinedPolicy.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslPredefinedPolicy).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.networkService.applicationGatewaySslPredefinedPolicy.minProtocolVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslPredefinedPolicy).MinProtocolVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.networkService.applicationGatewaySslPredefinedPolicy.cipherSuites": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslPredefinedPolicy).CipherSuites, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"azure.subscription.networkService.applicationGateway.sslProfile.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslProfile).__id, ok = v.Value.(string)
 		return
@@ -34046,6 +34107,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"azure.subscription.networkService.applicationGateway.sslProfile.sslPolicyName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslProfile).SslPolicyName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.networkService.applicationGateway.sslProfile.sslPredefinedPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslProfile).SslPredefinedPolicy, ok = plugin.RawToTValue[*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslPredefinedPolicy](v.Value, v.Error)
 		return
 	},
 	"azure.subscription.networkService.applicationGateway.sslProfile.sslMinProtocolVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -68346,49 +68411,50 @@ type mqlAzureSubscriptionNetworkService struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAzureSubscriptionNetworkServiceInternal
-	SubscriptionId              plugin.TValue[string]
-	Interfaces                  plugin.TValue[[]any]
-	SecurityGroups              plugin.TValue[[]any]
-	Watchers                    plugin.TValue[[]any]
-	PublicIpAddresses           plugin.TValue[[]any]
-	BastionHosts                plugin.TValue[[]any]
-	LoadBalancers               plugin.TValue[[]any]
-	NatGateways                 plugin.TValue[[]any]
-	VirtualNetworks             plugin.TValue[[]any]
-	VirtualNetworkGateways      plugin.TValue[[]any]
-	LocalNetworkGateways        plugin.TValue[[]any]
-	Firewalls                   plugin.TValue[[]any]
-	FirewallPolicies            plugin.TValue[[]any]
-	ApplicationSecurityGroups   plugin.TValue[[]any]
-	ApplicationGateways         plugin.TValue[[]any]
-	ApplicationFirewallPolicies plugin.TValue[[]any]
-	PrivateEndpoints            plugin.TValue[[]any]
-	PrivateLinkServices         plugin.TValue[[]any]
-	RouteTables                 plugin.TValue[[]any]
-	DdosProtectionPlans         plugin.TValue[[]any]
-	DdosCustomPolicies          plugin.TValue[[]any]
-	ServiceEndpointPolicies     plugin.TValue[[]any]
-	TrafficManagerProfiles      plugin.TValue[[]any]
-	VirtualWans                 plugin.TValue[[]any]
-	VirtualHubs                 plugin.TValue[[]any]
-	VpnSites                    plugin.TValue[[]any]
-	ExpressRouteCircuits        plugin.TValue[[]any]
-	SecurityPerimeters          plugin.TValue[[]any]
-	IpGroups                    plugin.TValue[[]any]
-	VpnGateways                 plugin.TValue[[]any]
-	VpnServerConfigurations     plugin.TValue[[]any]
-	ExpressRouteGateways        plugin.TValue[[]any]
-	ExpressRoutePorts           plugin.TValue[[]any]
-	ExpressRouteLags            plugin.TValue[[]any]
-	RouteFilters                plugin.TValue[[]any]
-	VirtualAppliances           plugin.TValue[[]any]
-	VirtualNetworkAppliances    plugin.TValue[[]any]
-	VirtualRouters              plugin.TValue[[]any]
-	PublicIpPrefixes            plugin.TValue[[]any]
-	CustomIpPrefixes            plugin.TValue[[]any]
-	VirtualNetworkTaps          plugin.TValue[[]any]
-	IpAllocations               plugin.TValue[[]any]
-	NetworkManagers             plugin.TValue[[]any]
+	SubscriptionId                          plugin.TValue[string]
+	Interfaces                              plugin.TValue[[]any]
+	SecurityGroups                          plugin.TValue[[]any]
+	Watchers                                plugin.TValue[[]any]
+	PublicIpAddresses                       plugin.TValue[[]any]
+	BastionHosts                            plugin.TValue[[]any]
+	LoadBalancers                           plugin.TValue[[]any]
+	NatGateways                             plugin.TValue[[]any]
+	VirtualNetworks                         plugin.TValue[[]any]
+	VirtualNetworkGateways                  plugin.TValue[[]any]
+	LocalNetworkGateways                    plugin.TValue[[]any]
+	Firewalls                               plugin.TValue[[]any]
+	FirewallPolicies                        plugin.TValue[[]any]
+	ApplicationSecurityGroups               plugin.TValue[[]any]
+	ApplicationGateways                     plugin.TValue[[]any]
+	ApplicationFirewallPolicies             plugin.TValue[[]any]
+	ApplicationGatewaySslPredefinedPolicies plugin.TValue[[]any]
+	PrivateEndpoints                        plugin.TValue[[]any]
+	PrivateLinkServices                     plugin.TValue[[]any]
+	RouteTables                             plugin.TValue[[]any]
+	DdosProtectionPlans                     plugin.TValue[[]any]
+	DdosCustomPolicies                      plugin.TValue[[]any]
+	ServiceEndpointPolicies                 plugin.TValue[[]any]
+	TrafficManagerProfiles                  plugin.TValue[[]any]
+	VirtualWans                             plugin.TValue[[]any]
+	VirtualHubs                             plugin.TValue[[]any]
+	VpnSites                                plugin.TValue[[]any]
+	ExpressRouteCircuits                    plugin.TValue[[]any]
+	SecurityPerimeters                      plugin.TValue[[]any]
+	IpGroups                                plugin.TValue[[]any]
+	VpnGateways                             plugin.TValue[[]any]
+	VpnServerConfigurations                 plugin.TValue[[]any]
+	ExpressRouteGateways                    plugin.TValue[[]any]
+	ExpressRoutePorts                       plugin.TValue[[]any]
+	ExpressRouteLags                        plugin.TValue[[]any]
+	RouteFilters                            plugin.TValue[[]any]
+	VirtualAppliances                       plugin.TValue[[]any]
+	VirtualNetworkAppliances                plugin.TValue[[]any]
+	VirtualRouters                          plugin.TValue[[]any]
+	PublicIpPrefixes                        plugin.TValue[[]any]
+	CustomIpPrefixes                        plugin.TValue[[]any]
+	VirtualNetworkTaps                      plugin.TValue[[]any]
+	IpAllocations                           plugin.TValue[[]any]
+	NetworkManagers                         plugin.TValue[[]any]
 }
 
 // createAzureSubscriptionNetworkService creates a new instance of this resource
@@ -68669,6 +68735,22 @@ func (c *mqlAzureSubscriptionNetworkService) GetApplicationFirewallPolicies() *p
 		}
 
 		return c.applicationFirewallPolicies()
+	})
+}
+
+func (c *mqlAzureSubscriptionNetworkService) GetApplicationGatewaySslPredefinedPolicies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ApplicationGatewaySslPredefinedPolicies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.networkService", c.__id, "applicationGatewaySslPredefinedPolicies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.applicationGatewaySslPredefinedPolicies()
 	})
 }
 
@@ -76935,6 +77017,8 @@ type mqlAzureSubscriptionNetworkServiceApplicationGateway struct {
 	AutoscaleMaxCapacity                 plugin.TValue[int64]
 	ResourceGuid                         plugin.TValue[string]
 	SslPolicyType                        plugin.TValue[string]
+	SslPolicyName                        plugin.TValue[string]
+	SslPredefinedPolicy                  plugin.TValue[*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslPredefinedPolicy]
 	SslMinProtocolVersion                plugin.TValue[string]
 	SslCipherSuites                      plugin.TValue[[]any]
 	Listeners                            plugin.TValue[[]any]
@@ -77097,6 +77181,26 @@ func (c *mqlAzureSubscriptionNetworkServiceApplicationGateway) GetResourceGuid()
 
 func (c *mqlAzureSubscriptionNetworkServiceApplicationGateway) GetSslPolicyType() *plugin.TValue[string] {
 	return &c.SslPolicyType
+}
+
+func (c *mqlAzureSubscriptionNetworkServiceApplicationGateway) GetSslPolicyName() *plugin.TValue[string] {
+	return &c.SslPolicyName
+}
+
+func (c *mqlAzureSubscriptionNetworkServiceApplicationGateway) GetSslPredefinedPolicy() *plugin.TValue[*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslPredefinedPolicy] {
+	return plugin.GetOrCompute[*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslPredefinedPolicy](&c.SslPredefinedPolicy, func() (*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslPredefinedPolicy, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.networkService.applicationGateway", c.__id, "sslPredefinedPolicy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslPredefinedPolicy), nil
+			}
+		}
+
+		return c.sslPredefinedPolicy()
+	})
 }
 
 func (c *mqlAzureSubscriptionNetworkServiceApplicationGateway) GetSslMinProtocolVersion() *plugin.TValue[string] {
@@ -78060,6 +78164,65 @@ func (c *mqlAzureSubscriptionNetworkServiceApplicationGatewayBackendHttpSettings
 	return &c.ProvisioningState
 }
 
+// mqlAzureSubscriptionNetworkServiceApplicationGatewaySslPredefinedPolicy for the azure.subscription.networkService.applicationGatewaySslPredefinedPolicy resource
+type mqlAzureSubscriptionNetworkServiceApplicationGatewaySslPredefinedPolicy struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAzureSubscriptionNetworkServiceApplicationGatewaySslPredefinedPolicyInternal it will be used here
+	Id                 plugin.TValue[string]
+	Name               plugin.TValue[string]
+	MinProtocolVersion plugin.TValue[string]
+	CipherSuites       plugin.TValue[[]any]
+}
+
+// createAzureSubscriptionNetworkServiceApplicationGatewaySslPredefinedPolicy creates a new instance of this resource
+func createAzureSubscriptionNetworkServiceApplicationGatewaySslPredefinedPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAzureSubscriptionNetworkServiceApplicationGatewaySslPredefinedPolicy{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("azure.subscription.networkService.applicationGatewaySslPredefinedPolicy", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAzureSubscriptionNetworkServiceApplicationGatewaySslPredefinedPolicy) MqlName() string {
+	return "azure.subscription.networkService.applicationGatewaySslPredefinedPolicy"
+}
+
+func (c *mqlAzureSubscriptionNetworkServiceApplicationGatewaySslPredefinedPolicy) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAzureSubscriptionNetworkServiceApplicationGatewaySslPredefinedPolicy) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAzureSubscriptionNetworkServiceApplicationGatewaySslPredefinedPolicy) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAzureSubscriptionNetworkServiceApplicationGatewaySslPredefinedPolicy) GetMinProtocolVersion() *plugin.TValue[string] {
+	return &c.MinProtocolVersion
+}
+
+func (c *mqlAzureSubscriptionNetworkServiceApplicationGatewaySslPredefinedPolicy) GetCipherSuites() *plugin.TValue[[]any] {
+	return &c.CipherSuites
+}
+
 // mqlAzureSubscriptionNetworkServiceApplicationGatewaySslProfile for the azure.subscription.networkService.applicationGateway.sslProfile resource
 type mqlAzureSubscriptionNetworkServiceApplicationGatewaySslProfile struct {
 	MqlRuntime *plugin.Runtime
@@ -78069,6 +78232,7 @@ type mqlAzureSubscriptionNetworkServiceApplicationGatewaySslProfile struct {
 	Name                          plugin.TValue[string]
 	SslPolicyType                 plugin.TValue[string]
 	SslPolicyName                 plugin.TValue[string]
+	SslPredefinedPolicy           plugin.TValue[*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslPredefinedPolicy]
 	SslMinProtocolVersion         plugin.TValue[string]
 	SslCipherSuites               plugin.TValue[[]any]
 	VerifyClientAuthMode          plugin.TValue[string]
@@ -78130,6 +78294,22 @@ func (c *mqlAzureSubscriptionNetworkServiceApplicationGatewaySslProfile) GetSslP
 
 func (c *mqlAzureSubscriptionNetworkServiceApplicationGatewaySslProfile) GetSslPolicyName() *plugin.TValue[string] {
 	return &c.SslPolicyName
+}
+
+func (c *mqlAzureSubscriptionNetworkServiceApplicationGatewaySslProfile) GetSslPredefinedPolicy() *plugin.TValue[*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslPredefinedPolicy] {
+	return plugin.GetOrCompute[*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslPredefinedPolicy](&c.SslPredefinedPolicy, func() (*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslPredefinedPolicy, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.networkService.applicationGateway.sslProfile", c.__id, "sslPredefinedPolicy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslPredefinedPolicy), nil
+			}
+		}
+
+		return c.sslPredefinedPolicy()
+	})
 }
 
 func (c *mqlAzureSubscriptionNetworkServiceApplicationGatewaySslProfile) GetSslMinProtocolVersion() *plugin.TValue[string] {

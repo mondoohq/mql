@@ -3744,10 +3744,9 @@ func azureAppGatewayToMql(runtime *plugin.Runtime, ag network.ApplicationGateway
 	if err != nil {
 		return nil, err
 	}
-	var sslPolicyType, sslMinProtocolVersion string
+	var sslPolicyType, sslPolicyName, sslMinProtocolVersion string
 	sslCipherSuites := []any{}
 	if ag.Properties != nil {
-		var sslPolicyName string
 		sslPolicyType, sslPolicyName, sslMinProtocolVersion, sslCipherSuites = azureAppGatewaySSLPolicyFields(ag.Properties.SSLPolicy)
 		sslMinProtocolVersion, sslCipherSuites = resolveAppGwPredefinedSSLPolicy(runtime, ag.ID, sslPolicyType, sslPolicyName, sslMinProtocolVersion, sslCipherSuites)
 	}
@@ -3925,6 +3924,7 @@ func azureAppGatewayToMql(runtime *plugin.Runtime, ag network.ApplicationGateway
 		"etag":                      llx.StringDataPtr(ag.Etag),
 		"properties":                llx.DictData(props),
 		"sslPolicyType":             llx.StringData(sslPolicyType),
+		"sslPolicyName":             llx.StringData(sslPolicyName),
 		"sslMinProtocolVersion":     llx.StringData(sslMinProtocolVersion),
 		"sslCipherSuites":           llx.ArrayData(sslCipherSuites, types.String),
 		"listeners":                 llx.ArrayData(listeners, types.Resource("azure.subscription.networkService.applicationGateway.listener")),
@@ -4273,6 +4273,7 @@ func predefinedSSLPolicyIndex(policies []*network.ApplicationGatewaySSLPredefine
 type appGwPredefinedSSLPolicies struct {
 	key      string
 	once     sync.Once
+	list     []*network.ApplicationGatewaySSLPredefinedPolicy
 	policies map[string]*network.ApplicationGatewaySSLPredefinedPolicy
 	err      error
 }
@@ -4319,9 +4320,103 @@ func (c *appGwPredefinedSSLPolicies) load(runtime *plugin.Runtime, subId string)
 			}
 			all = append(all, page.Value...)
 		}
+		c.list = all
 		c.policies = predefinedSSLPolicyIndex(all)
 	})
 	return c.policies, c.err
+}
+
+const appGwPredefinedSSLPoliciesPermission = "Microsoft.Network/applicationGatewayAvailableSslOptions/predefinedPolicies/read"
+
+// predefinedSSLPolicyArgs returns the resource arguments of a predefined SSL
+// policy. The id falls back to the subscription and name when Azure returns
+// none, so two policies never share a cache entry.
+func predefinedSSLPolicyArgs(subId string, p *network.ApplicationGatewaySSLPredefinedPolicy) map[string]*llx.RawData {
+	name := convert.ToValue(p.Name)
+	id := convert.ToValue(p.ID)
+	if id == "" {
+		id = "/subscriptions/" + subId + "/providers/Microsoft.Network/ApplicationGatewayAvailableSslOptions/default/ApplicationGatewaySslPredefinedPolicy/" + name
+	}
+	var minProto *string
+	ciphers := []any{}
+	if p.Properties != nil {
+		minProto = stringEnumPtr(p.Properties.MinProtocolVersion)
+		for _, cs := range p.Properties.CipherSuites {
+			if cs != nil {
+				ciphers = append(ciphers, string(*cs))
+			}
+		}
+	}
+	return map[string]*llx.RawData{
+		"__id":               llx.StringData(id),
+		"id":                 llx.StringData(id),
+		"name":               llx.StringData(name),
+		"minProtocolVersion": llx.StringDataPtr(minProto),
+		"cipherSuites":       llx.ArrayData(ciphers, types.String),
+	}
+}
+
+func newAppGwSslPredefinedPolicy(runtime *plugin.Runtime, subId string, p *network.ApplicationGatewaySSLPredefinedPolicy) (*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslPredefinedPolicy, error) {
+	res, err := CreateResource(runtime, "azure.subscription.networkService.applicationGatewaySslPredefinedPolicy", predefinedSSLPolicyArgs(subId, p))
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslPredefinedPolicy), nil
+}
+
+func (a *mqlAzureSubscriptionNetworkService) applicationGatewaySslPredefinedPolicies() ([]any, error) {
+	subId := a.SubscriptionId.Data
+	cache := appGwPredefinedSSLPoliciesOf(a.MqlRuntime, subId)
+	if _, err := cache.load(a.MqlRuntime, subId); err != nil {
+		return nil, classifyAzureRefusal(err, appGwPredefinedSSLPoliciesPermission)
+	}
+	res := []any{}
+	for _, p := range cache.list {
+		if p == nil || p.Name == nil {
+			continue
+		}
+		mqlPolicy, err := newAppGwSslPredefinedPolicy(a.MqlRuntime, subId, p)
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, mqlPolicy)
+	}
+	return res, nil
+}
+
+// appGwSslPredefinedPolicyOf returns the predefined SSL policy that a gateway
+// or SSL profile with the given ARM id uses. It is null when the policy is not
+// of type Predefined, names no policy, or names one Azure does not list.
+func appGwSslPredefinedPolicyOf(runtime *plugin.Runtime, field *plugin.TValue[*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslPredefinedPolicy], id, policyType, policyName string) (*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslPredefinedPolicy, error) {
+	if !strings.EqualFold(policyType, string(network.ApplicationGatewaySSLPolicyTypePredefined)) || policyName == "" {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	azureId, err := ParseResourceID(id)
+	if err != nil {
+		return nil, err
+	}
+	if azureId.SubscriptionID == "" {
+		return nil, fmt.Errorf("no subscription in application gateway id %q", id)
+	}
+	predefined, err := appGwPredefinedSSLPoliciesOf(runtime, azureId.SubscriptionID).load(runtime, azureId.SubscriptionID)
+	if err != nil {
+		return nil, classifyAzureRefusal(err, appGwPredefinedSSLPoliciesPermission)
+	}
+	p, ok := predefined[strings.ToLower(policyName)]
+	if !ok || p == nil {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return newAppGwSslPredefinedPolicy(runtime, azureId.SubscriptionID, p)
+}
+
+func (a *mqlAzureSubscriptionNetworkServiceApplicationGateway) sslPredefinedPolicy() (*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslPredefinedPolicy, error) {
+	return appGwSslPredefinedPolicyOf(a.MqlRuntime, &a.SslPredefinedPolicy, a.Id.Data, a.SslPolicyType.Data, a.SslPolicyName.Data)
+}
+
+func (a *mqlAzureSubscriptionNetworkServiceApplicationGatewaySslProfile) sslPredefinedPolicy() (*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslPredefinedPolicy, error) {
+	return appGwSslPredefinedPolicyOf(a.MqlRuntime, &a.SslPredefinedPolicy, a.Id.Data, a.SslPolicyType.Data, a.SslPolicyName.Data)
 }
 
 // resolveAppGwPredefinedSSLPolicy resolves the values of a Predefined SSL
