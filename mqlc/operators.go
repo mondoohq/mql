@@ -179,6 +179,9 @@ func compileComparable(c *compiler, id string, call *parser.Call) (types.Type, e
 	if err != nil {
 		return types.Nil, errors.New("failed to compile: " + err.Error())
 	}
+	if err := c.checkFieldValues(leftRef, right); err != nil {
+		return types.Nil, err
+	}
 
 	// find specialized or generalized builtin function
 	lt := leftOrg.DereferencedTypeV2(c.Result.CodeV2)
