@@ -34,7 +34,7 @@ grafana @root {
   roles() []grafana.role
   // SSO settings for all configured identity providers
   //
-  // Lists only the providers the credential may read. Reading identity provider settings needs the settings:read permission on them, which Grafana grants to server admins; an organization admin without server admin rights gets an empty list even when providers are configured.
+  // Only the providers the credential may read appear in the list. Reading identity provider settings needs the settings:read permission on them, which Grafana grants to server admins; an organization admin without server admin rights gets an empty list even when providers are configured.
   ssoSettings() []grafana.ssoSettings
   // SAML SSO settings (convenience accessor for the saml provider)
   samlSettings() grafana.samlSettings
