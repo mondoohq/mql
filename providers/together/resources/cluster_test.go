@@ -272,6 +272,8 @@ func TestClusterProjectOutsideTheProjectListIsNull(t *testing.T) {
 func TestClusterOidcClaimsComeFromTheOidcConfig(t *testing.T) {
 	cluster := oneCluster(t, clustersFixture)
 
+	assert.Equal(t, "https://idp.example.invalid", cluster.OidcIssuer.Data)
+	assert.Equal(t, "client-4444444444444444", cluster.OidcClientId.Data)
 	assert.Equal(t, "groups", cluster.OidcGroupClaim.Data)
 	assert.Equal(t, "oidc:", cluster.OidcGroupPrefix.Data)
 	assert.Equal(t, "email", cluster.OidcUsernameClaim.Data)
@@ -290,6 +292,8 @@ func TestClusterExposureControlsAreNullWhenTheApiReportsNothing(t *testing.T) {
 	assertNull(t, cluster.SshCaEnabled, "sshCaEnabled")
 	assertNull(t, cluster.LoadBalancer, "loadBalancer")
 	assertNull(t, cluster.IngressEnabled, "ingressEnabled")
+	assertNull(t, cluster.OidcIssuer, "oidcIssuer")
+	assertNull(t, cluster.OidcClientId, "oidcClientId")
 	assertNull(t, cluster.OidcGroupClaim, "oidcGroupClaim")
 	assertNull(t, cluster.OidcUsernameClaim, "oidcUsernameClaim")
 
