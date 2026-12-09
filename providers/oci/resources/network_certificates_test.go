@@ -113,7 +113,7 @@ func TestOciCertificateBundle(t *testing.T) {
 }
 
 func TestOciCertificateBundleKeepsRepeatedCertificateOnce(t *testing.T) {
-	// Measured: OCI Certificates, root CA "mav-infra-ca" (RSA 2048), 2026-12-09.
+	// Measured: OCI Certificates, a root CA (RSA 2048) in the test tenancy, 2026-12-09.
 	// GetCertificateAuthorityBundle returned the root as certificatePem and again
 	// as the only entry of certChainPem. The certificate here is synthetic.
 	root := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: testCertDER(t, "root")}))
