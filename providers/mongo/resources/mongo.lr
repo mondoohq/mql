@@ -22,8 +22,12 @@ mongo @root {}
 // server parameters: whether authentication and role-based access control are
 // enabled (`authenticationEnabled`, `authorizationEnabled`), the cluster
 // authentication mode, TLS posture (`tlsMode`, `tlsDisabledProtocols`,
-// `tlsFIPSMode`), whether server-side JavaScript is enabled, the bound
-// addresses and port, and auditing/logging settings. Principals and databases
+// `tlsFIPSMode`, the certificate, CA and CRL files, certificate validation
+// settings, and the OpenSSL cipher lists), the accepted authentication
+// mechanisms, encryption at rest (`encryptionEnabled`,
+// `encryptionCipherMode`) and its KMIP key management, whether server-side
+// JavaScript is enabled, the bound addresses and port, and auditing/logging
+// settings. Principals and databases
 // are reachable through `users`, `roles`, and `databases`, and the full
 // parameter set through `parameters`.
 mongo.instance @defaults("version") {
@@ -53,6 +57,95 @@ mongo.instance @defaults("version") {
   tlsDisabledProtocols string
   // Whether FIPS mode is enabled for TLS
   tlsFIPSMode bool
+  // Path of the certificate and private key file the server presents for TLS
+  //
+  // From net.tls.certificateKeyFile (net.ssl.PEMKeyFile on older
+  // configurations). Empty when the server uses a system certificate store
+  // through `tlsCertificateSelector` or TLS is not configured.
+  tlsCertificateKeyFile string
+  // System certificate store selector for the server's TLS certificate
+  //
+  // From net.tls.certificateSelector, for example `subject=mongod.example.com`
+  // or `thumbprint=<hex>`. Only Windows and macOS builds support it.
+  tlsCertificateSelector string
+  // Path of the CA certificate file used to validate client and member certificates (net.tls.CAFile)
+  tlsCAFile string
+  // Path of the certificate revocation list file (net.tls.CRLFile)
+  tlsCRLFile string
+  // Path of the certificate and key file presented for cluster member authentication
+  //
+  // From net.tls.clusterFile. Empty means members authenticate with
+  // `tlsCertificateKeyFile`.
+  tlsClusterFile string
+  // System certificate store selector for the cluster member certificate (net.tls.clusterCertificateSelector)
+  tlsClusterCertificateSelector string
+  // Path of the CA certificate file used to validate certificates presented by cluster members (net.tls.clusterCAFile)
+  tlsClusterCAFile string
+  // Whether clients may connect over TLS without presenting a certificate
+  //
+  // From net.tls.allowConnectionsWithoutCertificates. False when unset, which
+  // means the server requires a client certificate whenever a CA file is
+  // configured.
+  tlsAllowConnectionsWithoutCertificates bool
+  // Whether the server skips validation of client and member certificates
+  //
+  // From net.tls.allowInvalidCertificates. When true, expired, self-signed
+  // and untrusted certificates are accepted.
+  tlsAllowInvalidCertificates bool
+  // Whether the server skips hostname validation of certificates presented by cluster members (net.tls.allowInvalidHostnames)
+  tlsAllowInvalidHostnames bool
+  // Whether encryption at rest is enabled for the WiredTiger storage engine (security.enableEncryption)
+  encryptionEnabled bool
+  // Cipher mode for encryption at rest: AES256-CBC or AES256-GCM
+  //
+  // From security.encryptionCipherMode. When encryption is enabled and no
+  // mode is set, this reports the server default, AES256-CBC. Empty when
+  // encryption at rest is disabled.
+  encryptionCipherMode string
+  // Path of the local key file holding the master key for encryption at rest
+  //
+  // From security.encryptionKeyFile. Empty when the master key is held by a
+  // KMIP server (`kmipServerNames`).
+  encryptionKeyFile string
+  // KMIP servers that hold the master key for encryption at rest
+  //
+  // From security.kmip.serverName, a comma-separated list of host names or
+  // IP addresses tried in order.
+  kmipServerNames []string
+  // Identifier of the master key on the KMIP server (security.kmip.keyIdentifier)
+  kmipKeyIdentifier string
+  // Path of the client certificate file the server presents to the KMIP server (security.kmip.clientCertificateFile)
+  kmipClientCertificateFile string
+  // System certificate store selector for the KMIP client certificate (security.kmip.clientCertificateSelector)
+  kmipClientCertificateSelector string
+  // Path of the CA certificate file used to validate the KMIP server (security.kmip.serverCAFile)
+  kmipServerCAFile string
+  // OpenSSL cipher list for TLS 1.2 and earlier
+  //
+  // The opensslCipherConfig server parameter, in OpenSSL cipher string
+  // format. The server default is `HIGH:!EXPORT:!aNULL@STRENGTH`. Null on
+  // builds that do not use OpenSSL (Windows and macOS).
+  opensslCipherConfig() string
+  // OpenSSL cipher suites for TLS 1.3
+  //
+  // The opensslCipherSuiteConfig server parameter, a colon-separated list
+  // such as `TLS_AES_256_GCM_SHA384`. Empty means the OpenSSL defaults. Null
+  // on builds that do not use OpenSSL.
+  opensslCipherSuiteConfig() string
+  // Path of the Diffie-Hellman parameters file used for DHE key exchange
+  //
+  // The opensslDiffieHellmanParameters server parameter. Empty means the
+  // server's built-in parameters. Null on builds that do not use OpenSSL.
+  opensslDiffieHellmanParameters() string
+  // Authentication mechanisms the server accepts
+  //
+  // The authenticationMechanisms server parameter, for example SCRAM-SHA-1,
+  // SCRAM-SHA-256, MONGODB-X509, GSSAPI, PLAIN, or MONGODB-OIDC.
+  authenticationMechanisms() []string
+  // PBKDF2 iteration count for new SCRAM-SHA-1 credentials (scramIterationCount)
+  scramIterationCount() int
+  // PBKDF2 iteration count for new SCRAM-SHA-256 credentials (scramSHA256IterationCount)
+  scramSHA256IterationCount() int
   // Whether server-side JavaScript execution is enabled
   //
   // CIS recommends disabling this when not needed (security.javascriptEnabled).
