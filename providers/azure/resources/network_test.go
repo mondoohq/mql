@@ -415,3 +415,65 @@ func TestIpsecPolicyResources(t *testing.T) {
 	assert.Equal(t, "DES", o.IkeEncryption.Data)
 	assert.Equal(t, int64(0), o.SaLifeTimeSeconds.Data)
 }
+
+func TestApplyPredefinedSSLPolicy(t *testing.T) {
+	// Measured: `az network application-gateway ssl-policy predefined show
+	// --name AppGwSslPolicy20220101`, Azure public cloud, 2026-12-09.
+	measuredCiphers := []string{
+		"TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256",
+		"TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384",
+		"TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256",
+		"TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384",
+		"TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA256",
+		"TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA384",
+		"TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA256",
+		"TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA384",
+	}
+	suites := []*network.ApplicationGatewaySSLCipherSuite{}
+	want := []any{}
+	for _, c := range measuredCiphers {
+		cs := network.ApplicationGatewaySSLCipherSuite(c)
+		suites = append(suites, &cs)
+		want = append(want, c)
+	}
+	minProto := network.ApplicationGatewaySSLProtocol("TLSv1_2")
+	name := "AppGwSslPolicy20220101"
+	predefined := predefinedSSLPolicyIndex([]*network.ApplicationGatewaySSLPredefinedPolicy{
+		nil,
+		{Name: nil},
+		{
+			Name: &name,
+			Properties: &network.ApplicationGatewaySSLPredefinedPolicyPropertiesFormat{
+				MinProtocolVersion: &minProto,
+				CipherSuites:       suites,
+			},
+		},
+	})
+	require.Len(t, predefined, 1)
+
+	t.Run("predefined policy resolves to its values", func(t *testing.T) {
+		gotProto, gotCiphers := applyPredefinedSSLPolicy("Predefined", name, "", []any{}, predefined)
+		assert.Equal(t, "TLSv1_2", gotProto)
+		assert.Equal(t, want, gotCiphers)
+	})
+
+	// Synthetic: policy names are matched case-insensitively; no target showed this.
+	t.Run("name lookup ignores case", func(t *testing.T) {
+		gotProto, _ := applyPredefinedSSLPolicy("Predefined", strings.ToLower(name), "", []any{}, predefined)
+		assert.Equal(t, "TLSv1_2", gotProto)
+	})
+
+	// Synthetic: a custom policy carries its own values; no target showed this.
+	t.Run("custom policy is unchanged", func(t *testing.T) {
+		gotProto, gotCiphers := applyPredefinedSSLPolicy("CustomV2", name, "TLSv1_3", []any{}, predefined)
+		assert.Equal(t, "TLSv1_3", gotProto)
+		assert.Equal(t, []any{}, gotCiphers)
+	})
+
+	// Synthetic: an unknown predefined name stays empty; no target showed this.
+	t.Run("unknown predefined policy is unchanged", func(t *testing.T) {
+		gotProto, gotCiphers := applyPredefinedSSLPolicy("Predefined", "AppGwSslPolicy20990101", "", []any{}, predefined)
+		assert.Empty(t, gotProto)
+		assert.Equal(t, []any{}, gotCiphers)
+	})
+}

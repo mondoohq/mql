@@ -1,7 +1,7 @@
 {
   "provider": "azure",
-  "version": "14.21.1",
-  "generated_at": "2026-12-07T22:35:59-08:00",
+  "version": "14.21.2",
+  "generated_at": "2026-12-09T09:23:44-08:00",
   "permissions": [
     "Microsoft.Advisor/recommendations/read",
     "Microsoft.ApiManagement/service/apis/policies/read",
@@ -197,6 +197,7 @@
     "Microsoft.Network/ExpressRoutePorts/read",
     "Microsoft.Network/FrontDoorWebApplicationFirewallPolicies/read",
     "Microsoft.Network/IpAllocations/read",
+    "Microsoft.Network/applicationGatewayAvailableSslOptions/predefinedPolicies/read",
     "Microsoft.Network/applicationGateways/read",
     "Microsoft.Network/applicationSecurityGroups/read",
     "Microsoft.Network/azureFirewalls/read",
@@ -1558,6 +1559,12 @@
       "service": "Microsoft.Network",
       "action": "Get",
       "source_file": "network_ip_prefixes.go"
+    },
+    {
+      "permission": "Microsoft.Network/applicationGatewayAvailableSslOptions/predefinedPolicies/read",
+      "service": "Microsoft.Network",
+      "action": "NewListAvailableSSLPredefinedPoliciesPager",
+      "source_file": "network.go"
     },
     {
       "permission": "Microsoft.Network/applicationGateways/read",
