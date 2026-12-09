@@ -139,15 +139,21 @@ func (g *mqlGrafana) samlSettings() (*mqlGrafanaSamlSettings, error) {
 		"settings":             llx.DictData(nil),
 	}
 
-	if resp.StatusCode == http.StatusForbidden && plugin.StructuredErrors() {
-		return nil, forbiddenError(resp, "/api/v1/sso-settings/saml", "settings:read")
-	}
-	if resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusForbidden {
+	notConfigured := func() (*mqlGrafanaSamlSettings, error) {
 		res, err := CreateResource(g.MqlRuntime, "grafana.samlSettings", args)
 		if err != nil {
 			return nil, err
 		}
 		return res.(*mqlGrafanaSamlSettings), nil
+	}
+	if resp.StatusCode == http.StatusForbidden {
+		if !plugin.StructuredErrors() {
+			return notConfigured()
+		}
+		return nil, forbiddenError(resp, "/api/v1/sso-settings/saml", "settings:read")
+	}
+	if resp.StatusCode == http.StatusNotFound {
+		return notConfigured()
 	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("grafana: GET /api/v1/sso-settings/saml returned status %d", resp.StatusCode)
