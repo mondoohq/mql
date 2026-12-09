@@ -26,6 +26,8 @@ const (
 	ResourceVsphereSsoLockoutPolicy             string = "vsphere.sso.lockoutPolicy"
 	ResourceVsphereSsoPasswordPolicy            string = "vsphere.sso.passwordPolicy"
 	ResourceVsphereApplianceLocalAccountsPolicy string = "vsphere.appliance.localAccountsPolicy"
+	ResourceVsphereApplianceTls                 string = "vsphere.appliance.tls"
+	ResourceVsphereApplianceTlsProtocolVersion  string = "vsphere.appliance.tls.protocolVersion"
 	ResourceVsphereLoggingForwarding            string = "vsphere.logging.forwarding"
 	ResourceVspherePermission                   string = "vsphere.permission"
 	ResourceVsphereFolder                       string = "vsphere.folder"
@@ -148,6 +150,14 @@ func init() {
 		"vsphere.appliance.localAccountsPolicy": {
 			// to override args, implement: initVsphereApplianceLocalAccountsPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createVsphereApplianceLocalAccountsPolicy,
+		},
+		"vsphere.appliance.tls": {
+			// to override args, implement: initVsphereApplianceTls(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createVsphereApplianceTls,
+		},
+		"vsphere.appliance.tls.protocolVersion": {
+			// to override args, implement: initVsphereApplianceTlsProtocolVersion(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createVsphereApplianceTlsProtocolVersion,
 		},
 		"vsphere.logging.forwarding": {
 			// to override args, implement: initVsphereLoggingForwarding(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -648,6 +658,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"vsphere.applianceNtpServers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVsphere).GetApplianceNtpServers()).ToDataRes(types.Array(types.String))
 	},
+	"vsphere.applianceTls": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphere).GetApplianceTls()).ToDataRes(types.Resource("vsphere.appliance.tls"))
+	},
 	"vsphere.loggingForwarding": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVsphere).GetLoggingForwarding()).ToDataRes(types.Array(types.Resource("vsphere.logging.forwarding")))
 	},
@@ -734,6 +747,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"vsphere.appliance.localAccountsPolicy.warnDays": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVsphereApplianceLocalAccountsPolicy).GetWarnDays()).ToDataRes(types.Int)
+	},
+	"vsphere.appliance.tls.profile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereApplianceTls).GetProfile()).ToDataRes(types.String)
+	},
+	"vsphere.appliance.tls.manualActive": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereApplianceTls).GetManualActive()).ToDataRes(types.Bool)
+	},
+	"vsphere.appliance.tls.protocolVersions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereApplianceTls).GetProtocolVersions()).ToDataRes(types.Array(types.Resource("vsphere.appliance.tls.protocolVersion")))
+	},
+	"vsphere.appliance.tls.curves": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereApplianceTls).GetCurves()).ToDataRes(types.Array(types.String))
+	},
+	"vsphere.appliance.tls.protocolVersion.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereApplianceTlsProtocolVersion).GetVersion()).ToDataRes(types.String)
+	},
+	"vsphere.appliance.tls.protocolVersion.ciphers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereApplianceTlsProtocolVersion).GetCiphers()).ToDataRes(types.Array(types.String))
 	},
 	"vsphere.logging.forwarding.hostname": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVsphereLoggingForwarding).GetHostname()).ToDataRes(types.String)
@@ -3020,6 +3051,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlVsphere).ApplianceNtpServers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"vsphere.applianceTls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphere).ApplianceTls, ok = plugin.RawToTValue[*mqlVsphereApplianceTls](v.Value, v.Error)
+		return
+	},
 	"vsphere.loggingForwarding": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlVsphere).LoggingForwarding, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -3146,6 +3181,38 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"vsphere.appliance.localAccountsPolicy.warnDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlVsphereApplianceLocalAccountsPolicy).WarnDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vsphere.appliance.tls.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereApplianceTls).__id, ok = v.Value.(string)
+		return
+	},
+	"vsphere.appliance.tls.profile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereApplianceTls).Profile, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vsphere.appliance.tls.manualActive": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereApplianceTls).ManualActive, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vsphere.appliance.tls.protocolVersions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereApplianceTls).ProtocolVersions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vsphere.appliance.tls.curves": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereApplianceTls).Curves, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vsphere.appliance.tls.protocolVersion.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereApplianceTlsProtocolVersion).__id, ok = v.Value.(string)
+		return
+	},
+	"vsphere.appliance.tls.protocolVersion.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereApplianceTlsProtocolVersion).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vsphere.appliance.tls.protocolVersion.ciphers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereApplianceTlsProtocolVersion).Ciphers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"vsphere.logging.forwarding.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -6716,6 +6783,7 @@ type mqlVsphere struct {
 	ApplianceLocalAccountsPolicy plugin.TValue[*mqlVsphereApplianceLocalAccountsPolicy]
 	ApplianceTimeSync            plugin.TValue[string]
 	ApplianceNtpServers          plugin.TValue[[]any]
+	ApplianceTls                 plugin.TValue[*mqlVsphereApplianceTls]
 	LoggingForwarding            plugin.TValue[[]any]
 	Categories                   plugin.TValue[[]any]
 	Tags                         plugin.TValue[[]any]
@@ -6953,6 +7021,22 @@ func (c *mqlVsphere) GetApplianceTimeSync() *plugin.TValue[string] {
 func (c *mqlVsphere) GetApplianceNtpServers() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.ApplianceNtpServers, func() ([]any, error) {
 		return c.applianceNtpServers()
+	})
+}
+
+func (c *mqlVsphere) GetApplianceTls() *plugin.TValue[*mqlVsphereApplianceTls] {
+	return plugin.GetOrCompute[*mqlVsphereApplianceTls](&c.ApplianceTls, func() (*mqlVsphereApplianceTls, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vsphere", c.__id, "applianceTls")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlVsphereApplianceTls), nil
+			}
+		}
+
+		return c.applianceTls()
 	})
 }
 
@@ -7337,6 +7421,114 @@ func (c *mqlVsphereApplianceLocalAccountsPolicy) GetMinDays() *plugin.TValue[int
 
 func (c *mqlVsphereApplianceLocalAccountsPolicy) GetWarnDays() *plugin.TValue[int64] {
 	return &c.WarnDays
+}
+
+// mqlVsphereApplianceTls for the vsphere.appliance.tls resource
+type mqlVsphereApplianceTls struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlVsphereApplianceTlsInternal it will be used here
+	Profile          plugin.TValue[string]
+	ManualActive     plugin.TValue[bool]
+	ProtocolVersions plugin.TValue[[]any]
+	Curves           plugin.TValue[[]any]
+}
+
+// createVsphereApplianceTls creates a new instance of this resource
+func createVsphereApplianceTls(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlVsphereApplianceTls{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("vsphere.appliance.tls", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlVsphereApplianceTls) MqlName() string {
+	return "vsphere.appliance.tls"
+}
+
+func (c *mqlVsphereApplianceTls) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlVsphereApplianceTls) GetProfile() *plugin.TValue[string] {
+	return &c.Profile
+}
+
+func (c *mqlVsphereApplianceTls) GetManualActive() *plugin.TValue[bool] {
+	return &c.ManualActive
+}
+
+func (c *mqlVsphereApplianceTls) GetProtocolVersions() *plugin.TValue[[]any] {
+	return &c.ProtocolVersions
+}
+
+func (c *mqlVsphereApplianceTls) GetCurves() *plugin.TValue[[]any] {
+	return &c.Curves
+}
+
+// mqlVsphereApplianceTlsProtocolVersion for the vsphere.appliance.tls.protocolVersion resource
+type mqlVsphereApplianceTlsProtocolVersion struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlVsphereApplianceTlsProtocolVersionInternal it will be used here
+	Version plugin.TValue[string]
+	Ciphers plugin.TValue[[]any]
+}
+
+// createVsphereApplianceTlsProtocolVersion creates a new instance of this resource
+func createVsphereApplianceTlsProtocolVersion(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlVsphereApplianceTlsProtocolVersion{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("vsphere.appliance.tls.protocolVersion", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlVsphereApplianceTlsProtocolVersion) MqlName() string {
+	return "vsphere.appliance.tls.protocolVersion"
+}
+
+func (c *mqlVsphereApplianceTlsProtocolVersion) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlVsphereApplianceTlsProtocolVersion) GetVersion() *plugin.TValue[string] {
+	return &c.Version
+}
+
+func (c *mqlVsphereApplianceTlsProtocolVersion) GetCiphers() *plugin.TValue[[]any] {
+	return &c.Ciphers
 }
 
 // mqlVsphereLoggingForwarding for the vsphere.logging.forwarding resource

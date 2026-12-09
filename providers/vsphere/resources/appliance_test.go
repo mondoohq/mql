@@ -4,12 +4,21 @@
 package resources
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	ssoadmintypes "github.com/vmware/govmomi/ssoadmin/types"
+	"github.com/vmware/govmomi/vapi/rest"
+	"github.com/vmware/govmomi/vim25"
+	"github.com/vmware/govmomi/vim25/soap"
+	"go.mondoo.com/mql/llx"
 )
 
 func TestSsoPasswordPolicyArgs(t *testing.T) {
@@ -66,4 +75,113 @@ func TestApplianceTimeSyncResponse(t *testing.T) {
 	var mode string
 	require.NoError(t, json.Unmarshal([]byte(`"NTP"`), &mode))
 	assert.Equal(t, "NTP", mode)
+}
+
+// Synthetic: bodies follow the examples of the vSphere Automation API reference
+// (vSphere API 8.0.3.0); no live vCenter 8.0 Update 3 was available.
+func TestApplianceTlsResponses(t *testing.T) {
+	var global applianceTlsGlobalProfileResponse
+	require.NoError(t, json.Unmarshal([]byte(`{"profile":"NIST_2024"}`), &global))
+	assert.Equal(t, "NIST_2024", global.Profile)
+
+	var profile applianceTlsParameters
+	require.NoError(t, json.Unmarshal([]byte(`{
+		"protocol_versions": [
+			{"version": "tls1.2", "ciphers": ["TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384", "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256"]},
+			{"version": "tls1.3", "ciphers": ["TLS_AES_256_GCM_SHA384"]}
+		],
+		"curves": ["secp256r1", "secp384r1"],
+		"fips_enforced": true
+	}`), &profile))
+	assert.Equal(t, applianceTlsParameters{
+		ProtocolVersions: []applianceTlsProtocolVersion{
+			{Version: "tls1.2", Ciphers: []string{"TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384", "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256"}},
+			{Version: "tls1.3", Ciphers: []string{"TLS_AES_256_GCM_SHA384"}},
+		},
+		Curves: []string{"secp256r1", "secp384r1"},
+	}, profile)
+
+	var manual applianceTlsManualGlobalResponse
+	require.NoError(t, json.Unmarshal([]byte(`{
+		"manual_active": true,
+		"spec": {
+			"protocol_versions": [{"version": "tls1.3", "ciphers": ["TLS_AES_128_GCM_SHA256"]}],
+			"curves": ["X25519MLKEM768"],
+			"fips_enforced": false
+		}
+	}`), &manual))
+	assert.True(t, manual.ManualActive)
+	assert.Equal(t, []string{"X25519MLKEM768"}, manual.Spec.Curves)
+	require.Len(t, manual.Spec.ProtocolVersions, 1)
+	assert.Equal(t, "tls1.3", manual.Spec.ProtocolVersions[0].Version)
+	assert.Equal(t, []string{"TLS_AES_128_GCM_SHA256"}, manual.Spec.ProtocolVersions[0].Ciphers)
+}
+
+// Synthetic: selection between manual and profile parameters; no target showed this.
+func TestEffectiveApplianceTlsParameters(t *testing.T) {
+	profile := applianceTlsParameters{Curves: []string{"secp384r1"}}
+	spec := applianceTlsParameters{Curves: []string{"X25519MLKEM768"}}
+
+	got := effectiveApplianceTlsParameters(applianceTlsManualGlobalResponse{ManualActive: true, Spec: spec}, profile)
+	assert.Equal(t, spec, got)
+
+	// An inactive manual spec may still carry stored values; they are not in effect.
+	got = effectiveApplianceTlsParameters(applianceTlsManualGlobalResponse{ManualActive: false, Spec: spec}, profile)
+	assert.Equal(t, profile, got)
+}
+
+// Synthetic: HTTP status codes a vAPI endpoint can answer with; no target showed these.
+func TestClassifyRestError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/401":
+			w.WriteHeader(http.StatusUnauthorized)
+		case "/api/403":
+			w.WriteHeader(http.StatusForbidden)
+		case "/api/404":
+			w.WriteHeader(http.StatusNotFound)
+		default:
+			_, _ = w.Write([]byte(`{"profile":"COMPATIBLE"}`))
+		}
+	}))
+	defer srv.Close()
+
+	u, err := url.Parse(srv.URL)
+	require.NoError(t, err)
+	rc := rest.NewClient(&vim25.Client{Client: soap.NewClient(u, true)})
+	ctx := context.Background()
+
+	var out applianceTlsGlobalProfileResponse
+	require.NoError(t, restGet(ctx, rc, "/api/ok", &out))
+	assert.Equal(t, "COMPATIBLE", out.Profile)
+
+	err = classifyRestError(restGet(ctx, rc, "/api/401", &out))
+	assert.True(t, errors.Is(err, llx.ErrUnauthenticated))
+
+	err = classifyRestError(restGet(ctx, rc, "/api/403", &out))
+	assert.True(t, errors.Is(err, llx.ErrForbidden))
+
+	// 404 stays unclassified so the caller can tell a vCenter without the API apart.
+	err = restGet(ctx, rc, "/api/404", &out)
+	assert.True(t, rest.IsStatusError(classifyRestError(err), http.StatusNotFound))
+
+	// A transport error is not a refusal.
+	assert.False(t, errors.Is(classifyRestError(errors.New("connection refused")), llx.ErrForbidden))
+	assert.Nil(t, classifyRestError(nil))
+}
+
+func TestApplianceTlsProfileToFetch(t *testing.T) {
+	// Synthetic: the three combinations of the global profile and manual
+	// parameters responses; no target showed an empty profile name.
+	name, err := applianceTlsProfileToFetch(applianceTlsGlobalProfileResponse{Profile: "NIST_2024"}, applianceTlsManualGlobalResponse{})
+	require.NoError(t, err)
+	assert.Equal(t, "NIST_2024", name)
+
+	name, err = applianceTlsProfileToFetch(applianceTlsGlobalProfileResponse{Profile: "NIST_2024"}, applianceTlsManualGlobalResponse{ManualActive: true})
+	require.NoError(t, err)
+	assert.Equal(t, "", name)
+
+	_, err = applianceTlsProfileToFetch(applianceTlsGlobalProfileResponse{}, applianceTlsManualGlobalResponse{})
+	require.Error(t, err)
+	assert.True(t, errors.Is(err, llx.ErrMalformedData))
 }
