@@ -179,10 +179,8 @@ func compileComparable(c *compiler, id string, call *parser.Call) (types.Type, e
 	if err != nil {
 		return types.Nil, errors.New("failed to compile: " + err.Error())
 	}
-	if id == "==" || id == "!=" {
-		if err := c.checkComparedFieldValue(leftRef, right); err != nil {
-			return types.Nil, err
-		}
+	if err := c.checkComparedFieldValue(leftRef, right); err != nil {
+		return types.Nil, err
 	}
 
 	// find specialized or generalized builtin function

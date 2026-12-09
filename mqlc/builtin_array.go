@@ -250,6 +250,9 @@ func compileArrayContainsOnly(c *compiler, typ types.Type, ref uint64, id string
 	if valType != typ {
 		return types.Nil, errors.New("types don't match for calling contains (got: " + valType.Label() + ", expected: " + typ.Label() + ")")
 	}
+	if err := c.checkFieldValues(ref, val, fieldValueIsEqual); err != nil {
+		return types.Nil, err
+	}
 
 	// .difference
 	c.addChunk(&llx.Chunk{
@@ -305,6 +308,9 @@ func compileArrayContainsEq(c *compiler, typ types.Type, ref uint64, id string, 
 
 	if valType != typ {
 		return types.Nil, errors.New("types don't match for calling contains (got: " + valType.Label() + ", expected: " + typ.Label() + ")")
+	}
+	if err := c.checkFieldValues(ref, val, fieldValueIsEqual); err != nil {
+		return types.Nil, err
 	}
 
 	// .containsNone

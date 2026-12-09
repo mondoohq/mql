@@ -64,6 +64,9 @@ func compileStringContains(c *compiler, typ types.Type, ref uint64, id string, c
 	if err != nil {
 		return types.Nil, err
 	}
+	if err := c.checkFieldValues(ref, val, fieldValueIsPart); err != nil {
+		return types.Nil, err
+	}
 
 	switch valType {
 	case types.String:
@@ -173,6 +176,9 @@ func compileStringInOrNotIn(c *compiler, typ types.Type, ref uint64, id string, 
 
 	arr, err := callArgTypeIs(c, call, id, "list", 0, types.Array(types.String), types.Array(types.Unset))
 	if err != nil {
+		return types.Nil, err
+	}
+	if err := c.checkFieldValues(ref, arr, fieldValueIsEqual); err != nil {
 		return types.Nil, err
 	}
 

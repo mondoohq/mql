@@ -13,9 +13,10 @@ import (
 
 func fieldValuesConf() mqlc.CompilerConfig {
 	limited := conf
-	limited.FieldValues = map[string][]string{
-		"asset.platform": {"ubuntu", "tailscale-org", "tailscale-device"},
-		"asset.family":   {"linux", "tailscale"},
+	limited.FieldValues = map[string]mqlc.FieldValues{
+		"asset.platform": {Strings: []string{"ubuntu", "tailscale-org", "tailscale-device"}},
+		"asset.family":   {Strings: []string{"linux", "tailscale"}},
+		"user.uid":       {Ints: []int64{0, 1000}},
 	}
 	return limited
 }
@@ -39,6 +40,18 @@ func TestFieldValues_Rejected(t *testing.T) {
 		{"regular expression that matches no value", `asset.platform == /^okta/`, `/^okta/ matches no value of asset.platform`},
 		{"contains with a string that is not a value", `asset.family.contains("tailscale-org")`, `"tailscale-org" is not a value of asset.family`},
 		{"contains with a regular expression that matches no value", `asset.family.contains(/^deb/)`, `/^deb/ matches no value of asset.family`},
+		{"smaller than", `asset.platform < "made-up"`, `"made-up" is not a value of asset.platform`},
+		{"greater or equal", `asset.platform >= "made-up"`, `"made-up" is not a value of asset.platform`},
+		{"compared with a list", `asset.platform == ["ubuntu", "made-up"]`, `"made-up" is not a value of asset.platform`},
+		{"in a list", `asset.platform.in(["ubuntu", "made-up"])`, `"made-up" is not a value of asset.platform`},
+		{"not in a list", `asset.platform.notIn(["made-up"])`, `"made-up" is not a value of asset.platform`},
+		{"contains a part that no value has", `asset.platform.contains("okta")`, `"okta" is not a part of a value of asset.platform`},
+		{"contains a regular expression that matches no value", `asset.platform.contains(/okta/)`, `/okta/ matches no value of asset.platform`},
+		{"list contains only", `asset.family.containsOnly(["linux", "made-up"])`, `"made-up" is not a value of asset.family`},
+		{"list contains all", `asset.family.containsAll(["linux", "made-up"])`, `"made-up" is not a value of asset.family`},
+		{"list contains none", `asset.family.containsNone(["made-up"])`, `"made-up" is not a value of asset.family`},
+		{"integer that is not a value", `user(name: "root").uid == 5`, `5 is not a value of user.uid`},
+		{"integer on the left", `5 != user(name: "root").uid`, `5 is not a value of user.uid`},
 	}
 
 	for _, tc := range cases {
@@ -62,6 +75,17 @@ func TestFieldValues_Accepted(t *testing.T) {
 		{"contains with a value", `asset.family.contains("linux")`},
 		{"contains with a regular expression that matches a value", `asset.family.contains(/tail/)`},
 		{"contains with a condition", `asset.family.contains(_ == "made-up")`},
+		{"smaller than a value", `asset.platform < "ubuntu"`},
+		{"in a list of values", `asset.platform.in(["ubuntu", "tailscale-org"])`},
+		{"contains a part of a value", `asset.platform.contains("tailscale")`},
+		{"contains a regular expression that matches a value", `asset.platform.contains(/^ubu/)`},
+		{"list contains only values", `asset.family.containsOnly(["linux", "tailscale"])`},
+		{"list contains all values", `asset.family.containsAll(["linux"])`},
+		{"list contains none of the values", `asset.family.containsNone(["tailscale"])`},
+		{"a string joined with another", `asset.platform + "-made-up" == "ubuntu-made-up"`},
+		{"integer that is a value", `user(name: "root").uid == 1000`},
+		{"a string for a field with integers only", `user(name: "root").name == "made-up"`},
+		{"an integer field with no limit", `user(name: "root").gid == 5`},
 		{"a field with no limit", `asset.kind == "made-up"`},
 		{"another resource", `file("/etc/passwd").path == "made-up"`},
 		{"a value from another field", `asset.platform == asset.kind`},
