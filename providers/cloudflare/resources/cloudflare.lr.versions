@@ -855,6 +855,12 @@ cloudflare.zone.hold 13.8.1
 cloudflare.zone.hold.enabled 13.8.1
 cloudflare.zone.hold.holdAfter 13.8.1
 cloudflare.zone.hold.includeSubdomains 13.8.1
+cloudflare.zone.hostnameTlsSetting 14.7.1
+cloudflare.zone.hostnameTlsSetting.ciphers 14.7.1
+cloudflare.zone.hostnameTlsSetting.hostname 14.7.1
+cloudflare.zone.hostnameTlsSetting.http2 14.7.1
+cloudflare.zone.hostnameTlsSetting.minTlsVersion 14.7.1
+cloudflare.zone.hostnameTlsSettings 14.7.1
 cloudflare.zone.id 11.0.0
 cloudflare.zone.ipAccessRules 13.8.1
 cloudflare.zone.leakedCredentialChecks 13.6.8

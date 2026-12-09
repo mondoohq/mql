@@ -155,6 +155,43 @@ private cloudflare.zone @defaults("name account.name") @root {
 	// every matching request. A route on a broad pattern puts its script in the
 	// request path of the whole site.
 	workerRoutes() []cloudflare.zone.workerRoute
+	// Per-hostname TLS settings that override the zone-wide ones
+	//
+	// One entry for each hostname in the zone that sets its own minimum TLS
+	// version, cipher suite allowlist, or HTTP/2 setting. A hostname listed
+	// here does not use the zone's `settings.minTlsVersion` or
+	// `settings.ciphers` for the values it overrides, so a zone that requires
+	// TLS 1.2 can still have a hostname that accepts TLS 1.0. Empty when no
+	// hostname overrides the zone, or when the zone's plan does not include
+	// per-hostname TLS settings.
+	hostnameTlsSettings() []cloudflare.zone.hostnameTlsSetting
+}
+
+// TLS settings of one hostname in a Cloudflare zone
+//
+// The TLS values one hostname sets in place of the zone-wide ones, selected by
+// `hostname`, for example
+// `cloudflare.zone.hostnameTlsSettings.where(hostname == "api.example.com")`.
+// `minTlsVersion` and `ciphers` replace the zone's `settings.minTlsVersion` and
+// `settings.ciphers` for this hostname. A value the hostname does not override
+// reads null, and the zone-wide value applies to it.
+private cloudflare.zone.hostnameTlsSetting @defaults("hostname minTlsVersion") {
+	// Hostname the settings apply to
+	hostname string
+	// Minimum TLS version the hostname accepts (1.0, 1.1, 1.2, 1.3)
+	//
+	// Null when the hostname uses the zone's minimum TLS version.
+	minTlsVersion string
+	// Cipher suites the hostname accepts from visitors
+	//
+	// The allowlist of TLS cipher suites for this hostname, by name, for
+	// example ECDHE-ECDSA-AES128-GCM-SHA256. Null when the hostname uses the
+	// zone's cipher suites.
+	ciphers []string
+	// HTTP/2 support for the hostname (on, off)
+	//
+	// Null when the hostname uses the zone's HTTP/2 setting.
+	http2 string
 }
 
 // Worker route
