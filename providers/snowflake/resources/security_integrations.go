@@ -460,3 +460,35 @@ func (r *mqlSnowflakeSecurityIntegration) networkPolicy() (*mqlSnowflakeNetworkP
 	}
 	return policy, nil
 }
+
+func (r *mqlSnowflakeSecurityIntegration) saml2Certificate() (plugin.Resource, error) {
+	props, err := r.describeProperties()
+	if err != nil {
+		return nil, err
+	}
+	cert, err := firstCertificate(r.MqlRuntime, props["SAML2_X509_CERT"])
+	if err != nil {
+		return nil, err
+	}
+	if cert == nil {
+		r.Saml2Certificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return cert, nil
+}
+
+func (r *mqlSnowflakeSecurityIntegration) saml2SnowflakeCertificate() (plugin.Resource, error) {
+	props, err := r.describeProperties()
+	if err != nil {
+		return nil, err
+	}
+	cert, err := firstCertificate(r.MqlRuntime, props["SAML2_SNOWFLAKE_X509_CERT"])
+	if err != nil {
+		return nil, err
+	}
+	if cert == nil {
+		r.Saml2SnowflakeCertificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return cert, nil
+}
