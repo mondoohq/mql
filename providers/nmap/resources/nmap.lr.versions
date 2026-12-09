@@ -18,12 +18,14 @@ nmap.network.hosts 11.0.0
 nmap.network.target 11.0.0
 nmap.network.warnings 11.0.0
 nmap.port 11.0.0
+nmap.port.certificate 14.0.16
 nmap.port.method 11.0.0
 nmap.port.port 11.0.0
 nmap.port.product 11.0.0
 nmap.port.protocol 11.0.0
 nmap.port.service 11.0.0
 nmap.port.state 11.0.0
+nmap.port.tunnel 14.0.16
 nmap.port.version 11.0.0
 nmap.version 11.0.0
 nmap.versionInformation 11.0.0

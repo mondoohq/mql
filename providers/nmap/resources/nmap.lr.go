@@ -181,6 +181,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"nmap.port.state": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNmapPort).GetState()).ToDataRes(types.String)
 	},
+	"nmap.port.tunnel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNmapPort).GetTunnel()).ToDataRes(types.String)
+	},
+	"nmap.port.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNmapPort).GetCertificate()).ToDataRes(types.Resource("certificate"))
+	},
 	"nmap.versionInformation.version": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNmapVersionInformation).GetVersion()).ToDataRes(types.String)
 	},
@@ -306,6 +312,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"nmap.port.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlNmapPort).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"nmap.port.tunnel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNmapPort).Tunnel, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"nmap.port.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNmapPort).Certificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
 		return
 	},
 	"nmap.versionInformation.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -616,14 +630,16 @@ func (c *mqlNmapHost) GetState() *plugin.TValue[string] {
 type mqlNmapPort struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlNmapPortInternal it will be used here
-	Port     plugin.TValue[int64]
-	Service  plugin.TValue[string]
-	Method   plugin.TValue[string]
-	Protocol plugin.TValue[string]
-	Product  plugin.TValue[string]
-	Version  plugin.TValue[string]
-	State    plugin.TValue[string]
+	mqlNmapPortInternal
+	Port        plugin.TValue[int64]
+	Service     plugin.TValue[string]
+	Method      plugin.TValue[string]
+	Protocol    plugin.TValue[string]
+	Product     plugin.TValue[string]
+	Version     plugin.TValue[string]
+	State       plugin.TValue[string]
+	Tunnel      plugin.TValue[string]
+	Certificate plugin.TValue[plugin.Resource]
 }
 
 // createNmapPort creates a new instance of this resource
@@ -684,6 +700,26 @@ func (c *mqlNmapPort) GetVersion() *plugin.TValue[string] {
 
 func (c *mqlNmapPort) GetState() *plugin.TValue[string] {
 	return &c.State
+}
+
+func (c *mqlNmapPort) GetTunnel() *plugin.TValue[string] {
+	return &c.Tunnel
+}
+
+func (c *mqlNmapPort) GetCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.Certificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("nmap.port", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.certificate()
+	})
 }
 
 // mqlNmapVersionInformation for the nmap.versionInformation resource
