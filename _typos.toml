@@ -50,6 +50,9 @@ oif = "oif"
 imput = "imput"
 # w32tm prints "syncd" in its stratum descriptions ("syncd by (S)NTP").
 syncd = "syncd"
+# Portuguese "atual" (current) in localized Windows Update titles, e.g.
+# "Canal atual (amplo)".
+atual = "atual"
 # Windows time zone ID "FLE Standard Time" (Finland, Lithuania, Estonia).
 fle = "fle"
 # German label in a localized w32tm test fixture.

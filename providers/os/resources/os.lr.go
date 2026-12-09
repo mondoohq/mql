@@ -116190,7 +116190,7 @@ func (c *mqlWindowsUpdate) GetAvailable() *plugin.TValue[[]any] {
 type mqlWindowsUpdateEntry struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlWindowsUpdateEntryInternal it will be used here
+	mqlWindowsUpdateEntryInternal
 	UpdateId       plugin.TValue[string]
 	KbId           plugin.TValue[string]
 	Title          plugin.TValue[string]
