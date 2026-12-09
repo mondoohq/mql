@@ -719,6 +719,15 @@ dns @defaults("fqdn") @global {
   dnssecValidation(fqdn) dns.dnssecValidationResult
   // Parsed SPF (Sender Policy Framework) records
   spf(params) []dns.spfRecord
+  // Encrypted Client Hello (ECH) configurations published for the domain
+  //
+  // Parsed from the `ech` parameter of the domain's HTTPS and SVCB records.
+  // Each configuration names the HPKE key encapsulation mechanism (KEM) and
+  // the symmetric cipher suites a client uses to encrypt its ClientHello,
+  // including the server name it is connecting to. An identical configuration
+  // published in more than one record appears once. Empty when the domain
+  // publishes no ECH configuration.
+  echConfigs(params) []dns.echConfig
   // Parsed DMARC record published at the domain's _dmarc subdomain
   dmarc() dns.dmarcRecord
   // Reverse DNS (PTR) records for the domain's resolved addresses
@@ -776,6 +785,48 @@ dns.mxRecord @defaults("domainName") {
   preference int
   // Domain name
   domainName string
+}
+
+// Encrypted Client Hello (ECH) configuration
+//
+// One entry of the ECHConfigList a domain publishes in the `ech` parameter of
+// its HTTPS or SVCB records (RFC 9849). `kemId` and `kemName` identify the
+// HPKE key encapsulation mechanism that protects the encrypted ClientHello,
+// for example DHKEM(X25519, HKDF-SHA256) or the hybrid X-Wing.
+// `cipherSuites` lists the HPKE KDF and AEAD pairs the server accepts, and
+// `publicName` is the server name sent in the clear.
+dns.echConfig @defaults("publicName kemName") {
+  // ECHConfig version
+  //
+  // 65037 (0xfe0d) for the version RFC 9849 defines. The other fields are
+  // null for a version this parser does not know.
+  version int
+  // Identifier the client sends to select this configuration
+  configId int
+  // HPKE KEM identifier
+  //
+  // Value from the IANA HPKE KEM registry, such as 32 (0x0020) for
+  // DHKEM(X25519, HKDF-SHA256) or 25722 (0x647a) for X-Wing.
+  kemId int
+  // HPKE KEM name
+  //
+  // Name of `kemId` in the IANA HPKE KEM registry, such as
+  // `DHKEM(X25519, HKDF-SHA256)`, `ML-KEM-768` or `X-Wing`. An identifier the
+  // registry does not name is reported in hexadecimal, such as `0x0099`.
+  kemName string
+  // HPKE cipher suites the server accepts
+  //
+  // Each entry is a KDF and an AEAD from the IANA HPKE registries joined by a
+  // slash, such as `HKDF-SHA256/AES-128-GCM` or `HKDF-SHA256/ChaCha20Poly1305`.
+  // An identifier the registry does not name is reported in hexadecimal.
+  cipherSuites []string
+  // Public name sent in the clear in the outer ClientHello
+  publicName string
+  // Longest server name the configuration expects to protect, in bytes
+  //
+  // Clients pad the encrypted server name to this length. 0 means the server
+  // sets no expectation.
+  maximumNameLength int
 }
 
 // DNSSEC configuration for a domain

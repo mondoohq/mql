@@ -113,6 +113,15 @@ dns.dsRecord.digest 13.4.0
 dns.dsRecord.digestType 13.4.0
 dns.dsRecord.digestTypeName 13.4.0
 dns.dsRecord.matchesPublishedKey 13.4.0
+dns.echConfig 14.3.3
+dns.echConfig.cipherSuites 14.3.3
+dns.echConfig.configId 14.3.3
+dns.echConfig.kemId 14.3.3
+dns.echConfig.kemName 14.3.3
+dns.echConfig.maximumNameLength 14.3.3
+dns.echConfig.publicName 14.3.3
+dns.echConfig.version 14.3.3
+dns.echConfigs 14.3.3
 dns.fqdn 9.0.1
 dns.mx 9.0.1
 dns.mxRecord 9.0.1

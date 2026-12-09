@@ -41,6 +41,7 @@ const (
 	ResourceDns                       string = "dns"
 	ResourceDnsRecord                 string = "dns.record"
 	ResourceDnsMxRecord               string = "dns.mxRecord"
+	ResourceDnsEchConfig              string = "dns.echConfig"
 	ResourceDnsDnssecConfig           string = "dns.dnssecConfig"
 	ResourceDnsDnssecKey              string = "dns.dnssecKey"
 	ResourceDnsDsRecord               string = "dns.dsRecord"
@@ -155,6 +156,10 @@ func init() {
 		"dns.mxRecord": {
 			// to override args, implement: initDnsMxRecord(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createDnsMxRecord,
+		},
+		"dns.echConfig": {
+			// to override args, implement: initDnsEchConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDnsEchConfig,
 		},
 		"dns.dnssecConfig": {
 			// to override args, implement: initDnsDnssecConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -764,6 +769,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"dns.spf": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDns).GetSpf()).ToDataRes(types.Array(types.Resource("dns.spfRecord")))
 	},
+	"dns.echConfigs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDns).GetEchConfigs()).ToDataRes(types.Array(types.Resource("dns.echConfig")))
+	},
 	"dns.dmarc": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDns).GetDmarc()).ToDataRes(types.Resource("dns.dmarcRecord"))
 	},
@@ -796,6 +804,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"dns.mxRecord.domainName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDnsMxRecord).GetDomainName()).ToDataRes(types.String)
+	},
+	"dns.echConfig.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDnsEchConfig).GetVersion()).ToDataRes(types.Int)
+	},
+	"dns.echConfig.configId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDnsEchConfig).GetConfigId()).ToDataRes(types.Int)
+	},
+	"dns.echConfig.kemId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDnsEchConfig).GetKemId()).ToDataRes(types.Int)
+	},
+	"dns.echConfig.kemName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDnsEchConfig).GetKemName()).ToDataRes(types.String)
+	},
+	"dns.echConfig.cipherSuites": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDnsEchConfig).GetCipherSuites()).ToDataRes(types.Array(types.String))
+	},
+	"dns.echConfig.publicName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDnsEchConfig).GetPublicName()).ToDataRes(types.String)
+	},
+	"dns.echConfig.maximumNameLength": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDnsEchConfig).GetMaximumNameLength()).ToDataRes(types.Int)
 	},
 	"dns.dnssecConfig.enabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDnsDnssecConfig).GetEnabled()).ToDataRes(types.Bool)
@@ -1818,6 +1847,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDns).Spf, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"dns.echConfigs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDns).EchConfigs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"dns.dmarc": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDns).Dmarc, ok = plugin.RawToTValue[*mqlDnsDmarcRecord](v.Value, v.Error)
 		return
@@ -1868,6 +1901,38 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"dns.mxRecord.domainName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDnsMxRecord).DomainName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"dns.echConfig.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDnsEchConfig).__id, ok = v.Value.(string)
+		return
+	},
+	"dns.echConfig.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDnsEchConfig).Version, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"dns.echConfig.configId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDnsEchConfig).ConfigId, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"dns.echConfig.kemId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDnsEchConfig).KemId, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"dns.echConfig.kemName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDnsEchConfig).KemName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"dns.echConfig.cipherSuites": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDnsEchConfig).CipherSuites, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"dns.echConfig.publicName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDnsEchConfig).PublicName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"dns.echConfig.maximumNameLength": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDnsEchConfig).MaximumNameLength, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"dns.dnssecConfig.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -4397,6 +4462,7 @@ type mqlDns struct {
 	Dnssec               plugin.TValue[*mqlDnsDnssecConfig]
 	DnssecValidation     plugin.TValue[*mqlDnsDnssecValidationResult]
 	Spf                  plugin.TValue[[]any]
+	EchConfigs           plugin.TValue[[]any]
 	Dmarc                plugin.TValue[*mqlDnsDmarcRecord]
 	Reverse              plugin.TValue[[]any]
 	ReverseRecords       plugin.TValue[[]any]
@@ -4633,6 +4699,27 @@ func (c *mqlDns) GetSpf() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlDns) GetEchConfigs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.EchConfigs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("dns", c.__id, "echConfigs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		vargParams := c.GetParams()
+		if vargParams.Error != nil {
+			return nil, vargParams.Error
+		}
+
+		return c.echConfigs(vargParams.Data)
+	})
+}
+
 func (c *mqlDns) GetDmarc() *plugin.TValue[*mqlDnsDmarcRecord] {
 	return plugin.GetOrCompute[*mqlDnsDmarcRecord](&c.Dmarc, func() (*mqlDnsDmarcRecord, error) {
 		if c.MqlRuntime.HasRecording {
@@ -4817,6 +4904,80 @@ func (c *mqlDnsMxRecord) GetPreference() *plugin.TValue[int64] {
 
 func (c *mqlDnsMxRecord) GetDomainName() *plugin.TValue[string] {
 	return &c.DomainName
+}
+
+// mqlDnsEchConfig for the dns.echConfig resource
+type mqlDnsEchConfig struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDnsEchConfigInternal it will be used here
+	Version           plugin.TValue[int64]
+	ConfigId          plugin.TValue[int64]
+	KemId             plugin.TValue[int64]
+	KemName           plugin.TValue[string]
+	CipherSuites      plugin.TValue[[]any]
+	PublicName        plugin.TValue[string]
+	MaximumNameLength plugin.TValue[int64]
+}
+
+// createDnsEchConfig creates a new instance of this resource
+func createDnsEchConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDnsEchConfig{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("dns.echConfig", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDnsEchConfig) MqlName() string {
+	return "dns.echConfig"
+}
+
+func (c *mqlDnsEchConfig) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDnsEchConfig) GetVersion() *plugin.TValue[int64] {
+	return &c.Version
+}
+
+func (c *mqlDnsEchConfig) GetConfigId() *plugin.TValue[int64] {
+	return &c.ConfigId
+}
+
+func (c *mqlDnsEchConfig) GetKemId() *plugin.TValue[int64] {
+	return &c.KemId
+}
+
+func (c *mqlDnsEchConfig) GetKemName() *plugin.TValue[string] {
+	return &c.KemName
+}
+
+func (c *mqlDnsEchConfig) GetCipherSuites() *plugin.TValue[[]any] {
+	return &c.CipherSuites
+}
+
+func (c *mqlDnsEchConfig) GetPublicName() *plugin.TValue[string] {
+	return &c.PublicName
+}
+
+func (c *mqlDnsEchConfig) GetMaximumNameLength() *plugin.TValue[int64] {
+	return &c.MaximumNameLength
 }
 
 // mqlDnsDnssecConfig for the dns.dnssecConfig resource
