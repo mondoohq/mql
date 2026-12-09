@@ -121,17 +121,17 @@ func userColumns(alias string, schema userSchema) string {
 			changed = "JSON_VALUE(gp.Priv, '$.password_last_changed')"
 		}
 		return fmt.Sprintf(`%[1]sUser, %[1]sHost, COALESCE(%[1]splugin, ''), %[2]s,
-			COALESCE(%[1]sssl_type, ''), %[1]smax_connections, %[1]smax_user_connections,
+			COALESCE(%[1]sssl_type, ''), %[1]sssl_cipher, %[1]sx509_issuer, %[1]sx509_subject, %[1]smax_connections, %[1]smax_user_connections,
 			COALESCE(%[1]spassword_expired, 'N'), %[3]s, %[4]s, %[5]s,
 			COALESCE(%[1]sis_role, 'N')`, alias, hasPasswordExpr(alias), locked, lifetime, changed)
 	case userSchemaMariaDBLegacy:
 		return fmt.Sprintf(`%[1]sUser, %[1]sHost, %[2]s, %[3]s,
-			COALESCE(%[1]sssl_type, ''), %[1]smax_connections, %[1]smax_user_connections,
+			COALESCE(%[1]sssl_type, ''), %[1]sssl_cipher, %[1]sx509_issuer, %[1]sx509_subject, %[1]smax_connections, %[1]smax_user_connections,
 			COALESCE(%[1]spassword_expired, 'N'), COALESCE(%[1]sis_role, 'N')`,
 			alias, legacyAuthPluginExpr(alias), legacyHasPasswordExpr(alias))
 	}
 	return fmt.Sprintf(`%[1]sUser, %[1]sHost, COALESCE(%[1]splugin, ''), %[2]s,
-		COALESCE(%[1]sssl_type, ''), %[1]smax_connections, %[1]smax_user_connections,
+		COALESCE(%[1]sssl_type, ''), %[1]sssl_cipher, %[1]sx509_issuer, %[1]sx509_subject, %[1]smax_connections, %[1]smax_user_connections,
 		COALESCE(%[1]spassword_expired, 'N'), COALESCE(%[1]saccount_locked, 'N'),
 		%[1]spassword_lifetime, %[1]spassword_last_changed`, alias, hasPasswordExpr(alias))
 }
@@ -147,13 +147,15 @@ func hasPasswordValue(v sql.NullInt64) bool {
 // not have stay nil or invalid and are rendered as null.
 type mysqldbUserRow struct {
 	user, host, authPlugin, sslType string
-	hasPassword                     bool
-	maxConn, maxUserConn            int64
-	passwordExpired                 string
-	accountLocked                   *bool
-	passwordLifetime                sql.NullInt64
-	passwordLastChanged             *time.Time
-	isRole                          *bool
+	// REQUIRE CIPHER, ISSUER, and SUBJECT of the account
+	requiredCipher, requiredIssuer, requiredSubject string
+	hasPassword                                     bool
+	maxConn, maxUserConn                            int64
+	passwordExpired                                 string
+	accountLocked                                   *bool
+	passwordLifetime                                sql.NullInt64
+	passwordLastChanged                             *time.Time
+	isRole                                          *bool
 }
 
 // mariadbGlobalPriv decodes the mysql.global_priv Priv JSON values read with
@@ -192,6 +194,9 @@ func buildMysqldbUser(runtime *plugin.Runtime, serverID string, row mysqldbUserR
 		"isWildcardHost":      llx.BoolData(row.host == "%"),
 		"passwordExpired":     llx.BoolData(isYes(row.passwordExpired)),
 		"sslType":             llx.StringData(row.sslType),
+		"requiredCipher":      llx.StringData(row.requiredCipher),
+		"requiredIssuer":      llx.StringData(row.requiredIssuer),
+		"requiredSubject":     llx.StringData(row.requiredSubject),
 		"maxConnections":      llx.IntData(row.maxConn),
 		"maxUserConnections":  llx.IntData(row.maxUserConn),
 		"accountLocked":       llx.BoolDataPtr(row.accountLocked),
@@ -215,11 +220,13 @@ func buildMysqldbUser(runtime *plugin.Runtime, serverID string, row mysqldbUserR
 func scanMysqldbUser(runtime *plugin.Runtime, serverID string, rows *sql.Rows, schema userSchema) (*mqlMysqldbUser, error) {
 	var row mysqldbUserRow
 	var hasPassword sql.NullInt64
+	// BLOB columns, NOT NULL on MySQL but nullable in MariaDB's mysql.user view
+	var requiredCipher, requiredIssuer, requiredSubject sql.NullString
 	switch schema {
 	case userSchemaMariaDB, userSchemaMariaDBNoGlobalPriv:
 		var locked, lifetime, lastChanged sql.NullString
 		var isRole string
-		if err := rows.Scan(&row.user, &row.host, &row.authPlugin, &hasPassword, &row.sslType, &row.maxConn, &row.maxUserConn,
+		if err := rows.Scan(&row.user, &row.host, &row.authPlugin, &hasPassword, &row.sslType, &requiredCipher, &requiredIssuer, &requiredSubject, &row.maxConn, &row.maxUserConn,
 			&row.passwordExpired, &locked, &lifetime, &lastChanged, &isRole); err != nil {
 			return nil, err
 		}
@@ -230,7 +237,7 @@ func scanMysqldbUser(runtime *plugin.Runtime, serverID string, rows *sql.Rows, s
 		row.isRole = &role
 	case userSchemaMariaDBLegacy:
 		var isRole string
-		if err := rows.Scan(&row.user, &row.host, &row.authPlugin, &hasPassword, &row.sslType, &row.maxConn, &row.maxUserConn,
+		if err := rows.Scan(&row.user, &row.host, &row.authPlugin, &hasPassword, &row.sslType, &requiredCipher, &requiredIssuer, &requiredSubject, &row.maxConn, &row.maxUserConn,
 			&row.passwordExpired, &isRole); err != nil {
 			return nil, err
 		}
@@ -239,7 +246,7 @@ func scanMysqldbUser(runtime *plugin.Runtime, serverID string, rows *sql.Rows, s
 	default:
 		var accountLocked string
 		var passwordLastChanged sql.NullTime
-		if err := rows.Scan(&row.user, &row.host, &row.authPlugin, &hasPassword, &row.sslType, &row.maxConn, &row.maxUserConn,
+		if err := rows.Scan(&row.user, &row.host, &row.authPlugin, &hasPassword, &row.sslType, &requiredCipher, &requiredIssuer, &requiredSubject, &row.maxConn, &row.maxUserConn,
 			&row.passwordExpired, &accountLocked, &row.passwordLifetime, &passwordLastChanged); err != nil {
 			return nil, err
 		}
@@ -250,6 +257,7 @@ func scanMysqldbUser(runtime *plugin.Runtime, serverID string, rows *sql.Rows, s
 		}
 	}
 	row.hasPassword = hasPasswordValue(hasPassword)
+	row.requiredCipher, row.requiredIssuer, row.requiredSubject = requiredCipher.String, requiredIssuer.String, requiredSubject.String
 	return buildMysqldbUser(runtime, serverID, row)
 }
 

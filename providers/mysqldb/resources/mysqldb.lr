@@ -23,7 +23,8 @@ mysqldb @root {}
 // settings are surfaced directly (`ssl`, `requireSecureTransport`,
 // `tlsVersion`, `sqlMode`, `secureFilePriv`, `localInfile`, `bindAddress`).
 // Principals and objects are reachable through `users`, `schemas`, `plugins`,
-// `components`, and `replicationChannels`.
+// `components`, and `replicationChannels`; the TLS context in effect on each
+// connection interface through `tlsChannels`.
 mysqldb.instance @defaults("version flavor") {
   // Full server version, for example 8.0.40
   version @maturity("deprecated") @replaced_by("asset.version") string
@@ -105,6 +106,14 @@ mysqldb.instance @defaults("version flavor") {
   // CIS MySQL 3.10:
   // `mysqldb.instance.keyringComponentStatus.status == "Active" || mysqldb.instance.plugins.any(name == /^keyring_/ && status == "ACTIVE")`
   keyringComponentStatus() mysqldb.keyringComponentStatus
+  // TLS contexts of the server's connection interfaces
+  //
+  // One entry per channel in performance_schema.tls_channel_status (MySQL
+  // 8.0.21 and later): mysql_main for the main interface, and mysql_admin for
+  // the administrative interface. The values are those in effect, including
+  // changes applied with ALTER INSTANCE RELOAD TLS. Null on servers without the
+  // table (MariaDB, older MySQL).
+  tlsChannels() []mysqldb.tlsChannel
   // Audit log filters defined for MySQL Enterprise Audit
   //
   // Rows of the audit_log_filter table in the audit_log_database schema
@@ -125,7 +134,8 @@ mysqldb.instance @defaults("version flavor") {
 // A MySQL account, identified by the `user` name and the `host` it may connect
 // from. Exposes the authentication plugin, credential and lock state
 // (`hasPassword`, `accountLocked`, `passwordExpired`, `passwordLifetime`), TLS
-// requirements (`sslType`), and connection limits. `isAnonymous` and
+// requirements (`sslType`, `requiredCipher`, `requiredIssuer`,
+// `requiredSubject`), and connection limits. `isAnonymous` and
 // `isWildcardHost` flag the accounts hardening guides call out. `privileges`
 // lists the grants held and `grantedRoles` the roles the account is granted.
 mysqldb.user @defaults("user host") {
@@ -154,6 +164,18 @@ mysqldb.user @defaults("user host") {
   passwordLastChanged time
   // TLS requirement for the account: empty, ANY, X509, or SPECIFIED
   sslType string
+  // Cipher the account must connect with (REQUIRE CIPHER), or empty when none is required
+  requiredCipher string
+  // Issuer the account's client certificate must have (REQUIRE ISSUER)
+  //
+  // The distinguished name as written in the account definition, for example
+  // `/C=US/O=Example CA`. Empty when no issuer is required.
+  requiredIssuer string
+  // Subject the account's client certificate must have (REQUIRE SUBJECT)
+  //
+  // The distinguished name as written in the account definition, for example
+  // `/C=US/CN=app`. Empty when no subject is required.
+  requiredSubject string
   // Maximum connections per hour for the account, or 0 for no limit
   //
   // The MAX_CONNECTIONS_PER_HOUR resource limit. maxUserConnections is the
@@ -340,8 +362,9 @@ private mysqldb.table.column @defaults("name typeName") {
 // performance_schema.replication_connection_configuration on MySQL and Percona
 // and from SHOW ALL REPLICAS STATUS on MariaDB. `sslAllowed` and
 // `sslVerifyServerCert` report whether the channel secures and verifies its
-// connection to the source; `sslCipher`, `sslCert`, `sslKey`, and `sslCaFile`
-// report the TLS material it uses.
+// connection to the source; `tlsVersions`, `sslCipher`, and `tlsCiphersuites`
+// the protocol versions and ciphers it allows; `sslCert`, `sslKey`,
+// `sslCaFile`, and `sslCrlFile` the TLS material it uses.
 mysqldb.replicationChannel @defaults("channel") {
   // Replication channel name
   channel string
@@ -359,6 +382,88 @@ mysqldb.replicationChannel @defaults("channel") {
   sslKey string
   // CA certificate file the channel verifies the source against, or empty when none is set
   sslCaFile string
+  // Directory of CA certificates the channel verifies the source against, or empty when none is set
+  sslCaPath string
+  // Certificate revocation list file the channel checks, or empty when none is set
+  sslCrlFile string
+  // Directory of certificate revocation lists the channel checks, or empty when none is set
+  sslCrlPath string
+  // TLS protocol versions the channel allows
+  //
+  // The TLS_VERSION value split on commas, for example `["TLSv1.2", "TLSv1.3"]`.
+  // Empty when the channel uses the client's default versions. Null on
+  // MariaDB, which has no per-channel TLS version setting.
+  tlsVersions []string
+  // TLSv1.3 cipher suites the channel allows
+  //
+  // The TLS_CIPHERSUITES value split on colons, in order, for example
+  // `["TLS_AES_256_GCM_SHA384"]`. Empty when unset or set to the empty string,
+  // which disables TLSv1.3 for the channel; tlsCiphersuitesConfigured tells
+  // these apart. Null on MariaDB and on MySQL before 8.0.19.
+  tlsCiphersuites []string
+  // Whether TLS_CIPHERSUITES is set for the channel
+  //
+  // False when the value is NULL, which leaves the default TLSv1.3 suites in
+  // effect. True for an empty value, which disables TLSv1.3. Null on MariaDB
+  // and on MySQL before 8.0.19.
+  tlsCiphersuitesConfigured bool
+}
+
+// MySQL TLS channel
+//
+// The TLS context of one server connection interface, selected by `name`:
+// mysql_main for the main interface, mysql_admin for the administrative
+// interface. Read from performance_schema.tls_channel_status, so the values
+// are those in effect rather than the startup configuration. Exposes whether
+// TLS is enabled, the allowed protocol versions and ciphers, the certificate,
+// key, CA, and CRL files, and the validity window of the server certificate,
+// for example
+// `mysqldb.instance.tlsChannels.where(name == "mysql_admin").all(tlsVersions.all(_ == "TLSv1.3"))`.
+mysqldb.tlsChannel @defaults("name enabled") {
+  // Channel name, for example mysql_main or mysql_admin
+  name string
+  // Whether the channel accepts TLS connections
+  enabled bool
+  // TLS protocol versions the channel allows
+  //
+  // Current_tls_version split on commas, for example `["TLSv1.2", "TLSv1.3"]`.
+  tlsVersions []string
+  // Cipher list the channel allows for TLSv1.2 and earlier
+  //
+  // Current_tls_cipher split into its entries, in order. OpenSSL keywords and
+  // modifiers are kept as written. Empty when the channel uses the
+  // compiled-in default list.
+  sslCiphers []string
+  // TLSv1.3 cipher suites the channel allows
+  //
+  // Current_tls_ciphersuites split on colons, in order. Empty both when the
+  // channel uses the default suites and when the setting is the empty string
+  // (TLSv1.3 disabled); the server reports both the same way.
+  // tlsCiphersuitesConfigured on mysqldb.instance tells them apart for the
+  // main channel.
+  tlsCiphersuites []string
+  // CA certificate file (Current_tls_ca), or empty when none is set
+  caFile string
+  // Directory of CA certificates (Current_tls_capath), or empty when none is set
+  caPath string
+  // Server certificate file (Current_tls_cert), or empty when none is set
+  certFile string
+  // Server private key file (Current_tls_key), or empty when none is set
+  keyFile string
+  // Certificate revocation list file (Current_tls_crl), or empty when none is set
+  crlFile string
+  // Directory of certificate revocation lists (Current_tls_crlpath), or empty when none is set
+  crlPath string
+  // Start of the server certificate's validity period
+  //
+  // Null when the channel has no certificate loaded.
+  certificateNotBefore time
+  // End of the server certificate's validity period
+  //
+  // Null when the channel has no certificate loaded.
+  certificateNotAfter time
+  // Every status row of the channel, keyed by PROPERTY
+  properties map[string]string
 }
 
 // MySQL keyring component status
