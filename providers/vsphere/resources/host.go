@@ -150,19 +150,7 @@ func (v *mqlVsphereHost) cryptoKey() (*mqlVsphereEncryptionKey, error) {
 		v.CryptoKey.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
-	id := keyId
-	if providerId != "" {
-		id = providerId + "/" + keyId
-	}
-	res, err := CreateResource(v.MqlRuntime, "vsphere.encryptionKey", map[string]*llx.RawData{
-		"__id":       llx.StringData(id),
-		"keyId":      llx.StringData(keyId),
-		"providerId": llx.StringData(providerId),
-	})
-	if err != nil {
-		return nil, err
-	}
-	return res.(*mqlVsphereEncryptionKey), nil
+	return newEncryptionKey(v.MqlRuntime, keyId, providerId)
 }
 
 // hostCryptoKeyIds returns the key and provider IDs of the host key, both

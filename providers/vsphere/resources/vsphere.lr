@@ -813,7 +813,7 @@ private vsphere.host.security @defaults("keyPersistenceEnabled") {
 // efficiency is reported by `dedupEnabled` and `compressionEnabled`; data
 // integrity by `checksumEnabled`; data-at-rest encryption by
 // `encryptionEnabled`, its key-management cluster (`kmsProvider`), key
-// identifier (`kekId`), and disk-wipe policy (`eraseDisksBeforeUse`);
+// (`encryptionKey`), and disk-wipe policy (`eraseDisksBeforeUse`);
 // data-in-transit encryption by `inTransitEncryptionEnabled` and
 // `rekeyIntervalMinutes`. `fileServiceEnabled` and `perfServiceEnabled`
 // report the file and performance services, and `health` summarizes overall
@@ -834,7 +834,13 @@ private vsphere.cluster.vsan @defaults("esaEnabled encryptionEnabled checksumEna
   // Key-management cluster backing data-at-rest encryption; null when encryption is disabled or the provider is not registered
   kmsProvider() vsphere.kmsCluster
   // Key encryption key (KEK) identifier for data-at-rest encryption
-  kekId string
+  //
+  // Deprecated in favor of `encryptionKey`, whose `keyId` carries the same value.
+  kekId @maturity("deprecated") @replaced_by("vsphere.cluster.vsan.encryptionKey") string
+  // Key encryption key (KEK) for data-at-rest encryption
+  //
+  // Carries the key identifier and the key-management cluster that issued it. Null when the cluster has no key encryption key.
+  encryptionKey() vsphere.encryptionKey
   // Whether disks are wiped before being claimed for encrypted vSAN
   eraseDisksBeforeUse bool
   // Whether data-in-transit encryption is enabled
@@ -1226,7 +1232,13 @@ private vsphere.vm @defaults("moid name") {
   // Whether vSphere VM encryption is enabled on this VM (encrypts VMX, swap, and disks)
   encrypted bool
   // Encryption key ID (CryptoKeyId.KeyId) used to encrypt the VM; empty if not encrypted
-  encryptionKeyId string
+  //
+  // Deprecated in favor of `encryptionKey`, whose `keyId` carries the same value.
+  encryptionKeyId @maturity("deprecated") @replaced_by("vsphere.vm.encryptionKey") string
+  // Key used to encrypt the VM
+  //
+  // Carries the key identifier and the key-management cluster that issued it. Null when the VM is not encrypted.
+  encryptionKey() vsphere.encryptionKey
   // KMS cluster providing the encryption key, resolved lazily against vsphere.kmsClusters; null when the VM is not encrypted
   kmsCluster() vsphere.kmsCluster
   // Whether a virtual TPM 2.0 device is attached to the VM
@@ -1620,13 +1632,13 @@ private vsphere.vm.disk @defaults("label capacityBytes diskMode") {
   datastore() vsphere.datastore
 }
 
-// vSphere VM Encryption Key Reference
+// vSphere encryption key
 //
-// CryptoKeyId reference on an encrypted virtual machine. vCenter tracks
-// only the key's `keyId` (UUID assigned by the KMS provider) and
-// `providerId` (KMS provider/cluster identifier); the key material itself
-// lives in the external KMS. Navigate to `kmsCluster` to resolve the
-// provider reference against the registered KMIP clusters.
+// Key held in an external KMS and used by an encrypted virtual machine or
+// disk, a host key, or a vSAN key encryption key. vCenter tracks only the
+// key's `keyId` (UUID assigned by the KMS provider) and `providerId` (KMS
+// provider/cluster identifier); the key material itself lives in the
+// external KMS. `kmsCluster` is the registered KMIP cluster that issued it.
 private vsphere.encryptionKey @defaults("keyId providerId") {
   // KeyId of the CryptoKeyId: UUID assigned by the KMS provider
   keyId string
