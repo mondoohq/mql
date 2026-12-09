@@ -118,6 +118,10 @@ const (
 	ResourceBind9Key                                       string = "bind9.key"
 	ResourceBind9Channel                                   string = "bind9.channel"
 	ResourceBind9DnssecKey                                 string = "bind9.dnssecKey"
+	ResourceBind9DnssecPolicy                              string = "bind9.dnssecPolicy"
+	ResourceBind9DnssecPolicyKey                           string = "bind9.dnssecPolicyKey"
+	ResourceBind9TlsConfig                                 string = "bind9.tlsConfig"
+	ResourceBind9Listener                                  string = "bind9.listener"
 	ResourceNginx                                          string = "nginx"
 	ResourceNginxConf                                      string = "nginx.conf"
 	ResourceNginxConfServer                                string = "nginx.conf.server"
@@ -1308,6 +1312,22 @@ func init() {
 		"bind9.dnssecKey": {
 			// to override args, implement: initBind9DnssecKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createBind9DnssecKey,
+		},
+		"bind9.dnssecPolicy": {
+			// to override args, implement: initBind9DnssecPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createBind9DnssecPolicy,
+		},
+		"bind9.dnssecPolicyKey": {
+			// to override args, implement: initBind9DnssecPolicyKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createBind9DnssecPolicyKey,
+		},
+		"bind9.tlsConfig": {
+			// to override args, implement: initBind9TlsConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createBind9TlsConfig,
+		},
+		"bind9.listener": {
+			// to override args, implement: initBind9Listener(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createBind9Listener,
 		},
 		"nginx": {
 			// to override args, implement: initNginx(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -6075,6 +6095,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"bind9.logCategories": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlBind9).GetLogCategories()).ToDataRes(types.Map(types.String, types.Array(types.String)))
 	},
+	"bind9.dnssecPolicies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBind9).GetDnssecPolicies()).ToDataRes(types.Array(types.Resource("bind9.dnssecPolicy")))
+	},
+	"bind9.tlsConfigs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBind9).GetTlsConfigs()).ToDataRes(types.Array(types.Resource("bind9.tlsConfig")))
+	},
+	"bind9.listeners": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBind9).GetListeners()).ToDataRes(types.Array(types.Resource("bind9.listener")))
+	},
 	"bind9.zone.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlBind9Zone).GetName()).ToDataRes(types.String)
 	},
@@ -6110,6 +6139,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"bind9.zone.params": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlBind9Zone).GetParams()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"bind9.zone.dnssecPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBind9Zone).GetDnssecPolicy()).ToDataRes(types.Resource("bind9.dnssecPolicy"))
 	},
 	"bind9.acl.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlBind9Acl).GetName()).ToDataRes(types.String)
@@ -6179,6 +6211,99 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"bind9.dnssecKey.privateFile": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlBind9DnssecKey).GetPrivateFile()).ToDataRes(types.Resource("file"))
+	},
+	"bind9.dnssecPolicy.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBind9DnssecPolicy).GetName()).ToDataRes(types.String)
+	},
+	"bind9.dnssecPolicy.builtin": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBind9DnssecPolicy).GetBuiltin()).ToDataRes(types.Bool)
+	},
+	"bind9.dnssecPolicy.keys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBind9DnssecPolicy).GetKeys()).ToDataRes(types.Array(types.Resource("bind9.dnssecPolicyKey")))
+	},
+	"bind9.dnssecPolicy.params": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBind9DnssecPolicy).GetParams()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"bind9.dnssecPolicy.zones": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBind9DnssecPolicy).GetZones()).ToDataRes(types.Array(types.Resource("bind9.zone")))
+	},
+	"bind9.dnssecPolicyKey.role": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBind9DnssecPolicyKey).GetRole()).ToDataRes(types.String)
+	},
+	"bind9.dnssecPolicyKey.algorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBind9DnssecPolicyKey).GetAlgorithm()).ToDataRes(types.Int)
+	},
+	"bind9.dnssecPolicyKey.algorithmName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBind9DnssecPolicyKey).GetAlgorithmName()).ToDataRes(types.String)
+	},
+	"bind9.dnssecPolicyKey.length": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBind9DnssecPolicyKey).GetLength()).ToDataRes(types.Int)
+	},
+	"bind9.dnssecPolicyKey.lifetime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBind9DnssecPolicyKey).GetLifetime()).ToDataRes(types.String)
+	},
+	"bind9.dnssecPolicyKey.keyStore": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBind9DnssecPolicyKey).GetKeyStore()).ToDataRes(types.String)
+	},
+	"bind9.tlsConfig.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBind9TlsConfig).GetName()).ToDataRes(types.String)
+	},
+	"bind9.tlsConfig.builtin": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBind9TlsConfig).GetBuiltin()).ToDataRes(types.Bool)
+	},
+	"bind9.tlsConfig.protocols": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBind9TlsConfig).GetProtocols()).ToDataRes(types.Array(types.String))
+	},
+	"bind9.tlsConfig.ciphers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBind9TlsConfig).GetCiphers()).ToDataRes(types.String)
+	},
+	"bind9.tlsConfig.cipherSuites": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBind9TlsConfig).GetCipherSuites()).ToDataRes(types.String)
+	},
+	"bind9.tlsConfig.preferServerCiphers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBind9TlsConfig).GetPreferServerCiphers()).ToDataRes(types.Bool)
+	},
+	"bind9.tlsConfig.sessionTickets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBind9TlsConfig).GetSessionTickets()).ToDataRes(types.Bool)
+	},
+	"bind9.tlsConfig.remoteHostname": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBind9TlsConfig).GetRemoteHostname()).ToDataRes(types.String)
+	},
+	"bind9.tlsConfig.certificateFile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBind9TlsConfig).GetCertificateFile()).ToDataRes(types.Resource("file"))
+	},
+	"bind9.tlsConfig.keyFile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBind9TlsConfig).GetKeyFile()).ToDataRes(types.Resource("file"))
+	},
+	"bind9.tlsConfig.caFile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBind9TlsConfig).GetCaFile()).ToDataRes(types.Resource("file"))
+	},
+	"bind9.tlsConfig.dhparamFile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBind9TlsConfig).GetDhparamFile()).ToDataRes(types.Resource("file"))
+	},
+	"bind9.tlsConfig.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBind9TlsConfig).GetCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"bind9.tlsConfig.caCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBind9TlsConfig).GetCaCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"bind9.listener.ipv6": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBind9Listener).GetIpv6()).ToDataRes(types.Bool)
+	},
+	"bind9.listener.port": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBind9Listener).GetPort()).ToDataRes(types.Int)
+	},
+	"bind9.listener.addresses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBind9Listener).GetAddresses()).ToDataRes(types.Array(types.String))
+	},
+	"bind9.listener.tlsConfig": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBind9Listener).GetTlsConfig()).ToDataRes(types.Resource("bind9.tlsConfig"))
+	},
+	"bind9.listener.http": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBind9Listener).GetHttp()).ToDataRes(types.String)
+	},
+	"bind9.listener.proxy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBind9Listener).GetProxy()).ToDataRes(types.String)
 	},
 	"nginx.version": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNginx).GetVersion()).ToDataRes(types.String)
@@ -28868,6 +28993,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlBind9).LogCategories, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
+	"bind9.dnssecPolicies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBind9).DnssecPolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"bind9.tlsConfigs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBind9).TlsConfigs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"bind9.listeners": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBind9).Listeners, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"bind9.zone.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlBind9Zone).__id, ok = v.Value.(string)
 		return
@@ -28918,6 +29055,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"bind9.zone.params": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlBind9Zone).Params, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"bind9.zone.dnssecPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBind9Zone).DnssecPolicy, ok = plugin.RawToTValue[*mqlBind9DnssecPolicy](v.Value, v.Error)
 		return
 	},
 	"bind9.acl.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -29026,6 +29167,146 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"bind9.dnssecKey.privateFile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlBind9DnssecKey).PrivateFile, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"bind9.dnssecPolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBind9DnssecPolicy).__id, ok = v.Value.(string)
+		return
+	},
+	"bind9.dnssecPolicy.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBind9DnssecPolicy).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"bind9.dnssecPolicy.builtin": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBind9DnssecPolicy).Builtin, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"bind9.dnssecPolicy.keys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBind9DnssecPolicy).Keys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"bind9.dnssecPolicy.params": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBind9DnssecPolicy).Params, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"bind9.dnssecPolicy.zones": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBind9DnssecPolicy).Zones, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"bind9.dnssecPolicyKey.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBind9DnssecPolicyKey).__id, ok = v.Value.(string)
+		return
+	},
+	"bind9.dnssecPolicyKey.role": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBind9DnssecPolicyKey).Role, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"bind9.dnssecPolicyKey.algorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBind9DnssecPolicyKey).Algorithm, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"bind9.dnssecPolicyKey.algorithmName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBind9DnssecPolicyKey).AlgorithmName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"bind9.dnssecPolicyKey.length": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBind9DnssecPolicyKey).Length, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"bind9.dnssecPolicyKey.lifetime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBind9DnssecPolicyKey).Lifetime, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"bind9.dnssecPolicyKey.keyStore": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBind9DnssecPolicyKey).KeyStore, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"bind9.tlsConfig.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBind9TlsConfig).__id, ok = v.Value.(string)
+		return
+	},
+	"bind9.tlsConfig.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBind9TlsConfig).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"bind9.tlsConfig.builtin": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBind9TlsConfig).Builtin, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"bind9.tlsConfig.protocols": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBind9TlsConfig).Protocols, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"bind9.tlsConfig.ciphers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBind9TlsConfig).Ciphers, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"bind9.tlsConfig.cipherSuites": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBind9TlsConfig).CipherSuites, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"bind9.tlsConfig.preferServerCiphers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBind9TlsConfig).PreferServerCiphers, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"bind9.tlsConfig.sessionTickets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBind9TlsConfig).SessionTickets, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"bind9.tlsConfig.remoteHostname": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBind9TlsConfig).RemoteHostname, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"bind9.tlsConfig.certificateFile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBind9TlsConfig).CertificateFile, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"bind9.tlsConfig.keyFile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBind9TlsConfig).KeyFile, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"bind9.tlsConfig.caFile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBind9TlsConfig).CaFile, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"bind9.tlsConfig.dhparamFile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBind9TlsConfig).DhparamFile, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"bind9.tlsConfig.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBind9TlsConfig).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"bind9.tlsConfig.caCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBind9TlsConfig).CaCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"bind9.listener.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBind9Listener).__id, ok = v.Value.(string)
+		return
+	},
+	"bind9.listener.ipv6": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBind9Listener).Ipv6, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"bind9.listener.port": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBind9Listener).Port, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"bind9.listener.addresses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBind9Listener).Addresses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"bind9.listener.tlsConfig": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBind9Listener).TlsConfig, ok = plugin.RawToTValue[*mqlBind9TlsConfig](v.Value, v.Error)
+		return
+	},
+	"bind9.listener.http": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBind9Listener).Http, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"bind9.listener.proxy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBind9Listener).Proxy, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"nginx.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -67677,6 +67958,9 @@ type mqlBind9 struct {
 	Channels         plugin.TValue[[]any]
 	DnssecKeys       plugin.TValue[[]any]
 	LogCategories    plugin.TValue[map[string]any]
+	DnssecPolicies   plugin.TValue[[]any]
+	TlsConfigs       plugin.TValue[[]any]
+	Listeners        plugin.TValue[[]any]
 }
 
 // createBind9 creates a new instance of this resource
@@ -67930,6 +68214,54 @@ func (c *mqlBind9) GetLogCategories() *plugin.TValue[map[string]any] {
 	})
 }
 
+func (c *mqlBind9) GetDnssecPolicies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DnssecPolicies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("bind9", c.__id, "dnssecPolicies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.dnssecPolicies()
+	})
+}
+
+func (c *mqlBind9) GetTlsConfigs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TlsConfigs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("bind9", c.__id, "tlsConfigs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.tlsConfigs()
+	})
+}
+
+func (c *mqlBind9) GetListeners() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Listeners, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("bind9", c.__id, "listeners")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.listeners()
+	})
+}
+
 // mqlBind9Zone for the bind9.zone resource
 type mqlBind9Zone struct {
 	MqlRuntime *plugin.Runtime
@@ -67947,6 +68279,7 @@ type mqlBind9Zone struct {
 	Primaries     plugin.TValue[[]any]
 	AlsoNotify    plugin.TValue[[]any]
 	Params        plugin.TValue[map[string]any]
+	DnssecPolicy  plugin.TValue[*mqlBind9DnssecPolicy]
 }
 
 // createBind9Zone creates a new instance of this resource
@@ -68039,6 +68372,22 @@ func (c *mqlBind9Zone) GetAlsoNotify() *plugin.TValue[[]any] {
 
 func (c *mqlBind9Zone) GetParams() *plugin.TValue[map[string]any] {
 	return &c.Params
+}
+
+func (c *mqlBind9Zone) GetDnssecPolicy() *plugin.TValue[*mqlBind9DnssecPolicy] {
+	return plugin.GetOrCompute[*mqlBind9DnssecPolicy](&c.DnssecPolicy, func() (*mqlBind9DnssecPolicy, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("bind9.zone", c.__id, "dnssecPolicy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlBind9DnssecPolicy), nil
+			}
+		}
+
+		return c.dnssecPolicy()
+	})
 }
 
 // mqlBind9Acl for the bind9.acl resource
@@ -68346,6 +68695,413 @@ func (c *mqlBind9DnssecKey) GetPrivateFile() *plugin.TValue[*mqlFile] {
 
 		return c.privateFile()
 	})
+}
+
+// mqlBind9DnssecPolicy for the bind9.dnssecPolicy resource
+type mqlBind9DnssecPolicy struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlBind9DnssecPolicyInternal
+	Name    plugin.TValue[string]
+	Builtin plugin.TValue[bool]
+	Keys    plugin.TValue[[]any]
+	Params  plugin.TValue[map[string]any]
+	Zones   plugin.TValue[[]any]
+}
+
+// createBind9DnssecPolicy creates a new instance of this resource
+func createBind9DnssecPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlBind9DnssecPolicy{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("bind9.dnssecPolicy", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlBind9DnssecPolicy) MqlName() string {
+	return "bind9.dnssecPolicy"
+}
+
+func (c *mqlBind9DnssecPolicy) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlBind9DnssecPolicy) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlBind9DnssecPolicy) GetBuiltin() *plugin.TValue[bool] {
+	return &c.Builtin
+}
+
+func (c *mqlBind9DnssecPolicy) GetKeys() *plugin.TValue[[]any] {
+	return &c.Keys
+}
+
+func (c *mqlBind9DnssecPolicy) GetParams() *plugin.TValue[map[string]any] {
+	return &c.Params
+}
+
+func (c *mqlBind9DnssecPolicy) GetZones() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Zones, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("bind9.dnssecPolicy", c.__id, "zones")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.zones()
+	})
+}
+
+// mqlBind9DnssecPolicyKey for the bind9.dnssecPolicyKey resource
+type mqlBind9DnssecPolicyKey struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlBind9DnssecPolicyKeyInternal it will be used here
+	Role          plugin.TValue[string]
+	Algorithm     plugin.TValue[int64]
+	AlgorithmName plugin.TValue[string]
+	Length        plugin.TValue[int64]
+	Lifetime      plugin.TValue[string]
+	KeyStore      plugin.TValue[string]
+}
+
+// createBind9DnssecPolicyKey creates a new instance of this resource
+func createBind9DnssecPolicyKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlBind9DnssecPolicyKey{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("bind9.dnssecPolicyKey", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlBind9DnssecPolicyKey) MqlName() string {
+	return "bind9.dnssecPolicyKey"
+}
+
+func (c *mqlBind9DnssecPolicyKey) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlBind9DnssecPolicyKey) GetRole() *plugin.TValue[string] {
+	return &c.Role
+}
+
+func (c *mqlBind9DnssecPolicyKey) GetAlgorithm() *plugin.TValue[int64] {
+	return &c.Algorithm
+}
+
+func (c *mqlBind9DnssecPolicyKey) GetAlgorithmName() *plugin.TValue[string] {
+	return &c.AlgorithmName
+}
+
+func (c *mqlBind9DnssecPolicyKey) GetLength() *plugin.TValue[int64] {
+	return &c.Length
+}
+
+func (c *mqlBind9DnssecPolicyKey) GetLifetime() *plugin.TValue[string] {
+	return &c.Lifetime
+}
+
+func (c *mqlBind9DnssecPolicyKey) GetKeyStore() *plugin.TValue[string] {
+	return &c.KeyStore
+}
+
+// mqlBind9TlsConfig for the bind9.tlsConfig resource
+type mqlBind9TlsConfig struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlBind9TlsConfigInternal
+	Name                plugin.TValue[string]
+	Builtin             plugin.TValue[bool]
+	Protocols           plugin.TValue[[]any]
+	Ciphers             plugin.TValue[string]
+	CipherSuites        plugin.TValue[string]
+	PreferServerCiphers plugin.TValue[bool]
+	SessionTickets      plugin.TValue[bool]
+	RemoteHostname      plugin.TValue[string]
+	CertificateFile     plugin.TValue[*mqlFile]
+	KeyFile             plugin.TValue[*mqlFile]
+	CaFile              plugin.TValue[*mqlFile]
+	DhparamFile         plugin.TValue[*mqlFile]
+	Certificates        plugin.TValue[[]any]
+	CaCertificates      plugin.TValue[[]any]
+}
+
+// createBind9TlsConfig creates a new instance of this resource
+func createBind9TlsConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlBind9TlsConfig{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("bind9.tlsConfig", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlBind9TlsConfig) MqlName() string {
+	return "bind9.tlsConfig"
+}
+
+func (c *mqlBind9TlsConfig) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlBind9TlsConfig) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlBind9TlsConfig) GetBuiltin() *plugin.TValue[bool] {
+	return &c.Builtin
+}
+
+func (c *mqlBind9TlsConfig) GetProtocols() *plugin.TValue[[]any] {
+	return &c.Protocols
+}
+
+func (c *mqlBind9TlsConfig) GetCiphers() *plugin.TValue[string] {
+	return &c.Ciphers
+}
+
+func (c *mqlBind9TlsConfig) GetCipherSuites() *plugin.TValue[string] {
+	return &c.CipherSuites
+}
+
+func (c *mqlBind9TlsConfig) GetPreferServerCiphers() *plugin.TValue[bool] {
+	return &c.PreferServerCiphers
+}
+
+func (c *mqlBind9TlsConfig) GetSessionTickets() *plugin.TValue[bool] {
+	return &c.SessionTickets
+}
+
+func (c *mqlBind9TlsConfig) GetRemoteHostname() *plugin.TValue[string] {
+	return &c.RemoteHostname
+}
+
+func (c *mqlBind9TlsConfig) GetCertificateFile() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.CertificateFile, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("bind9.tlsConfig", c.__id, "certificateFile")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.certificateFile()
+	})
+}
+
+func (c *mqlBind9TlsConfig) GetKeyFile() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.KeyFile, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("bind9.tlsConfig", c.__id, "keyFile")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.keyFile()
+	})
+}
+
+func (c *mqlBind9TlsConfig) GetCaFile() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.CaFile, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("bind9.tlsConfig", c.__id, "caFile")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.caFile()
+	})
+}
+
+func (c *mqlBind9TlsConfig) GetDhparamFile() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.DhparamFile, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("bind9.tlsConfig", c.__id, "dhparamFile")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.dhparamFile()
+	})
+}
+
+func (c *mqlBind9TlsConfig) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("bind9.tlsConfig", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
+	})
+}
+
+func (c *mqlBind9TlsConfig) GetCaCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CaCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("bind9.tlsConfig", c.__id, "caCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.caCertificates()
+	})
+}
+
+// mqlBind9Listener for the bind9.listener resource
+type mqlBind9Listener struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlBind9ListenerInternal
+	Ipv6      plugin.TValue[bool]
+	Port      plugin.TValue[int64]
+	Addresses plugin.TValue[[]any]
+	TlsConfig plugin.TValue[*mqlBind9TlsConfig]
+	Http      plugin.TValue[string]
+	Proxy     plugin.TValue[string]
+}
+
+// createBind9Listener creates a new instance of this resource
+func createBind9Listener(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlBind9Listener{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("bind9.listener", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlBind9Listener) MqlName() string {
+	return "bind9.listener"
+}
+
+func (c *mqlBind9Listener) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlBind9Listener) GetIpv6() *plugin.TValue[bool] {
+	return &c.Ipv6
+}
+
+func (c *mqlBind9Listener) GetPort() *plugin.TValue[int64] {
+	return &c.Port
+}
+
+func (c *mqlBind9Listener) GetAddresses() *plugin.TValue[[]any] {
+	return &c.Addresses
+}
+
+func (c *mqlBind9Listener) GetTlsConfig() *plugin.TValue[*mqlBind9TlsConfig] {
+	return plugin.GetOrCompute[*mqlBind9TlsConfig](&c.TlsConfig, func() (*mqlBind9TlsConfig, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("bind9.listener", c.__id, "tlsConfig")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlBind9TlsConfig), nil
+			}
+		}
+
+		return c.tlsConfig()
+	})
+}
+
+func (c *mqlBind9Listener) GetHttp() *plugin.TValue[string] {
+	return &c.Http
+}
+
+func (c *mqlBind9Listener) GetProxy() *plugin.TValue[string] {
+	return &c.Proxy
 }
 
 // mqlNginx for the nginx resource

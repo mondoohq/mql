@@ -66,6 +66,12 @@ type mqlBind9ZoneInternal struct {
 	// resolvedPath is the zone file made absolute against the directory
 	// option, empty when the zone declares no file.
 	resolvedPath string
+	// policyName is the dnssec-policy that applies to the zone, inherited
+	// from its view or the options block, empty when none does.
+	policyName string
+	// server is the bind9 resource the zone was declared in, which holds the
+	// policies the zone's policy name resolves against.
+	server *mqlBind9
 }
 
 func initBind9(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -422,6 +428,17 @@ func (b *mqlBind9) zones() ([]any, error) {
 		return nil, err
 	}
 
+	var options []bind9.Statement
+	if o := bind9.First(b.cfg.Statements, "options"); o != nil {
+		options = o.Block
+	}
+	viewBlocks := map[string][]bind9.Statement{}
+	for _, v := range bind9.Find(b.cfg.Statements, "view") {
+		if _, ok := viewBlocks[v.Arg(0)]; !ok {
+			viewBlocks[v.Arg(0)] = v.Block
+		}
+	}
+
 	var out []any
 	var walkErr error
 	bind9EachZone(b.cfg.Statements, func(view string, z bind9.Statement) {
@@ -469,6 +486,8 @@ func (b *mqlBind9) zones() ([]any, error) {
 
 		zone := res.(*mqlBind9Zone)
 		zone.resolvedPath = bind9ResolveZonePath(path, b.baseDir, z.File)
+		zone.policyName = bind9.EffectivePolicy(z.Block, viewBlocks[view], options)
+		zone.server = b
 		out = append(out, zone)
 	})
 	if walkErr != nil {
