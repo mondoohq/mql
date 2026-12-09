@@ -211,6 +211,7 @@ artifactory.repository.xrayWatches 13.0.0
 artifactory.samlSettings 13.0.0
 artifactory.samlSettings.allowUserToAccessProfile 13.0.0
 artifactory.samlSettings.autoRedirect 13.0.0
+artifactory.samlSettings.certificate 14.0.16
 artifactory.samlSettings.emailAttribute 13.0.0
 artifactory.samlSettings.enabled 13.0.0
 artifactory.samlSettings.groupAttribute 13.0.0
@@ -264,6 +265,14 @@ artifactory.user.profileUpdatable 13.0.0
 artifactory.user.realm 13.0.0
 artifactory.user.status 13.0.0
 artifactory.users 13.0.0
+artifactory.vaultConfiguration 14.0.16
+artifactory.vaultConfiguration.authType 14.0.16
+artifactory.vaultConfiguration.certificate 14.0.16
+artifactory.vaultConfiguration.mounts 14.0.16
+artifactory.vaultConfiguration.name 14.0.16
+artifactory.vaultConfiguration.type 14.0.16
+artifactory.vaultConfiguration.url 14.0.16
+artifactory.vaultConfigurations 14.0.16
 artifactory.xray 13.0.0
 artifactory.xray.ignoreRule 13.0.0
 artifactory.xray.ignoreRule.author 13.0.0

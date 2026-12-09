@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/artifactory"
 option go_package = "go.mondoo.com/mql/providers/artifactory/resources"
@@ -19,6 +20,8 @@ option root = "artifactory"
 // `accessTokens` covers the tokens issued against them, and `security` reports
 // instance-wide settings such as anonymous access. The `cleanupPolicies` field
 // covers scheduled deletion of artifacts, and `system` identifies the instance.
+// The `vaultConfigurations` field lists the HashiCorp Vault connections the
+// platform reads signing keys from.
 artifactory @root {
   // Repositories configured on the instance
   repositories() []artifactory.repository
@@ -38,6 +41,8 @@ artifactory @root {
   backups() []artifactory.backup
   // Projects defined on the instance
   projects() []artifactory.project
+  // HashiCorp Vault connections the platform reads signing keys and secrets from
+  vaultConfigurations() []artifactory.vaultConfiguration
   // Xray scanning configuration, or null when the platform has no reachable Xray
   xray() artifactory.xray
   // Version and identity of the instance
@@ -684,9 +689,16 @@ private artifactory.samlSettings @defaults("enabled loginUrl") {
   allowUserToAccessProfile bool
   // Whether a signing certificate is configured for the identity provider
   //
-  // The certificate itself is not exposed. Without one, an assertion cannot be
-  // verified against the identity provider that claims to have issued it.
+  // Without one, an assertion cannot be verified against the identity provider
+  // that claims to have issued it. The `certificate` field holds the parsed
+  // certificate.
   hasCertificate bool
+  // Certificate that verifies the identity provider's assertion signatures
+  //
+  // The identity provider's signing certificate with its key algorithm, key
+  // size, signature algorithm, and validity. Null when no certificate is
+  // configured or the configured value does not parse as a certificate.
+  certificate() network.certificate
 }
 
 // Artifactory OAuth Settings
@@ -1202,4 +1214,33 @@ private artifactory.project.member @defaults("name roles") {
   // True when a role administers the project. Such a member decides who else
   // reaches the project's repositories, as far as `manageMembers` allows.
   isAdmin bool
+}
+
+// Artifactory Vault Configuration
+//
+// A connection from the JFrog platform to a HashiCorp Vault server, from which
+// the platform reads the keys it signs packages with. The `authType` field
+// reports how the platform authenticates to Vault, and for certificate
+// authentication `certificate` is the client certificate with its key
+// algorithm, key size, and expiry. The `mounts` field lists the secret engines
+// the platform reads. Select a configuration with
+// `artifactory.vaultConfigurations.where(name == "example-vault")`.
+private artifactory.vaultConfiguration @defaults("name url authType") {
+  // Name of the configuration
+  name string
+  // Type of the secret store, for example HashicorpVault
+  type string
+  // URL of the Vault server
+  url string
+  // How the platform authenticates to Vault
+  //
+  // One of Certificate, AppRole, or Agent.
+  authType string
+  // Client certificate the platform authenticates to Vault with
+  //
+  // Null unless `authType` is Certificate, or when the configured value does not
+  // parse as a certificate. The private key is never read.
+  certificate() network.certificate
+  // Secret engines the platform reads, each with its `path` and `type` (for example KV2)
+  mounts []dict
 }
