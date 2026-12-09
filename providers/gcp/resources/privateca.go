@@ -294,6 +294,7 @@ func (g *mqlGcpProjectCertificateAuthorityServiceCaPool) certificateAuthorities(
 		}
 
 		caPoolName := extractCaPoolName(ca.Name)
+		keyAlgorithm, kmsKeyVersionName := caKeySpecFields(ca.KeySpec)
 
 		var createdAt *llx.RawData
 		if ca.CreateTime != nil {
@@ -332,6 +333,7 @@ func (g *mqlGcpProjectCertificateAuthorityServiceCaPool) certificateAuthorities(
 			"type":         llx.StringData(ca.Type.String()),
 			"state":        llx.StringData(ca.State.String()),
 			"keySpec":      llx.DictData(keySpec),
+			"keyAlgorithm": llx.StringData(keyAlgorithm),
 			"config":       llx.DictData(config),
 			// durationToString, not (*durationpb.Duration).String(): the latter
 			// renders protobuf TEXT ("seconds:31536000") and "<nil>" when absent.
@@ -349,6 +351,7 @@ func (g *mqlGcpProjectCertificateAuthorityServiceCaPool) certificateAuthorities(
 		if err != nil {
 			return nil, err
 		}
+		mqlCa.(*mqlGcpProjectCertificateAuthorityServiceCertificateAuthority).cacheKmsKeyVersionName = kmsKeyVersionName
 		res = append(res, mqlCa)
 	}
 
@@ -673,4 +676,124 @@ func (g *mqlGcpProjectCertificateAuthorityService) certificateTemplates() ([]any
 	}
 
 	return res, nil
+}
+
+// caKeySpecFields splits a CA key specification into the algorithm of a
+// Google-managed signing key and the resource name of a Cloud KMS key
+// version. At most one of the two is set; both are "" for a nil spec.
+func caKeySpecFields(spec *privatecapb.CertificateAuthority_KeyVersionSpec) (algorithm, kmsKeyVersion string) {
+	switch k := spec.GetKeyVersion().(type) {
+	case *privatecapb.CertificateAuthority_KeyVersionSpec_Algorithm:
+		return k.Algorithm.String(), ""
+	case *privatecapb.CertificateAuthority_KeyVersionSpec_CloudKmsKeyVersion:
+		return "", k.CloudKmsKeyVersion
+	}
+	return "", ""
+}
+
+// caPoolPathOf trims a resource name under a CA pool, such as a certificate
+// authority or a certificate, down to the pool's resource name
+// projects/{project}/locations/{location}/caPools/{pool}. Returns "" when the
+// name has no pool segment.
+func caPoolPathOf(name string) string {
+	parts := strings.Split(name, "/")
+	for i := 0; i+1 < len(parts); i++ {
+		if parts[i] == "caPools" && parts[i+1] != "" {
+			return strings.Join(parts[:i+2], "/")
+		}
+	}
+	return ""
+}
+
+// sameNameIgnoringProject reports whether two resource names of the shape
+// projects/{project}/... name the same resource below their project segment.
+// Use it only for names already known to belong to the same project, where
+// one may spell the project as an ID and the other as a number.
+func sameNameIgnoringProject(a, b string) bool {
+	ta, ok := trimProjectSegment(a)
+	if !ok {
+		return false
+	}
+	tb, ok := trimProjectSegment(b)
+	return ok && ta == tb
+}
+
+func trimProjectSegment(name string) (string, bool) {
+	parts := strings.SplitN(name, "/", 3)
+	if len(parts) != 3 || parts[0] != "projects" || parts[1] == "" || parts[2] == "" {
+		return "", false
+	}
+	return parts[2], true
+}
+
+type mqlGcpProjectCertificateAuthorityServiceCertificateAuthorityInternal struct {
+	cacheKmsKeyVersionName string
+}
+
+func (g *mqlGcpProjectCertificateAuthorityServiceCertificateAuthority) pool() (*mqlGcpProjectCertificateAuthorityServiceCaPool, error) {
+	if g.ResourcePath.Error != nil {
+		return nil, g.ResourcePath.Error
+	}
+	pool, err := getCaPoolByName(g.MqlRuntime, caPoolPathOf(g.ResourcePath.Data), g.ProjectId.Data)
+	if err != nil {
+		return nil, err
+	}
+	if pool == nil {
+		g.Pool.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return pool, nil
+}
+
+func (g *mqlGcpProjectCertificateAuthorityServiceCertificateAuthority) kmsKeyVersion() (*mqlGcpProjectKmsServiceKeyringCryptokeyVersion, error) {
+	return newKmsCryptoKeyVersionRef(g.MqlRuntime, &g.KmsKeyVersion, g.cacheKmsKeyVersionName)
+}
+
+func (g *mqlGcpProjectCertificateAuthorityServiceCertificate) pool() (*mqlGcpProjectCertificateAuthorityServiceCaPool, error) {
+	if g.ResourcePath.Error != nil {
+		return nil, g.ResourcePath.Error
+	}
+	pool, err := getCaPoolByName(g.MqlRuntime, caPoolPathOf(g.ResourcePath.Data), g.ProjectId.Data)
+	if err != nil {
+		return nil, err
+	}
+	if pool == nil {
+		g.Pool.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return pool, nil
+}
+
+// issuer resolves the issuing certificate authority through the certificate
+// authority list of the certificate's pool, which holds every CA that can
+// have issued it.
+func (g *mqlGcpProjectCertificateAuthorityServiceCertificate) issuer() (*mqlGcpProjectCertificateAuthorityServiceCertificateAuthority, error) {
+	if g.IssuerCertificateAuthority.Error != nil {
+		return nil, g.IssuerCertificateAuthority.Error
+	}
+	name := g.IssuerCertificateAuthority.Data
+	if name == "" {
+		g.Issuer.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	pool := g.GetPool()
+	if pool.Error != nil {
+		return nil, pool.Error
+	}
+	if pool.Data == nil {
+		g.Issuer.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	cas := pool.Data.GetCertificateAuthorities()
+	if cas.Error != nil {
+		return nil, cas.Error
+	}
+	for _, c := range cas.Data {
+		ca, ok := c.(*mqlGcpProjectCertificateAuthorityServiceCertificateAuthority)
+		if ok && sameNameIgnoringProject(ca.ResourcePath.Data, name) {
+			return ca, nil
+		}
+	}
+	g.Issuer.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
 }

@@ -7,11 +7,20 @@ import (
 	"testing"
 
 	"cloud.google.com/go/aiplatform/apiv1/aiplatformpb"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/base64"
+	"encoding/pem"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"google.golang.org/protobuf/types/known/wrapperspb"
+	"math/big"
+	"time"
 )
 
 func TestBoolValueToPtr(t *testing.T) {
@@ -458,4 +467,103 @@ func TestResourceNameForInit(t *testing.T) {
 		_, err := resourceNameForInit(runtime, map[string]*llx.RawData{}, resource, "notebookRuntimes")
 		assert.Error(t, err)
 	})
+}
+
+// testCertificateDER returns a freshly generated self-signed ECDSA P-256
+// certificate with the given common name, DER-encoded.
+func testCertificateDER(t *testing.T, cn string) []byte {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		Subject:      pkix.Name{CommonName: cn},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(time.Hour),
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	require.NoError(t, err)
+	return der
+}
+
+func TestPemFromDer(t *testing.T) {
+	// Synthetic: a generated certificate; no target showed this.
+	der := testCertificateDER(t, "der")
+	block, rest := pem.Decode([]byte(pemFromDer(der)))
+	require.NotNil(t, block)
+	assert.Equal(t, "CERTIFICATE", block.Type)
+	assert.Equal(t, der, block.Bytes)
+	assert.Empty(t, rest)
+
+	assert.Equal(t, "", pemFromDer(nil))
+}
+
+func TestPemFromBase64Der(t *testing.T) {
+	// Synthetic: XML signature KeyInfo wraps the base64 value over several
+	// lines; no target showed this.
+	der := testCertificateDER(t, "b64")
+	enc := base64.StdEncoding.EncodeToString(der)
+	wrapped := "\n  " + enc[:40] + "\n  " + enc[40:] + "\n"
+	got, err := pemFromBase64Der(wrapped)
+	require.NoError(t, err)
+	assert.Equal(t, pemFromDer(der), got)
+
+	got, err = pemFromBase64Der("  \n ")
+	require.NoError(t, err)
+	assert.Equal(t, "", got)
+
+	_, err = pemFromBase64Der("not*base64")
+	assert.Error(t, err)
+}
+
+func TestSamlSigningCertificatePems(t *testing.T) {
+	b64 := func(cn string) string { return base64.StdEncoding.EncodeToString(testCertificateDER(t, cn)) }
+	signing, both, encryption, sp := b64("signing"), b64("both"), b64("encryption"), b64("sp")
+
+	// Synthetic: the SAML 2.0 metadata layout with prefixed namespaces, one key
+	// descriptor per use, a repeated signing key, a value that is not base64,
+	// and an SP descriptor whose key must not be read; no target showed this.
+	metadata := `<?xml version="1.0"?>
+<md:EntitiesDescriptor xmlns:md="urn:oasis:names:tc:SAML:2.0:metadata" xmlns:ds="http://www.w3.org/2000/09/xmldsig#">
+ <md:EntityDescriptor entityID="https://idp.example.com">
+  <md:IDPSSODescriptor protocolSupportEnumeration="urn:oasis:names:tc:SAML:2.0:protocol">
+   <md:KeyDescriptor use="signing"><ds:KeyInfo><ds:X509Data><ds:X509Certificate>` + signing + `</ds:X509Certificate></ds:X509Data></ds:KeyInfo></md:KeyDescriptor>
+   <md:KeyDescriptor use="encryption"><ds:KeyInfo><ds:X509Data><ds:X509Certificate>` + encryption + `</ds:X509Certificate></ds:X509Data></ds:KeyInfo></md:KeyDescriptor>
+   <md:KeyDescriptor><ds:KeyInfo><ds:X509Data><ds:X509Certificate>` + both + `</ds:X509Certificate></ds:X509Data></ds:KeyInfo></md:KeyDescriptor>
+   <md:KeyDescriptor use="signing"><ds:KeyInfo><ds:X509Data><ds:X509Certificate>` + signing + `</ds:X509Certificate></ds:X509Data></ds:KeyInfo></md:KeyDescriptor>
+   <md:KeyDescriptor use="signing"><ds:KeyInfo><ds:X509Data><ds:X509Certificate>%%%</ds:X509Certificate></ds:X509Data></ds:KeyInfo></md:KeyDescriptor>
+   <md:SingleSignOnService Binding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect" Location="https://idp.example.com/sso"/>
+  </md:IDPSSODescriptor>
+ </md:EntityDescriptor>
+ <md:EntityDescriptor entityID="https://sp.example.com">
+  <md:SPSSODescriptor protocolSupportEnumeration="urn:oasis:names:tc:SAML:2.0:protocol">
+   <md:KeyDescriptor use="signing"><ds:KeyInfo><ds:X509Data><ds:X509Certificate>` + sp + `</ds:X509Certificate></ds:X509Data></ds:KeyInfo></md:KeyDescriptor>
+  </md:SPSSODescriptor>
+ </md:EntityDescriptor>
+</md:EntitiesDescriptor>`
+
+	pems, skipped, err := samlSigningCertificatePems(metadata)
+	require.NoError(t, err)
+	assert.Equal(t, 1, skipped)
+	wantSigning, err := pemFromBase64Der(signing)
+	require.NoError(t, err)
+	wantBoth, err := pemFromBase64Der(both)
+	require.NoError(t, err)
+	assert.Equal(t, []string{wantSigning, wantBoth}, pems)
+
+	// Synthetic: unprefixed default namespace.
+	pems, skipped, err = samlSigningCertificatePems(`<EntityDescriptor xmlns="urn:oasis:names:tc:SAML:2.0:metadata"><IDPSSODescriptor><KeyDescriptor use="signing"><KeyInfo xmlns="http://www.w3.org/2000/09/xmldsig#"><X509Data><X509Certificate>` + signing + `</X509Certificate></X509Data></KeyInfo></KeyDescriptor></IDPSSODescriptor></EntityDescriptor>`)
+	require.NoError(t, err)
+	assert.Equal(t, 0, skipped)
+	assert.Equal(t, []string{wantSigning}, pems)
+
+	// Synthetic: absent metadata is an empty list, not an error.
+	pems, skipped, err = samlSigningCertificatePems("")
+	require.NoError(t, err)
+	assert.Empty(t, pems)
+	assert.Equal(t, 0, skipped)
+
+	// Synthetic: truncated XML.
+	_, _, err = samlSigningCertificatePems(`<md:EntityDescriptor xmlns:md="urn:oasis:names:tc:SAML:2.0:metadata"><md:IDPSSODescriptor>`)
+	assert.Error(t, err)
 }

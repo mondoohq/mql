@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/rs/zerolog/log"
@@ -937,6 +938,9 @@ func (g *mqlGcpProjectSqlService) instances() ([]any, error) {
 			mqlRef.cacheServiceAccountEmailAddress = instance.ServiceAccountEmailAddress
 			mqlSqlInstance := mqlInstance.(*mqlGcpProjectSqlServiceInstance)
 			mqlSqlInstance.cacheSecondaryGceZone = instance.SecondaryGceZone
+			if instance.Settings != nil && instance.Settings.IpConfiguration != nil {
+				mqlSqlInstance.cacheServerCaMode = instance.Settings.IpConfiguration.ServerCaMode
+			}
 			if instance.DiskEncryptionConfiguration != nil {
 				mqlSqlInstance.cacheKmsKeyName = instance.DiskEncryptionConfiguration.KmsKeyName
 			}
@@ -1033,6 +1037,12 @@ type mqlGcpProjectSqlServiceInstanceInternal struct {
 	cacheDrReplicaName              string
 	cacheGceZone                    string
 	cacheServiceAccountEmailAddress string
+	cacheServerCaMode               string
+
+	serverCertsLock    sync.Mutex
+	serverCertsFetched bool
+	serverCerts        sqlServerCertificates
+	serverCertsErr     error
 }
 
 type mqlGcpProjectSqlServiceInstanceOnPremisesConfigurationInternal struct {
@@ -1720,4 +1730,109 @@ func (g *mqlGcpProjectSqlServiceInstanceSettingsIpConfiguration) caPool() (*mqlG
 		return nil, nil
 	}
 	return pool, nil
+}
+
+func (g *mqlGcpProjectSqlServiceInstanceSslCert) certificate() (plugin.Resource, error) {
+	if g.Cert.Error != nil {
+		return nil, g.Cert.Error
+	}
+	return certificateFromPem(g.MqlRuntime, &g.Certificate, fmt.Sprintf("Cloud SQL client certificate %q", g.CommonName.Data), g.Cert.Data)
+}
+
+// sqlServerCertificates holds the PEM-encoded server CA and server
+// certificates of a Cloud SQL instance.
+type sqlServerCertificates struct {
+	caPems     []string
+	serverPems []string
+}
+
+// sqlUsesCasServerCa reports whether a server CA mode is backed by
+// Certificate Authority Service, for which the API lists server certificates
+// through ListServerCertificates instead of ListServerCas.
+func sqlUsesCasServerCa(mode string) bool {
+	return mode == "GOOGLE_MANAGED_CAS_CA" || mode == "CUSTOMER_MANAGED_CAS_CA"
+}
+
+// sslCertPems returns the certificates of a list of SslCert records,
+// skipping nil records and records without a certificate.
+func sslCertPems(certs []*sqladmin.SslCert) []string {
+	res := []string{}
+	for _, c := range certs {
+		if c != nil && strings.TrimSpace(c.Cert) != "" {
+			res = append(res, c.Cert)
+		}
+	}
+	return res
+}
+
+// fetchServerCertificates lists the instance's server CA certificates, and
+// for an instance with a CAS-backed server CA its server certificates, once.
+func (g *mqlGcpProjectSqlServiceInstance) fetchServerCertificates() (sqlServerCertificates, error) {
+	g.serverCertsLock.Lock()
+	defer g.serverCertsLock.Unlock()
+	if g.serverCertsFetched {
+		return g.serverCerts, g.serverCertsErr
+	}
+	g.serverCerts, g.serverCertsErr = g.listServerCertificates()
+	g.serverCertsFetched = true
+	return g.serverCerts, g.serverCertsErr
+}
+
+func (g *mqlGcpProjectSqlServiceInstance) listServerCertificates() (sqlServerCertificates, error) {
+	out := sqlServerCertificates{}
+	if g.ProjectId.Error != nil {
+		return out, g.ProjectId.Error
+	}
+	if g.Name.Error != nil {
+		return out, g.Name.Error
+	}
+	conn := g.MqlRuntime.Connection.(*connection.GcpConnection)
+	client, err := conn.Client(sqladmin.CloudPlatformScope)
+	if err != nil {
+		return out, err
+	}
+	ctx := context.Background()
+	sqladminSvc, err := sqladmin.NewService(ctx, option.WithHTTPClient(client))
+	if err != nil {
+		return out, err
+	}
+
+	if sqlUsesCasServerCa(g.cacheServerCaMode) {
+		resp, err := sqladminSvc.Instances.ListServerCertificates(g.ProjectId.Data, g.Name.Data).Do()
+		if err != nil {
+			if rerr := classifyRefusal(err, "cloudsql.instances.listServerCertificates"); rerr != nil {
+				return out, rerr
+			}
+			return out, err
+		}
+		out.caPems = sslCertPems(resp.CaCerts)
+		out.serverPems = sslCertPems(resp.ServerCerts)
+		return out, nil
+	}
+
+	resp, err := sqladminSvc.Instances.ListServerCas(g.ProjectId.Data, g.Name.Data).Do()
+	if err != nil {
+		if rerr := classifyRefusal(err, "cloudsql.instances.listServerCas"); rerr != nil {
+			return out, rerr
+		}
+		return out, err
+	}
+	out.caPems = sslCertPems(resp.Certs)
+	return out, nil
+}
+
+func (g *mqlGcpProjectSqlServiceInstance) serverCaCertificates() ([]any, error) {
+	certs, err := g.fetchServerCertificates()
+	if err != nil {
+		return nil, err
+	}
+	return certificatesFromPem(g.MqlRuntime, certs.caPems...)
+}
+
+func (g *mqlGcpProjectSqlServiceInstance) serverCertificates() ([]any, error) {
+	certs, err := g.fetchServerCertificates()
+	if err != nil {
+		return nil, err
+	}
+	return certificatesFromPem(g.MqlRuntime, certs.serverPems...)
 }

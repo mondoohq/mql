@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"cloud.google.com/go/container/apiv1/containerpb"
+	"encoding/base64"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -166,4 +167,19 @@ func TestUpgradeStatusStrings(t *testing.T) {
 	}))
 	assert.Empty(t, upgradeStatusStrings(nil))
 	assert.Empty(t, upgradePausedReasonStrings(nil))
+}
+
+func TestGkeClusterCaPem(t *testing.T) {
+	// Synthetic: the API reports the CA as base64 of a PEM document.
+	pemData := pemFromDer(testCertificateDER(t, "gke-ca"))
+	got, err := gkeClusterCaPem(base64.StdEncoding.EncodeToString([]byte(pemData)))
+	require.NoError(t, err)
+	assert.Equal(t, pemData, got)
+
+	got, err = gkeClusterCaPem("")
+	require.NoError(t, err)
+	assert.Equal(t, "", got)
+
+	_, err = gkeClusterCaPem("-----BEGIN CERTIFICATE-----")
+	assert.Error(t, err)
 }

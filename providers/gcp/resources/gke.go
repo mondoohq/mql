@@ -5,6 +5,7 @@ package resources
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"strings"
@@ -275,6 +276,8 @@ func (g *mqlGcpProjectGkeServiceClusterNetworkConfig) id() (string, error) {
 
 type mqlGcpProjectGkeServiceClusterInternal struct {
 	cacheDatabaseEncryptionKeyName string
+	cacheClusterCaCertificate      string
+	cacheUserManagedKeys           *containerpb.UserManagedKeysConfig
 	cacheLoggingService            string
 	cacheMonitoringService         string
 	cacheNetworkPolicyConfig       any
@@ -934,6 +937,8 @@ func (g *mqlGcpProjectGkeService) clusters() ([]any, error) {
 		}
 		mqlC := mqlCluster.(*mqlGcpProjectGkeServiceCluster)
 		mqlC.cacheDatabaseEncryptionKeyName = databaseEncryptionKeyName
+		mqlC.cacheClusterCaCertificate = c.GetMasterAuth().GetClusterCaCertificate()
+		mqlC.cacheUserManagedKeys = c.GetUserManagedKeysConfig()
 		mqlC.cacheLoggingService = c.LoggingService
 		mqlC.cacheMonitoringService = c.MonitoringService
 		mqlC.cacheNetworkPolicyConfig = networkPolicyConfig
@@ -1744,4 +1749,73 @@ func (g *mqlGcpProjectGkeServiceCluster) patchTargetVersion() (string, error) {
 		return "", err
 	}
 	return info.GetPatchTargetVersion(), nil
+}
+
+// gkeClusterCaPem decodes the cluster CA certificate as the GKE API reports
+// it, a base64-encoded PEM document. Returns "" for an empty value.
+func gkeClusterCaPem(value string) (string, error) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return "", nil
+	}
+	decoded, err := base64.StdEncoding.DecodeString(value)
+	if err != nil {
+		return "", err
+	}
+	return string(decoded), nil
+}
+
+func (g *mqlGcpProjectGkeServiceCluster) clusterCaCertificate() (plugin.Resource, error) {
+	pemData, err := gkeClusterCaPem(g.cacheClusterCaCertificate)
+	if err != nil {
+		return nil, llx.MalformedData(fmt.Errorf("cluster CA certificate of GKE cluster %q is not valid base64: %w", g.Name.Data, err))
+	}
+	return certificateFromPem(g.MqlRuntime, &g.ClusterCaCertificate, fmt.Sprintf("cluster CA certificate of GKE cluster %q", g.Name.Data), pemData)
+}
+
+// userManagedCaPool resolves a CA pool named in the cluster's user-managed
+// keys configuration, setting field to null when none is named or the pool
+// is not listed.
+func (g *mqlGcpProjectGkeServiceCluster) userManagedCaPool(field *plugin.TValue[*mqlGcpProjectCertificateAuthorityServiceCaPool], name string) (*mqlGcpProjectCertificateAuthorityServiceCaPool, error) {
+	pool, err := getCaPoolByName(g.MqlRuntime, name, g.ProjectId.Data)
+	if err != nil {
+		return nil, err
+	}
+	if pool == nil {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return pool, nil
+}
+
+func (g *mqlGcpProjectGkeServiceCluster) clusterCaPool() (*mqlGcpProjectCertificateAuthorityServiceCaPool, error) {
+	return g.userManagedCaPool(&g.ClusterCaPool, g.cacheUserManagedKeys.GetClusterCa())
+}
+
+func (g *mqlGcpProjectGkeServiceCluster) etcdApiCaPool() (*mqlGcpProjectCertificateAuthorityServiceCaPool, error) {
+	return g.userManagedCaPool(&g.EtcdApiCaPool, g.cacheUserManagedKeys.GetEtcdApiCa())
+}
+
+func (g *mqlGcpProjectGkeServiceCluster) etcdPeerCaPool() (*mqlGcpProjectCertificateAuthorityServiceCaPool, error) {
+	return g.userManagedCaPool(&g.EtcdPeerCaPool, g.cacheUserManagedKeys.GetEtcdPeerCa())
+}
+
+func (g *mqlGcpProjectGkeServiceCluster) aggregationCaPool() (*mqlGcpProjectCertificateAuthorityServiceCaPool, error) {
+	return g.userManagedCaPool(&g.AggregationCaPool, g.cacheUserManagedKeys.GetAggregationCa())
+}
+
+func (g *mqlGcpProjectGkeServiceCluster) serviceAccountSigningKeyVersions() ([]any, error) {
+	return kmsCryptoKeyVersionsByName(g.MqlRuntime, g.cacheUserManagedKeys.GetServiceAccountSigningKeys())
+}
+
+func (g *mqlGcpProjectGkeServiceCluster) serviceAccountVerificationKeyVersions() ([]any, error) {
+	return kmsCryptoKeyVersionsByName(g.MqlRuntime, g.cacheUserManagedKeys.GetServiceAccountVerificationKeys())
+}
+
+func (g *mqlGcpProjectGkeServiceCluster) controlPlaneDiskEncryptionKey() (*mqlGcpProjectKmsServiceKeyringCryptokey, error) {
+	return newKmsCryptoKeyRef(g.MqlRuntime, &g.ControlPlaneDiskEncryptionKey, g.cacheUserManagedKeys.GetControlPlaneDiskEncryptionKey())
+}
+
+func (g *mqlGcpProjectGkeServiceCluster) etcdBackupEncryptionKey() (*mqlGcpProjectKmsServiceKeyringCryptokey, error) {
+	return newKmsCryptoKeyRef(g.MqlRuntime, &g.EtcdBackupEncryptionKey, g.cacheUserManagedKeys.GetGkeopsEtcdBackupEncryptionKey())
 }

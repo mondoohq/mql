@@ -475,6 +475,7 @@ func (g *mqlGcpProjectNetworkSecurityService) tlsInspectionPolicies() ([]any, er
 			if err != nil {
 				return err
 			}
+			mqlPolicy.(*mqlGcpProjectNetworkSecurityServiceTlsInspectionPolicy).cacheProjectId = g.ProjectId.Data
 			res = append(res, mqlPolicy)
 		}
 		return nil
@@ -807,4 +808,39 @@ func authorizationPolicyByRef(runtime *plugin.Runtime, ref, defaultProject strin
 // isEnabled reports whether the API is enabled on this project.
 func (g *mqlGcpProjectNetworkSecurityService) isEnabled() (bool, error) {
 	return g.resolveEnabled(g.MqlRuntime, g.ProjectId, service_networksecurity)
+}
+
+type mqlGcpProjectNetworkSecurityServiceTlsInspectionPolicyInternal struct {
+	// cacheProjectId is the ID of the project the policy was listed in.
+	cacheProjectId string
+}
+
+func (g *mqlGcpProjectNetworkSecurityServiceTlsInspectionPolicy) interceptCaPool() (*mqlGcpProjectCertificateAuthorityServiceCaPool, error) {
+	if g.CaPool.Error != nil {
+		return nil, g.CaPool.Error
+	}
+	pool, err := getCaPoolByName(g.MqlRuntime, g.CaPool.Data, g.cacheProjectId)
+	if err != nil {
+		return nil, err
+	}
+	if pool == nil {
+		g.InterceptCaPool.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return pool, nil
+}
+
+func (g *mqlGcpProjectNetworkSecurityServiceTlsInspectionPolicy) upstreamTrustConfig() (*mqlGcpProjectCertificateManagerServiceTrustConfig, error) {
+	if g.TrustConfig.Error != nil {
+		return nil, g.TrustConfig.Error
+	}
+	tc, err := trustConfigByRef(g.MqlRuntime, g.TrustConfig.Data, g.cacheProjectId)
+	if err != nil {
+		return nil, err
+	}
+	if tc == nil {
+		g.UpstreamTrustConfig.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return tc, nil
 }

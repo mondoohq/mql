@@ -4,9 +4,13 @@
 package resources
 
 import (
+	"encoding/base64"
 	"encoding/json"
+	"encoding/pem"
+	"encoding/xml"
 	"errors"
 	"fmt"
+	"io"
 	"reflect"
 	"regexp"
 	"strings"
@@ -944,6 +948,157 @@ func certificatesFromPem(runtime *plugin.Runtime, pems ...string) ([]any, error)
 		return []any{}, nil
 	}
 	return items, nil
+}
+
+// certificateFromPem parses a single PEM-encoded certificate into a
+// certificate resource of the network provider. An empty value sets field to
+// null. A value that holds no parseable certificate is malformed data; what
+// names the value in that error. When pemData holds several certificates, the
+// first is returned.
+func certificateFromPem(runtime *plugin.Runtime, field *plugin.TValue[plugin.Resource], what, pemData string) (plugin.Resource, error) {
+	if strings.TrimSpace(pemData) == "" {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	certs, err := certificatesFromPem(runtime, pemData)
+	if err != nil {
+		return nil, err
+	}
+	if len(certs) == 0 {
+		return nil, llx.MalformedData(fmt.Errorf("%s holds no parseable certificate", what))
+	}
+	res, ok := certs[0].(plugin.Resource)
+	if !ok {
+		return nil, errors.New("unexpected certificate data type")
+	}
+	return res, nil
+}
+
+// pemFromDer wraps a DER-encoded certificate in a PEM CERTIFICATE block.
+// Returns "" for empty input.
+func pemFromDer(der []byte) string {
+	if len(der) == 0 {
+		return ""
+	}
+	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
+}
+
+// pemFromBase64Der wraps a base64-encoded DER certificate, as XML signature
+// KeyInfo carries it, in a PEM CERTIFICATE block. Whitespace inside the value
+// is ignored. Returns "" for an empty value.
+func pemFromBase64Der(value string) (string, error) {
+	value = strings.Join(strings.Fields(value), "")
+	if value == "" {
+		return "", nil
+	}
+	der, err := base64.StdEncoding.DecodeString(value)
+	if err != nil {
+		return "", err
+	}
+	return pemFromDer(der), nil
+}
+
+// samlSigningCertificatePems returns the certificates an identity provider
+// signs with, read from its SAML 2.0 metadata: the X509Certificate values of
+// every KeyDescriptor in an IDPSSODescriptor whose use is "signing" or unset
+// (an unset use means the key serves both signing and encryption). Each is
+// returned as PEM, in document order and without duplicates. A value that is
+// not valid base64 is skipped and counted in skipped. Malformed XML is an
+// error. Element names are matched without their namespace prefix.
+func samlSigningCertificatePems(metadata string) (pems []string, skipped int, err error) {
+	pems = []string{}
+	if strings.TrimSpace(metadata) == "" {
+		return pems, 0, nil
+	}
+	dec := xml.NewDecoder(strings.NewReader(metadata))
+	seen := map[string]struct{}{}
+	idpDepth, keyDepth := 0, 0
+	inCert := false
+	var text strings.Builder
+	for {
+		tok, terr := dec.Token()
+		if terr == io.EOF {
+			break
+		}
+		if terr != nil {
+			return nil, 0, terr
+		}
+		switch t := tok.(type) {
+		case xml.StartElement:
+			switch t.Name.Local {
+			case "IDPSSODescriptor":
+				idpDepth++
+			case "KeyDescriptor":
+				if idpDepth > 0 && keyDepth == 0 {
+					use := ""
+					for _, a := range t.Attr {
+						if a.Name.Local == "use" {
+							use = strings.TrimSpace(a.Value)
+						}
+					}
+					if use == "" || use == "signing" {
+						keyDepth = 1
+					}
+				} else if keyDepth > 0 {
+					keyDepth++
+				}
+			case "X509Certificate":
+				if keyDepth > 0 {
+					inCert = true
+					text.Reset()
+				}
+			}
+		case xml.CharData:
+			if inCert {
+				text.Write(t)
+			}
+		case xml.EndElement:
+			switch t.Name.Local {
+			case "IDPSSODescriptor":
+				if idpDepth > 0 {
+					idpDepth--
+				}
+			case "KeyDescriptor":
+				if keyDepth > 0 {
+					keyDepth--
+				}
+			case "X509Certificate":
+				if !inCert {
+					continue
+				}
+				inCert = false
+				p, perr := pemFromBase64Der(text.String())
+				if perr != nil {
+					skipped++
+					continue
+				}
+				if p == "" {
+					continue
+				}
+				if _, ok := seen[p]; ok {
+					continue
+				}
+				seen[p] = struct{}{}
+				pems = append(pems, p)
+			}
+		}
+	}
+	return pems, skipped, nil
+}
+
+// samlSigningCertificates parses the signing certificates of SAML 2.0 IdP
+// metadata into certificate resources of the network provider. what names
+// the metadata's owner in the error returned for malformed XML.
+func samlSigningCertificates(runtime *plugin.Runtime, what, metadata string) ([]any, error) {
+	pems, skipped, err := samlSigningCertificatePems(metadata)
+	if err != nil {
+		return nil, llx.MalformedData(fmt.Errorf("SAML metadata of %s does not parse: %w", what, err))
+	}
+	if skipped > 0 {
+		log.Warn().Str("provider", what).Int("skipped", skipped).
+			Msg("skipped SAML signing certificates that are not valid base64")
+	}
+	return certificatesFromPem(runtime, pems...)
 }
 
 // locationScopedRefName trims a reference to a location-scoped resource down

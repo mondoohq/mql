@@ -1581,6 +1581,23 @@ var gcpPermissionOverrides = map[string]map[string]string{
 		// manifest, so map both onto the documented instance permission.
 		"ListTokenAuthUsers": "memorystore.instances.get",
 		"ListAuthTokens":     "memorystore.instances.get",
+		// The certificate authority of an instance is read with read access
+		// on the instance, and the regional shared one with read access on
+		// the location; GCP publishes no certificateAuthority permission.
+		"GetCertificateAuthority":               "memorystore.instances.get",
+		"GetSharedRegionalCertificateAuthority": "memorystore.locations.get",
+	},
+	"redis": {
+		// Memorystore for Redis Cluster documents downloading a cluster's
+		// certificate authority under redis.clusters.get; the regional shared
+		// authority is a location sub-resource.
+		"GetClusterCertificateAuthority":        "redis.clusters.get",
+		"GetSharedRegionalCertificateAuthority": "redis.locations.get",
+	},
+	"cloudsql": {
+		// The derivation lower-cases the camelCase verb.
+		"Instances.ListServerCas":          "cloudsql.instances.listServerCas",
+		"Instances.ListServerCertificates": "cloudsql.instances.listServerCertificates",
 	},
 	"memcache": {
 		// CloudMemcacheClient.GetInstance → singular "instance" by default;
