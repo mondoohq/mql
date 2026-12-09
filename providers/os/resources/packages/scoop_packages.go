@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 
 	"github.com/package-url/packageurl-go"
@@ -233,7 +234,7 @@ func readScoopApp(fs afero.Fs, toFsPath func(string) (string, bool), root scoopR
 
 	var version string
 	var m scoopManifest
-	if readScoopJSON(fs, toFsPath, appDir+`\`+scoopCurrentDir, scoopManifestFiles, &m) {
+	if _, ok := readScoopJSON(fs, toFsPath, appDir+`\`+scoopCurrentDir, scoopManifestFiles, &m); ok {
 		version = m.Version
 	}
 	// A nightly manifest says "nightly"; the directory has the date. Scoop
@@ -249,12 +250,13 @@ func readScoopApp(fs afero.Fs, toFsPath func(string) (string, bool), root scoopR
 
 	versionDir := appDir + `\` + version
 	var info scoopInstallInfo
-	if !readScoopJSON(fs, toFsPath, versionDir, scoopInstallFiles, &info) {
+	installRecord, ok := readScoopJSON(fs, toFsPath, versionDir, scoopInstallFiles, &info)
+	if !ok {
 		log.Debug().Str("app", versionDir).Msg("mql[packages]> Scoop app has no readable install record")
 		return Package{}, false
 	}
 	m = scoopManifest{}
-	if !readScoopJSON(fs, toFsPath, versionDir, scoopManifestFiles, &m) {
+	if _, ok := readScoopJSON(fs, toFsPath, versionDir, scoopManifestFiles, &m); !ok {
 		log.Debug().Str("app", versionDir).Msg("mql[packages]> Scoop app has no readable manifest")
 		return Package{}, false
 	}
@@ -274,12 +276,8 @@ func readScoopApp(fs afero.Fs, toFsPath func(string) (string, bool), root scoopR
 		InstallUser:    root.user,
 		Files:          []FileRecord{{Path: versionDir}},
 		FilesAvailable: PkgFilesIncluded,
+		InstallDate:    installRecord.ModTime().UTC(),
 		source:         &Source{OSProvided: osProvided(false), Channel: ChannelScoop, Name: bucket},
-	}
-	if fp, ok := scoopRecordPath(fs, toFsPath, versionDir, scoopInstallFiles); ok {
-		if fi, err := fs.Stat(fp); err == nil {
-			pkg.InstallDate = fi.ModTime().UTC()
-		}
 	}
 	return pkg, true
 }
@@ -300,12 +298,8 @@ func latestScoopVersionDir(fs afero.Fs, toFsPath func(string) (string, bool), ap
 		if strings.EqualFold(name, scoopCurrentDir) || (strings.HasPrefix(name, "_") && strings.Contains(name, ".old")) {
 			continue
 		}
-		fp, ok := scoopRecordPath(fs, toFsPath, appDir+`\`+name, scoopInstallFiles)
+		_, fi, ok := scoopRecord(fs, toFsPath, appDir+`\`+name, scoopInstallFiles)
 		if !ok {
-			continue
-		}
-		fi, err := fs.Stat(fp)
-		if err != nil {
 			continue
 		}
 		if t := fi.ModTime().UnixNano(); best == "" || t > bestTime {
@@ -315,43 +309,39 @@ func latestScoopVersionDir(fs afero.Fs, toFsPath func(string) (string, bool), ap
 	return best
 }
 
-// scoopRecordPath returns the path on fs of the first of names that exists in
-// dir.
-func scoopRecordPath(fs afero.Fs, toFsPath func(string) (string, bool), dir string, names []string) (string, bool) {
+// scoopRecord returns the path on fs and the file info of the first of names
+// that exists in dir.
+func scoopRecord(fs afero.Fs, toFsPath func(string) (string, bool), dir string, names []string) (string, os.FileInfo, bool) {
 	for _, n := range names {
 		fp, ok := toFsPath(dir + `\` + n)
 		if !ok {
 			continue
 		}
 		if fi, err := fs.Stat(fp); err == nil && !fi.IsDir() {
-			return fp, true
+			return fp, fi, true
 		}
 	}
-	return "", false
+	return "", nil, false
 }
 
 // readScoopJSON decodes the first of names that exists in dir into v. Scoop
 // reads only the first one too, so a broken scoop-install.json is not made up
 // for by an older install.json.
-func readScoopJSON(fs afero.Fs, toFsPath func(string) (string, bool), dir string, names []string, v any) bool {
-	fp, ok := scoopRecordPath(fs, toFsPath, dir, names)
+func readScoopJSON(fs afero.Fs, toFsPath func(string) (string, bool), dir string, names []string, v any) (os.FileInfo, bool) {
+	fp, fi, ok := scoopRecord(fs, toFsPath, dir, names)
 	if !ok {
-		return false
-	}
-	fi, err := fs.Stat(fp)
-	if err != nil {
-		return false
+		return nil, false
 	}
 	data, err := readBounded(fs, fp, fi.Size(), scoopMaxJSONBytes)
 	if err != nil {
 		log.Debug().Err(err).Str("path", fp).Msg("mql[packages]> could not read Scoop record")
-		return false
+		return nil, false
 	}
 	if err := json.Unmarshal(bytes.TrimPrefix(data, utf8BOM), v); err != nil {
 		log.Debug().Err(err).Str("path", fp).Msg("mql[packages]> could not parse Scoop record")
-		return false
+		return nil, false
 	}
-	return true
+	return fi, true
 }
 
 // scoopLicense returns a manifest's license: a string, or an object with the

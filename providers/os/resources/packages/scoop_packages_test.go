@@ -5,6 +5,7 @@ package packages
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -172,23 +173,45 @@ func TestScoopRootsSkipsProfileLookupWithoutUserScoop(t *testing.T) {
 	assert.Empty(t, scoopRoots(afero.NewMemMapFs(), mountedSystemDrivePath, nil))
 }
 
-// A volume mounted on another system keeps "current" as a link to a Windows
-// path that does not resolve there.
-func TestScoopUnresolvedCurrentJunction(t *testing.T) {
-	dir := t.TempDir()
-	appDir := filepath.Join(dir, "ProgramData", "scoop", "apps", "nodejs")
-	require.NoError(t, os.MkdirAll(filepath.Join(appDir, "nightly-20261201"), 0o755))
-	if err := os.Symlink(`C:\ProgramData\scoop\apps\nodejs\nightly-20261201`, filepath.Join(appDir, "current")); err != nil {
-		t.Skipf("cannot create a symlink: %v", err)
+// unresolvedJunctionFs fails every read below a "current" directory, as a
+// volume mounted on another system does when "current" is a junction to a
+// C:\ path it cannot resolve.
+type unresolvedJunctionFs struct{ afero.Fs }
+
+func (f unresolvedJunctionFs) blocked(name string) error {
+	if strings.Contains(filepath.ToSlash(name), "/current/") {
+		return &os.PathError{Op: "stat", Path: name, Err: errors.New("unresolved reparse point")}
 	}
-	fs := afero.NewBasePathFs(afero.NewOsFs(), dir)
-	writeScoopFile(t, fs, "ProgramData/scoop/apps/nodejs/nightly-20261201/scoop-manifest.json", `{"version":"nightly"}`, time.Now())
-	writeScoopFile(t, fs, "ProgramData/scoop/apps/nodejs/nightly-20261201/scoop-install.json", `{"architecture":"arm64","bucket":"versions"}`, time.Now())
+	return nil
+}
+
+func (f unresolvedJunctionFs) Stat(name string) (os.FileInfo, error) {
+	if err := f.blocked(name); err != nil {
+		return nil, err
+	}
+	return f.Fs.Stat(name)
+}
+
+func (f unresolvedJunctionFs) Open(name string) (afero.File, error) {
+	if err := f.blocked(name); err != nil {
+		return nil, err
+	}
+	return f.Fs.Open(name)
+}
+
+func TestScoopUnresolvedCurrentJunction(t *testing.T) {
+	mem := afero.NewMemMapFs()
+	now := time.Now()
+	// Readable, "current" would name a version with no directory of its own.
+	writeScoopFile(t, mem, "ProgramData/scoop/apps/nodejs/current/scoop-manifest.json", `{"version":"20.0.0"}`, now)
+	writeScoopFile(t, mem, "ProgramData/scoop/apps/nodejs/18.20.4/scoop-manifest.json", `{"version":"18.20.4"}`, now)
+	writeScoopFile(t, mem, "ProgramData/scoop/apps/nodejs/18.20.4/scoop-install.json", `{"architecture":"arm64","bucket":"versions"}`, now)
+	fs := unresolvedJunctionFs{mem}
 
 	pkgs := scoopPackages(fs, mountedSystemDrivePath, scoopRoots(fs, mountedSystemDrivePath, nil), &inventory.Platform{Arch: "ARM64"})
 	require.Len(t, pkgs, 1)
-	assert.Equal(t, "nightly-20261201", pkgs[0].Version)
-	assert.Equal(t, "pkg:scoop/versions/nodejs@nightly-20261201?arch=ARM64", pkgs[0].PUrl)
+	assert.Equal(t, "18.20.4", pkgs[0].Version)
+	assert.Equal(t, "pkg:scoop/versions/nodejs@18.20.4?arch=ARM64", pkgs[0].PUrl)
 }
 
 func TestScoopVersionFromCurrent(t *testing.T) {
