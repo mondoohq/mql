@@ -24,6 +24,8 @@ import (
 //	asset.platform == "made-up"              each operator, such as == != < > <= >=
 //	asset.platform == /^made-up/             a regular expression must match a value
 //	asset.platform.in(["ubuntu", "made-up"]) in, notIn
+//	asset.platform.contains("made-up")       contains: the string must be a value,
+//	                                         a part of a value is not enough
 //	asset.family.contains("made-up")         contains, where, all, any, one, none,
 //	                                         containsOnly, containsAll, containsNone
 //	                                         on a field that is a list

@@ -64,6 +64,9 @@ func compileStringContains(c *compiler, typ types.Type, ref uint64, id string, c
 	if err != nil {
 		return types.Nil, err
 	}
+	if err := c.checkFieldValues(ref, val); err != nil {
+		return types.Nil, err
+	}
 
 	switch valType {
 	case types.String:
