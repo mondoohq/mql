@@ -1,7 +1,7 @@
 {
   "provider": "gcp",
-  "version": "14.16.2",
-  "generated_at": "2026-12-08T12:04:34-08:00",
+  "version": "14.17.0",
+  "generated_at": "2026-12-09T06:16:04+01:00",
   "permissions": [
     "accessapproval.settings.get",
     "agentidentity.authProviders.getIamPolicy",
@@ -29,6 +29,7 @@
     "aiplatform.featureViews.getIamPolicy",
     "aiplatform.featureViews.list",
     "aiplatform.hyperparameterTuningJobs.list",
+    "aiplatform.indexEndpoints.get",
     "aiplatform.indexEndpoints.list",
     "aiplatform.indexes.list",
     "aiplatform.locations.list",
@@ -40,6 +41,7 @@
     "aiplatform.notebookRuntimeTemplates.get",
     "aiplatform.notebookRuntimeTemplates.getIamPolicy",
     "aiplatform.notebookRuntimeTemplates.list",
+    "aiplatform.notebookRuntimes.get",
     "aiplatform.notebookRuntimes.list",
     "aiplatform.persistentResources.list",
     "aiplatform.pipelineJobs.get",
@@ -252,6 +254,7 @@
     "discoveryengine.dataStores.getIamPolicy",
     "discoveryengine.dataStores.list",
     "discoveryengine.dataStores.listCustomModels",
+    "discoveryengine.engines.get",
     "discoveryengine.engines.getIamPolicy",
     "discoveryengine.engines.list",
     "discoveryengine.identityMappingStores.get",
@@ -351,6 +354,7 @@
     "networksecurity.serverTlsPolicies.list",
     "networksecurity.tlsInspectionPolicies.list",
     "networksecurity.urlLists.list",
+    "notebooks.instances.get",
     "notebooks.instances.getIamPolicy",
     "notebooks.instances.list",
     "orgpolicy.constraints.list",
@@ -582,6 +586,12 @@
       "source_file": "vertexai.go"
     },
     {
+      "permission": "aiplatform.indexEndpoints.get",
+      "service": "aiplatform",
+      "action": "GetIndexEndpoint",
+      "source_file": "vertexai.go"
+    },
+    {
       "permission": "aiplatform.indexEndpoints.list",
       "service": "aiplatform",
       "action": "ListIndexEndpoints",
@@ -645,6 +655,12 @@
       "permission": "aiplatform.notebookRuntimeTemplates.list",
       "service": "aiplatform",
       "action": "ListNotebookRuntimeTemplates",
+      "source_file": "vertexai.go"
+    },
+    {
+      "permission": "aiplatform.notebookRuntimes.get",
+      "service": "aiplatform",
+      "action": "GetNotebookRuntime",
       "source_file": "vertexai.go"
     },
     {
@@ -2012,6 +2028,12 @@
       "source_file": "discoveryengine_admin.go"
     },
     {
+      "permission": "discoveryengine.engines.get",
+      "service": "discoveryengine",
+      "action": "GetEngine",
+      "source_file": "discoveryengine.go"
+    },
+    {
       "permission": "discoveryengine.engines.getIamPolicy",
       "service": "discoveryengine",
       "action": "GetIamPolicy",
@@ -2636,6 +2658,12 @@
       "service": "networksecurity",
       "action": "UrlLists.List",
       "source_file": "networksecurity.go"
+    },
+    {
+      "permission": "notebooks.instances.get",
+      "service": "notebooks",
+      "action": "Instances.Get",
+      "source_file": "workbench.go"
     },
     {
       "permission": "notebooks.instances.getIamPolicy",

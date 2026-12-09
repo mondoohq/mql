@@ -2066,7 +2066,7 @@ func init() {
 			Create: createGcpProjectWorkbenchService,
 		},
 		"gcp.project.workbenchService.instance": {
-			// to override args, implement: initGcpProjectWorkbenchServiceInstance(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initGcpProjectWorkbenchServiceInstance,
 			Create: createGcpProjectWorkbenchServiceInstance,
 		},
 		"gcp.project.notebooksService": {
@@ -2334,11 +2334,11 @@ func init() {
 			Create: createGcpProjectVertexaiServiceIndex,
 		},
 		"gcp.project.vertexaiService.indexEndpoint": {
-			// to override args, implement: initGcpProjectVertexaiServiceIndexEndpoint(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initGcpProjectVertexaiServiceIndexEndpoint,
 			Create: createGcpProjectVertexaiServiceIndexEndpoint,
 		},
 		"gcp.project.vertexaiService.notebookRuntime": {
-			// to override args, implement: initGcpProjectVertexaiServiceNotebookRuntime(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initGcpProjectVertexaiServiceNotebookRuntime,
 			Create: createGcpProjectVertexaiServiceNotebookRuntime,
 		},
 		"gcp.project.vertexaiService.notebookRuntimeTemplate": {
@@ -2350,7 +2350,7 @@ func init() {
 			Create: createGcpProjectVertexaiServiceNotebookExecutionJob,
 		},
 		"gcp.project.vertexaiService.reasoningEngine": {
-			// to override args, implement: initGcpProjectVertexaiServiceReasoningEngine(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initGcpProjectVertexaiServiceReasoningEngine,
 			Create: createGcpProjectVertexaiServiceReasoningEngine,
 		},
 		"gcp.project.vertexaiService.reasoningEngine.session": {
@@ -2622,11 +2622,11 @@ func init() {
 			Create: createGcpProjectDiscoveryEngineService,
 		},
 		"gcp.project.discoveryEngineService.dataStore": {
-			// to override args, implement: initGcpProjectDiscoveryEngineServiceDataStore(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initGcpProjectDiscoveryEngineServiceDataStore,
 			Create: createGcpProjectDiscoveryEngineServiceDataStore,
 		},
 		"gcp.project.discoveryEngineService.engine": {
-			// to override args, implement: initGcpProjectDiscoveryEngineServiceEngine(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initGcpProjectDiscoveryEngineServiceEngine,
 			Create: createGcpProjectDiscoveryEngineServiceEngine,
 		},
 		"gcp.project.discoveryEngineService.widgetConfig": {
@@ -2662,7 +2662,7 @@ func init() {
 			Create: createGcpProjectDiscoveryEngineServiceIdentityMappingStore,
 		},
 		"gcp.project.discoveryEngineService.dataConnector": {
-			// to override args, implement: initGcpProjectDiscoveryEngineServiceDataConnector(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initGcpProjectDiscoveryEngineServiceDataConnector,
 			Create: createGcpProjectDiscoveryEngineServiceDataConnector,
 		},
 		"gcp.project.discoveryEngineService.servingConfig": {

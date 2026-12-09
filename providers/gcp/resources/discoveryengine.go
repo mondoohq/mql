@@ -396,45 +396,184 @@ func (g *mqlGcpProjectDiscoveryEngineService) listEnginesInLocation(ctx context.
 			return nil, err
 		}
 
-		posture := discoveryEngineEnginePostureOf(engine)
-		mqlEngine, err := CreateResource(g.MqlRuntime, "gcp.project.discoveryEngineService.engine", map[string]*llx.RawData{
-			"name":                         llx.StringData(engine.Name),
-			"displayName":                  llx.StringData(engine.DisplayName),
-			"solutionType":                 llx.StringData(engine.SolutionType.String()),
-			"industryVertical":             llx.StringData(engine.IndustryVertical.String()),
-			"disableAnalytics":             llx.BoolData(engine.DisableAnalytics),
-			"appType":                      llx.StringData(posture.appType),
-			"features":                     llx.MapData(posture.features, types.String),
-			"modelConfigs":                 llx.MapData(posture.modelConfigs, types.String),
-			"observabilityEnabled":         llx.BoolDataPtr(posture.observabilityEnabled),
-			"sensitiveLoggingEnabled":      llx.BoolDataPtr(posture.sensitiveLoggingEnabled),
-			"marketplaceAgentVisibility":   llx.StringData(posture.marketplaceAgentVisibility),
-			"companyName":                  llx.StringData(engine.GetCommonConfig().GetCompanyName()),
-			"searchTier":                   llx.StringData(posture.searchTier),
-			"searchAddOns":                 llx.ArrayData(convert.SliceAnyToInterface(posture.searchAddOns), types.String),
-			"requiredSubscriptionTier":     llx.StringData(posture.requiredSubscriptionTier),
-			"dialogflowAgent":              llx.StringData(engine.GetChatEngineMetadata().GetDialogflowAgent()),
-			"cloudKnowledgeGraphEnabled":   llx.BoolData(engine.GetKnowledgeGraphConfig().GetEnableCloudKnowledgeGraph()),
-			"privateKnowledgeGraphEnabled": llx.BoolData(engine.GetKnowledgeGraphConfig().GetEnablePrivateKnowledgeGraph()),
-			"sessionManagementPolicy":      llx.StringData(enumString(engine.GetSessionConfig().GetSessionManagementPolicy())),
-			"connectorTenantInfo":          llx.MapData(convert.MapToInterfaceMap(engine.GetConnectorTenantInfo()), types.String),
-			"defaultEgressAgentGateway":    llx.StringData(engine.GetAgentGatewaySetting().GetDefaultEgressAgentGateway().GetName()),
-			"procurementContactEmails":     llx.ArrayData(convert.SliceAnyToInterface(nonNilStrings(engine.GetProcurementContactEmails())), types.String),
-			"associatedAgentRegistry":      llx.StringData(engine.GetAssociatedAgentRegistry()),
-			"configurableBillingApproach":  llx.StringData(enumString(engine.GetConfigurableBillingApproach())),
-			"createdAt":                    llx.TimeDataPtr(timestampAsTimePtr(engine.CreateTime)),
-			"updatedAt":                    llx.TimeDataPtr(timestampAsTimePtr(engine.UpdateTime)),
-		})
+		mqlEngine, err := newMqlDiscoveryEngineEngine(g.MqlRuntime, projectId, engine)
 		if err != nil {
 			return nil, err
 		}
-		mqlEngineRes := mqlEngine.(*mqlGcpProjectDiscoveryEngineServiceEngine)
-		mqlEngineRes.scopeProjectId = projectId
-		mqlEngineRes.cacheDataStoreIds = engine.DataStoreIds
-		mqlEngineRes.cacheKmsKeyName = engine.GetCmekConfig().GetKmsKey()
 		items = append(items, mqlEngine)
 	}
 	return items, nil
+}
+
+// newMqlDiscoveryEngineEngine maps a Discovery Engine engine (app) into an MQL
+// resource. Shared by the engines lister and the init that resolves a
+// discovered app asset.
+func newMqlDiscoveryEngineEngine(runtime *plugin.Runtime, scopeProjectId string, engine *discoveryenginepb.Engine) (*mqlGcpProjectDiscoveryEngineServiceEngine, error) {
+	posture := discoveryEngineEnginePostureOf(engine)
+	mqlEngine, err := CreateResource(runtime, "gcp.project.discoveryEngineService.engine", map[string]*llx.RawData{
+		"name":                         llx.StringData(engine.Name),
+		"displayName":                  llx.StringData(engine.DisplayName),
+		"solutionType":                 llx.StringData(engine.SolutionType.String()),
+		"industryVertical":             llx.StringData(engine.IndustryVertical.String()),
+		"disableAnalytics":             llx.BoolData(engine.DisableAnalytics),
+		"appType":                      llx.StringData(posture.appType),
+		"features":                     llx.MapData(posture.features, types.String),
+		"modelConfigs":                 llx.MapData(posture.modelConfigs, types.String),
+		"observabilityEnabled":         llx.BoolDataPtr(posture.observabilityEnabled),
+		"sensitiveLoggingEnabled":      llx.BoolDataPtr(posture.sensitiveLoggingEnabled),
+		"marketplaceAgentVisibility":   llx.StringData(posture.marketplaceAgentVisibility),
+		"companyName":                  llx.StringData(engine.GetCommonConfig().GetCompanyName()),
+		"searchTier":                   llx.StringData(posture.searchTier),
+		"searchAddOns":                 llx.ArrayData(convert.SliceAnyToInterface(posture.searchAddOns), types.String),
+		"requiredSubscriptionTier":     llx.StringData(posture.requiredSubscriptionTier),
+		"dialogflowAgent":              llx.StringData(engine.GetChatEngineMetadata().GetDialogflowAgent()),
+		"cloudKnowledgeGraphEnabled":   llx.BoolData(engine.GetKnowledgeGraphConfig().GetEnableCloudKnowledgeGraph()),
+		"privateKnowledgeGraphEnabled": llx.BoolData(engine.GetKnowledgeGraphConfig().GetEnablePrivateKnowledgeGraph()),
+		"sessionManagementPolicy":      llx.StringData(enumString(engine.GetSessionConfig().GetSessionManagementPolicy())),
+		"connectorTenantInfo":          llx.MapData(convert.MapToInterfaceMap(engine.GetConnectorTenantInfo()), types.String),
+		"defaultEgressAgentGateway":    llx.StringData(engine.GetAgentGatewaySetting().GetDefaultEgressAgentGateway().GetName()),
+		"procurementContactEmails":     llx.ArrayData(convert.SliceAnyToInterface(nonNilStrings(engine.GetProcurementContactEmails())), types.String),
+		"associatedAgentRegistry":      llx.StringData(engine.GetAssociatedAgentRegistry()),
+		"configurableBillingApproach":  llx.StringData(enumString(engine.GetConfigurableBillingApproach())),
+		"createdAt":                    llx.TimeDataPtr(timestampAsTimePtr(engine.CreateTime)),
+		"updatedAt":                    llx.TimeDataPtr(timestampAsTimePtr(engine.UpdateTime)),
+	})
+	if err != nil {
+		return nil, err
+	}
+	mqlEngineRes := mqlEngine.(*mqlGcpProjectDiscoveryEngineServiceEngine)
+	mqlEngineRes.scopeProjectId = scopeProjectId
+	mqlEngineRes.cacheDataStoreIds = engine.DataStoreIds
+	mqlEngineRes.cacheKmsKeyName = engine.GetCmekConfig().GetKmsKey()
+	return mqlEngineRes, nil
+}
+
+// discoveryEngineAssetName returns the id a Discovery Engine resource takes in
+// the last segment of its asset's platform id. Data stores and apps live in a
+// collection, so theirs is "{collection}.{id}"; a data connector, one per
+// collection, takes the collection id. Collection, data store and app ids are
+// RFC-1034 labels and cannot contain a dot. Any other name yields "".
+func discoveryEngineAssetName(name string) string {
+	parts := strings.Split(name, "/")
+	if len(parts) < 7 || parts[0] != "projects" || parts[2] != "locations" || parts[4] != "collections" {
+		return ""
+	}
+	for _, p := range parts {
+		if p == "" || strings.Contains(p, ".") {
+			return ""
+		}
+	}
+	switch {
+	case len(parts) == 7 && parts[6] == "dataConnector":
+		return parts[5]
+	case len(parts) == 8 && (parts[6] == "dataStores" || parts[6] == "engines"):
+		return parts[5] + "." + parts[7]
+	}
+	return ""
+}
+
+// discoveryEngineNameFromAsset rebuilds the full resource name of a discovered
+// Discovery Engine resource from its platform id's project, location and id
+// (see discoveryEngineAssetName). kind is "dataStores", "engines" or
+// "dataConnector".
+func discoveryEngineNameFromAsset(project, location, kind, assetName string) (string, error) {
+	if project == "" || location == "" || assetName == "" || strings.Contains(assetName, "/") {
+		return "", fmt.Errorf("invalid discovery engine asset id %q", assetName)
+	}
+	if kind == "dataConnector" {
+		if strings.Contains(assetName, ".") {
+			return "", fmt.Errorf("invalid discovery engine data connector asset id %q", assetName)
+		}
+		return fmt.Sprintf("projects/%s/locations/%s/collections/%s/dataConnector", project, location, assetName), nil
+	}
+	collection, id, ok := strings.Cut(assetName, ".")
+	if !ok || collection == "" || id == "" || strings.Contains(id, ".") {
+		return "", fmt.Errorf("invalid discovery engine %s asset id %q", kind, assetName)
+	}
+	return fmt.Sprintf("projects/%s/locations/%s/collections/%s/%s/%s", project, location, collection, kind, id), nil
+}
+
+// discoveryEngineInitName returns the full resource name a Discovery Engine
+// init fetches, from the "name" argument or, for a discovered asset queried
+// without arguments, from the asset's platform id. The name must be in the
+// project it names and in a Discovery Engine location, the same check every
+// name read from API data passes.
+func discoveryEngineInitName(runtime *plugin.Runtime, args map[string]*llx.RawData, resource, kind string) (string, discoveryEngineScope, error) {
+	var name string
+	if len(args) > 0 {
+		n, err := resourceNameForInit(runtime, args, resource, kind)
+		if err != nil {
+			return "", discoveryEngineScope{}, err
+		}
+		name = n
+	} else {
+		ids := getAssetIdentifier(runtime)
+		if ids == nil {
+			return "", discoveryEngineScope{}, errors.New("no asset identifier found")
+		}
+		n, err := discoveryEngineNameFromAsset(ids.project, ids.region, kind, ids.name)
+		if err != nil {
+			return "", discoveryEngineScope{}, err
+		}
+		name = n
+	}
+	scope := newDiscoveryEngineScope(runtime, parseProjectFromPath(name))
+	if !scope.allows(resource, name) {
+		return "", discoveryEngineScope{}, fmt.Errorf("%s %q is not a resource name in a discovery engine location", resource, name)
+	}
+	return name, scope, nil
+}
+
+// initGcpProjectDiscoveryEngineServiceDataStore resolves a single data store,
+// which is how a discovered gcp-discoveryengine-datastore asset is scanned.
+func initGcpProjectDiscoveryEngineServiceDataStore(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	if len(args) > 1 {
+		return args, nil, nil
+	}
+	name, scope, err := discoveryEngineInitName(runtime, args, "gcp.project.discoveryEngineService.dataStore", "dataStores")
+	if err != nil {
+		return nil, nil, err
+	}
+	ds, err := discoveryEngineDataStoreByName(runtime, scope, name)
+	if err != nil {
+		return nil, nil, err
+	}
+	if ds == nil {
+		return nil, nil, fmt.Errorf("gcp.project.discoveryEngineService.dataStore %q not found", name)
+	}
+	return nil, ds, nil
+}
+
+// initGcpProjectDiscoveryEngineServiceEngine resolves a single app (engine),
+// which is how a discovered gcp-discoveryengine-engine asset is scanned.
+func initGcpProjectDiscoveryEngineServiceEngine(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	if len(args) > 1 {
+		return args, nil, nil
+	}
+	name, scope, err := discoveryEngineInitName(runtime, args, "gcp.project.discoveryEngineService.engine", "engines")
+	if err != nil {
+		return nil, nil, err
+	}
+	ctx := context.Background()
+	opts, err := discoveryEngineClientOptions(runtime, discoveryEngineLocationFromName(name))
+	if err != nil {
+		return nil, nil, err
+	}
+	client, err := discoveryengine.NewEngineClient(ctx, opts...)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer client.Close()
+
+	engine, err := client.GetEngine(ctx, &discoveryenginepb.GetEngineRequest{Name: name})
+	if err != nil {
+		return nil, nil, discoveryEngineRefusal(err, "discoveryengine.engines.get")
+	}
+	res, err := newMqlDiscoveryEngineEngine(runtime, scope.projectId, engine)
+	if err != nil {
+		return nil, nil, err
+	}
+	return nil, res, nil
 }
 
 func (g *mqlGcpProjectDiscoveryEngineService) engines() ([]any, error) {

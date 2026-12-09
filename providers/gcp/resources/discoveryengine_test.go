@@ -126,3 +126,64 @@ func TestDiscoveryEngineAssistantPolicyOf(t *testing.T) {
 		assert.Equal(t, []string{}, p.enabledTools)
 	})
 }
+
+func TestDiscoveryEngineAssetName(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want string
+	}{
+		// Synthetic: resource name shapes from the Discovery Engine API reference;
+		// the API returns the project number.
+		{"data store", "projects/123456789/locations/global/collections/default_collection/dataStores/kb-docs_1700000000000", "default_collection.kb-docs_1700000000000"},
+		{"app", "projects/123456789/locations/us/collections/default_collection/engines/support-app_1700000000000", "default_collection.support-app_1700000000000"},
+		{"data connector", "projects/123456789/locations/global/collections/jira_1700000000000/dataConnector", "jira_1700000000000"},
+		// Synthetic: names that cannot be encoded.
+		{"no collection", "projects/123456789/locations/global/dataStores/kb", ""},
+		{"unknown kind", "projects/123456789/locations/global/collections/default_collection/schemas/default_schema", ""},
+		{"nested resource", "projects/123456789/locations/global/collections/default_collection/dataStores/kb/branches/0", ""},
+		{"dot in id", "projects/123456789/locations/global/collections/default_collection/dataStores/k.b", ""},
+		{"empty segment", "projects/123456789/locations/global/collections//dataStores/kb", ""},
+		{"empty", "", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, discoveryEngineAssetName(tt.in))
+		})
+	}
+}
+
+func TestDiscoveryEngineNameFromAsset(t *testing.T) {
+	tests := []struct {
+		name     string
+		location string
+		kind     string
+		asset    string
+		want     string
+		wantErr  bool
+	}{
+		// Synthetic: ids as discoveryEngineAssetName encodes them.
+		{"data store", "global", "dataStores", "default_collection.kb-docs", "projects/my-project/locations/global/collections/default_collection/dataStores/kb-docs", false},
+		{"app", "us", "engines", "default_collection.support-app", "projects/my-project/locations/us/collections/default_collection/engines/support-app", false},
+		{"data connector", "eu", "dataConnector", "jira_1700000000000", "projects/my-project/locations/eu/collections/jira_1700000000000/dataConnector", false},
+		// Synthetic: ids that cannot name a resource.
+		{"data store without collection", "global", "dataStores", "kb-docs", "", true},
+		{"data store with empty id", "global", "dataStores", "default_collection.", "", true},
+		{"data store with extra dot", "global", "dataStores", "default_collection.kb.docs", "", true},
+		{"data connector with a dot", "global", "dataConnector", "default_collection.kb", "", true},
+		{"slash in id", "global", "engines", "default_collection.a/b", "", true},
+		{"empty id", "global", "engines", "", "", true},
+		{"empty location", "", "engines", "default_collection.app", "", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := discoveryEngineNameFromAsset("my-project", tt.location, tt.kind, tt.asset)
+			if tt.wantErr {
+				assert.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}

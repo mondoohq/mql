@@ -1536,6 +1536,7 @@ var gcpPermissionOverrides = map[string]map[string]string{
 		"GetUserStore":            "discoveryengine.userStores.get",
 		"GetIdentityMappingStore": "discoveryengine.identityMappingStores.get",
 		"GetDataConnector":        "discoveryengine.dataConnectors.get",
+		"GetEngine":               "discoveryengine.engines.get",
 		// User licenses and their usage statistics are read through the
 		// parent user store's permission; there is no userLicenses permission.
 		"ListUserLicenses":             "discoveryengine.userStores.listUserLicenses",
@@ -1603,6 +1604,13 @@ var gcpPermissionOverrides = map[string]map[string]string{
 		// "notebookRuntimeTemplate" by default; the real IAM permission is the
 		// plural form (matching aiplatform.notebookRuntimeTemplates.list).
 		"GetNotebookRuntimeTemplate": "aiplatform.notebookRuntimeTemplates.get",
+		// NotebookClient.GetNotebookRuntime, IndexEndpointClient.GetIndexEndpoint
+		// and ReasoningEngineClient.GetReasoningEngine derive the singular form
+		// by default; the real IAM permissions are the plural forms (matching
+		// their .list permissions).
+		"GetNotebookRuntime": "aiplatform.notebookRuntimes.get",
+		"GetIndexEndpoint":   "aiplatform.indexEndpoints.get",
+		"GetReasoningEngine": "aiplatform.reasoningEngines.get",
 		// ScheduleClient.GetSchedule → singular "schedule" by default; the real
 		// IAM permission is the plural form (matching
 		// aiplatform.schedules.list).

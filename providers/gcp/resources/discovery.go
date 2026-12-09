@@ -70,6 +70,13 @@ const (
 	DiscoverVertexAIEndpoints                = "vertexai-endpoints"
 	DiscoverVertexAIPipelineJobs             = "vertexai-pipelinejobs"
 	DiscoverVertexAINotebookRuntimeTemplates = "vertexai-notebookruntimetemplates"
+	DiscoverVertexAINotebookRuntimes         = "vertexai-notebookruntimes"
+	DiscoverVertexAIReasoningEngines         = "vertexai-reasoningengines"
+	DiscoverVertexAIIndexEndpoints           = "vertexai-indexendpoints"
+	DiscoverWorkbenchInstances               = "workbench-instances"
+	DiscoverDiscoveryEngineDataStores        = "discoveryengine-datastores"
+	DiscoverDiscoveryEngineEngines           = "discoveryengine-engines"
+	DiscoverDiscoveryEngineDataConnectors    = "discoveryengine-dataconnectors"
 	DiscoverModelArmorTemplates              = "modelarmor-templates"
 	DiscoverDatastreamProfiles               = "datastream-connectionprofiles"
 )
@@ -128,6 +135,13 @@ var Auto = []string{
 	DiscoverVertexAIEndpoints,
 	DiscoverVertexAIPipelineJobs,
 	DiscoverVertexAINotebookRuntimeTemplates,
+	DiscoverVertexAINotebookRuntimes,
+	DiscoverVertexAIReasoningEngines,
+	DiscoverVertexAIIndexEndpoints,
+	DiscoverWorkbenchInstances,
+	DiscoverDiscoveryEngineDataStores,
+	DiscoverDiscoveryEngineEngines,
+	DiscoverDiscoveryEngineDataConnectors,
 	DiscoverModelArmorTemplates,
 	DiscoverDatastreamProfiles,
 }
@@ -170,6 +184,13 @@ var AllAPIResources = []string{
 	DiscoverVertexAIEndpoints,
 	DiscoverVertexAIPipelineJobs,
 	DiscoverVertexAINotebookRuntimeTemplates,
+	DiscoverVertexAINotebookRuntimes,
+	DiscoverVertexAIReasoningEngines,
+	DiscoverVertexAIIndexEndpoints,
+	DiscoverWorkbenchInstances,
+	DiscoverDiscoveryEngineDataStores,
+	DiscoverDiscoveryEngineEngines,
+	DiscoverDiscoveryEngineDataConnectors,
 	DiscoverModelArmorTemplates,
 	DiscoverDatastreamProfiles,
 }
@@ -1054,6 +1075,159 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 			return nil, err
 		}
 	}
+	if stringx.ContainsAnyOf(discoveryTargets, DiscoverVertexAINotebookRuntimes) {
+		if err := runDiscoveryStep(DiscoverVertexAINotebookRuntimes, func() error {
+			vertexaiService := gcpProject.GetVertexai()
+			if vertexaiService.Error != nil {
+				return vertexaiService.Error
+			}
+			runtimes := vertexaiService.Data.GetNotebookRuntimes()
+			if runtimes.Error != nil {
+				return runtimes.Error
+			}
+			for i := range runtimes.Data {
+				rt := runtimes.Data[i].(*mqlGcpProjectVertexaiServiceNotebookRuntime)
+				id := parseResourceName(rt.Name.Data)
+				location := parseLocationFromPath(rt.Name.Data)
+				assetList = append(assetList, newGcpObjectAsset(conn, gcpProject.Id.Data, "vertexai", location, "notebookruntime", id,
+					fmt.Sprintf("%s/%s", location, id), "gcp-vertexai-notebookruntime", mapStrInterfaceToMapStrStr(rt.GetLabels().Data)))
+			}
+			return nil
+		}); err != nil {
+			return nil, err
+		}
+	}
+	if stringx.ContainsAnyOf(discoveryTargets, DiscoverVertexAIReasoningEngines) {
+		if err := runDiscoveryStep(DiscoverVertexAIReasoningEngines, func() error {
+			vertexaiService := gcpProject.GetVertexai()
+			if vertexaiService.Error != nil {
+				return vertexaiService.Error
+			}
+			engines := vertexaiService.Data.GetReasoningEngines()
+			if engines.Error != nil {
+				return engines.Error
+			}
+			for i := range engines.Data {
+				engine := engines.Data[i].(*mqlGcpProjectVertexaiServiceReasoningEngine)
+				id := parseResourceName(engine.Name.Data)
+				location := parseLocationFromPath(engine.Name.Data)
+				assetList = append(assetList, newGcpObjectAsset(conn, gcpProject.Id.Data, "vertexai", location, "reasoningengine", id,
+					fmt.Sprintf("%s/%s", location, id), "gcp-vertexai-reasoningengine", mapStrInterfaceToMapStrStr(engine.GetLabels().Data)))
+			}
+			return nil
+		}); err != nil {
+			return nil, err
+		}
+	}
+	if stringx.ContainsAnyOf(discoveryTargets, DiscoverVertexAIIndexEndpoints) {
+		if err := runDiscoveryStep(DiscoverVertexAIIndexEndpoints, func() error {
+			vertexaiService := gcpProject.GetVertexai()
+			if vertexaiService.Error != nil {
+				return vertexaiService.Error
+			}
+			endpoints := vertexaiService.Data.GetIndexEndpoints()
+			if endpoints.Error != nil {
+				return endpoints.Error
+			}
+			for i := range endpoints.Data {
+				ep := endpoints.Data[i].(*mqlGcpProjectVertexaiServiceIndexEndpoint)
+				id := parseResourceName(ep.Name.Data)
+				location := parseLocationFromPath(ep.Name.Data)
+				assetList = append(assetList, newGcpObjectAsset(conn, gcpProject.Id.Data, "vertexai", location, "indexendpoint", id,
+					fmt.Sprintf("%s/%s", location, id), "gcp-vertexai-indexendpoint", mapStrInterfaceToMapStrStr(ep.GetLabels().Data)))
+			}
+			return nil
+		}); err != nil {
+			return nil, err
+		}
+	}
+	if stringx.ContainsAnyOf(discoveryTargets, DiscoverWorkbenchInstances) {
+		if err := runDiscoveryStep(DiscoverWorkbenchInstances, func() error {
+			workbenchService := gcpProject.GetWorkbench()
+			if workbenchService.Error != nil {
+				return workbenchService.Error
+			}
+			instances := workbenchService.Data.GetInstances()
+			if instances.Error != nil {
+				return instances.Error
+			}
+			for i := range instances.Data {
+				instance := instances.Data[i].(*mqlGcpProjectWorkbenchServiceInstance)
+				id := parseResourceName(instance.Name.Data)
+				// Workbench instances live in a zone, which takes the region
+				// segment of the platform id.
+				zone := parseLocationFromPath(instance.Name.Data)
+				assetList = append(assetList, newGcpObjectAsset(conn, gcpProject.Id.Data, "workbench", zone, "instance", id,
+					fmt.Sprintf("%s/%s", zone, id), "gcp-workbench-instance", mapStrInterfaceToMapStrStr(instance.GetLabels().Data)))
+			}
+			return nil
+		}); err != nil {
+			return nil, err
+		}
+	}
+	if stringx.ContainsAnyOf(discoveryTargets, DiscoverDiscoveryEngineDataStores) {
+		if err := runDiscoveryStep(DiscoverDiscoveryEngineDataStores, func() error {
+			deService := gcpProject.GetDiscoveryEngine()
+			if deService.Error != nil {
+				return deService.Error
+			}
+			dataStores := deService.Data.GetDataStores()
+			if dataStores.Error != nil {
+				return dataStores.Error
+			}
+			for i := range dataStores.Data {
+				ds := dataStores.Data[i].(*mqlGcpProjectDiscoveryEngineServiceDataStore)
+				if asset := newDiscoveryEngineAsset(conn, gcpProject.Id.Data, ds.Name.Data, "datastore", "gcp-discoveryengine-datastore"); asset != nil {
+					assetList = append(assetList, asset)
+				}
+			}
+			return nil
+		}); err != nil {
+			return nil, err
+		}
+	}
+	if stringx.ContainsAnyOf(discoveryTargets, DiscoverDiscoveryEngineEngines) {
+		if err := runDiscoveryStep(DiscoverDiscoveryEngineEngines, func() error {
+			deService := gcpProject.GetDiscoveryEngine()
+			if deService.Error != nil {
+				return deService.Error
+			}
+			engines := deService.Data.GetEngines()
+			if engines.Error != nil {
+				return engines.Error
+			}
+			for i := range engines.Data {
+				engine := engines.Data[i].(*mqlGcpProjectDiscoveryEngineServiceEngine)
+				if asset := newDiscoveryEngineAsset(conn, gcpProject.Id.Data, engine.Name.Data, "engine", "gcp-discoveryengine-engine"); asset != nil {
+					assetList = append(assetList, asset)
+				}
+			}
+			return nil
+		}); err != nil {
+			return nil, err
+		}
+	}
+	if stringx.ContainsAnyOf(discoveryTargets, DiscoverDiscoveryEngineDataConnectors) {
+		if err := runDiscoveryStep(DiscoverDiscoveryEngineDataConnectors, func() error {
+			deService := gcpProject.GetDiscoveryEngine()
+			if deService.Error != nil {
+				return deService.Error
+			}
+			connectors := deService.Data.GetDataConnectors()
+			if connectors.Error != nil {
+				return connectors.Error
+			}
+			for i := range connectors.Data {
+				dc := connectors.Data[i].(*mqlGcpProjectDiscoveryEngineServiceDataConnector)
+				if asset := newDiscoveryEngineAsset(conn, gcpProject.Id.Data, dc.Name.Data, "dataconnector", "gcp-discoveryengine-dataconnector"); asset != nil {
+					assetList = append(assetList, asset)
+				}
+			}
+			return nil
+		}); err != nil {
+			return nil, err
+		}
+	}
 	if stringx.ContainsAnyOf(discoveryTargets, DiscoveryComputeNetworks) {
 		if err := runDiscoveryStep(DiscoveryComputeNetworks, func() error {
 			compute := gcpProject.GetCompute()
@@ -1890,6 +2064,49 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 		Int("assets", len(assetList)).
 		Msg("gcp.discovery> project discovery complete")
 	return assetList, nil
+}
+
+// newGcpObjectAsset builds the asset for a discovered GCP object. id is the
+// last segment of the platform id, which an init reads back through
+// getAssetIdentifier, so it must not contain a slash.
+func newGcpObjectAsset(conn *connection.GcpConnection, projectId, service, location, objectType, id, name, platformName string, labels map[string]string) *inventory.Asset {
+	return &inventory.Asset{
+		PlatformIds: []string{
+			connection.NewResourcePlatformID(service, projectId, location, objectType, id),
+		},
+		Name: name,
+		Platform: &inventory.Platform{
+			Name:                  platformName,
+			Title:                 connection.GetTitleForPlatformName(platformName),
+			Runtime:               "gcp",
+			Kind:                  "gcp-object",
+			Family:                []string{"google"},
+			TechnologyUrlSegments: connection.ResourceTechnologyUrl(service, projectId, location, objectType, id),
+		},
+		Labels:      labels,
+		Connections: []*inventory.Config{conn.Conf.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(conn.Conf.Id))},
+	}
+}
+
+// newDiscoveryEngineAsset builds the asset for a discovered Discovery Engine
+// data store, app or data connector, or nil (logged) when its name has no
+// collection to encode (see discoveryEngineAssetName). Discovery Engine
+// resources carry no labels.
+func newDiscoveryEngineAsset(conn *connection.GcpConnection, projectId, resourceName, objectType, platformName string) *inventory.Asset {
+	id := discoveryEngineAssetName(resourceName)
+	if id == "" {
+		log.Warn().Str("name", resourceName).Msg("gcp.discovery> skipping discovery engine resource with an unexpected name")
+		return nil
+	}
+	location := discoveryEngineLocationFromName(resourceName)
+	// A data connector's name ends in the fixed "dataConnector"; its collection
+	// id names it.
+	shortName := lastNameSegment(resourceName)
+	if objectType == "dataconnector" {
+		shortName = id
+	}
+	return newGcpObjectAsset(conn, projectId, "discoveryengine", location, objectType, id,
+		fmt.Sprintf("%s/%s", location, shortName), platformName, nil)
 }
 
 // propagateProjectLabelsToAssets merges the project's labels into every asset

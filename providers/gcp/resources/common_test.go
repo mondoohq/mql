@@ -9,6 +9,8 @@ import (
 	"cloud.google.com/go/aiplatform/apiv1/aiplatformpb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"google.golang.org/protobuf/types/known/wrapperspb"
 )
 
@@ -421,4 +423,39 @@ func TestCheckEndpointLocation(t *testing.T) {
 	for _, l := range []string{"", "evil.com/x", "evil.com", "us.attacker", "us-central1:8443", "us-central1@x", "us-central1/", "US-CENTRAL1", "Us", "-", "us-", "-us", "us--central1", "us central1", "us-central1\n"} {
 		assert.Error(t, checkEndpointLocation("test", l), l)
 	}
+}
+
+func TestResourceNameForInit(t *testing.T) {
+	const resource = "gcp.project.vertexaiService.notebookRuntime"
+	// The runtime has no GCP connection, so the asset-identifier path finds
+	// no asset; every case that passes must take the "name" argument.
+	runtime := &plugin.Runtime{}
+
+	t.Run("name argument is used as is", func(t *testing.T) {
+		// Synthetic: shape of a Vertex AI notebook runtime name.
+		name := "projects/my-project/locations/us-central1/notebookRuntimes/1234567890"
+		got, err := resourceNameForInit(runtime, map[string]*llx.RawData{"name": llx.StringData(name)}, resource, "notebookRuntimes")
+		require.NoError(t, err)
+		assert.Equal(t, name, got)
+	})
+
+	t.Run("empty name is refused", func(t *testing.T) {
+		_, err := resourceNameForInit(runtime, map[string]*llx.RawData{"name": llx.StringData("")}, resource, "notebookRuntimes")
+		assert.Error(t, err)
+	})
+
+	t.Run("non-string name is refused", func(t *testing.T) {
+		_, err := resourceNameForInit(runtime, map[string]*llx.RawData{"name": llx.IntData(7)}, resource, "notebookRuntimes")
+		assert.Error(t, err)
+	})
+
+	t.Run("other arguments without a name are refused", func(t *testing.T) {
+		_, err := resourceNameForInit(runtime, map[string]*llx.RawData{"displayName": llx.StringData("rt")}, resource, "notebookRuntimes")
+		assert.Error(t, err)
+	})
+
+	t.Run("no arguments and no discovered asset is refused", func(t *testing.T) {
+		_, err := resourceNameForInit(runtime, map[string]*llx.RawData{}, resource, "notebookRuntimes")
+		assert.Error(t, err)
+	})
 }

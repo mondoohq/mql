@@ -407,6 +407,28 @@ func getAssetIdentifier(runtime *plugin.Runtime) *assetIdentifier {
 	return nil
 }
 
+// resourceNameForInit returns the full resource name an init fetches:
+// the "name" argument, or, for a discovered asset queried without arguments,
+// the name rebuilt from the asset's platform id as
+// projects/{project}/locations/{region}/{collection}/{id}.
+func resourceNameForInit(runtime *plugin.Runtime, args map[string]*llx.RawData, resource, collection string) (string, error) {
+	if raw := args["name"]; raw != nil {
+		name, ok := raw.Value.(string)
+		if !ok || name == "" {
+			return "", fmt.Errorf(`%s requires a non-empty "name" argument`, resource)
+		}
+		return name, nil
+	}
+	if len(args) > 0 {
+		return "", fmt.Errorf(`%s requires a "name" argument`, resource)
+	}
+	ids := getAssetIdentifier(runtime)
+	if ids == nil {
+		return "", errors.New("no asset identifier found")
+	}
+	return fmt.Sprintf("projects/%s/locations/%s/%s/%s", ids.project, ids.region, collection, ids.name), nil
+}
+
 type resourceId struct {
 	Project string
 	Region  string

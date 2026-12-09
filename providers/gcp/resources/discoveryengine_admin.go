@@ -1120,6 +1120,39 @@ func (g *mqlGcpProjectDiscoveryEngineService) dataConnectors() ([]any, error) {
 	})
 }
 
+// initGcpProjectDiscoveryEngineServiceDataConnector resolves a single data
+// connector, which is how a discovered gcp-discoveryengine-dataconnector asset
+// is scanned.
+func initGcpProjectDiscoveryEngineServiceDataConnector(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	if len(args) > 1 {
+		return args, nil, nil
+	}
+	name, scope, err := discoveryEngineInitName(runtime, args, "gcp.project.discoveryEngineService.dataConnector", "dataConnector")
+	if err != nil {
+		return nil, nil, err
+	}
+	ctx := context.Background()
+	opts, err := discoveryEngineClientOptions(runtime, discoveryEngineLocationFromName(name))
+	if err != nil {
+		return nil, nil, err
+	}
+	client, err := discoveryengine.NewDataConnectorClient(ctx, opts...)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer client.Close()
+
+	dc, err := client.GetDataConnector(ctx, &discoveryenginepb.GetDataConnectorRequest{Name: name})
+	if err != nil {
+		return nil, nil, discoveryEngineRefusal(err, "discoveryengine.dataConnectors.get")
+	}
+	res, err := newMqlDiscoveryEngineDataConnector(runtime, scope.projectId, dc)
+	if err != nil {
+		return nil, nil, err
+	}
+	return nil, res, nil
+}
+
 func (g *mqlGcpProjectDiscoveryEngineServiceDataConnector) id() (string, error) {
 	return g.Name.Data, g.Name.Error
 }
