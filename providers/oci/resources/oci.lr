@@ -410,6 +410,16 @@ private oci.identity.domain.identityProvider @defaults("name type enabled") {
   jitUserProvGroupSAMLAttributeName string
   // Groups every provisioned user is added to
   jitUserProvAssignedGroups() []oci.identity.domain.group
+  // Signing certificate of the provider, parsed
+  //
+  // The certificate the domain verifies the provider's signed assertions
+  // with, exposing its key algorithm and size, signature algorithm, and
+  // validity window. Null when the provider has no signing certificate.
+  signingCertificate() network.certificate
+  // Encryption certificate of the provider, parsed
+  //
+  // Null when the provider has no encryption certificate.
+  encryptionCertificate() network.certificate
   // When the provider was created
   created time
 }
@@ -749,6 +759,42 @@ private oci.identity.domain.app @defaults("displayName isOAuthClient active") {
   landingPageUrl string
   // Whether a web-tier access policy is applied to the application
   isWebTierPolicy bool
+  // Certificates the application uses as an OAuth client, parsed
+  //
+  // The client certificates registered for signed client assertions,
+  // exposing key algorithm and size, signature algorithm, and validity
+  // window. A certificate that fails to parse is skipped.
+  certificates() []network.certificate
+  // Algorithm used to encrypt ID tokens issued to the application
+  //
+  // Null when ID tokens issued to the application are not encrypted.
+  idTokenEncryptionAlgorithm string
+  // SAML signing certificate of the application, parsed
+  //
+  // The certificate that verifies the application's signed authentication
+  // requests when it acts as a SAML service provider. Null when the
+  // application is not a SAML service provider or has no signing
+  // certificate.
+  samlSigningCertificate() network.certificate
+  // SAML encryption certificate of the application, parsed
+  //
+  // The certificate the domain encrypts SAML assertions to. Null when the
+  // application has no encryption certificate.
+  samlEncryptionCertificate() network.certificate
+  // Whether SAML assertions sent to the application are encrypted
+  //
+  // Null when the application is not a SAML service provider.
+  samlEncryptAssertion bool
+  // Algorithm used to encrypt SAML assertions sent to the application
+  //
+  // One of 3DES, AES-128, AES-192, AES-256, AES-128-GCM, AES-192-GCM, or
+  // AES-256-GCM. Empty when the application is not a SAML service provider.
+  samlEncryptionAlgorithm string
+  // Algorithm used to encrypt the SAML assertion key
+  //
+  // RSA-v1.5 or RSA-OAEP. Empty when the application is not a SAML service
+  // provider.
+  samlKeyEncryptionAlgorithm string
 }
 
 
@@ -3394,7 +3440,11 @@ private oci.kms.keyVersion @defaults("id") {
   // Key version OCID
   id string
   // Master encryption key OCID
-  keyId string
+  //
+  // Deprecated in favor of key, which resolves the key this version belongs to.
+  keyId @maturity("deprecated") @replaced_by("oci.kms.keyVersion.key") string
+  // Master encryption key this version belongs to
+  key() oci.kms.key
   // Parent vault containing the key version
   vault() oci.kms.vault
   // Compartment containing the key version
@@ -8139,6 +8189,13 @@ private oci.oke.nodePool @defaults("name") {
   bootVolumeSizeInGBs int
   // SSH public key on nodes (should be empty for security)
   sshPublicKey string
+  // SSH public keys authorized on the nodes, parsed
+  //
+  // One entry per key in sshPublicKey. Each entry carries the key
+  // `algorithm` (for example ssh-rsa, ecdsa-sha2-nistp256, ssh-ed25519),
+  // key size in `bits`, the raw `publicKey`, and any trailing `comment`.
+  // Empty when no key is set.
+  sshAuthorizedKeys []dict
   // Subnets where Kubernetes nodes are placed (per-placement-config on newer node pools; node-pool-level fallback on older ones)
   subnets() []oci.network.subnet
   // Network Security Groups attached to the node VNICs (empty when nodes are governed only by subnet security lists)
@@ -9132,6 +9189,13 @@ private oci.database.dbSystem @defaults("name") {
   // authentication that governs the data. Empty when no key was supplied at
   // launch.
   sshPublicKeys []string
+  // SSH public keys authorized on the DB system hosts, parsed
+  //
+  // One entry per key in sshPublicKeys. Each entry carries the key
+  // `algorithm` (for example ssh-rsa, ecdsa-sha2-nistp256, ssh-ed25519),
+  // key size in `bits`, the raw `publicKey`, and any trailing `comment`.
+  // Empty when no key was supplied at launch.
+  sshAuthorizedKeys []dict
   // Fault domains the DB system nodes are placed across
   faultDomains []string
   // Operating system version on the DB system hosts
@@ -9842,6 +9906,12 @@ private oci.apigateway.certificate @defaults("name") {
   subjectNames []string
   // Certificate expiration time
   timeNotValidAfter time
+  // Certificates the gateway presents, parsed
+  //
+  // The leaf certificate followed by its intermediates, exposing subject,
+  // issuer, key algorithm and size, signature algorithm, and validity
+  // window. A certificate that fails to parse is skipped.
+  certificates() []network.certificate
   // Lifecycle state (e.g., CREATING, ACTIVE, UPDATING, DELETING, DELETED, FAILED)
   state string
   // Creation time
@@ -9910,6 +9980,13 @@ private oci.certificates.certificate @defaults("name") {
   profileType string
   // Current certificate version number
   currentVersion int
+  // Current certificate version, parsed
+  //
+  // The leaf certificate followed by its issuing chain, exposing subject,
+  // issuer, key algorithm and size, signature algorithm, and validity
+  // window. A certificate that fails to parse is skipped. Empty while the
+  // certificate is being created, or after it failed or was deleted.
+  certificates() []network.certificate
   // Whether auto-renewal is enabled (true when a CERTIFICATE_RENEWAL_RULE is present)
   autoRenewalEnabled bool
   // Renewal interval (ISO 8601 duration, e.g., P365D); empty when auto-renewal is not configured
@@ -9950,6 +10027,13 @@ private oci.certificates.certificateAuthority @defaults("name") {
   validityNotAfter time
   // Signing algorithm used by this CA to sign certificates (e.g., SHA256_WITH_RSA)
   signingAlgorithm string
+  // Current CA certificate version, parsed
+  //
+  // The CA certificate followed by its issuing chain, exposing subject,
+  // issuer, key algorithm and size, signature algorithm, and validity
+  // window. A certificate that fails to parse is skipped. Empty while the
+  // CA is being created, or after it failed or was deleted.
+  certificates() []network.certificate
   // KMS key used to encrypt this CA's private material
   kmsKey() oci.kms.key
   // Lifecycle state (e.g., CREATING, ACTIVE, UPDATING, DELETING, DELETED, FAILED, PENDING_DELETION, SCHEDULING_DELETION, CANCELLING_DELETION)
@@ -9972,6 +10056,13 @@ private oci.certificates.caBundle @defaults("name") {
   description string
   // Compartment containing the ca bundle
   compartment() oci.compartment
+  // Trusted CA certificates in the bundle, parsed
+  //
+  // Each certificate exposes subject, issuer, key algorithm and size,
+  // signature algorithm, and validity window. A certificate that fails to
+  // parse is skipped. Empty while the bundle is being created, or after it
+  // failed or was deleted.
+  certificates() []network.certificate
   // Lifecycle state (e.g., CREATING, ACTIVE, UPDATING, DELETING, DELETED, FAILED)
   state string
   // Creation time
@@ -13386,11 +13477,14 @@ private oci.artifacts.containerImageSignature @defaults("name signingAlgorithm")
   image() oci.artifacts.containerImage
   // Vault key the signature was produced with
   kmsKey() oci.kms.key
-  // Version of the vault key used
+  // Version of the vault key used, as an identifier
   //
-  // Reported as an identifier because a key version is reachable only through
-  // the key that owns it, which `kmsKey` resolves.
-  kmsKeyVersionId string
+  // Deprecated in favor of kmsKeyVersion, which resolves the key version.
+  kmsKeyVersionId @maturity("deprecated") @replaced_by("oci.artifacts.containerImageSignature.kmsKeyVersion") string
+  // Version of the vault key the signature was produced with
+  //
+  // Null when the key or the version cannot be read.
+  kmsKeyVersion() oci.kms.keyVersion
   // How the signature was produced
   //
   // One of SHA_224_RSA_PKCS_PSS, SHA_256_RSA_PKCS_PSS,

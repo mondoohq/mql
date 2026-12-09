@@ -5,6 +5,7 @@ package resources
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/oracle/oci-go-sdk/v65/common"
@@ -100,6 +101,7 @@ func (o *mqlOciDatabase) dbSystems() ([]any, error) {
 					"systemTags":           llx.MapData(definedTagsToAny(s.SystemTags), types.Dict),
 
 					"sshPublicKeys":              llx.ArrayData(convert.SliceAnyToInterface(s.SshPublicKeys), types.String),
+					"sshAuthorizedKeys":          llx.ArrayData(parseAuthorizedKeys(strings.Join(s.SshPublicKeys, "\n")), types.Dict),
 					"faultDomains":               llx.ArrayData(convert.SliceAnyToInterface(s.FaultDomains), types.String),
 					"osVersion":                  llx.StringDataPtr(s.OsVersion),
 					"timeZone":                   llx.StringDataPtr(s.TimeZone),

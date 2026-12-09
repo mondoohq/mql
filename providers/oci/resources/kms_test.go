@@ -17,6 +17,7 @@ import (
 	"github.com/oracle/oci-go-sdk/v65/keymanagement"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // TestOciListVaultKeysAsksTheGivenCompartment pins the request that lists a
@@ -49,4 +50,67 @@ func TestOciListVaultKeysAsksTheGivenCompartment(t *testing.T) {
 	assert.Equal(t, "ocid1.vault..v1", *keys[0].VaultId)
 	require.Len(t, queries, 1)
 	assert.Contains(t, queries[0], "compartmentId=ocid1.compartment..app")
+}
+
+func TestResolveOciKmsKeyVersion(t *testing.T) {
+	v1 := &mqlOciKmsKeyVersion{Id: plugin.TValue[string]{Data: "ocid1.keyversion..v1", State: plugin.StateIsSet}}
+	v2 := &mqlOciKmsKeyVersion{Id: plugin.TValue[string]{Data: "ocid1.keyversion..v2", State: plugin.StateIsSet}}
+	key := &mqlOciKmsKey{KeyVersions: plugin.TValue[[]any]{Data: []any{v1, v2}, State: plugin.StateIsSet}}
+	keyField := plugin.TValue[*mqlOciKmsKey]{Data: key, State: plugin.StateIsSet}
+
+	t.Run("version listed by the key", func(t *testing.T) {
+		var field plugin.TValue[*mqlOciKmsKeyVersion]
+		got, err := resolveOciKmsKeyVersion(keyField, "ocid1.keyversion..v2", &field)
+		require.NoError(t, err)
+		assert.Same(t, v2, got)
+	})
+
+	t.Run("version the key does not list is null", func(t *testing.T) {
+		var field plugin.TValue[*mqlOciKmsKeyVersion]
+		got, err := resolveOciKmsKeyVersion(keyField, "ocid1.keyversion..gone", &field)
+		require.NoError(t, err)
+		assert.Nil(t, got)
+		assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, field.State)
+	})
+
+	t.Run("no version id is null", func(t *testing.T) {
+		var field plugin.TValue[*mqlOciKmsKeyVersion]
+		got, err := resolveOciKmsKeyVersion(keyField, "", &field)
+		require.NoError(t, err)
+		assert.Nil(t, got)
+		assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, field.State)
+	})
+
+	t.Run("no key is null", func(t *testing.T) {
+		var field plugin.TValue[*mqlOciKmsKeyVersion]
+		got, err := resolveOciKmsKeyVersion(plugin.TValue[*mqlOciKmsKey]{State: plugin.StateIsSet | plugin.StateIsNull}, "ocid1.keyversion..v1", &field)
+		require.NoError(t, err)
+		assert.Nil(t, got)
+		assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, field.State)
+	})
+
+	t.Run("a key that failed to resolve is an error", func(t *testing.T) {
+		var field plugin.TValue[*mqlOciKmsKeyVersion]
+		_, err := resolveOciKmsKeyVersion(plugin.TValue[*mqlOciKmsKey]{Error: assert.AnError, State: plugin.StateIsSet}, "ocid1.keyversion..v1", &field)
+		assert.ErrorIs(t, err, assert.AnError)
+	})
+}
+
+func TestOciKmsKeyVersionKey(t *testing.T) {
+	t.Run("returns the key that listed the version", func(t *testing.T) {
+		parent := &mqlOciKmsKey{}
+		v := &mqlOciKmsKeyVersion{}
+		v.parentKey = parent
+		got, err := v.key()
+		require.NoError(t, err)
+		assert.Same(t, parent, got)
+	})
+
+	t.Run("no parent and no key id is null", func(t *testing.T) {
+		v := &mqlOciKmsKeyVersion{}
+		got, err := v.key()
+		require.NoError(t, err)
+		assert.Nil(t, got)
+		assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, v.Key.State)
+	})
 }

@@ -132,3 +132,46 @@ func TestOciPrimaryEmail(t *testing.T) {
 		assert.False(t, verified)
 	})
 }
+
+func TestOciAppCryptoArgs(t *testing.T) {
+	t.Run("SAML app", func(t *testing.T) {
+		// Synthetic: a SAML service provider app encrypting with 3DES and RSA-v1.5.
+		app := &identitydomains.App{
+			IdTokenEncAlgo: new("A128GCM"),
+			UrnIetfParamsScimSchemasOracleIdcsExtensionSamlServiceProviderApp: &identitydomains.AppExtensionSamlServiceProviderApp{
+				EncryptAssertion:       new(true),
+				EncryptionAlgorithm:    identitydomains.AppExtensionSamlServiceProviderAppEncryptionAlgorithm3des,
+				KeyEncryptionAlgorithm: identitydomains.AppExtensionSamlServiceProviderAppKeyEncryptionAlgorithmV15,
+			},
+		}
+		args := ociAppCryptoArgs(app)
+		assert.Equal(t, "A128GCM", args["idTokenEncryptionAlgorithm"].Value)
+		assert.Equal(t, true, args["samlEncryptAssertion"].Value)
+		assert.Equal(t, "3DES", args["samlEncryptionAlgorithm"].Value)
+		assert.Equal(t, "RSA-v1.5", args["samlKeyEncryptionAlgorithm"].Value)
+	})
+
+	t.Run("app without the SAML extension", func(t *testing.T) {
+		// Synthetic: an OAuth-only app carries no SAML extension.
+		args := ociAppCryptoArgs(&identitydomains.App{})
+		assert.Nil(t, args["idTokenEncryptionAlgorithm"].Value)
+		assert.Nil(t, args["samlEncryptAssertion"].Value)
+		assert.Equal(t, "", args["samlEncryptionAlgorithm"].Value)
+		assert.Equal(t, "", args["samlKeyEncryptionAlgorithm"].Value)
+	})
+}
+
+func TestOciAppCertificateValues(t *testing.T) {
+	// Synthetic: the SDK types the value as an interface; only strings are certificates.
+	var str any = "MIIB"
+	var empty any = ""
+	var number any = 42.0
+	got := ociAppCertificateValues([]identitydomains.AppCertificates{
+		{X509Base64Certificate: &str},
+		{X509Base64Certificate: nil},
+		{X509Base64Certificate: &empty},
+		{X509Base64Certificate: &number},
+	})
+	assert.Equal(t, []string{"MIIB"}, got)
+	assert.Empty(t, ociAppCertificateValues(nil))
+}

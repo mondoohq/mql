@@ -685,6 +685,7 @@ func (o *mqlOciApigateway) certificates() ([]any, error) {
 				if err != nil {
 					return nil, err
 				}
+				mqlInstance.(*mqlOciApigatewayCertificate).cacheRegion = region
 				res = append(res, mqlInstance)
 			}
 			return res, nil
@@ -724,6 +725,28 @@ func (o *mqlOciApigatewayCertificate) id() (string, error) {
 
 type mqlOciApigatewayCertificateInternal struct {
 	ociCompartmentRef
+	cacheRegion string
+}
+
+// certificates reads the certificate's PEM, which the listing leaves out, and
+// parses the leaf together with its intermediates.
+func (o *mqlOciApigatewayCertificate) certificates() ([]any, error) {
+	if !ociStateHasContent(o.State.Data) || o.cacheRegion == "" {
+		return []any{}, nil
+	}
+	conn := o.MqlRuntime.Connection.(*connection.OciConnection)
+	svc, err := conn.ApiGatewayClient(o.cacheRegion)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := svc.GetCertificate(context.Background(), apigateway.GetCertificateRequest{
+		CertificateId: new(o.Id.Data),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return ociNetworkCertificates(o.MqlRuntime,
+		ociCertificateBundle(stringValue(resp.Certificate.Certificate), stringValue(resp.IntermediateCertificates)))
 }
 
 func (o *mqlOciApigatewayDeployment) region() (*mqlOciRegion, error) {

@@ -174,6 +174,7 @@ var regionalAccessors = map[string]func(*OciConnection, string) (endpointer, err
 	"KmsVaultClient":               func(c *OciConnection, r string) (endpointer, error) { return c.KmsVaultClient(r) },
 	"VaultsClient":                 func(c *OciConnection, r string) (endpointer, error) { return c.VaultsClient(r) },
 	"CertificatesManagementClient": func(c *OciConnection, r string) (endpointer, error) { return c.CertificatesManagementClient(r) },
+	"CertificatesClient":           func(c *OciConnection, r string) (endpointer, error) { return c.CertificatesClient(r) },
 
 	// Governance and observability
 	"AuditClient":                 func(c *OciConnection, r string) (endpointer, error) { return c.AuditClient(r) },

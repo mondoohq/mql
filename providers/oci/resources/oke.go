@@ -545,6 +545,7 @@ func (o *mqlOciOkeCluster) nodePools() ([]any, error) {
 			"nodeShapeConfig":     llx.DictData(nodeShapeConfig),
 			"bootVolumeSizeInGBs": llx.IntDataPtr(bootVolumeSizeInGBs),
 			"sshPublicKey":        llx.StringDataPtr(np.SshPublicKey),
+			"sshAuthorizedKeys":   llx.ArrayData(parseAuthorizedKeys(stringValue(np.SshPublicKey)), types.Dict),
 			"state":               llx.StringData(string(np.LifecycleState)),
 			"lifecycleDetails":    llx.StringDataPtr(np.LifecycleDetails),
 			"freeformTags":        llx.MapData(strMapToAny(np.FreeformTags), types.String),

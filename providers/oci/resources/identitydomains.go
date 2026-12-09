@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -693,7 +694,7 @@ func (o *mqlOciIdentityDomain) apps() ([]any, error) {
 	for i := range apps {
 		app := apps[i]
 
-		mqlApp, err := CreateResource(o.MqlRuntime, "oci.identity.domain.app", map[string]*llx.RawData{
+		args := map[string]*llx.RawData{
 			"__id":            llx.StringData(o.Id.Data + "/app/" + stringValue(app.Id)),
 			"id":              llx.StringDataPtr(app.Id),
 			"name":            llx.StringDataPtr(app.Name),
@@ -706,11 +707,19 @@ func (o *mqlOciIdentityDomain) apps() ([]any, error) {
 			"allowedGrants":   llx.ArrayData(stringsToAny(app.AllowedGrants), types.String),
 			"landingPageUrl":  llx.StringDataPtr(app.LandingPageUrl),
 			"isWebTierPolicy": llx.BoolData(boolValue(app.IsWebTierPolicy)),
-		})
+		}
+		maps.Copy(args, ociAppCryptoArgs(&app))
+		mqlApp, err := CreateResource(o.MqlRuntime, "oci.identity.domain.app", args)
 		if err != nil {
 			return nil, err
 		}
-		res = append(res, mqlApp)
+		a := mqlApp.(*mqlOciIdentityDomainApp)
+		a.cacheCertificates = ociAppCertificateValues(app.Certificates)
+		if saml := app.UrnIetfParamsScimSchemasOracleIdcsExtensionSamlServiceProviderApp; saml != nil {
+			a.cacheSamlSigningCertificate = stringValue(saml.SigningCertificate)
+			a.cacheSamlEncryptionCertificate = stringValue(saml.EncryptionCertificate)
+		}
+		res = append(res, a)
 	}
 
 	return res, nil
@@ -792,4 +801,58 @@ func ociGroupDescription(group identitydomains.Group) string {
 		return stringValue(ext.Description)
 	}
 	return ""
+}
+
+type mqlOciIdentityDomainAppInternal struct {
+	cacheCertificates              []string
+	cacheSamlSigningCertificate    string
+	cacheSamlEncryptionCertificate string
+}
+
+// ociAppCryptoArgs maps the encryption settings of an app. The SAML values
+// come from the SAML service provider extension, which only SAML apps carry;
+// the others leave those fields empty and samlEncryptAssertion null.
+func ociAppCryptoArgs(app *identitydomains.App) map[string]*llx.RawData {
+	args := map[string]*llx.RawData{
+		"idTokenEncryptionAlgorithm": llx.StringDataPtr(app.IdTokenEncAlgo),
+		"samlEncryptAssertion":       llx.BoolDataPtr(nil),
+		"samlEncryptionAlgorithm":    llx.StringData(""),
+		"samlKeyEncryptionAlgorithm": llx.StringData(""),
+	}
+	if saml := app.UrnIetfParamsScimSchemasOracleIdcsExtensionSamlServiceProviderApp; saml != nil {
+		args["samlEncryptAssertion"] = llx.BoolDataPtr(saml.EncryptAssertion)
+		args["samlEncryptionAlgorithm"] = llx.StringData(string(saml.EncryptionAlgorithm))
+		args["samlKeyEncryptionAlgorithm"] = llx.StringData(string(saml.KeyEncryptionAlgorithm))
+	}
+	return args
+}
+
+// ociAppCertificateValues collects the base64 certificates an app registered
+// as an OAuth client. The SDK types the value as an interface, since the
+// SCIM schema calls it binary; the service sends a string.
+func ociAppCertificateValues(certs []identitydomains.AppCertificates) []string {
+	out := make([]string, 0, len(certs))
+	for _, c := range certs {
+		if c.X509Base64Certificate == nil {
+			continue
+		}
+		if s, ok := (*c.X509Base64Certificate).(string); ok && s != "" {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func (o *mqlOciIdentityDomainApp) certificates() ([]any, error) {
+	return ociNetworkCertificates(o.MqlRuntime, ociCertificateBundle(o.cacheCertificates...))
+}
+
+func (o *mqlOciIdentityDomainApp) samlSigningCertificate() (plugin.Resource, error) {
+	return ociNetworkCertificate(o.MqlRuntime, o.cacheSamlSigningCertificate,
+		"SAML signing certificate of app "+o.Name.Data, &o.SamlSigningCertificate)
+}
+
+func (o *mqlOciIdentityDomainApp) samlEncryptionCertificate() (plugin.Resource, error) {
+	return ociNetworkCertificate(o.MqlRuntime, o.cacheSamlEncryptionCertificate,
+		"SAML encryption certificate of app "+o.Name.Data, &o.SamlEncryptionCertificate)
 }

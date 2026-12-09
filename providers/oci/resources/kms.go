@@ -484,7 +484,9 @@ func (o *mqlOciKmsKey) keyVersions() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
-		mqlInstance.(*mqlOciKmsKeyVersion).cacheVaultID = stringValue(v.VaultId)
+		version := mqlInstance.(*mqlOciKmsKeyVersion)
+		version.cacheVaultID = stringValue(v.VaultId)
+		version.parentKey = o
 		res = append(res, mqlInstance)
 	}
 
@@ -493,4 +495,41 @@ func (o *mqlOciKmsKey) keyVersions() ([]any, error) {
 
 func (o *mqlOciKmsKeyVersion) id() (string, error) {
 	return "oci.kms.keyVersion/" + o.Id.Data, nil
+}
+
+// key returns the key whose version list produced this version, which is
+// every path a key version is created on today. The id lookup is the fallback
+// for a version built any other way.
+func (o *mqlOciKmsKeyVersion) key() (*mqlOciKmsKey, error) {
+	if o.parentKey != nil {
+		return o.parentKey, nil
+	}
+	return resolveOciKmsKey(o.MqlRuntime, ocidOrEmpty(o.KeyId.Data), &o.Key)
+}
+
+// resolveOciKmsKeyVersion picks a key version out of the versions of the key
+// that owns it. A key version has no lookup of its own, so the key's listed
+// versions are the only place it can be read from. The field is marked null
+// when there is no version id, no key, or the key does not list the version.
+func resolveOciKmsKeyVersion(key plugin.TValue[*mqlOciKmsKey], versionID string, field *plugin.TValue[*mqlOciKmsKeyVersion]) (*mqlOciKmsKeyVersion, error) {
+	if versionID == "" {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	if key.Error != nil {
+		return nil, key.Error
+	}
+	if key.Data == nil {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	versions := key.Data.GetKeyVersions()
+	if versions.Error != nil {
+		return nil, versions.Error
+	}
+	if v := ociKeyVersionByID(versions.Data, versionID); v != nil {
+		return v, nil
+	}
+	field.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
 }
