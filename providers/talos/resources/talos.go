@@ -244,13 +244,22 @@ func initTalosResources(runtime *plugin.Runtime, args map[string]*llx.RawData) (
 }
 
 func (r *mqlTalosResources) list() ([]any, error) {
-	items, err := talosConnection(r.MqlRuntime).List(r.Namespace.Data, r.ResolvedType.Data)
+	conn := talosConnection(r.MqlRuntime)
+	sensitive, err := conn.Sensitive(r.ResolvedType.Data)
+	if err != nil {
+		return nil, refused(err)
+	}
+	items, err := conn.List(r.Namespace.Data, r.ResolvedType.Data)
 	if err != nil {
 		return nil, refused(err)
 	}
 	list := make([]any, 0, len(items))
 	for _, item := range items {
-		res, err := newResource(r.MqlRuntime, item)
+		args, err := resourceArgs(item, sensitive)
+		if err != nil {
+			return nil, err
+		}
+		res, err := CreateResource(r.MqlRuntime, "talos.resource", args)
 		if err != nil {
 			return nil, err
 		}
@@ -259,7 +268,11 @@ func (r *mqlTalosResources) list() ([]any, error) {
 	return list, nil
 }
 
-func newResource(runtime *plugin.Runtime, item resource.Resource) (plugin.Resource, error) {
+// resourceArgs returns a Talos API resource as the fields of talos.resource.
+// The spec of a sensitive resource holds keys, tokens and passphrases, so it
+// is withheld and the field is null, as the machine configuration's secrets
+// are removed.
+func resourceArgs(item resource.Resource, sensitive bool) (map[string]*llx.RawData, error) {
 	m, err := connection.Marshal(item)
 	if err != nil {
 		return nil, err
@@ -268,18 +281,22 @@ func newResource(runtime *plugin.Runtime, item resource.Resource) (plugin.Resour
 	if err != nil {
 		return nil, err
 	}
-	spec, err := toDict(m["spec"])
-	if err != nil {
-		return nil, err
+	spec := llx.NilData
+	if !sensitive {
+		s, err := toDict(m["spec"])
+		if err != nil {
+			return nil, err
+		}
+		spec = llx.DictData(s)
 	}
 	md := item.Metadata()
-	return CreateResource(runtime, "talos.resource", map[string]*llx.RawData{
+	return map[string]*llx.RawData{
 		"__id":      llx.StringData("talos.resource/" + md.Namespace() + "/" + md.Type() + "/" + md.ID()),
 		"type":      llx.StringData(md.Type()),
 		"namespace": llx.StringData(md.Namespace()),
 		"id":        llx.StringData(md.ID()),
 		"version":   llx.StringData(md.Version().String()),
 		"metadata":  llx.DictData(metadata),
-		"spec":      llx.DictData(spec),
-	})
+		"spec":      spec,
+	}, nil
 }

@@ -15,6 +15,8 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/config/generate"
 	"github.com/siderolabs/talos/pkg/machinery/config/generate/secrets"
 	"github.com/siderolabs/talos/pkg/machinery/config/machine"
+	"github.com/siderolabs/talos/pkg/machinery/resources/network"
+	talossecrets "github.com/siderolabs/talos/pkg/machinery/resources/secrets"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers/talos/connection"
 )
@@ -152,5 +154,53 @@ func TestRefused(t *testing.T) {
 	other := errors.New("talos: connection refused")
 	if got := refused(other); got != other {
 		t.Errorf("refused(%v) = %v, want it unchanged", other, got)
+	}
+}
+
+// TestResourceArgsWithholdsSensitiveSpec checks that the spec of a sensitive
+// resource never reaches talos.resource, while its metadata does.
+func TestResourceArgsWithholdsSensitiveSpec(t *testing.T) {
+	// Synthetic: an OSRootSecrets resource with a token, the type the Talos
+	// machinery marks sensitive; no live node was read.
+	const token = "abcdef.0123456789abcdef"
+	root := talossecrets.NewOSRoot(talossecrets.OSRootID)
+	root.TypedSpec().Token = token
+	def := talossecrets.OSRootExtension{}.ResourceDefinition()
+	if !connection.IsSensitive(&def) {
+		t.Fatal("OSRootSecrets is not marked sensitive")
+	}
+
+	args, err := resourceArgs(root, connection.IsSensitive(&def))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if args["spec"].Value != nil {
+		t.Errorf("spec = %#v, want null for a sensitive resource", args["spec"].Value)
+	}
+	if args["id"].Value != "os" || args["type"].Value != talossecrets.OSRootType {
+		t.Errorf("id, type = %v, %v", args["id"].Value, args["type"].Value)
+	}
+	for k, v := range args {
+		data, _ := json.Marshal(v.Value)
+		if strings.Contains(string(data), token) {
+			t.Errorf("%s holds the token: %s", k, data)
+		}
+	}
+}
+
+func TestResourceArgsKeepsSpec(t *testing.T) {
+	// Synthetic: a HostnameStatus, which the Talos machinery does not mark
+	// sensitive.
+	hs := network.NewHostnameStatus(network.NamespaceName, "hostname")
+	hs.TypedSpec().Hostname = "talos-cp-1"
+	def := network.HostnameStatusExtension{}.ResourceDefinition()
+
+	args, err := resourceArgs(hs, connection.IsSensitive(&def))
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec, ok := args["spec"].Value.(map[string]any)
+	if !ok || spec["hostname"] != "talos-cp-1" {
+		t.Errorf("spec = %#v, want hostname talos-cp-1", args["spec"].Value)
 	}
 }
