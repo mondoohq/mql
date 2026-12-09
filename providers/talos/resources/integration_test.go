@@ -94,6 +94,20 @@ func TestIntegrationReader(t *testing.T) {
 	if _, err := conn.ReadFile("/proc/sys/net/ipv4/tcp_syncookies"); !errors.Is(err, connection.ErrNeedsAdmin) {
 		t.Errorf("ReadFile error = %v, want ErrNeedsAdmin", err)
 	}
+
+	// A reader lists the volumes and their status, but not the volume
+	// configuration with the cipher and the key slots.
+	volumes := talos.GetVolumes()
+	if volumes.Error != nil || len(volumes.Data) == 0 {
+		t.Fatalf("volumes = %d, %v", len(volumes.Data), volumes.Error)
+	}
+	vol := volumes.Data[0].(*mqlTalosVolume)
+	if vol.Id.Data == "" || vol.EncryptionProvider.Data == "" {
+		t.Errorf("volume id, encryptionProvider = %q, %q", vol.Id.Data, vol.EncryptionProvider.Data)
+	}
+	if c := vol.GetEncryptionCipher(); !errors.Is(c.Error, llx.ErrForbidden) {
+		t.Errorf("encryptionCipher error = %v, want Forbidden", c.Error)
+	}
 }
 
 func TestIntegrationAdmin(t *testing.T) {
@@ -112,5 +126,19 @@ func TestIntegrationAdmin(t *testing.T) {
 	mc := mustTalos(t, runtime).GetMachineConfig()
 	if mc.Error != nil || len(mc.Data) == 0 {
 		t.Fatalf("machineConfig = %d documents, %v", len(mc.Data), mc.Error)
+	}
+
+	volumes := mustTalos(t, runtime).GetVolumes()
+	if volumes.Error != nil || len(volumes.Data) == 0 {
+		t.Fatalf("volumes = %d, %v", len(volumes.Data), volumes.Error)
+	}
+	for _, v := range volumes.Data {
+		vol := v.(*mqlTalosVolume)
+		if c := vol.GetEncryptionCipher(); c.Error != nil {
+			t.Errorf("volume %s encryptionCipher error = %v", vol.Id.Data, c.Error)
+		}
+		if k := vol.GetEncryptionKeys(); k.Error != nil {
+			t.Errorf("volume %s encryptionKeys error = %v", vol.Id.Data, k.Error)
+		}
 	}
 }

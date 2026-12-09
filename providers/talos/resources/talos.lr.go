@@ -15,11 +15,13 @@ import (
 
 // The MQL type names exposed as public consts for ease of reference.
 const (
-	ResourceTalos                string = "talos"
-	ResourceTalosVersion         string = "talos.version"
-	ResourceTalosKernelParameter string = "talos.kernelParameter"
-	ResourceTalosResources       string = "talos.resources"
-	ResourceTalosResource        string = "talos.resource"
+	ResourceTalos                    string = "talos"
+	ResourceTalosVersion             string = "talos.version"
+	ResourceTalosKernelParameter     string = "talos.kernelParameter"
+	ResourceTalosResources           string = "talos.resources"
+	ResourceTalosResource            string = "talos.resource"
+	ResourceTalosVolume              string = "talos.volume"
+	ResourceTalosVolumeEncryptionKey string = "talos.volume.encryptionKey"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -45,6 +47,14 @@ func init() {
 		"talos.resource": {
 			// to override args, implement: initTalosResource(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createTalosResource,
+		},
+		"talos.volume": {
+			// to override args, implement: initTalosVolume(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTalosVolume,
+		},
+		"talos.volume.encryptionKey": {
+			// to override args, implement: initTalosVolumeEncryptionKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTalosVolumeEncryptionKey,
 		},
 	}
 }
@@ -126,6 +136,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"talos.machineConfig": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTalos).GetMachineConfig()).ToDataRes(types.Array(types.Dict))
 	},
+	"talos.volumes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTalos).GetVolumes()).ToDataRes(types.Array(types.Resource("talos.volume")))
+	},
 	"talos.version.tag": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTalosVersion).GetTag()).ToDataRes(types.String)
 	},
@@ -183,6 +196,63 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"talos.resource.spec": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTalosResource).GetSpec()).ToDataRes(types.Dict)
 	},
+	"talos.volume.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTalosVolume).GetId()).ToDataRes(types.String)
+	},
+	"talos.volume.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTalosVolume).GetType()).ToDataRes(types.String)
+	},
+	"talos.volume.phase": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTalosVolume).GetPhase()).ToDataRes(types.String)
+	},
+	"talos.volume.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTalosVolume).GetLocation()).ToDataRes(types.String)
+	},
+	"talos.volume.filesystem": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTalosVolume).GetFilesystem()).ToDataRes(types.String)
+	},
+	"talos.volume.size": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTalosVolume).GetSize()).ToDataRes(types.Int)
+	},
+	"talos.volume.encryptionProvider": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTalosVolume).GetEncryptionProvider()).ToDataRes(types.String)
+	},
+	"talos.volume.encryptionKeyTypes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTalosVolume).GetEncryptionKeyTypes()).ToDataRes(types.Array(types.String))
+	},
+	"talos.volume.encryptionSlot": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTalosVolume).GetEncryptionSlot()).ToDataRes(types.Int)
+	},
+	"talos.volume.encryptionCipher": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTalosVolume).GetEncryptionCipher()).ToDataRes(types.String)
+	},
+	"talos.volume.encryptionKeySize": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTalosVolume).GetEncryptionKeySize()).ToDataRes(types.Int)
+	},
+	"talos.volume.encryptionKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTalosVolume).GetEncryptionKeys()).ToDataRes(types.Array(types.Resource("talos.volume.encryptionKey")))
+	},
+	"talos.volume.encryptionKey.slot": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTalosVolumeEncryptionKey).GetSlot()).ToDataRes(types.Int)
+	},
+	"talos.volume.encryptionKey.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTalosVolumeEncryptionKey).GetType()).ToDataRes(types.String)
+	},
+	"talos.volume.encryptionKey.kmsEndpoint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTalosVolumeEncryptionKey).GetKmsEndpoint()).ToDataRes(types.String)
+	},
+	"talos.volume.encryptionKey.tpmPcrs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTalosVolumeEncryptionKey).GetTpmPcrs()).ToDataRes(types.Array(types.Int))
+	},
+	"talos.volume.encryptionKey.tpmPubKeyPcrs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTalosVolumeEncryptionKey).GetTpmPubKeyPcrs()).ToDataRes(types.Array(types.Int))
+	},
+	"talos.volume.encryptionKey.tpmCheckSecureBootOnEnroll": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTalosVolumeEncryptionKey).GetTpmCheckSecureBootOnEnroll()).ToDataRes(types.Bool)
+	},
+	"talos.volume.encryptionKey.lockToState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTalosVolumeEncryptionKey).GetLockToState()).ToDataRes(types.Bool)
+	},
 }
 
 func GetData(resource plugin.Resource, field string, args map[string]*llx.RawData) *plugin.DataRes {
@@ -209,6 +279,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"talos.machineConfig": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTalos).MachineConfig, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"talos.volumes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTalos).Volumes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"talos.version.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -303,6 +377,90 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlTalosResource).Spec, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
 	},
+	"talos.volume.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTalosVolume).__id, ok = v.Value.(string)
+		return
+	},
+	"talos.volume.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTalosVolume).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"talos.volume.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTalosVolume).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"talos.volume.phase": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTalosVolume).Phase, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"talos.volume.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTalosVolume).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"talos.volume.filesystem": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTalosVolume).Filesystem, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"talos.volume.size": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTalosVolume).Size, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"talos.volume.encryptionProvider": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTalosVolume).EncryptionProvider, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"talos.volume.encryptionKeyTypes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTalosVolume).EncryptionKeyTypes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"talos.volume.encryptionSlot": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTalosVolume).EncryptionSlot, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"talos.volume.encryptionCipher": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTalosVolume).EncryptionCipher, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"talos.volume.encryptionKeySize": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTalosVolume).EncryptionKeySize, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"talos.volume.encryptionKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTalosVolume).EncryptionKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"talos.volume.encryptionKey.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTalosVolumeEncryptionKey).__id, ok = v.Value.(string)
+		return
+	},
+	"talos.volume.encryptionKey.slot": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTalosVolumeEncryptionKey).Slot, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"talos.volume.encryptionKey.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTalosVolumeEncryptionKey).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"talos.volume.encryptionKey.kmsEndpoint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTalosVolumeEncryptionKey).KmsEndpoint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"talos.volume.encryptionKey.tpmPcrs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTalosVolumeEncryptionKey).TpmPcrs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"talos.volume.encryptionKey.tpmPubKeyPcrs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTalosVolumeEncryptionKey).TpmPubKeyPcrs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"talos.volume.encryptionKey.tpmCheckSecureBootOnEnroll": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTalosVolumeEncryptionKey).TpmCheckSecureBootOnEnroll, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"talos.volume.encryptionKey.lockToState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTalosVolumeEncryptionKey).LockToState, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 }
 
 func SetData(resource plugin.Resource, field string, val *llx.RawData) error {
@@ -335,6 +493,7 @@ type mqlTalos struct {
 	Version          plugin.TValue[*mqlTalosVersion]
 	KernelParameters plugin.TValue[[]any]
 	MachineConfig    plugin.TValue[[]any]
+	Volumes          plugin.TValue[[]any]
 }
 
 // createTalos creates a new instance of this resource
@@ -409,6 +568,22 @@ func (c *mqlTalos) GetKernelParameters() *plugin.TValue[[]any] {
 func (c *mqlTalos) GetMachineConfig() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.MachineConfig, func() ([]any, error) {
 		return c.machineConfig()
+	})
+}
+
+func (c *mqlTalos) GetVolumes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Volumes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("talos", c.__id, "volumes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.volumes()
 	})
 }
 
@@ -673,4 +848,193 @@ func (c *mqlTalosResource) GetMetadata() *plugin.TValue[any] {
 
 func (c *mqlTalosResource) GetSpec() *plugin.TValue[any] {
 	return &c.Spec
+}
+
+// mqlTalosVolume for the talos.volume resource
+type mqlTalosVolume struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTalosVolumeInternal
+	Id                 plugin.TValue[string]
+	Type               plugin.TValue[string]
+	Phase              plugin.TValue[string]
+	Location           plugin.TValue[string]
+	Filesystem         plugin.TValue[string]
+	Size               plugin.TValue[int64]
+	EncryptionProvider plugin.TValue[string]
+	EncryptionKeyTypes plugin.TValue[[]any]
+	EncryptionSlot     plugin.TValue[int64]
+	EncryptionCipher   plugin.TValue[string]
+	EncryptionKeySize  plugin.TValue[int64]
+	EncryptionKeys     plugin.TValue[[]any]
+}
+
+// createTalosVolume creates a new instance of this resource
+func createTalosVolume(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTalosVolume{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("talos.volume", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTalosVolume) MqlName() string {
+	return "talos.volume"
+}
+
+func (c *mqlTalosVolume) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTalosVolume) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlTalosVolume) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlTalosVolume) GetPhase() *plugin.TValue[string] {
+	return &c.Phase
+}
+
+func (c *mqlTalosVolume) GetLocation() *plugin.TValue[string] {
+	return &c.Location
+}
+
+func (c *mqlTalosVolume) GetFilesystem() *plugin.TValue[string] {
+	return &c.Filesystem
+}
+
+func (c *mqlTalosVolume) GetSize() *plugin.TValue[int64] {
+	return &c.Size
+}
+
+func (c *mqlTalosVolume) GetEncryptionProvider() *plugin.TValue[string] {
+	return &c.EncryptionProvider
+}
+
+func (c *mqlTalosVolume) GetEncryptionKeyTypes() *plugin.TValue[[]any] {
+	return &c.EncryptionKeyTypes
+}
+
+func (c *mqlTalosVolume) GetEncryptionSlot() *plugin.TValue[int64] {
+	return &c.EncryptionSlot
+}
+
+func (c *mqlTalosVolume) GetEncryptionCipher() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.EncryptionCipher, func() (string, error) {
+		return c.encryptionCipher()
+	})
+}
+
+func (c *mqlTalosVolume) GetEncryptionKeySize() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.EncryptionKeySize, func() (int64, error) {
+		return c.encryptionKeySize()
+	})
+}
+
+func (c *mqlTalosVolume) GetEncryptionKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.EncryptionKeys, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("talos.volume", c.__id, "encryptionKeys")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.encryptionKeys()
+	})
+}
+
+// mqlTalosVolumeEncryptionKey for the talos.volume.encryptionKey resource
+type mqlTalosVolumeEncryptionKey struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlTalosVolumeEncryptionKeyInternal it will be used here
+	Slot                       plugin.TValue[int64]
+	Type                       plugin.TValue[string]
+	KmsEndpoint                plugin.TValue[string]
+	TpmPcrs                    plugin.TValue[[]any]
+	TpmPubKeyPcrs              plugin.TValue[[]any]
+	TpmCheckSecureBootOnEnroll plugin.TValue[bool]
+	LockToState                plugin.TValue[bool]
+}
+
+// createTalosVolumeEncryptionKey creates a new instance of this resource
+func createTalosVolumeEncryptionKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTalosVolumeEncryptionKey{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("talos.volume.encryptionKey", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTalosVolumeEncryptionKey) MqlName() string {
+	return "talos.volume.encryptionKey"
+}
+
+func (c *mqlTalosVolumeEncryptionKey) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTalosVolumeEncryptionKey) GetSlot() *plugin.TValue[int64] {
+	return &c.Slot
+}
+
+func (c *mqlTalosVolumeEncryptionKey) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlTalosVolumeEncryptionKey) GetKmsEndpoint() *plugin.TValue[string] {
+	return &c.KmsEndpoint
+}
+
+func (c *mqlTalosVolumeEncryptionKey) GetTpmPcrs() *plugin.TValue[[]any] {
+	return &c.TpmPcrs
+}
+
+func (c *mqlTalosVolumeEncryptionKey) GetTpmPubKeyPcrs() *plugin.TValue[[]any] {
+	return &c.TpmPubKeyPcrs
+}
+
+func (c *mqlTalosVolumeEncryptionKey) GetTpmCheckSecureBootOnEnroll() *plugin.TValue[bool] {
+	return &c.TpmCheckSecureBootOnEnroll
+}
+
+func (c *mqlTalosVolumeEncryptionKey) GetLockToState() *plugin.TValue[bool] {
+	return &c.LockToState
 }
