@@ -137,19 +137,9 @@ func readOrcaStateDB(afs *afero.Afero, dbPath string) (orcaProfileState, error) 
 	defer os.RemoveAll(tmpDir)
 
 	localDB := filepath.Join(tmpDir, "profile-state.db")
-	hasWAL := false
-	for _, suffix := range []string{"", "-wal"} {
-		data, err := readBoundedRegularFile(afs, dbPath+suffix, orcaStateDBMaxSize)
-		if err != nil {
-			if suffix != "" && isAbsentPath(err) {
-				continue
-			}
-			return orcaProfileState{}, err
-		}
-		if err := os.WriteFile(localDB+suffix, data, 0o600); err != nil {
-			return orcaProfileState{}, err
-		}
-		hasWAL = suffix != ""
+	hasWAL, err := copySQLiteOffTarget(afs, dbPath, localDB, orcaStateDBMaxSize)
+	if err != nil {
+		return orcaProfileState{}, err
 	}
 
 	db, err := openUntrustedSQLite(localDB, hasWAL)

@@ -7,9 +7,11 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"os"
 	"time"
 
 	_ "github.com/glebarez/go-sqlite" // registers the "sqlite" database/sql driver
+	"github.com/spf13/afero"
 )
 
 // untrustedSQLiteTimeout bounds every statement run against a database copied
@@ -35,6 +37,27 @@ func openUntrustedSQLite(localPath string, hasWAL bool) (*sql.DB, error) {
 		}
 	}
 	return sql.Open("sqlite", "file:"+localPath+"?mode=ro&immutable=1&_pragma=query_only(1)&_pragma=trusted_schema(0)")
+}
+
+// copySQLiteOffTarget copies a database and its write-ahead log, when it has
+// one, off the target to localPath, since the target may be remote. It
+// reports whether a log was copied, for openUntrustedSQLite.
+func copySQLiteOffTarget(afs *afero.Afero, dbPath, localPath string, maxSize int64) (bool, error) {
+	hasWAL := false
+	for _, suffix := range []string{"", "-wal"} {
+		data, err := readBoundedRegularFile(afs, dbPath+suffix, maxSize)
+		if err != nil {
+			if suffix != "" && isAbsentPath(err) {
+				continue
+			}
+			return false, err
+		}
+		if err := os.WriteFile(localPath+suffix, data, 0o600); err != nil {
+			return false, err
+		}
+		hasWAL = suffix != ""
+	}
+	return hasWAL, nil
 }
 
 func checkpointSQLiteCopy(localPath string) error {

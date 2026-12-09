@@ -58,6 +58,9 @@ type mqlOllamaConfigInternal struct {
 	// none was found; launchdPath is its property list.
 	launchd     *ollama.LaunchdServer
 	launchdPath string
+	// app is the Ollama app for macOS when it starts the server, nil
+	// otherwise.
+	app *ollamaApp
 
 	isInstalled  bool
 	serverBinary string
@@ -135,13 +138,16 @@ func (c *mqlOllamaConfig) resolve() (*ollama.Config, error) {
 					c.serverBinary = job.Binary
 				}
 			}
+		} else if app := c.findOllamaApp(afs); app != nil {
+			c.app, launchdHome = app, app.user.home
+			c.vars, c.sources = app.vars, app.sources
 		}
 	}
 
 	if c.serverBinary == "" {
 		c.serverBinary = c.findBinary(unit)
 	}
-	c.isInstalled = hasUnit || launched || c.launchd != nil || c.serverBinary != ""
+	c.isInstalled = hasUnit || launched || c.launchd != nil || c.app != nil || c.serverBinary != ""
 
 	if !c.isInstalled {
 		c.resolved = true
@@ -181,12 +187,14 @@ func (c *mqlOllamaConfig) resolve() (*ollama.Config, error) {
 		}
 	}
 
+	if c.app != nil && ollama.AppDisablesCloud(c.vars, settings) {
+		c.vars["OLLAMA_NO_CLOUD"] = "1"
+		c.sources["OLLAMA_NO_CLOUD"] = path.Join(c.ollamaDir, "server.json")
+	}
+
 	c.cfg = ollama.Resolve(c.vars, home, settings)
 	c.cfg.Sources = c.sources
-	c.cfg.Files = unit.Files()
-	if c.launchd != nil {
-		c.cfg.Files = []string{c.launchdPath}
-	}
+	c.cfg.Files = c.configFiles(unit)
 	c.resolved = true
 	return c.cfg, nil
 }
@@ -450,13 +458,20 @@ func (c *mqlOllamaConfig) files() ([]any, error) {
 	if _, err := c.resolve(); err != nil {
 		return nil, err
 	}
-	if c.launchd != nil {
-		return []any{c.launchdPath}, nil
+	return toAnySlice(c.configFiles(c.unit)), nil
+}
+
+// configFiles lists the files the server's configuration was read from.
+func (c *mqlOllamaConfig) configFiles(unit *systemd.UnitEnv) []string {
+	switch {
+	case c.launchd != nil:
+		return []string{c.launchdPath}
+	case c.app != nil && c.app.dbPath != "":
+		return []string{c.app.dbPath}
+	case unit == nil:
+		return []string{}
 	}
-	if c.unit == nil {
-		return []any{}, nil
-	}
-	return toAnySlice(c.unit.Files()), nil
+	return unit.Files()
 }
 
 // variables reports the declared Ollama settings. The filter is a reduction
