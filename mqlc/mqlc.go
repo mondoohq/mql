@@ -293,6 +293,14 @@ type CompilerConfig struct {
 	// exactly: nothing is marked and the runtime keeps propagating null.
 	Strict bool
 
+	// FieldValues limits the values of a field, by "<resource>.<field>", for
+	// example "asset.platform". The compile fails when the MQL compares such a
+	// field with a string that is not one of the values, or with a regular
+	// expression that matches none of them. A field that is a list is checked
+	// in contains. Empty by default: the compiler then accepts each value, as
+	// it always did. A lint uses it to find a name that no provider sets.
+	FieldValues map[string][]string
+
 	// Translations is the downgrade catalog of the loaded providers, and
 	// DowngradeFloor the oldest version of each provider this compile should
 	// still serve (ADR 040 part 6). Both are supplied by the caller: mqlc has no

@@ -189,6 +189,10 @@ func compileArrayUnique(c *compiler, typ types.Type, ref uint64, id string, call
 }
 
 func compileArrayContains(c *compiler, typ types.Type, ref uint64, id string, call *parser.Call) (types.Type, error) {
+	if err := c.checkContainedFieldValue(ref, call); err != nil {
+		return types.Nil, err
+	}
+
 	_, err := compileArrayWhere(c, typ, ref, "where", call)
 	if err != nil {
 		return types.Nil, err
