@@ -39,11 +39,11 @@ func (r *mqlMongodbatlasCluster) advancedConfiguration() (*mqlMongodbatlasCluste
 		// still being created) answers 404, and a credential without project
 		// read answers 401/403. Both leave the configuration unknown, which is
 		// null rather than a set of fabricated defaults.
-		if isAccessDenied(httpResp) || (httpResp != nil && httpResp.StatusCode == http.StatusNotFound) {
+		if nullOnDenied(httpResp) || (httpResp != nil && httpResp.StatusCode == http.StatusNotFound) {
 			r.AdvancedConfiguration.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}
-		return nil, err
+		return nil, atlasError(httpResp, err)
 	}
 
 	res, err := CreateResource(r.MqlRuntime, "mongodbatlas.clusterAdvancedConfig", map[string]*llx.RawData{
@@ -93,12 +93,12 @@ func (r *mqlMongodbatlasCluster) onlineArchives() ([]any, error) {
 			// A cluster tier that cannot hold an online archive answers 404,
 			// and a denied read answers 401/403. Neither establishes that the
 			// cluster archives nothing, so the field is null.
-			if isAccessDenied(httpResp) || (httpResp != nil && httpResp.StatusCode == http.StatusNotFound) {
+			if nullOnDenied(httpResp) || (httpResp != nil && httpResp.StatusCode == http.StatusNotFound) {
 				r.OnlineArchives.State = plugin.StateIsSet | plugin.StateIsNull
 				out = nil
 				return 0, nil
 			}
-			return 0, err
+			return 0, atlasError(httpResp, err)
 		}
 		results := resp.GetResults()
 		for i := range results {

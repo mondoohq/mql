@@ -100,13 +100,13 @@ func (r *mqlMongodbatlas) fetchOrgSettings() (*admin.OrganizationSettings, error
 	}
 	settings, httpResp, err := atlasClient(r.MqlRuntime).OrganizationsAPI.GetOrgSettings(context.Background(), oid).Execute()
 	if err != nil {
-		if isAccessDenied(httpResp) || (httpResp != nil && httpResp.StatusCode == http.StatusNotFound) {
+		if nullOnDenied(httpResp) || (httpResp != nil && httpResp.StatusCode == http.StatusNotFound) {
 			// Degrade: leave orgSettings nil and mark done. Each dependent
 			// accessor checks `s == nil` and renders its field null.
 			r.orgSettingsDone = true
 			return nil, nil
 		}
-		return nil, err
+		return nil, atlasError(httpResp, err)
 	}
 	r.orgSettings = settings
 	r.orgSettingsDone = true
@@ -124,11 +124,11 @@ func (r *mqlMongodbatlas) organizationName() (string, error) {
 	}
 	org, httpResp, err := atlasClient(r.MqlRuntime).OrganizationsAPI.GetOrg(context.Background(), oid).Execute()
 	if err != nil {
-		if isAccessDenied(httpResp) || (httpResp != nil && httpResp.StatusCode == http.StatusNotFound) {
+		if nullOnDenied(httpResp) || (httpResp != nil && httpResp.StatusCode == http.StatusNotFound) {
 			r.OrganizationName.State = plugin.StateIsSet | plugin.StateIsNull
 			return "", nil
 		}
-		return "", err
+		return "", atlasError(httpResp, err)
 	}
 	return org.GetName(), nil
 }

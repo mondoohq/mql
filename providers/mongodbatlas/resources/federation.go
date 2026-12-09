@@ -27,11 +27,11 @@ func (r *mqlMongodbatlas) federationSettings() (*mqlMongodbatlasFederationConfig
 		// An organization without federation configured returns 404, and a
 		// credential without org-owner access returns 401/403; both degrade to
 		// null rather than failing the scan.
-		if isAccessDenied(httpResp) || (httpResp != nil && httpResp.StatusCode == http.StatusNotFound) {
+		if nullOnDenied(httpResp) || (httpResp != nil && httpResp.StatusCode == http.StatusNotFound) {
 			r.FederationSettings.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}
-		return nil, err
+		return nil, atlasError(httpResp, err)
 	}
 	res, err := CreateResource(r.MqlRuntime, "mongodbatlas.federationConfig", map[string]*llx.RawData{
 		"__id":                   llx.StringData("mongodbatlas.federationConfig/" + fs.GetId()),
@@ -89,11 +89,11 @@ func (r *mqlMongodbatlasFederationConfig) identityProvider() (*mqlMongodbatlasId
 	fedID := r.Id.Data
 	idp, httpResp, err := atlasClient(r.MqlRuntime).FederatedAuthenticationAPI.GetIdentityProvider(context.Background(), fedID, r.cacheIdpID).Execute()
 	if err != nil {
-		if isAccessDenied(httpResp) || (httpResp != nil && httpResp.StatusCode == http.StatusNotFound) {
+		if nullOnDenied(httpResp) || (httpResp != nil && httpResp.StatusCode == http.StatusNotFound) {
 			r.IdentityProvider.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}
-		return nil, err
+		return nil, atlasError(httpResp, err)
 	}
 	return newMqlMongodbatlasIdentityProvider(r.MqlRuntime, fedID, *idp)
 }

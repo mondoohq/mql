@@ -41,11 +41,11 @@ func (r *mqlMongodbatlasCluster) backupSchedule() (*mqlMongodbatlasBackupSchedul
 	schedule, httpResp, err := atlasClient(r.MqlRuntime).CloudBackupsAPI.
 		GetBackupSchedule(context.Background(), pid, r.Name.Data).Execute()
 	if err != nil {
-		if isAccessDenied(httpResp) || (httpResp != nil && httpResp.StatusCode == http.StatusNotFound) {
+		if nullOnDenied(httpResp) || (httpResp != nil && httpResp.StatusCode == http.StatusNotFound) {
 			r.BackupSchedule.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}
-		return nil, err
+		return nil, atlasError(httpResp, err)
 	}
 
 	policyItems := []any{}
@@ -169,11 +169,11 @@ func (r *mqlMongodbatlas) snapshotExportBuckets() ([]any, error) {
 			// empty list is read as "no such path exists". A credential without
 			// the backup role has not established that, and must not assert it;
 			// render null instead of failing the whole query.
-			if isAccessDenied(httpResp) {
+			if nullOnDenied(httpResp) {
 				r.SnapshotExportBuckets.State = plugin.StateIsSet | plugin.StateIsNull
 				return nil, nil
 			}
-			return nil, err
+			return nil, atlasError(httpResp, err)
 		}
 		results := resp.GetResults()
 		for i := range results {

@@ -99,11 +99,11 @@ func (r *mqlMongodbatlasApiKey) accessList() ([]any, error) {
 			// An empty access list is precisely the finding this accessor
 			// reports, so a denied read must not render as one. Null instead,
 			// which fails an audit over it rather than passing it vacuously.
-			if isAccessDenied(httpResp) {
+			if nullOnDenied(httpResp) {
 				r.AccessList.State = plugin.StateIsSet | plugin.StateIsNull
 				return nil, nil
 			}
-			return nil, err
+			return nil, atlasError(httpResp, err)
 		}
 		results := resp.GetResults()
 		for i := range results {
@@ -139,11 +139,11 @@ func (r *mqlMongodbatlasServiceAccount) accessList() ([]any, error) {
 			ListOrgAccessList(ctx, oid, clientID).
 			ItemsPerPage(pageSize).PageNum(page).Execute()
 		if err != nil {
-			if isAccessDenied(httpResp) {
+			if nullOnDenied(httpResp) {
 				r.AccessList.State = plugin.StateIsSet | plugin.StateIsNull
 				return nil, nil
 			}
-			return nil, err
+			return nil, atlasError(httpResp, err)
 		}
 		results := resp.GetResults()
 		for i := range results {
@@ -182,11 +182,11 @@ func (r *mqlMongodbatlasServiceAccount) projects() ([]any, error) {
 		if err != nil {
 			// A denied read establishes nothing about the account's reach, so
 			// it must not render as "assigned to no project".
-			if isAccessDenied(httpResp) {
+			if nullOnDenied(httpResp) {
 				r.Projects.State = plugin.StateIsSet | plugin.StateIsNull
 				return nil, nil
 			}
-			return nil, err
+			return nil, atlasError(httpResp, err)
 		}
 		results := resp.GetResults()
 		for i := range results {

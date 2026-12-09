@@ -17,12 +17,7 @@ import (
 // newMqlMongodbatlasCluster maps a cluster to its resource, shared by the
 // clusters list and the by-name init used by typed references.
 func newMqlMongodbatlasCluster(runtime *plugin.Runtime, pid string, c admin.ClusterDescription20240805) (*mqlMongodbatlasCluster, error) {
-	tlsMin := ""
-	tlsMode := ""
-	if adv, ok := c.GetAdvancedConfigurationOk(); ok {
-		tlsMin = adv.GetMinimumEnabledTlsProtocol()
-		tlsMode = adv.GetTlsCipherConfigMode()
-	}
+	tlsMin, tlsMode := clusterTLSSettings(c)
 
 	regionConfigs := []any{}
 	for _, spec := range c.GetReplicationSpecs() {
@@ -101,8 +96,8 @@ func newMqlMongodbatlasCluster(runtime *plugin.Runtime, pid string, c admin.Clus
 		"retainBackups":                    llx.BoolData(c.GetRetainBackups()),
 		"pitEnabled":                       llx.BoolData(c.GetPitEnabled()),
 		"encryptionAtRestProvider":         llx.StringData(c.GetEncryptionAtRestProvider()),
-		"minimumEnabledTlsProtocol":        llx.StringData(tlsMin),
-		"tlsCipherConfigMode":              llx.StringData(tlsMode),
+		"minimumEnabledTlsProtocol":        llx.StringDataPtr(tlsMin),
+		"tlsCipherConfigMode":              llx.StringDataPtr(tlsMode),
 		"redactClientLogData":              llx.BoolData(c.GetRedactClientLogData()),
 		"terminationProtectionEnabled":     llx.BoolData(c.GetTerminationProtectionEnabled()),
 		"paused":                           llx.BoolData(c.GetPaused()),
@@ -135,6 +130,17 @@ func newMqlMongodbatlasCluster(runtime *plugin.Runtime, pid string, c admin.Clus
 	cluster := res.(*mqlMongodbatlasCluster)
 	cluster.cacheProjectID = pid
 	return cluster, nil
+}
+
+// clusterTLSSettings returns the cluster's minimum TLS protocol and cipher
+// configuration mode. A description without advancedConfiguration, or one that
+// omits either setting, reports nothing about TLS, so each stays nil and the
+// field renders null rather than "".
+func clusterTLSSettings(c admin.ClusterDescription20240805) (minProtocol, cipherMode *string) {
+	if adv, ok := c.GetAdvancedConfigurationOk(); ok {
+		return adv.MinimumEnabledTlsProtocol, adv.TlsCipherConfigMode
+	}
+	return nil, nil
 }
 
 // clusterSearchAutoMigrationDisabled reports whether automatic Search Node
