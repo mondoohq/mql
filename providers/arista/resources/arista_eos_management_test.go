@@ -19,3 +19,33 @@ func TestEapiVrfs_PrefersDeviceReportedList(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []any{"default"}, got)
 }
+
+// Measured: CloudEOS 4.34.2F reports `"tlsProtocol": ["1.0", "1.1", "1.2",
+// "1.3"]` and `"fipsEnabled": false` from `show management api http-commands`.
+func TestEapiTlsVersionsAndFips_Reported(t *testing.T) {
+	fips := false
+	e := &mqlAristaEosEapi{mqlAristaEosEapiInternal: mqlAristaEosEapiInternal{
+		cacheTlsProtocol: []string{"1.0", "1.1", "1.2", "1.3"},
+		cacheFipsEnabled: &fips,
+	}}
+	got, err := e.tlsVersions()
+	require.NoError(t, err)
+	assert.Equal(t, []any{"1.0", "1.1", "1.2", "1.3"}, got)
+	f, err := e.fipsEnabled()
+	require.NoError(t, err)
+	assert.False(t, f)
+	assert.False(t, e.FipsEnabled.IsNull())
+}
+
+// Synthetic: a release whose response carries neither key reads null, not an
+// empty version list or FIPS off; no target showed this.
+func TestEapiTlsVersionsAndFips_AbsentIsNull(t *testing.T) {
+	e := &mqlAristaEosEapi{}
+	got, err := e.tlsVersions()
+	require.NoError(t, err)
+	assert.Nil(t, got)
+	assert.True(t, e.TlsVersions.IsNull())
+	_, err = e.fipsEnabled()
+	require.NoError(t, err)
+	assert.True(t, e.FipsEnabled.IsNull())
+}

@@ -42,10 +42,13 @@ func (a *mqlAristaEos) consoleSettings() (*mqlAristaEosConsoleSettings, error) {
 // arista.eos.eapi containment
 // =====================================================================
 
-// mqlAristaEosEapiInternal keeps the routing instances `show management api
-// http-commands` reported, nil when the device left them out.
+// mqlAristaEosEapiInternal keeps the routing instances, TLS versions and
+// FIPS state `show management api http-commands` reported, each nil when the
+// device left it out.
 type mqlAristaEosEapiInternal struct {
-	cacheVrfs []string
+	cacheVrfs        []string
+	cacheTlsProtocol []string
+	cacheFipsEnabled *bool
 }
 
 // vrfs prefers the device's own list of the instances eAPI answers in, which
@@ -60,6 +63,24 @@ func (a *mqlAristaEosEapi) vrfs() ([]any, error) {
 		return nil, err
 	}
 	return stringSliceToAny(eos.ParseEapiContainment(rc).Vrfs), nil
+}
+
+// tlsVersions is null, not empty, on a release whose response carries no
+// `tlsProtocol` key: an empty list would read as "accepts no version".
+func (a *mqlAristaEosEapi) tlsVersions() ([]any, error) {
+	if a.cacheTlsProtocol == nil {
+		a.TlsVersions.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return stringSliceToAny(a.cacheTlsProtocol), nil
+}
+
+func (a *mqlAristaEosEapi) fipsEnabled() (bool, error) {
+	if a.cacheFipsEnabled == nil {
+		a.FipsEnabled.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return *a.cacheFipsEnabled, nil
 }
 
 func (a *mqlAristaEosEapi) sessionTimeout() (int64, error) {
