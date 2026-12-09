@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"reflect"
 	"testing"
 	"time"
 
@@ -225,6 +226,65 @@ func TestGatedError(t *testing.T) {
 	t.Run("no error stays no error", func(t *testing.T) {
 		assert.NoError(t, gatedError(nil))
 	})
+}
+
+func TestTierGatedError(t *testing.T) {
+	// Synthetic: the status codes GitLab answers for an unlicensed (401, 404)
+	// and an under-privileged (403) caller; no target was read.
+	withStructuredErrors(t, true)
+	assert.NoError(t, tierGatedError(statusError(t, http.StatusUnauthorized)))
+	assert.NoError(t, tierGatedError(statusError(t, http.StatusNotFound)))
+	err := tierGatedError(statusError(t, http.StatusForbidden))
+	require.Error(t, err)
+	assert.True(t, errors.Is(err, llx.ErrForbidden))
+	original := statusError(t, http.StatusInternalServerError)
+	assert.Same(t, original, tierGatedError(original))
+
+	withStructuredErrors(t, false)
+	assert.NoError(t, tierGatedError(statusError(t, http.StatusForbidden)))
+}
+
+// statusHandler answers every request with status and a GitLab error body.
+func statusHandler(status int) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		fmt.Fprintf(w, `{"message":"%d"}`, status)
+	})
+}
+
+// gatedResult reports whether an accessor's value reads as "no data" (null,
+// an empty list, or the type's zero value) and the error it carries.
+func gatedResult[T any](v *plugin.TValue[T]) (bool, error) {
+	if v.State&plugin.StateIsNull != 0 {
+		return true, v.Error
+	}
+	rv := reflect.ValueOf(any(v.Data))
+	if !rv.IsValid() || rv.IsZero() || (rv.Kind() == reflect.Slice && rv.Len() == 0) {
+		return true, v.Error
+	}
+	return false, v.Error
+}
+
+// assertGatedRead checks the gatedError contract on one accessor, read against
+// a server that answers status: a 403 is llx.Forbidden with structured errors
+// and no data without them, and a 404 is no data either way.
+func assertGatedRead(t *testing.T, read func(t *testing.T, status int) (bool, error)) {
+	t.Helper()
+
+	withStructuredErrors(t, true)
+	_, err := read(t, http.StatusForbidden)
+	require.Error(t, err, "a 403 is a refusal, not an empty answer")
+	assert.True(t, errors.Is(err, llx.ErrForbidden))
+
+	empty, err := read(t, http.StatusNotFound)
+	require.NoError(t, err)
+	assert.True(t, empty, "a 404 reads as no data")
+
+	withStructuredErrors(t, false)
+	empty, err = read(t, http.StatusForbidden)
+	require.NoError(t, err, "without structured errors a 403 keeps reading as no data")
+	assert.True(t, empty)
 }
 
 func TestCollectPages(t *testing.T) {

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -169,5 +170,47 @@ func TestUserSshKeysRefusal(t *testing.T) {
 		require.NoError(t, keys.Error)
 		require.Len(t, keys.Data, 1)
 		assert.EqualValues(t, 3, keys.Data[0].(*mqlGitlabUserSshKey).Id.Data)
+	})
+}
+
+func TestUserGatedReadsClassifyRefusals(t *testing.T) {
+	// Synthetic: a token that may not read another user answers 403, a user
+	// that does not exist 404; no target showed these.
+	var calls atomic.Int32
+	newUser := func(t *testing.T, status int) *mqlGitlabUser {
+		t.Helper()
+		calls.Store(0)
+		runtime := newTestGroupRuntime(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			calls.Add(1)
+			statusHandler(status).ServeHTTP(w, r)
+		}))
+		// id, username and name are set so init does not fetch /users/10.
+		res, err := CreateResource(runtime, "gitlab.user", map[string]*llx.RawData{
+			"id":       llx.IntData(10),
+			"username": llx.StringData("dev"),
+			"name":     llx.StringData("Dev"),
+		})
+		require.NoError(t, err)
+		return res.(*mqlGitlabUser)
+	}
+
+	t.Run("isAdmin", func(t *testing.T) {
+		assertGatedRead(t, func(t *testing.T, status int) (bool, error) { return gatedResult(newUser(t, status).GetIsAdmin()) })
+	})
+	t.Run("personalAccessTokens", func(t *testing.T) {
+		assertGatedRead(t, func(t *testing.T, status int) (bool, error) {
+			return gatedResult(newUser(t, status).GetPersonalAccessTokens())
+		})
+	})
+	t.Run("emails", func(t *testing.T) {
+		assertGatedRead(t, func(t *testing.T, status int) (bool, error) { return gatedResult(newUser(t, status).GetEmails()) })
+	})
+
+	t.Run("a refused user record is read once", func(t *testing.T) {
+		withStructuredErrors(t, true)
+		u := newUser(t, http.StatusForbidden)
+		require.True(t, errors.Is(u.GetIsAdmin().Error, llx.ErrForbidden))
+		require.True(t, errors.Is(u.GetIsAuditor().Error, llx.ErrForbidden))
+		assert.EqualValues(t, 1, calls.Load())
 	})
 }

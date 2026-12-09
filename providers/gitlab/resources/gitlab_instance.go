@@ -22,12 +22,12 @@ import (
 // the version and edition it runs.
 //
 // Everything here except gitlab.metadata needs an administrator token on a
-// self-managed instance. gitlab.com answers 403 for a normal account, and
-// older self-managed releases simply do not have some of these settings.
-// Neither case is a scan failure, and neither may be reported as "switched
-// off": a collection the token could not read is null, a collection that is
-// genuinely empty is an empty list, and a setting the instance never sent is
-// a null field.
+// self-managed instance. gitlab.com answers 403 for a normal account, which is
+// a refusal, and older self-managed releases simply do not have some of these
+// settings. Neither may be reported as "switched off": a collection the
+// token could not read is a refusal (null without structured errors), a
+// collection that is genuinely empty is an empty list, and a setting the
+// instance never sent is a null field.
 //
 // No secret material is modeled. Variable values, webhook tokens, and OAuth
 // client secrets are all omitted, and only their presence is reported where
@@ -301,12 +301,12 @@ func (s *mqlGitlabSettings) variables() ([]any, error) {
 			Page: page, PerPage: perPage,
 		})
 		if err != nil {
-			if isTierOrPermissionGated(resp) {
-				log.Debug().Err(err).Msg("gitlab> cannot read instance CI/CD variables, reporting null")
-				s.Variables.State = plugin.StateIsSet | plugin.StateIsNull
-				return nil, nil
+			if err = tierGatedError(err); err != nil {
+				return nil, err
 			}
-			return nil, err
+			log.Debug().Err(err).Msg("gitlab> cannot read instance CI/CD variables, reporting null")
+			s.Variables.State = plugin.StateIsSet | plugin.StateIsNull
+			return nil, nil
 		}
 
 		all = append(all, vars...)
@@ -353,14 +353,14 @@ func (h *mqlGitlabSettingsSystemHook) id() (string, error) {
 func (s *mqlGitlabSettings) systemHooks() ([]any, error) {
 	conn := s.MqlRuntime.Connection.(*connection.GitLabConnection)
 
-	raw, resp, err := listRawPages(conn.Client(), "hooks", 50)
+	raw, _, err := listRawPages(conn.Client(), "hooks", 50)
 	if err != nil {
-		if isTierOrPermissionGated(resp) {
-			log.Debug().Err(err).Msg("gitlab> cannot read system hooks, reporting null")
-			s.SystemHooks.State = plugin.StateIsSet | plugin.StateIsNull
-			return nil, nil
+		if err = tierGatedError(err); err != nil {
+			return nil, err
 		}
-		return nil, err
+		log.Debug().Err(err).Msg("gitlab> cannot read system hooks, reporting null")
+		s.SystemHooks.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
 	}
 
 	all, presence, err := decodeHooks[gitlab.Hook](raw)
@@ -448,12 +448,12 @@ func (s *mqlGitlabSettings) applications() ([]any, error) {
 			Page: page, PerPage: perPage,
 		})
 		if err != nil {
-			if isTierOrPermissionGated(resp) {
-				log.Debug().Err(err).Msg("gitlab> cannot read OAuth applications, reporting null")
-				s.Applications.State = plugin.StateIsSet | plugin.StateIsNull
-				return nil, nil
+			if err = tierGatedError(err); err != nil {
+				return nil, err
 			}
-			return nil, err
+			log.Debug().Err(err).Msg("gitlab> cannot read OAuth applications, reporting null")
+			s.Applications.State = plugin.StateIsSet | plugin.StateIsNull
+			return nil, nil
 		}
 
 		all = append(all, apps...)

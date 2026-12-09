@@ -302,3 +302,32 @@ func TestProjectCIFieldsFollowTheSharedPayload(t *testing.T) {
 	require.NoError(t, enforced.Error)
 	assert.NotZero(t, enforced.State&plugin.StateIsNull)
 }
+
+// newStatusProject returns a project whose every API call answers status. The
+// seeded name and path keep init from reading the project itself.
+func newStatusProject(t *testing.T, status int) *mqlGitlabProject {
+	t.Helper()
+	runtime := newTestGroupRuntime(t, statusHandler(status))
+	res, err := CreateResource(runtime, "gitlab.project", map[string]*llx.RawData{"id": llx.IntData(7), "name": llx.StringData("api"), "path": llx.StringData("api")})
+	require.NoError(t, err)
+	return res.(*mqlGitlabProject)
+}
+
+func TestProjectGatedReadsClassifyRefusals(t *testing.T) {
+	// Synthetic: GitLab answers 404 on a tier without the feature and 403 for
+	// a caller below the required role; no target showed these.
+	for name, read := range map[string]func(*mqlGitlabProject) (bool, error){
+		"mergeMethod":           func(p *mqlGitlabProject) (bool, error) { return gatedResult(p.GetMergeMethod()) },
+		"forkedFromProject":     func(p *mqlGitlabProject) (bool, error) { return gatedResult(p.GetForkedFromProject()) },
+		"buildTimeout":          func(p *mqlGitlabProject) (bool, error) { return gatedResult(p.GetBuildTimeout()) },
+		"integrations":          func(p *mqlGitlabProject) (bool, error) { return gatedResult(p.GetIntegrations()) },
+		"protectedEnvironments": func(p *mqlGitlabProject) (bool, error) { return gatedResult(p.GetProtectedEnvironments()) },
+		"jobTokenScope":         func(p *mqlGitlabProject) (bool, error) { return gatedResult(p.GetJobTokenScope()) },
+		"securitySettings":      func(p *mqlGitlabProject) (bool, error) { return gatedResult(p.GetSecuritySettings()) },
+		"auditEvents":           func(p *mqlGitlabProject) (bool, error) { return gatedResult(p.GetAuditEvents()) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			assertGatedRead(t, func(t *testing.T, status int) (bool, error) { return read(newStatusProject(t, status)) })
+		})
+	}
+}

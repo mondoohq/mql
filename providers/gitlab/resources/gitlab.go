@@ -84,6 +84,16 @@ func gatedError(err error) error {
 	}
 }
 
+// tierGatedError is gatedError for the group identity, instance, and runner
+// detail endpoints, where a 401 has always read as "not available here", like
+// a 404. A 403 is still a refusal.
+func tierGatedError(err error) error {
+	if isGitlabStatus(err, 401) {
+		return nil
+	}
+	return gatedError(err)
+}
+
 // gatedUnauthorizedError is gatedError for an endpoint that GitLab gates by
 // license tier with a 401 instead of a 404, as external status checks do on
 // GitLab.com. A 401 also means a missing, revoked, or expired token, so it only

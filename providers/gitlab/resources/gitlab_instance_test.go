@@ -560,29 +560,6 @@ func TestSplitRedirectURIs(t *testing.T) {
 }
 
 //
-// Not-available versus failed classifier
-//
-
-func TestIsTierOrPermissionGated(t *testing.T) {
-	statusResponse := func(code int) *gitlab.Response {
-		return &gitlab.Response{Response: &http.Response{StatusCode: code}}
-	}
-
-	for _, code := range []int{401, 403, 404} {
-		assert.True(t, isTierOrPermissionGated(statusResponse(code)),
-			"%d means the caller cannot see the data, which is not a scan failure", code)
-	}
-
-	for _, code := range []int{200, 400, 409, 429, 500, 502, 503} {
-		assert.False(t, isTierOrPermissionGated(statusResponse(code)),
-			"%d is a real failure and must not degrade to an empty or null result", code)
-	}
-
-	assert.False(t, isTierOrPermissionGated(nil),
-		"a transport error carries no response and must never be read as 'not permitted'")
-}
-
-//
 // Pagination
 //
 
@@ -643,7 +620,7 @@ func TestListRawPagesSurfacesTheResponseOnError(t *testing.T) {
 	require.Error(t, err)
 	assert.Nil(t, raw)
 	require.NotNil(t, resp)
-	assert.True(t, isTierOrPermissionGated(resp))
+	assert.Equal(t, http.StatusForbidden, resp.StatusCode)
 }
 
 func TestInstanceSettingsPolicyDecodesAccessAndLifecycleSettings(t *testing.T) {
