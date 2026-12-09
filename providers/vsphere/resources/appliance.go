@@ -5,6 +5,7 @@ package resources
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -230,6 +231,20 @@ func classifyRestError(err error) error {
 	return err
 }
 
+// applianceTlsProfileToFetch names the TLS profile whose parameters are in
+// effect, or "" when manual parameters override the profile. A vCenter that
+// serves the TLS API always names a global profile, so an empty name with no
+// manual parameters is a malformed answer rather than an empty configuration.
+func applianceTlsProfileToFetch(global applianceTlsGlobalProfileResponse, manual applianceTlsManualGlobalResponse) (string, error) {
+	if manual.ManualActive {
+		return "", nil
+	}
+	if global.Profile == "" {
+		return "", llx.MalformedData(errors.New("vCenter global TLS profile names no profile and manual TLS parameters are not active"))
+	}
+	return global.Profile, nil
+}
+
 func (v *mqlVsphere) applianceTls() (*mqlVsphereApplianceTls, error) {
 	conn := v.MqlRuntime.Connection.(*connection.VsphereConnection)
 	ctx := context.Background()
@@ -260,10 +275,14 @@ func (v *mqlVsphere) applianceTls() (*mqlVsphereApplianceTls, error) {
 		return nil, fmt.Errorf("failed to get appliance manual TLS parameters: %w", classifyRestError(err))
 	}
 
+	profileName, err := applianceTlsProfileToFetch(global, manual)
+	if err != nil {
+		return nil, err
+	}
 	var profile applianceTlsParameters
-	if !manual.ManualActive && global.Profile != "" {
-		if err := restGet(ctx, rc, appliancePathTlsProfiles+url.PathEscape(global.Profile), &profile); err != nil {
-			return nil, fmt.Errorf("failed to get appliance TLS profile %q: %w", global.Profile, classifyRestError(err))
+	if profileName != "" {
+		if err := restGet(ctx, rc, appliancePathTlsProfiles+url.PathEscape(profileName), &profile); err != nil {
+			return nil, fmt.Errorf("failed to get appliance TLS profile %q: %w", profileName, classifyRestError(err))
 		}
 	}
 	params := effectiveApplianceTlsParameters(manual, profile)

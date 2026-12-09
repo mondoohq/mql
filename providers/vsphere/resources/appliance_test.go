@@ -169,3 +169,19 @@ func TestClassifyRestError(t *testing.T) {
 	assert.False(t, errors.Is(classifyRestError(errors.New("connection refused")), llx.ErrForbidden))
 	assert.Nil(t, classifyRestError(nil))
 }
+
+func TestApplianceTlsProfileToFetch(t *testing.T) {
+	// Synthetic: the three combinations of the global profile and manual
+	// parameters responses; no target showed an empty profile name.
+	name, err := applianceTlsProfileToFetch(applianceTlsGlobalProfileResponse{Profile: "NIST_2024"}, applianceTlsManualGlobalResponse{})
+	require.NoError(t, err)
+	assert.Equal(t, "NIST_2024", name)
+
+	name, err = applianceTlsProfileToFetch(applianceTlsGlobalProfileResponse{Profile: "NIST_2024"}, applianceTlsManualGlobalResponse{ManualActive: true})
+	require.NoError(t, err)
+	assert.Equal(t, "", name)
+
+	_, err = applianceTlsProfileToFetch(applianceTlsGlobalProfileResponse{}, applianceTlsManualGlobalResponse{})
+	require.Error(t, err)
+	assert.True(t, errors.Is(err, llx.ErrMalformedData))
+}
