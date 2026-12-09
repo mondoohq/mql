@@ -34,7 +34,10 @@ import (
 	"github.com/Azure/azure-sdk-for-go/sdk/security/keyvault/azsecrets"
 )
 
-var keyvaultidRegex = regexp.MustCompile(`^(https:\/\/([^\/]*)\.(?:vault|managedhsm)\.azure\.net)\/(certificates|secrets|keys)\/([^\/]*)(?:\/([^\/]*)){0,1}$`)
+// The vault label is only letters, digits and hyphens, so the base URL can only
+// name a host under vault.azure.net or managedhsm.azure.net: a '#', '?', '@' or
+// ':' in it would make the host something else.
+var keyvaultidRegex = regexp.MustCompile(`^(https:\/\/([A-Za-z0-9-]+)\.(?:vault|managedhsm)\.azure\.net)\/(certificates|secrets|keys)\/([^\/]*)(?:\/([^\/]*)){0,1}$`)
 
 // isKeyRotateAction reports whether a key rotation policy lifetime action is a
 // "Rotate" action. Both the action wrapper and its inner Type are nullable
