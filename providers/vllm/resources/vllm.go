@@ -383,6 +383,99 @@ func (s *mqlVllmServer) usesTls() (bool, error) {
 	return conn.UsesTLS(), nil
 }
 
+func (s *mqlVllmServer) tlsSession() (connection.TLSSession, bool, error) {
+	conn, err := vllmConnection(s.MqlRuntime)
+	if err != nil {
+		return connection.TLSSession{}, false, err
+	}
+	return conn.TLSSession(context.Background())
+}
+
+func (s *mqlVllmServer) tlsVersion() (string, error) {
+	session, ok, err := s.tlsSession()
+	if err != nil {
+		return "", err
+	}
+	if !ok || session.Version == "" {
+		s.TlsVersion.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return session.Version, nil
+}
+
+func (s *mqlVllmServer) tlsCipherSuite() (string, error) {
+	session, ok, err := s.tlsSession()
+	if err != nil {
+		return "", err
+	}
+	if !ok || session.CipherSuite == "" {
+		s.TlsCipherSuite.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return session.CipherSuite, nil
+}
+
+func (s *mqlVllmServer) tlsKeyExchangeGroup() (string, error) {
+	session, ok, err := s.tlsSession()
+	if err != nil {
+		return "", err
+	}
+	if !ok || session.KeyExchangeGroup == "" {
+		s.TlsKeyExchangeGroup.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return session.KeyExchangeGroup, nil
+}
+
+func (s *mqlVllmServer) certificates() ([]any, error) {
+	session, ok, err := s.tlsSession()
+	if err != nil {
+		return nil, err
+	}
+	if !ok || len(session.Certificates) == 0 {
+		s.Certificates.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	bundle, err := connection.EncodeCertificatesPEM(session.Certificates)
+	if err != nil {
+		return nil, err
+	}
+	certs, err := s.MqlRuntime.CreateSharedResource("certificates", map[string]*llx.RawData{
+		"pem": llx.StringData(bundle),
+	})
+	if err != nil {
+		return nil, err
+	}
+	list, err := s.MqlRuntime.GetSharedData("certificates", certs.MqlID(), "list")
+	if err != nil {
+		return nil, err
+	}
+	items, ok := list.Value.([]any)
+	if !ok {
+		return nil, errors.New("unexpected certificate data type")
+	}
+	return items, nil
+}
+
+func (s *mqlVllmServer) certificateTrusted() (bool, error) {
+	conn, err := vllmConnection(s.MqlRuntime)
+	if err != nil {
+		return false, err
+	}
+	session, ok, err := conn.TLSSession(context.Background())
+	if err != nil {
+		return false, err
+	}
+	if !ok {
+		return nullBool(&s.CertificateTrusted)
+	}
+	trusted, known := conn.CertificateTrusted(session)
+	if !known {
+		return nullBool(&s.CertificateTrusted)
+	}
+	return trusted, nil
+}
+
 func (s *mqlVllmServer) anonymousInferenceAllowed() (bool, error) {
 	observations, err := allEndpointObservations(s.MqlRuntime)
 	if err != nil {
