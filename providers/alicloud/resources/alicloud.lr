@@ -6248,8 +6248,9 @@ alicloud.alb.listener {
   tags map[string]string
   // Server certificate IDs presented by the listener
   //
-  // Empty for non-TLS listeners. A populated list confirms the HTTPS/QUIC
-  // listener presents a server certificate.
+  // The default certificate and every additional certificate the listener
+  // selects by SNI. Empty for non-TLS listeners. A populated list confirms the
+  // HTTPS/QUIC listener presents a server certificate.
   certificateIds() []string
   // Whether mutual TLS (client certificate authentication) is enabled
   mutualTlsEnabled() bool
