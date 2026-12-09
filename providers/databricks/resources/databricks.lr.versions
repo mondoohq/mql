@@ -213,10 +213,15 @@ databricks.credentialConfigurations 13.1.4
 databricks.credentials 13.1.4
 databricks.customerManagedKey 13.0.1
 databricks.customerManagedKey.creationTime 13.0.1
+databricks.customerManagedKey.diskEncryptionSetId 14.2.2
 databricks.customerManagedKey.id 13.0.1
 databricks.customerManagedKey.keyAlias 13.0.1
 databricks.customerManagedKey.keyArn 13.0.1
+databricks.customerManagedKey.keyName 14.2.2
 databricks.customerManagedKey.keyRegion 13.0.1
+databricks.customerManagedKey.keyVaultTenantId 14.2.2
+databricks.customerManagedKey.keyVaultUri 14.2.2
+databricks.customerManagedKey.keyVersion 14.2.2
 databricks.customerManagedKey.kmsKeyId 13.0.1
 databricks.customerManagedKey.useCases 13.0.1
 databricks.customerManagedKeys 13.0.1

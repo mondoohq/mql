@@ -44,25 +44,21 @@ func newMqlDatabricksCustomerManagedKey(runtime *plugin.Runtime, k provisioning.
 		useCases = append(useCases, string(uc))
 	}
 
-	var keyArn, keyAlias, keyRegion, kmsKeyId string
-	if k.AwsKeyInfo != nil {
-		keyArn = k.AwsKeyInfo.KeyArn
-		keyAlias = k.AwsKeyInfo.KeyAlias
-		keyRegion = k.AwsKeyInfo.KeyRegion
-	}
-	if k.GcpKeyInfo != nil {
-		kmsKeyId = k.GcpKeyInfo.KmsKeyId
-	}
-
+	ids := customerManagedKeyIdentifiers(k)
 	res, err := CreateResource(runtime, "databricks.customerManagedKey", map[string]*llx.RawData{
-		"__id":         llx.StringData("databricks.customerManagedKey/" + k.CustomerManagedKeyId),
-		"id":           llx.StringData(k.CustomerManagedKeyId),
-		"useCases":     llx.ArrayData(useCases, types.String),
-		"creationTime": llx.TimeDataPtr(epochMsTime(k.CreationTime)),
-		"keyArn":       llx.StringData(keyArn),
-		"keyAlias":     llx.StringData(keyAlias),
-		"keyRegion":    llx.StringData(keyRegion),
-		"kmsKeyId":     llx.StringData(kmsKeyId),
+		"__id":                llx.StringData("databricks.customerManagedKey/" + k.CustomerManagedKeyId),
+		"id":                  llx.StringData(k.CustomerManagedKeyId),
+		"useCases":            llx.ArrayData(useCases, types.String),
+		"creationTime":        llx.TimeDataPtr(epochMsTime(k.CreationTime)),
+		"keyArn":              llx.StringData(ids.keyArn),
+		"keyAlias":            llx.StringData(ids.keyAlias),
+		"keyRegion":           llx.StringData(ids.keyRegion),
+		"kmsKeyId":            llx.StringData(ids.kmsKeyId),
+		"keyVaultUri":         llx.StringData(ids.keyVaultUri),
+		"keyName":             llx.StringData(ids.keyName),
+		"keyVersion":          llx.StringData(ids.keyVersion),
+		"keyVaultTenantId":    llx.StringData(ids.keyVaultTenantId),
+		"diskEncryptionSetId": llx.StringData(ids.diskEncryptionSetId),
 	})
 	if err != nil {
 		return nil, err
@@ -99,4 +95,32 @@ func initDatabricksCustomerManagedKey(runtime *plugin.Runtime, args map[string]*
 		return nil, nil, err
 	}
 	return nil, res, nil
+}
+
+// cmkIdentifiers holds the cloud-specific identifiers of a customer-managed
+// key. Only the fields of the key's own cloud are set; the rest stay empty.
+type cmkIdentifiers struct {
+	keyArn, keyAlias, keyRegion                                             string
+	kmsKeyId                                                                string
+	keyVaultUri, keyName, keyVersion, keyVaultTenantId, diskEncryptionSetId string
+}
+
+func customerManagedKeyIdentifiers(k provisioning.CustomerManagedKey) cmkIdentifiers {
+	var ids cmkIdentifiers
+	if k.AwsKeyInfo != nil {
+		ids.keyArn = k.AwsKeyInfo.KeyArn
+		ids.keyAlias = k.AwsKeyInfo.KeyAlias
+		ids.keyRegion = k.AwsKeyInfo.KeyRegion
+	}
+	if k.AzureKeyInfo != nil {
+		ids.keyVaultUri = k.AzureKeyInfo.KeyVaultUri
+		ids.keyName = k.AzureKeyInfo.KeyName
+		ids.keyVersion = k.AzureKeyInfo.Version
+		ids.keyVaultTenantId = k.AzureKeyInfo.TenantId
+		ids.diskEncryptionSetId = k.AzureKeyInfo.DiskEncryptionSetId
+	}
+	if k.GcpKeyInfo != nil {
+		ids.kmsKeyId = k.GcpKeyInfo.KmsKeyId
+	}
+	return ids
 }

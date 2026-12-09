@@ -1658,8 +1658,9 @@ databricks.instanceProfile @defaults("instanceProfileArn isMetaInstanceProfile")
 // key applies to (MANAGED_SERVICES for control-plane notebooks, secrets, and
 // query history, STORAGE for the workspace root bucket and, optionally, cluster
 // EBS volumes), the creation time, and the cloud key identifiers (the AWS KMS
-// key ARN, alias, and region, or the GCP KMS key resource id). Select a key by
-// id, for example `databricks.customerManagedKeys.where(id == "...")`.
+// key ARN, alias, and region, the Azure Key Vault URI, key name, version,
+// tenant, and disk encryption set, or the GCP KMS key resource id). Select a
+// key by id, for example `databricks.customerManagedKeys.where(id == "...")`.
 databricks.customerManagedKey @defaults("id useCases creationTime") {
   // Encryption key configuration id
   id string
@@ -1679,6 +1680,18 @@ databricks.customerManagedKey @defaults("id useCases creationTime") {
   keyRegion string
   // Resource id of the GCP KMS key, empty for non-GCP keys
   kmsKeyId string
+  // Base URI of the Azure Key Vault holding the key, empty for non-Azure keys
+  keyVaultUri string
+  // Name of the key in the Azure Key Vault, empty for non-Azure keys
+  keyName string
+  // Version of the Azure Key Vault key, empty for non-Azure keys
+  keyVersion string
+  // Microsoft Entra tenant id of the Azure Key Vault, empty for non-Azure keys
+  keyVaultTenantId string
+  // Azure disk encryption set id used for managed disk encryption
+  //
+  // Set only for Azure keys used to encrypt cluster managed disks; empty otherwise.
+  diskEncryptionSetId string
 }
 
 // Workspace access control entry

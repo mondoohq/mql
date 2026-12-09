@@ -1918,6 +1918,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"databricks.customerManagedKey.kmsKeyId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatabricksCustomerManagedKey).GetKmsKeyId()).ToDataRes(types.String)
 	},
+	"databricks.customerManagedKey.keyVaultUri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksCustomerManagedKey).GetKeyVaultUri()).ToDataRes(types.String)
+	},
+	"databricks.customerManagedKey.keyName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksCustomerManagedKey).GetKeyName()).ToDataRes(types.String)
+	},
+	"databricks.customerManagedKey.keyVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksCustomerManagedKey).GetKeyVersion()).ToDataRes(types.String)
+	},
+	"databricks.customerManagedKey.keyVaultTenantId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksCustomerManagedKey).GetKeyVaultTenantId()).ToDataRes(types.String)
+	},
+	"databricks.customerManagedKey.diskEncryptionSetId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksCustomerManagedKey).GetDiskEncryptionSetId()).ToDataRes(types.String)
+	},
 	"databricks.permission.principal": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatabricksPermission).GetPrincipal()).ToDataRes(types.String)
 	},
@@ -5047,6 +5062,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"databricks.customerManagedKey.kmsKeyId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDatabricksCustomerManagedKey).KmsKeyId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.customerManagedKey.keyVaultUri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksCustomerManagedKey).KeyVaultUri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.customerManagedKey.keyName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksCustomerManagedKey).KeyName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.customerManagedKey.keyVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksCustomerManagedKey).KeyVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.customerManagedKey.keyVaultTenantId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksCustomerManagedKey).KeyVaultTenantId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.customerManagedKey.diskEncryptionSetId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksCustomerManagedKey).DiskEncryptionSetId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"databricks.permission.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -11687,13 +11722,18 @@ type mqlDatabricksCustomerManagedKey struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlDatabricksCustomerManagedKeyInternal it will be used here
-	Id           plugin.TValue[string]
-	UseCases     plugin.TValue[[]any]
-	CreationTime plugin.TValue[*time.Time]
-	KeyArn       plugin.TValue[string]
-	KeyAlias     plugin.TValue[string]
-	KeyRegion    plugin.TValue[string]
-	KmsKeyId     plugin.TValue[string]
+	Id                  plugin.TValue[string]
+	UseCases            plugin.TValue[[]any]
+	CreationTime        plugin.TValue[*time.Time]
+	KeyArn              plugin.TValue[string]
+	KeyAlias            plugin.TValue[string]
+	KeyRegion           plugin.TValue[string]
+	KmsKeyId            plugin.TValue[string]
+	KeyVaultUri         plugin.TValue[string]
+	KeyName             plugin.TValue[string]
+	KeyVersion          plugin.TValue[string]
+	KeyVaultTenantId    plugin.TValue[string]
+	DiskEncryptionSetId plugin.TValue[string]
 }
 
 // createDatabricksCustomerManagedKey creates a new instance of this resource
@@ -11754,6 +11794,26 @@ func (c *mqlDatabricksCustomerManagedKey) GetKeyRegion() *plugin.TValue[string] 
 
 func (c *mqlDatabricksCustomerManagedKey) GetKmsKeyId() *plugin.TValue[string] {
 	return &c.KmsKeyId
+}
+
+func (c *mqlDatabricksCustomerManagedKey) GetKeyVaultUri() *plugin.TValue[string] {
+	return &c.KeyVaultUri
+}
+
+func (c *mqlDatabricksCustomerManagedKey) GetKeyName() *plugin.TValue[string] {
+	return &c.KeyName
+}
+
+func (c *mqlDatabricksCustomerManagedKey) GetKeyVersion() *plugin.TValue[string] {
+	return &c.KeyVersion
+}
+
+func (c *mqlDatabricksCustomerManagedKey) GetKeyVaultTenantId() *plugin.TValue[string] {
+	return &c.KeyVaultTenantId
+}
+
+func (c *mqlDatabricksCustomerManagedKey) GetDiskEncryptionSetId() *plugin.TValue[string] {
+	return &c.DiskEncryptionSetId
 }
 
 // mqlDatabricksPermission for the databricks.permission resource
