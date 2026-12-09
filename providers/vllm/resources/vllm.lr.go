@@ -258,6 +258,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"vllm.server.usesTls": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVllmServer).GetUsesTls()).ToDataRes(types.Bool)
 	},
+	"vllm.server.tlsVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVllmServer).GetTlsVersion()).ToDataRes(types.String)
+	},
+	"vllm.server.tlsCipherSuite": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVllmServer).GetTlsCipherSuite()).ToDataRes(types.String)
+	},
+	"vllm.server.tlsKeyExchangeGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVllmServer).GetTlsKeyExchangeGroup()).ToDataRes(types.String)
+	},
+	"vllm.server.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVllmServer).GetCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"vllm.server.certificateTrusted": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVllmServer).GetCertificateTrusted()).ToDataRes(types.Bool)
+	},
 	"vllm.server.anonymousInferenceAllowed": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVllmServer).GetAnonymousInferenceAllowed()).ToDataRes(types.Bool)
 	},
@@ -666,6 +681,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"vllm.server.usesTls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlVllmServer).UsesTls, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vllm.server.tlsVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVllmServer).TlsVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vllm.server.tlsCipherSuite": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVllmServer).TlsCipherSuite, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vllm.server.tlsKeyExchangeGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVllmServer).TlsKeyExchangeGroup, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vllm.server.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVllmServer).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vllm.server.certificateTrusted": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVllmServer).CertificateTrusted, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"vllm.server.anonymousInferenceAllowed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1398,6 +1433,11 @@ type mqlVllmServer struct {
 	CorsConfigured             plugin.TValue[bool]
 	CorsAllowsAnyOrigin        plugin.TValue[bool]
 	UsesTls                    plugin.TValue[bool]
+	TlsVersion                 plugin.TValue[string]
+	TlsCipherSuite             plugin.TValue[string]
+	TlsKeyExchangeGroup        plugin.TValue[string]
+	Certificates               plugin.TValue[[]any]
+	CertificateTrusted         plugin.TValue[bool]
 	AnonymousInferenceAllowed  plugin.TValue[bool]
 	ApiKeyRequired             plugin.TValue[bool]
 	RuntimeLoraUpdatingEnabled plugin.TValue[bool]
@@ -1517,6 +1557,46 @@ func (c *mqlVllmServer) GetCorsAllowsAnyOrigin() *plugin.TValue[bool] {
 func (c *mqlVllmServer) GetUsesTls() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.UsesTls, func() (bool, error) {
 		return c.usesTls()
+	})
+}
+
+func (c *mqlVllmServer) GetTlsVersion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.TlsVersion, func() (string, error) {
+		return c.tlsVersion()
+	})
+}
+
+func (c *mqlVllmServer) GetTlsCipherSuite() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.TlsCipherSuite, func() (string, error) {
+		return c.tlsCipherSuite()
+	})
+}
+
+func (c *mqlVllmServer) GetTlsKeyExchangeGroup() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.TlsKeyExchangeGroup, func() (string, error) {
+		return c.tlsKeyExchangeGroup()
+	})
+}
+
+func (c *mqlVllmServer) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vllm.server", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
+	})
+}
+
+func (c *mqlVllmServer) GetCertificateTrusted() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.CertificateTrusted, func() (bool, error) {
+		return c.certificateTrusted()
 	})
 }
 

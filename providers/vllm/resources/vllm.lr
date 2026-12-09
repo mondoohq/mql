@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/vllm"
 option go_package = "go.mondoo.com/mql/providers/vllm/resources"
@@ -151,6 +152,40 @@ vllm.server @defaults("baseUrl reachable version") {
   corsAllowsAnyOrigin() bool
   // Whether the target URL uses HTTPS
   usesTls() bool
+  // TLS protocol version of the HTTPS connection
+  //
+  // Protocol version negotiated with the server, for example "TLS 1.2" or
+  // "TLS 1.3". Null when the base URL uses plain HTTP.
+  tlsVersion() string
+  // TLS cipher suite of the HTTPS connection
+  //
+  // IANA name of the cipher suite negotiated with the server, for example
+  // "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384" or "TLS_AES_128_GCM_SHA256". Null
+  // when the base URL uses plain HTTP.
+  tlsCipherSuite() string
+  // TLS key exchange group of the HTTPS connection
+  //
+  // IANA name of the named group negotiated with the server, for example
+  // "X25519MLKEM768", "x25519", "secp256r1", or "secp384r1". The scan offers
+  // the hybrid post-quantum group X25519MLKEM768 alongside the classical
+  // groups, so a classical group means the server did not select the hybrid
+  // one. Null when the base URL uses plain HTTP, or for a TLS 1.2 session with
+  // RSA key exchange, which uses no named group.
+  tlsKeyExchangeGroup() string
+  // TLS certificate chain of the server
+  //
+  // Certificates the server presented on the HTTPS connection, leaf first,
+  // with their subject, issuer, public key algorithm and size, signature
+  // algorithm, and validity. Null when the base URL uses plain HTTP.
+  certificates() []network.certificate
+  // Whether the server certificate is trusted
+  //
+  // True when the presented chain validates against the scanning host's
+  // system trust store for the host name in the base URL. A scan run with
+  // `--insecure` skips this check during the handshake, so this field is how
+  // a self-signed, expired, or mismatched certificate shows up there. Null
+  // when the base URL uses plain HTTP.
+  certificateTrusted() bool
   // Whether unauthenticated callers can run inference
   //
   // The headline question for an exposed inference server: true when an
