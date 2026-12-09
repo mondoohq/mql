@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/snowflake"
 option go_package = "go.mondoo.com/mql/providers/snowflake/resources"
@@ -492,6 +493,21 @@ snowflake.securityIntegration @defaults("name") {
   saml2SignRequest() bool
   // SAML2_FORCE_AUTHN property (only set for SAML2 integrations)
   saml2ForceAuthn() bool
+  // Identity provider certificate that verifies SAML assertion signatures
+  //
+  // The SAML2_X509_CERT certificate parsed, with its key algorithm, key size,
+  // signature algorithm, issuer, and validity. The raw value is in
+  // saml2X509Cert. Null when the integration is not SAML2, no certificate is
+  // configured, or the value does not parse as a certificate.
+  saml2Certificate() network.certificate
+  // Snowflake service provider certificate for SAML
+  //
+  // The SAML2_SNOWFLAKE_X509_CERT certificate parsed, with its key algorithm,
+  // key size, signature algorithm, issuer, and validity. Snowflake signs
+  // authentication requests with its key when saml2SignRequest is true, and the
+  // identity provider can encrypt assertions to it. Null when the integration
+  // is not SAML2 or the value does not parse as a certificate.
+  saml2SnowflakeCertificate() network.certificate
   // EXTERNAL_OAUTH_ANY_ROLE_MODE property
   //
   // Governs whether a token issued by the external authorization server may
