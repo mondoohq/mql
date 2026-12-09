@@ -1,7 +1,7 @@
 {
   "provider": "aws",
   "version": "14.25.0",
-  "generated_at": "2026-12-09T11:46:29-08:00",
+  "generated_at": "2026-12-09T13:52:19-08:00",
   "permissions": [
     "access-analyzer:GetFinding",
     "access-analyzer:ListAnalyzers",
@@ -299,6 +299,7 @@
     "cognito-idp:DescribeUserPool",
     "cognito-idp:DescribeUserPoolClient",
     "cognito-idp:DescribeUserPoolDomain",
+    "cognito-idp:GetSigningCertificate",
     "cognito-idp:GetUserPoolMfaConfig",
     "cognito-idp:ListIdentityProviders",
     "cognito-idp:ListUserPoolClients",
@@ -740,7 +741,11 @@
     "inspector2:GetConfiguration",
     "inspector2:ListCoverage",
     "inspector2:ListFindings",
+    "iot:DescribeCACertificate",
+    "iot:DescribeCertificate",
     "iot:DescribeDomainConfiguration",
+    "iot:ListCACertificates",
+    "iot:ListCertificates",
     "iot:ListDomainConfigurations",
     "kafka:DescribeClusterV2",
     "kafka:DescribeConfiguration",
@@ -3256,6 +3261,12 @@
       "permission": "cognito-idp:DescribeUserPoolDomain",
       "service": "cognito-idp",
       "action": "DescribeUserPoolDomain",
+      "source_file": "aws_cognito.go"
+    },
+    {
+      "permission": "cognito-idp:GetSigningCertificate",
+      "service": "cognito-idp",
+      "action": "GetSigningCertificate",
       "source_file": "aws_cognito.go"
     },
     {
@@ -6001,9 +6012,33 @@
       "source_file": "aws_inspector.go"
     },
     {
+      "permission": "iot:DescribeCACertificate",
+      "service": "iot",
+      "action": "DescribeCACertificate",
+      "source_file": "aws_iot.go"
+    },
+    {
+      "permission": "iot:DescribeCertificate",
+      "service": "iot",
+      "action": "DescribeCertificate",
+      "source_file": "aws_iot.go"
+    },
+    {
       "permission": "iot:DescribeDomainConfiguration",
       "service": "iot",
       "action": "DescribeDomainConfiguration",
+      "source_file": "aws_iot.go"
+    },
+    {
+      "permission": "iot:ListCACertificates",
+      "service": "iot",
+      "action": "ListCACertificates",
+      "source_file": "aws_iot.go"
+    },
+    {
+      "permission": "iot:ListCertificates",
+      "service": "iot",
+      "action": "ListCertificates",
       "source_file": "aws_iot.go"
     },
     {

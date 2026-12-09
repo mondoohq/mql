@@ -99,3 +99,42 @@ func TestIotDomainConfigurationArgs(t *testing.T) {
 		}, certs)
 	})
 }
+
+func TestIotCertificateArgs(t *testing.T) {
+	// Measured: aws iot list-certificates, us-east-1, 2026-12-09, for a
+	// certificate registered with a CA. The entry carries no certificateMode
+	// although DescribeCertificate reports SNI_ONLY. Account id replaced.
+	created := time.Date(2026, 12, 9, 22, 3, 16, 642000000, time.UTC)
+	args := iotCertificateArgs("us-east-1", iottypes.Certificate{
+		CertificateArn: aws.String("arn:aws:iot:us-east-1:123456789012:cert/cebd94c39ff64e2b7c42859c4e548f54e58b4148a62b87352b4ce29c7d9c30f2"),
+		CertificateId:  aws.String("cebd94c39ff64e2b7c42859c4e548f54e58b4148a62b87352b4ce29c7d9c30f2"),
+		Status:         iottypes.CertificateStatusInactive,
+		CreationDate:   &created,
+	})
+	assert.Equal(t, "arn:aws:iot:us-east-1:123456789012:cert/cebd94c39ff64e2b7c42859c4e548f54e58b4148a62b87352b4ce29c7d9c30f2", args["__id"].Value)
+	assert.Equal(t, "cebd94c39ff64e2b7c42859c4e548f54e58b4148a62b87352b4ce29c7d9c30f2", args["id"].Value)
+	assert.Equal(t, "us-east-1", args["region"].Value)
+	assert.Equal(t, "INACTIVE", args["status"].Value)
+	assert.Equal(t, &created, args["createdAt"].Value)
+
+	// Synthetic: an entry without a status or creation date; no list showed this.
+	empty := iotCertificateArgs("eu-west-1", iottypes.Certificate{CertificateArn: aws.String("arn:aws:iot:eu-west-1:123456789012:cert/x")})
+	assert.Nil(t, empty["status"].Value)
+	assert.Nil(t, empty["createdAt"].Value)
+}
+
+func TestIotCaCertificateArgs(t *testing.T) {
+	// Measured: aws iot list-ca-certificates, us-east-1, 2026-12-09, for a CA
+	// registered in SNI_ONLY mode. Account id replaced.
+	created := time.Date(2026, 12, 9, 22, 3, 15, 383000000, time.UTC)
+	args := iotCaCertificateArgs("us-east-1", iottypes.CACertificate{
+		CertificateArn: aws.String("arn:aws:iot:us-east-1:123456789012:cacert/71581ac72e739cdc04cba321ef54cdd503f1744cc3b50f0d23b180c8fc7be50e"),
+		CertificateId:  aws.String("71581ac72e739cdc04cba321ef54cdd503f1744cc3b50f0d23b180c8fc7be50e"),
+		Status:         iottypes.CACertificateStatusActive,
+		CreationDate:   &created,
+	})
+	assert.Equal(t, "arn:aws:iot:us-east-1:123456789012:cacert/71581ac72e739cdc04cba321ef54cdd503f1744cc3b50f0d23b180c8fc7be50e", args["__id"].Value)
+	assert.Equal(t, "71581ac72e739cdc04cba321ef54cdd503f1744cc3b50f0d23b180c8fc7be50e", args["id"].Value)
+	assert.Equal(t, "ACTIVE", args["status"].Value)
+	assert.Equal(t, &created, args["createdAt"].Value)
+}

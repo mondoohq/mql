@@ -6,6 +6,8 @@ package resources
 import (
 	"context"
 	"errors"
+	"fmt"
+	"sync"
 
 	"github.com/aws/aws-sdk-go-v2/service/ecr"
 	ecrtypes "github.com/aws/aws-sdk-go-v2/service/ecr/types"
@@ -105,29 +107,30 @@ func ecrSigningRulesToDicts(cfg *ecrtypes.SigningConfiguration) []any {
 		return res
 	}
 	for _, rule := range cfg.Rules {
-		filters := make([]any, 0, len(rule.RepositoryFilters))
-		for _, f := range rule.RepositoryFilters {
-			filters = append(filters, map[string]any{
-				"filter":     convert.ToValue(f.Filter),
-				"filterType": string(f.FilterType),
-			})
-		}
 		res = append(res, map[string]any{
 			"signingProfileArn": convert.ToValue(rule.SigningProfileArn),
-			"repositoryFilters": filters,
+			"repositoryFilters": ecrSigningRuleFiltersToDicts(rule.RepositoryFilters),
+		})
+	}
+	return res
+}
+
+// ecrSigningRuleFiltersToDicts renders the repository filters of a signing
+// rule as `{filter, filterType}` entries.
+func ecrSigningRuleFiltersToDicts(filters []ecrtypes.SigningRepositoryFilter) []any {
+	res := make([]any, 0, len(filters))
+	for _, f := range filters {
+		res = append(res, map[string]any{
+			"filter":     convert.ToValue(f.Filter),
+			"filterType": string(f.FilterType),
 		})
 	}
 	return res
 }
 
 func (a *mqlAwsEcrRegistry) signingRules() ([]any, error) {
-	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
-	svc := conn.Ecr(a.Region.Data)
-	out, err := svc.GetSigningConfiguration(context.Background(), &ecr.GetSigningConfigurationInput{})
+	cfg, err := a.fetchSigningConfiguration()
 	if err != nil {
-		if _, ok := errors.AsType[*ecrtypes.SigningConfigurationNotFoundException](err); ok {
-			return []any{}, nil
-		}
 		if Is400AccessDeniedError(err) {
 			if !plugin.StructuredErrors() {
 				a.SigningRules.State = plugin.StateIsSet | plugin.StateIsNull
@@ -137,7 +140,91 @@ func (a *mqlAwsEcrRegistry) signingRules() ([]any, error) {
 		}
 		return nil, err
 	}
-	return ecrSigningRulesToDicts(out.SigningConfiguration), nil
+	return ecrSigningRulesToDicts(cfg), nil
+}
+
+func (a *mqlAwsEcrRegistry) managedSigningRules() ([]any, error) {
+	cfg, err := a.fetchSigningConfiguration()
+	if err != nil {
+		if Is400AccessDeniedError(err) {
+			return nil, llx.Forbidden(err, llx.WithPermissions("ecr:GetSigningConfiguration"))
+		}
+		return nil, err
+	}
+	res := []any{}
+	if cfg == nil {
+		return res, nil
+	}
+	for i, rule := range cfg.Rules {
+		mqlRule, err := CreateResource(a.MqlRuntime, ResourceAwsEcrRegistrySigningRule, map[string]*llx.RawData{
+			"__id":              llx.StringData(fmt.Sprintf("%s/signingRule/%d", a.__id, i)),
+			"repositoryFilters": llx.ArrayData(ecrSigningRuleFiltersToDicts(rule.RepositoryFilters), types.Dict),
+		})
+		if err != nil {
+			return nil, err
+		}
+		mqlRule.(*mqlAwsEcrRegistrySigningRule).cacheSigningProfileArn = convert.ToValue(rule.SigningProfileArn)
+		res = append(res, mqlRule)
+	}
+	return res, nil
+}
+
+// fetchSigningConfiguration reads the registry's managed signing
+// configuration once for signingRules and managedSigningRules. A registry
+// without one yields nil.
+func (a *mqlAwsEcrRegistry) fetchSigningConfiguration() (*ecrtypes.SigningConfiguration, error) {
+	a.signingLock.Lock()
+	defer a.signingLock.Unlock()
+	if a.signingFetched {
+		return a.signingConfig, a.signingErr
+	}
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	svc := conn.Ecr(a.Region.Data)
+	out, err := svc.GetSigningConfiguration(context.Background(), &ecr.GetSigningConfigurationInput{})
+	a.signingFetched = true
+	if err != nil {
+		if _, ok := errors.AsType[*ecrtypes.SigningConfigurationNotFoundException](err); ok {
+			return nil, nil
+		}
+		a.signingErr = err
+		return nil, err
+	}
+	a.signingConfig = out.SigningConfiguration
+	return a.signingConfig, nil
+}
+
+type mqlAwsEcrRegistryInternal struct {
+	signingLock    sync.Mutex
+	signingFetched bool
+	signingConfig  *ecrtypes.SigningConfiguration
+	signingErr     error
+}
+
+type mqlAwsEcrRegistrySigningRuleInternal struct {
+	cacheSigningProfileArn string
+}
+
+func (a *mqlAwsEcrRegistrySigningRule) signingProfile() (*mqlAwsSignerSigningProfile, error) {
+	profileArn := a.cacheSigningProfileArn
+	if profileArn == "" {
+		a.SigningProfile.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	obj, err := CreateResource(a.MqlRuntime, ResourceAwsSigner, map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	profiles := obj.(*mqlAwsSigner).GetSigningProfiles()
+	if profiles.Error != nil {
+		return nil, profiles.Error
+	}
+	for _, raw := range profiles.Data {
+		if p, ok := raw.(*mqlAwsSignerSigningProfile); ok && p.Arn.Data == profileArn {
+			return p, nil
+		}
+	}
+	a.SigningProfile.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
 }
 
 // --- pull-through cache rules ---

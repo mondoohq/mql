@@ -367,6 +367,21 @@ func newMqlAwsKmsCustomKeyStore(runtime *plugin.Runtime, region string, entry ty
 		})
 }
 
+func (a *mqlAwsKmsCustomKeyStore) cloudHsmCluster() (*mqlAwsCloudhsmCluster, error) {
+	return setCloudhsmCluster(a.MqlRuntime, a.CloudHsmClusterId.Data, &a.CloudHsmCluster)
+}
+
+func (a *mqlAwsKmsCustomKeyStore) trustAnchor() (plugin.Resource, error) {
+	res, err := encodedCertificate(a.MqlRuntime, a.TrustAnchorCertificate.Data)
+	if err != nil {
+		return nil, err
+	}
+	if res == nil {
+		a.TrustAnchor.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return res, nil
+}
+
 func kmsXksProxyConfigToDict(c *types.XksProxyConfigurationType) (any, error) {
 	if c == nil {
 		return nil, nil

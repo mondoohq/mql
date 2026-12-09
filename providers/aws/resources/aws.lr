@@ -2759,8 +2759,19 @@ private aws.kms.customKeyStore @defaults("customKeyStoreName customKeyStoreType 
   creationDate time
   // CloudHSM cluster ID backing the store (only set when customKeyStoreType is AWS_CLOUDHSM)
   cloudHsmClusterId string
+  // CloudHSM cluster backing the store
+  //
+  // Null when customKeyStoreType is not AWS_CLOUDHSM, or when the cluster no
+  // longer exists. cloudHsmClusterId keeps the ID in that case.
+  cloudHsmCluster() aws.cloudhsm.cluster
   // Trust anchor certificate of the CloudHSM cluster (only set when customKeyStoreType is AWS_CLOUDHSM)
   trustAnchorCertificate string
+  // X.509 trust anchor certificate of the CloudHSM cluster
+  //
+  // Parsed from trustAnchorCertificate: the certificate of the CA that signed
+  // the cluster certificate, with its key algorithm and size, signature
+  // algorithm, and validity. Null when customKeyStoreType is not AWS_CLOUDHSM.
+  trustAnchor() network.certificate
   // External key store proxy configuration
   //
   // Only set when `customKeyStoreType` is `EXTERNAL_KEY_STORE`. Shape: `{connectivity: "PUBLIC_ENDPOINT"|"VPC_ENDPOINT_SERVICE", accessKeyIdPresent: bool, uriEndpoint: string, uriPath: string, vpcEndpointServiceName: string, vpcEndpointServiceOwner: string}`. The raw `AccessKeyId` is intentionally surfaced only as `accessKeyIdPresent` to avoid leaking credentials into query output.
@@ -3558,6 +3569,15 @@ private aws.iam.samlProvider @defaults("arn name") {
   identityStoreArn() string
   // Key hashes of the SAML provider, keyed by identity provider issuer URL
   keyHashes() map[string][]string
+  // X.509 certificates the identity provider signs SAML assertions with
+  //
+  // Parsed from the signing key descriptors of metadataDocument, including
+  // key descriptors that do not state a use. Lists each certificate once.
+  signingCertificates() []network.certificate
+  // Whether IAM requires encrypted SAML assertions from the identity provider
+  //
+  // One of Allowed or Required. Null when IAM reports no setting.
+  assertionEncryptionMode() string
 }
 
 // AWS IAM OpenID Connect (OIDC) identity provider
@@ -14426,6 +14446,23 @@ private aws.cloudhsm.cluster @defaults("clusterId state mode region") {
   //
   // Shape: `{clusterCsr, clusterCertificate, hsmCertificate, awsHardwareCertificate, manufacturerHardwareCertificate}`. Values are PEM-encoded certificates; entries are empty until the cluster is initialized.
   certificates dict
+  // X.509 certificate of the cluster
+  //
+  // Parsed from the cluster certificate the owner issued with their own CA when
+  // initializing the cluster. Null until the cluster is initialized.
+  clusterCertificate() network.certificate
+  // X.509 HSM certificate, signed by the HSM hardware
+  //
+  // Null when the cluster reports none.
+  hsmCertificate() network.certificate
+  // X.509 HSM hardware certificate, signed by AWS CloudHSM
+  //
+  // Null when the cluster reports none.
+  awsHardwareCertificate() network.certificate
+  // X.509 HSM hardware certificate, signed by the hardware manufacturer
+  //
+  // Null when the cluster reports none.
+  manufacturerHardwareCertificate() network.certificate
   // HSM instances that back the cluster
   hsms() []aws.cloudhsm.hsm
   // Date the cluster was created
@@ -14445,7 +14482,11 @@ private aws.cloudhsm.hsm @defaults("hsmId state availabilityZone") {
   // HSM ID
   hsmId string
   // ID of the cluster this HSM belongs to
-  clusterId string
+  //
+  // Deprecated in favor of cluster, which resolves the ID to the cluster.
+  clusterId @maturity("deprecated") @replaced_by("aws.cloudhsm.hsm.cluster") string
+  // Cluster this HSM belongs to
+  cluster() aws.cloudhsm.cluster
   // HSM state: CREATE_IN_PROGRESS, ACTIVE, DEGRADED, DELETE_IN_PROGRESS, or DELETED
   state string
   // Description of the HSM's current state
@@ -14478,6 +14519,11 @@ private aws.cloudhsm.backup @defaults("backupId state clusterId region") {
   region string
   // ID of the cluster the backup was taken from
   clusterId string
+  // Cluster the backup was taken from
+  //
+  // Null when the cluster no longer exists, which is common because backups
+  // outlive their clusters. clusterId keeps the ID in that case.
+  cluster() aws.cloudhsm.cluster
   // Backup state: CREATE_IN_PROGRESS, READY, DELETED, or PENDING_DELETION
   state string
   // Operating mode of the backed-up cluster: FIPS or NON_FIPS
@@ -14498,6 +14544,11 @@ private aws.cloudhsm.backup @defaults("backupId state clusterId region") {
   sourceBackupId string
   // Cluster ID the backup was copied from, when it originated from a cross-region copy
   sourceClusterId string
+  // Cluster the backup was copied from, when it originated from a cross-region copy
+  //
+  // Null when the backup was not copied, or when the source cluster no longer
+  // exists or is in a region the scan does not include.
+  sourceCluster() aws.cloudhsm.cluster
   // Tags for the backup
   tags map[string]string
 }
@@ -19405,8 +19456,8 @@ aws.ecr {
 // The registry-wide settings ECR keeps per region. `policy` is the registry
 // permissions policy, which can grant other accounts rights to replicate into
 // the registry or to create repositories through pull-through cache rules;
-// `signingRules` is the managed image signing configuration, which decides
-// which pushed images are signed and with which signing profile.
+// `managedSigningRules` is the managed image signing configuration, which
+// decides which pushed images are signed and with which signing profile.
 private aws.ecr.registry @defaults("registryId region") {
   // ID of the registry (the account ID)
   registryId string
@@ -19418,11 +19469,18 @@ private aws.ecr.registry @defaults("registryId region") {
   policy() string
   // Managed signing rules of the registry
   //
-  // Each entry has `signingProfileArn` (the AWS Signer profile used to sign)
-  // and `repositoryFilters`, a list of `{filter, filterType}` entries that
-  // scope which repositories the rule signs. Empty when no signing is
-  // configured.
-  signingRules() []dict
+  // Deprecated in favor of managedSigningRules, which carries the same values
+  // with the signing profile as a resource. Each entry has `signingProfileArn`
+  // (the AWS Signer profile used to sign) and `repositoryFilters`, a list of
+  // `{filter, filterType}` entries that scope which repositories the rule
+  // signs. Empty when no signing is configured.
+  signingRules() @maturity("deprecated") @replaced_by("aws.ecr.registry.managedSigningRules") []dict
+  // Managed signing rules of the registry
+  //
+  // Each rule names the AWS Signer profile that signs pushed images and the
+  // repository filters that scope which repositories it signs. Empty when no
+  // signing is configured.
+  managedSigningRules() []aws.ecr.registry.signingRule
   // Replication configuration of the registry
   //
   // Same shape as aws.ecr.replicationConfiguration: a `rules` list whose
@@ -19435,6 +19493,19 @@ private aws.ecr.registry @defaults("registryId region") {
   // repositories are scanned on push or continuously. Null when the
   // configuration can't be read.
   scanningConfiguration() aws.ecr.scanningConfiguration
+}
+
+// Managed signing rule of an Amazon ECR registry
+private aws.ecr.registry.signingRule {
+  // AWS Signer profile that signs images pushed to the matching repositories
+  //
+  // Null when the profile no longer exists or was canceled.
+  signingProfile() aws.signer.signingProfile
+  // Filters that scope which repositories the rule signs
+  //
+  // Each entry has `filter` (a repository name pattern) and `filterType`
+  // (WILDCARD_MATCH). Empty when the rule signs every repository.
+  repositoryFilters []dict
 }
 
 // Amazon ECR pull-through cache rule
@@ -25332,6 +25403,13 @@ aws.eks.cluster @defaults("arn version status") {
   health() dict
   // Base64-encoded certificate authority data for the cluster
   certificateAuthority() string
+  // X.509 certificates of the cluster certificate authority
+  //
+  // Parsed from the certificate authority data, so the key algorithm and size,
+  // signature algorithm, and expiry of the CA that signs the Kubernetes API
+  // server and kubelet certificates can be audited. Holds more than one
+  // certificate while a certificate authority rotation is in progress.
+  caCertificates() []network.certificate
   // Identifier of the certificate authority currently signing for the cluster
   //
   // Null on a cluster that has not been through a certificate authority
@@ -26071,6 +26149,12 @@ private aws.cognito.userPool @defaults("arn name") {
   createdAt time
   // Date the user pool was last modified
   updatedAt time
+  // X.509 certificate Cognito signs SAML requests with
+  //
+  // Certificate Cognito uses to sign SAML authentication and logout requests
+  // to the external SAML identity providers of the user pool, with its key
+  // algorithm and size, signature algorithm, and validity.
+  samlSigningCertificate() network.certificate
 }
 
 // Password policy of an Amazon Cognito user pool
@@ -35769,6 +35853,18 @@ private aws.privateca.certificateAuthority @defaults("arn status type") {
   certificate() string
   // PEM-encoded CA certificate chain
   certificateChain() string
+  // X.509 certificate of the CA
+  //
+  // Parsed from the PEM-encoded certificate, so the key algorithm and size,
+  // signature algorithm, subject, and validity of the CA can be audited. Null
+  // while the CA has no certificate installed, for example in the
+  // PENDING_CERTIFICATE state.
+  caCertificate() network.certificate
+  // X.509 certificates of the chain that issued the CA certificate
+  //
+  // Parsed from the PEM-encoded certificate chain. Empty for a root CA, which
+  // has no chain, and for a CA with no certificate installed.
+  caCertificateChain() []network.certificate
   // Resource-based policy for the CA (JSON string, empty if none)
   policy() string
   // Role of the CA in a multi-Region CA: PRIMARY or REPLICA
@@ -45132,13 +45228,89 @@ private aws.connect.queue @defaults("name status") {
 
 // AWS IoT Core
 //
-// AWS IoT Core endpoints across every enabled region. Each entry in
-// `domainConfigurations` reports an endpoint devices connect to, the TLS
-// security policy that sets the protocol versions and cipher suites it
-// negotiates, and the server certificates it presents.
+// AWS IoT Core endpoints and device PKI across every enabled region. Each
+// entry in `domainConfigurations` reports an endpoint devices connect to, the
+// TLS security policy that sets the protocol versions and cipher suites it
+// negotiates, and the server certificates it presents. `certificates` lists
+// the X.509 device certificates registered with AWS IoT Core, and
+// `caCertificates` the CA certificates registered to sign them.
 aws.iot @defaults("domainConfigurations") {
   // Domain configurations across all enabled regions
   domainConfigurations() []aws.iot.domainConfiguration
+  // Device certificates across all enabled regions
+  certificates() []aws.iot.certificate
+  // CA certificates across all enabled regions
+  caCertificates() []aws.iot.caCertificate
+}
+
+// AWS IoT Core device certificate
+//
+// X.509 certificate a device authenticates to AWS IoT Core with, keyed by its
+// arn. `status` says whether devices can connect with it, `certificate` parses
+// it for the key algorithm and size, signature algorithm, and validity, and
+// `caCertificate` resolves the registered CA that signed it.
+private aws.iot.certificate @defaults("id status region") {
+  // ARN of the certificate
+  arn string
+  // ID of the certificate
+  id string
+  // Region of the certificate
+  region string
+  // Status of the certificate
+  //
+  // One of ACTIVE, INACTIVE, REVOKED, PENDING_TRANSFER, REGISTER_INACTIVE, or
+  // PENDING_ACTIVATION.
+  status string
+  // Mode the certificate was registered in: DEFAULT or SNI_ONLY
+  //
+  // Devices with a certificate in SNI_ONLY mode must send the Server Name
+  // Indication extension when they connect.
+  certificateMode() string
+  // Date the certificate was created
+  createdAt time
+  // Date the certificate was last modified
+  lastModifiedAt() time
+  // X.509 certificate
+  certificate() network.certificate
+  // Registered CA certificate that signed the certificate
+  //
+  // Null when the certificate was not signed by a CA registered with AWS IoT
+  // Core, for example a certificate AWS IoT Core created or one registered
+  // without a CA.
+  caCertificate() aws.iot.caCertificate
+}
+
+// AWS IoT Core CA certificate
+//
+// CA certificate registered with AWS IoT Core to sign device certificates,
+// keyed by its arn. `status` says whether AWS IoT Core accepts device
+// certificates it signed, `autoRegistrationStatus` whether those are
+// registered on first connection, and `certificate` parses it for the key
+// algorithm and size, signature algorithm, and validity.
+private aws.iot.caCertificate @defaults("id status region") {
+  // ARN of the CA certificate
+  arn string
+  // ID of the CA certificate
+  id string
+  // Region of the CA certificate
+  region string
+  // Status of the CA certificate: ACTIVE or INACTIVE
+  status string
+  // Date the CA certificate was registered
+  createdAt time
+  // Date the CA certificate was last modified
+  lastModifiedAt() time
+  // Mode the CA certificate was registered in: DEFAULT or SNI_ONLY
+  //
+  // A CA certificate in SNI_ONLY mode was registered without proof of
+  // possession of its private key.
+  certificateMode() string
+  // Whether device certificates signed by the CA are registered on first connection
+  //
+  // One of ENABLE or DISABLE.
+  autoRegistrationStatus() string
+  // X.509 CA certificate
+  certificate() network.certificate
 }
 
 // AWS IoT Core domain configuration

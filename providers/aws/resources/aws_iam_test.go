@@ -187,3 +187,69 @@ func TestIamServerCertificateWithoutBody(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []any{}, chain)
 }
+
+func TestSamlSigningCertificateData(t *testing.T) {
+	t.Run("IAM Identity Center metadata with two signing certificates", func(t *testing.T) {
+		// Measured: aws iam get-saml-provider on the provider IAM Identity Center
+		// creates, 2026-12-09. Entity URLs replaced and certificates shortened;
+		// the element layout, prefixes and whitespace are as returned.
+		doc := `<?xml version="1.0" encoding="UTF-8"?><md:EntityDescriptor xmlns:md="urn:oasis:names:tc:SAML:2.0:metadata" entityID="https://portal.sso.us-east-1.amazonaws.com/saml/assertion/EXAMPLE">
+  <md:IDPSSODescriptor WantAuthnRequestsSigned="false" protocolSupportEnumeration="urn:oasis:names:tc:SAML:2.0:protocol">
+    <md:KeyDescriptor use="signing">
+      <ds:KeyInfo xmlns:ds="http://www.w3.org/2000/09/xmldsig#">
+        <ds:X509Data>
+          <ds:X509Certificate>TUlJQ0VSVEEx</ds:X509Certificate>
+        </ds:X509Data>
+      </ds:KeyInfo>
+    </md:KeyDescriptor>
+    <md:KeyDescriptor use="signing">
+      <ds:KeyInfo xmlns:ds="http://www.w3.org/2000/09/xmldsig#">
+        <ds:X509Data>
+          <ds:X509Certificate>TUlJQ0VSVEEy</ds:X509Certificate>
+        </ds:X509Data>
+      </ds:KeyInfo>
+    </md:KeyDescriptor>
+    <md:SingleLogoutService Binding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST" Location="https://portal.sso.us-east-1.amazonaws.com/saml/logout/EXAMPLE"/>
+    <md:NameIDFormat>urn:oasis:names:tc:SAML:2.0:nameid-format:persistent</md:NameIDFormat>
+    <md:SingleSignOnService Binding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST" Location="https://portal.sso.us-east-1.amazonaws.com/saml/assertion/EXAMPLE"/>
+  </md:IDPSSODescriptor>
+</md:EntityDescriptor>`
+		got, err := samlSigningCertificateData(doc)
+		require.NoError(t, err)
+		assert.Equal(t, []string{"TUlJQ0VSVEEx", "TUlJQ0VSVEEy"}, got)
+	})
+
+	t.Run("use, descriptor scope, wrapping and duplicates", func(t *testing.T) {
+		// Synthetic: an IdP key without a use (signing and encryption), an
+		// encryption-only key, a repeated certificate, base64 wrapped across
+		// lines, and a service provider descriptor; no provider showed these.
+		doc := `<EntityDescriptor xmlns="urn:oasis:names:tc:SAML:2.0:metadata" xmlns:ds="http://www.w3.org/2000/09/xmldsig#">
+  <IDPSSODescriptor>
+    <KeyDescriptor><ds:KeyInfo><ds:X509Data><ds:X509Certificate>
+      QUJD
+      REVG
+    </ds:X509Certificate></ds:X509Data></ds:KeyInfo></KeyDescriptor>
+    <KeyDescriptor use="encryption"><ds:KeyInfo><ds:X509Data><ds:X509Certificate>RU5D</ds:X509Certificate></ds:X509Data></ds:KeyInfo></KeyDescriptor>
+    <KeyDescriptor use="signing"><ds:KeyInfo><ds:X509Data><ds:X509Certificate>QUJDREVG</ds:X509Certificate></ds:X509Data></ds:KeyInfo></KeyDescriptor>
+  </IDPSSODescriptor>
+  <SPSSODescriptor>
+    <KeyDescriptor use="signing"><ds:KeyInfo><ds:X509Data><ds:X509Certificate>U1BL</ds:X509Certificate></ds:X509Data></ds:KeyInfo></KeyDescriptor>
+  </SPSSODescriptor>
+</EntityDescriptor>`
+		got, err := samlSigningCertificateData(doc)
+		require.NoError(t, err)
+		assert.Equal(t, []string{"QUJDREVG"}, got)
+	})
+
+	t.Run("empty document", func(t *testing.T) {
+		got, err := samlSigningCertificateData("")
+		require.NoError(t, err)
+		assert.Empty(t, got)
+	})
+
+	t.Run("malformed document", func(t *testing.T) {
+		// Synthetic: truncated XML.
+		_, err := samlSigningCertificateData(`<EntityDescriptor><IDPSSODescriptor>`)
+		assert.Error(t, err)
+	})
+}

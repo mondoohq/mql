@@ -149,6 +149,7 @@ func newMqlAwsCloudhsmCluster(runtime *plugin.Runtime, region string, accountID 
 	mqlCluster := resource.(*mqlAwsCloudhsmCluster)
 	mqlCluster.region = region
 	mqlCluster.accountID = accountID
+	mqlCluster.cacheCertificates = cluster.Certificates
 	mqlCluster.cacheVpcId = cluster.VpcId
 	mqlCluster.cacheSecurityGroupId = cluster.SecurityGroup
 	for _, subnetId := range cluster.SubnetMapping {
@@ -165,6 +166,76 @@ type mqlAwsCloudhsmClusterInternal struct {
 	cacheSecurityGroupId *string
 	cacheSubnetIds       []string
 	cacheHsms            []cloudhsmv2_types.Hsm
+	cacheCertificates    *cloudhsmv2_types.Certificates
+}
+
+// cloudhsmClusterCertificate parses one PEM certificate of the cluster and
+// sets the field's null state when the cluster reports none.
+func (a *mqlAwsCloudhsmCluster) cloudhsmClusterCertificate(field *plugin.TValue[plugin.Resource], pick func(*cloudhsmv2_types.Certificates) *string) (plugin.Resource, error) {
+	data := ""
+	if a.cacheCertificates != nil {
+		data = convert.ToValue(pick(a.cacheCertificates))
+	}
+	res, err := encodedCertificate(a.MqlRuntime, data)
+	if err != nil {
+		return nil, err
+	}
+	if res == nil {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return res, nil
+}
+
+func (a *mqlAwsCloudhsmCluster) clusterCertificate() (plugin.Resource, error) {
+	return a.cloudhsmClusterCertificate(&a.ClusterCertificate, func(c *cloudhsmv2_types.Certificates) *string { return c.ClusterCertificate })
+}
+
+func (a *mqlAwsCloudhsmCluster) hsmCertificate() (plugin.Resource, error) {
+	return a.cloudhsmClusterCertificate(&a.HsmCertificate, func(c *cloudhsmv2_types.Certificates) *string { return c.HsmCertificate })
+}
+
+func (a *mqlAwsCloudhsmCluster) awsHardwareCertificate() (plugin.Resource, error) {
+	return a.cloudhsmClusterCertificate(&a.AwsHardwareCertificate, func(c *cloudhsmv2_types.Certificates) *string { return c.AwsHardwareCertificate })
+}
+
+func (a *mqlAwsCloudhsmCluster) manufacturerHardwareCertificate() (plugin.Resource, error) {
+	return a.cloudhsmClusterCertificate(&a.ManufacturerHardwareCertificate, func(c *cloudhsmv2_types.Certificates) *string { return c.ManufacturerHardwareCertificate })
+}
+
+// cloudhsmClusterByID resolves a cluster ID through the cached list of
+// clusters across all regions. It returns nil when no listed cluster has the
+// ID, for example because the cluster was deleted.
+func cloudhsmClusterByID(runtime *plugin.Runtime, clusterID string) (*mqlAwsCloudhsmCluster, error) {
+	if clusterID == "" {
+		return nil, nil
+	}
+	obj, err := CreateResource(runtime, ResourceAwsCloudhsm, map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	clusters := obj.(*mqlAwsCloudhsm).GetClusters()
+	if clusters.Error != nil {
+		return nil, clusters.Error
+	}
+	for _, raw := range clusters.Data {
+		if c, ok := raw.(*mqlAwsCloudhsmCluster); ok && c.ClusterId.Data == clusterID {
+			return c, nil
+		}
+	}
+	return nil, nil
+}
+
+// setCloudhsmCluster resolves a cluster ID for a singular accessor, setting
+// the field's null state when the cluster is not found.
+func setCloudhsmCluster(runtime *plugin.Runtime, clusterID string, field *plugin.TValue[*mqlAwsCloudhsmCluster]) (*mqlAwsCloudhsmCluster, error) {
+	res, err := cloudhsmClusterByID(runtime, clusterID)
+	if err != nil {
+		return nil, err
+	}
+	if res == nil {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return res, nil
 }
 
 const cloudhsmClusterArnPattern = "arn:aws:cloudhsm:%s:%s:cluster/%s"
@@ -286,6 +357,10 @@ type mqlAwsCloudhsmHsmInternal struct {
 	region        string
 	accountID     string
 	cacheSubnetId *string
+}
+
+func (a *mqlAwsCloudhsmHsm) cluster() (*mqlAwsCloudhsmCluster, error) {
+	return setCloudhsmCluster(a.MqlRuntime, a.ClusterId.Data, &a.Cluster)
 }
 
 func (a *mqlAwsCloudhsmHsm) subnet() (*mqlAwsVpcSubnet, error) {
@@ -418,6 +493,14 @@ func newMqlAwsCloudhsmBackup(runtime *plugin.Runtime, region string, backup clou
 		return nil, err
 	}
 	return resource.(*mqlAwsCloudhsmBackup), nil
+}
+
+func (a *mqlAwsCloudhsmBackup) cluster() (*mqlAwsCloudhsmCluster, error) {
+	return setCloudhsmCluster(a.MqlRuntime, a.ClusterId.Data, &a.Cluster)
+}
+
+func (a *mqlAwsCloudhsmBackup) sourceCluster() (*mqlAwsCloudhsmCluster, error) {
+	return setCloudhsmCluster(a.MqlRuntime, a.SourceClusterId.Data, &a.SourceCluster)
 }
 
 func initAwsCloudhsmBackup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
