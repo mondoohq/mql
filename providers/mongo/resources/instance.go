@@ -4,11 +4,14 @@
 package resources
 
 import (
+	"crypto/x509"
+	"encoding/pem"
 	"sort"
 	"strings"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/mongo/connection"
 	"go.mondoo.com/mql/types"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -80,7 +83,7 @@ func initMongoInstance(runtime *plugin.Runtime, args map[string]*llx.RawData) (m
 	args["authorizationEnabled"] = llx.BoolData(authEnabled)
 	args["clusterAuthMode"] = llx.StringData(toStr(deepGet(parsed, "security", "clusterAuthMode")))
 	args["tlsMode"] = llx.StringData(tlsMode)
-	args["tlsDisabledProtocols"] = llx.StringData(toStr(tls["disabledProtocols"]))
+	setTLSProtocolArgs(args, tls)
 	args["tlsFIPSMode"] = llx.BoolData(toBool(tls["FIPSMode"]))
 	setTLSFileArgs(args, tls)
 	setEncryptionArgs(args, asMap(deepGet(parsed, "security")))
@@ -111,11 +114,13 @@ var cmdLineFields = map[string]types.Type{
 	"clusterAuthMode":       types.String,
 	"tlsMode":               types.String,
 	"tlsDisabledProtocols":  types.String,
-	"tlsFIPSMode":           types.Bool,
-	"javascriptEnabled":     types.Bool,
-	"auditLogDestination":   types.String,
-	"logVerbosity":          types.Int,
-	"logAppend":             types.Bool,
+
+	"tlsDisabledProtocolVersions": types.Array(types.String),
+	"tlsFIPSMode":                 types.Bool,
+	"javascriptEnabled":           types.Bool,
+	"auditLogDestination":         types.String,
+	"logVerbosity":                types.Int,
+	"logAppend":                   types.Bool,
 
 	"tlsCertificateKeyFile":                  types.String,
 	"tlsCertificateSelector":                 types.String,
@@ -136,6 +141,15 @@ var cmdLineFields = map[string]types.Type{
 	"kmipClientCertificateFile":     types.String,
 	"kmipClientCertificateSelector": types.String,
 	"kmipServerCAFile":              types.String,
+}
+
+// setTLSProtocolArgs sets the disabled protocol fields from the net.tls (or
+// legacy net.ssl) block of getCmdLineOpts: the option as written, and split
+// into its comma-separated versions.
+func setTLSProtocolArgs(args map[string]*llx.RawData, tls bson.M) {
+	disabled := toStr(tls["disabledProtocols"])
+	args["tlsDisabledProtocols"] = llx.StringData(disabled)
+	args["tlsDisabledProtocolVersions"] = llx.ArrayData(splitList(disabled), types.String)
 }
 
 // setTLSFileArgs sets the certificate, CA and validation fields from the
@@ -361,3 +375,85 @@ func (r *mqlMongoInstance) databases() ([]any, error) {
 }
 
 var _ = types.String
+
+func (m *mqlMongoInstance) tlsSession() (connection.TLSSession, bool, error) {
+	return mongoConnection(m.MqlRuntime).TLSSession()
+}
+
+func (m *mqlMongoInstance) tlsVersion() (string, error) {
+	session, ok, err := m.tlsSession()
+	if err != nil {
+		return "", err
+	}
+	if !ok {
+		m.TlsVersion.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return session.Version, nil
+}
+
+func (m *mqlMongoInstance) tlsCipherSuite() (string, error) {
+	session, ok, err := m.tlsSession()
+	if err != nil {
+		return "", err
+	}
+	if !ok {
+		m.TlsCipherSuite.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return session.CipherSuite, nil
+}
+
+func (m *mqlMongoInstance) tlsKeyExchangeGroup() (string, error) {
+	session, ok, err := m.tlsSession()
+	if err != nil {
+		return "", err
+	}
+	if !ok || session.KeyExchangeGroup == "" {
+		m.TlsKeyExchangeGroup.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return session.KeyExchangeGroup, nil
+}
+
+func (m *mqlMongoInstance) tlsCertificates() ([]any, error) {
+	session, ok, err := m.tlsSession()
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		m.TlsCertificates.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	bundle := pemBundle(session.Certificates)
+	if bundle == "" {
+		return []any{}, nil
+	}
+	certs, err := m.MqlRuntime.CreateSharedResource("certificates", map[string]*llx.RawData{
+		"pem": llx.StringData(bundle),
+	})
+	if err != nil {
+		return nil, err
+	}
+	list, err := m.MqlRuntime.GetSharedData("certificates", certs.MqlID(), "list")
+	if err != nil {
+		return nil, err
+	}
+	items, _ := list.Value.([]any)
+	if items == nil {
+		items = []any{}
+	}
+	return items, nil
+}
+
+// pemBundle encodes a certificate chain as concatenated PEM blocks, in order.
+func pemBundle(chain []*x509.Certificate) string {
+	var b strings.Builder
+	for _, cert := range chain {
+		if cert == nil || len(cert.Raw) == 0 {
+			continue
+		}
+		_ = pem.Encode(&b, &pem.Block{Type: "CERTIFICATE", Bytes: cert.Raw})
+	}
+	return b.String()
+}

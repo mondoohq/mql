@@ -154,6 +154,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"mongo.instance.tlsDisabledProtocols": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMongoInstance).GetTlsDisabledProtocols()).ToDataRes(types.String)
 	},
+	"mongo.instance.tlsDisabledProtocolVersions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongoInstance).GetTlsDisabledProtocolVersions()).ToDataRes(types.Array(types.String))
+	},
 	"mongo.instance.tlsFIPSMode": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMongoInstance).GetTlsFIPSMode()).ToDataRes(types.Bool)
 	},
@@ -219,6 +222,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"mongo.instance.opensslDiffieHellmanParameters": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMongoInstance).GetOpensslDiffieHellmanParameters()).ToDataRes(types.String)
+	},
+	"mongo.instance.tlsVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongoInstance).GetTlsVersion()).ToDataRes(types.String)
+	},
+	"mongo.instance.tlsCipherSuite": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongoInstance).GetTlsCipherSuite()).ToDataRes(types.String)
+	},
+	"mongo.instance.tlsKeyExchangeGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongoInstance).GetTlsKeyExchangeGroup()).ToDataRes(types.String)
+	},
+	"mongo.instance.tlsCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongoInstance).GetTlsCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
 	},
 	"mongo.instance.authenticationMechanisms": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMongoInstance).GetAuthenticationMechanisms()).ToDataRes(types.Array(types.String))
@@ -378,6 +393,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlMongoInstance).TlsDisabledProtocols, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"mongo.instance.tlsDisabledProtocolVersions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongoInstance).TlsDisabledProtocolVersions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"mongo.instance.tlsFIPSMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMongoInstance).TlsFIPSMode, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -464,6 +483,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"mongo.instance.opensslDiffieHellmanParameters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMongoInstance).OpensslDiffieHellmanParameters, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongo.instance.tlsVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongoInstance).TlsVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongo.instance.tlsCipherSuite": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongoInstance).TlsCipherSuite, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongo.instance.tlsKeyExchangeGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongoInstance).TlsKeyExchangeGroup, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongo.instance.tlsCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongoInstance).TlsCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"mongo.instance.authenticationMechanisms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -704,6 +739,7 @@ type mqlMongoInstance struct {
 	ClusterAuthMode                        plugin.TValue[string]
 	TlsMode                                plugin.TValue[string]
 	TlsDisabledProtocols                   plugin.TValue[string]
+	TlsDisabledProtocolVersions            plugin.TValue[[]any]
 	TlsFIPSMode                            plugin.TValue[bool]
 	TlsCertificateKeyFile                  plugin.TValue[string]
 	TlsCertificateSelector                 plugin.TValue[string]
@@ -726,6 +762,10 @@ type mqlMongoInstance struct {
 	OpensslCipherConfig                    plugin.TValue[string]
 	OpensslCipherSuiteConfig               plugin.TValue[string]
 	OpensslDiffieHellmanParameters         plugin.TValue[string]
+	TlsVersion                             plugin.TValue[string]
+	TlsCipherSuite                         plugin.TValue[string]
+	TlsKeyExchangeGroup                    plugin.TValue[string]
+	TlsCertificates                        plugin.TValue[[]any]
 	AuthenticationMechanisms               plugin.TValue[[]any]
 	ScramIterationCount                    plugin.TValue[int64]
 	ScramSHA256IterationCount              plugin.TValue[int64]
@@ -805,6 +845,10 @@ func (c *mqlMongoInstance) GetTlsMode() *plugin.TValue[string] {
 
 func (c *mqlMongoInstance) GetTlsDisabledProtocols() *plugin.TValue[string] {
 	return &c.TlsDisabledProtocols
+}
+
+func (c *mqlMongoInstance) GetTlsDisabledProtocolVersions() *plugin.TValue[[]any] {
+	return &c.TlsDisabledProtocolVersions
 }
 
 func (c *mqlMongoInstance) GetTlsFIPSMode() *plugin.TValue[bool] {
@@ -898,6 +942,40 @@ func (c *mqlMongoInstance) GetOpensslCipherSuiteConfig() *plugin.TValue[string] 
 func (c *mqlMongoInstance) GetOpensslDiffieHellmanParameters() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.OpensslDiffieHellmanParameters, func() (string, error) {
 		return c.opensslDiffieHellmanParameters()
+	})
+}
+
+func (c *mqlMongoInstance) GetTlsVersion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.TlsVersion, func() (string, error) {
+		return c.tlsVersion()
+	})
+}
+
+func (c *mqlMongoInstance) GetTlsCipherSuite() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.TlsCipherSuite, func() (string, error) {
+		return c.tlsCipherSuite()
+	})
+}
+
+func (c *mqlMongoInstance) GetTlsKeyExchangeGroup() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.TlsKeyExchangeGroup, func() (string, error) {
+		return c.tlsKeyExchangeGroup()
+	})
+}
+
+func (c *mqlMongoInstance) GetTlsCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TlsCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("mongo.instance", c.__id, "tlsCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.tlsCertificates()
 	})
 }
 
