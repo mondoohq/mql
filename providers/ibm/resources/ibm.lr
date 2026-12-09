@@ -1621,7 +1621,9 @@ private ibm.kms.key @defaults("name standardKey state") {
   imported bool
   // Key ring the key belongs to
   keyRingId string
-  // Algorithm, for example AES
+  // Key algorithm, for example AES
+  //
+  // Key Protect marks this value as deprecated and may stop returning it. Null when the service omits it.
   algorithmType string
   // Whether the key has been deleted
   deleted bool
