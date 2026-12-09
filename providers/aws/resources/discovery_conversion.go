@@ -221,6 +221,8 @@ func getPlatformName(awsObject awsObject) string {
 			return "aws-sagemaker-domain"
 		case "model":
 			return "aws-sagemaker-model"
+		case "endpoint":
+			return "aws-sagemaker-endpoint"
 		}
 	case "secretsmanager":
 		if awsObject.objectType == "secret" {
@@ -325,8 +327,17 @@ func getPlatformName(awsObject awsObject) string {
 			return "aws-sqs-queue"
 		}
 	case "bedrock":
-		if awsObject.objectType == "agent" {
+		switch awsObject.objectType {
+		case "agent":
 			return "aws-bedrock-agent"
+		case "guardrail":
+			return "aws-bedrock-guardrail"
+		case "knowledgebase":
+			return "aws-bedrock-knowledgebase"
+		case "custommodel":
+			return "aws-bedrock-custommodel"
+		case "importedmodel":
+			return "aws-bedrock-importedmodel"
 		}
 	case "bedrock-agentcore":
 		switch awsObject.objectType {

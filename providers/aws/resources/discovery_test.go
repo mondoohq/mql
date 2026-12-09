@@ -73,6 +73,11 @@ func TestAllResolvedResources(t *testing.T) {
 		DiscoveryBedrockAgents,
 		DiscoveryBedrockAgentCoreGateways,
 		DiscoveryBedrockAgentCoreRuntimes,
+		DiscoveryBedrockGuardrails,
+		DiscoveryBedrockKnowledgeBases,
+		DiscoveryBedrockCustomModels,
+		DiscoveryBedrockImportedModels,
+		DiscoverySagemakerEndpoints,
 		DiscoveryInstances,
 		DiscoverySSMInstances,
 		DiscoveryECR,
@@ -139,6 +144,11 @@ func TestAutoResolvedResources(t *testing.T) {
 		DiscoveryBedrockAgents,
 		DiscoveryBedrockAgentCoreGateways,
 		DiscoveryBedrockAgentCoreRuntimes,
+		DiscoveryBedrockGuardrails,
+		DiscoveryBedrockKnowledgeBases,
+		DiscoveryBedrockCustomModels,
+		DiscoveryBedrockImportedModels,
+		DiscoverySagemakerEndpoints,
 	}
 	require.ElementsMatch(t, expected, Auto)
 }

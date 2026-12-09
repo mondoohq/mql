@@ -38596,6 +38596,8 @@ private aws.bedrock.customModel @defaults("modelArn modelName") {
   // True when an Allow statement grants a wildcard principal access that is
   // not scoped by a source-restricting condition.
   hasWildcardPolicy() bool
+  // Tags assigned to the custom model
+  tags() map[string]string
 }
 
 // Amazon Bedrock guardrail

@@ -343,3 +343,35 @@ func TestSagemakerTracing(t *testing.T) {
 	assert.False(t, sagemakerTracingEnabled(nil))
 	assert.Nil(t, sagemakerTracingSampling(nil))
 }
+
+func TestFindSagemakerEndpoint(t *testing.T) {
+	// Synthetic: SageMaker writes the endpoint name into the ARN in lower case;
+	// no target showed these exact values.
+	endpoints := []sagemakerTypes.EndpointSummary{
+		{EndpointName: aws.String("NoArn")},
+		{EndpointName: aws.String("Fraud-Model"), EndpointArn: aws.String("arn:aws:sagemaker:us-east-1:123456789012:endpoint/fraud-model")},
+		{EndpointName: aws.String("fraud-model-v2"), EndpointArn: aws.String("arn:aws:sagemaker:us-east-1:123456789012:endpoint/fraud-model-v2")},
+	}
+
+	t.Run("matches the listed ARN exactly", func(t *testing.T) {
+		ep, found := findSagemakerEndpoint(endpoints, "arn:aws:sagemaker:us-east-1:123456789012:endpoint/fraud-model-v2")
+		require.True(t, found)
+		assert.Equal(t, "fraud-model-v2", aws.ToString(ep.EndpointName))
+	})
+
+	t.Run("matches an ARN that differs only in case", func(t *testing.T) {
+		ep, found := findSagemakerEndpoint(endpoints, "arn:aws:sagemaker:us-east-1:123456789012:endpoint/Fraud-Model")
+		require.True(t, found)
+		assert.Equal(t, "Fraud-Model", aws.ToString(ep.EndpointName))
+	})
+
+	t.Run("a name prefix is not a match", func(t *testing.T) {
+		_, found := findSagemakerEndpoint(endpoints, "arn:aws:sagemaker:us-east-1:123456789012:endpoint/fraud")
+		assert.False(t, found)
+	})
+
+	t.Run("no endpoints", func(t *testing.T) {
+		_, found := findSagemakerEndpoint(nil, "arn:aws:sagemaker:us-east-1:123456789012:endpoint/fraud-model")
+		assert.False(t, found)
+	})
+}

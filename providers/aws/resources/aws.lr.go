@@ -1801,7 +1801,7 @@ func init() {
 			Create: createAwsSagemakerNotebookinstancedetails,
 		},
 		"aws.sagemaker.endpoint": {
-			// to override args, implement: initAwsSagemakerEndpoint(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initAwsSagemakerEndpoint,
 			Create: createAwsSagemakerEndpoint,
 		},
 		"aws.sagemaker.endpoint.productionVariant": {
@@ -5821,7 +5821,7 @@ func init() {
 			Create: createAwsBedrockInferenceProfile,
 		},
 		"aws.bedrock.importedModel": {
-			// to override args, implement: initAwsBedrockImportedModel(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initAwsBedrockImportedModel,
 			Create: createAwsBedrockImportedModel,
 		},
 		"aws.bedrock.prompt": {
@@ -43078,6 +43078,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.bedrock.customModel.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockCustomModel).GetHasWildcardPolicy()).ToDataRes(types.Bool)
+	},
+	"aws.bedrock.customModel.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockCustomModel).GetTags()).ToDataRes(types.Map(types.String, types.String))
 	},
 	"aws.bedrock.guardrail.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockGuardrail).GetArn()).ToDataRes(types.String)
@@ -102410,6 +102413,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.bedrock.customModel.hasWildcardPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBedrockCustomModel).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.customModel.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockCustomModel).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
 	"aws.bedrock.guardrail.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -248504,6 +248511,7 @@ type mqlAwsBedrockCustomModel struct {
 	PolicyStatements   plugin.TValue[[]any]
 	IsPublic           plugin.TValue[bool]
 	HasWildcardPolicy  plugin.TValue[bool]
+	Tags               plugin.TValue[map[string]any]
 }
 
 // createAwsBedrockCustomModel creates a new instance of this resource
@@ -248666,6 +248674,12 @@ func (c *mqlAwsBedrockCustomModel) GetIsPublic() *plugin.TValue[bool] {
 func (c *mqlAwsBedrockCustomModel) GetHasWildcardPolicy() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.HasWildcardPolicy, func() (bool, error) {
 		return c.hasWildcardPolicy()
+	})
+}
+
+func (c *mqlAwsBedrockCustomModel) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
 	})
 }
 

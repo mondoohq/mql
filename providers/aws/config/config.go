@@ -129,6 +129,11 @@ Notes:
 				resources.DiscoveryBedrockAgents,
 				resources.DiscoveryBedrockAgentCoreGateways,
 				resources.DiscoveryBedrockAgentCoreRuntimes,
+				resources.DiscoveryBedrockGuardrails,
+				resources.DiscoveryBedrockKnowledgeBases,
+				resources.DiscoveryBedrockCustomModels,
+				resources.DiscoveryBedrockImportedModels,
+				resources.DiscoverySagemakerEndpoints,
 				resources.DiscoveryVPCs,
 			},
 			Flags: []plugin.Flag{

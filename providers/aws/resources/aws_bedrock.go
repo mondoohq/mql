@@ -222,6 +222,9 @@ func (a *mqlAwsBedrock) getCustomModels(conn *connection.AwsConnection) []*jobpo
 					res = append(res, mqlCM)
 				}
 			}
+			res = filterByTags(ctx, conn.Filters.General, res, func(item any) (map[string]any, error) {
+				return item.(*mqlAwsBedrockCustomModel).tags()
+			})
 			return jobpool.JobResult(res), nil
 		}
 		tasks = append(tasks, jobpool.NewJob(f))
@@ -230,6 +233,7 @@ func (a *mqlAwsBedrock) getCustomModels(conn *connection.AwsConnection) []*jobpo
 }
 
 type mqlAwsBedrockCustomModelInternal struct {
+	lazyTags
 	cacheBaseModelArn string
 	cacheRegion       string
 	cacheKmsKeyId     *string
@@ -240,10 +244,16 @@ type mqlAwsBedrockCustomModelInternal struct {
 
 // initAwsBedrockCustomModel resolves a custom model from its ARN so the typed
 // references to it (from a customization job, and from anything else naming a
-// custom model) resolve to a populated resource.
+// custom model) resolve to a populated resource. A discovered
+// aws-bedrock-custommodel asset supplies the ARN itself.
 func initAwsBedrockCustomModel(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
 	if len(args) > 2 {
 		return args, nil, nil
+	}
+	if len(args) == 0 {
+		if assetArn := getAssetIdentifier(runtime, connection.PlatformBedrockCustommodel); assetArn != "" {
+			args["modelArn"] = llx.StringData(assetArn)
+		}
 	}
 
 	if args["modelArn"] == nil {
@@ -311,6 +321,12 @@ func bedrockCustomModelArgs(modelArn, modelName *string, region string, customiz
 
 func (a *mqlAwsBedrockCustomModel) id() (string, error) {
 	return a.ModelArn.Data, nil
+}
+
+func (a *mqlAwsBedrockCustomModel) tags() (map[string]any, error) {
+	return a.resolveTags(&a.Tags, func() (map[string]any, error) {
+		return bedrockTags(a.MqlRuntime, a.Region.Data, a.ModelArn.Data)
+	})
 }
 
 func (a *mqlAwsBedrockCustomModel) fetchDetail() (*bedrock.GetCustomModelOutput, error) {
@@ -468,6 +484,9 @@ func (a *mqlAwsBedrock) getGuardrails(conn *connection.AwsConnection) []*jobpool
 					res = append(res, mqlG)
 				}
 			}
+			res = filterByTags(ctx, conn.Filters.General, res, func(item any) (map[string]any, error) {
+				return item.(*mqlAwsBedrockGuardrail).tags()
+			})
 			return jobpool.JobResult(res), nil
 		}
 		tasks = append(tasks, jobpool.NewJob(f))
@@ -505,10 +524,16 @@ type mqlAwsBedrockGuardrailInternal struct {
 // initAwsBedrockGuardrail resolves a guardrail from its ARN, or from an id plus
 // region, so the typed guardrail references on agents and on the account's
 // enforced-guardrail configuration resolve to a populated resource rather than
-// a husk carrying only the identifier.
+// a husk carrying only the identifier. A discovered aws-bedrock-guardrail asset
+// supplies the ARN itself.
 func initAwsBedrockGuardrail(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
 	if len(args) > 2 {
 		return args, nil, nil
+	}
+	if len(args) == 0 {
+		if assetArn := getAssetIdentifier(runtime, connection.PlatformBedrockGuardrail); assetArn != "" {
+			args["arn"] = llx.StringData(assetArn)
+		}
 	}
 
 	var identifier, region string
@@ -1536,6 +1561,9 @@ func (a *mqlAwsBedrock) getKnowledgeBases(conn *connection.AwsConnection) []*job
 					res = append(res, mqlKB)
 				}
 			}
+			res = filterByTags(ctx, conn.Filters.General, res, func(item any) (map[string]any, error) {
+				return item.(*mqlAwsBedrockKnowledgeBase).tags()
+			})
 			return jobpool.JobResult(res), nil
 		}
 		tasks = append(tasks, jobpool.NewJob(f))
@@ -1554,10 +1582,16 @@ type mqlAwsBedrockKnowledgeBaseInternal struct {
 // initAwsBedrockKnowledgeBase resolves a knowledge base from an id plus region,
 // or from its ARN, so an agent's attached knowledge bases resolve to populated
 // resources. Agent associations carry only the knowledge-base id, which is why
-// the id and region pair is the primary lookup.
+// the id and region pair is the primary lookup. A discovered
+// aws-bedrock-knowledgebase asset supplies the ARN instead.
 func initAwsBedrockKnowledgeBase(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
 	if len(args) > 2 {
 		return args, nil, nil
+	}
+	if len(args) == 0 {
+		if assetArn := getAssetIdentifier(runtime, connection.PlatformBedrockKnowledgebase); assetArn != "" {
+			args["arn"] = llx.StringData(assetArn)
+		}
 	}
 
 	var kbId, region string
@@ -1566,13 +1600,11 @@ func initAwsBedrockKnowledgeBase(runtime *plugin.Runtime, args map[string]*llx.R
 		region, _ = args["region"].Value.(string)
 	} else if args["arn"] != nil {
 		arnVal, _ := args["arn"].Value.(string)
-		parsed, err := arn.Parse(arnVal)
+		var err error
+		region, kbId, err = regionAndIdFromArn(arnVal, "bedrock", "knowledge-base")
 		if err != nil {
-			return nil, nil, fmt.Errorf("invalid bedrock knowledge base arn %q: %w", arnVal, err)
+			return nil, nil, err
 		}
-		region = parsed.Region
-		// resource is "knowledge-base/<id>"
-		_, kbId, _ = strings.Cut(parsed.Resource, "/")
 	} else {
 		return nil, nil, errors.New("arn, or id and region, required to fetch bedrock knowledge base")
 	}

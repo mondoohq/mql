@@ -304,6 +304,12 @@ func TestRegionAndIdFromArn(t *testing.T) {
 		{"agentcore runtime", "arn:aws:bedrock-agentcore:eu-central-1:123456789012:runtime/my_agent-AbC123dEf4", "bedrock-agentcore", "runtime", "eu-central-1", "my_agent-AbC123dEf4", false},
 		{"bedrock agent", "arn:aws:bedrock:us-west-2:123456789012:agent/ABCDEFGHIJ", "bedrock", "agent", "us-west-2", "ABCDEFGHIJ", false},
 		{"other partition", "arn:aws-us-gov:bedrock:us-gov-west-1:123456789012:agent/ABCDEFGHIJ", "bedrock", "agent", "us-gov-west-1", "ABCDEFGHIJ", false},
+		{"bedrock knowledge base", "arn:aws:bedrock:us-east-1:123456789012:knowledge-base/KBID123456", "bedrock", "knowledge-base", "us-east-1", "KBID123456", false},
+		{"bedrock imported model", "arn:aws:bedrock:us-west-2:123456789012:imported-model/abcd1234efgh", "bedrock", "imported-model", "us-west-2", "abcd1234efgh", false},
+		{"sagemaker endpoint", "arn:aws:sagemaker:eu-west-1:123456789012:endpoint/my-endpoint", "sagemaker", "endpoint", "eu-west-1", "my-endpoint", false},
+		// Synthetic: a guardrail ARN handed to the knowledge base init must not resolve.
+		{"knowledge base init given a guardrail arn", "arn:aws:bedrock:us-east-1:123456789012:guardrail/abc123", "bedrock", "knowledge-base", "", "", true},
+		{"endpoint init given an endpoint config arn", "arn:aws:sagemaker:eu-west-1:123456789012:endpoint-config/my-endpoint", "sagemaker", "endpoint", "", "", true},
 		// Synthetic: inputs an init must reject before calling the API.
 		{"wrong service", "arn:aws:bedrock:us-east-1:123456789012:agent/ABCDEFGHIJ", "bedrock-agentcore", "gateway", "", "", true},
 		{"wrong resource type", "arn:aws:bedrock-agentcore:us-east-1:123456789012:runtime/rt-1", "bedrock-agentcore", "gateway", "", "", true},

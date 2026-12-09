@@ -77,6 +77,11 @@ const (
 	PlatformBedrockAgent              = "aws-bedrock-agent"
 	PlatformBedrockAgentcoreGateway   = "aws-bedrock-agentcore-gateway"
 	PlatformBedrockAgentcoreRuntime   = "aws-bedrock-agentcore-runtime"
+	PlatformBedrockGuardrail          = "aws-bedrock-guardrail"
+	PlatformBedrockKnowledgebase      = "aws-bedrock-knowledgebase"
+	PlatformBedrockCustommodel        = "aws-bedrock-custommodel"
+	PlatformBedrockImportedmodel      = "aws-bedrock-importedmodel"
+	PlatformSagemakerEndpoint         = "aws-sagemaker-endpoint"
 )
 
 var Platforms = []*plugin.PlatformInfo{
@@ -141,6 +146,11 @@ var Platforms = []*plugin.PlatformInfo{
 	{Name: PlatformBedrockAgent, Title: "AWS Bedrock Agent", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformBedrockAgentcoreGateway, Title: "AWS Bedrock AgentCore Gateway", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 	{Name: PlatformBedrockAgentcoreRuntime, Title: "AWS Bedrock AgentCore Runtime", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
+	{Name: PlatformBedrockGuardrail, Title: "AWS Bedrock Guardrail", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
+	{Name: PlatformBedrockKnowledgebase, Title: "AWS Bedrock Knowledge Base", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
+	{Name: PlatformBedrockCustommodel, Title: "AWS Bedrock Custom Model", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
+	{Name: PlatformBedrockImportedmodel, Title: "AWS Bedrock Imported Model", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
+	{Name: PlatformSagemakerEndpoint, Title: "AWS SageMaker Endpoint", Kind: []string{"aws-object"}, Runtime: []string{"aws"}},
 }
 
 var platformsByName = plugin.PlatformsByName(Platforms)
