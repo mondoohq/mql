@@ -521,6 +521,20 @@ func DataDirectory(confPath string, params map[string]string, instDataDir string
 	return path.Join(confDir, dd)
 }
 
+// DataFilePath returns the file a setting such as ssl_cert_file names, for
+// the postgresql.conf at confPath. The server opens a relative path from its
+// working directory, which is the data directory. It returns "" for an empty
+// value.
+func DataFilePath(confPath string, params map[string]string, instDataDir, value string) string {
+	if value == "" {
+		return ""
+	}
+	if path.IsAbs(value) {
+		return path.Clean(value)
+	}
+	return path.Join(DataDirectory(confPath, params, instDataDir), value)
+}
+
 // AuxFilePath returns the pg_hba.conf or pg_ident.conf the server loads for
 // the postgresql.conf at confPath: the value of param (hba_file, ident_file)
 // when set, otherwise defaultName in the configuration directory. Relative

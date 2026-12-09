@@ -935,3 +935,42 @@ func fromAnyMap(m map[string]any) map[string]string {
 	}
 	return out
 }
+
+// keystores
+
+func (c *mqlCassandraConf) clientEncryptionJavaKeystore(params any) (*mqlJavaKeystore, error) {
+	return c.javaStore(params, &c.ClientEncryptionJavaKeystore, "client_encryption_options", "keystore")
+}
+
+func (c *mqlCassandraConf) clientEncryptionJavaTruststore(params any) (*mqlJavaKeystore, error) {
+	return c.javaStore(params, &c.ClientEncryptionJavaTruststore, "client_encryption_options", "truststore")
+}
+
+func (c *mqlCassandraConf) serverEncryptionJavaKeystore(params any) (*mqlJavaKeystore, error) {
+	return c.javaStore(params, &c.ServerEncryptionJavaKeystore, "server_encryption_options", "keystore")
+}
+
+func (c *mqlCassandraConf) serverEncryptionJavaOutboundKeystore(params any) (*mqlJavaKeystore, error) {
+	return c.javaStore(params, &c.ServerEncryptionJavaOutboundKeystore, "server_encryption_options", "outbound_keystore")
+}
+
+func (c *mqlCassandraConf) serverEncryptionJavaTruststore(params any) (*mqlJavaKeystore, error) {
+	return c.javaStore(params, &c.ServerEncryptionJavaTruststore, "server_encryption_options", "truststore")
+}
+
+// javaStore resolves the keystore an encryption option names to a
+// java.keystore, or marks field null when there is none to read.
+func (c *mqlCassandraConf) javaStore(params any, field *plugin.TValue[*mqlJavaKeystore], section, key string) (*mqlJavaKeystore, error) {
+	p := cassandraconf.StorePath(cassandraParams(params), section, key)
+	if p == "" {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	ks, err := NewResource(c.MqlRuntime, "java.keystore", map[string]*llx.RawData{
+		"path": llx.StringData(p),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return ks.(*mqlJavaKeystore), nil
+}

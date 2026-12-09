@@ -710,6 +710,8 @@ cassandra.conf.broadcastAddress 13.40.5
 cassandra.conf.broadcastRpcAddress 13.40.5
 cassandra.conf.clientEncryptionCipherSuites 13.40.5
 cassandra.conf.clientEncryptionEnabled 13.40.5
+cassandra.conf.clientEncryptionJavaKeystore 14.62.3
+cassandra.conf.clientEncryptionJavaTruststore 14.62.3
 cassandra.conf.clientEncryptionKeystore 13.40.5
 cassandra.conf.clientEncryptionOptional 13.40.5
 cassandra.conf.clientEncryptionProtocol 13.40.5
@@ -747,6 +749,9 @@ cassandra.conf.scriptedUserDefinedFunctionsEnabled 14.35.1
 cassandra.conf.seedProviderClass 13.40.5
 cassandra.conf.seeds 13.40.5
 cassandra.conf.serverEncryptionCipherSuites 13.40.5
+cassandra.conf.serverEncryptionJavaKeystore 14.62.3
+cassandra.conf.serverEncryptionJavaOutboundKeystore 14.62.3
+cassandra.conf.serverEncryptionJavaTruststore 14.62.3
 cassandra.conf.serverEncryptionKeystore 13.40.5
 cassandra.conf.serverEncryptionOptional 13.40.5
 cassandra.conf.serverEncryptionOutboundKeystore 13.40.5
@@ -1710,7 +1715,9 @@ docker.daemon.selinuxEnabled 14.17.1
 docker.daemon.storageDriver 14.17.1
 docker.daemon.tls 14.17.1
 docker.daemon.tlsCaCert 14.17.1
+docker.daemon.tlsCaCertificates 14.62.3
 docker.daemon.tlsCert 14.17.1
+docker.daemon.tlsCertificates 14.62.3
 docker.daemon.tlsKey 14.17.1
 docker.daemon.tlsVerify 14.17.1
 docker.daemon.ulimit 14.17.1
@@ -2682,7 +2689,9 @@ haproxy.config.bind 13.19.1
 haproxy.config.bind.acceptProxy 13.19.1
 haproxy.config.bind.address 13.19.1
 haproxy.config.bind.alpn 13.19.1
+haproxy.config.bind.caCertificates 14.62.3
 haproxy.config.bind.caFile 13.19.1
+haproxy.config.bind.certificates 14.62.3
 haproxy.config.bind.ciphers 13.19.1
 haproxy.config.bind.ciphersuites 13.19.1
 haproxy.config.bind.crt 13.19.1
@@ -2836,7 +2845,9 @@ haproxy.config.server.agentInter 13.19.1
 haproxy.config.server.agentPort 13.19.1
 haproxy.config.server.alpn 13.19.1
 haproxy.config.server.backup 13.19.1
+haproxy.config.server.caCertificates 14.62.3
 haproxy.config.server.caFile 13.19.1
+haproxy.config.server.certificates 14.62.3
 haproxy.config.server.check 13.19.1
 haproxy.config.server.cookie 13.19.1
 haproxy.config.server.crt 13.19.1
@@ -3292,6 +3303,7 @@ jboss.keystore.passwordIsVaultExpression 13.40.8
 jboss.keystore.path 13.40.8
 jboss.keystore.provider 13.40.8
 jboss.keystore.relativeTo 13.40.8
+jboss.keystore.store 14.62.3
 jboss.launchType 13.40.8
 jboss.ldapAuthentication 13.40.8
 jboss.ldapAuthentication.advancedFilter 13.40.8
@@ -3404,6 +3416,7 @@ jboss.user.username 13.40.8
 jboss.vault 13.40.8
 jboss.vault.code 13.40.8
 jboss.vault.encryptionDirectory 13.40.8
+jboss.vault.keystore 14.62.3
 jboss.vault.keystoreAlias 13.40.8
 jboss.vault.keystoreUrl 13.40.8
 jboss.vault.module 13.40.8
@@ -3817,8 +3830,13 @@ machine.cpu.maxClockSpeed 14.0.2
 machine.cpu.model 13.2.3
 machine.cpu.processorCount 13.2.3
 machine.secureboot 13.6.2
+machine.secureboot.allowedCertificates 14.62.3
 machine.secureboot.efi 13.6.2
 machine.secureboot.enabled 13.6.2
+machine.secureboot.forbiddenCertificates 14.62.3
+machine.secureboot.forbiddenHashes 14.62.3
+machine.secureboot.keyExchangeKeys 14.62.3
+machine.secureboot.platformKeys 14.62.3
 machine.secureboot.setupMode 13.6.2
 machine.system 9.0.0
 machine.system.family 9.0.0
@@ -5480,8 +5498,12 @@ postfix.service.type 13.22.2
 postfix.service.unprivileged 13.22.2
 postfix.service.wakeup 13.22.2
 postfix.services 13.22.2
+postfix.smtpCertificates 14.62.3
+postfix.smtpdCertificates 14.62.3
 postgresql 14.54.1
 postgresql.conf 13.35.4
+postgresql.conf.caCertificates 14.62.3
+postgresql.conf.certificate 14.62.3
 postgresql.conf.dataDirectory 13.35.4
 postgresql.conf.file 13.35.4
 postgresql.conf.files 13.35.4
@@ -6198,6 +6220,7 @@ ssh.config.params 14.49.1
 ssh.knownHosts 14.49.1
 ssh.knownHosts.entries 14.49.1
 ssh.knownHosts.entry 14.49.1
+ssh.knownHosts.entry.bits 14.62.3
 ssh.knownHosts.entry.comment 14.49.1
 ssh.knownHosts.entry.context 14.49.1
 ssh.knownHosts.entry.hashed 14.49.1
@@ -6505,10 +6528,13 @@ tomcat.base 13.40.8
 tomcat.connector 13.40.8
 tomcat.connector.address 13.40.8
 tomcat.connector.allowTrace 13.40.8
+tomcat.connector.caCertificates 14.62.3
+tomcat.connector.certificates 14.62.3
 tomcat.connector.ciphers 13.40.8
 tomcat.connector.clientAuth 13.40.8
 tomcat.connector.connectionTimeout 13.40.8
 tomcat.connector.enableLookups 13.40.8
+tomcat.connector.keystores 14.62.3
 tomcat.connector.maxHttpHeaderSize 13.40.8
 tomcat.connector.params 13.40.8
 tomcat.connector.port 13.40.8
@@ -6520,6 +6546,7 @@ tomcat.connector.sslEnabled 13.40.8
 tomcat.connector.sslEnabledProtocols 13.40.8
 tomcat.connector.sslHostConfigs 13.40.8
 tomcat.connector.sslProtocol 13.40.8
+tomcat.connector.truststores 14.62.3
 tomcat.connector.xpoweredBy 13.40.8
 tomcat.context 13.40.8
 tomcat.context.allowLinking 13.40.8
@@ -7951,6 +7978,7 @@ windows.winrm.client.allowUnencryptedTraffic 13.29.1
 windows.winrm.client.trustedHosts 13.40.10
 windows.winrm.listener 13.40.10
 windows.winrm.listener.address 13.40.10
+windows.winrm.listener.certificate 14.62.3
 windows.winrm.listener.certificateThumbprint 13.40.10
 windows.winrm.listener.enabled 13.40.10
 windows.winrm.listener.hostname 13.40.10

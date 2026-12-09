@@ -366,3 +366,37 @@ func initWindowsWinrmClient(runtime *plugin.Runtime, args map[string]*llx.RawDat
 func initWindowsWinrmService(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
 	return initWindowsWinrmChild(runtime, args, (*mqlWindowsWinrm).GetService)
 }
+
+// certificate resolves the HTTPS listener's certificate out of the machine's
+// personal store, where WinRM looks up certificateThumbprint. The store list
+// is read once and shared with every other reader of it.
+func (l *mqlWindowsWinrmListener) certificate() (plugin.Resource, error) {
+	if l.CertificateThumbprint.Data == "" {
+		l.Certificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+
+	o, err := CreateResource(l.MqlRuntime, "windows.certificates", map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	list := o.(*mqlWindowsCertificates).GetList()
+	if list.Error != nil {
+		return nil, list.Error
+	}
+
+	entry := iisBindingStoreCertificate(list.Data, "My", l.CertificateThumbprint.Data)
+	if entry == nil {
+		l.Certificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	cert := entry.GetCertificate()
+	if cert.Error != nil {
+		return nil, cert.Error
+	}
+	if cert.Data == nil {
+		l.Certificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return cert.Data, nil
+}

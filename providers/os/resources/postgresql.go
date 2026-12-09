@@ -861,6 +861,63 @@ func (s *mqlPostgresqlConf) sslCaFile(params map[string]any) (string, error) {
 	return paramString(params, "ssl_ca_file"), nil
 }
 
+// certificate parses the certificate the server presents. PostgreSQL reads
+// server.crt from the data directory when ssl is on and ssl_cert_file is
+// unset.
+func (s *mqlPostgresqlConf) certificate() ([]any, error) {
+	return s.tlsCertificates("ssl_cert_file", "server.crt")
+}
+
+func (s *mqlPostgresqlConf) caCertificates() ([]any, error) {
+	return s.tlsCertificates("ssl_ca_file", "")
+}
+
+// tlsCertificates reads the certificate file a TLS setting names. def is the
+// file the server uses when the setting is unset and ssl is on; "" when the
+// setting has no default.
+func (s *mqlPostgresqlConf) tlsCertificates(param, def string) ([]any, error) {
+	file := s.GetFile()
+	if file.Error != nil {
+		return nil, file.Error
+	}
+	if file.Data == nil {
+		return []any{}, nil
+	}
+	params := s.GetParams()
+	if params.Error != nil {
+		return nil, params.Error
+	}
+	values := make(map[string]string, len(params.Data))
+	for k, v := range params.Data {
+		if str, ok := v.(string); ok {
+			values[k] = str
+		}
+	}
+	instDataDir := ""
+	if inst := s.instance(); inst != nil {
+		instDataDir = inst.DataDir
+	}
+	p := postgresqlTLSFile(file.Data.Path.Data, values, instDataDir, param, def)
+	if p == "" {
+		return []any{}, nil
+	}
+	return readCertificatesFromPath(s.MqlRuntime, p)
+}
+
+// postgresqlTLSFile returns the file a TLS setting of the postgresql.conf at
+// confPath points the server at, or "" when there is none: the setting's
+// value, otherwise def while ssl is on.
+func postgresqlTLSFile(confPath string, values map[string]string, instDataDir, param, def string) string {
+	v := values[param]
+	if v == "" {
+		if def == "" || !postgresql.IsTruthy(values["ssl"]) {
+			return ""
+		}
+		v = def
+	}
+	return postgresql.DataFilePath(confPath, values, instDataDir, v)
+}
+
 func (s *mqlPostgresqlConf) sslMinProtocolVersion(params map[string]any) (string, error) {
 	if s.confAbsent() {
 		s.SslMinProtocolVersion.State = plugin.StateIsSet | plugin.StateIsNull

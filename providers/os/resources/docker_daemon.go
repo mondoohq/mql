@@ -1182,3 +1182,29 @@ func (c *dockerdCommandLine) subMap(key string) map[string]any {
 	}
 	return m
 }
+
+func (d *mqlDockerDaemon) tlsCertificates() ([]any, error) {
+	return d.settingCertificates(&d.TlsCertificates, "tlscert")
+}
+
+func (d *mqlDockerDaemon) tlsCaCertificates() ([]any, error) {
+	return d.settingCertificates(&d.TlsCaCertificates, "tlscacert")
+}
+
+// settingCertificates parses the certificate file a setting names. Null when
+// dockerd is not installed, empty when the setting is unset or its file does
+// not exist.
+func (d *mqlDockerDaemon) settingCertificates(field *plugin.TValue[[]any], key string) ([]any, error) {
+	if notInstalled(d, field) {
+		return nil, nil
+	}
+	cfg, err := d.settings()
+	if err != nil {
+		return nil, err
+	}
+	p := dockerString(cfg, key, "")
+	if p == "" {
+		return []any{}, nil
+	}
+	return readCertificatesFromPath(d.MqlRuntime, p)
+}

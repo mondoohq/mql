@@ -911,3 +911,37 @@ func TestPostgresqlAixToolboxSearchPath(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "/opt/freeware/var/lib/pgsql/data/pg_hba.conf", path)
 }
+
+func TestPostgresqlTLSFile(t *testing.T) {
+	const conf = "/etc/postgresql/17/main/postgresql.conf"
+
+	// Measured: Debian 13, postgresql 17 as packaged, 2026-12-09. ssl is on
+	// with the snakeoil certificate, and no ssl_ca_file.
+	stock := map[string]string{
+		"data_directory": "/var/lib/postgresql/17/main",
+		"ssl":            "on",
+		"ssl_cert_file":  "/etc/ssl/certs/ssl-cert-snakeoil.pem",
+	}
+	assert.Equal(t, "/etc/ssl/certs/ssl-cert-snakeoil.pem", postgresqlTLSFile(conf, stock, "", "ssl_cert_file", "server.crt"))
+	assert.Empty(t, postgresqlTLSFile(conf, stock, "", "ssl_ca_file", ""))
+
+	// Measured: the same host with ssl_cert_file commented out and
+	// ssl_ca_file = 'root.crt'. pg_settings then reported server.crt and
+	// root.crt, and the server presented the certificate in the data
+	// directory's server.crt.
+	relative := map[string]string{
+		"data_directory": "/var/lib/postgresql/17/main",
+		"ssl":            "on",
+		"ssl_ca_file":    "root.crt",
+	}
+	assert.Equal(t, "/var/lib/postgresql/17/main/server.crt", postgresqlTLSFile(conf, relative, "", "ssl_cert_file", "server.crt"))
+	assert.Equal(t, "/var/lib/postgresql/17/main/root.crt", postgresqlTLSFile(conf, relative, "", "ssl_ca_file", ""))
+
+	// Synthetic: with ssl off the server reads no default certificate; no
+	// target showed this.
+	off := map[string]string{"ssl": "off"}
+	assert.Empty(t, postgresqlTLSFile(conf, off, "", "ssl_cert_file", "server.crt"))
+	// Synthetic: without data_directory the cluster's -D is the data directory.
+	assert.Equal(t, "/var/lib/pgsql/data/server.crt",
+		postgresqlTLSFile("/var/lib/pgsql/data/postgresql.conf", map[string]string{"ssl": "on"}, "/var/lib/pgsql/data", "ssl_cert_file", "server.crt"))
+}

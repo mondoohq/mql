@@ -113,3 +113,18 @@ func TestCertificatesFromPEM(t *testing.T) {
 		assert.Equal(t, []any{}, certs)
 	})
 }
+
+func TestPemHoldsOnlyKeys(t *testing.T) {
+	key := "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n"
+	ecKey := "-----BEGIN EC PRIVATE KEY-----\nAAAA\n-----END EC PRIVATE KEY-----\n"
+	cert := "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n"
+
+	// Synthetic: the shapes of the files smtpd_tls_chain_files listed on
+	// Debian 13 (a key file before its certificate file).
+	assert.True(t, pemHoldsOnlyKeys(key))
+	assert.True(t, pemHoldsOnlyKeys(ecKey+key))
+	assert.False(t, pemHoldsOnlyKeys(key+cert), "a key and its certificate in one file holds a certificate")
+	assert.False(t, pemHoldsOnlyKeys(cert))
+	assert.False(t, pemHoldsOnlyKeys(""), "no PEM at all is left to the parser")
+	assert.False(t, pemHoldsOnlyKeys("not pem"))
+}

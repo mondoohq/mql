@@ -13,6 +13,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers-sdk/v1/util/sshutil"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/sshclient"
 	"go.mondoo.com/mql/types"
@@ -329,6 +330,7 @@ func (s *mqlSshKnownHosts) parseLocked(file *mqlFile) error {
 			"keyType": llx.StringData(e.KeyType),
 			"key":     llx.StringData(e.Key),
 			"comment": llx.StringData(strings.TrimSpace(e.Comment)),
+			"bits":    llx.IntData(knownHostKeyBits(e.KeyType, e.Key)),
 			"context": llx.ResourceData(ctx, "file.context"),
 		})
 		if err != nil {
@@ -356,4 +358,14 @@ func (s *mqlSshConfigBlock) context() (*mqlFileContext, error) {
 
 func (s *mqlSshKnownHostsEntry) context() (*mqlFileContext, error) {
 	return nil, errors.New("context of a known_hosts entry is set when it is read")
+}
+
+// knownHostKeyBits returns the size of a known_hosts key, 0 when its type has
+// no known size.
+func knownHostKeyBits(keyType, key string) int64 {
+	k, ok := sshutil.ParsePublicKeyLine(keyType + " " + key)
+	if !ok {
+		return 0
+	}
+	return k.Bits
 }

@@ -100,3 +100,15 @@ func TestSshConfigSystemFileAbsent(t *testing.T) {
 	require.NoError(t, err)
 	assert.Error(t, raw.(*mqlSshConfig).GetParams().Error)
 }
+
+// Measured: keys generated with ssh-keygen (OpenSSH 10.0p2, Debian 13) on
+// 2026-12-09 and written to /etc/ssh/ssh_known_hosts, where
+// ssh.knownHosts.entries reported 3072, 256 and 384 bits.
+func TestKnownHostKeyBits(t *testing.T) {
+	assert.Equal(t, int64(3072), knownHostKeyBits("ssh-rsa", "AAAAB3NzaC1yc2EAAAADAQABAAABgQDaUpW45vaww10rtdYbkgOBtvIkzzNX6mcCeVrzh6wfHJglKV9grJWhQvwpnzFRX++Z4wdfPLE1pZNstvynxvYW2oO/YrnOjsSifvOg+xiR92zTjpqn1I8qtjIqJ9jPDREWz0COoy+MSbi7jgAky0viXEtIyFod3IDhwr1a2WMBjj0Tci7NPNVyzU6QEgKDfC9gdDsHWt1VRNxh1IlScG+OdtdaTdaJ9EYoBkRMe+E9tvc/tqlVObDCFTvf1L1ZMqrO7NWx/I29QhFlOi9gvPbygQrHOk8xmo5FWpe/Dxb9gOS1d+z5oEcgdf1nJU44DRqqSiDY8RLczh+evN8XtEoLx5tOcPgxQxZvGmAY15zLH6BZ/4/excfozfY4saA+F2dg6RyfGN7cQt/T545s+jn+Sf4HuRBqqq+iIm996EhzssdazxJQoSN675EumrJPpo3xlDHPqE2zyMvRHUhO7UlU1ErrfVLYmRmj+5a45kGvjBTO9q4jJHiY1IgB+UVhZsk="))
+	assert.Equal(t, int64(256), knownHostKeyBits("ssh-ed25519", "AAAAC3NzaC1lZDI1NTE5AAAAIKOLPz04qAoWL7bi5jxBc9P8mnTvGI7XoEqkNu3bgj/e"))
+	assert.Equal(t, int64(384), knownHostKeyBits("ecdsa-sha2-nistp384", "AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBF43uIf2DWnNAki9MnrXmLfeKLz8UraOgrUbtBe6LsRfztiHNGHvUwX6qI3dyxO+H+H0nhVjFQwPXKsQeHB9CwDQ17NwPKQpeS3bTmNVu4i2u8cgdsPdbxIj1QrKU0ZNmg=="))
+
+	// Synthetic: a key that does not decode has no size; no target showed this.
+	assert.Equal(t, int64(0), knownHostKeyBits("ssh-rsa", "not-base64"))
+}

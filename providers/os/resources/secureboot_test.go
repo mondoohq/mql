@@ -4,6 +4,11 @@
 package resources
 
 import (
+	"bytes"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/binary"
+	"encoding/hex"
 	"os"
 	"testing"
 
@@ -375,4 +380,191 @@ func TestMachineSecurebootByPlatform(t *testing.T) {
 		assert.Equal(t, new(true), enabled)
 		assert.Equal(t, new(false), setupMode, "an absent SetupMode variable reads as off")
 	})
+}
+
+// securebootFixture reads an EFI variable as efivarfs serves it: the 4-byte
+// attributes, then the data.
+func securebootFixture(t *testing.T, name string) []byte {
+	t.Helper()
+	data, err := os.ReadFile("testdata/secureboot/" + name)
+	require.NoError(t, err)
+	return data
+}
+
+// certificateNames returns the subject common name of each DER certificate.
+func certificateNames(t *testing.T, certs [][]byte) []string {
+	t.Helper()
+	names := make([]string, 0, len(certs))
+	for _, der := range certs {
+		c, err := x509.ParseCertificate(der)
+		require.NoError(t, err)
+		names = append(names, c.Subject.CommonName)
+	}
+	return names
+}
+
+// Measured: the key databases of an edk2 aarch64 firmware whose variable
+// store virt-fw-vars --enroll-redhat --secure-boot filled, read from
+// /sys/firmware/efi/efivars of a Debian 13 guest on 2026-12-09. The expected
+// names and hash are what `virt-fw-vars -pv` printed for the same store.
+func TestParseEfiSignatureLists(t *testing.T) {
+	parse := func(t *testing.T, name string) *efiSignatures {
+		t.Helper()
+		sigs, err := parseEfiSignatureLists(securebootFixture(t, name)[4:])
+		require.NoError(t, err)
+		return sigs
+	}
+
+	pk := parse(t, "PK-"+efiGlobalVariable)
+	assert.Equal(t, []string{"Red Hat Secure Boot (PK/KEK key 1)"}, certificateNames(t, pk.certificates))
+	assert.Empty(t, pk.sha256)
+
+	kek := parse(t, "KEK-"+efiGlobalVariable)
+	assert.Equal(t, []string{
+		"Red Hat Secure Boot (PK/KEK key 1)",
+		"Microsoft Corporation KEK CA 2011",
+		"Microsoft Corporation KEK 2K CA 2023",
+	}, certificateNames(t, kek.certificates))
+
+	db := parse(t, "db-"+efiImageSecurityDatabase)
+	assert.Equal(t, []string{
+		"Microsoft Windows Production PCA 2011",
+		"Windows UEFI CA 2023",
+		"Microsoft Corporation UEFI CA 2011",
+		"Microsoft UEFI CA 2023",
+		"Microsoft Option ROM UEFI CA 2023",
+	}, certificateNames(t, db.certificates))
+
+	dbx := parse(t, "dbx-"+efiImageSecurityDatabase)
+	assert.Empty(t, dbx.certificates)
+	assert.Equal(t, []string{"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}, dbx.sha256)
+}
+
+// Synthetic: list shapes no firmware showed.
+func TestParseEfiSignatureListsShapes(t *testing.T) {
+	list := func(sigType []byte, headerSize int, sigs ...[]byte) []byte {
+		sigSize := 16 + len(sigs[0])
+		buf := make([]byte, 28+headerSize)
+		copy(buf, sigType)
+		binary.LittleEndian.PutUint32(buf[16:], uint32(28+headerSize+len(sigs)*sigSize))
+		binary.LittleEndian.PutUint32(buf[20:], uint32(headerSize))
+		binary.LittleEndian.PutUint32(buf[24:], uint32(sigSize))
+		for _, s := range sigs {
+			buf = append(buf, make([]byte, 16)...) // owner GUID
+			buf = append(buf, s...)
+		}
+		return buf
+	}
+	sha1GUID := []byte{0x12, 0xa5, 0x6c, 0x82, 0x10, 0xcf, 0xc9, 0x4a, 0xb1, 0x87, 0xbe, 0x01, 0x49, 0x66, 0x31, 0xbd}
+	hashA := bytes.Repeat([]byte{0xaa}, 32)
+	hashB := bytes.Repeat([]byte{0xbb}, 32)
+
+	t.Run("several lists, an unknown type skipped, a header skipped", func(t *testing.T) {
+		data := append(list(efiCertSHA256GUID, 0, hashA, hashB), list(sha1GUID, 0, bytes.Repeat([]byte{1}, 20))...)
+		data = append(data, list(efiCertSHA256GUID, 4, hashB)...)
+		sigs, err := parseEfiSignatureLists(data)
+		require.NoError(t, err)
+		assert.Equal(t, []string{hex.EncodeToString(hashA), hex.EncodeToString(hashB), hex.EncodeToString(hashB)}, sigs.sha256)
+	})
+
+	t.Run("empty database", func(t *testing.T) {
+		sigs, err := parseEfiSignatureLists(nil)
+		require.NoError(t, err)
+		assert.Empty(t, sigs.certificates)
+		assert.Empty(t, sigs.sha256)
+	})
+
+	t.Run("truncated list is an error", func(t *testing.T) {
+		data := list(efiCertSHA256GUID, 0, hashA, hashB)
+		_, err := parseEfiSignatureLists(data[:len(data)-1])
+		assert.Error(t, err)
+		_, err = parseEfiSignatureLists(data[:20])
+		assert.Error(t, err)
+	})
+
+	t.Run("signatures that do not divide the list are an error", func(t *testing.T) {
+		data := list(efiCertSHA256GUID, 0, hashA)
+		binary.LittleEndian.PutUint32(data[24:], 40)
+		_, err := parseEfiSignatureLists(data)
+		assert.Error(t, err)
+	})
+}
+
+func TestFetchLinuxSecurebootKeys(t *testing.T) {
+	linux := &inventory.Platform{Name: "debian", Family: []string{"debian", "linux", "unix", "os"}}
+	efiDir := &mock.MockFileData{Path: "/sys/firmware/efi", StatData: mock.FileInfo{IsDir: true, Mode: os.ModeDir | 0o755}}
+	file := func(name string) *mock.MockFileData {
+		return &mock.MockFileData{Path: efiVarsDir + "/" + name, Data: securebootFixture(t, name), StatData: mock.FileInfo{Mode: 0o644}}
+	}
+
+	// Measured: the efivarfs of the guest TestParseEfiSignatureLists reads.
+	t.Run("enrolled keys", func(t *testing.T) {
+		files := map[string]*mock.MockFileData{"/sys/firmware/efi": efiDir}
+		for _, name := range []string{"PK-" + efiGlobalVariable, "KEK-" + efiGlobalVariable, "db-" + efiImageSecurityDatabase, "dbx-" + efiImageSecurityDatabase} {
+			f := file(name)
+			files[f.Path] = f
+		}
+		s := &mqlMachineSecureboot{MqlRuntime: newSecurebootRuntime(t, linux, &mock.TomlData{Files: files})}
+		keys, err := s.fetchKeys()
+		require.NoError(t, err)
+		assert.Len(t, keys.pk.certificates, 1)
+		assert.Len(t, keys.kek.certificates, 3)
+		assert.Len(t, keys.db.certificates, 5)
+		assert.Len(t, keys.dbx.sha256, 1)
+	})
+
+	// Synthetic: firmware in setup mode holds no PK; no target showed this.
+	t.Run("absent variables are empty, not null", func(t *testing.T) {
+		s := &mqlMachineSecureboot{MqlRuntime: newSecurebootRuntime(t, linux, &mock.TomlData{Files: map[string]*mock.MockFileData{"/sys/firmware/efi": efiDir}})}
+		keys, err := s.fetchKeys()
+		require.NoError(t, err)
+		require.NotNil(t, keys.pk)
+		assert.Empty(t, keys.pk.certificates)
+		require.NotNil(t, keys.dbx)
+		assert.Empty(t, keys.dbx.sha256)
+	})
+
+	// Measured: a debian:13 container has no /sys/firmware/efi, and every key
+	// field read null.
+	t.Run("legacy boot has no key databases", func(t *testing.T) {
+		s := &mqlMachineSecureboot{MqlRuntime: newSecurebootRuntime(t, linux, &mock.TomlData{})}
+		keys, err := s.fetchKeys()
+		require.NoError(t, err)
+		assert.Nil(t, keys.pk)
+		assert.Nil(t, keys.kek)
+		assert.Nil(t, keys.db)
+		assert.Nil(t, keys.dbx)
+	})
+}
+
+// Synthetic: no Windows host was measured; the PK bytes are the measured
+// efivarfs PK without its attributes, as Get-SecureBootUEFI returns them.
+func TestWindowsSecurebootKeys(t *testing.T) {
+	pk := base64.StdEncoding.EncodeToString(securebootFixture(t, "PK-"+efiGlobalVariable)[4:])
+	vars := map[string]windows.SecureBootVariable{
+		"PK":  {Bytes: pk},
+		"KEK": {Absent: true},
+		"db":  {Absent: true},
+		"dbx": {Absent: true},
+	}
+
+	keys, err := windowsSecurebootKeys(&windows.SecureBootKeys{Variables: vars})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"Red Hat Secure Boot (PK/KEK key 1)"}, certificateNames(t, keys.pk.certificates))
+	require.NotNil(t, keys.kek, "an absent variable is an empty database")
+	assert.Empty(t, keys.kek.certificates)
+
+	_, err = windowsSecurebootKeys(&windows.SecureBootKeys{Refused: true})
+	require.Error(t, err)
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.KindOf(err))
+
+	keys, err = windowsSecurebootKeys(&windows.SecureBootKeys{NotEfi: true})
+	require.NoError(t, err)
+	assert.Nil(t, keys.pk, "a legacy BIOS host has no key databases")
+
+	_, err = windowsSecurebootKeys(&windows.SecureBootKeys{Error: "db: System.ComponentModel.Win32Exception: boom"})
+	assert.Error(t, err)
+
+	_, err = windowsSecurebootKeys(&windows.SecureBootKeys{Variables: map[string]windows.SecureBootVariable{"PK": {Absent: true}}})
+	assert.Error(t, err, "a variable the script did not report is not an empty database")
 }

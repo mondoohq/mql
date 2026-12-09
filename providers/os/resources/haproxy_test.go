@@ -232,3 +232,38 @@ func TestHaproxyConfPathHomebrew(t *testing.T) {
 	rt, _ := mockRuntime(t, macosPlatform, map[string]string{"/usr/local/etc/haproxy.cfg": "global\n"}, nil)
 	assert.Equal(t, "/usr/local/etc/haproxy.cfg", haproxyConfPath(rt.Connection.(shared.Connection)))
 }
+
+// Measured: haproxy 3.0.11 on Debian 13, 2026-12-09. The bind line and file
+// layout below loaded rsa.example.test, ec.example.test and
+// list.example.test, each confirmed with `openssl s_client -servername`.
+func TestHaproxyBindCertFiles(t *testing.T) {
+	fs := afero.NewMemMapFs()
+	for _, f := range []string{
+		"/etc/haproxy/certs/rsa.pem",
+		"/etc/haproxy/certs/dir/ec.pem",
+		"/etc/haproxy/certs/dir/ec.pem.key",
+		"/etc/haproxy/certs/listed.pem",
+	} {
+		require.NoError(t, afero.WriteFile(fs, f, []byte("x"), 0o644))
+	}
+	require.NoError(t, afero.WriteFile(fs, "/etc/haproxy/list.txt", []byte("listed.pem [alpn h2] list.example.test\n"), 0o644))
+	afs := &afero.Afero{Fs: fs}
+
+	files, err := haproxyBindCertFiles(afs, ":8443 ssl crt rsa.pem crt dir crt-list /etc/haproxy/list.txt ca-file ca.pem verify optional", "/etc/haproxy/certs")
+	require.NoError(t, err)
+	assert.Equal(t, []string{
+		"/etc/haproxy/certs/rsa.pem",
+		"/etc/haproxy/certs/dir/ec.pem",
+		"/etc/haproxy/certs/listed.pem",
+	}, files, "the .key companion in the crt directory is not a certificate")
+
+	// Synthetic: a crt-list that does not exist adds nothing; no target showed this.
+	files, err = haproxyBindCertFiles(afs, ":443 ssl crt-list /etc/haproxy/missing.txt", "")
+	require.NoError(t, err)
+	assert.Empty(t, files)
+
+	// Synthetic: a crt-store reference names no file; no target showed this.
+	files, err = haproxyBindCertFiles(afs, ":443 ssl crt @web/site", "/etc/haproxy/certs")
+	require.NoError(t, err)
+	assert.Empty(t, files)
+}

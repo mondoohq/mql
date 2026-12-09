@@ -512,3 +512,30 @@ func TestJbossVersionNeedsAnInstallDir(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "26.1.3.Final", raw.(*mqlJboss).GetVersion().Data)
 }
+
+func TestJbossPathsResolve(t *testing.T) {
+	standalone := jbossNamedPaths("/opt/jboss/wildfly", "standalone")
+
+	// Measured: WildFly 20.0.1 standalone.xml, 2026-12-09. ApplicationRealm's
+	// keystore and a vault whose KEYSTORE_URL uses an expression; the server
+	// started with both.
+	assert.Equal(t, "/opt/jboss/wildfly/standalone/configuration/application.keystore",
+		standalone.resolve("application.keystore", "jboss.server.config.dir"))
+	assert.Equal(t, "/opt/jboss/wildfly/standalone/configuration/vault.keystore",
+		standalone.resolve("${jboss.server.config.dir}/vault.keystore", ""))
+	assert.Equal(t, "/opt/jboss/wildfly/standalone/configuration/vault.keystore",
+		standalone.resolve("/opt/jboss/wildfly/standalone/configuration/vault.keystore", ""))
+
+	// Synthetic: cases no target showed.
+	assert.Empty(t, standalone.resolve("vault.keystore", ""), "relative without relative-to")
+	assert.Empty(t, standalone.resolve("app.jks", "custom.dir"), "a path the installation does not define")
+	assert.Empty(t, standalone.resolve("${custom.dir}/app.jks", ""))
+	assert.Equal(t, "/srv/app.jks", standalone.resolve("${custom.dir:/srv}/app.jks", ""), "an expression's default applies")
+	assert.Empty(t, standalone.resolve("", "jboss.server.config.dir"))
+
+	domain := jbossNamedPaths("/opt/jboss", "domain")
+	assert.Equal(t, "/opt/jboss/domain/configuration/host.jks", domain.resolve("host.jks", "jboss.domain.config.dir"))
+	assert.Empty(t, domain.resolve("app.jks", "jboss.server.config.dir"), "a managed server's directories are assigned at runtime")
+
+	assert.Empty(t, jbossNamedPaths("", "standalone").resolve("app.jks", "jboss.server.config.dir"), "no installation")
+}
