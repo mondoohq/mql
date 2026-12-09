@@ -1292,6 +1292,14 @@ func (a *mqlAzureSubscriptionComputeServiceDiskEncryptionSet) systemMetadata() (
 	return systemMetadataFromRaw(a.MqlRuntime, a.Id.Data, a.cacheSystemData, &a.SystemMetadata)
 }
 
+func (a *mqlAzureSubscriptionComputeServiceDiskEncryptionSet) activeKey() (*mqlAzureSubscriptionKeyVaultServiceKey, error) {
+	return keyVaultKeyField(a.MqlRuntime, a.ActiveKeyUrl.Data, &a.ActiveKey)
+}
+
+func (a *mqlAzureSubscriptionComputeServiceDiskEncryptionSet) activeKeyVault() (*mqlAzureSubscriptionKeyVaultServiceVault, error) {
+	return newKeyVaultVaultResource(a.MqlRuntime, a.ActiveKeySourceVaultId.Data, &a.ActiveKeyVault)
+}
+
 type mqlAzureSubscriptionComputeServiceDiskAccessInternal struct {
 	cachePrivateEndpointConnections []*compute.PrivateEndpointConnection
 	cacheSystemData                 any

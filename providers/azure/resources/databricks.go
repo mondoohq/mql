@@ -319,3 +319,26 @@ func (a *mqlAzureSubscriptionDatabricksServiceWorkspace) privateEndpointConnecti
 func (a *mqlAzureSubscriptionDatabricksServiceWorkspace) systemMetadata() (*mqlAzureSubscriptionSystemData, error) {
 	return systemMetadataFromRaw(a.MqlRuntime, a.Id.Data, a.cacheSystemData, &a.SystemMetadata)
 }
+
+func (a *mqlAzureSubscriptionDatabricksServiceWorkspace) managedDiskKey() (*mqlAzureSubscriptionKeyVaultServiceKey, error) {
+	return keyVaultKeyField(a.MqlRuntime,
+		keyVaultKeyURI(a.ManagedDiskKeyVaultUri.Data, a.ManagedDiskKeyName.Data, a.ManagedDiskKeyVersion.Data), &a.ManagedDiskKey)
+}
+
+func (a *mqlAzureSubscriptionDatabricksServiceWorkspace) managedServicesKey() (*mqlAzureSubscriptionKeyVaultServiceKey, error) {
+	return keyVaultKeyField(a.MqlRuntime,
+		keyVaultKeyURI(a.ManagedServicesKeyVaultUri.Data, a.ManagedServicesKeyName.Data, a.ManagedServicesKeyVersion.Data), &a.ManagedServicesKey)
+}
+
+func (a *mqlAzureSubscriptionDatabricksServiceWorkspace) diskEncryptionSet() (*mqlAzureSubscriptionComputeServiceDiskEncryptionSet, error) {
+	if a.DiskEncryptionSetId.Data == "" {
+		a.DiskEncryptionSet.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := NewResource(a.MqlRuntime, ResourceAzureSubscriptionComputeServiceDiskEncryptionSet,
+		map[string]*llx.RawData{"id": llx.StringData(a.DiskEncryptionSetId.Data)})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAzureSubscriptionComputeServiceDiskEncryptionSet), nil
+}

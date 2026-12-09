@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -552,4 +553,49 @@ func TestAppGwSslPredefinedPolicyOfNotPredefined(t *testing.T) {
 		assert.Nil(t, got)
 		assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, field.State, tc)
 	}
+}
+
+func TestVnetGatewayRevokedCertificateThumbprints(t *testing.T) {
+	// Synthetic: the vpnClientRevokedCertificates shape from the VNet gateway
+	// REST reference; no gateway was scanned.
+	var vc network.VPNClientConfiguration
+	require.NoError(t, json.Unmarshal([]byte(`{
+		"vpnClientRevokedCertificates": [
+			{"name": "laptop-lost", "properties": {"thumbprint": "A1B2C3"}},
+			{"name": "no-thumbprint", "properties": {}},
+			{"properties": {"thumbprint": "FFFF"}}
+		]
+	}`), &vc))
+	assert.Equal(t, map[string]any{"laptop-lost": "A1B2C3", "no-thumbprint": ""},
+		vnetGatewayRevokedCertificateThumbprints(vc.VPNClientRevokedCertificates))
+	assert.Empty(t, vnetGatewayRevokedCertificateThumbprints(nil))
+}
+
+func TestVnetGatewayConnectionAuthentication(t *testing.T) {
+	t.Run("certificate authentication", func(t *testing.T) {
+		// Synthetic: the connection properties from the REST reference; no
+		// connection was scanned.
+		var props network.VirtualNetworkGatewayConnectionPropertiesFormat
+		require.NoError(t, json.Unmarshal([]byte(`{
+			"authenticationType": "Certificate",
+			"certificateAuthentication": {
+				"inboundAuthCertificateSubjectName": "peer.example.com",
+				"inboundAuthCertificateChain": ["MIIB"],
+				"outboundAuthCertificate": "https://v.vault.azure.net/secrets/gw-cert"
+			}
+		}`), &props))
+		authType, subject := vnetGatewayConnectionAuthentication(&props)
+		assert.Equal(t, "Certificate", authType)
+		assert.Equal(t, "peer.example.com", subject)
+	})
+
+	t.Run("pre-shared key", func(t *testing.T) {
+		// Synthetic: a connection that sets no authentication type.
+		authType, subject := vnetGatewayConnectionAuthentication(&network.VirtualNetworkGatewayConnectionPropertiesFormat{})
+		assert.Empty(t, authType)
+		assert.Empty(t, subject)
+		authType, subject = vnetGatewayConnectionAuthentication(nil)
+		assert.Empty(t, authType)
+		assert.Empty(t, subject)
+	})
 }

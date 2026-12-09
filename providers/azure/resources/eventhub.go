@@ -28,10 +28,26 @@ type mqlAzureSubscriptionEventHubServiceNamespaceInternal struct {
 	networkRuleSetLock              sync.Mutex
 	cacheSystemData                 any
 	cachePrivateEndpointConnections []*armeventhub.PrivateEndpointConnection
+	cacheEncryptionKeyURIs          []string
 }
 
 func (a *mqlAzureSubscriptionEventHubServiceNamespace) privateEndpointConnections() ([]any, error) {
 	return azurePrivateEndpointConnectionsToMql(a.MqlRuntime, a.cachePrivateEndpointConnections)
+}
+
+func (a *mqlAzureSubscriptionEventHubServiceNamespace) encryptionKeys() ([]any, error) {
+	return keyVaultKeyResources(a.MqlRuntime, a.cacheEncryptionKeyURIs)
+}
+
+// eventHubNamespaceEncryptionKeyURIs returns the key identifiers of the
+// namespace's customer-managed keys.
+func eventHubNamespaceEncryptionKeyURIs(props *armeventhub.EHNamespaceProperties) []string {
+	if props == nil || props.Encryption == nil {
+		return []string{}
+	}
+	return keyVaultKeyURIs(props.Encryption.KeyVaultProperties, func(kv *armeventhub.KeyVaultProperties) (*string, *string, *string) {
+		return kv.KeyVaultURI, kv.KeyName, kv.KeyVersion
+	})
 }
 
 type mqlAzureSubscriptionEventHubServiceNamespaceEventHubInternal struct {
@@ -214,6 +230,7 @@ func createEventHubNamespace(runtime *plugin.Runtime, ns *armeventhub.EHNamespac
 	}
 	mqlNsRes := mqlNs.(*mqlAzureSubscriptionEventHubServiceNamespace)
 	mqlNsRes.cacheSystemData = sysData
+	mqlNsRes.cacheEncryptionKeyURIs = eventHubNamespaceEncryptionKeyURIs(ns.Properties)
 	if ns.Properties != nil {
 		mqlNsRes.cachePrivateEndpointConnections = ns.Properties.PrivateEndpointConnections
 	}

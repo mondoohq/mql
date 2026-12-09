@@ -6,6 +6,7 @@ package resources
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -1513,6 +1514,73 @@ func (a *mqlAzureSubscriptionKeyVaultServiceCertificate) versions() ([]any, erro
 	}
 
 	return res, nil
+}
+
+type mqlAzureSubscriptionKeyVaultServiceCertificateInternal struct {
+	bundleOnce sync.Once
+	bundle     *azcertificates.Certificate
+	bundleErr  error
+}
+
+// fetchBundle reads the certificate bundle once and shares it between
+// certificate, key and secret. The list call that creates this resource
+// returns no CER bytes and no key or secret IDs.
+func (a *mqlAzureSubscriptionKeyVaultServiceCertificate) fetchBundle() (*azcertificates.Certificate, error) {
+	a.bundleOnce.Do(func() {
+		kvid, err := parseKeyVaultId(a.Id.Data)
+		if err != nil {
+			a.bundleErr = err
+			return
+		}
+		if kvid.Type != "certificates" {
+			a.bundleErr = errors.New("only certificate ids are supported")
+			return
+		}
+		conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
+		client, err := azcertificates.NewClient(kvid.BaseUrl, conn.Token(), &azcertificates.ClientOptions{
+			ClientOptions: conn.ClientOptions(),
+		})
+		if err != nil {
+			a.bundleErr = err
+			return
+		}
+		resp, err := client.GetCertificate(context.Background(), kvid.Name, kvid.Version, nil)
+		if err != nil {
+			a.bundleErr = classifyAzureRefusal(err, "Microsoft.KeyVault/vaults/certificates/read")
+			return
+		}
+		a.bundle = &resp.Certificate
+	})
+	return a.bundle, a.bundleErr
+}
+
+func (a *mqlAzureSubscriptionKeyVaultServiceCertificate) certificate() (plugin.Resource, error) {
+	bundle, err := a.fetchBundle()
+	if err != nil {
+		return nil, err
+	}
+	return azureCertificateResource(a.MqlRuntime, base64.StdEncoding.EncodeToString(bundle.CER), &a.Certificate)
+}
+
+func (a *mqlAzureSubscriptionKeyVaultServiceCertificate) key() (*mqlAzureSubscriptionKeyVaultServiceKey, error) {
+	bundle, err := a.fetchBundle()
+	if err != nil {
+		return nil, err
+	}
+	return keyVaultKeyField(a.MqlRuntime, string(convert.ToValue(bundle.KID)), &a.Key)
+}
+
+func (a *mqlAzureSubscriptionKeyVaultServiceCertificate) secret() (*mqlAzureSubscriptionKeyVaultServiceSecret, error) {
+	bundle, err := a.fetchBundle()
+	if err != nil {
+		return nil, err
+	}
+	secretID := string(convert.ToValue(bundle.SID))
+	if secretID == "" {
+		a.Secret.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return newKeyVaultSecretResource(a.MqlRuntime, secretID)
 }
 
 func (a *mqlAzureSubscriptionKeyVaultServiceCertificate) policy() (*mqlAzureSubscriptionKeyVaultServiceCertificatePolicy, error) {

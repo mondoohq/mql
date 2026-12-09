@@ -4,9 +4,13 @@
 package resources
 
 import (
+	"encoding/json"
 	"testing"
+	"time"
 
+	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/iothub/armiothub/v2"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestIotHubIPFilterRuleID(t *testing.T) {
@@ -19,4 +23,49 @@ func TestIotHubIPFilterRuleID(t *testing.T) {
 	assert.Equal(t, iotHubIPFilterRuleID(hub, 0, &named), iotHubIPFilterRuleID(hub, 5, &named))
 	assert.Equal(t, hub+"/ipFilterRules/#2", iotHubIPFilterRuleID(hub, 2, nil))
 	assert.Equal(t, hub+"/ipFilterRules/#1", iotHubIPFilterRuleID(hub, 1, &empty))
+}
+
+func TestIotHubCertificateArgs(t *testing.T) {
+	t.Run("listed CA certificate", func(t *testing.T) {
+		// Measured: F1 IoT hub in eastus, 2026-12-09, after `az iot hub certificate
+		// create` with a self-signed P-256 CA. The body of `az iot hub certificate
+		// list`, with the certificate content shortened.
+		var list armiothub.CertificateListDescription
+		require.NoError(t, json.Unmarshal([]byte(`{"value": [{
+			"etag": "IjFjMDM2NjZkLTAwMDAtMDEwMC0wMDAwLTZiMTlkNGUyMDAwMCI=",
+			"id": "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Devices/IotHubs/hub/certificates/ca-ec",
+			"name": "ca-ec",
+			"properties": {
+				"CertificateAuthorityResourceId": null,
+				"PolicyResourceId": null,
+				"certificate": "MIIBZTCC",
+				"created": "Wed, 09 Dec 2026 22:23:30 GMT",
+				"expiry": "Fri, 08 Jan 2027 22:19:41 GMT",
+				"isVerified": false,
+				"subject": "mqlv-iot-ca-ec",
+				"thumbprint": "E00BB29A668C32C497F2F6B0FA4FFC15707029F7",
+				"updated": "Wed, 09 Dec 2026 22:23:30 GMT"
+			},
+			"type": "Microsoft.Devices/IotHubs/Certificates"
+		}]}`), &list))
+		require.Len(t, list.Value, 1)
+
+		args := iotHubCertificateArgs(list.Value[0])
+		assert.Equal(t, "ca-ec", args["name"].Value)
+		assert.Equal(t, "mqlv-iot-ca-ec", args["subject"].Value)
+		assert.Equal(t, "E00BB29A668C32C497F2F6B0FA4FFC15707029F7", args["thumbprint"].Value)
+		assert.Equal(t, false, args["isVerified"].Value)
+		expiry := time.Date(2027, 1, 8, 22, 19, 41, 0, time.UTC)
+		assert.True(t, expiry.Equal(*args["expiry"].Value.(*time.Time)))
+		created := time.Date(2026, 12, 9, 22, 23, 30, 0, time.UTC)
+		assert.True(t, created.Equal(*args["created"].Value.(*time.Time)))
+	})
+
+	t.Run("certificate without properties", func(t *testing.T) {
+		// Synthetic: a row with no properties block; no target showed this.
+		args := iotHubCertificateArgs(&armiothub.CertificateDescription{ID: new("x"), Name: new("x")})
+		for _, field := range []string{"subject", "thumbprint", "isVerified", "expiry", "created", "updated"} {
+			assert.Nil(t, args[field].Value, field)
+		}
+	})
 }

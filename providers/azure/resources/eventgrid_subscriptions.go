@@ -413,3 +413,79 @@ type mqlAzureSubscriptionEventGridServiceNamespaceInternal struct {
 func (a *mqlAzureSubscriptionEventGridServiceNamespace) systemMetadata() (*mqlAzureSubscriptionSystemData, error) {
 	return systemMetadataFromRaw(a.MqlRuntime, a.__id, a.cacheSystemData, &a.SystemMetadata)
 }
+
+// caCertificates lists the CA certificates MQTT client certificates are
+// validated against.
+func (a *mqlAzureSubscriptionEventGridServiceNamespace) caCertificates() ([]any, error) {
+	conn, ok := a.MqlRuntime.Connection.(*connection.AzureConnection)
+	if !ok {
+		return nil, errors.New("invalid connection provided, it is not an Azure connection")
+	}
+	resourceID, err := ParseResourceID(a.Id.Data)
+	if err != nil {
+		return nil, err
+	}
+	client, err := eventgrid.NewCaCertificatesClient(resourceID.SubscriptionID, conn.Token(), &arm.ClientOptions{
+		ClientOptions: conn.ClientOptions(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	ctx := context.Background()
+	pager := client.NewListByNamespacePager(resourceID.ResourceGroup, a.Name.Data, &eventgrid.CaCertificatesClientListByNamespaceOptions{})
+	res := []any{}
+	for pager.More() {
+		page, err := pager.NextPage(ctx)
+		if err != nil {
+			return nil, classifyAzureRefusal(err, "Microsoft.EventGrid/namespaces/caCertificates/read")
+		}
+		for _, c := range page.Value {
+			if c == nil || c.ID == nil {
+				continue
+			}
+			mqlCert, err := CreateResource(a.MqlRuntime, ResourceAzureSubscriptionEventGridServiceNamespaceCaCertificate, eventGridCaCertificateArgs(c))
+			if err != nil {
+				return nil, err
+			}
+			cert := mqlCert.(*mqlAzureSubscriptionEventGridServiceNamespaceCaCertificate)
+			if c.Properties != nil {
+				cert.cacheEncodedCertificate = convert.ToValue(c.Properties.EncodedCertificate)
+			}
+			res = append(res, cert)
+		}
+	}
+	return res, nil
+}
+
+// eventGridCaCertificateArgs maps a CA certificate onto its fields. A
+// certificate without properties reports null rather than zero values.
+func eventGridCaCertificateArgs(c *eventgrid.CaCertificate) map[string]*llx.RawData {
+	args := map[string]*llx.RawData{
+		"id":                llx.StringDataPtr(c.ID),
+		"name":              llx.StringDataPtr(c.Name),
+		"description":       llx.NilData,
+		"issueTime":         llx.NilData,
+		"expiryTime":        llx.NilData,
+		"provisioningState": llx.NilData,
+	}
+	if p := c.Properties; p != nil {
+		args["description"] = llx.StringDataPtr(p.Description)
+		args["issueTime"] = llx.TimeDataPtr(p.IssueTimeInUTC)
+		args["expiryTime"] = llx.TimeDataPtr(p.ExpiryTimeInUTC)
+		args["provisioningState"] = llx.StringDataPtr(stringEnumPtr(p.ProvisioningState))
+	}
+	return args
+}
+
+type mqlAzureSubscriptionEventGridServiceNamespaceCaCertificateInternal struct {
+	cacheEncodedCertificate string
+}
+
+func (a *mqlAzureSubscriptionEventGridServiceNamespaceCaCertificate) id() (string, error) {
+	return a.Id.Data, nil
+}
+
+// certificate parses the base64-encoded PEM certificate the namespace returns.
+func (a *mqlAzureSubscriptionEventGridServiceNamespaceCaCertificate) certificate() (plugin.Resource, error) {
+	return azureCertificateResource(a.MqlRuntime, a.cacheEncodedCertificate, &a.Certificate)
+}

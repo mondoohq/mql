@@ -2258,7 +2258,7 @@ func isAzureReadMethod(name string) bool {
 		// getting their strings right is separate work from this one.
 		"NewGetInSubscriptionPager",
 		// Non-paged list variants (some SDKs return the full list in one call)
-		"ListByServer", "ListBySubscription",
+		"ListByServer", "ListBySubscription", "ListByIotHub",
 		// The tenant's subscription policy, a singleton read.
 		"GetPolicyForTenant",
 	}

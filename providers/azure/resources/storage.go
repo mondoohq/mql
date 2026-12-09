@@ -1847,3 +1847,7 @@ func sasPolicyUserBoundDelegation(sas *storage.SasPolicy) (*bool, *string) {
 	}
 	return sas.RequireUserBoundUserDelegationSas, (*string)(sas.RequireUserBoundUserDelegationSasAction)
 }
+
+func (a *mqlAzureSubscriptionStorageServiceAccountEncryptionScope) key() (*mqlAzureSubscriptionKeyVaultServiceKey, error) {
+	return keyVaultKeyField(a.MqlRuntime, a.KeyVaultKeyUri.Data, &a.Key)
+}

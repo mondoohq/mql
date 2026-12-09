@@ -15,6 +15,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
+	"go.mondoo.com/mql/providers-sdk/v1/util/sshutil"
 	"go.mondoo.com/mql/providers/azure/connection"
 	"go.mondoo.com/mql/types"
 )
@@ -51,6 +52,27 @@ func aksNodeAdminAccess(props *clusters.ManagedClusterProperties) (linuxAdminUse
 		windowsAdminUsername = convert.ToValue(wp.AdminUsername)
 	}
 	return linuxAdminUsername, linuxSSHPublicKeys, windowsAdminUsername
+}
+
+// aksLinuxSSHKeys parses the node administrator's SSH public keys into their
+// algorithm and size. A key that does not parse keeps its keyData and reports
+// no algorithm or size, rather than an empty algorithm and zero bits that read
+// as a measured value.
+func aksLinuxSSHKeys(keys []any) []any {
+	res := make([]any, 0, len(keys))
+	for _, k := range keys {
+		keyData, ok := k.(string)
+		if !ok {
+			continue
+		}
+		entry := map[string]any{"keyData": keyData}
+		if algorithm, bits, _, ok := sshutil.ParseAuthorizedKey(keyData); ok {
+			entry["algorithm"] = algorithm
+			entry["bits"] = bits
+		}
+		res = append(res, entry)
+	}
+	return res
 }
 
 // aksNodePoolHostAccess flattens the kubelet and node network settings that

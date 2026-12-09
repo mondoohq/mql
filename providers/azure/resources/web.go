@@ -5,6 +5,7 @@ package resources
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -229,6 +230,48 @@ func (a *mqlAzureSubscriptionWebServiceAppServicePlan) systemMetadata() (*mqlAzu
 
 type mqlAzureSubscriptionWebServiceCertificateInternal struct {
 	cacheSystemData any
+	cacheCerBlob    []byte
+	cacheKeyVaultId string
+}
+
+// certificate parses the raw .cer bytes App Service returns with the
+// certificate.
+func (a *mqlAzureSubscriptionWebServiceCertificate) certificate() (plugin.Resource, error) {
+	return azureCertificateResource(a.MqlRuntime, base64.StdEncoding.EncodeToString(a.cacheCerBlob), &a.Certificate)
+}
+
+func (a *mqlAzureSubscriptionWebServiceCertificate) keyVault() (*mqlAzureSubscriptionKeyVaultServiceVault, error) {
+	return newKeyVaultVaultResource(a.MqlRuntime, a.cacheKeyVaultId, &a.KeyVault)
+}
+
+// keyVaultSecret builds the secret's URI from the vault's URI and the secret
+// name App Service reports, since App Service records the vault by ARM ID.
+func (a *mqlAzureSubscriptionWebServiceCertificate) keyVaultSecret() (*mqlAzureSubscriptionKeyVaultServiceSecret, error) {
+	if a.cacheKeyVaultId == "" || a.KeyVaultSecretName.Data == "" {
+		a.KeyVaultSecret.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	vault, err := newKeyVaultVaultResource(a.MqlRuntime, a.cacheKeyVaultId, &a.KeyVault)
+	if err != nil {
+		return nil, err
+	}
+	vaultURI := vault.GetVaultUri()
+	if vaultURI.Error != nil {
+		return nil, vaultURI.Error
+	}
+	return newKeyVaultSecretResource(a.MqlRuntime, keyVaultSecretURI(vaultURI.Data, a.KeyVaultSecretName.Data))
+}
+
+// keyVaultSecretURI builds the versionless identifier of a Key Vault secret.
+// ARM returns the vault URI with a trailing slash, which is trimmed so the
+// identifier parses.
+func keyVaultSecretURI(vaultURI, secretName string) string {
+	vaultURI = strings.TrimSuffix(strings.TrimSpace(vaultURI), "/")
+	secretName = strings.TrimSpace(secretName)
+	if vaultURI == "" || secretName == "" {
+		return ""
+	}
+	return vaultURI + "/secrets/" + secretName
 }
 
 func (a *mqlAzureSubscriptionWebServiceCertificate) systemMetadata() (*mqlAzureSubscriptionSystemData, error) {
@@ -237,6 +280,40 @@ func (a *mqlAzureSubscriptionWebServiceCertificate) systemMetadata() (*mqlAzureS
 
 type mqlAzureSubscriptionWebServiceAppsiteHostNameBindingInternal struct {
 	cacheSystemData any
+}
+
+// certificate finds the bound certificate by thumbprint among the
+// subscription's App Service certificates, which one list call returns.
+func (a *mqlAzureSubscriptionWebServiceAppsiteHostNameBinding) certificate() (*mqlAzureSubscriptionWebServiceCertificate, error) {
+	thumbprint := a.Thumbprint.Data
+	if thumbprint == "" {
+		a.Certificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	svc, err := NewResource(a.MqlRuntime, ResourceAzureSubscriptionWebService, map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	certs := svc.(*mqlAzureSubscriptionWebService).GetCertificates()
+	if certs.Error != nil {
+		return nil, certs.Error
+	}
+	if cert := certificateByThumbprint(certs.Data, thumbprint); cert != nil {
+		return cert, nil
+	}
+	a.Certificate.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
+// certificateByThumbprint finds a certificate by thumbprint, ignoring case.
+func certificateByThumbprint(certs []any, thumbprint string) *mqlAzureSubscriptionWebServiceCertificate {
+	for _, c := range certs {
+		cert, ok := c.(*mqlAzureSubscriptionWebServiceCertificate)
+		if ok && strings.EqualFold(cert.Thumbprint.Data, thumbprint) {
+			return cert
+		}
+	}
+	return nil
 }
 
 func (a *mqlAzureSubscriptionWebServiceAppsiteHostNameBinding) systemMetadata() (*mqlAzureSubscriptionSystemData, error) {
@@ -2158,6 +2235,8 @@ func (a *mqlAzureSubscriptionWebService) certificates() ([]any, error) {
 				args["expirationDate"] = llx.TimeDataPtr(cert.Properties.ExpirationDate)
 				args["hostNames"] = llx.ArrayData(strPtrsToAny(cert.Properties.HostNames), types.String)
 				args["valid"] = llx.BoolDataPtr(cert.Properties.Valid)
+				args["keyVaultSecretName"] = llx.StringData(convert.ToValue(cert.Properties.KeyVaultSecretName))
+				args["keyVaultSecretStatus"] = llx.StringData(string(convert.ToValue(cert.Properties.KeyVaultSecretStatus)))
 			} else {
 				args["thumbprint"] = llx.NilData
 				args["subjectName"] = llx.NilData
@@ -2166,6 +2245,8 @@ func (a *mqlAzureSubscriptionWebService) certificates() ([]any, error) {
 				args["expirationDate"] = llx.NilData
 				args["hostNames"] = llx.ArrayData([]any{}, types.String)
 				args["valid"] = llx.NilData
+				args["keyVaultSecretName"] = llx.NilData
+				args["keyVaultSecretStatus"] = llx.NilData
 			}
 
 			mqlResource, err := CreateResource(a.MqlRuntime, ResourceAzureSubscriptionWebServiceCertificate, args)
@@ -2176,7 +2257,12 @@ func (a *mqlAzureSubscriptionWebService) certificates() ([]any, error) {
 			if err != nil {
 				return nil, err
 			}
-			mqlResource.(*mqlAzureSubscriptionWebServiceCertificate).cacheSystemData = sysData
+			mqlCert := mqlResource.(*mqlAzureSubscriptionWebServiceCertificate)
+			mqlCert.cacheSystemData = sysData
+			if cert.Properties != nil {
+				mqlCert.cacheCerBlob = cert.Properties.CerBlob
+				mqlCert.cacheKeyVaultId = convert.ToValue(cert.Properties.KeyVaultID)
+			}
 			res = append(res, mqlResource)
 		}
 	}

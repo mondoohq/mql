@@ -78,6 +78,16 @@ func TestDecodeAzureCertificateData(t *testing.T) {
 		assert.Equal(t, []string{root}, pemFingerprints(t, out))
 	})
 
+	t.Run("IoT Hub CA certificate content", func(t *testing.T) {
+		// Measured: F1 IoT hub in eastus, 2026-12-09. `az iot hub certificate
+		// list` returned the CA uploaded as PEM as bare base64 DER. The
+		// fingerprint is `openssl x509 -outform DER | openssl dgst -sha256` of the
+		// uploaded PEM.
+		out, err := decodeAzureCertificateData(readCertFixture(t, "iothub-certificate.b64"))
+		require.NoError(t, err)
+		assert.Equal(t, []string{"90f8c29c49173c352e88fad23bf6133a27e909a0165646ab74c961635a3e0031"}, pemFingerprints(t, out))
+	})
+
 	t.Run("PKCS #7 bundle from openssl", func(t *testing.T) {
 		// Synthetic: `openssl crl2pkcs7 -nocrl -certfile leaf.pem -certfile ca.pem -outform DER | base64`
 		// (OpenSSL 4.1.1), wrapped at 76 columns as base64(1) writes it.

@@ -28,10 +28,26 @@ type mqlAzureSubscriptionServiceBusServiceNamespaceInternal struct {
 	networkRuleSetLock              sync.Mutex
 	cacheSystemData                 any
 	cachePrivateEndpointConnections []*armservicebus.PrivateEndpointConnection
+	cacheEncryptionKeyURIs          []string
 }
 
 func (a *mqlAzureSubscriptionServiceBusServiceNamespace) privateEndpointConnections() ([]any, error) {
 	return azurePrivateEndpointConnectionsToMql(a.MqlRuntime, a.cachePrivateEndpointConnections)
+}
+
+func (a *mqlAzureSubscriptionServiceBusServiceNamespace) encryptionKeys() ([]any, error) {
+	return keyVaultKeyResources(a.MqlRuntime, a.cacheEncryptionKeyURIs)
+}
+
+// serviceBusNamespaceEncryptionKeyURIs returns the key identifiers of the
+// namespace's customer-managed keys.
+func serviceBusNamespaceEncryptionKeyURIs(props *armservicebus.SBNamespaceProperties) []string {
+	if props == nil || props.Encryption == nil {
+		return []string{}
+	}
+	return keyVaultKeyURIs(props.Encryption.KeyVaultProperties, func(kv *armservicebus.KeyVaultProperties) (*string, *string, *string) {
+		return kv.KeyVaultURI, kv.KeyName, kv.KeyVersion
+	})
 }
 
 type mqlAzureSubscriptionServiceBusServiceNamespaceQueueInternal struct {
@@ -182,6 +198,7 @@ func (a *mqlAzureSubscriptionServiceBusService) namespaces() ([]any, error) {
 			}
 			mqlNsRes := mqlNs.(*mqlAzureSubscriptionServiceBusServiceNamespace)
 			mqlNsRes.cacheSystemData = sysData
+			mqlNsRes.cacheEncryptionKeyURIs = serviceBusNamespaceEncryptionKeyURIs(ns.Properties)
 			if ns.Properties != nil {
 				mqlNsRes.cachePrivateEndpointConnections = ns.Properties.PrivateEndpointConnections
 			}
