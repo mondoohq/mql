@@ -62,12 +62,12 @@ func JavaHome(p string) string {
 //
 // The scan may read files the owner of a java.security file cannot, so an
 // include is followed only to a regular file of the same owner as the file
-// including it, and never from a file that other users may write. Where the
-// file system reports no owner (Windows), it is followed only to a file
-// inside javaHome reached without a link or junction. Each file is checked
-// on the handle it is read from.
+// including it, and never from a file that other users may write. The owner
+// is checked on the path before it is opened and again on the open handle.
+// Where the file system reports no owner (Windows), includes are not
+// followed.
 func Load(fsys afero.Fs, p string, javaHome string) (*Config, error) {
-	data, fi, err := readFile(fsys, p)
+	data, fi, err := readFile(fsys, p, anyFile)
 	if err != nil {
 		return nil, err
 	}
@@ -81,7 +81,7 @@ func Load(fsys afero.Fs, p string, javaHome string) (*Config, error) {
 	l.apply(p, fi, string(data), 0)
 
 	if strings.EqualFold(strings.TrimSpace(l.cfg.Properties["security.useSystemPropertiesFile"]), "true") {
-		if data, fi, err := readFile(fsys, SystemPropertiesFile); err == nil {
+		if data, fi, err := readFile(fsys, SystemPropertiesFile, anyFile); err == nil {
 			l.cfg.Files = append(l.cfg.Files, SystemPropertiesFile)
 			l.seen[SystemPropertiesFile] = true
 			l.apply(SystemPropertiesFile, fi, string(data), 0)
@@ -99,63 +99,33 @@ type loader struct {
 
 // includable reports whether the file including, described by parent, may
 // pull the target described by fi into the properties (see Load).
-func (l *loader) includable(target string, parent, fi fs.FileInfo) bool {
-	if !fi.Mode().IsRegular() {
+func includable(parent, fi fs.FileInfo) bool {
+	if !fi.Mode().IsRegular() || fi.Size() > maxFileSize {
 		return false
 	}
 	pOwner, pKnown := fileOwner(parent)
 	owner, known := fileOwner(fi)
-	if !pKnown || !known || isWindows(target) {
-		return l.javaHome != "" && within(l.javaHome, target) && l.noLinks(target)
-	}
-	if parent.Mode().Perm()&0o022 != 0 {
+	if !pKnown || !known || parent.Mode().Perm()&0o022 != 0 {
 		return false
 	}
 	return owner == pOwner
 }
 
-// noLinks reports whether every path component below javaHome down to p is a
-// plain directory or file, so a link or junction a user made inside the
-// runtime cannot lead out of it. A file system that cannot say fails.
-func (l *loader) noLinks(p string) bool {
-	ls, ok := l.fsys.(afero.Lstater)
-	if !ok {
-		return false
-	}
-	for cur := p; within(l.javaHome, cur); cur = dir(cur) {
-		fi, lstatCalled, err := ls.LstatIfPossible(cur)
-		if err != nil || !lstatCalled || fi.Mode()&(fs.ModeSymlink|fs.ModeIrregular) != 0 {
-			return false
-		}
-		if next := dir(cur); next == cur {
-			break
-		}
-	}
-	return true
-}
-
-// within reports whether p lies inside the directory base, after cleaning
-// both, so that ".." cannot step out of it.
-func within(base, p string) bool {
-	if isWindows(base) || isWindows(p) {
-		b := strings.ToLower(strings.TrimRight(strings.ReplaceAll(base, "/", `\`), `\`)) + `\`
-		q := strings.ToLower(strings.ReplaceAll(p, "/", `\`))
-		return !strings.Contains(q+`\`, `\..\`) && strings.HasPrefix(q, b)
-	}
-	b := path.Clean(base)
-	return strings.HasPrefix(path.Clean(p), strings.TrimSuffix(b, "/")+"/")
-}
-
-// readFile opens p and reads at most maxFileSize bytes of it, when the open
-// handle is a regular file. It returns the handle's FileInfo, so checks made
-// on it describe the bytes read.
-func readFile(fsys afero.Fs, p string) ([]byte, fs.FileInfo, error) {
-	// Opening a FIFO blocks until a writer appears, so turn away anything
-	// but a regular file before the open, and check the handle again after.
-	if fi, err := fsys.Stat(p); err != nil {
+// readFile opens p and reads at most maxFileSize bytes of it. allow vets the
+// path's FileInfo before the open (opening a FIFO blocks until a writer
+// appears, and reading some /proc files consumes them) and the handle's
+// after it, which must also be the same kind of file with the same owner. It
+// returns the handle's FileInfo.
+func readFile(fsys afero.Fs, p string, allow func(fs.FileInfo) bool) ([]byte, fs.FileInfo, error) {
+	pre, err := fsys.Stat(p)
+	if err != nil {
 		return nil, nil, err
-	} else if !fi.Mode().IsRegular() {
+	}
+	if !pre.Mode().IsRegular() || pre.Size() > maxFileSize {
 		return nil, nil, fs.ErrInvalid
+	}
+	if !allow(pre) {
+		return nil, nil, fs.ErrPermission
 	}
 	f, err := fsys.Open(p)
 	if err != nil {
@@ -166,8 +136,11 @@ func readFile(fsys afero.Fs, p string) ([]byte, fs.FileInfo, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	if !fi.Mode().IsRegular() || fi.Size() > maxFileSize {
-		return nil, nil, fs.ErrInvalid
+	preOwner, preKnown := fileOwner(pre)
+	owner, known := fileOwner(fi)
+	if !fi.Mode().IsRegular() || fi.Size() > maxFileSize || !allow(fi) ||
+		preKnown != known || preOwner != owner {
+		return nil, nil, fs.ErrPermission
 	}
 	data, err := io.ReadAll(io.LimitReader(f, maxFileSize+1))
 	if err != nil {
@@ -178,6 +151,8 @@ func readFile(fsys afero.Fs, p string) ([]byte, fs.FileInfo, error) {
 	}
 	return data, fi, nil
 }
+
+func anyFile(fs.FileInfo) bool { return true }
 
 func (l *loader) set(key, value string) {
 	l.cfg.Properties[key] = value
@@ -202,8 +177,8 @@ func (l *loader) apply(file string, fi fs.FileInfo, content string, depth int) {
 		if l.seen[target] {
 			continue
 		}
-		data, tfi, err := readFile(l.fsys, target)
-		if err != nil || !l.includable(target, fi, tfi) {
+		data, tfi, err := readFile(l.fsys, target, func(t fs.FileInfo) bool { return includable(fi, t) })
+		if err != nil {
 			continue
 		}
 		l.seen[target] = true

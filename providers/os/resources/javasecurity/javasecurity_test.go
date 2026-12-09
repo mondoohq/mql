@@ -15,13 +15,19 @@ import (
 	"go.mondoo.com/mql/providers/os/connection/shared"
 )
 
-// memFS holds the files without an owner, as a Windows file system reports
-// them, and with no links.
+// memFS holds the files, all owned by root, as a Linux system ships them.
 func memFS(t *testing.T, files map[string]string) afero.Fs {
+	t.Helper()
+	return filesOwnedBy(t, 0, files)
+}
+
+// filesOwnedBy holds the files with owner uid, or with no owner for -1, as a
+// Windows file system reports them.
+func filesOwnedBy(t *testing.T, uid int64, files map[string]string) afero.Fs {
 	t.Helper()
 	m := map[string]statMeta{}
 	for p, content := range files {
-		m[p] = statMeta{uid: -1, mode: 0o644, body: content}
+		m[p] = statMeta{uid: uid, mode: 0o644, body: content}
 	}
 	return newOwnerFS(t, m)
 }
@@ -179,26 +185,26 @@ func TestJavaHome(t *testing.T) {
 	assert.Equal(t, `C:\Program Files\Java\jdk-21`, JavaHome(`C:\Program Files\Java\jdk-21\conf\security\java.security`))
 }
 
-// Synthetic: a Windows runtime's include resolves with backslashes.
+// Synthetic: a Windows file system reports no owner, so an include is not
+// followed, even next to the java.security file.
 func TestLoadIncludeWindows(t *testing.T) {
 	p := `C:\Program Files\Java\jdk-25\conf\security\java.security`
-	fsys := memFS(t, map[string]string{
-		p: "include extra.security\n",
+	fsys := filesOwnedBy(t, -1, map[string]string{
+		p: "include extra.security\nx=1\n",
 		`C:\Program Files\Java\jdk-25\conf\security\extra.security`: "jdk.tls.disabledAlgorithms=TLSv1.2\n",
 	})
 	cfg, err := Load(fsys, p, JavaHome(p))
 	require.NoError(t, err)
-	assert.Equal(t, "TLSv1.2", cfg.Properties["jdk.tls.disabledAlgorithms"])
+	assert.Equal(t, []string{p}, cfg.Files)
+	assert.Equal(t, map[string]string{"x": "1"}, cfg.Properties)
 }
 
 // ownerFS reports an owner (uid -1 for none) and mode for each file, on the
-// path and on an open handle, as a local or SSH connection's stat does, and
-// reports the paths in links as links to Lstat. The contents come from the
-// embedded MemMapFs.
+// path and on an open handle, as a local or SSH connection's stat does. The
+// contents come from the embedded MemMapFs.
 type ownerFS struct {
 	afero.Fs
-	meta  map[string]statMeta
-	links map[string]bool
+	meta map[string]statMeta
 }
 
 type statMeta struct {
@@ -254,25 +260,9 @@ func (o ownerFS) Open(p string) (afero.File, error) {
 	return ownFile{File: f, fs: o, path: p}, nil
 }
 
-func (o ownerFS) LstatIfPossible(p string) (os.FileInfo, bool, error) {
-	if o.links[p] {
-		return &shared.FileInfo{FName: p, FMode: os.ModeSymlink | 0o777}, true, nil
-	}
-	if fi, err := o.Stat(p); err == nil {
-		return fi, true, nil
-	}
-	// MemMapFs registers no parent directories for backslash paths.
-	for f := range o.meta {
-		if strings.HasPrefix(f, p+`\`) || strings.HasPrefix(f, p+"/") {
-			return &shared.FileInfo{FName: p, FMode: os.ModeDir | 0o755, FIsDir: true}, true, nil
-		}
-	}
-	return nil, true, os.ErrNotExist
-}
-
 func newOwnerFS(t *testing.T, files map[string]statMeta) ownerFS {
 	t.Helper()
-	o := ownerFS{Fs: afero.NewMemMapFs(), meta: files, links: map[string]bool{}}
+	o := ownerFS{Fs: afero.NewMemMapFs(), meta: files}
 	for p, f := range files {
 		require.NoError(t, afero.WriteFile(o.Fs, p, []byte(f.body), 0o644))
 	}
@@ -315,30 +305,6 @@ func TestLoadIncludeGuard(t *testing.T) {
 	}
 }
 
-// Synthetic: with no owner reported (a Windows file system), an include is
-// followed only inside java.home.
-func TestLoadIncludeOutsideJavaHomeWithoutOwner(t *testing.T) {
-	p := `C:\Users\u\jdk\conf\security\java.security`
-	fsys := memFS(t, map[string]string{
-		p:                       "include C:\\\\Windows\\\\secret.txt\ninclude ..\\\\..\\\\..\\\\x.security\n",
-		`C:\Windows\secret.txt`: "a=1\n",
-		`C:\Users\u\jdk\conf\security\..\..\..\x.security`: "b=1\n",
-	})
-	cfg, err := Load(fsys, p, JavaHome(p))
-	require.NoError(t, err)
-	assert.Equal(t, []string{p}, cfg.Files)
-	assert.Empty(t, cfg.Properties)
-}
-
-func TestWithin(t *testing.T) {
-	assert.True(t, within("/opt/jdk", "/opt/jdk/conf/security/x"))
-	assert.False(t, within("/opt/jdk", "/opt/jdk-evil/x"))
-	assert.False(t, within("/opt/jdk", "/opt/jdk/../../etc/shadow"))
-	assert.True(t, within(`C:\Java\jdk`, `c:\java\JDK\conf\x`))
-	assert.False(t, within(`C:\Java\jdk`, `C:\Java\jdk\..\..\x`))
-	assert.False(t, within(`C:\Java\jdk`, `C:\Java\jdk-evil\x`))
-}
-
 // Synthetic: the owner compared is the one of the file doing the including,
 // and a file other users can write includes nothing.
 func TestLoadIncludeGuardChain(t *testing.T) {
@@ -364,25 +330,4 @@ func TestLoadIncludeGuardChain(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, []string{p}, cfg.Files, "%o", mode)
 	}
-}
-
-// Synthetic: without owners, a link or junction inside java.home stops the
-// include; the same path without one is followed.
-func TestLoadIncludeThroughLinkWithoutOwner(t *testing.T) {
-	sec := `C:\Users\u\jdk\conf\security`
-	p := sec + `\java.security`
-	files := map[string]string{
-		p:                       "include lnk\\\\x.security\n",
-		sec + `\lnk\x.security`: "a=1\n",
-	}
-	fsys := memFS(t, files).(ownerFS)
-	cfg, err := Load(fsys, p, JavaHome(p))
-	require.NoError(t, err)
-	assert.Equal(t, "1", cfg.Properties["a"])
-
-	fsys = memFS(t, files).(ownerFS)
-	fsys.links[sec+`\lnk`] = true
-	cfg, err = Load(fsys, p, JavaHome(p))
-	require.NoError(t, err)
-	assert.Equal(t, []string{p}, cfg.Files)
 }
