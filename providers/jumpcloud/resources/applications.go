@@ -14,7 +14,7 @@ import (
 
 func newMqlJumpcloudApplication(runtime *plugin.Runtime, a *connection.Application) (*mqlJumpcloudApplication, error) {
 	res, err := CreateResource(runtime, "jumpcloud.application", map[string]*llx.RawData{
-		"id":          llx.StringData(a.ID),
+		"id":          llx.StringData(a.EffectiveID()),
 		"name":        llx.StringData(a.Name),
 		"displayName": llx.StringData(a.DisplayName),
 		"ssoUrl":      llx.StringData(a.SsoURL),

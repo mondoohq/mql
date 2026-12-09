@@ -116,14 +116,25 @@ func (s *System) EffectiveID() string {
 	return s.XID
 }
 
-// FdeActive reports whether full-disk encryption is active on the system.
-func (s *System) FdeActive() bool {
-	return s != nil && s.FDE != nil && s.FDE.Active
+// FdeActive reports whether full-disk encryption is active on the system. It
+// returns nil when the system carries no fde object, since the agent has then
+// reported no encryption state and "not encrypted" would be a guess.
+func (s *System) FdeActive() *bool {
+	if s == nil || s.FDE == nil {
+		return nil
+	}
+	active := s.FDE.Active
+	return &active
 }
 
-// InsightsEnabled reports whether System Insights is enabled on the system.
-func (s *System) InsightsEnabled() bool {
-	return s != nil && s.SystemInsights != nil && s.SystemInsights.State == "enabled"
+// InsightsEnabled reports whether System Insights is enabled on the system. It
+// returns nil when the system carries no systemInsights state.
+func (s *System) InsightsEnabled() *bool {
+	if s == nil || s.SystemInsights == nil || s.SystemInsights.State == "" {
+		return nil
+	}
+	enabled := s.SystemInsights.State == "enabled"
+	return &enabled
 }
 
 // Group is a user group or system group as returned by the v2 group endpoints.
@@ -135,13 +146,26 @@ type Group struct {
 	Type        string `json:"type"`
 }
 
-// Application is an SSO application as returned by the v2 /applications endpoint.
+// Application is an SSO application as returned by the v1 /applications
+// endpoint, which keys records on `_id`.
 type Application struct {
 	ID          string `json:"id"`
+	XID         string `json:"_id"`
 	Name        string `json:"name"`
 	DisplayName string `json:"displayName"`
 	SsoURL      string `json:"ssoUrl"`
 	Active      bool   `json:"active"`
+}
+
+// EffectiveID returns the application's identifier, preferring `id` over `_id`.
+func (a *Application) EffectiveID() string {
+	if a == nil {
+		return ""
+	}
+	if a.ID != "" {
+		return a.ID
+	}
+	return a.XID
 }
 
 // Policy is a configuration or security policy as returned by the v2 /policies
@@ -194,13 +218,25 @@ func (c *Command) EffectiveID() string {
 	return c.XID
 }
 
-// RadiusServer is a RADIUS server configuration as returned by the v2
-// /radiusservers endpoint.
+// RadiusServer is a RADIUS server configuration as returned by the v1
+// /radiusservers endpoint, which keys records on `_id`.
 type RadiusServer struct {
 	ID              string `json:"id"`
+	XID             string `json:"_id"`
 	Name            string `json:"name"`
 	NetworkSourceIP string `json:"networkSourceIp"`
 	MFA             string `json:"mfa"`
+}
+
+// EffectiveID returns the RADIUS server's identifier, preferring `id` over `_id`.
+func (r *RadiusServer) EffectiveID() string {
+	if r == nil {
+		return ""
+	}
+	if r.ID != "" {
+		return r.ID
+	}
+	return r.XID
 }
 
 // Directory is an external directory integration as returned by the v2
