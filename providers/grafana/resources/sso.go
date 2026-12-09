@@ -26,8 +26,10 @@ type grafanaSsoSettingsJSON struct {
 }
 
 // ssoSettings queries /api/v1/sso-settings, listing all configured identity
-// providers. The endpoint is available on Grafana 10.4+ Enterprise and Cloud;
-// on older versions or OSS it returns 404 and we surface an empty list.
+// providers. On versions without the endpoint it returns 404 and we surface an
+// empty list. A 403 is a refusal; without structured errors it returns the
+// empty list as before. Grafana answers 200 with only the providers the
+// caller may read, so an organization admin gets an empty list.
 func (g *mqlGrafana) ssoSettings() ([]any, error) {
 	conn, err := grafanaConnection(g.MqlRuntime)
 	if err != nil {
@@ -38,7 +40,13 @@ func (g *mqlGrafana) ssoSettings() ([]any, error) {
 		return nil, err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusForbidden {
+	if resp.StatusCode == http.StatusForbidden {
+		if !plugin.StructuredErrors() {
+			return []any{}, nil
+		}
+		return nil, forbiddenError(resp, "/api/v1/sso-settings", "settings:read")
+	}
+	if resp.StatusCode == http.StatusNotFound {
 		return []any{}, nil
 	}
 	if resp.StatusCode != http.StatusOK {
@@ -104,7 +112,9 @@ func initGrafanaSamlSettings(runtime *plugin.Runtime, args map[string]*llx.RawDa
 
 // samlSettings fetches /api/v1/sso-settings/saml directly and surfaces the
 // security-relevant fields (signing, encryption, logout, signup policy).
-// Returns an empty resource (enabled=false) on instances without SAML.
+// Returns an empty resource (enabled=false) on instances without SAML (404). A
+// 403 is a refusal; without structured errors it returns the empty resource as
+// before.
 func (g *mqlGrafana) samlSettings() (*mqlGrafanaSamlSettings, error) {
 	conn, err := grafanaConnection(g.MqlRuntime)
 	if err != nil {
@@ -129,6 +139,9 @@ func (g *mqlGrafana) samlSettings() (*mqlGrafanaSamlSettings, error) {
 		"settings":             llx.DictData(nil),
 	}
 
+	if resp.StatusCode == http.StatusForbidden && plugin.StructuredErrors() {
+		return nil, forbiddenError(resp, "/api/v1/sso-settings/saml", "settings:read")
+	}
 	if resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusForbidden {
 		res, err := CreateResource(g.MqlRuntime, "grafana.samlSettings", args)
 		if err != nil {

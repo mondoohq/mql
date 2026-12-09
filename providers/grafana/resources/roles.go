@@ -10,6 +10,7 @@ import (
 	"net/http"
 
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/types"
 )
 
@@ -34,8 +35,9 @@ type grafanaRolePermission struct {
 }
 
 // roles queries /api/access-control/roles, which is RBAC-enabled. The endpoint
-// is only available on Grafana Enterprise/Cloud. On unsupported instances, an
-// empty list is returned rather than an error so MQL queries don't fail.
+// is only available on Grafana Enterprise/Cloud. On unsupported instances (404)
+// an empty list is returned. A 403 is a refusal; without structured errors it
+// returns the empty list as before.
 func (g *mqlGrafana) roles() ([]any, error) {
 	conn, err := grafanaConnection(g.MqlRuntime)
 	if err != nil {
@@ -46,7 +48,13 @@ func (g *mqlGrafana) roles() ([]any, error) {
 		return nil, err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusForbidden {
+	if resp.StatusCode == http.StatusForbidden {
+		if !plugin.StructuredErrors() {
+			return []any{}, nil
+		}
+		return nil, forbiddenError(resp, "/api/access-control/roles", "roles:read")
+	}
+	if resp.StatusCode == http.StatusNotFound {
 		return []any{}, nil
 	}
 	if resp.StatusCode != http.StatusOK {
