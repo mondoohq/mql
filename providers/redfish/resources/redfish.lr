@@ -300,6 +300,118 @@ redfish.manager @defaults("model firmwareVersion") {
   networkProtocol() @maturity("deprecated") dict
   // In-band interfaces through which the host reaches the controller
   hostInterfaces() []redfish.hostInterface
+  // TLS and SPDM security policy of the controller
+  //
+  // Null when the controller does not link or does not serve a
+  // SecurityPolicy resource, which many controllers do not implement yet.
+  securityPolicy() redfish.securityPolicy
+}
+
+// Management controller security policy
+//
+// TLS and SPDM policy that a management controller enforces. Covers the TLS
+// protocol versions, cipher suites, and signature algorithms that the
+// controller allows or denies on its HTTPS server and on the TLS connections
+// it opens as a client (LDAP, event push, key management), whether it
+// verifies the certificate of the other side and which certificates it
+// trusts for that, and the SPDM versions and algorithms it accepts for device
+// attestation. An audit can require a TLS version floor, find a policy that
+// still allows a legacy cipher suite, and inventory the signature algorithms
+// to plan a migration to post-quantum cryptography.
+//
+// Each algorithm and version list holds the names the controller reports,
+// such as 1.3, TLS_AES_256_GCM_SHA384, ecdsa_secp384r1_sha384, or
+// TPM_ALG_ECDSA_ECC_NIST_P384. A list that is empty or holds the single value
+// ALL means every value; the single value NONE means no value. A list is null
+// when the controller does not report it. Where the allowed and the denied
+// list of a property disagree, the denied list takes precedence.
+redfish.securityPolicy @defaults("tlsServerAllowedVersions") {
+  // Whether this policy overrides the policy of the controllers that manage this one
+  //
+  // Null when the controller does not report the property, which Redfish
+  // defines as false.
+  overrideParentManager bool
+  // TLS versions that the HTTPS server allows, such as 1.2 or 1.3
+  tlsServerAllowedVersions []string
+  // TLS versions that the HTTPS server denies
+  tlsServerDeniedVersions []string
+  // TLS cipher suites that the HTTPS server allows
+  tlsServerAllowedCipherSuites []string
+  // TLS cipher suites that the HTTPS server denies
+  tlsServerDeniedCipherSuites []string
+  // TLS signature algorithms that the HTTPS server allows
+  //
+  // Each entry is a TLS SignatureScheme name, such as rsa_pss_rsae_sha256 or
+  // ecdsa_secp384r1_sha384, or a signature and hash algorithm pair, such as
+  // rsa_sha256.
+  tlsServerAllowedSignatureAlgorithms []string
+  // TLS signature algorithms that the HTTPS server denies
+  tlsServerDeniedSignatureAlgorithms []string
+  // Whether the HTTPS server verifies the certificates that clients present
+  //
+  // Null when the controller does not report the property. Redfish defines a
+  // missing value as no verification.
+  tlsServerVerifyCertificate bool
+  // Certificates that the HTTPS server trusts to verify client certificates
+  //
+  // Null when the policy links no trusted certificate collection.
+  tlsServerTrustedCertificates() []redfish.certificate
+  // TLS versions that the controller allows on connections it opens as a client
+  tlsClientAllowedVersions []string
+  // TLS versions that the controller denies on connections it opens as a client
+  tlsClientDeniedVersions []string
+  // TLS cipher suites that the controller allows on connections it opens as a client
+  tlsClientAllowedCipherSuites []string
+  // TLS cipher suites that the controller denies on connections it opens as a client
+  tlsClientDeniedCipherSuites []string
+  // TLS signature algorithms that the controller allows on connections it opens as a client
+  tlsClientAllowedSignatureAlgorithms []string
+  // TLS signature algorithms that the controller denies on connections it opens as a client
+  tlsClientDeniedSignatureAlgorithms []string
+  // Whether the controller verifies the certificate of the servers it connects to
+  //
+  // Null when the controller does not report the property. Redfish defines a
+  // missing value as no verification.
+  tlsClientVerifyCertificate bool
+  // Certificates that the controller trusts to verify the servers it connects to
+  //
+  // Null when the policy links no trusted certificate collection.
+  tlsClientTrustedCertificates() []redfish.certificate
+  // Whether SPDM communication with devices is enabled
+  //
+  // SPDM (DMTF DSP0274) lets the controller authenticate and attest devices
+  // such as network adapters and drives. Every SPDM boolean is null when the
+  // controller does not report it.
+  spdmEnabled bool
+  // Whether SPDM secure sessions with devices are enabled
+  spdmSecureSessionEnabled bool
+  // Whether the controller verifies the certificates of SPDM devices
+  spdmVerifyCertificate bool
+  // Whether the SPDM extended algorithms defined in DSP0274 are allowed
+  spdmAllowExtendedAlgorithms bool
+  // SPDM versions that the controller allows, such as 1.2 or 1.3
+  spdmAllowedVersions []string
+  // SPDM versions that the controller denies
+  spdmDeniedVersions []string
+  // SPDM asymmetric signature algorithms that the controller allows
+  //
+  // Each entry is a BaseAsymAlgo name from DSP0274, such as
+  // TPM_ALG_ECDSA_ECC_NIST_P384 or TPM_ALG_RSASSA_3072.
+  spdmAllowedBaseAsymAlgorithms []string
+  // SPDM asymmetric signature algorithms that the controller denies
+  spdmDeniedBaseAsymAlgorithms []string
+  // SPDM hash algorithms that the controller allows, such as TPM_ALG_SHA_384
+  spdmAllowedBaseHashAlgorithms []string
+  // SPDM hash algorithms that the controller denies
+  spdmDeniedBaseHashAlgorithms []string
+  // SPDM AEAD algorithms that the controller allows for secure sessions, such as AES-GCM-256
+  spdmAllowedAeadAlgorithms []string
+  // SPDM AEAD algorithms that the controller denies for secure sessions
+  spdmDeniedAeadAlgorithms []string
+  // Certificates that the controller trusts to verify SPDM devices
+  //
+  // Null when the policy links no trusted certificate collection.
+  spdmTrustedCertificates() []redfish.certificate
 }
 
 // Host interface of a management controller
