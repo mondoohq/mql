@@ -16,8 +16,9 @@ import (
 
 // buildTlsResource takes the SSL/TLS data Shodan emits for a single banner and
 // produces a `shodan.host.tls` resource (with its certificate sub-resource
-// attached).
-func buildTlsResource(runtime *plugin.Runtime, ip string, port int, ssl *models.SSL) (*mqlShodanHostTls, error) {
+// attached). The transport is part of the cache key: a host can serve TLS on
+// TCP and DTLS or QUIC on UDP behind the same port number.
+func buildTlsResource(runtime *plugin.Runtime, ip string, port int, transport string, ssl *models.SSL) (*mqlShodanHostTls, error) {
 	if ssl == nil {
 		return nil, nil
 	}
@@ -54,7 +55,7 @@ func buildTlsResource(runtime *plugin.Runtime, ip string, port int, ssl *models.
 	// it zero-valued — skip building a phantom cert full of empty strings.
 	var cert *mqlShodanHostCert
 	if !isEmptySslCert(&ssl.Cert) {
-		c, err := buildCertResource(runtime, ip, port, &ssl.Cert)
+		c, err := buildCertResource(runtime, ip, port, transport, &ssl.Cert)
 		if err != nil {
 			return nil, err
 		}
@@ -62,7 +63,7 @@ func buildTlsResource(runtime *plugin.Runtime, ip string, port int, ssl *models.
 	}
 
 	res, err := CreateResource(runtime, "shodan.host.tls", map[string]*llx.RawData{
-		"__id":                llx.StringData(fmt.Sprintf("shodan.host.tls/%s/%d", ip, port)),
+		"__id":                llx.StringData(fmt.Sprintf("shodan.host.tls/%s/%d/%s", ip, port, transport)),
 		"ip":                  llx.StringData(ip),
 		"port":                llx.IntData(int64(port)),
 		"versions":            llx.ArrayData(versions, types.String),
@@ -128,7 +129,7 @@ func isEmptySslCert(cert *models.SslCert) bool {
 }
 
 // buildCertResource extracts the X.509 details Shodan publishes for a banner.
-func buildCertResource(runtime *plugin.Runtime, ip string, port int, cert *models.SslCert) (*mqlShodanHostCert, error) {
+func buildCertResource(runtime *plugin.Runtime, ip string, port int, transport string, cert *models.SslCert) (*mqlShodanHostCert, error) {
 	if cert == nil {
 		return nil, nil
 	}
@@ -147,7 +148,7 @@ func buildCertResource(runtime *plugin.Runtime, ip string, port int, cert *model
 	selfSigned := subjectCN != "" && subjectCN == issuerCN && subjectO == issuerO
 
 	res, err := CreateResource(runtime, "shodan.host.cert", map[string]*llx.RawData{
-		"__id":              llx.StringData(fmt.Sprintf("shodan.host.cert/%s/%d/%s", ip, port, cert.Fingerprint.SHA256)),
+		"__id":              llx.StringData(fmt.Sprintf("shodan.host.cert/%s/%d/%s/%s", ip, port, transport, cert.Fingerprint.SHA256)),
 		"fingerprintSha256": llx.StringData(cert.Fingerprint.SHA256),
 		"fingerprintSha1":   llx.StringData(cert.Fingerprint.SHA1),
 		"expired":           llx.BoolData(cert.Expired),
