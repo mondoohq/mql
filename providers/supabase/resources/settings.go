@@ -49,13 +49,20 @@ type sslEnforcementRecord struct {
 	AppliedSuccessfully bool `json:"appliedSuccessfully"`
 }
 
+// enforced reports whether the database requires SSL. A configuration that
+// asks for SSL but was not applied successfully does not enforce it, which is
+// how the Supabase CLI reads the same response.
+func (r sslEnforcementRecord) enforced() bool {
+	return r.CurrentConfig.Database && r.AppliedSuccessfully
+}
+
 func (s *mqlSupabaseProjectSettings) sslEnforcement() (bool, error) {
 	c := supabaseConn(s.MqlRuntime)
 	var rec sslEnforcementRecord
 	if err := c.Get(context.Background(), projectPath(s.cacheProjectRef, "/ssl-enforcement"), nil, &rec); err != nil {
 		return false, connection.Classify(err)
 	}
-	return rec.CurrentConfig.Database, nil
+	return rec.enforced(), nil
 }
 
 // --- network --------------------------------------------------------------
