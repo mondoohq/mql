@@ -4,7 +4,10 @@
 package resources
 
 import (
+	"crypto/x509"
+	"encoding/pem"
 	"strconv"
+	"time"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -156,11 +159,42 @@ func pagesDeploymentArgs(projectID int64, d *gitlab.PagesDeployment) map[string]
 // null when the domain serves no certificate. The SDK decodes an absent
 // certificate into a zero struct, which would otherwise read as a certificate
 // that has not expired.
+//
+// The project's domain listing serializes the certificate with its subject,
+// PEM, and expired flag but without an expiration (only the instance-wide
+// listing carries one), so the expiry is read from the PEM when the response
+// has none.
 func pagesDomainCertificate(cert gitlab.PagesDomainCertificate) (subject, expiresAt, expired *llx.RawData) {
 	if cert.Subject == "" && cert.Expiration == nil && cert.Certificate == "" {
 		return llx.NilData, llx.NilData, llx.NilData
 	}
-	return llx.StringData(cert.Subject), llx.TimeDataPtr(cert.Expiration), llx.BoolData(cert.Expired)
+	expiration := cert.Expiration
+	if expiration == nil {
+		expiration = pemCertificateNotAfter(cert.Certificate)
+	}
+	return llx.StringData(cert.Subject), llx.TimeDataPtr(expiration), llx.BoolData(cert.Expired)
+}
+
+// pemCertificateNotAfter returns the expiry of the first certificate in a PEM
+// chain, or nil when the text holds no parseable certificate.
+func pemCertificateNotAfter(chain string) *time.Time {
+	rest := []byte(chain)
+	for {
+		var block *pem.Block
+		block, rest = pem.Decode(rest)
+		if block == nil {
+			return nil
+		}
+		if block.Type != "CERTIFICATE" {
+			continue
+		}
+		cert, err := x509.ParseCertificate(block.Bytes)
+		if err != nil {
+			return nil
+		}
+		notAfter := cert.NotAfter.UTC()
+		return &notAfter
+	}
 }
 
 // pagesDomains lists the custom domains serving the project's Pages site.
