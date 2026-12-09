@@ -26,6 +26,13 @@ ipmi.channels 13.0.29
 ipmi.chassis 9.0.0
 ipmi.chassis.status 9.0.0
 ipmi.chassis.systemBootOptions 9.0.0
+ipmi.cipherSuite 14.0.16
+ipmi.cipherSuite.authenticationAlgorithm 14.0.16
+ipmi.cipherSuite.confidentialityAlgorithms 14.0.16
+ipmi.cipherSuite.id 14.0.16
+ipmi.cipherSuite.integrityAlgorithms 14.0.16
+ipmi.cipherSuite.oemEnterpriseNumber 14.0.16
+ipmi.cipherSuite.privilegeLevel 14.0.16
 ipmi.deviceID 9.0.0
 ipmi.guid 9.0.0
 ipmi.lanConfig 13.0.29
@@ -33,6 +40,7 @@ ipmi.lanConfig.attemptCountResetIntervalSeconds 13.0.29
 ipmi.lanConfig.authTypeEnables 13.0.29
 ipmi.lanConfig.badPasswordThreshold 13.0.29
 ipmi.lanConfig.cipherSuitePrivilegeLevels 13.0.29
+ipmi.lanConfig.cipherSuiteRecords 14.0.16
 ipmi.lanConfig.cipherSuites 13.0.29
 ipmi.lanConfig.cipherZeroEnabled 13.0.29
 ipmi.lanConfig.invalidPasswordEventEnabled 13.0.29
