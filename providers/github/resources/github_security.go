@@ -1198,3 +1198,11 @@ func (g *mqlGithubRepository) codeowners() (*mqlGithubRepositoryCodeowners, erro
 	}
 	return res.(*mqlGithubRepositoryCodeowners), nil
 }
+
+// certificate parses the IdP certificate GitHub validates SAML assertions with.
+func (g *mqlGithubOrganizationSamlConfig) certificate() (plugin.Resource, error) {
+	if g.IdpCertificate.Error != nil {
+		return nil, g.IdpCertificate.Error
+	}
+	return firstNetworkCertificate(g.MqlRuntime, certificatePEM(g.IdpCertificate.Data), &g.Certificate)
+}

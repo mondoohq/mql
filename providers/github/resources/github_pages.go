@@ -4,7 +4,10 @@
 package resources
 
 import (
+	"time"
+
 	"github.com/cockroachdb/errors"
+	"github.com/google/go-github/v93/github"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -84,6 +87,7 @@ func (g *mqlGithubRepository) pages() (*mqlGithubRepositoryPages, error) {
 	}
 	// When HTTPSCertificate is nil the API has not provisioned one yet; leave
 	// the four fields unset so they read as null rather than empty strings.
+	args["httpsCertificateExpiration"] = llx.TimeDataPtr(pagesCertificateExpiration(pages.HTTPSCertificate))
 
 	if src := pages.Source; src != nil {
 		args["sourceBranch"] = llx.StringDataPtr(src.Branch)
@@ -98,4 +102,19 @@ func (g *mqlGithubRepository) pages() (*mqlGithubRepositoryPages, error) {
 		return nil, err
 	}
 	return res.(*mqlGithubRepositoryPages), nil
+}
+
+// pagesCertificateExpiration reads the YYYY-MM-DD expiry date of a Pages HTTPS
+// certificate as midnight UTC. A missing certificate, a missing date and a date
+// in another format are null.
+func pagesCertificateExpiration(cert *github.PagesHTTPSCertificate) *time.Time {
+	if cert == nil || cert.ExpiresAt == nil {
+		return nil
+	}
+	t, err := time.Parse(time.DateOnly, *cert.ExpiresAt)
+	if err != nil {
+		log.Debug().Err(err).Str("expiresAt", *cert.ExpiresAt).Msg("unexpected GitHub Pages certificate expiry format")
+		return nil
+	}
+	return &t
 }

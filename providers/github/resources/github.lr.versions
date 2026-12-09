@@ -13,6 +13,8 @@ git.commitAuthor.email 9.0.0
 git.commitAuthor.name 9.0.0
 git.commitAuthor.sha 9.0.0
 git.gpgSignature 9.0.0
+git.gpgSignature.certificates 14.3.5
+git.gpgSignature.format 14.3.5
 git.gpgSignature.payload 9.0.0
 git.gpgSignature.reason 9.0.0
 git.gpgSignature.sha 9.0.0
@@ -54,6 +56,12 @@ github.agentSecret.scope 14.0.1
 github.agentSecret.selectedRepositories 14.0.1
 github.agentSecret.updatedAt 14.0.1
 github.agentSecret.visibility 14.0.1
+github.attestation 14.3.5
+github.attestation.bundleMediaType 14.3.5
+github.attestation.certificate 14.3.5
+github.attestation.initiator 14.3.5
+github.attestation.predicateType 14.3.5
+github.attestation.transparencyLogIntegratedAt 14.3.5
 github.auditLogEntry 11.4.123
 github.auditLogEntry.action 11.4.123
 github.auditLogEntry.actor 11.4.123
@@ -689,6 +697,7 @@ github.organization.runnerGroup.workflowRestrictionsReadOnly 13.7.8
 github.organization.runnerGroups 13.7.8
 github.organization.runners 11.4.123
 github.organization.samlConfig 13.0.8
+github.organization.samlConfig.certificate 14.3.5
 github.organization.samlConfig.digestMethod 13.0.8
 github.organization.samlConfig.enabled 13.0.8
 github.organization.samlConfig.idpCertificate 13.0.8
@@ -807,6 +816,7 @@ github.release.targetCommitish 14.2.1
 github.release.updatedAt 14.2.1
 github.release.url 9.0.0
 github.releaseAsset 14.2.1
+github.releaseAsset.attestations 14.3.5
 github.releaseAsset.contentType 14.2.1
 github.releaseAsset.createdAt 14.2.1
 github.releaseAsset.digest 14.2.1
@@ -917,6 +927,7 @@ github.repository.pages.custom404 13.3.3
 github.repository.pages.htmlUrl 13.3.3
 github.repository.pages.httpsCertificateDescription 13.3.3
 github.repository.pages.httpsCertificateDomains 13.3.3
+github.repository.pages.httpsCertificateExpiration 14.3.5
 github.repository.pages.httpsCertificateExpiresAt 13.3.3
 github.repository.pages.httpsCertificateState 13.3.3
 github.repository.pages.httpsEnforced 13.3.3

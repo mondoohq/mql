@@ -62,6 +62,7 @@ const (
 	ResourceGithubFile                                string = "github.file"
 	ResourceGithubRelease                             string = "github.release"
 	ResourceGithubReleaseAsset                        string = "github.releaseAsset"
+	ResourceGithubAttestation                         string = "github.attestation"
 	ResourceGithubWebhook                             string = "github.webhook"
 	ResourceGithubWorkflow                            string = "github.workflow"
 	ResourceGithubBranch                              string = "github.branch"
@@ -298,6 +299,10 @@ func init() {
 		"github.releaseAsset": {
 			// to override args, implement: initGithubReleaseAsset(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createGithubReleaseAsset,
+		},
+		"github.attestation": {
+			// to override args, implement: initGithubAttestation(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGithubAttestation,
 		},
 		"github.webhook": {
 			// to override args, implement: initGithubWebhook(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -599,6 +604,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"git.gpgSignature.signature": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGitGpgSignature).GetSignature()).ToDataRes(types.String)
+	},
+	"git.gpgSignature.format": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitGpgSignature).GetFormat()).ToDataRes(types.String)
+	},
+	"git.gpgSignature.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitGpgSignature).GetCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
 	},
 	"github.organization.login": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubOrganization).GetLogin()).ToDataRes(types.String)
@@ -1031,6 +1042,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"github.organization.samlConfig.idpCertificate": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubOrganizationSamlConfig).GetIdpCertificate()).ToDataRes(types.String)
+	},
+	"github.organization.samlConfig.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubOrganizationSamlConfig).GetCertificate()).ToDataRes(types.Resource("certificate"))
 	},
 	"github.organization.ipAllowList.enabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubOrganizationIpAllowList).GetEnabled()).ToDataRes(types.Bool)
@@ -1863,6 +1877,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"github.repository.pages.httpsCertificateExpiresAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubRepositoryPages).GetHttpsCertificateExpiresAt()).ToDataRes(types.String)
 	},
+	"github.repository.pages.httpsCertificateExpiration": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubRepositoryPages).GetHttpsCertificateExpiration()).ToDataRes(types.Time)
+	},
 	"github.repository.pages.sourceBranch": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubRepositoryPages).GetSourceBranch()).ToDataRes(types.String)
 	},
@@ -2258,6 +2275,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"github.releaseAsset.uploader": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubReleaseAsset).GetUploader()).ToDataRes(types.Resource("github.user"))
+	},
+	"github.releaseAsset.attestations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubReleaseAsset).GetAttestations()).ToDataRes(types.Array(types.Resource("github.attestation")))
+	},
+	"github.attestation.bundleMediaType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubAttestation).GetBundleMediaType()).ToDataRes(types.String)
+	},
+	"github.attestation.predicateType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubAttestation).GetPredicateType()).ToDataRes(types.String)
+	},
+	"github.attestation.initiator": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubAttestation).GetInitiator()).ToDataRes(types.String)
+	},
+	"github.attestation.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubAttestation).GetCertificate()).ToDataRes(types.Resource("certificate"))
+	},
+	"github.attestation.transparencyLogIntegratedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubAttestation).GetTransparencyLogIntegratedAt()).ToDataRes(types.Time)
 	},
 	"github.webhook.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubWebhook).GetId()).ToDataRes(types.Int)
@@ -4008,6 +4043,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGitGpgSignature).Signature, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"git.gpgSignature.format": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitGpgSignature).Format, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"git.gpgSignature.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitGpgSignature).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"github.organization.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGithubOrganization).__id, ok = v.Value.(string)
 		return
@@ -4610,6 +4653,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"github.organization.samlConfig.idpCertificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGithubOrganizationSamlConfig).IdpCertificate, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.organization.samlConfig.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubOrganizationSamlConfig).Certificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
 		return
 	},
 	"github.organization.ipAllowList.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -5800,6 +5847,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGithubRepositoryPages).HttpsCertificateExpiresAt, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"github.repository.pages.httpsCertificateExpiration": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubRepositoryPages).HttpsCertificateExpiration, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
 	"github.repository.pages.sourceBranch": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGithubRepositoryPages).SourceBranch, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -6386,6 +6437,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"github.releaseAsset.uploader": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGithubReleaseAsset).Uploader, ok = plugin.RawToTValue[*mqlGithubUser](v.Value, v.Error)
+		return
+	},
+	"github.releaseAsset.attestations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubReleaseAsset).Attestations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"github.attestation.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubAttestation).__id, ok = v.Value.(string)
+		return
+	},
+	"github.attestation.bundleMediaType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubAttestation).BundleMediaType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.attestation.predicateType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubAttestation).PredicateType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.attestation.initiator": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubAttestation).Initiator, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.attestation.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubAttestation).Certificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
+	"github.attestation.transparencyLogIntegratedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubAttestation).TransparencyLogIntegratedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"github.webhook.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -8997,11 +9076,13 @@ type mqlGitGpgSignature struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlGitGpgSignatureInternal it will be used here
-	Sha       plugin.TValue[string]
-	Reason    plugin.TValue[string]
-	Verified  plugin.TValue[bool]
-	Payload   plugin.TValue[string]
-	Signature plugin.TValue[string]
+	Sha          plugin.TValue[string]
+	Reason       plugin.TValue[string]
+	Verified     plugin.TValue[bool]
+	Payload      plugin.TValue[string]
+	Signature    plugin.TValue[string]
+	Format       plugin.TValue[string]
+	Certificates plugin.TValue[[]any]
 }
 
 // createGitGpgSignature creates a new instance of this resource
@@ -9059,6 +9140,28 @@ func (c *mqlGitGpgSignature) GetPayload() *plugin.TValue[string] {
 
 func (c *mqlGitGpgSignature) GetSignature() *plugin.TValue[string] {
 	return &c.Signature
+}
+
+func (c *mqlGitGpgSignature) GetFormat() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Format, func() (string, error) {
+		return c.format()
+	})
+}
+
+func (c *mqlGitGpgSignature) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("git.gpgSignature", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
+	})
 }
 
 // mqlGithubOrganization for the github.organization resource
@@ -10568,6 +10671,7 @@ type mqlGithubOrganizationSamlConfig struct {
 	DigestMethod    plugin.TValue[string]
 	SignatureMethod plugin.TValue[string]
 	IdpCertificate  plugin.TValue[string]
+	Certificate     plugin.TValue[plugin.Resource]
 }
 
 // createGithubOrganizationSamlConfig creates a new instance of this resource
@@ -10629,6 +10733,22 @@ func (c *mqlGithubOrganizationSamlConfig) GetSignatureMethod() *plugin.TValue[st
 
 func (c *mqlGithubOrganizationSamlConfig) GetIdpCertificate() *plugin.TValue[string] {
 	return &c.IdpCertificate
+}
+
+func (c *mqlGithubOrganizationSamlConfig) GetCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.Certificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("github.organization.samlConfig", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.certificate()
+	})
 }
 
 // mqlGithubOrganizationIpAllowList for the github.organization.ipAllowList resource
@@ -13705,6 +13825,7 @@ type mqlGithubRepositoryPages struct {
 	HttpsCertificateDescription plugin.TValue[string]
 	HttpsCertificateDomains     plugin.TValue[[]any]
 	HttpsCertificateExpiresAt   plugin.TValue[string]
+	HttpsCertificateExpiration  plugin.TValue[*time.Time]
 	SourceBranch                plugin.TValue[string]
 	SourcePath                  plugin.TValue[string]
 }
@@ -13792,6 +13913,10 @@ func (c *mqlGithubRepositoryPages) GetHttpsCertificateDomains() *plugin.TValue[[
 
 func (c *mqlGithubRepositoryPages) GetHttpsCertificateExpiresAt() *plugin.TValue[string] {
 	return &c.HttpsCertificateExpiresAt
+}
+
+func (c *mqlGithubRepositoryPages) GetHttpsCertificateExpiration() *plugin.TValue[*time.Time] {
+	return &c.HttpsCertificateExpiration
 }
 
 func (c *mqlGithubRepositoryPages) GetSourceBranch() *plugin.TValue[string] {
@@ -15103,7 +15228,7 @@ func (c *mqlGithubRelease) GetAssets() *plugin.TValue[[]any] {
 type mqlGithubReleaseAsset struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlGithubReleaseAssetInternal it will be used here
+	mqlGithubReleaseAssetInternal
 	Id            plugin.TValue[int64]
 	Name          plugin.TValue[string]
 	Label         plugin.TValue[string]
@@ -15115,6 +15240,7 @@ type mqlGithubReleaseAsset struct {
 	CreatedAt     plugin.TValue[*time.Time]
 	UpdatedAt     plugin.TValue[*time.Time]
 	Uploader      plugin.TValue[*mqlGithubUser]
+	Attestations  plugin.TValue[[]any]
 }
 
 // createGithubReleaseAsset creates a new instance of this resource
@@ -15196,6 +15322,103 @@ func (c *mqlGithubReleaseAsset) GetUpdatedAt() *plugin.TValue[*time.Time] {
 
 func (c *mqlGithubReleaseAsset) GetUploader() *plugin.TValue[*mqlGithubUser] {
 	return &c.Uploader
+}
+
+func (c *mqlGithubReleaseAsset) GetAttestations() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Attestations, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("github.releaseAsset", c.__id, "attestations")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.attestations()
+	})
+}
+
+// mqlGithubAttestation for the github.attestation resource
+type mqlGithubAttestation struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGithubAttestationInternal
+	BundleMediaType             plugin.TValue[string]
+	PredicateType               plugin.TValue[string]
+	Initiator                   plugin.TValue[string]
+	Certificate                 plugin.TValue[plugin.Resource]
+	TransparencyLogIntegratedAt plugin.TValue[*time.Time]
+}
+
+// createGithubAttestation creates a new instance of this resource
+func createGithubAttestation(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGithubAttestation{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("github.attestation", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGithubAttestation) MqlName() string {
+	return "github.attestation"
+}
+
+func (c *mqlGithubAttestation) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGithubAttestation) GetBundleMediaType() *plugin.TValue[string] {
+	return &c.BundleMediaType
+}
+
+func (c *mqlGithubAttestation) GetPredicateType() *plugin.TValue[string] {
+	return &c.PredicateType
+}
+
+func (c *mqlGithubAttestation) GetInitiator() *plugin.TValue[string] {
+	return &c.Initiator
+}
+
+func (c *mqlGithubAttestation) GetCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.Certificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("github.attestation", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.certificate()
+	})
+}
+
+func (c *mqlGithubAttestation) GetTransparencyLogIntegratedAt() *plugin.TValue[*time.Time] {
+	return &c.TransparencyLogIntegratedAt
 }
 
 // mqlGithubWebhook for the github.webhook resource

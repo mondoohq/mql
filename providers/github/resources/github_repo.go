@@ -1377,7 +1377,7 @@ func releaseAssetID(asset *github.ReleaseAsset, releaseURL string, idx int) stri
 
 // releaseAssetsToMql converts the assets a release listing carries. The
 // listing returns every asset with its release, so no further call is made.
-func releaseAssetsToMql(runtime *plugin.Runtime, releaseURL string, assets []*github.ReleaseAsset) ([]any, error) {
+func releaseAssetsToMql(runtime *plugin.Runtime, owner, repo, releaseURL string, assets []*github.ReleaseAsset) ([]any, error) {
 	res := make([]any, 0, len(assets))
 	for idx, asset := range assets {
 		if asset == nil {
@@ -1404,6 +1404,9 @@ func releaseAssetsToMql(runtime *plugin.Runtime, releaseURL string, assets []*gi
 		if err != nil {
 			return nil, err
 		}
+		mqlAsset := r.(*mqlGithubReleaseAsset)
+		mqlAsset.cacheOwner = owner
+		mqlAsset.cacheRepo = repo
 		res = append(res, r)
 	}
 	return res, nil
@@ -1452,7 +1455,7 @@ func (g *mqlGithubRepository) releases() ([]any, error) {
 			}
 		}
 
-		assets, err := releaseAssetsToMql(g.MqlRuntime, r.HTMLURL, r.Assets)
+		assets, err := releaseAssetsToMql(g.MqlRuntime, ownerLogin, repoName, r.HTMLURL, r.Assets)
 		if err != nil {
 			return nil, err
 		}
