@@ -137,6 +137,11 @@ func TestRpmOSKeys(t *testing.T) {
 			}
 			keys, known := rpmOSKeys(newLocalSourceFiles(fs), headers, pkgs)
 			require.True(t, known)
+			if tc.distro == "alma8" {
+				// the key file's second armored block holds the 2023 key,
+				// which signs every package built since the 2021 key expired
+				assert.True(t, keys.signedBy([]string{"2AE81E8ACED7258B"}))
+			}
 			for _, s := range tc.signed {
 				assert.True(t, keys.signedBy(readHeader(t, s).issuers), s)
 			}
