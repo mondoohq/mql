@@ -2,9 +2,8 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 // Package platforms holds the platforms that the providers of this repository
-// can set on an asset, and finds the platform names and the families that a
-// piece of MQL reads from the asset. A check on policy content uses the two
-// to report a platform name or a family that no provider sets.
+// can set on an asset. A check on policy content uses them to report a
+// platform name or a family that no provider sets.
 package platforms
 
 import (
