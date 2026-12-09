@@ -105,20 +105,29 @@ func protocolPreferredAuthentications(p *protocolSettingJSON) *llx.RawData {
 // parseManagerNetworkProtocolLink returns the NetworkProtocol URI of a manager
 // document, or an empty string when the manager carries no such link.
 func parseManagerNetworkProtocolLink(raw []byte) string {
+	return parseManagerLink(raw, "NetworkProtocol")
+}
+
+// parseManagerLink returns the URI of the link that property holds in a
+// manager document, or an empty string when the manager carries no such link.
+func parseManagerLink(raw []byte, property string) string {
 	if len(raw) == 0 {
 		return ""
 	}
-	var mgr struct {
-		NetworkProtocol *odataRef `json:"NetworkProtocol"`
-	}
+	var mgr map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &mgr); err != nil {
 		log.Debug().Err(err).Msg("redfish: could not parse manager document")
 		return ""
 	}
-	if mgr.NetworkProtocol == nil {
+	value, ok := mgr[property]
+	if !ok {
 		return ""
 	}
-	return mgr.NetworkProtocol.ODataID
+	var ref *odataRef
+	if err := json.Unmarshal(value, &ref); err != nil || ref == nil {
+		return ""
+	}
+	return ref.ODataID
 }
 
 // parseCollectionMembers returns the member URIs of a Redfish collection.
@@ -552,7 +561,6 @@ func (r *mqlRedfish) networkProtocols() ([]any, error) {
 // certificates returns the TLS certificates that the controllers present on
 // their HTTPS endpoint.
 func (r *mqlRedfish) certificates() ([]any, error) {
-	conn := redfishConn(r.MqlRuntime)
 	protocols, err := r.loadNetworkProtocols()
 	if err != nil {
 		return nil, err
@@ -565,7 +573,7 @@ func (r *mqlRedfish) certificates() ([]any, error) {
 			continue
 		}
 
-		collectionRaw, err := conn.GetRaw(np.HTTPS.Certificates.ODataID)
+		certs, err := certificatesInCollection(r.MqlRuntime, np.HTTPS.Certificates.ODataID, seen)
 		if errors.Is(err, connection.ErrNotFound) {
 			// The controller links a certificate collection it does not serve.
 			log.Debug().Err(err).Msg("redfish: controller serves no certificate collection")
@@ -574,66 +582,82 @@ func (r *mqlRedfish) certificates() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
-		members, err := parseCollectionMembers(collectionRaw)
+		res = append(res, certs...)
+	}
+	return res, nil
+}
+
+// certificatesInCollection creates a redfish.certificate for every member of
+// the certificate collection at link. Members already in seen are skipped, and
+// a member the controller no longer serves is left out. It returns an error
+// wrapping connection.ErrNotFound when the controller does not serve the
+// collection itself.
+func certificatesInCollection(runtime *plugin.Runtime, link string, seen map[string]struct{}) ([]any, error) {
+	conn := redfishConn(runtime)
+	collectionRaw, err := conn.GetRaw(link)
+	if err != nil {
+		return nil, err
+	}
+	members, err := parseCollectionMembers(collectionRaw)
+	if err != nil {
+		return nil, err
+	}
+
+	res := make([]any, 0, len(members))
+	for _, member := range members {
+		if _, dup := seen[member]; dup {
+			continue
+		}
+		seen[member] = struct{}{}
+
+		certRaw, err := conn.GetRaw(member)
+		if errors.Is(err, connection.ErrNotFound) {
+			// The collection lists a certificate the controller removed.
+			log.Debug().Err(err).Msg("redfish: certificate member is gone")
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		cert, err := parseCertificate(certRaw)
 		if err != nil {
 			return nil, err
 		}
 
-		for _, member := range members {
-			if _, dup := seen[member]; dup {
-				continue
-			}
-			seen[member] = struct{}{}
+		parsed := parsePEMCertificate(cert.CertificateString)
+		keySize, keyAlgorithm := certificateKeyInfo(parsed)
 
-			certRaw, err := conn.GetRaw(member)
-			if errors.Is(err, connection.ErrNotFound) {
-				// The collection lists a certificate the controller removed.
-				log.Debug().Err(err).Msg("redfish: certificate member is gone")
-				continue
-			}
-			if err != nil {
-				return nil, err
-			}
-			cert, err := parseCertificate(certRaw)
-			if err != nil {
-				return nil, err
-			}
-
-			parsed := parsePEMCertificate(cert.CertificateString)
-			keySize, keyAlgorithm := certificateKeyInfo(parsed)
-
-			usageTypes := make([]any, 0, len(cert.CertificateUsageTypes))
-			for _, t := range cert.CertificateUsageTypes {
-				usageTypes = append(usageTypes, t)
-			}
-
-			id := cert.ODataID
-			if id == "" {
-				id = member
-			}
-			o, err := CreateResource(r.MqlRuntime, "redfish.certificate", map[string]*llx.RawData{
-				"__id":                     llx.StringData(id),
-				"issuerCommonName":         llx.StringData(cert.Issuer.CommonName),
-				"issuerOrganization":       llx.StringData(cert.Issuer.Organization),
-				"subjectCommonName":        llx.StringData(cert.Subject.CommonName),
-				"subjectOrganization":      llx.StringData(cert.Subject.Organization),
-				"validNotBefore":           llx.TimeDataPtr(parseRedfishTime(cert.ValidNotBefore)),
-				"validNotAfter":            llx.TimeDataPtr(parseRedfishTime(cert.ValidNotAfter)),
-				"serialNumber":             llx.StringData(cert.SerialNumber),
-				"signatureAlgorithm":       llx.StringData(cert.SignatureAlgorithm),
-				"fingerprint":              llx.StringData(cert.Fingerprint),
-				"fingerprintHashAlgorithm": llx.StringData(cert.FingerprintHashAlgorithm),
-				"certificateType":          llx.StringData(cert.CertificateType),
-				"certificateUsageTypes":    llx.ArrayData(usageTypes, types.String),
-				"keySizeBits":              llx.IntDataPtr(keySize),
-				"keyAlgorithm":             llx.StringData(keyAlgorithm),
-				"selfSigned":               llx.BoolDataPtr(certificateSelfSigned(cert, parsed)),
-			})
-			if err != nil {
-				return nil, err
-			}
-			res = append(res, o)
+		usageTypes := make([]any, 0, len(cert.CertificateUsageTypes))
+		for _, t := range cert.CertificateUsageTypes {
+			usageTypes = append(usageTypes, t)
 		}
+
+		id := cert.ODataID
+		if id == "" {
+			id = member
+		}
+		o, err := CreateResource(runtime, "redfish.certificate", map[string]*llx.RawData{
+			"__id":                     llx.StringData(id),
+			"issuerCommonName":         llx.StringData(cert.Issuer.CommonName),
+			"issuerOrganization":       llx.StringData(cert.Issuer.Organization),
+			"subjectCommonName":        llx.StringData(cert.Subject.CommonName),
+			"subjectOrganization":      llx.StringData(cert.Subject.Organization),
+			"validNotBefore":           llx.TimeDataPtr(parseRedfishTime(cert.ValidNotBefore)),
+			"validNotAfter":            llx.TimeDataPtr(parseRedfishTime(cert.ValidNotAfter)),
+			"serialNumber":             llx.StringData(cert.SerialNumber),
+			"signatureAlgorithm":       llx.StringData(cert.SignatureAlgorithm),
+			"fingerprint":              llx.StringData(cert.Fingerprint),
+			"fingerprintHashAlgorithm": llx.StringData(cert.FingerprintHashAlgorithm),
+			"certificateType":          llx.StringData(cert.CertificateType),
+			"certificateUsageTypes":    llx.ArrayData(usageTypes, types.String),
+			"keySizeBits":              llx.IntDataPtr(keySize),
+			"keyAlgorithm":             llx.StringData(keyAlgorithm),
+			"selfSigned":               llx.BoolDataPtr(certificateSelfSigned(cert, parsed)),
+		})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, o)
 	}
 	return res, nil
 }
