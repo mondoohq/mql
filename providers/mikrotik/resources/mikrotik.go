@@ -18,19 +18,6 @@ func mikrotikConn(runtime *plugin.Runtime) *connection.MikrotikConnection {
 	return runtime.Connection.(*connection.MikrotikConnection)
 }
 
-// parseInt converts a RouterOS numeric attribute to an int64, returning 0 when
-// the value is empty or not a number.
-func parseInt(s string) int64 {
-	if s == "" {
-		return 0
-	}
-	v, err := strconv.ParseInt(strings.TrimSpace(s), 10, 64)
-	if err != nil {
-		return 0
-	}
-	return v
-}
-
 // parseBool converts a RouterOS boolean attribute to a bool. RouterOS reports
 // flags as "true"/"false" and occasionally "yes"/"no".
 func parseBool(s string) bool {
@@ -85,14 +72,20 @@ func stringField(row map[string]string, key string) *llx.RawData {
 }
 
 // intField returns the RouterOS numeric attribute at key, or null when the
-// device did not report it, so an unreported counter or size does not read as
-// a genuine zero.
+// device did not report it or reported a word instead of a number, so an
+// unreported counter or size does not read as a genuine zero. RouterOS reports
+// some numeric settings as a keyword, such as `mtu=auto` on a bridge or
+// `max-sessions=unlimited` on a PPP server, and neither of those means 0.
 func intField(row map[string]string, key string) *llx.RawData {
 	v, ok := row[key]
 	if !ok {
 		return llx.NilData
 	}
-	return llx.IntData(parseInt(v))
+	n, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64)
+	if err != nil {
+		return llx.NilData
+	}
+	return llx.IntData(n)
 }
 
 // listField splits a RouterOS comma-separated attribute into a list, or

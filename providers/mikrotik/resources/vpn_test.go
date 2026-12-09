@@ -36,6 +36,15 @@ func TestL2tpServerArgs(t *testing.T) {
 	assert.Equal(t, int64(0), args["maxSessions"].Value)
 }
 
+func TestL2tpServerArgsUnlimitedSessions(t *testing.T) {
+	// Measured: RouterOS 7.23.2 CHR default, which reports
+	// max-sessions=unlimited. Unlimited is not a limit of 0 sessions.
+	args := l2tpServerArgs(liveRows(t, "interface-l2tp-server-server.json")[0])
+
+	assert.Nil(t, args["maxSessions"].Value)
+	assert.Equal(t, int64(1450), args["maxMtu"].Value)
+}
+
 func TestL2tpServerArgsWithIpsec(t *testing.T) {
 	args := l2tpServerArgs(map[string]string{
 		"enabled":      "yes",

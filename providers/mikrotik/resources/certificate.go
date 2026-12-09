@@ -78,6 +78,25 @@ func certificateSelfSigned(issuer, commonName string) *bool {
 	return &self
 }
 
+// ecCurveBits maps the curve names RouterOS accepts as a certificate
+// `key-size` or an SSH `host-key-type` to the curve size in bits.
+var ecCurveBits = map[string]int64{
+	"prime256v1": 256,
+	"secp256r1":  256,
+	"secp384r1":  384,
+	"secp521r1":  521,
+}
+
+// certificateKeySize returns the key size of a certificate in bits. RouterOS
+// reports `key-size` as the bit count for an RSA key and as the curve name for
+// an EC key, so a curve is mapped to its size. Any other word is null.
+func certificateKeySize(row map[string]string) *llx.RawData {
+	if bits, ok := ecCurveBits[strings.TrimSpace(row["key-size"])]; ok {
+		return llx.IntData(bits)
+	}
+	return intField(row, "key-size")
+}
+
 func certificateArgs(row map[string]string, now time.Time) map[string]*llx.RawData {
 	return map[string]*llx.RawData{
 		"__id":            llx.StringData(rowID("mikrotik.certificate/", row, row["name"])),
@@ -88,7 +107,7 @@ func certificateArgs(row map[string]string, now time.Time) map[string]*llx.RawDa
 		"serialNumber":    llx.StringData(row["serial-number"]),
 		"fingerprint":     llx.StringData(row["fingerprint"]),
 		"keyType":         llx.StringData(row["key-type"]),
-		"keySize":         intField(row, "key-size"),
+		"keySize":         certificateKeySize(row),
 		"digestAlgorithm": llx.StringData(row["digest-algorithm"]),
 		"keyUsage":        listField(row, "key-usage"),
 		"invalidBefore":   llx.TimeDataPtr(parseRouterOSTime(row["invalid-before"])),

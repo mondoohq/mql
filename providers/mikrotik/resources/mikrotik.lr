@@ -333,6 +333,9 @@ mikrotik.interface @defaults("name type running") {
   // For example ether, wlan, bridge, vlan, bond, or pppoe-out.
   type string
   // Configured maximum transmission unit in bytes
+  //
+  // Null when the MTU is set to auto, as on a bridge. actualMtu holds the
+  // effective value.
   mtu int
   // Currently effective MTU in bytes
   actualMtu int
@@ -403,6 +406,8 @@ mikrotik.interface.bridge @defaults("name protocolMode vlanFiltering") {
   // Whether DHCP snooping is enabled
   dhcpSnooping bool
   // Configured MTU in bytes
+  //
+  // Null when the MTU is set to auto. actualMtu holds the effective value.
   mtu int
   // Currently effective MTU in bytes
   actualMtu int
@@ -1384,10 +1389,14 @@ mikrotik.ssh @defaults("strongCrypto passwordAuthentication hostKeyType hostKeyS
   // the `allow-none-crypto` setting, such as RouterOS 7.23.2 and 7.25.1.
   allowNoneCrypto bool
   // Size of the server host key in bits
+  //
+  // For an RSA key, the configured `host-key-size`. For an ed25519 key, 256.
+  // For an ECDSA key, the size of its curve, for example 384 for secp384r1.
   hostKeySize int
   // Algorithm of the server host key
   //
-  // For example rsa, ed25519, or ecdsa.
+  // One of rsa, ed25519, secp256r1, secp384r1, or secp521r1. The secp values
+  // are ECDSA keys named by their curve.
   hostKeyType string
   // Whether the server tunnels other connections for a logged-in client
   //
@@ -1406,8 +1415,10 @@ mikrotik.ssh @defaults("strongCrypto passwordAuthentication hostKeyType hostKeyS
   passwordAuthentication string
   // Ciphers the server offers
   //
-  // Null on RouterOS versions that do not expose cipher selection through this
-  // menu, in which case the offered set follows from strongCrypto.
+  // For example aes-gcm, aes-ctr, aes-cbc, 3des-cbc, null, or auto. `auto`,
+  // the default, leaves the set to the server, where it follows from
+  // strongCrypto. `null` accepts a session with no encryption. Null on RouterOS
+  // versions that do not expose cipher selection through this menu.
   ciphers []string
 }
 
@@ -1441,7 +1452,8 @@ mikrotik.certificate @defaults("name commonName invalidAfter expired") {
   keyType string
   // Public key size in bits
   //
-  // A size of 1024 or below is too weak for TLS use.
+  // For an EC key, the size of its curve, for example 384 for secp384r1. An
+  // RSA key of 1024 bits or below is too weak for TLS use.
   keySize int
   // Signature digest algorithm
   //
@@ -1717,6 +1729,8 @@ mikrotik.interface.l2tpServer @defaults("enabled useIpsec authentication") {
   // Format the caller ID is reported in
   callerIdType string
   // Maximum number of concurrent sessions
+  //
+  // Null when the server allows an unlimited number of sessions.
   maxSessions int
   // L2TP protocol version the server accepts
   acceptProtoVersion string

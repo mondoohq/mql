@@ -51,6 +51,34 @@ func TestSshArgsHardened(t *testing.T) {
 	assert.Equal(t, true, args["alwaysAllowPasswordLogin"].Value)
 	assert.Equal(t, "both", args["forwardingEnabled"].Value)
 	assert.Equal(t, []any{"chacha20-poly1305", "aes256-gcm", "aes128-ctr"}, args["ciphers"].Value)
+	// host-key-size applies only to RSA keys; an ed25519 key is 256 bits
+	assert.Equal(t, int64(256), args["hostKeySize"].Value)
+}
+
+func TestSshArgsLive(t *testing.T) {
+	// Measured: RouterOS 7.23.2 CHR default (testdata/live/ip-ssh.json)
+	args := sshArgs(liveRows(t, "ip-ssh.json")[0])
+
+	assert.Equal(t, "rsa", args["hostKeyType"].Value)
+	assert.Equal(t, int64(2048), args["hostKeySize"].Value)
+	assert.Equal(t, []any{"auto"}, args["ciphers"].Value)
+}
+
+func TestSshHostKeySize(t *testing.T) {
+	// Synthetic: the host-key-type values in the RouterOS ip/ssh reference,
+	// each paired with the RSA-only host-key-size the device still reports
+	for keyType, want := range map[string]any{
+		"rsa":       int64(4096),
+		"":          int64(4096),
+		"ed25519":   int64(256),
+		"secp256r1": int64(256),
+		"secp384r1": int64(384),
+		"secp521r1": int64(521),
+		"unknown":   nil,
+	} {
+		row := map[string]string{"host-key-size": "4096", "host-key-type": keyType}
+		assert.Equal(t, want, sshHostKeySize(row).Value, "host-key-type %q", keyType)
+	}
 }
 
 func TestSshArgsAbsentMenu(t *testing.T) {

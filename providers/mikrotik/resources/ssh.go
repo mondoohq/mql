@@ -4,6 +4,8 @@
 package resources
 
 import (
+	"strings"
+
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
@@ -13,13 +15,30 @@ func sshArgs(row map[string]string) map[string]*llx.RawData {
 		"__id":                     llx.StringData("mikrotik.ssh"),
 		"strongCrypto":             boolField(row, "strong-crypto"),
 		"allowNoneCrypto":          boolField(row, "allow-none-crypto"),
-		"hostKeySize":              intField(row, "host-key-size"),
+		"hostKeySize":              sshHostKeySize(row),
 		"hostKeyType":              llx.StringData(row["host-key-type"]),
 		"forwardingEnabled":        llx.StringData(row["forwarding-enabled"]),
 		"alwaysAllowPasswordLogin": alwaysAllowPasswordLogin(row),
 		"passwordAuthentication":   llx.StringData(row["password-authentication"]),
 		"ciphers":                  listField(row, "ciphers"),
 	}
+}
+
+// sshHostKeySize returns the size of the SSH server host key in bits.
+// RouterOS reports `host-key-size` whatever the key type but applies it only
+// to RSA keys, so for ed25519 and ECDSA keys the size follows from the type. An unknown key type is null.
+func sshHostKeySize(row map[string]string) *llx.RawData {
+	keyType := strings.TrimSpace(row["host-key-type"])
+	switch {
+	case keyType == "" || keyType == "rsa":
+		return intField(row, "host-key-size")
+	case keyType == "ed25519":
+		return llx.IntData(256)
+	}
+	if bits, ok := ecCurveBits[keyType]; ok {
+		return llx.IntData(bits)
+	}
+	return llx.NilData
 }
 
 // alwaysAllowPasswordLogin reports whether the server offers password login
