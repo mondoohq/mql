@@ -175,6 +175,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"grafana.samlSettings": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGrafana).GetSamlSettings()).ToDataRes(types.Resource("grafana.samlSettings"))
 	},
+	"grafana.serverProtocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrafana).GetServerProtocol()).ToDataRes(types.String)
+	},
+	"grafana.serverMinTlsVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrafana).GetServerMinTlsVersion()).ToDataRes(types.String)
+	},
+	"grafana.databaseType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrafana).GetDatabaseType()).ToDataRes(types.String)
+	},
+	"grafana.databaseSslMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrafana).GetDatabaseSslMode()).ToDataRes(types.String)
+	},
+	"grafana.smtpEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrafana).GetSmtpEnabled()).ToDataRes(types.Bool)
+	},
+	"grafana.smtpStartTlsPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrafana).GetSmtpStartTlsPolicy()).ToDataRes(types.String)
+	},
+	"grafana.smtpSkipVerify": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrafana).GetSmtpSkipVerify()).ToDataRes(types.Bool)
+	},
 	"grafana.organization.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGrafanaOrganization).GetId()).ToDataRes(types.Int)
 	},
@@ -516,6 +537,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"grafana.samlSettings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGrafana).SamlSettings, ok = plugin.RawToTValue[*mqlGrafanaSamlSettings](v.Value, v.Error)
+		return
+	},
+	"grafana.serverProtocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrafana).ServerProtocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"grafana.serverMinTlsVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrafana).ServerMinTlsVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"grafana.databaseType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrafana).DatabaseType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"grafana.databaseSslMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrafana).DatabaseSslMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"grafana.smtpEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrafana).SmtpEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"grafana.smtpStartTlsPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrafana).SmtpStartTlsPolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"grafana.smtpSkipVerify": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrafana).SmtpSkipVerify, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"grafana.organization.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -974,16 +1023,23 @@ func SetAllData(resource plugin.Resource, args map[string]*llx.RawData) error {
 type mqlGrafana struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlGrafanaInternal it will be used here
-	Organization       plugin.TValue[*mqlGrafanaOrganization]
-	Users              plugin.TValue[[]any]
-	ServiceAccounts    plugin.TValue[[]any]
-	Datasources        plugin.TValue[[]any]
-	ContactPoints      plugin.TValue[[]any]
-	NotificationPolicy plugin.TValue[*mqlGrafanaNotificationPolicy]
-	Roles              plugin.TValue[[]any]
-	SsoSettings        plugin.TValue[[]any]
-	SamlSettings       plugin.TValue[*mqlGrafanaSamlSettings]
+	mqlGrafanaInternal
+	Organization        plugin.TValue[*mqlGrafanaOrganization]
+	Users               plugin.TValue[[]any]
+	ServiceAccounts     plugin.TValue[[]any]
+	Datasources         plugin.TValue[[]any]
+	ContactPoints       plugin.TValue[[]any]
+	NotificationPolicy  plugin.TValue[*mqlGrafanaNotificationPolicy]
+	Roles               plugin.TValue[[]any]
+	SsoSettings         plugin.TValue[[]any]
+	SamlSettings        plugin.TValue[*mqlGrafanaSamlSettings]
+	ServerProtocol      plugin.TValue[string]
+	ServerMinTlsVersion plugin.TValue[string]
+	DatabaseType        plugin.TValue[string]
+	DatabaseSslMode     plugin.TValue[string]
+	SmtpEnabled         plugin.TValue[bool]
+	SmtpStartTlsPolicy  plugin.TValue[string]
+	SmtpSkipVerify      plugin.TValue[bool]
 }
 
 // createGrafana creates a new instance of this resource
@@ -1164,6 +1220,48 @@ func (c *mqlGrafana) GetSamlSettings() *plugin.TValue[*mqlGrafanaSamlSettings] {
 		}
 
 		return c.samlSettings()
+	})
+}
+
+func (c *mqlGrafana) GetServerProtocol() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ServerProtocol, func() (string, error) {
+		return c.serverProtocol()
+	})
+}
+
+func (c *mqlGrafana) GetServerMinTlsVersion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ServerMinTlsVersion, func() (string, error) {
+		return c.serverMinTlsVersion()
+	})
+}
+
+func (c *mqlGrafana) GetDatabaseType() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.DatabaseType, func() (string, error) {
+		return c.databaseType()
+	})
+}
+
+func (c *mqlGrafana) GetDatabaseSslMode() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.DatabaseSslMode, func() (string, error) {
+		return c.databaseSslMode()
+	})
+}
+
+func (c *mqlGrafana) GetSmtpEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.SmtpEnabled, func() (bool, error) {
+		return c.smtpEnabled()
+	})
+}
+
+func (c *mqlGrafana) GetSmtpStartTlsPolicy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.SmtpStartTlsPolicy, func() (string, error) {
+		return c.smtpStartTlsPolicy()
+	})
+}
+
+func (c *mqlGrafana) GetSmtpSkipVerify() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.SmtpSkipVerify, func() (bool, error) {
+		return c.smtpSkipVerify()
 	})
 }
 
