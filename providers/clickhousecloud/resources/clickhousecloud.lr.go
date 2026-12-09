@@ -16,13 +16,17 @@ import (
 
 // The MQL type names exposed as public consts for ease of reference.
 const (
-	ResourceClickhousecloud                string = "clickhousecloud"
-	ResourceClickhousecloudOrganization    string = "clickhousecloud.organization"
-	ResourceClickhousecloudService         string = "clickhousecloud.service"
-	ResourceClickhousecloudServiceIpAccess string = "clickhousecloud.service.ipAccess"
-	ResourceClickhousecloudServiceEndpoint string = "clickhousecloud.service.endpoint"
-	ResourceClickhousecloudApiKey          string = "clickhousecloud.apiKey"
-	ResourceClickhousecloudMember          string = "clickhousecloud.member"
+	ResourceClickhousecloud                        string = "clickhousecloud"
+	ResourceClickhousecloudOrganization            string = "clickhousecloud.organization"
+	ResourceClickhousecloudPrivateEndpoint         string = "clickhousecloud.privateEndpoint"
+	ResourceClickhousecloudService                 string = "clickhousecloud.service"
+	ResourceClickhousecloudClickPipe               string = "clickhousecloud.clickPipe"
+	ResourceClickhousecloudServiceIpAccess         string = "clickhousecloud.service.ipAccess"
+	ResourceClickhousecloudServiceEndpoint         string = "clickhousecloud.service.endpoint"
+	ResourceClickhousecloudApiKey                  string = "clickhousecloud.apiKey"
+	ResourceClickhousecloudMember                  string = "clickhousecloud.member"
+	ResourceClickhousecloudPostgresService         string = "clickhousecloud.postgresService"
+	ResourceClickhousecloudPostgresServiceIpAccess string = "clickhousecloud.postgresService.ipAccess"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -37,9 +41,17 @@ func init() {
 			Init:   initClickhousecloudOrganization,
 			Create: createClickhousecloudOrganization,
 		},
+		"clickhousecloud.privateEndpoint": {
+			// to override args, implement: initClickhousecloudPrivateEndpoint(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createClickhousecloudPrivateEndpoint,
+		},
 		"clickhousecloud.service": {
 			// to override args, implement: initClickhousecloudService(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createClickhousecloudService,
+		},
+		"clickhousecloud.clickPipe": {
+			// to override args, implement: initClickhousecloudClickPipe(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createClickhousecloudClickPipe,
 		},
 		"clickhousecloud.service.ipAccess": {
 			// to override args, implement: initClickhousecloudServiceIpAccess(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -56,6 +68,14 @@ func init() {
 		"clickhousecloud.member": {
 			// to override args, implement: initClickhousecloudMember(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createClickhousecloudMember,
+		},
+		"clickhousecloud.postgresService": {
+			// to override args, implement: initClickhousecloudPostgresService(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createClickhousecloudPostgresService,
+		},
+		"clickhousecloud.postgresService.ipAccess": {
+			// to override args, implement: initClickhousecloudPostgresServiceIpAccess(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createClickhousecloudPostgresServiceIpAccess,
 		},
 	}
 }
@@ -146,6 +166,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"clickhousecloud.organization.members": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClickhousecloudOrganization).GetMembers()).ToDataRes(types.Array(types.Resource("clickhousecloud.member")))
 	},
+	"clickhousecloud.organization.privateEndpoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudOrganization).GetPrivateEndpoints()).ToDataRes(types.Array(types.Resource("clickhousecloud.privateEndpoint")))
+	},
+	"clickhousecloud.organization.postgresServices": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudOrganization).GetPostgresServices()).ToDataRes(types.Array(types.Resource("clickhousecloud.postgresService")))
+	},
+	"clickhousecloud.privateEndpoint.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudPrivateEndpoint).GetId()).ToDataRes(types.String)
+	},
+	"clickhousecloud.privateEndpoint.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudPrivateEndpoint).GetDescription()).ToDataRes(types.String)
+	},
+	"clickhousecloud.privateEndpoint.cloudProvider": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudPrivateEndpoint).GetCloudProvider()).ToDataRes(types.String)
+	},
+	"clickhousecloud.privateEndpoint.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudPrivateEndpoint).GetRegion()).ToDataRes(types.String)
+	},
 	"clickhousecloud.service.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClickhousecloudService).GetId()).ToDataRes(types.String)
 	},
@@ -182,6 +220,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"clickhousecloud.service.privateEndpointIds": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClickhousecloudService).GetPrivateEndpointIds()).ToDataRes(types.Array(types.String))
 	},
+	"clickhousecloud.service.privateEndpoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudService).GetPrivateEndpoints()).ToDataRes(types.Array(types.Resource("clickhousecloud.privateEndpoint")))
+	},
 	"clickhousecloud.service.isReadonly": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClickhousecloudService).GetIsReadonly()).ToDataRes(types.Bool)
 	},
@@ -202,6 +243,63 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"clickhousecloud.service.releaseChannel": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClickhousecloudService).GetReleaseChannel()).ToDataRes(types.String)
+	},
+	"clickhousecloud.service.clickPipes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudService).GetClickPipes()).ToDataRes(types.Array(types.Resource("clickhousecloud.clickPipe")))
+	},
+	"clickhousecloud.clickPipe.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudClickPipe).GetId()).ToDataRes(types.String)
+	},
+	"clickhousecloud.clickPipe.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudClickPipe).GetName()).ToDataRes(types.String)
+	},
+	"clickhousecloud.clickPipe.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudClickPipe).GetState()).ToDataRes(types.String)
+	},
+	"clickhousecloud.clickPipe.sourceType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudClickPipe).GetSourceType()).ToDataRes(types.String)
+	},
+	"clickhousecloud.clickPipe.sourcePlatform": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudClickPipe).GetSourcePlatform()).ToDataRes(types.String)
+	},
+	"clickhousecloud.clickPipe.authentication": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudClickPipe).GetAuthentication()).ToDataRes(types.String)
+	},
+	"clickhousecloud.clickPipe.iamRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudClickPipe).GetIamRole()).ToDataRes(types.String)
+	},
+	"clickhousecloud.clickPipe.brokers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudClickPipe).GetBrokers()).ToDataRes(types.Array(types.String))
+	},
+	"clickhousecloud.clickPipe.host": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudClickPipe).GetHost()).ToDataRes(types.String)
+	},
+	"clickhousecloud.clickPipe.port": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudClickPipe).GetPort()).ToDataRes(types.Int)
+	},
+	"clickhousecloud.clickPipe.disableTls": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudClickPipe).GetDisableTls()).ToDataRes(types.Bool)
+	},
+	"clickhousecloud.clickPipe.skipCertVerification": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudClickPipe).GetSkipCertVerification()).ToDataRes(types.Bool)
+	},
+	"clickhousecloud.clickPipe.tlsHost": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudClickPipe).GetTlsHost()).ToDataRes(types.String)
+	},
+	"clickhousecloud.clickPipe.caCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudClickPipe).GetCaCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"clickhousecloud.clickPipe.schemaRegistryUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudClickPipe).GetSchemaRegistryUrl()).ToDataRes(types.String)
+	},
+	"clickhousecloud.clickPipe.schemaRegistryCaCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudClickPipe).GetSchemaRegistryCaCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"clickhousecloud.clickPipe.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudClickPipe).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"clickhousecloud.clickPipe.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudClickPipe).GetUpdatedAt()).ToDataRes(types.Time)
 	},
 	"clickhousecloud.service.ipAccess.source": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClickhousecloudServiceIpAccess).GetSource()).ToDataRes(types.String)
@@ -254,6 +352,69 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"clickhousecloud.member.role": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClickhousecloudMember).GetRole()).ToDataRes(types.String)
 	},
+	"clickhousecloud.postgresService.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudPostgresService).GetId()).ToDataRes(types.String)
+	},
+	"clickhousecloud.postgresService.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudPostgresService).GetName()).ToDataRes(types.String)
+	},
+	"clickhousecloud.postgresService.cloudProvider": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudPostgresService).GetCloudProvider()).ToDataRes(types.String)
+	},
+	"clickhousecloud.postgresService.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudPostgresService).GetRegion()).ToDataRes(types.String)
+	},
+	"clickhousecloud.postgresService.postgresVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudPostgresService).GetPostgresVersion()).ToDataRes(types.String)
+	},
+	"clickhousecloud.postgresService.size": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudPostgresService).GetSize()).ToDataRes(types.String)
+	},
+	"clickhousecloud.postgresService.haType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudPostgresService).GetHaType()).ToDataRes(types.String)
+	},
+	"clickhousecloud.postgresService.standbyCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudPostgresService).GetStandbyCount()).ToDataRes(types.Int)
+	},
+	"clickhousecloud.postgresService.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudPostgresService).GetState()).ToDataRes(types.String)
+	},
+	"clickhousecloud.postgresService.isPrimary": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudPostgresService).GetIsPrimary()).ToDataRes(types.Bool)
+	},
+	"clickhousecloud.postgresService.deletionProtection": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudPostgresService).GetDeletionProtection()).ToDataRes(types.Bool)
+	},
+	"clickhousecloud.postgresService.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudPostgresService).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"clickhousecloud.postgresService.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudPostgresService).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"clickhousecloud.postgresService.hostname": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudPostgresService).GetHostname()).ToDataRes(types.String)
+	},
+	"clickhousecloud.postgresService.ipAccessList": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudPostgresService).GetIpAccessList()).ToDataRes(types.Array(types.Resource("clickhousecloud.postgresService.ipAccess")))
+	},
+	"clickhousecloud.postgresService.sslMinProtocolVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudPostgresService).GetSslMinProtocolVersion()).ToDataRes(types.String)
+	},
+	"clickhousecloud.postgresService.settings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudPostgresService).GetSettings()).ToDataRes(types.Dict)
+	},
+	"clickhousecloud.postgresService.caCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudPostgresService).GetCaCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"clickhousecloud.postgresService.ipAccess.source": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudPostgresServiceIpAccess).GetSource()).ToDataRes(types.String)
+	},
+	"clickhousecloud.postgresService.ipAccess.portRange": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudPostgresServiceIpAccess).GetPortRange()).ToDataRes(types.String)
+	},
+	"clickhousecloud.postgresService.ipAccess.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudPostgresServiceIpAccess).GetDescription()).ToDataRes(types.String)
+	},
 }
 
 func GetData(resource plugin.Resource, field string, args map[string]*llx.RawData) *plugin.DataRes {
@@ -296,6 +457,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"clickhousecloud.organization.members": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClickhousecloudOrganization).Members, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.organization.privateEndpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudOrganization).PrivateEndpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.organization.postgresServices": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudOrganization).PostgresServices, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.privateEndpoint.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudPrivateEndpoint).__id, ok = v.Value.(string)
+		return
+	},
+	"clickhousecloud.privateEndpoint.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudPrivateEndpoint).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.privateEndpoint.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudPrivateEndpoint).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.privateEndpoint.cloudProvider": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudPrivateEndpoint).CloudProvider, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.privateEndpoint.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudPrivateEndpoint).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"clickhousecloud.service.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -350,6 +539,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlClickhousecloudService).PrivateEndpointIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"clickhousecloud.service.privateEndpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudService).PrivateEndpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"clickhousecloud.service.isReadonly": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClickhousecloudService).IsReadonly, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -376,6 +569,86 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"clickhousecloud.service.releaseChannel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClickhousecloudService).ReleaseChannel, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.service.clickPipes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudService).ClickPipes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.clickPipe.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudClickPipe).__id, ok = v.Value.(string)
+		return
+	},
+	"clickhousecloud.clickPipe.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudClickPipe).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.clickPipe.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudClickPipe).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.clickPipe.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudClickPipe).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.clickPipe.sourceType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudClickPipe).SourceType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.clickPipe.sourcePlatform": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudClickPipe).SourcePlatform, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.clickPipe.authentication": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudClickPipe).Authentication, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.clickPipe.iamRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudClickPipe).IamRole, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.clickPipe.brokers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudClickPipe).Brokers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.clickPipe.host": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudClickPipe).Host, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.clickPipe.port": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudClickPipe).Port, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.clickPipe.disableTls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudClickPipe).DisableTls, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.clickPipe.skipCertVerification": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudClickPipe).SkipCertVerification, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.clickPipe.tlsHost": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudClickPipe).TlsHost, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.clickPipe.caCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudClickPipe).CaCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.clickPipe.schemaRegistryUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudClickPipe).SchemaRegistryUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.clickPipe.schemaRegistryCaCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudClickPipe).SchemaRegistryCaCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.clickPipe.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudClickPipe).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.clickPipe.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudClickPipe).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"clickhousecloud.service.ipAccess.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -462,6 +735,98 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlClickhousecloudMember).Role, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"clickhousecloud.postgresService.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudPostgresService).__id, ok = v.Value.(string)
+		return
+	},
+	"clickhousecloud.postgresService.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudPostgresService).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.postgresService.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudPostgresService).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.postgresService.cloudProvider": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudPostgresService).CloudProvider, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.postgresService.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudPostgresService).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.postgresService.postgresVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudPostgresService).PostgresVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.postgresService.size": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudPostgresService).Size, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.postgresService.haType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudPostgresService).HaType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.postgresService.standbyCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudPostgresService).StandbyCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.postgresService.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudPostgresService).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.postgresService.isPrimary": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudPostgresService).IsPrimary, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.postgresService.deletionProtection": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudPostgresService).DeletionProtection, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.postgresService.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudPostgresService).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.postgresService.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudPostgresService).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.postgresService.hostname": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudPostgresService).Hostname, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.postgresService.ipAccessList": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudPostgresService).IpAccessList, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.postgresService.sslMinProtocolVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudPostgresService).SslMinProtocolVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.postgresService.settings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudPostgresService).Settings, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.postgresService.caCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudPostgresService).CaCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.postgresService.ipAccess.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudPostgresServiceIpAccess).__id, ok = v.Value.(string)
+		return
+	},
+	"clickhousecloud.postgresService.ipAccess.source": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudPostgresServiceIpAccess).Source, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.postgresService.ipAccess.portRange": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudPostgresServiceIpAccess).PortRange, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.postgresService.ipAccess.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudPostgresServiceIpAccess).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 }
 
 func SetData(resource plugin.Resource, field string, val *llx.RawData) error {
@@ -535,12 +900,14 @@ type mqlClickhousecloudOrganization struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlClickhousecloudOrganizationInternal it will be used here
-	Id        plugin.TValue[string]
-	Name      plugin.TValue[string]
-	CreatedAt plugin.TValue[*time.Time]
-	Services  plugin.TValue[[]any]
-	ApiKeys   plugin.TValue[[]any]
-	Members   plugin.TValue[[]any]
+	Id               plugin.TValue[string]
+	Name             plugin.TValue[string]
+	CreatedAt        plugin.TValue[*time.Time]
+	Services         plugin.TValue[[]any]
+	ApiKeys          plugin.TValue[[]any]
+	Members          plugin.TValue[[]any]
+	PrivateEndpoints plugin.TValue[[]any]
+	PostgresServices plugin.TValue[[]any]
 }
 
 // createClickhousecloudOrganization creates a new instance of this resource
@@ -635,11 +1002,102 @@ func (c *mqlClickhousecloudOrganization) GetMembers() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlClickhousecloudOrganization) GetPrivateEndpoints() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PrivateEndpoints, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("clickhousecloud.organization", c.__id, "privateEndpoints")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.privateEndpoints()
+	})
+}
+
+func (c *mqlClickhousecloudOrganization) GetPostgresServices() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PostgresServices, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("clickhousecloud.organization", c.__id, "postgresServices")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.postgresServices()
+	})
+}
+
+// mqlClickhousecloudPrivateEndpoint for the clickhousecloud.privateEndpoint resource
+type mqlClickhousecloudPrivateEndpoint struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlClickhousecloudPrivateEndpointInternal it will be used here
+	Id            plugin.TValue[string]
+	Description   plugin.TValue[string]
+	CloudProvider plugin.TValue[string]
+	Region        plugin.TValue[string]
+}
+
+// createClickhousecloudPrivateEndpoint creates a new instance of this resource
+func createClickhousecloudPrivateEndpoint(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClickhousecloudPrivateEndpoint{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("clickhousecloud.privateEndpoint", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClickhousecloudPrivateEndpoint) MqlName() string {
+	return "clickhousecloud.privateEndpoint"
+}
+
+func (c *mqlClickhousecloudPrivateEndpoint) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClickhousecloudPrivateEndpoint) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlClickhousecloudPrivateEndpoint) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlClickhousecloudPrivateEndpoint) GetCloudProvider() *plugin.TValue[string] {
+	return &c.CloudProvider
+}
+
+func (c *mqlClickhousecloudPrivateEndpoint) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
 // mqlClickhousecloudService for the clickhousecloud.service resource
 type mqlClickhousecloudService struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlClickhousecloudServiceInternal it will be used here
+	mqlClickhousecloudServiceInternal
 	Id                           plugin.TValue[string]
 	Name                         plugin.TValue[string]
 	CloudProvider                plugin.TValue[string]
@@ -652,6 +1110,7 @@ type mqlClickhousecloudService struct {
 	HasTransparentDataEncryption plugin.TValue[bool]
 	HasPrivateEndpoints          plugin.TValue[bool]
 	PrivateEndpointIds           plugin.TValue[[]any]
+	PrivateEndpoints             plugin.TValue[[]any]
 	IsReadonly                   plugin.TValue[bool]
 	MinReplicaMemoryGb           plugin.TValue[int64]
 	MaxReplicaMemoryGb           plugin.TValue[int64]
@@ -659,6 +1118,7 @@ type mqlClickhousecloudService struct {
 	IdleScaling                  plugin.TValue[bool]
 	IdleTimeoutMinutes           plugin.TValue[int64]
 	ReleaseChannel               plugin.TValue[string]
+	ClickPipes                   plugin.TValue[[]any]
 }
 
 // createClickhousecloudService creates a new instance of this resource
@@ -741,6 +1201,22 @@ func (c *mqlClickhousecloudService) GetPrivateEndpointIds() *plugin.TValue[[]any
 	return &c.PrivateEndpointIds
 }
 
+func (c *mqlClickhousecloudService) GetPrivateEndpoints() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PrivateEndpoints, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("clickhousecloud.service", c.__id, "privateEndpoints")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.privateEndpoints()
+	})
+}
+
 func (c *mqlClickhousecloudService) GetIsReadonly() *plugin.TValue[bool] {
 	return &c.IsReadonly
 }
@@ -767,6 +1243,175 @@ func (c *mqlClickhousecloudService) GetIdleTimeoutMinutes() *plugin.TValue[int64
 
 func (c *mqlClickhousecloudService) GetReleaseChannel() *plugin.TValue[string] {
 	return &c.ReleaseChannel
+}
+
+func (c *mqlClickhousecloudService) GetClickPipes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ClickPipes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("clickhousecloud.service", c.__id, "clickPipes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.clickPipes()
+	})
+}
+
+// mqlClickhousecloudClickPipe for the clickhousecloud.clickPipe resource
+type mqlClickhousecloudClickPipe struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlClickhousecloudClickPipeInternal
+	Id                           plugin.TValue[string]
+	Name                         plugin.TValue[string]
+	State                        plugin.TValue[string]
+	SourceType                   plugin.TValue[string]
+	SourcePlatform               plugin.TValue[string]
+	Authentication               plugin.TValue[string]
+	IamRole                      plugin.TValue[string]
+	Brokers                      plugin.TValue[[]any]
+	Host                         plugin.TValue[string]
+	Port                         plugin.TValue[int64]
+	DisableTls                   plugin.TValue[bool]
+	SkipCertVerification         plugin.TValue[bool]
+	TlsHost                      plugin.TValue[string]
+	CaCertificates               plugin.TValue[[]any]
+	SchemaRegistryUrl            plugin.TValue[string]
+	SchemaRegistryCaCertificates plugin.TValue[[]any]
+	CreatedAt                    plugin.TValue[*time.Time]
+	UpdatedAt                    plugin.TValue[*time.Time]
+}
+
+// createClickhousecloudClickPipe creates a new instance of this resource
+func createClickhousecloudClickPipe(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClickhousecloudClickPipe{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("clickhousecloud.clickPipe", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClickhousecloudClickPipe) MqlName() string {
+	return "clickhousecloud.clickPipe"
+}
+
+func (c *mqlClickhousecloudClickPipe) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClickhousecloudClickPipe) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlClickhousecloudClickPipe) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlClickhousecloudClickPipe) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlClickhousecloudClickPipe) GetSourceType() *plugin.TValue[string] {
+	return &c.SourceType
+}
+
+func (c *mqlClickhousecloudClickPipe) GetSourcePlatform() *plugin.TValue[string] {
+	return &c.SourcePlatform
+}
+
+func (c *mqlClickhousecloudClickPipe) GetAuthentication() *plugin.TValue[string] {
+	return &c.Authentication
+}
+
+func (c *mqlClickhousecloudClickPipe) GetIamRole() *plugin.TValue[string] {
+	return &c.IamRole
+}
+
+func (c *mqlClickhousecloudClickPipe) GetBrokers() *plugin.TValue[[]any] {
+	return &c.Brokers
+}
+
+func (c *mqlClickhousecloudClickPipe) GetHost() *plugin.TValue[string] {
+	return &c.Host
+}
+
+func (c *mqlClickhousecloudClickPipe) GetPort() *plugin.TValue[int64] {
+	return &c.Port
+}
+
+func (c *mqlClickhousecloudClickPipe) GetDisableTls() *plugin.TValue[bool] {
+	return &c.DisableTls
+}
+
+func (c *mqlClickhousecloudClickPipe) GetSkipCertVerification() *plugin.TValue[bool] {
+	return &c.SkipCertVerification
+}
+
+func (c *mqlClickhousecloudClickPipe) GetTlsHost() *plugin.TValue[string] {
+	return &c.TlsHost
+}
+
+func (c *mqlClickhousecloudClickPipe) GetCaCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CaCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("clickhousecloud.clickPipe", c.__id, "caCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.caCertificates()
+	})
+}
+
+func (c *mqlClickhousecloudClickPipe) GetSchemaRegistryUrl() *plugin.TValue[string] {
+	return &c.SchemaRegistryUrl
+}
+
+func (c *mqlClickhousecloudClickPipe) GetSchemaRegistryCaCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SchemaRegistryCaCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("clickhousecloud.clickPipe", c.__id, "schemaRegistryCaCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.schemaRegistryCaCertificates()
+	})
+}
+
+func (c *mqlClickhousecloudClickPipe) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlClickhousecloudClickPipe) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
 }
 
 // mqlClickhousecloudServiceIpAccess for the clickhousecloud.service.ipAccess resource
@@ -1008,4 +1653,217 @@ func (c *mqlClickhousecloudMember) GetName() *plugin.TValue[string] {
 
 func (c *mqlClickhousecloudMember) GetRole() *plugin.TValue[string] {
 	return &c.Role
+}
+
+// mqlClickhousecloudPostgresService for the clickhousecloud.postgresService resource
+type mqlClickhousecloudPostgresService struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlClickhousecloudPostgresServiceInternal
+	Id                    plugin.TValue[string]
+	Name                  plugin.TValue[string]
+	CloudProvider         plugin.TValue[string]
+	Region                plugin.TValue[string]
+	PostgresVersion       plugin.TValue[string]
+	Size                  plugin.TValue[string]
+	HaType                plugin.TValue[string]
+	StandbyCount          plugin.TValue[int64]
+	State                 plugin.TValue[string]
+	IsPrimary             plugin.TValue[bool]
+	DeletionProtection    plugin.TValue[bool]
+	Tags                  plugin.TValue[map[string]any]
+	CreatedAt             plugin.TValue[*time.Time]
+	Hostname              plugin.TValue[string]
+	IpAccessList          plugin.TValue[[]any]
+	SslMinProtocolVersion plugin.TValue[string]
+	Settings              plugin.TValue[any]
+	CaCertificates        plugin.TValue[[]any]
+}
+
+// createClickhousecloudPostgresService creates a new instance of this resource
+func createClickhousecloudPostgresService(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClickhousecloudPostgresService{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("clickhousecloud.postgresService", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClickhousecloudPostgresService) MqlName() string {
+	return "clickhousecloud.postgresService"
+}
+
+func (c *mqlClickhousecloudPostgresService) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClickhousecloudPostgresService) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlClickhousecloudPostgresService) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlClickhousecloudPostgresService) GetCloudProvider() *plugin.TValue[string] {
+	return &c.CloudProvider
+}
+
+func (c *mqlClickhousecloudPostgresService) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlClickhousecloudPostgresService) GetPostgresVersion() *plugin.TValue[string] {
+	return &c.PostgresVersion
+}
+
+func (c *mqlClickhousecloudPostgresService) GetSize() *plugin.TValue[string] {
+	return &c.Size
+}
+
+func (c *mqlClickhousecloudPostgresService) GetHaType() *plugin.TValue[string] {
+	return &c.HaType
+}
+
+func (c *mqlClickhousecloudPostgresService) GetStandbyCount() *plugin.TValue[int64] {
+	return &c.StandbyCount
+}
+
+func (c *mqlClickhousecloudPostgresService) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlClickhousecloudPostgresService) GetIsPrimary() *plugin.TValue[bool] {
+	return &c.IsPrimary
+}
+
+func (c *mqlClickhousecloudPostgresService) GetDeletionProtection() *plugin.TValue[bool] {
+	return &c.DeletionProtection
+}
+
+func (c *mqlClickhousecloudPostgresService) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+func (c *mqlClickhousecloudPostgresService) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlClickhousecloudPostgresService) GetHostname() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Hostname, func() (string, error) {
+		return c.hostname()
+	})
+}
+
+func (c *mqlClickhousecloudPostgresService) GetIpAccessList() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IpAccessList, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("clickhousecloud.postgresService", c.__id, "ipAccessList")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.ipAccessList()
+	})
+}
+
+func (c *mqlClickhousecloudPostgresService) GetSslMinProtocolVersion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.SslMinProtocolVersion, func() (string, error) {
+		return c.sslMinProtocolVersion()
+	})
+}
+
+func (c *mqlClickhousecloudPostgresService) GetSettings() *plugin.TValue[any] {
+	return plugin.GetOrCompute[any](&c.Settings, func() (any, error) {
+		return c.settings()
+	})
+}
+
+func (c *mqlClickhousecloudPostgresService) GetCaCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CaCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("clickhousecloud.postgresService", c.__id, "caCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.caCertificates()
+	})
+}
+
+// mqlClickhousecloudPostgresServiceIpAccess for the clickhousecloud.postgresService.ipAccess resource
+type mqlClickhousecloudPostgresServiceIpAccess struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlClickhousecloudPostgresServiceIpAccessInternal it will be used here
+	Source      plugin.TValue[string]
+	PortRange   plugin.TValue[string]
+	Description plugin.TValue[string]
+}
+
+// createClickhousecloudPostgresServiceIpAccess creates a new instance of this resource
+func createClickhousecloudPostgresServiceIpAccess(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClickhousecloudPostgresServiceIpAccess{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("clickhousecloud.postgresService.ipAccess", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClickhousecloudPostgresServiceIpAccess) MqlName() string {
+	return "clickhousecloud.postgresService.ipAccess"
+}
+
+func (c *mqlClickhousecloudPostgresServiceIpAccess) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClickhousecloudPostgresServiceIpAccess) GetSource() *plugin.TValue[string] {
+	return &c.Source
+}
+
+func (c *mqlClickhousecloudPostgresServiceIpAccess) GetPortRange() *plugin.TValue[string] {
+	return &c.PortRange
+}
+
+func (c *mqlClickhousecloudPostgresServiceIpAccess) GetDescription() *plugin.TValue[string] {
+	return &c.Description
 }
