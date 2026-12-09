@@ -588,6 +588,7 @@ const (
 	ResourceAwsRoute53ResolverFirewallConfig                                    string = "aws.route53.resolver.firewallConfig"
 	ResourceAwsEcr                                                              string = "aws.ecr"
 	ResourceAwsEcrRegistry                                                      string = "aws.ecr.registry"
+	ResourceAwsEcrRegistrySigningRule                                           string = "aws.ecr.registry.signingRule"
 	ResourceAwsEcrPullThroughCacheRule                                          string = "aws.ecr.pullThroughCacheRule"
 	ResourceAwsEcrRepositoryCreationTemplate                                    string = "aws.ecr.repositoryCreationTemplate"
 	ResourceAwsEcrRepository                                                    string = "aws.ecr.repository"
@@ -1276,6 +1277,8 @@ const (
 	ResourceAwsConnectRoutingProfile                                            string = "aws.connect.routingProfile"
 	ResourceAwsConnectQueue                                                     string = "aws.connect.queue"
 	ResourceAwsIot                                                              string = "aws.iot"
+	ResourceAwsIotCertificate                                                   string = "aws.iot.certificate"
+	ResourceAwsIotCaCertificate                                                 string = "aws.iot.caCertificate"
 	ResourceAwsIotDomainConfiguration                                           string = "aws.iot.domainConfiguration"
 )
 
@@ -3570,6 +3573,10 @@ func init() {
 		"aws.ecr.registry": {
 			// to override args, implement: initAwsEcrRegistry(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsEcrRegistry,
+		},
+		"aws.ecr.registry.signingRule": {
+			// to override args, implement: initAwsEcrRegistrySigningRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsEcrRegistrySigningRule,
 		},
 		"aws.ecr.pullThroughCacheRule": {
 			// to override args, implement: initAwsEcrPullThroughCacheRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -6323,6 +6330,14 @@ func init() {
 			// to override args, implement: initAwsIot(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsIot,
 		},
+		"aws.iot.certificate": {
+			// to override args, implement: initAwsIotCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsIotCertificate,
+		},
+		"aws.iot.caCertificate": {
+			// to override args, implement: initAwsIotCaCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsIotCaCertificate,
+		},
 		"aws.iot.domainConfiguration": {
 			// to override args, implement: initAwsIotDomainConfiguration(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsIotDomainConfiguration,
@@ -8744,8 +8759,14 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.kms.customKeyStore.cloudHsmClusterId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsKmsCustomKeyStore).GetCloudHsmClusterId()).ToDataRes(types.String)
 	},
+	"aws.kms.customKeyStore.cloudHsmCluster": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKmsCustomKeyStore).GetCloudHsmCluster()).ToDataRes(types.Resource("aws.cloudhsm.cluster"))
+	},
 	"aws.kms.customKeyStore.trustAnchorCertificate": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsKmsCustomKeyStore).GetTrustAnchorCertificate()).ToDataRes(types.String)
+	},
+	"aws.kms.customKeyStore.trustAnchor": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKmsCustomKeyStore).GetTrustAnchor()).ToDataRes(types.Resource("certificate"))
 	},
 	"aws.kms.customKeyStore.xksProxyConfiguration": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsKmsCustomKeyStore).GetXksProxyConfiguration()).ToDataRes(types.Dict)
@@ -9391,6 +9412,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.iam.samlProvider.keyHashes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsIamSamlProvider).GetKeyHashes()).ToDataRes(types.Map(types.String, types.Array(types.String)))
+	},
+	"aws.iam.samlProvider.signingCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamSamlProvider).GetSigningCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"aws.iam.samlProvider.assertionEncryptionMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamSamlProvider).GetAssertionEncryptionMode()).ToDataRes(types.String)
 	},
 	"aws.iam.oidcProvider.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsIamOidcProvider).GetArn()).ToDataRes(types.String)
@@ -19982,6 +20009,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.cloudhsm.cluster.certificates": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsCloudhsmCluster).GetCertificates()).ToDataRes(types.Dict)
 	},
+	"aws.cloudhsm.cluster.clusterCertificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudhsmCluster).GetClusterCertificate()).ToDataRes(types.Resource("certificate"))
+	},
+	"aws.cloudhsm.cluster.hsmCertificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudhsmCluster).GetHsmCertificate()).ToDataRes(types.Resource("certificate"))
+	},
+	"aws.cloudhsm.cluster.awsHardwareCertificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudhsmCluster).GetAwsHardwareCertificate()).ToDataRes(types.Resource("certificate"))
+	},
+	"aws.cloudhsm.cluster.manufacturerHardwareCertificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudhsmCluster).GetManufacturerHardwareCertificate()).ToDataRes(types.Resource("certificate"))
+	},
 	"aws.cloudhsm.cluster.hsms": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsCloudhsmCluster).GetHsms()).ToDataRes(types.Array(types.Resource("aws.cloudhsm.hsm")))
 	},
@@ -19996,6 +20035,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.cloudhsm.hsm.clusterId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsCloudhsmHsm).GetClusterId()).ToDataRes(types.String)
+	},
+	"aws.cloudhsm.hsm.cluster": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudhsmHsm).GetCluster()).ToDataRes(types.Resource("aws.cloudhsm.cluster"))
 	},
 	"aws.cloudhsm.hsm.state": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsCloudhsmHsm).GetState()).ToDataRes(types.String)
@@ -20030,6 +20072,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.cloudhsm.backup.clusterId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsCloudhsmBackup).GetClusterId()).ToDataRes(types.String)
 	},
+	"aws.cloudhsm.backup.cluster": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudhsmBackup).GetCluster()).ToDataRes(types.Resource("aws.cloudhsm.cluster"))
+	},
 	"aws.cloudhsm.backup.state": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsCloudhsmBackup).GetState()).ToDataRes(types.String)
 	},
@@ -20059,6 +20104,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.cloudhsm.backup.sourceClusterId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsCloudhsmBackup).GetSourceClusterId()).ToDataRes(types.String)
+	},
+	"aws.cloudhsm.backup.sourceCluster": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudhsmBackup).GetSourceCluster()).ToDataRes(types.Resource("aws.cloudhsm.cluster"))
 	},
 	"aws.cloudhsm.backup.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsCloudhsmBackup).GetTags()).ToDataRes(types.Map(types.String, types.String))
@@ -24647,11 +24695,20 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.ecr.registry.signingRules": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEcrRegistry).GetSigningRules()).ToDataRes(types.Array(types.Dict))
 	},
+	"aws.ecr.registry.managedSigningRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEcrRegistry).GetManagedSigningRules()).ToDataRes(types.Array(types.Resource("aws.ecr.registry.signingRule")))
+	},
 	"aws.ecr.registry.replicationConfiguration": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEcrRegistry).GetReplicationConfiguration()).ToDataRes(types.Dict)
 	},
 	"aws.ecr.registry.scanningConfiguration": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEcrRegistry).GetScanningConfiguration()).ToDataRes(types.Resource("aws.ecr.scanningConfiguration"))
+	},
+	"aws.ecr.registry.signingRule.signingProfile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEcrRegistrySigningRule).GetSigningProfile()).ToDataRes(types.Resource("aws.signer.signingProfile"))
+	},
+	"aws.ecr.registry.signingRule.repositoryFilters": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEcrRegistrySigningRule).GetRepositoryFilters()).ToDataRes(types.Array(types.Dict))
 	},
 	"aws.ecr.pullThroughCacheRule.ecrRepositoryPrefix": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEcrPullThroughCacheRule).GetEcrRepositoryPrefix()).ToDataRes(types.String)
@@ -30251,6 +30308,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.eks.cluster.certificateAuthority": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEksCluster).GetCertificateAuthority()).ToDataRes(types.String)
 	},
+	"aws.eks.cluster.caCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEksCluster).GetCaCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
 	"aws.eks.cluster.activeCertificateAuthorityId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEksCluster).GetActiveCertificateAuthorityId()).ToDataRes(types.String)
 	},
@@ -30961,6 +31021,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.cognito.userPool.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsCognitoUserPool).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.cognito.userPool.samlSigningCertificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCognitoUserPool).GetSamlSigningCertificate()).ToDataRes(types.Resource("certificate"))
 	},
 	"aws.cognito.userPool.passwordRequirements.minimumLength": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsCognitoUserPoolPasswordRequirements).GetMinimumLength()).ToDataRes(types.Int)
@@ -40655,6 +40718,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.privateca.certificateAuthority.certificateChain": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsPrivatecaCertificateAuthority).GetCertificateChain()).ToDataRes(types.String)
 	},
+	"aws.privateca.certificateAuthority.caCertificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsPrivatecaCertificateAuthority).GetCaCertificate()).ToDataRes(types.Resource("certificate"))
+	},
+	"aws.privateca.certificateAuthority.caCertificateChain": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsPrivatecaCertificateAuthority).GetCaCertificateChain()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
 	"aws.privateca.certificateAuthority.policy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsPrivatecaCertificateAuthority).GetPolicy()).ToDataRes(types.String)
 	},
@@ -49133,6 +49202,66 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.iot.domainConfigurations": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsIot).GetDomainConfigurations()).ToDataRes(types.Array(types.Resource("aws.iot.domainConfiguration")))
 	},
+	"aws.iot.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIot).GetCertificates()).ToDataRes(types.Array(types.Resource("aws.iot.certificate")))
+	},
+	"aws.iot.caCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIot).GetCaCertificates()).ToDataRes(types.Array(types.Resource("aws.iot.caCertificate")))
+	},
+	"aws.iot.certificate.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIotCertificate).GetArn()).ToDataRes(types.String)
+	},
+	"aws.iot.certificate.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIotCertificate).GetId()).ToDataRes(types.String)
+	},
+	"aws.iot.certificate.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIotCertificate).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.iot.certificate.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIotCertificate).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.iot.certificate.certificateMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIotCertificate).GetCertificateMode()).ToDataRes(types.String)
+	},
+	"aws.iot.certificate.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIotCertificate).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.iot.certificate.lastModifiedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIotCertificate).GetLastModifiedAt()).ToDataRes(types.Time)
+	},
+	"aws.iot.certificate.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIotCertificate).GetCertificate()).ToDataRes(types.Resource("certificate"))
+	},
+	"aws.iot.certificate.caCertificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIotCertificate).GetCaCertificate()).ToDataRes(types.Resource("aws.iot.caCertificate"))
+	},
+	"aws.iot.caCertificate.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIotCaCertificate).GetArn()).ToDataRes(types.String)
+	},
+	"aws.iot.caCertificate.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIotCaCertificate).GetId()).ToDataRes(types.String)
+	},
+	"aws.iot.caCertificate.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIotCaCertificate).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.iot.caCertificate.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIotCaCertificate).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.iot.caCertificate.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIotCaCertificate).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.iot.caCertificate.lastModifiedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIotCaCertificate).GetLastModifiedAt()).ToDataRes(types.Time)
+	},
+	"aws.iot.caCertificate.certificateMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIotCaCertificate).GetCertificateMode()).ToDataRes(types.String)
+	},
+	"aws.iot.caCertificate.autoRegistrationStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIotCaCertificate).GetAutoRegistrationStatus()).ToDataRes(types.String)
+	},
+	"aws.iot.caCertificate.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIotCaCertificate).GetCertificate()).ToDataRes(types.Resource("certificate"))
+	},
 	"aws.iot.domainConfiguration.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsIotDomainConfiguration).GetArn()).ToDataRes(types.String)
 	},
@@ -52660,8 +52789,16 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsKmsCustomKeyStore).CloudHsmClusterId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"aws.kms.customKeyStore.cloudHsmCluster": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKmsCustomKeyStore).CloudHsmCluster, ok = plugin.RawToTValue[*mqlAwsCloudhsmCluster](v.Value, v.Error)
+		return
+	},
 	"aws.kms.customKeyStore.trustAnchorCertificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsKmsCustomKeyStore).TrustAnchorCertificate, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kms.customKeyStore.trustAnchor": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKmsCustomKeyStore).TrustAnchor, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
 		return
 	},
 	"aws.kms.customKeyStore.xksProxyConfiguration": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -53602,6 +53739,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.iam.samlProvider.keyHashes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsIamSamlProvider).KeyHashes, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.iam.samlProvider.signingCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamSamlProvider).SigningCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.iam.samlProvider.assertionEncryptionMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamSamlProvider).AssertionEncryptionMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"aws.iam.oidcProvider.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -69108,6 +69253,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsCloudhsmCluster).Certificates, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
 	},
+	"aws.cloudhsm.cluster.clusterCertificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudhsmCluster).ClusterCertificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
+	"aws.cloudhsm.cluster.hsmCertificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudhsmCluster).HsmCertificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
+	"aws.cloudhsm.cluster.awsHardwareCertificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudhsmCluster).AwsHardwareCertificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
+	"aws.cloudhsm.cluster.manufacturerHardwareCertificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudhsmCluster).ManufacturerHardwareCertificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
 	"aws.cloudhsm.cluster.hsms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsCloudhsmCluster).Hsms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -69130,6 +69291,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.cloudhsm.hsm.clusterId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsCloudhsmHsm).ClusterId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.cloudhsm.hsm.cluster": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudhsmHsm).Cluster, ok = plugin.RawToTValue[*mqlAwsCloudhsmCluster](v.Value, v.Error)
 		return
 	},
 	"aws.cloudhsm.hsm.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -69180,6 +69345,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsCloudhsmBackup).ClusterId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"aws.cloudhsm.backup.cluster": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudhsmBackup).Cluster, ok = plugin.RawToTValue[*mqlAwsCloudhsmCluster](v.Value, v.Error)
+		return
+	},
 	"aws.cloudhsm.backup.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsCloudhsmBackup).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -69218,6 +69387,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.cloudhsm.backup.sourceClusterId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsCloudhsmBackup).SourceClusterId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.cloudhsm.backup.sourceCluster": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudhsmBackup).SourceCluster, ok = plugin.RawToTValue[*mqlAwsCloudhsmCluster](v.Value, v.Error)
 		return
 	},
 	"aws.cloudhsm.backup.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -75804,12 +75977,28 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsEcrRegistry).SigningRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"aws.ecr.registry.managedSigningRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEcrRegistry).ManagedSigningRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"aws.ecr.registry.replicationConfiguration": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEcrRegistry).ReplicationConfiguration, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
 	},
 	"aws.ecr.registry.scanningConfiguration": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEcrRegistry).ScanningConfiguration, ok = plugin.RawToTValue[*mqlAwsEcrScanningConfiguration](v.Value, v.Error)
+		return
+	},
+	"aws.ecr.registry.signingRule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEcrRegistrySigningRule).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.ecr.registry.signingRule.signingProfile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEcrRegistrySigningRule).SigningProfile, ok = plugin.RawToTValue[*mqlAwsSignerSigningProfile](v.Value, v.Error)
+		return
+	},
+	"aws.ecr.registry.signingRule.repositoryFilters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEcrRegistrySigningRule).RepositoryFilters, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"aws.ecr.pullThroughCacheRule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -83912,6 +84101,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsEksCluster).CertificateAuthority, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"aws.eks.cluster.caCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEksCluster).CaCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"aws.eks.cluster.activeCertificateAuthorityId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEksCluster).ActiveCertificateAuthorityId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -84930,6 +85123,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.cognito.userPool.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsCognitoUserPool).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.cognito.userPool.samlSigningCertificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCognitoUserPool).SamlSigningCertificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
 		return
 	},
 	"aws.cognito.userPool.passwordRequirements.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -98972,6 +99169,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsPrivatecaCertificateAuthority).CertificateChain, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"aws.privateca.certificateAuthority.caCertificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsPrivatecaCertificateAuthority).CaCertificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
+	"aws.privateca.certificateAuthority.caCertificateChain": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsPrivatecaCertificateAuthority).CaCertificateChain, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"aws.privateca.certificateAuthority.policy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsPrivatecaCertificateAuthority).Policy, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -111204,6 +111409,94 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsIot).DomainConfigurations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"aws.iot.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIot).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.iot.caCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIot).CaCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.iot.certificate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIotCertificate).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.iot.certificate.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIotCertificate).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.iot.certificate.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIotCertificate).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.iot.certificate.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIotCertificate).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.iot.certificate.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIotCertificate).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.iot.certificate.certificateMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIotCertificate).CertificateMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.iot.certificate.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIotCertificate).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.iot.certificate.lastModifiedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIotCertificate).LastModifiedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.iot.certificate.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIotCertificate).Certificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
+	"aws.iot.certificate.caCertificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIotCertificate).CaCertificate, ok = plugin.RawToTValue[*mqlAwsIotCaCertificate](v.Value, v.Error)
+		return
+	},
+	"aws.iot.caCertificate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIotCaCertificate).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.iot.caCertificate.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIotCaCertificate).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.iot.caCertificate.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIotCaCertificate).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.iot.caCertificate.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIotCaCertificate).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.iot.caCertificate.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIotCaCertificate).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.iot.caCertificate.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIotCaCertificate).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.iot.caCertificate.lastModifiedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIotCaCertificate).LastModifiedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.iot.caCertificate.certificateMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIotCaCertificate).CertificateMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.iot.caCertificate.autoRegistrationStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIotCaCertificate).AutoRegistrationStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.iot.caCertificate.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIotCaCertificate).Certificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
 	"aws.iot.domainConfiguration.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsIotDomainConfiguration).__id, ok = v.Value.(string)
 		return
@@ -120763,7 +121056,9 @@ type mqlAwsKmsCustomKeyStore struct {
 	ConnectionErrorCode    plugin.TValue[string]
 	CreationDate           plugin.TValue[*time.Time]
 	CloudHsmClusterId      plugin.TValue[string]
+	CloudHsmCluster        plugin.TValue[*mqlAwsCloudhsmCluster]
 	TrustAnchorCertificate plugin.TValue[string]
+	TrustAnchor            plugin.TValue[plugin.Resource]
 	XksProxyConfiguration  plugin.TValue[any]
 }
 
@@ -120831,8 +121126,40 @@ func (c *mqlAwsKmsCustomKeyStore) GetCloudHsmClusterId() *plugin.TValue[string] 
 	return &c.CloudHsmClusterId
 }
 
+func (c *mqlAwsKmsCustomKeyStore) GetCloudHsmCluster() *plugin.TValue[*mqlAwsCloudhsmCluster] {
+	return plugin.GetOrCompute[*mqlAwsCloudhsmCluster](&c.CloudHsmCluster, func() (*mqlAwsCloudhsmCluster, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.kms.customKeyStore", c.__id, "cloudHsmCluster")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsCloudhsmCluster), nil
+			}
+		}
+
+		return c.cloudHsmCluster()
+	})
+}
+
 func (c *mqlAwsKmsCustomKeyStore) GetTrustAnchorCertificate() *plugin.TValue[string] {
 	return &c.TrustAnchorCertificate
+}
+
+func (c *mqlAwsKmsCustomKeyStore) GetTrustAnchor() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.TrustAnchor, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.kms.customKeyStore", c.__id, "trustAnchor")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.trustAnchor()
+	})
 }
 
 func (c *mqlAwsKmsCustomKeyStore) GetXksProxyConfiguration() *plugin.TValue[any] {
@@ -123385,16 +123712,18 @@ type mqlAwsIamSamlProvider struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAwsIamSamlProviderInternal
-	Arn                    plugin.TValue[string]
-	Name                   plugin.TValue[string]
-	CreatedAt              plugin.TValue[*time.Time]
-	ValidUntil             plugin.TValue[*time.Time]
-	MetadataDocument       plugin.TValue[string]
-	Tags                   plugin.TValue[map[string]any]
-	ContextProvider        plugin.TValue[*mqlAwsIamContextProvider]
-	IdentityCenterInstance plugin.TValue[*mqlAwsIdentitycenterInstance]
-	IdentityStoreArn       plugin.TValue[string]
-	KeyHashes              plugin.TValue[map[string]any]
+	Arn                     plugin.TValue[string]
+	Name                    plugin.TValue[string]
+	CreatedAt               plugin.TValue[*time.Time]
+	ValidUntil              plugin.TValue[*time.Time]
+	MetadataDocument        plugin.TValue[string]
+	Tags                    plugin.TValue[map[string]any]
+	ContextProvider         plugin.TValue[*mqlAwsIamContextProvider]
+	IdentityCenterInstance  plugin.TValue[*mqlAwsIdentitycenterInstance]
+	IdentityStoreArn        plugin.TValue[string]
+	KeyHashes               plugin.TValue[map[string]any]
+	SigningCertificates     plugin.TValue[[]any]
+	AssertionEncryptionMode plugin.TValue[string]
 }
 
 // createAwsIamSamlProvider creates a new instance of this resource
@@ -123509,6 +123838,28 @@ func (c *mqlAwsIamSamlProvider) GetIdentityStoreArn() *plugin.TValue[string] {
 func (c *mqlAwsIamSamlProvider) GetKeyHashes() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.KeyHashes, func() (map[string]any, error) {
 		return c.keyHashes()
+	})
+}
+
+func (c *mqlAwsIamSamlProvider) GetSigningCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SigningCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.iam.samlProvider", c.__id, "signingCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.signingCertificates()
+	})
+}
+
+func (c *mqlAwsIamSamlProvider) GetAssertionEncryptionMode() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.AssertionEncryptionMode, func() (string, error) {
+		return c.assertionEncryptionMode()
 	})
 }
 
@@ -164937,23 +165288,27 @@ type mqlAwsCloudhsmCluster struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAwsCloudhsmClusterInternal
-	ClusterId           plugin.TValue[string]
-	Arn                 plugin.TValue[string]
-	Region              plugin.TValue[string]
-	State               plugin.TValue[string]
-	StateMessage        plugin.TValue[string]
-	Mode                plugin.TValue[string]
-	HsmType             plugin.TValue[string]
-	BackupPolicy        plugin.TValue[string]
-	BackupRetentionDays plugin.TValue[int64]
-	Vpc                 plugin.TValue[*mqlAwsVpc]
-	Subnets             plugin.TValue[[]any]
-	SecurityGroup       plugin.TValue[*mqlAwsEc2Securitygroup]
-	SourceBackupId      plugin.TValue[string]
-	Certificates        plugin.TValue[any]
-	Hsms                plugin.TValue[[]any]
-	CreateTimestamp     plugin.TValue[*time.Time]
-	Tags                plugin.TValue[map[string]any]
+	ClusterId                       plugin.TValue[string]
+	Arn                             plugin.TValue[string]
+	Region                          plugin.TValue[string]
+	State                           plugin.TValue[string]
+	StateMessage                    plugin.TValue[string]
+	Mode                            plugin.TValue[string]
+	HsmType                         plugin.TValue[string]
+	BackupPolicy                    plugin.TValue[string]
+	BackupRetentionDays             plugin.TValue[int64]
+	Vpc                             plugin.TValue[*mqlAwsVpc]
+	Subnets                         plugin.TValue[[]any]
+	SecurityGroup                   plugin.TValue[*mqlAwsEc2Securitygroup]
+	SourceBackupId                  plugin.TValue[string]
+	Certificates                    plugin.TValue[any]
+	ClusterCertificate              plugin.TValue[plugin.Resource]
+	HsmCertificate                  plugin.TValue[plugin.Resource]
+	AwsHardwareCertificate          plugin.TValue[plugin.Resource]
+	ManufacturerHardwareCertificate plugin.TValue[plugin.Resource]
+	Hsms                            plugin.TValue[[]any]
+	CreateTimestamp                 plugin.TValue[*time.Time]
+	Tags                            plugin.TValue[map[string]any]
 }
 
 // createAwsCloudhsmCluster creates a new instance of this resource
@@ -165082,6 +165437,70 @@ func (c *mqlAwsCloudhsmCluster) GetCertificates() *plugin.TValue[any] {
 	return &c.Certificates
 }
 
+func (c *mqlAwsCloudhsmCluster) GetClusterCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.ClusterCertificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.cloudhsm.cluster", c.__id, "clusterCertificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.clusterCertificate()
+	})
+}
+
+func (c *mqlAwsCloudhsmCluster) GetHsmCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.HsmCertificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.cloudhsm.cluster", c.__id, "hsmCertificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.hsmCertificate()
+	})
+}
+
+func (c *mqlAwsCloudhsmCluster) GetAwsHardwareCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.AwsHardwareCertificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.cloudhsm.cluster", c.__id, "awsHardwareCertificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.awsHardwareCertificate()
+	})
+}
+
+func (c *mqlAwsCloudhsmCluster) GetManufacturerHardwareCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.ManufacturerHardwareCertificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.cloudhsm.cluster", c.__id, "manufacturerHardwareCertificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.manufacturerHardwareCertificate()
+	})
+}
+
 func (c *mqlAwsCloudhsmCluster) GetHsms() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Hsms, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -165113,6 +165532,7 @@ type mqlAwsCloudhsmHsm struct {
 	mqlAwsCloudhsmHsmInternal
 	HsmId            plugin.TValue[string]
 	ClusterId        plugin.TValue[string]
+	Cluster          plugin.TValue[*mqlAwsCloudhsmCluster]
 	State            plugin.TValue[string]
 	StateMessage     plugin.TValue[string]
 	AvailabilityZone plugin.TValue[string]
@@ -165160,6 +165580,22 @@ func (c *mqlAwsCloudhsmHsm) GetHsmId() *plugin.TValue[string] {
 
 func (c *mqlAwsCloudhsmHsm) GetClusterId() *plugin.TValue[string] {
 	return &c.ClusterId
+}
+
+func (c *mqlAwsCloudhsmHsm) GetCluster() *plugin.TValue[*mqlAwsCloudhsmCluster] {
+	return plugin.GetOrCompute[*mqlAwsCloudhsmCluster](&c.Cluster, func() (*mqlAwsCloudhsmCluster, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.cloudhsm.hsm", c.__id, "cluster")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsCloudhsmCluster), nil
+			}
+		}
+
+		return c.cluster()
+	})
 }
 
 func (c *mqlAwsCloudhsmHsm) GetState() *plugin.TValue[string] {
@@ -165223,6 +165659,7 @@ type mqlAwsCloudhsmBackup struct {
 	BackupId        plugin.TValue[string]
 	Region          plugin.TValue[string]
 	ClusterId       plugin.TValue[string]
+	Cluster         plugin.TValue[*mqlAwsCloudhsmCluster]
 	State           plugin.TValue[string]
 	Mode            plugin.TValue[string]
 	HsmType         plugin.TValue[string]
@@ -165233,6 +165670,7 @@ type mqlAwsCloudhsmBackup struct {
 	SourceRegion    plugin.TValue[string]
 	SourceBackupId  plugin.TValue[string]
 	SourceClusterId plugin.TValue[string]
+	SourceCluster   plugin.TValue[*mqlAwsCloudhsmCluster]
 	Tags            plugin.TValue[map[string]any]
 }
 
@@ -165284,6 +165722,22 @@ func (c *mqlAwsCloudhsmBackup) GetClusterId() *plugin.TValue[string] {
 	return &c.ClusterId
 }
 
+func (c *mqlAwsCloudhsmBackup) GetCluster() *plugin.TValue[*mqlAwsCloudhsmCluster] {
+	return plugin.GetOrCompute[*mqlAwsCloudhsmCluster](&c.Cluster, func() (*mqlAwsCloudhsmCluster, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.cloudhsm.backup", c.__id, "cluster")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsCloudhsmCluster), nil
+			}
+		}
+
+		return c.cluster()
+	})
+}
+
 func (c *mqlAwsCloudhsmBackup) GetState() *plugin.TValue[string] {
 	return &c.State
 }
@@ -165322,6 +165776,22 @@ func (c *mqlAwsCloudhsmBackup) GetSourceBackupId() *plugin.TValue[string] {
 
 func (c *mqlAwsCloudhsmBackup) GetSourceClusterId() *plugin.TValue[string] {
 	return &c.SourceClusterId
+}
+
+func (c *mqlAwsCloudhsmBackup) GetSourceCluster() *plugin.TValue[*mqlAwsCloudhsmCluster] {
+	return plugin.GetOrCompute[*mqlAwsCloudhsmCluster](&c.SourceCluster, func() (*mqlAwsCloudhsmCluster, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.cloudhsm.backup", c.__id, "sourceCluster")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsCloudhsmCluster), nil
+			}
+		}
+
+		return c.sourceCluster()
+	})
 }
 
 func (c *mqlAwsCloudhsmBackup) GetTags() *plugin.TValue[map[string]any] {
@@ -181503,11 +181973,12 @@ func (c *mqlAwsEcr) GetRepositoryCreationTemplates() *plugin.TValue[[]any] {
 type mqlAwsEcrRegistry struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlAwsEcrRegistryInternal it will be used here
+	mqlAwsEcrRegistryInternal
 	RegistryId               plugin.TValue[string]
 	Region                   plugin.TValue[string]
 	Policy                   plugin.TValue[string]
 	SigningRules             plugin.TValue[[]any]
+	ManagedSigningRules      plugin.TValue[[]any]
 	ReplicationConfiguration plugin.TValue[any]
 	ScanningConfiguration    plugin.TValue[*mqlAwsEcrScanningConfiguration]
 }
@@ -181569,6 +182040,22 @@ func (c *mqlAwsEcrRegistry) GetSigningRules() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlAwsEcrRegistry) GetManagedSigningRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ManagedSigningRules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.ecr.registry", c.__id, "managedSigningRules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.managedSigningRules()
+	})
+}
+
 func (c *mqlAwsEcrRegistry) GetReplicationConfiguration() *plugin.TValue[any] {
 	return &c.ReplicationConfiguration
 }
@@ -181587,6 +182074,67 @@ func (c *mqlAwsEcrRegistry) GetScanningConfiguration() *plugin.TValue[*mqlAwsEcr
 
 		return c.scanningConfiguration()
 	})
+}
+
+// mqlAwsEcrRegistrySigningRule for the aws.ecr.registry.signingRule resource
+type mqlAwsEcrRegistrySigningRule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsEcrRegistrySigningRuleInternal
+	SigningProfile    plugin.TValue[*mqlAwsSignerSigningProfile]
+	RepositoryFilters plugin.TValue[[]any]
+}
+
+// createAwsEcrRegistrySigningRule creates a new instance of this resource
+func createAwsEcrRegistrySigningRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsEcrRegistrySigningRule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.ecr.registry.signingRule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsEcrRegistrySigningRule) MqlName() string {
+	return "aws.ecr.registry.signingRule"
+}
+
+func (c *mqlAwsEcrRegistrySigningRule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsEcrRegistrySigningRule) GetSigningProfile() *plugin.TValue[*mqlAwsSignerSigningProfile] {
+	return plugin.GetOrCompute[*mqlAwsSignerSigningProfile](&c.SigningProfile, func() (*mqlAwsSignerSigningProfile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.ecr.registry.signingRule", c.__id, "signingProfile")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsSignerSigningProfile), nil
+			}
+		}
+
+		return c.signingProfile()
+	})
+}
+
+func (c *mqlAwsEcrRegistrySigningRule) GetRepositoryFilters() *plugin.TValue[[]any] {
+	return &c.RepositoryFilters
 }
 
 // mqlAwsEcrPullThroughCacheRule for the aws.ecr.pullThroughCacheRule resource
@@ -201147,6 +201695,7 @@ type mqlAwsEksCluster struct {
 	ClusterSecurityGroup                    plugin.TValue[*mqlAwsEc2Securitygroup]
 	Health                                  plugin.TValue[any]
 	CertificateAuthority                    plugin.TValue[string]
+	CaCertificates                          plugin.TValue[[]any]
 	ActiveCertificateAuthorityId            plugin.TValue[string]
 	ActiveCertificateAuthorityActivatedBy   plugin.TValue[string]
 	Insights                                plugin.TValue[[]any]
@@ -201555,6 +202104,22 @@ func (c *mqlAwsEksCluster) GetHealth() *plugin.TValue[any] {
 func (c *mqlAwsEksCluster) GetCertificateAuthority() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.CertificateAuthority, func() (string, error) {
 		return c.certificateAuthority()
+	})
+}
+
+func (c *mqlAwsEksCluster) GetCaCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CaCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.eks.cluster", c.__id, "caCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.caCertificates()
 	})
 }
 
@@ -203800,6 +204365,7 @@ type mqlAwsCognitoUserPool struct {
 	AcrConfiguration            plugin.TValue[map[string]any]
 	CreatedAt                   plugin.TValue[*time.Time]
 	UpdatedAt                   plugin.TValue[*time.Time]
+	SamlSigningCertificate      plugin.TValue[plugin.Resource]
 }
 
 // createAwsCognitoUserPool creates a new instance of this resource
@@ -204052,6 +204618,22 @@ func (c *mqlAwsCognitoUserPool) GetCreatedAt() *plugin.TValue[*time.Time] {
 
 func (c *mqlAwsCognitoUserPool) GetUpdatedAt() *plugin.TValue[*time.Time] {
 	return &c.UpdatedAt
+}
+
+func (c *mqlAwsCognitoUserPool) GetSamlSigningCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.SamlSigningCertificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.cognito.userPool", c.__id, "samlSigningCertificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.samlSigningCertificate()
+	})
 }
 
 // mqlAwsCognitoUserPoolPasswordRequirements for the aws.cognito.userPool.passwordRequirements resource
@@ -239222,6 +239804,8 @@ type mqlAwsPrivatecaCertificateAuthority struct {
 	Tags                       plugin.TValue[map[string]any]
 	Certificate                plugin.TValue[string]
 	CertificateChain           plugin.TValue[string]
+	CaCertificate              plugin.TValue[plugin.Resource]
+	CaCertificateChain         plugin.TValue[[]any]
 	Policy                     plugin.TValue[string]
 	MultiRegionType            plugin.TValue[string]
 	ServiceAffiliationCode     plugin.TValue[string]
@@ -239349,6 +239933,38 @@ func (c *mqlAwsPrivatecaCertificateAuthority) GetCertificate() *plugin.TValue[st
 func (c *mqlAwsPrivatecaCertificateAuthority) GetCertificateChain() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.CertificateChain, func() (string, error) {
 		return c.certificateChain()
+	})
+}
+
+func (c *mqlAwsPrivatecaCertificateAuthority) GetCaCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.CaCertificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.privateca.certificateAuthority", c.__id, "caCertificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.caCertificate()
+	})
+}
+
+func (c *mqlAwsPrivatecaCertificateAuthority) GetCaCertificateChain() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CaCertificateChain, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.privateca.certificateAuthority", c.__id, "caCertificateChain")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.caCertificateChain()
 	})
 }
 
@@ -271762,6 +272378,8 @@ type mqlAwsIot struct {
 	__id       string
 	// optional: if you define mqlAwsIotInternal it will be used here
 	DomainConfigurations plugin.TValue[[]any]
+	Certificates         plugin.TValue[[]any]
+	CaCertificates       plugin.TValue[[]any]
 }
 
 // createAwsIot creates a new instance of this resource
@@ -271814,6 +272432,262 @@ func (c *mqlAwsIot) GetDomainConfigurations() *plugin.TValue[[]any] {
 		}
 
 		return c.domainConfigurations()
+	})
+}
+
+func (c *mqlAwsIot) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.iot", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
+	})
+}
+
+func (c *mqlAwsIot) GetCaCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CaCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.iot", c.__id, "caCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.caCertificates()
+	})
+}
+
+// mqlAwsIotCertificate for the aws.iot.certificate resource
+type mqlAwsIotCertificate struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsIotCertificateInternal
+	Arn             plugin.TValue[string]
+	Id              plugin.TValue[string]
+	Region          plugin.TValue[string]
+	Status          plugin.TValue[string]
+	CertificateMode plugin.TValue[string]
+	CreatedAt       plugin.TValue[*time.Time]
+	LastModifiedAt  plugin.TValue[*time.Time]
+	Certificate     plugin.TValue[plugin.Resource]
+	CaCertificate   plugin.TValue[*mqlAwsIotCaCertificate]
+}
+
+// createAwsIotCertificate creates a new instance of this resource
+func createAwsIotCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsIotCertificate{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.iot.certificate", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsIotCertificate) MqlName() string {
+	return "aws.iot.certificate"
+}
+
+func (c *mqlAwsIotCertificate) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsIotCertificate) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsIotCertificate) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsIotCertificate) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsIotCertificate) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsIotCertificate) GetCertificateMode() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CertificateMode, func() (string, error) {
+		return c.certificateMode()
+	})
+}
+
+func (c *mqlAwsIotCertificate) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsIotCertificate) GetLastModifiedAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.LastModifiedAt, func() (*time.Time, error) {
+		return c.lastModifiedAt()
+	})
+}
+
+func (c *mqlAwsIotCertificate) GetCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.Certificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.iot.certificate", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.certificate()
+	})
+}
+
+func (c *mqlAwsIotCertificate) GetCaCertificate() *plugin.TValue[*mqlAwsIotCaCertificate] {
+	return plugin.GetOrCompute[*mqlAwsIotCaCertificate](&c.CaCertificate, func() (*mqlAwsIotCaCertificate, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.iot.certificate", c.__id, "caCertificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsIotCaCertificate), nil
+			}
+		}
+
+		return c.caCertificate()
+	})
+}
+
+// mqlAwsIotCaCertificate for the aws.iot.caCertificate resource
+type mqlAwsIotCaCertificate struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsIotCaCertificateInternal
+	Arn                    plugin.TValue[string]
+	Id                     plugin.TValue[string]
+	Region                 plugin.TValue[string]
+	Status                 plugin.TValue[string]
+	CreatedAt              plugin.TValue[*time.Time]
+	LastModifiedAt         plugin.TValue[*time.Time]
+	CertificateMode        plugin.TValue[string]
+	AutoRegistrationStatus plugin.TValue[string]
+	Certificate            plugin.TValue[plugin.Resource]
+}
+
+// createAwsIotCaCertificate creates a new instance of this resource
+func createAwsIotCaCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsIotCaCertificate{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.iot.caCertificate", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsIotCaCertificate) MqlName() string {
+	return "aws.iot.caCertificate"
+}
+
+func (c *mqlAwsIotCaCertificate) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsIotCaCertificate) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsIotCaCertificate) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsIotCaCertificate) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsIotCaCertificate) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsIotCaCertificate) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsIotCaCertificate) GetLastModifiedAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.LastModifiedAt, func() (*time.Time, error) {
+		return c.lastModifiedAt()
+	})
+}
+
+func (c *mqlAwsIotCaCertificate) GetCertificateMode() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CertificateMode, func() (string, error) {
+		return c.certificateMode()
+	})
+}
+
+func (c *mqlAwsIotCaCertificate) GetAutoRegistrationStatus() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.AutoRegistrationStatus, func() (string, error) {
+		return c.autoRegistrationStatus()
+	})
+}
+
+func (c *mqlAwsIotCaCertificate) GetCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.Certificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.iot.caCertificate", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.certificate()
 	})
 }
 

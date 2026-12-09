@@ -5,10 +5,14 @@ package resources
 
 import (
 	"context"
+	"sync"
+	"time"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/iot"
 	iottypes "github.com/aws/aws-sdk-go-v2/service/iot/types"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/providers/aws/connection"
 )
@@ -118,6 +122,268 @@ func (a *mqlAwsIotDomainConfiguration) serverCertificates() ([]any, error) {
 			return nil, err
 		}
 		res = append(res, mqlCert)
+	}
+	return res, nil
+}
+
+func (a *mqlAwsIot) certificates() ([]any, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	return perRegion(conn, "iot", func(ctx context.Context, region string) ([]any, error) {
+		svc := conn.Iot(region)
+		res := []any{}
+		paginator := iot.NewListCertificatesPaginator(svc, &iot.ListCertificatesInput{PageSize: aws.Int32(250)})
+		for paginator.HasMorePages() {
+			page, err := paginator.NextPage(ctx)
+			if err != nil {
+				return nil, err
+			}
+			for _, c := range page.Certificates {
+				mqlCert, err := CreateResource(a.MqlRuntime, ResourceAwsIotCertificate, iotCertificateArgs(region, c))
+				if err != nil {
+					return nil, err
+				}
+				res = append(res, mqlCert)
+			}
+		}
+		return res, nil
+	})
+}
+
+func (a *mqlAwsIot) caCertificates() ([]any, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	return perRegion(conn, "iot", func(ctx context.Context, region string) ([]any, error) {
+		svc := conn.Iot(region)
+		res := []any{}
+		paginator := iot.NewListCACertificatesPaginator(svc, &iot.ListCACertificatesInput{PageSize: aws.Int32(250)})
+		for paginator.HasMorePages() {
+			page, err := paginator.NextPage(ctx)
+			if err != nil {
+				return nil, err
+			}
+			for _, c := range page.Certificates {
+				mqlCert, err := CreateResource(a.MqlRuntime, ResourceAwsIotCaCertificate, iotCaCertificateArgs(region, c))
+				if err != nil {
+					return nil, err
+				}
+				res = append(res, mqlCert)
+			}
+		}
+		return res, nil
+	})
+}
+
+// iotCertificateArgs maps a ListCertificates entry to the resource's fields.
+func iotCertificateArgs(region string, c iottypes.Certificate) map[string]*llx.RawData {
+	certArn := convert.ToValue(c.CertificateArn)
+	return map[string]*llx.RawData{
+		"__id":      llx.StringData(certArn),
+		"arn":       llx.StringData(certArn),
+		"id":        llx.StringDataPtr(c.CertificateId),
+		"region":    llx.StringData(region),
+		"status":    llx.StringDataPtr(nonEmptyEnum(c.Status)),
+		"createdAt": llx.TimeDataPtr(c.CreationDate),
+	}
+}
+
+// iotCaCertificateArgs maps a ListCACertificates entry to the resource's fields.
+func iotCaCertificateArgs(region string, c iottypes.CACertificate) map[string]*llx.RawData {
+	certArn := convert.ToValue(c.CertificateArn)
+	return map[string]*llx.RawData{
+		"__id":      llx.StringData(certArn),
+		"arn":       llx.StringData(certArn),
+		"id":        llx.StringDataPtr(c.CertificateId),
+		"region":    llx.StringData(region),
+		"status":    llx.StringDataPtr(nonEmptyEnum(c.Status)),
+		"createdAt": llx.TimeDataPtr(c.CreationDate),
+	}
+}
+
+type mqlAwsIotCertificateInternal struct {
+	lock        sync.Mutex
+	fetched     bool
+	description *iottypes.CertificateDescription
+	fetchErr    error
+}
+
+func (a *mqlAwsIotCertificate) id() (string, error) {
+	return a.Arn.Data, nil
+}
+
+// describe reads the certificate's details once for the fields the list
+// call does not return.
+func (a *mqlAwsIotCertificate) describe() (*iottypes.CertificateDescription, error) {
+	a.lock.Lock()
+	defer a.lock.Unlock()
+	if a.fetched {
+		return a.description, a.fetchErr
+	}
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	certID := a.Id.Data
+	out, err := conn.Iot(a.Region.Data).DescribeCertificate(context.Background(), &iot.DescribeCertificateInput{CertificateId: &certID})
+	a.fetched = true
+	if err != nil {
+		if Is400AccessDeniedError(err) {
+			err = llx.Forbidden(err, llx.WithPermissions("iot:DescribeCertificate"))
+		}
+		a.fetchErr = err
+		return nil, err
+	}
+	if out.CertificateDescription == nil {
+		a.description = &iottypes.CertificateDescription{}
+	} else {
+		a.description = out.CertificateDescription
+	}
+	return a.description, nil
+}
+
+func (a *mqlAwsIotCertificate) lastModifiedAt() (*time.Time, error) {
+	d, err := a.describe()
+	if err != nil {
+		return nil, err
+	}
+	if d.LastModifiedDate == nil {
+		a.LastModifiedAt.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return d.LastModifiedDate, nil
+}
+
+// certificateMode comes from DescribeCertificate: ListCertificates leaves it
+// out of its entries.
+func (a *mqlAwsIotCertificate) certificateMode() (string, error) {
+	d, err := a.describe()
+	if err != nil {
+		return "", err
+	}
+	if d.CertificateMode == "" {
+		a.CertificateMode.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return string(d.CertificateMode), nil
+}
+
+func (a *mqlAwsIotCertificate) certificate() (plugin.Resource, error) {
+	d, err := a.describe()
+	if err != nil {
+		return nil, err
+	}
+	res, err := encodedCertificate(a.MqlRuntime, convert.ToValue(d.CertificatePem))
+	if err != nil {
+		return nil, err
+	}
+	if res == nil {
+		a.Certificate.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return res, nil
+}
+
+func (a *mqlAwsIotCertificate) caCertificate() (*mqlAwsIotCaCertificate, error) {
+	d, err := a.describe()
+	if err != nil {
+		return nil, err
+	}
+	caID := convert.ToValue(d.CaCertificateId)
+	if caID == "" {
+		a.CaCertificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	obj, err := CreateResource(a.MqlRuntime, ResourceAwsIot, map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	cas := obj.(*mqlAwsIot).GetCaCertificates()
+	if cas.Error != nil {
+		return nil, cas.Error
+	}
+	for _, raw := range cas.Data {
+		if ca, ok := raw.(*mqlAwsIotCaCertificate); ok && ca.Id.Data == caID && ca.Region.Data == a.Region.Data {
+			return ca, nil
+		}
+	}
+	a.CaCertificate.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
+type mqlAwsIotCaCertificateInternal struct {
+	lock        sync.Mutex
+	fetched     bool
+	description *iottypes.CACertificateDescription
+	fetchErr    error
+}
+
+func (a *mqlAwsIotCaCertificate) id() (string, error) {
+	return a.Arn.Data, nil
+}
+
+// describe reads the CA certificate's details once for the fields the list
+// call does not return.
+func (a *mqlAwsIotCaCertificate) describe() (*iottypes.CACertificateDescription, error) {
+	a.lock.Lock()
+	defer a.lock.Unlock()
+	if a.fetched {
+		return a.description, a.fetchErr
+	}
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	certID := a.Id.Data
+	out, err := conn.Iot(a.Region.Data).DescribeCACertificate(context.Background(), &iot.DescribeCACertificateInput{CertificateId: &certID})
+	a.fetched = true
+	if err != nil {
+		if Is400AccessDeniedError(err) {
+			err = llx.Forbidden(err, llx.WithPermissions("iot:DescribeCACertificate"))
+		}
+		a.fetchErr = err
+		return nil, err
+	}
+	if out.CertificateDescription == nil {
+		a.description = &iottypes.CACertificateDescription{}
+	} else {
+		a.description = out.CertificateDescription
+	}
+	return a.description, nil
+}
+
+func (a *mqlAwsIotCaCertificate) lastModifiedAt() (*time.Time, error) {
+	d, err := a.describe()
+	if err != nil {
+		return nil, err
+	}
+	if d.LastModifiedDate == nil {
+		a.LastModifiedAt.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return d.LastModifiedDate, nil
+}
+
+func (a *mqlAwsIotCaCertificate) certificateMode() (string, error) {
+	d, err := a.describe()
+	if err != nil {
+		return "", err
+	}
+	if d.CertificateMode == "" {
+		a.CertificateMode.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return string(d.CertificateMode), nil
+}
+
+func (a *mqlAwsIotCaCertificate) autoRegistrationStatus() (string, error) {
+	d, err := a.describe()
+	if err != nil {
+		return "", err
+	}
+	if d.AutoRegistrationStatus == "" {
+		a.AutoRegistrationStatus.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return string(d.AutoRegistrationStatus), nil
+}
+
+func (a *mqlAwsIotCaCertificate) certificate() (plugin.Resource, error) {
+	d, err := a.describe()
+	if err != nil {
+		return nil, err
+	}
+	res, err := encodedCertificate(a.MqlRuntime, convert.ToValue(d.CertificatePem))
+	if err != nil {
+		return nil, err
+	}
+	if res == nil {
+		a.Certificate.State = plugin.StateIsSet | plugin.StateIsNull
 	}
 	return res, nil
 }

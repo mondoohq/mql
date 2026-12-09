@@ -544,6 +544,13 @@ func (a *mqlAwsEksCluster) certificateAuthority() (string, error) {
 	return "", a.fetchDetail()
 }
 
+func (a *mqlAwsEksCluster) caCertificates() ([]any, error) {
+	if err := a.fetchDetail(); err != nil {
+		return nil, err
+	}
+	return encodedCertificates(a.MqlRuntime, a.CertificateAuthority.Data)
+}
+
 func (a *mqlAwsEksCluster) activeCertificateAuthorityId() (string, error) {
 	return "", a.fetchDetail()
 }

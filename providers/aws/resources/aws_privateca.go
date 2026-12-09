@@ -210,8 +210,13 @@ func (a *mqlAwsPrivatecaCertificateAuthority) fetchCertificate() error {
 		CertificateAuthorityArn: &arn,
 	})
 	if err != nil {
-		// CA may not have a certificate yet (PENDING_CERTIFICATE state)
+		// CA may not have a certificate yet (PENDING_CERTIFICATE state), which
+		// the API reports as not found or as an invalid state.
 		if _, ok := errors.AsType[*acmpcatypes.ResourceNotFoundException](err); ok {
+			a.fetchedCert = true
+			return nil
+		}
+		if _, ok := errors.AsType[*acmpcatypes.InvalidStateException](err); ok {
 			a.fetchedCert = true
 			return nil
 		}
@@ -240,6 +245,27 @@ func (a *mqlAwsPrivatecaCertificateAuthority) certificateChain() (string, error)
 		return "", err
 	}
 	return a.certChainData, nil
+}
+
+func (a *mqlAwsPrivatecaCertificateAuthority) caCertificate() (plugin.Resource, error) {
+	if err := a.fetchCertificate(); err != nil {
+		return nil, err
+	}
+	res, err := encodedCertificate(a.MqlRuntime, a.certData)
+	if err != nil {
+		return nil, err
+	}
+	if res == nil {
+		a.CaCertificate.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return res, nil
+}
+
+func (a *mqlAwsPrivatecaCertificateAuthority) caCertificateChain() ([]any, error) {
+	if err := a.fetchCertificate(); err != nil {
+		return nil, err
+	}
+	return encodedCertificates(a.MqlRuntime, a.certChainData)
 }
 
 func (a *mqlAwsPrivatecaCertificateAuthority) tags() (map[string]any, error) {

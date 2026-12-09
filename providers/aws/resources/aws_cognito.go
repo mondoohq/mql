@@ -469,6 +469,29 @@ func (a *mqlAwsCognitoUserPool) lambdaConfig() (any, error) {
 	return convert.JsonToDict(resp.UserPool.LambdaConfig)
 }
 
+func (a *mqlAwsCognitoUserPool) samlSigningCertificate() (plugin.Resource, error) {
+	poolId := a.Id.Data
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	svc := conn.CognitoIdentityProvider(a.Region.Data)
+	resp, err := svc.GetSigningCertificate(context.Background(), &cognitoidentityprovider.GetSigningCertificateInput{
+		UserPoolId: &poolId,
+	})
+	if err != nil {
+		if Is400AccessDeniedError(err) {
+			return nil, llx.Forbidden(err, llx.WithPermissions("cognito-idp:GetSigningCertificate"))
+		}
+		return nil, err
+	}
+	res, err := encodedCertificate(a.MqlRuntime, convert.ToValue(resp.Certificate))
+	if err != nil {
+		return nil, err
+	}
+	if res == nil {
+		a.SamlSigningCertificate.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return res, nil
+}
+
 // riskConfiguration lazily fetches the pool-level threat-protection
 // configuration via DescribeRiskConfiguration. The call is only meaningful
 // when the user pool has advanced security enabled — for pools without it

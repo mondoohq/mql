@@ -6,7 +6,9 @@ package resources
 import (
 	"bytes"
 	"context"
+	"encoding/xml"
 	"fmt"
+	"io"
 	"strconv"
 	"strings"
 	"sync"
@@ -2955,6 +2957,106 @@ func (a *mqlAwsIamSamlProvider) keyHashes() (map[string]any, error) {
 		return nil, err
 	}
 	return samlKeyHashesToMap(details.SAMLKeyHashes), nil
+}
+
+func (a *mqlAwsIamSamlProvider) signingCertificates() ([]any, error) {
+	details, err := a.fetchSamlProviderDetails()
+	if err != nil {
+		return nil, err
+	}
+	certs, err := samlSigningCertificateData(convert.ToValue(details.SAMLMetadataDocument))
+	if err != nil {
+		return nil, llx.MalformedData(err)
+	}
+	res := []any{}
+	for _, c := range certs {
+		parsed, err := encodedCertificates(a.MqlRuntime, c)
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, parsed...)
+	}
+	return res, nil
+}
+
+func (a *mqlAwsIamSamlProvider) assertionEncryptionMode() (string, error) {
+	details, err := a.fetchSamlProviderDetails()
+	if err != nil {
+		return "", err
+	}
+	if details.AssertionEncryptionMode == "" {
+		a.AssertionEncryptionMode.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return string(details.AssertionEncryptionMode), nil
+}
+
+// samlSigningCertificateData returns the base64 DER certificates of the
+// signing key descriptors of the IdP in a SAML metadata document: key
+// descriptors inside an IDPSSODescriptor whose use is signing or unset (SAML
+// metadata says a descriptor without a use applies to both signing and
+// encryption). Each certificate is listed once, in document order.
+func samlSigningCertificateData(doc string) ([]string, error) {
+	res := []string{}
+	if strings.TrimSpace(doc) == "" {
+		return res, nil
+	}
+	seen := map[string]bool{}
+	dec := xml.NewDecoder(strings.NewReader(doc))
+	inIdp := 0
+	inSigningKey := false
+	var cert *strings.Builder
+	for {
+		tok, err := dec.Token()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return nil, fmt.Errorf("SAML metadata document does not parse: %w", err)
+		}
+		switch t := tok.(type) {
+		case xml.StartElement:
+			switch t.Name.Local {
+			case "IDPSSODescriptor":
+				inIdp++
+			case "KeyDescriptor":
+				if inIdp > 0 {
+					use := ""
+					for _, attr := range t.Attr {
+						if attr.Name.Local == "use" {
+							use = attr.Value
+						}
+					}
+					inSigningKey = use == "" || use == "signing"
+				}
+			case "X509Certificate":
+				if inSigningKey {
+					cert = &strings.Builder{}
+				}
+			}
+		case xml.CharData:
+			if cert != nil {
+				cert.Write(t)
+			}
+		case xml.EndElement:
+			switch t.Name.Local {
+			case "IDPSSODescriptor":
+				inIdp--
+			case "KeyDescriptor":
+				inSigningKey = false
+			case "X509Certificate":
+				if cert != nil {
+					data := strings.Join(strings.Fields(cert.String()), "")
+					if data != "" && !seen[data] {
+						seen[data] = true
+						res = append(res, data)
+					}
+					cert = nil
+				}
+			}
+		}
+	}
+	return res, nil
 }
 
 // samlKeyHashesToMap groups the SAML provider's key hashes by issuer URL.
