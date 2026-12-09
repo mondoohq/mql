@@ -5,6 +5,7 @@ package resources
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -97,6 +98,20 @@ func certificateKeySize(row map[string]string) *llx.RawData {
 	return intField(row, "key-size")
 }
 
+// certificateKeyCurve returns the elliptic curve of a certificate key, which
+// RouterOS reports in `key-size` in place of a bit count. A bit count, or no
+// key size at all, is null.
+func certificateKeyCurve(row map[string]string) *llx.RawData {
+	v := strings.TrimSpace(row["key-size"])
+	if v == "" {
+		return llx.NilData
+	}
+	if _, err := strconv.ParseInt(v, 10, 64); err == nil {
+		return llx.NilData
+	}
+	return llx.StringData(v)
+}
+
 func certificateArgs(row map[string]string, now time.Time) map[string]*llx.RawData {
 	return map[string]*llx.RawData{
 		"__id":            llx.StringData(rowID("mikrotik.certificate/", row, row["name"])),
@@ -108,6 +123,7 @@ func certificateArgs(row map[string]string, now time.Time) map[string]*llx.RawDa
 		"fingerprint":     llx.StringData(row["fingerprint"]),
 		"keyType":         llx.StringData(row["key-type"]),
 		"keySize":         certificateKeySize(row),
+		"keyCurve":        certificateKeyCurve(row),
 		"digestAlgorithm": llx.StringData(row["digest-algorithm"]),
 		"keyUsage":        listField(row, "key-usage"),
 		"invalidBefore":   llx.TimeDataPtr(parseRouterOSTime(row["invalid-before"])),

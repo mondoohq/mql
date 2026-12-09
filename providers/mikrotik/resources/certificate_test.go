@@ -141,6 +141,35 @@ func TestCertificateKeySize(t *testing.T) {
 	assert.Nil(t, args["keySize"].Value)
 }
 
+func TestCertificateKeyCurve(t *testing.T) {
+	// Measured: RouterOS CHR 7.25.3 arm64, 2026-12-09. Certificates added with
+	// key-size=prime256v1, secp384r1, and 2048 list key-type=ec with the curve
+	// in key-size, and key-type=rsa with the bit count.
+	for in, want := range map[string]any{
+		"prime256v1": "prime256v1",
+		"secp384r1":  "secp384r1",
+		"2048":       nil,
+	} {
+		args := certificateArgs(map[string]string{"name": "c", "key-size": in}, time.Now())
+		assert.Equal(t, want, args["keyCurve"].Value, "key-size %q", in)
+	}
+
+	// Synthetic: the other curve in the RouterOS key-size enum, a curve this
+	// provider has no bit size for, surrounding whitespace, and an empty or
+	// absent key-size; no target showed these.
+	for in, want := range map[string]any{
+		"secp521r1":       "secp521r1",
+		"brainpoolP512r1": "brainpoolP512r1",
+		" secp521r1 ":     "secp521r1",
+		"":                nil,
+	} {
+		args := certificateArgs(map[string]string{"name": "c", "key-size": in}, time.Now())
+		assert.Equal(t, want, args["keyCurve"].Value, "key-size %q", in)
+	}
+	args := certificateArgs(map[string]string{"name": "c"}, time.Now())
+	assert.Nil(t, args["keyCurve"].Value)
+}
+
 func TestCertificateArgsAbsentAttributes(t *testing.T) {
 	// a certificate row that carries only a name must not gain a validity
 	// window, a key size, or a confident "not expired"

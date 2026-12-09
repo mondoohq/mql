@@ -12,15 +12,16 @@ import (
 
 func sshArgs(row map[string]string) map[string]*llx.RawData {
 	return map[string]*llx.RawData{
-		"__id":                     llx.StringData("mikrotik.ssh"),
-		"strongCrypto":             boolField(row, "strong-crypto"),
-		"allowNoneCrypto":          boolField(row, "allow-none-crypto"),
-		"hostKeySize":              sshHostKeySize(row),
-		"hostKeyType":              llx.StringData(row["host-key-type"]),
-		"forwardingEnabled":        llx.StringData(row["forwarding-enabled"]),
-		"alwaysAllowPasswordLogin": alwaysAllowPasswordLogin(row),
-		"passwordAuthentication":   llx.StringData(row["password-authentication"]),
-		"ciphers":                  listField(row, "ciphers"),
+		"__id":                           llx.StringData("mikrotik.ssh"),
+		"strongCrypto":                   boolField(row, "strong-crypto"),
+		"allowNoneCrypto":                boolField(row, "allow-none-crypto"),
+		"hostKeySize":                    sshHostKeySize(row),
+		"hostKeyType":                    llx.StringData(row["host-key-type"]),
+		"forwardingEnabled":              llx.StringData(row["forwarding-enabled"]),
+		"alwaysAllowPasswordLogin":       alwaysAllowPasswordLogin(row),
+		"passwordAuthentication":         llx.StringData(row["password-authentication"]),
+		"ciphers":                        listField(row, "ciphers"),
+		"publickeyAuthenticationOptions": stringField(row, "publickey-authentication-options"),
 	}
 }
 
