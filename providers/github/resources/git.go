@@ -4,8 +4,12 @@
 package resources
 
 import (
+	"encoding/pem"
+	"errors"
+	"strings"
 	"time"
 
+	"github.com/digitorus/pkcs7"
 	"github.com/google/go-github/v93/github"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -23,6 +27,74 @@ func newMqlGitGpgSignature(runtime *plugin.Runtime, sha string, a *github.Signat
 		"payload":   llx.StringData(a.GetPayload()),
 		"signature": llx.StringData(a.GetSignature()),
 	})
+}
+
+// signatureFormat names the format of a commit signature from its armor
+// header: gpg, ssh or x509. It is empty for an unsigned commit and for a
+// header git does not know.
+func signatureFormat(signature string) string {
+	s := strings.TrimSpace(signature)
+	switch {
+	case s == "":
+		return ""
+	case strings.HasPrefix(s, "-----BEGIN PGP SIGNATURE-----"), strings.HasPrefix(s, "-----BEGIN PGP MESSAGE-----"):
+		return "gpg"
+	case strings.HasPrefix(s, "-----BEGIN SSH SIGNATURE-----"):
+		return "ssh"
+	case strings.HasPrefix(s, "-----BEGIN SIGNED MESSAGE-----"):
+		return "x509"
+	}
+	return ""
+}
+
+func (g *mqlGitGpgSignature) format() (string, error) {
+	if g.Signature.Error != nil {
+		return "", g.Signature.Error
+	}
+	return signatureFormat(g.Signature.Data), nil
+}
+
+// smimeCertificatesPEM returns the certificates embedded in an S/MIME commit
+// signature as a PEM bundle, the signer first. A signature in another format
+// returns an empty bundle.
+func smimeCertificatesPEM(signature string) (string, error) {
+	if signatureFormat(signature) != "x509" {
+		return "", nil
+	}
+	block, _ := pem.Decode([]byte(strings.TrimSpace(signature)))
+	if block == nil {
+		return "", errors.New("S/MIME commit signature is not valid PEM")
+	}
+	p7, err := pkcs7.Parse(block.Bytes)
+	if err != nil {
+		return "", err
+	}
+	signer := p7.GetOnlySigner()
+	ders := make([][]byte, 0, len(p7.Certificates))
+	if signer != nil {
+		ders = append(ders, signer.Raw)
+	}
+	for _, c := range p7.Certificates {
+		if c == nil || c == signer {
+			continue
+		}
+		ders = append(ders, c.Raw)
+	}
+	return derToPEM(ders...), nil
+}
+
+func (g *mqlGitGpgSignature) certificates() ([]any, error) {
+	if g.Signature.Error != nil {
+		return nil, g.Signature.Error
+	}
+	bundle, err := smimeCertificatesPEM(g.Signature.Data)
+	if err != nil {
+		return nil, llx.MalformedData(err)
+	}
+	if bundle == "" {
+		return []any{}, nil
+	}
+	return networkCertificates(g.MqlRuntime, bundle)
 }
 
 func (g *mqlGitCommitAuthor) id() (string, error) {

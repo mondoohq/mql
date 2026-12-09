@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/github"
 option go_package = "go.mondoo.com/mql/providers/github/resources"
@@ -73,6 +74,18 @@ private git.gpgSignature @defaults("sha") {
   //
   // The armor header names the format: GPG, SSH, or S/MIME.
   signature string
+  // Signature format
+  //
+  // One of `gpg`, `ssh`, or `x509` (S/MIME, as written by gitsign or `git -c gpg.format=x509`),
+  // read from the armor header of `signature`. Empty for an unsigned commit or an
+  // unrecognized header.
+  format() string
+  // Certificates carried in an X.509 signature
+  //
+  // The signer certificate and any chain certificates embedded in the S/MIME
+  // signature, with their key and signature algorithms, issuer, subject alternative
+  // names, and validity. Empty for GPG and SSH signatures and for unsigned commits.
+  certificates() []network.certificate
 }
 
 // GitHub Organization
@@ -564,6 +577,12 @@ private github.organization.samlConfig @defaults("enabled ssoUrl") {
   signatureMethod string
   // The IdP X.509 certificate (PEM)
   idpCertificate string
+  // IdP signing certificate
+  //
+  // The parsed `idpCertificate` that GitHub uses to validate SAML assertions, with
+  // its key algorithm and size, signature algorithm, issuer, and validity. Null when
+  // SSO is not configured.
+  certificate() network.certificate
 }
 
 // IP allow list configuration for a GitHub organization
@@ -1472,7 +1491,7 @@ private github.repository.copilotCloudAgent @defaults("isFirewallEnabled require
 // vs. workflow-based), the source `sourceBranch` and `sourcePath` (for legacy
 // builds), the `cname` custom domain and whether `httpsEnforced` is on, plus
 // the `httpsCertificateState`, `httpsCertificateDescription`,
-// `httpsCertificateDomains`, and `httpsCertificateExpiresAt` (YYYY-MM-DD) of the
+// `httpsCertificateDomains`, and `httpsCertificateExpiration` of the
 // auto-issued certificate. The `public` flag indicates whether the site is
 // publicly visible regardless of repository visibility, and `custom404` is true
 // when the site provides a custom 404 page.
@@ -1512,8 +1531,15 @@ private github.repository.pages @defaults("status cname httpsEnforced") {
   httpsCertificateDescription string
   // Domains covered by the HTTPS certificate
   httpsCertificateDomains []string
-  // Date the HTTPS certificate expires (YYYY-MM-DD), empty if unknown
-  httpsCertificateExpiresAt string
+  // Date the HTTPS certificate expires (YYYY-MM-DD)
+  //
+  // Deprecated in favor of httpsCertificateExpiration, which carries the same date as a time.
+  httpsCertificateExpiresAt @maturity("deprecated") string
+  // Date the HTTPS certificate expires
+  //
+  // Midnight UTC of the expiry date GitHub reports. Null when no certificate is
+  // provisioned or the date is unknown.
+  httpsCertificateExpiration time
   // Branch the site is built from (legacy builds only)
   sourceBranch string
   // Path within the branch the site is built from
@@ -2042,6 +2068,42 @@ private github.releaseAsset @defaults("name size") {
   updatedAt time
   // User who uploaded the asset
   uploader github.user
+  // Artifact attestations for the asset's digest
+  //
+  // Sigstore attestations (build provenance, SBOMs, and other in-toto predicates)
+  // recorded in the repository for this asset's `digest`. Empty when the asset has no
+  // digest or no attestation.
+  attestations() []github.attestation
+}
+
+// GitHub artifact attestation
+//
+// Sigstore attestation that GitHub stores for an artifact digest. The
+// `predicateType` names what is attested (for example SLSA build provenance), the
+// `certificate` is the short-lived signing certificate with its key and signature
+// algorithms and the signing workflow in its subject alternative names, and
+// `transparencyLogIntegratedAt` is when the public transparency log recorded it.
+private github.attestation @defaults("predicateType") {
+  // Sigstore bundle media type, which carries the bundle format version
+  bundleMediaType string
+  // In-toto predicate type of the attested statement
+  //
+  // For example `https://slsa.dev/provenance/v1` or `https://spdx.dev/Document/v2.3`.
+  predicateType string
+  // Who created the attestation
+  //
+  // `github` for attestations GitHub creates itself, `user` for attestations a
+  // workflow created.
+  initiator string
+  // Signing certificate
+  //
+  // Null when the attestation was signed with a public key instead of a certificate.
+  certificate() network.certificate
+  // Time the transparency log recorded the attestation
+  //
+  // Null for an attestation that no transparency log recorded, such as one that
+  // only carries a timestamp from GitHub's timestamp authority.
+  transparencyLogIntegratedAt time
 }
 
 // GitHub webhook

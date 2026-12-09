@@ -275,7 +275,7 @@ func TestReleaseAssetID(t *testing.T) {
 // Synthetic: assets map from the release listing; absent values read null.
 func TestReleaseAssetsToMql(t *testing.T) {
 	runtime := prefetchRuntime()
-	res, err := releaseAssetsToMql(runtime, "https://github.com/acme/app/releases/tag/v1", []*github.ReleaseAsset{
+	res, err := releaseAssetsToMql(runtime, "acme", "app", "https://github.com/acme/app/releases/tag/v1", []*github.ReleaseAsset{
 		nil,
 		{
 			ID:            github.Ptr(int64(1)),
@@ -295,6 +295,8 @@ func TestReleaseAssetsToMql(t *testing.T) {
 	assert.Equal(t, int64(1024), a.Size.Data)
 	assert.Equal(t, int64(7), a.DownloadCount.Data)
 	assert.Equal(t, "sha256:abc", a.Digest.Data)
+	assert.Equal(t, "acme", a.cacheOwner, "attestations are listed under the asset's repository")
+	assert.Equal(t, "app", a.cacheRepo)
 
 	b := res[1].(*mqlGithubReleaseAsset)
 	assert.True(t, b.Digest.IsNull(), "an asset without a recorded digest reads null")
