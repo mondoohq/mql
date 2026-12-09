@@ -324,9 +324,9 @@ grafana.ssoSettings @defaults("provider source") {
   //
   // Raw provider configuration as returned by Grafana, with secret
   // fields (client secrets, private keys) redacted server-side. Keys
-  // are provider-specific; common ones include `enabled`,
-  // `allow_sign_up`, `allowed_domains`, `allowed_organizations`, and
-  // `allowed_groups`. The `enabled`, `allowSignUp`, and
+  // are provider-specific and in lowerCamelCase; common ones include
+  // `enabled`, `allowSignUp`, `allowedDomains`, `allowedOrganizations`,
+  // and `allowedGroups`. The `enabled`, `allowSignUp`, and
   // `hasDomainRestriction` fields summarize the most security-relevant
   // of these.
   settings dict
@@ -334,8 +334,8 @@ grafana.ssoSettings @defaults("provider source") {
   allowSignUp bool
   // Whether sign-in is restricted to an allowed set
   //
-  // True when any of the `allowed_domains`, `allowed_organizations`,
-  // or `allowed_groups` provider settings is non-empty, meaning
+  // True when any of the `allowedDomains`, `allowedOrganizations`,
+  // or `allowedGroups` provider settings is non-empty, meaning
   // sign-in through this provider is limited rather than open to any
   // authenticated user.
   hasDomainRestriction bool
@@ -362,7 +362,11 @@ grafana.samlSettings @defaults("enabled") {
   source string
   // SAML signature algorithm (e.g., rsa-sha256)
   signatureAlgorithm string
-  // Whether the SP-initiated request is signed
+  // Whether outgoing SAML requests are signed
+  //
+  // Grafana signs authentication and logout requests whenever a
+  // signature algorithm is configured, so this is true exactly when
+  // `signatureAlgorithm` is set.
   signRequests bool
   // Whether single-logout is enabled
   singleLogoutEnabled bool
@@ -370,17 +374,16 @@ grafana.samlSettings @defaults("enabled") {
   allowIdpInitiated bool
   // Whether new users are auto-registered on first login
   allowSignUp bool
-  // Comma-separated list of allowed organizations
+  // Comma-separated list of IdP organizations allowed to sign in
   allowedOrganizations string
-  // Whether email-based skip-org-role-sync is enabled
+  // Whether organization role sync from SAML is skipped
   skipOrgRoleSync bool
   // Raw Grafana SAML provider configuration
   //
   // Complete SAML settings map as returned by Grafana, keyed by the
-  // snake_case option names (for example `signature_algorithm`,
-  // `signed_requests`, `single_logout`, `allow_idp_initiated`,
-  // `allow_sign_up`, `allowed_organizations`, `allowed_domains`,
-  // `allowed_groups`, `skip_org_role_sync`, and the IdP metadata and
+  // lowerCamelCase option names (for example `signatureAlgorithm`,
+  // `singleLogout`, `allowIdpInitiated`, `allowSignUp`,
+  // `allowedOrganizations`, `skipOrgRoleSync`, and the IdP metadata and
   // certificate options). The other fields on this resource surface
   // the security-relevant keys individually. Secret values are
   // redacted by Grafana.

@@ -69,14 +69,7 @@ func buildSsoSettingsResource(runtime *plugin.Runtime, s grafanaSsoSettingsJSON)
 		return nil, fmt.Errorf("grafana: converting sso settings for %s: %w", s.Provider, err)
 	}
 
-	enabled := boolFromAny(s.Settings["enabled"])
-	allowSignUp := boolFromAny(s.Settings["allow_sign_up"])
-
-	// hasDomainRestriction: any of allowed_domains, allowed_organizations,
-	// allowed_groups limit who can sign in.
-	hasRestriction := strings.TrimSpace(stringFromAny(s.Settings["allowed_domains"])) != "" ||
-		strings.TrimSpace(stringFromAny(s.Settings["allowed_organizations"])) != "" ||
-		strings.TrimSpace(stringFromAny(s.Settings["allowed_groups"])) != ""
+	enabled, allowSignUp, hasRestriction := ssoSettingsSummary(s.Settings)
 
 	return CreateResource(runtime, "grafana.ssoSettings", map[string]*llx.RawData{
 		"provider":             llx.StringData(s.Provider),
@@ -157,15 +150,7 @@ func (g *mqlGrafana) samlSettings() (*mqlGrafanaSamlSettings, error) {
 		return nil, fmt.Errorf("grafana: converting saml settings: %w", err)
 	}
 
-	args["enabled"] = llx.BoolData(boolFromAny(saml.Settings["enabled"]))
-	args["source"] = llx.StringData(saml.Source)
-	args["signatureAlgorithm"] = llx.StringData(stringFromAny(saml.Settings["signature_algorithm"]))
-	args["signRequests"] = llx.BoolData(boolFromAny(saml.Settings["signed_requests"]))
-	args["singleLogoutEnabled"] = llx.BoolData(boolFromAny(saml.Settings["single_logout"]))
-	args["allowIdpInitiated"] = llx.BoolData(boolFromAny(saml.Settings["allow_idp_initiated"]))
-	args["allowSignUp"] = llx.BoolData(boolFromAny(saml.Settings["allow_sign_up"]))
-	args["allowedOrganizations"] = llx.StringData(stringFromAny(saml.Settings["allowed_organizations"]))
-	args["skipOrgRoleSync"] = llx.BoolData(boolFromAny(saml.Settings["skip_org_role_sync"]))
+	applySamlSettings(args, saml)
 	args["settings"] = llx.DictData(settingsDict)
 
 	res, err := CreateResource(g.MqlRuntime, "grafana.samlSettings", args)
@@ -197,4 +182,89 @@ func stringFromAny(v any) string {
 		return s
 	}
 	return ""
+}
+
+// ssoSettingsSummary derives the enabled, allowSignUp and hasDomainRestriction
+// fields of grafana.ssoSettings from a provider's settings map.
+func ssoSettingsSummary(settings map[string]any) (enabled bool, allowSignUp bool, hasRestriction bool) {
+	enabled = boolFromAny(ssoSetting(settings, "enabled"))
+	allowSignUp = boolFromAny(ssoSetting(settings, "allow_sign_up"))
+	// Any of the allowed_* lists limits who can sign in.
+	hasRestriction = len(listFromAny(ssoSetting(settings, "allowed_domains"))) > 0 ||
+		len(listFromAny(ssoSetting(settings, "allowed_organizations"))) > 0 ||
+		len(listFromAny(ssoSetting(settings, "allowed_groups"))) > 0
+	return enabled, allowSignUp, hasRestriction
+}
+
+// applySamlSettings fills the grafana.samlSettings fields from a decoded
+// /api/v1/sso-settings/saml response.
+func applySamlSettings(args map[string]*llx.RawData, saml grafanaSsoSettingsJSON) {
+	sigAlg := strings.TrimSpace(stringFromAny(ssoSetting(saml.Settings, "signature_algorithm")))
+	args["enabled"] = llx.BoolData(boolFromAny(ssoSetting(saml.Settings, "enabled")))
+	args["source"] = llx.StringData(saml.Source)
+	args["signatureAlgorithm"] = llx.StringData(sigAlg)
+	// Grafana has no separate switch for request signing: it signs
+	// AuthnRequests and logout requests whenever signature_algorithm is set.
+	args["signRequests"] = llx.BoolData(sigAlg != "")
+	args["singleLogoutEnabled"] = llx.BoolData(boolFromAny(ssoSetting(saml.Settings, "single_logout")))
+	args["allowIdpInitiated"] = llx.BoolData(boolFromAny(ssoSetting(saml.Settings, "allow_idp_initiated")))
+	args["allowSignUp"] = llx.BoolData(boolFromAny(ssoSetting(saml.Settings, "allow_sign_up")))
+	args["allowedOrganizations"] = llx.StringData(strings.Join(listFromAny(ssoSetting(saml.Settings, "allowed_organizations")), ","))
+	args["skipOrgRoleSync"] = llx.BoolData(boolFromAny(ssoSetting(saml.Settings, "skip_org_role_sync")))
+}
+
+// ssoSetting looks up a setting by its snake_case option name. The SSO
+// settings API returns keys in lowerCamelCase (Grafana converts them in
+// SSOSettings.MarshalJSON), so that form is tried first; the snake_case form
+// is kept as a fallback.
+func ssoSetting(settings map[string]any, snakeKey string) any {
+	if v, ok := settings[snakeToLowerCamel(snakeKey)]; ok {
+		return v
+	}
+	return settings[snakeKey]
+}
+
+func snakeToLowerCamel(s string) string {
+	parts := strings.Split(s, "_")
+	for i := 1; i < len(parts); i++ {
+		if parts[i] != "" {
+			parts[i] = strings.ToUpper(parts[i][:1]) + parts[i][1:]
+		}
+	}
+	return strings.Join(parts, "")
+}
+
+// listFromAny reads a list-valued SSO setting. Grafana stores these as a
+// JSON array, as a JSON-encoded array string (what the Grafana UI saves, so
+// an empty selection is "[]"), or as a comma or space separated string (the
+// config file form).
+func listFromAny(v any) []string {
+	var items []string
+	switch x := v.(type) {
+	case []any:
+		for _, e := range x {
+			if s, ok := e.(string); ok {
+				items = append(items, s)
+			}
+		}
+	case []string:
+		items = x
+	case string:
+		t := strings.TrimSpace(x)
+		var arr []string
+		if strings.HasPrefix(t, "[") && strings.HasSuffix(t, "]") && json.Unmarshal([]byte(t), &arr) == nil {
+			items = arr
+		} else {
+			items = strings.FieldsFunc(t, func(r rune) bool {
+				return r == ',' || r == ' ' || r == '\t' || r == '\n'
+			})
+		}
+	}
+	out := make([]string, 0, len(items))
+	for _, s := range items {
+		if s = strings.TrimSpace(s); s != "" {
+			out = append(out, s)
+		}
+	}
+	return out
 }
