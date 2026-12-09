@@ -1720,6 +1720,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"digitalocean.database.caCertificate": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanDatabase).GetCaCertificate()).ToDataRes(types.String)
 	},
+	"digitalocean.database.caCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDatabase).GetCaCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
 	"digitalocean.database.storageAutoscaleEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanDatabase).GetStorageAutoscaleEnabled()).ToDataRes(types.Bool)
 	},
@@ -1857,6 +1860,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"digitalocean.database.logsink.indexRetentionDays": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanDatabaseLogsink).GetIndexRetentionDays()).ToDataRes(types.Int)
+	},
+	"digitalocean.database.logsink.caCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDatabaseLogsink).GetCaCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"digitalocean.database.logsink.clientCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanDatabaseLogsink).GetClientCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
 	},
 	"digitalocean.database.backup.databaseId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanDatabaseBackup).GetDatabaseId()).ToDataRes(types.String)
@@ -2221,6 +2230,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"digitalocean.loadBalancer.domains": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanLoadBalancer).GetDomains()).ToDataRes(types.Array(types.Dict))
 	},
+	"digitalocean.loadBalancer.domainCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanLoadBalancer).GetDomainCertificates()).ToDataRes(types.Array(types.Resource("digitalocean.certificate")))
+	},
 	"digitalocean.loadBalancer.glbSettings": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanLoadBalancer).GetGlbSettings()).ToDataRes(types.Dict)
 	},
@@ -2427,6 +2439,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"digitalocean.kubernetes.cluster.endpoint": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanKubernetesCluster).GetEndpoint()).ToDataRes(types.String)
+	},
+	"digitalocean.kubernetes.cluster.caCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigitaloceanKubernetesCluster).GetCaCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
 	},
 	"digitalocean.kubernetes.cluster.statusMessage": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigitaloceanKubernetesCluster).GetStatusMessage()).ToDataRes(types.String)
@@ -6202,6 +6217,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDigitaloceanDatabase).CaCertificate, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"digitalocean.database.caCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDatabase).CaCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"digitalocean.database.storageAutoscaleEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDigitaloceanDatabase).StorageAutoscaleEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -6392,6 +6411,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"digitalocean.database.logsink.indexRetentionDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDigitaloceanDatabaseLogsink).IndexRetentionDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"digitalocean.database.logsink.caCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDatabaseLogsink).CaCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"digitalocean.database.logsink.clientCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanDatabaseLogsink).ClientCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"digitalocean.database.backup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -6918,6 +6945,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDigitaloceanLoadBalancer).Domains, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"digitalocean.loadBalancer.domainCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanLoadBalancer).DomainCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"digitalocean.loadBalancer.glbSettings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDigitaloceanLoadBalancer).GlbSettings, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
@@ -7220,6 +7251,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"digitalocean.kubernetes.cluster.endpoint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDigitaloceanKubernetesCluster).Endpoint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"digitalocean.kubernetes.cluster.caCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigitaloceanKubernetesCluster).CaCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"digitalocean.kubernetes.cluster.statusMessage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -14221,6 +14256,7 @@ type mqlDigitaloceanDatabase struct {
 	LatestBackupAt                   plugin.TValue[*time.Time]
 	BackupCount                      plugin.TValue[int64]
 	CaCertificate                    plugin.TValue[string]
+	CaCertificates                   plugin.TValue[[]any]
 	StorageAutoscaleEnabled          plugin.TValue[bool]
 	StorageAutoscaleThresholdPercent plugin.TValue[int64]
 	StorageAutoscaleIncrementGib     plugin.TValue[int64]
@@ -14517,6 +14553,22 @@ func (c *mqlDigitaloceanDatabase) GetCaCertificate() *plugin.TValue[string] {
 	})
 }
 
+func (c *mqlDigitaloceanDatabase) GetCaCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CaCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.database", c.__id, "caCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.caCertificates()
+	})
+}
+
 func (c *mqlDigitaloceanDatabase) GetStorageAutoscaleEnabled() *plugin.TValue[bool] {
 	return &c.StorageAutoscaleEnabled
 }
@@ -14778,7 +14830,7 @@ func (c *mqlDigitaloceanDatabaseTopic) GetCleanupPolicy() *plugin.TValue[string]
 type mqlDigitaloceanDatabaseLogsink struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlDigitaloceanDatabaseLogsinkInternal it will be used here
+	mqlDigitaloceanDatabaseLogsinkInternal
 	DatabaseId         plugin.TValue[string]
 	Database           plugin.TValue[*mqlDigitaloceanDatabase]
 	SinkId             plugin.TValue[string]
@@ -14791,6 +14843,8 @@ type mqlDigitaloceanDatabaseLogsink struct {
 	Format             plugin.TValue[string]
 	IndexPrefix        plugin.TValue[string]
 	IndexRetentionDays plugin.TValue[int64]
+	CaCertificates     plugin.TValue[[]any]
+	ClientCertificates plugin.TValue[[]any]
 }
 
 // createDigitaloceanDatabaseLogsink creates a new instance of this resource
@@ -14883,6 +14937,38 @@ func (c *mqlDigitaloceanDatabaseLogsink) GetIndexPrefix() *plugin.TValue[string]
 
 func (c *mqlDigitaloceanDatabaseLogsink) GetIndexRetentionDays() *plugin.TValue[int64] {
 	return &c.IndexRetentionDays
+}
+
+func (c *mqlDigitaloceanDatabaseLogsink) GetCaCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CaCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.database.logsink", c.__id, "caCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.caCertificates()
+	})
+}
+
+func (c *mqlDigitaloceanDatabaseLogsink) GetClientCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ClientCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.database.logsink", c.__id, "clientCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.clientCertificates()
+	})
 }
 
 // mqlDigitaloceanDatabaseBackup for the digitalocean.database.backup resource
@@ -15883,6 +15969,7 @@ type mqlDigitaloceanLoadBalancer struct {
 	FirewallAllow                plugin.TValue[[]any]
 	FirewallDeny                 plugin.TValue[[]any]
 	Domains                      plugin.TValue[[]any]
+	DomainCertificates           plugin.TValue[[]any]
 	GlbSettings                  plugin.TValue[any]
 	TargetLoadBalancers          plugin.TValue[[]any]
 	Exposure                     plugin.TValue[*mqlDigitaloceanNetworkExposure]
@@ -16111,6 +16198,22 @@ func (c *mqlDigitaloceanLoadBalancer) GetFirewallDeny() *plugin.TValue[[]any] {
 
 func (c *mqlDigitaloceanLoadBalancer) GetDomains() *plugin.TValue[[]any] {
 	return &c.Domains
+}
+
+func (c *mqlDigitaloceanLoadBalancer) GetDomainCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DomainCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.loadBalancer", c.__id, "domainCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.domainCertificates()
+	})
 }
 
 func (c *mqlDigitaloceanLoadBalancer) GetGlbSettings() *plugin.TValue[any] {
@@ -16733,6 +16836,7 @@ type mqlDigitaloceanKubernetesCluster struct {
 	MaintenancePolicy                        plugin.TValue[any]
 	Ipv4                                     plugin.TValue[string]
 	Endpoint                                 plugin.TValue[string]
+	CaCertificates                           plugin.TValue[[]any]
 	StatusMessage                            plugin.TValue[string]
 	RegistryEnabled                          plugin.TValue[bool]
 	ControlPlaneFirewallEnabled              plugin.TValue[bool]
@@ -16888,6 +16992,22 @@ func (c *mqlDigitaloceanKubernetesCluster) GetIpv4() *plugin.TValue[string] {
 
 func (c *mqlDigitaloceanKubernetesCluster) GetEndpoint() *plugin.TValue[string] {
 	return &c.Endpoint
+}
+
+func (c *mqlDigitaloceanKubernetesCluster) GetCaCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CaCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("digitalocean.kubernetes.cluster", c.__id, "caCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.caCertificates()
+	})
 }
 
 func (c *mqlDigitaloceanKubernetesCluster) GetStatusMessage() *plugin.TValue[string] {

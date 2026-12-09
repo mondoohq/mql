@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/digitalocean"
 option go_package = "go.mondoo.com/mql/providers/digitalocean/resources"
@@ -1255,6 +1256,12 @@ digitalocean.database @defaults("id name engine") {
   backupCount() int
   // PEM-encoded X.509 CA certificate that signs the cluster's TLS endpoint (clients use this to verify connections)
   caCertificate() string
+  // CA certificates that sign the cluster's TLS endpoint
+  //
+  // The certificates parsed from `caCertificate`, each with its subject,
+  // issuer, validity period, signature algorithm, and public key algorithm
+  // and size. Empty when the cluster has no CA certificate.
+  caCertificates() []network.certificate
   // Whether storage autoscaling is enabled for the cluster
   storageAutoscaleEnabled bool
   // Disk-usage percentage that triggers an autoscale storage increase; null when autoscaling is disabled
@@ -1396,8 +1403,10 @@ private digitalocean.database.topic @defaults("name state replicationFactor") {
 // search-cluster sink, with `tlsEnabled` reporting whether the delivery
 // is encrypted. An empty `logsinks` list on a production cluster means
 // its logs live only inside the retention window DigitalOcean keeps, so
-// nothing survives for later investigation. The certificate and key
-// material configured on a sink is deliberately not exposed.
+// nothing survives for later investigation. The CA and client
+// certificates configured for TLS delivery are parsed into
+// `caCertificates` and `clientCertificates`; the client private key is
+// not exposed.
 private digitalocean.database.logsink @defaults("name type tlsEnabled") {
   // ID of the parent database cluster
   databaseId string
@@ -1425,6 +1434,17 @@ private digitalocean.database.logsink @defaults("name type tlsEnabled") {
   indexPrefix string
   // Days a search-cluster sink keeps an index before removing it; null when unset
   indexRetentionDays int
+  // CA certificates the sink trusts when verifying the log destination
+  //
+  // Parsed from the CA bundle configured on the sink, each with its key
+  // algorithm and size, signature algorithm, and validity period. Empty when
+  // no CA is configured.
+  caCertificates() []network.certificate
+  // Client certificates the sink presents to the log destination for mutual TLS
+  //
+  // Parsed from the client certificate configured on the sink, with any chain
+  // certificates included. Empty when no client certificate is configured.
+  clientCertificates() []network.certificate
 }
 
 // DigitalOcean database automated backup
@@ -1827,6 +1847,12 @@ digitalocean.loadBalancer @defaults("id name status") {
   firewallDeny []string
   // Managed domains served by a global load balancer (each dict: name, isManaged, certificateId, status)
   domains []dict
+  // TLS certificates bound to the domains a global load balancer serves
+  //
+  // Each certificate referenced by an entry in `domains`, listed once even
+  // when several domains share it. Empty for a regional load balancer or a
+  // global one whose domains carry no certificate.
+  domainCertificates() []digitalocean.certificate
   // Global load balancer routing settings (each dict: targetProtocol, targetPort, cdnEnabled)
   glbSettings dict
   // Regional load balancers this global load balancer distributes traffic to
@@ -2062,6 +2088,13 @@ digitalocean.kubernetes.cluster @defaults("id name version") {
   ipv4 string
   // Public endpoint URL of the cluster's API server
   endpoint string
+  // CA certificates that sign the cluster's API server certificate
+  //
+  // The certificate authority kubectl and other clients trust when they
+  // connect to `endpoint`, each with its subject, validity period, signature
+  // algorithm, and public key algorithm and size. Empty while the cluster has
+  // no control plane to issue credentials for.
+  caCertificates() []network.certificate
   // Status detail message (e.g., the reason for a degraded or errored state)
   statusMessage string
   // Whether the integrated DigitalOcean Container Registry is enabled for the cluster
@@ -2949,7 +2982,9 @@ digitalocean.cdn @defaults("id origin") {
   // TTL in seconds
   ttl int
   // TLS certificate ID
-  certificateId string
+  //
+  // Deprecated in favor of `certificate`, which resolves the certificate this ID names.
+  certificateId @maturity("deprecated") @replaced_by("digitalocean.cdn.certificate") string
   // TLS certificate bound to the endpoint; null when none is configured
   certificate() digitalocean.certificate
   // Custom domain

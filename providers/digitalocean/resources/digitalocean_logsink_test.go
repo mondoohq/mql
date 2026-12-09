@@ -42,8 +42,9 @@ func TestLogsinkArgs_Rsyslog(t *testing.T) {
 	assert.Equal(t, "", args["indexPrefix"].Value)
 	assert.Nil(t, args["indexRetentionDays"].Value)
 
-	// The CA, client key, and client certificate configured on a sink are
-	// credentials. They must never reach a field, under any name.
+	// The client key configured on a sink is a credential and must never
+	// reach a field, under any name. The CA and client certificate reach
+	// only the parsed certificate accessors, never a raw string field.
 	for _, forbidden := range []string{"ca", "key", "cert", "certificate", "privateKey"} {
 		_, present := args[forbidden]
 		assert.False(t, present, "logsink args must not carry %q", forbidden)
