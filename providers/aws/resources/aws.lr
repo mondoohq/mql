@@ -20739,7 +20739,7 @@ private aws.apigatewayv2.domainName @defaults("domainName routingMode") {
   // certificateUploadDate, domainNameStatus, domainNameStatusMessage,
   // endpointType (REGIONAL or EDGE), hostedZoneId, ipAddressType,
   // ownershipVerificationCertificateArn, and securityPolicy (TLS_1_0 or TLS_1_2).
-  domainNameConfigurations @maturity("deprecated") []dict
+  domainNameConfigurations @maturity("deprecated") @replaced_by("aws.apigatewayv2.domainName.configurations") []dict
   // Endpoint configurations of the domain name
   //
   // Each configuration holds the TLS security policy, endpoint type, and ACM
