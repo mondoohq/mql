@@ -562,6 +562,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ansible.vault.variable.file": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAnsibleVaultVariable).GetFile()).ToDataRes(types.String)
 	},
+	"ansible.vault.variable.format": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAnsibleVaultVariable).GetFormat()).ToDataRes(types.String)
+	},
+	"ansible.vault.variable.cipher": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAnsibleVaultVariable).GetCipher()).ToDataRes(types.String)
+	},
+	"ansible.vault.variable.vaultId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAnsibleVaultVariable).GetVaultId()).ToDataRes(types.String)
+	},
 	"ansible.play.roleApplication.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAnsiblePlayRoleApplication).GetName()).ToDataRes(types.String)
 	},
@@ -1172,6 +1181,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ansible.vault.variable.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAnsibleVaultVariable).File, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ansible.vault.variable.format": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAnsibleVaultVariable).Format, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ansible.vault.variable.cipher": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAnsibleVaultVariable).Cipher, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ansible.vault.variable.vaultId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAnsibleVaultVariable).VaultId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"ansible.play.roleApplication.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2921,8 +2942,11 @@ type mqlAnsibleVaultVariable struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlAnsibleVaultVariableInternal it will be used here
-	Key  plugin.TValue[string]
-	File plugin.TValue[string]
+	Key     plugin.TValue[string]
+	File    plugin.TValue[string]
+	Format  plugin.TValue[string]
+	Cipher  plugin.TValue[string]
+	VaultId plugin.TValue[string]
 }
 
 // createAnsibleVaultVariable creates a new instance of this resource
@@ -2963,6 +2987,18 @@ func (c *mqlAnsibleVaultVariable) GetKey() *plugin.TValue[string] {
 
 func (c *mqlAnsibleVaultVariable) GetFile() *plugin.TValue[string] {
 	return &c.File
+}
+
+func (c *mqlAnsibleVaultVariable) GetFormat() *plugin.TValue[string] {
+	return &c.Format
+}
+
+func (c *mqlAnsibleVaultVariable) GetCipher() *plugin.TValue[string] {
+	return &c.Cipher
+}
+
+func (c *mqlAnsibleVaultVariable) GetVaultId() *plugin.TValue[string] {
+	return &c.VaultId
 }
 
 // mqlAnsiblePlayRoleApplication for the ansible.play.roleApplication resource

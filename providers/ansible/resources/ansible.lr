@@ -493,12 +493,20 @@ ansible.vault.file @defaults("path") {
 //
 // Single variable encrypted in place with a `!vault` tag inside an
 // otherwise-plaintext file. The `key` is the variable's key path within the
-// file and `file` is the file that contains it.
+// file and `file` is the file that contains it. `format`, `cipher`, and
+// `vaultId` come from the `$ANSIBLE_VAULT` header that starts the encrypted
+// value.
 ansible.vault.variable @defaults("key") {
   // Key path of the encrypted variable within its file
   key string
   // Absolute path of the file containing the encrypted variable
   file string
+  // Vault format version from the header (for example 1.1 or 1.2)
+  format string
+  // Cipher named in the header (for example AES256)
+  cipher string
+  // Vault-id label from the header, when present (format 1.2 and later)
+  vaultId string
 }
 
 // Role applied by a play
