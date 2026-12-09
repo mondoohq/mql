@@ -89,14 +89,7 @@ func (a *mqlAwsSagemaker) getEndpoints(conn *connection.AwsConnection) []*jobpoo
 					}
 
 					mqlEndpoint, err := CreateResource(a.MqlRuntime, ResourceAwsSagemakerEndpoint,
-						map[string]*llx.RawData{
-							"arn":            llx.StringDataPtr(endpoint.EndpointArn),
-							"name":           llx.StringDataPtr(endpoint.EndpointName),
-							"region":         llx.StringData(region),
-							"createdAt":      llx.TimeDataPtr(endpoint.CreationTime),
-							"lastModifiedAt": llx.TimeDataPtr(endpoint.LastModifiedTime),
-							"status":         llx.StringData(string(endpoint.EndpointStatus)),
-						})
+						sagemakerEndpointArgs(endpoint, region))
 					if err != nil {
 						return nil, err
 					}
@@ -113,6 +106,80 @@ func (a *mqlAwsSagemaker) getEndpoints(conn *connection.AwsConnection) []*jobpoo
 		tasks = append(tasks, jobpool.NewJob(f))
 	}
 	return tasks
+}
+
+// sagemakerEndpointArgs maps a listed endpoint onto the fields
+// aws.sagemaker.endpoint declares, for the lister and the init alike.
+func sagemakerEndpointArgs(endpoint sagemakerTypes.EndpointSummary, region string) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"arn":            llx.StringDataPtr(endpoint.EndpointArn),
+		"name":           llx.StringDataPtr(endpoint.EndpointName),
+		"region":         llx.StringData(region),
+		"createdAt":      llx.TimeDataPtr(endpoint.CreationTime),
+		"lastModifiedAt": llx.TimeDataPtr(endpoint.LastModifiedTime),
+		"status":         llx.StringData(string(endpoint.EndpointStatus)),
+	}
+}
+
+// findSagemakerEndpoint returns the endpoint whose ARN is endpointArn. SageMaker
+// writes the endpoint name into its ARN in lower case, so an ARN taken from
+// elsewhere may differ in case from the one ListEndpoints returns; ARNs are
+// compared ignoring case.
+func findSagemakerEndpoint(endpoints []sagemakerTypes.EndpointSummary, endpointArn string) (sagemakerTypes.EndpointSummary, bool) {
+	for _, endpoint := range endpoints {
+		if endpoint.EndpointArn != nil && strings.EqualFold(*endpoint.EndpointArn, endpointArn) {
+			return endpoint, true
+		}
+	}
+	return sagemakerTypes.EndpointSummary{}, false
+}
+
+// initAwsSagemakerEndpoint resolves an endpoint from its ARN, which is how a
+// discovered aws-sagemaker-endpoint asset is scanned. The name in an endpoint
+// ARN is lower case and DescribeEndpoint needs the name as created, so the init
+// lists the endpoints of the ARN's region and matches on the ARN instead.
+func initAwsSagemakerEndpoint(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	if len(args) > 2 {
+		return args, nil, nil
+	}
+	if len(args) == 0 {
+		if assetArn := getAssetIdentifier(runtime, connection.PlatformSagemakerEndpoint); assetArn != "" {
+			args["arn"] = llx.StringData(assetArn)
+		}
+	}
+	if args["arn"] == nil {
+		return nil, nil, errors.New("arn required to fetch aws.sagemaker.endpoint")
+	}
+	arnVal, ok := args["arn"].Value.(string)
+	if !ok {
+		return nil, nil, errors.New("wrong type for 'arn' in aws.sagemaker.endpoint initialization, it must be a string")
+	}
+	region, _, err := regionAndIdFromArn(arnVal, "sagemaker", "endpoint")
+	if err != nil {
+		return nil, nil, err
+	}
+
+	conn := runtime.Connection.(*connection.AwsConnection)
+	svc := conn.Sagemaker(region)
+	ctx := context.Background()
+	paginator := sagemaker.NewListEndpointsPaginator(svc, &sagemaker.ListEndpointsInput{})
+	for paginator.HasMorePages() {
+		page, err := paginator.NextPage(ctx)
+		if err != nil {
+			if Is400AccessDeniedError(err) {
+				return nil, nil, llx.Forbidden(err, llx.WithPermissions("sagemaker:ListEndpoints"))
+			}
+			return nil, nil, err
+		}
+		if endpoint, found := findSagemakerEndpoint(page.Endpoints, arnVal); found {
+			res, err := CreateResource(runtime, ResourceAwsSagemakerEndpoint, sagemakerEndpointArgs(endpoint, region))
+			if err != nil {
+				return nil, nil, err
+			}
+			return nil, res, nil
+		}
+	}
+	return nil, nil, fmt.Errorf("aws.sagemaker.endpoint with arn %q not found", arnVal)
 }
 
 // endpointConfig resolves the endpoint's configuration as a typed

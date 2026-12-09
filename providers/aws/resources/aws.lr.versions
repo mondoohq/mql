@@ -1962,6 +1962,7 @@ aws.bedrock.customModel.outputDataConfig 13.10.0
 aws.bedrock.customModel.policyStatements 13.48.2
 aws.bedrock.customModel.region 13.10.0
 aws.bedrock.customModel.resourcePolicy 13.48.2
+aws.bedrock.customModel.tags 14.24.2
 aws.bedrock.customModel.trainingDataBucket 13.51.1
 aws.bedrock.customModel.trainingDataConfig 13.10.0
 aws.bedrock.customModelDeployment 14.6.5

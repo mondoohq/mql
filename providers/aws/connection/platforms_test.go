@@ -17,7 +17,9 @@ import (
 var discoveryPlatformNames = []string{
 	"aws-apigatewayv2-api", "aws-appstream-fleet", "aws-athena-workgroup",
 	"aws-batch-jobdefinition", "aws-bedrock-agent", "aws-bedrock-agentcore-gateway",
-	"aws-bedrock-agentcore-runtime", "aws-directoryservice-directory", "aws-documentdb-instance",
+	"aws-bedrock-agentcore-runtime", "aws-bedrock-custommodel", "aws-bedrock-guardrail",
+	"aws-bedrock-importedmodel", "aws-bedrock-knowledgebase",
+	"aws-directoryservice-directory", "aws-documentdb-instance",
 	"aws-cloudfront-distribution", "aws-cloudtrail-trail", "aws-cloudwatch-loggroup",
 	"aws-documentdb-cluster", "aws-dynamodb-table", "aws-ebs-snapshot", "aws-ebs-volume",
 	"aws-ec2-instance", "aws-ecr-image", "aws-ecr-repository", "aws-ecs-cluster",
@@ -26,7 +28,7 @@ var discoveryPlatformNames = []string{
 	"aws-gateway-restapi", "aws-iam-group", "aws-iam-user", "aws-kms-key",
 	"aws-lambda-function", "aws-mq-broker", "aws-msk-cluster", "aws-neptune-cluster",
 	"aws-opensearch-domain", "aws-rds-dbcluster", "aws-rds-dbinstance", "aws-redshift-cluster",
-	"aws-route53-hostedzone", "aws-s3-bucket", "aws-sagemaker-notebookinstance",
+	"aws-route53-hostedzone", "aws-s3-bucket", "aws-sagemaker-endpoint", "aws-sagemaker-notebookinstance",
 	"aws-sagemaker-processingjob", "aws-sagemaker-trainingjob", "aws-secretsmanager-secret",
 	"aws-security-group", "aws-sns-topic", "aws-sqs-queue", "aws-ssm-instance", "aws-vpc",
 }
@@ -75,6 +77,10 @@ func TestGetPlatformForObjectParity(t *testing.T) {
 	assert.Equal(t, []string{"aws", acc, "bedrock"}, GetPlatformForObject("aws-bedrock-agent", acc).TechnologyUrlSegments)
 	assert.Equal(t, []string{"aws", acc, "bedrock-agentcore"}, GetPlatformForObject("aws-bedrock-agentcore-gateway", acc).TechnologyUrlSegments)
 	assert.Equal(t, []string{"aws", acc, "bedrock-agentcore"}, GetPlatformForObject("aws-bedrock-agentcore-runtime", acc).TechnologyUrlSegments)
+	for _, name := range []string{"aws-bedrock-guardrail", "aws-bedrock-knowledgebase", "aws-bedrock-custommodel", "aws-bedrock-importedmodel"} {
+		assert.Equal(t, []string{"aws", acc, "bedrock"}, GetPlatformForObject(name, acc).TechnologyUrlSegments, name)
+	}
+	assert.Equal(t, []string{"aws", acc, "sagemaker"}, GetPlatformForObject("aws-sagemaker-endpoint", acc).TechnologyUrlSegments)
 
 	// ECS clusters share the ecs segment with containers, instances and task definitions
 	assert.Equal(t, []string{"aws", acc, "ecs"}, GetPlatformForObject("aws-ecs-cluster", acc).TechnologyUrlSegments)
