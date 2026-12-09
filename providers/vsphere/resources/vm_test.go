@@ -13,6 +13,7 @@ import (
 	"github.com/vmware/govmomi/simulator"
 	"github.com/vmware/govmomi/simulator/esx"
 	"github.com/vmware/govmomi/vim25"
+	"github.com/vmware/govmomi/vim25/mo"
 	"github.com/vmware/govmomi/vim25/types"
 	"go.mondoo.com/mql/providers/vsphere/resources/resourceclient"
 )
@@ -188,4 +189,32 @@ func TestVmConfigSettingsFrom_ConfidentialComputing(t *testing.T) {
 		assert.False(t, *got.sgxEnabled)
 		assert.Nil(t, got.sgxRequireAttestation)
 	})
+}
+
+// Synthetic: VM configurations built by hand; no vSphere target was available.
+func TestVmCryptoKeyIds(t *testing.T) {
+	keyId, providerId := vmCryptoKeyIds(nil)
+	assert.Equal(t, "", keyId)
+	assert.Equal(t, "", providerId)
+
+	// Unencrypted VM: a config without a KeyId.
+	keyId, providerId = vmCryptoKeyIds(&mo.VirtualMachine{Config: &types.VirtualMachineConfigInfo{}})
+	assert.Equal(t, "", keyId)
+	assert.Equal(t, "", providerId)
+
+	keyId, providerId = vmCryptoKeyIds(&mo.VirtualMachine{Config: &types.VirtualMachineConfigInfo{
+		KeyId: &types.CryptoKeyId{
+			KeyId:      "4a1f9e5c-0000-4000-8000-000000000002",
+			ProviderId: &types.KeyProviderId{Id: "kms-cluster-b"},
+		},
+	}})
+	assert.Equal(t, "4a1f9e5c-0000-4000-8000-000000000002", keyId)
+	assert.Equal(t, "kms-cluster-b", providerId)
+
+	// A key without a provider keeps its key ID and reports no provider.
+	keyId, providerId = vmCryptoKeyIds(&mo.VirtualMachine{Config: &types.VirtualMachineConfigInfo{
+		KeyId: &types.CryptoKeyId{KeyId: "k2"},
+	}})
+	assert.Equal(t, "k2", keyId)
+	assert.Equal(t, "", providerId)
 }

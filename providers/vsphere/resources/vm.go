@@ -49,11 +49,7 @@ func (v *mqlVsphereVm) advancedSettings() (map[string]any, error) {
 // encryption key via the kmsClusters map on the cached inventory; null when
 // the VM isn't encrypted or the provider isn't in the registered list.
 func (v *mqlVsphereVm) kmsCluster() (*mqlVsphereKmsCluster, error) {
-	if v.vm == nil || v.vm.Config == nil || v.vm.Config.KeyId == nil || v.vm.Config.KeyId.ProviderId == nil {
-		v.KmsCluster.State = plugin.StateIsNull | plugin.StateIsSet
-		return nil, nil
-	}
-	providerId := v.vm.Config.KeyId.ProviderId.Id
+	_, providerId := vmCryptoKeyIds(v.vm)
 	if providerId == "" {
 		v.KmsCluster.State = plugin.StateIsNull | plugin.StateIsSet
 		return nil, nil
@@ -67,6 +63,30 @@ func (v *mqlVsphereVm) kmsCluster() (*mqlVsphereKmsCluster, error) {
 	}
 	v.KmsCluster.State = plugin.StateIsNull | plugin.StateIsSet
 	return nil, nil
+}
+
+// encryptionKey returns the key that encrypts this VM; null when the VM is
+// not encrypted.
+func (v *mqlVsphereVm) encryptionKey() (*mqlVsphereEncryptionKey, error) {
+	keyId, providerId := vmCryptoKeyIds(v.vm)
+	if keyId == "" {
+		v.EncryptionKey.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return newEncryptionKey(v.MqlRuntime, keyId, providerId)
+}
+
+// vmCryptoKeyIds returns the key and provider IDs of the VM's encryption key,
+// both empty when the VM is not encrypted.
+func vmCryptoKeyIds(vm *mo.VirtualMachine) (keyId, providerId string) {
+	if vm == nil || vm.Config == nil || vm.Config.KeyId == nil {
+		return "", ""
+	}
+	keyId = vm.Config.KeyId.KeyId
+	if vm.Config.KeyId.ProviderId != nil {
+		providerId = vm.Config.KeyId.ProviderId.Id
+	}
+	return keyId, providerId
 }
 
 // vmConfigSettings holds scalar VM configuration fields read from

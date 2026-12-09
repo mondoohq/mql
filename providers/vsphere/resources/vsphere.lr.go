@@ -1282,6 +1282,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"vsphere.cluster.vsan.kekId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVsphereClusterVsan).GetKekId()).ToDataRes(types.String)
 	},
+	"vsphere.cluster.vsan.encryptionKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereClusterVsan).GetEncryptionKey()).ToDataRes(types.Resource("vsphere.encryptionKey"))
+	},
 	"vsphere.cluster.vsan.eraseDisksBeforeUse": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVsphereClusterVsan).GetEraseDisksBeforeUse()).ToDataRes(types.Bool)
 	},
@@ -1632,6 +1635,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"vsphere.vm.encryptionKeyId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVsphereVm).GetEncryptionKeyId()).ToDataRes(types.String)
+	},
+	"vsphere.vm.encryptionKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVm).GetEncryptionKey()).ToDataRes(types.Resource("vsphere.encryptionKey"))
 	},
 	"vsphere.vm.kmsCluster": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVsphereVm).GetKmsCluster()).ToDataRes(types.Resource("vsphere.kmsCluster"))
@@ -3967,6 +3973,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlVsphereClusterVsan).KekId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"vsphere.cluster.vsan.encryptionKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereClusterVsan).EncryptionKey, ok = plugin.RawToTValue[*mqlVsphereEncryptionKey](v.Value, v.Error)
+		return
+	},
 	"vsphere.cluster.vsan.eraseDisksBeforeUse": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlVsphereClusterVsan).EraseDisksBeforeUse, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -4493,6 +4503,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"vsphere.vm.encryptionKeyId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlVsphereVm).EncryptionKeyId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vsphere.vm.encryptionKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVm).EncryptionKey, ok = plugin.RawToTValue[*mqlVsphereEncryptionKey](v.Value, v.Error)
 		return
 	},
 	"vsphere.vm.kmsCluster": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -9538,6 +9552,7 @@ type mqlVsphereClusterVsan struct {
 	EncryptionEnabled          plugin.TValue[bool]
 	KmsProvider                plugin.TValue[*mqlVsphereKmsCluster]
 	KekId                      plugin.TValue[string]
+	EncryptionKey              plugin.TValue[*mqlVsphereEncryptionKey]
 	EraseDisksBeforeUse        plugin.TValue[bool]
 	InTransitEncryptionEnabled plugin.TValue[bool]
 	RekeyIntervalMinutes       plugin.TValue[int64]
@@ -9620,6 +9635,22 @@ func (c *mqlVsphereClusterVsan) GetKmsProvider() *plugin.TValue[*mqlVsphereKmsCl
 
 func (c *mqlVsphereClusterVsan) GetKekId() *plugin.TValue[string] {
 	return &c.KekId
+}
+
+func (c *mqlVsphereClusterVsan) GetEncryptionKey() *plugin.TValue[*mqlVsphereEncryptionKey] {
+	return plugin.GetOrCompute[*mqlVsphereEncryptionKey](&c.EncryptionKey, func() (*mqlVsphereEncryptionKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vsphere.cluster.vsan", c.__id, "encryptionKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlVsphereEncryptionKey), nil
+			}
+		}
+
+		return c.encryptionKey()
+	})
 }
 
 func (c *mqlVsphereClusterVsan) GetEraseDisksBeforeUse() *plugin.TValue[bool] {
@@ -10778,6 +10809,7 @@ type mqlVsphereVm struct {
 	VbsEnabled            plugin.TValue[bool]
 	Encrypted             plugin.TValue[bool]
 	EncryptionKeyId       plugin.TValue[string]
+	EncryptionKey         plugin.TValue[*mqlVsphereEncryptionKey]
 	KmsCluster            plugin.TValue[*mqlVsphereKmsCluster]
 	VtpmPresent           plugin.TValue[bool]
 	SevEnabled            plugin.TValue[bool]
@@ -10917,6 +10949,22 @@ func (c *mqlVsphereVm) GetEncrypted() *plugin.TValue[bool] {
 
 func (c *mqlVsphereVm) GetEncryptionKeyId() *plugin.TValue[string] {
 	return &c.EncryptionKeyId
+}
+
+func (c *mqlVsphereVm) GetEncryptionKey() *plugin.TValue[*mqlVsphereEncryptionKey] {
+	return plugin.GetOrCompute[*mqlVsphereEncryptionKey](&c.EncryptionKey, func() (*mqlVsphereEncryptionKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vsphere.vm", c.__id, "encryptionKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlVsphereEncryptionKey), nil
+			}
+		}
+
+		return c.encryptionKey()
+	})
 }
 
 func (c *mqlVsphereVm) GetKmsCluster() *plugin.TValue[*mqlVsphereKmsCluster] {

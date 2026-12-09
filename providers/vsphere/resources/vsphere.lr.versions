@@ -161,6 +161,7 @@ vsphere.cluster.vsan.checksumEnabled 13.3.1
 vsphere.cluster.vsan.compressionEnabled 13.3.1
 vsphere.cluster.vsan.dedupEnabled 13.3.1
 vsphere.cluster.vsan.encryptionEnabled 13.3.1
+vsphere.cluster.vsan.encryptionKey 14.2.1
 vsphere.cluster.vsan.eraseDisksBeforeUse 13.3.1
 vsphere.cluster.vsan.esaEnabled 13.3.1
 vsphere.cluster.vsan.fileServiceEnabled 13.3.1
@@ -607,6 +608,7 @@ vsphere.vm.disk.uuid 13.1.1
 vsphere.vm.disk.writeThrough 13.1.1
 vsphere.vm.disks 13.1.1
 vsphere.vm.encrypted 13.0.12
+vsphere.vm.encryptionKey 14.2.1
 vsphere.vm.encryptionKeyId 13.0.12
 vsphere.vm.floppies 14.0.8
 vsphere.vm.floppy 14.0.8

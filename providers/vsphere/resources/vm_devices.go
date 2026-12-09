@@ -202,14 +202,26 @@ func (d *mqlVsphereVmDisk) encryptionKey() (*mqlVsphereEncryptionKey, error) {
 		d.EncryptionKey.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
-	id := d.cacheKeyId
-	if d.cacheKeyProviderId != "" {
-		id = d.cacheKeyProviderId + "/" + d.cacheKeyId
+	return newEncryptionKey(d.MqlRuntime, d.cacheKeyId, d.cacheKeyProviderId)
+}
+
+// encryptionKeyResourceId builds the __id of a vsphere.encryptionKey. A key ID
+// is only unique within its KMS provider, so the provider is part of the id
+// when there is one.
+func encryptionKeyResourceId(keyId, providerId string) string {
+	if providerId == "" {
+		return keyId
 	}
-	res, err := CreateResource(d.MqlRuntime, "vsphere.encryptionKey", map[string]*llx.RawData{
-		"__id":       llx.StringData(id),
-		"keyId":      llx.StringData(d.cacheKeyId),
-		"providerId": llx.StringData(d.cacheKeyProviderId),
+	return providerId + "/" + keyId
+}
+
+// newEncryptionKey creates the vsphere.encryptionKey for a CryptoKeyId. The
+// caller handles the empty keyId case, which is a null accessor.
+func newEncryptionKey(runtime *plugin.Runtime, keyId, providerId string) (*mqlVsphereEncryptionKey, error) {
+	res, err := CreateResource(runtime, "vsphere.encryptionKey", map[string]*llx.RawData{
+		"__id":       llx.StringData(encryptionKeyResourceId(keyId, providerId)),
+		"keyId":      llx.StringData(keyId),
+		"providerId": llx.StringData(providerId),
 	})
 	if err != nil {
 		return nil, err
