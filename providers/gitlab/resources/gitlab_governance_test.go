@@ -4,10 +4,13 @@
 package resources
 
 import (
+	"errors"
+	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 )
 
 func TestParseGIDInt(t *testing.T) {
@@ -221,4 +224,50 @@ func TestParseCodeownersSectionsWithDefaultOwners(t *testing.T) {
 		require.Len(t, rules, 1)
 		assert.Empty(t, rules[0].Owners, "an unowned path must stay unowned")
 	})
+}
+
+func TestCodeownersRefusal(t *testing.T) {
+	// Synthetic: a project with no CODEOWNERS file answers 404 for every
+	// candidate path, a token that cannot read the repository 403; no target
+	// showed these.
+	present := func(t *testing.T, status int) (*mqlGitlabProjectCodeowners, error) {
+		t.Helper()
+		v := newStatusProject(t, status).GetCodeowners()
+		return v.Data, v.Error
+	}
+
+	withStructuredErrors(t, true)
+	_, err := present(t, http.StatusForbidden)
+	require.Error(t, err, "an unreadable repository must not read as present=false")
+	assert.True(t, errors.Is(err, llx.ErrForbidden))
+
+	c, err := present(t, http.StatusNotFound)
+	require.NoError(t, err)
+	assert.False(t, c.Present.Data)
+
+	withStructuredErrors(t, false)
+	c, err = present(t, http.StatusForbidden)
+	require.NoError(t, err)
+	assert.False(t, c.Present.Data)
+}
+
+func TestRunnerDetailsRefusal(t *testing.T) {
+	// Synthetic: GET /runners/:id answers 403 to a project-scoped token for an
+	// instance-wide shared runner; no target showed this.
+	newRunner := func(t *testing.T, status int) *mqlGitlabProjectRunner {
+		t.Helper()
+		runtime := newTestGroupRuntime(t, statusHandler(status))
+		res, err := CreateResource(runtime, "gitlab.project.runner", map[string]*llx.RawData{"id": llx.IntData(3)})
+		require.NoError(t, err)
+		return res.(*mqlGitlabProjectRunner)
+	}
+
+	assertGatedRead(t, func(t *testing.T, status int) (bool, error) {
+		return gatedResult(newRunner(t, status).GetRunUntagged())
+	})
+
+	withStructuredErrors(t, true)
+	untagged := newRunner(t, http.StatusUnauthorized).GetRunUntagged()
+	require.NoError(t, untagged.Error, "a 401 keeps reading as no details")
+	assert.False(t, untagged.Data)
 }

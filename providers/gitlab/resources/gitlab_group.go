@@ -102,8 +102,7 @@ func newMqlGitlabMemberRole(runtime *plugin.Runtime, role *gitlab.MemberRole) (*
 // memberRoles fetches the custom member roles defined in the group.
 //
 // Custom roles are a Premium/Ultimate feature. On lower tiers the API returns
-// 403/404, in which case we return an empty list rather than failing the whole
-// resource graph.
+// 404, which reads as an empty list; a 403 is a refusal.
 //
 // see https://docs.gitlab.com/api/member_roles/
 func (g *mqlGitlabGroup) memberRoles() ([]any, error) {
@@ -111,10 +110,10 @@ func (g *mqlGitlabGroup) memberRoles() ([]any, error) {
 
 	allRoles, err := listGroupMemberRoles(conn.Client(), int(g.Id.Data))
 	if err != nil {
-		if isGitlabStatus(err, 403, 404) {
-			return []any{}, nil // not available on this GitLab tier
+		if err = gatedError(err); err != nil {
+			return nil, err
 		}
-		return nil, err
+		return []any{}, nil // not available on this GitLab tier
 	}
 
 	var mqlRoles []any
@@ -956,8 +955,7 @@ type mqlGitlabGroupSamlGroupLinkInternal struct {
 // samlGroupLinks fetches SAML group links for the group.
 //
 // SAML group links are a Premium/Ultimate feature. On lower tiers the API
-// returns 403/404, in which case we return an empty list rather than failing
-// the whole resource graph.
+// returns 404, which reads as an empty list; a 403 is a refusal.
 //
 // see https://docs.gitlab.com/api/groups/#saml-group-links
 func (g *mqlGitlabGroup) samlGroupLinks() ([]any, error) {
@@ -970,10 +968,10 @@ func (g *mqlGitlabGroup) samlGroupLinks() ([]any, error) {
 	for {
 		links, resp, err := conn.Client().Groups.ListGroupSAMLLinks(groupID, opts...)
 		if err != nil {
-			if resp != nil && (resp.StatusCode == 403 || resp.StatusCode == 404) {
-				return []any{}, nil // not available on this GitLab tier
+			if err = gatedError(err); err != nil {
+				return nil, err
 			}
-			return nil, err
+			return []any{}, nil // not available on this GitLab tier
 		}
 
 		allLinks = append(allLinks, links...)
@@ -1078,8 +1076,7 @@ func (a *mqlGitlabGroupAuditEvent) entityProject() (*mqlGitlabProject, error) {
 // auditEvents fetches audit events for the group.
 //
 // Group audit events are a Premium/Ultimate feature. On lower tiers the API
-// returns 403/404, in which case we return an empty list rather than failing
-// the whole resource graph.
+// returns 404, which reads as an empty list; a 403 is a refusal.
 //
 // see https://docs.gitlab.com/api/audit_events/#group-audit-events
 func (g *mqlGitlabGroup) auditEvents() ([]any, error) {
@@ -1097,10 +1094,10 @@ func (g *mqlGitlabGroup) auditEvents() ([]any, error) {
 			PerPage: perPage,
 		})
 		if err != nil {
-			if resp != nil && (resp.StatusCode == 403 || resp.StatusCode == 404) {
-				return []any{}, nil // not available on this GitLab tier
+			if err = gatedError(err); err != nil {
+				return nil, err
 			}
-			return nil, err
+			return []any{}, nil // not available on this GitLab tier
 		}
 
 		allEvents = append(allEvents, events...)
@@ -1228,18 +1225,18 @@ func groupBranchAccessLevels(runtime *plugin.Runtime, idPrefix, namespacePath st
 }
 
 // parentGroup returns the group this group is nested under, or null when it is
-// a top-level group. The parent id is read from the full group payload; on
-// 403/404 it yields null rather than failing the resource graph.
+// a top-level group. The parent id is read from the full group payload; a 404
+// yields null, a 403 is a refusal.
 func (g *mqlGitlabGroup) parentGroup() (*mqlGitlabGroup, error) {
 	conn := g.MqlRuntime.Connection.(*connection.GitLabConnection)
 
-	grp, resp, err := conn.Client().Groups.GetGroup(int(g.Id.Data), nil)
+	grp, _, err := conn.Client().Groups.GetGroup(int(g.Id.Data), nil)
 	if err != nil {
-		if resp != nil && (resp.StatusCode == 403 || resp.StatusCode == 404) {
-			g.ParentGroup.State = plugin.StateIsSet | plugin.StateIsNull
-			return nil, nil
+		if err = gatedError(err); err != nil {
+			return nil, err
 		}
-		return nil, err
+		g.ParentGroup.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
 	}
 	if grp.ParentID <= 0 {
 		g.ParentGroup.State = plugin.StateIsSet | plugin.StateIsNull

@@ -26,12 +26,11 @@ import (
 // containerExpirationPolicy, …) share one API call rather than each issuing
 // its own GetProject for a different scalar.
 type mqlGitlabProjectInternal struct {
-	detailsOnce       sync.Once
-	details           *gitlab.Project
-	detailsCI         *projectCIPolicy
-	detailsSettings   *projectSettingsPolicy
-	detailsErr        error
-	detailsStatusCode int
+	detailsOnce     sync.Once
+	details         *gitlab.Project
+	detailsCI       *projectCIPolicy
+	detailsSettings *projectSettingsPolicy
+	detailsErr      error
 }
 
 // projectCIPolicy is the pointer-typed view of the project CI/CD settings this
@@ -104,16 +103,12 @@ type projectSettingsPolicy struct {
 // projectDetails returns the full *gitlab.Project payload, fetching it on
 // first call and reusing it thereafter. Used by lazy accessors that need
 // fields not seeded by getGitlabProjectArgs (MergeMethod,
-// ContainerExpirationPolicy, etc.). detailsStatusCode is set whenever the
-// SDK gave us a response, so callers can distinguish access-denied/missing
-// (silent null) from real transport errors (propagate).
+// ContainerExpirationPolicy, etc.). Callers classify a failure with
+// gatedError: 404 reads as null, 403 is a refusal.
 func (p *mqlGitlabProject) projectDetails(conn *connection.GitLabConnection) (*gitlab.Project, error) {
 	p.detailsOnce.Do(func() {
 		var raw json.RawMessage
-		resp, err := getRawJSON(conn.Client(), "projects/"+strconv.FormatInt(p.Id.Data, 10), nil, &raw)
-		if resp != nil {
-			p.detailsStatusCode = resp.StatusCode
-		}
+		_, err := getRawJSON(conn.Client(), "projects/"+strconv.FormatInt(p.Id.Data, 10), nil, &raw)
 		if err != nil {
 			p.detailsErr = err
 			return
@@ -231,17 +226,16 @@ func (g *mqlGitlabProject) id() (string, error) {
 
 // forkedFromProject returns the project this project was forked from, or null
 // when it is not a fork. The fork parent is read from the full project payload
-// (shared via projectDetails); access-denied/missing yields null rather than
-// failing the resource graph.
+// (shared via projectDetails); a 404 yields null, a 403 is a refusal.
 func (p *mqlGitlabProject) forkedFromProject() (*mqlGitlabProject, error) {
 	conn := p.MqlRuntime.Connection.(*connection.GitLabConnection)
 	details, err := p.projectDetails(conn)
 	if err != nil {
-		if p.detailsStatusCode == 403 || p.detailsStatusCode == 404 {
-			p.ForkedFromProject.State = plugin.StateIsSet | plugin.StateIsNull
-			return nil, nil
+		if err = gatedError(err); err != nil {
+			return nil, err
 		}
-		return nil, err
+		p.ForkedFromProject.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
 	}
 	if details == nil || details.ForkedFromProject == nil || details.ForkedFromProject.ID <= 0 {
 		p.ForkedFromProject.State = plugin.StateIsSet | plugin.StateIsNull
@@ -541,13 +535,12 @@ func (p *mqlGitlabProject) mergeMethod() (string, error) {
 
 	project, err := p.projectDetails(conn)
 	if err != nil {
-		// Stay consistent with containerExpirationPolicy and initGitlabProject:
-		// 403/404 on the shared GetProject call shouldn't fail a broader query
-		// just because the token can't read this scalar.
-		if p.detailsStatusCode == 403 || p.detailsStatusCode == 404 {
-			return "", nil
+		// A 404 on the shared GetProject call reads as empty; a 403 is a
+		// refusal (gatedError).
+		if err = gatedError(err); err != nil {
+			return "", err
 		}
-		return "", err
+		return "", nil
 	}
 
 	var mergeMethodString string
@@ -572,11 +565,11 @@ func (p *mqlGitlabProject) ciIdTokenSubClaimComponents() ([]any, error) {
 	conn := p.MqlRuntime.Connection.(*connection.GitLabConnection)
 
 	if _, err := p.projectDetails(conn); err != nil {
-		if p.detailsStatusCode == 403 || p.detailsStatusCode == 404 {
-			p.CiIdTokenSubClaimComponents.State = plugin.StateIsSet | plugin.StateIsNull
-			return nil, nil
+		if err = gatedError(err); err != nil {
+			return nil, err
 		}
-		return nil, err
+		p.CiIdTokenSubClaimComponents.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
 	}
 
 	if p.detailsCI == nil || p.detailsCI.IDTokenSubClaimComponents == nil {
@@ -600,11 +593,11 @@ func (p *mqlGitlabProject) ciAllowForkPipelinesToRunInParentProject() (bool, err
 	conn := p.MqlRuntime.Connection.(*connection.GitLabConnection)
 
 	if _, err := p.projectDetails(conn); err != nil {
-		if p.detailsStatusCode == 403 || p.detailsStatusCode == 404 {
-			p.CiAllowForkPipelinesToRunInParentProject.State = plugin.StateIsSet | plugin.StateIsNull
-			return false, nil
+		if err = gatedError(err); err != nil {
+			return false, err
 		}
-		return false, err
+		p.CiAllowForkPipelinesToRunInParentProject.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
 	}
 
 	if p.detailsCI == nil || p.detailsCI.AllowForkPipelinesToRunInParent == nil {
@@ -616,15 +609,15 @@ func (p *mqlGitlabProject) ciAllowForkPipelinesToRunInParentProject() (bool, err
 }
 
 // projectPolicies returns the pointer-typed views of the shared project
-// payload. Both are nil when the token cannot read the project (403/404), so
-// every field read from them is null.
+// payload. Both are nil when the project answers 404, so every field read from
+// them is null; a 403 is a refusal.
 func (p *mqlGitlabProject) projectPolicies() (*projectCIPolicy, *projectSettingsPolicy, error) {
 	conn := p.MqlRuntime.Connection.(*connection.GitLabConnection)
 	if _, err := p.projectDetails(conn); err != nil {
-		if p.detailsStatusCode == 403 || p.detailsStatusCode == 404 {
-			return nil, nil, nil
+		if err = gatedError(err); err != nil {
+			return nil, nil, err
 		}
-		return nil, nil, err
+		return nil, nil, nil
 	}
 	return p.detailsCI, p.detailsSettings, nil
 }
@@ -980,12 +973,12 @@ func (i *mqlGitlabProjectIntegration) id() (string, error) {
 // non-paginated collection), so there is no page loop.
 func (p *mqlGitlabProject) integrations() ([]any, error) {
 	conn := p.MqlRuntime.Connection.(*connection.GitLabConnection)
-	services, resp, err := conn.Client().Services.ListServices(int(p.Id.Data))
+	services, _, err := conn.Client().Services.ListServices(int(p.Id.Data))
 	if err != nil {
-		if resp != nil && (resp.StatusCode == 403 || resp.StatusCode == 404) {
-			return []any{}, nil
+		if err = gatedError(err); err != nil {
+			return nil, err
 		}
-		return nil, err
+		return []any{}, nil
 	}
 	out := make([]any, 0, len(services))
 	for _, s := range services {
@@ -1078,10 +1071,10 @@ func (p *mqlGitlabProject) protectedEnvironments() ([]any, error) {
 	for {
 		envs, resp, err := conn.Client().ProtectedEnvironments.ListProtectedEnvironments(projectID, &gitlab.ListProtectedEnvironmentsOptions{Page: page, PerPage: perPage})
 		if err != nil {
-			if resp != nil && (resp.StatusCode == 403 || resp.StatusCode == 404) {
-				return []any{}, nil
+			if err = gatedError(err); err != nil {
+				return nil, err
 			}
-			return nil, err
+			return []any{}, nil
 		}
 		all = append(all, envs...)
 		if resp.NextPage == 0 {
@@ -1193,13 +1186,13 @@ type mqlGitlabProjectJobTokenScopeInternal struct {
 // when the setting is unavailable (permissions/tier).
 func (p *mqlGitlabProject) jobTokenScope() (*mqlGitlabProjectJobTokenScope, error) {
 	conn := p.MqlRuntime.Connection.(*connection.GitLabConnection)
-	settings, resp, err := conn.Client().JobTokenScope.GetProjectJobTokenAccessSettings(int(p.Id.Data))
+	settings, _, err := conn.Client().JobTokenScope.GetProjectJobTokenAccessSettings(int(p.Id.Data))
 	if err != nil {
-		if resp != nil && (resp.StatusCode == 403 || resp.StatusCode == 404) {
-			p.JobTokenScope.State = plugin.StateIsSet | plugin.StateIsNull
-			return nil, nil
+		if err = gatedError(err); err != nil {
+			return nil, err
 		}
-		return nil, err
+		p.JobTokenScope.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
 	}
 	res, err := CreateResource(p.MqlRuntime, "gitlab.project.jobTokenScope", map[string]*llx.RawData{
 		"__id":           llx.StringData(fmt.Sprintf("gitlab.project.jobTokenScope/%d", p.Id.Data)),
@@ -1222,10 +1215,10 @@ func (j *mqlGitlabProjectJobTokenScope) inboundAllowlistProjects() ([]any, error
 	for {
 		projects, resp, err := conn.Client().JobTokenScope.GetProjectJobTokenInboundAllowList(pid, &gitlab.GetJobTokenInboundAllowListOptions{Page: page, PerPage: perPage})
 		if err != nil {
-			if resp != nil && (resp.StatusCode == 403 || resp.StatusCode == 404) {
-				return []any{}, nil
+			if err = gatedError(err); err != nil {
+				return nil, err
 			}
-			return nil, err
+			return []any{}, nil
 		}
 		for _, pr := range projects {
 			mqlPr, err := NewResource(j.MqlRuntime, "gitlab.project", map[string]*llx.RawData{"id": llx.IntData(int64(pr.ID))})
@@ -1252,10 +1245,10 @@ func (j *mqlGitlabProjectJobTokenScope) allowlistGroups() ([]any, error) {
 	for {
 		groups, resp, err := conn.Client().JobTokenScope.GetJobTokenAllowlistGroups(pid, &gitlab.GetJobTokenAllowlistGroupsOptions{Page: page, PerPage: perPage})
 		if err != nil {
-			if resp != nil && (resp.StatusCode == 403 || resp.StatusCode == 404) {
-				return []any{}, nil
+			if err = gatedError(err); err != nil {
+				return nil, err
 			}
-			return nil, err
+			return []any{}, nil
 		}
 		for _, g := range groups {
 			mqlGrp, err := NewResource(j.MqlRuntime, "gitlab.group", map[string]*llx.RawData{"id": llx.IntData(int64(g.ID))})
@@ -2865,13 +2858,13 @@ func (p *mqlGitlabProject) securitySettings() (*mqlGitlabProjectSecuritySetting,
 	conn := p.MqlRuntime.Connection.(*connection.GitLabConnection)
 
 	projectID := int(p.Id.Data)
-	settings, resp, err := conn.Client().ProjectSecuritySettings.ListProjectSecuritySettings(projectID)
+	settings, _, err := conn.Client().ProjectSecuritySettings.ListProjectSecuritySettings(projectID)
 	if err != nil {
-		if resp != nil && (resp.StatusCode == 403 || resp.StatusCode == 404) {
-			p.SecuritySettings.State = plugin.StateIsSet | plugin.StateIsNull
-			return nil, nil // not available on this GitLab tier
+		if err = gatedError(err); err != nil {
+			return nil, err
 		}
-		return nil, err
+		p.SecuritySettings.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil // not available on this GitLab tier
 	}
 	if settings == nil {
 		p.SecuritySettings.State = plugin.StateIsSet | plugin.StateIsNull
@@ -2966,8 +2959,7 @@ func (a *mqlGitlabProjectAuditEvent) entityProject() (*mqlGitlabProject, error) 
 // auditEvents fetches audit events for the project.
 //
 // Project audit events are a Premium/Ultimate feature. On lower tiers the API
-// returns 403/404, in which case we return an empty list rather than failing
-// the whole resource graph.
+// returns 404, which reads as an empty list; a 403 is a refusal.
 //
 // see https://docs.gitlab.com/api/audit_events/#project-audit-events
 func (p *mqlGitlabProject) auditEvents() ([]any, error) {
@@ -2985,10 +2977,10 @@ func (p *mqlGitlabProject) auditEvents() ([]any, error) {
 			PerPage: perPage,
 		})
 		if err != nil {
-			if resp != nil && (resp.StatusCode == 403 || resp.StatusCode == 404) {
-				return []any{}, nil // not available on this GitLab tier
+			if err = gatedError(err); err != nil {
+				return nil, err
 			}
-			return nil, err
+			return []any{}, nil // not available on this GitLab tier
 		}
 
 		allEvents = append(allEvents, events...)

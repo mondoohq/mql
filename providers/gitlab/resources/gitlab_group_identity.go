@@ -21,22 +21,12 @@ import (
 // it trusts for SSH, the identity-provider links behind its membership, and the
 // requests waiting to join it.
 //
-// Most of these endpoints are Ultimate-only and owner-only. GitLab answers 403
-// or 404 rather than distinguishing "not licensed" from "not permitted", and in
-// both cases the honest result is an empty list rather than a failed scan --
-// see isTierOrPermissionGated.
+// Most of these endpoints are Ultimate-only and owner-only. A 401 or 404
+// reads as an empty result; a 403 means the caller's role is too low and is a
+// refusal (see tierGatedError).
 //
 // Token secrets are not modeled. PersonalAccessToken.Token carries a live
 // credential on some responses and is omitted everywhere.
-
-// isTierOrPermissionGated reports whether a failed request should degrade to an
-// empty result. GitLab returns 403 when the caller's role is too low and 404
-// when the feature is not licensed (and sometimes the reverse), so neither code
-// can be read as "this definitely does not exist" -- but both mean the caller
-// cannot see the data, which is not a scan failure.
-func isTierOrPermissionGated(resp *gitlab.Response) bool {
-	return resp != nil && (resp.StatusCode == 401 || resp.StatusCode == 403 || resp.StatusCode == 404)
-}
 
 //
 // Enterprise user credentials
@@ -74,12 +64,12 @@ func (g *mqlGitlabGroup) enterpriseAccessTokens() ([]any, error) {
 			Page: page, PerPage: gitlabPerPage,
 		})
 		if err != nil {
-			if isTierOrPermissionGated(resp) {
-				log.Debug().Int("group", groupID).
-					Msg("gitlab> enterprise access tokens unavailable for this tier or token")
-				return []any{}, nil
+			if err = tierGatedError(err); err != nil {
+				return nil, err
 			}
-			return nil, err
+			log.Debug().Int("group", groupID).
+				Msg("gitlab> enterprise access tokens unavailable for this tier or token")
+			return []any{}, nil
 		}
 		all = append(all, tokens...)
 		if resp.NextPage == 0 {
@@ -147,12 +137,12 @@ func (g *mqlGitlabGroup) enterpriseSshKeys() ([]any, error) {
 			Page: page, PerPage: gitlabPerPage,
 		})
 		if err != nil {
-			if isTierOrPermissionGated(resp) {
-				log.Debug().Int("group", groupID).
-					Msg("gitlab> enterprise SSH keys unavailable for this tier or token")
-				return []any{}, nil
+			if err = tierGatedError(err); err != nil {
+				return nil, err
 			}
-			return nil, err
+			log.Debug().Int("group", groupID).
+				Msg("gitlab> enterprise SSH keys unavailable for this tier or token")
+			return []any{}, nil
 		}
 		all = append(all, keys...)
 		if resp.NextPage == 0 {
@@ -211,12 +201,12 @@ func (a *mqlGitlabGroupServiceAccount) accessTokens() ([]any, error) {
 				Page: page, PerPage: gitlabPerPage,
 			})
 		if err != nil {
-			if isTierOrPermissionGated(resp) {
-				log.Debug().Int64("serviceAccount", a.Id.Data).
-					Msg("gitlab> service account tokens unavailable for this tier or token")
-				return []any{}, nil
+			if err = tierGatedError(err); err != nil {
+				return nil, err
 			}
-			return nil, err
+			log.Debug().Int64("serviceAccount", a.Id.Data).
+				Msg("gitlab> service account tokens unavailable for this tier or token")
+			return []any{}, nil
 		}
 		all = append(all, tokens...)
 		if resp.NextPage == 0 {
@@ -271,12 +261,12 @@ func (g *mqlGitlabGroup) serviceAccounts() ([]any, error) {
 			Page: page, PerPage: gitlabPerPage,
 		})
 		if err != nil {
-			if isTierOrPermissionGated(resp) {
-				log.Debug().Int("group", groupID).
-					Msg("gitlab> service accounts unavailable for this tier or token")
-				return []any{}, nil
+			if err = tierGatedError(err); err != nil {
+				return nil, err
 			}
-			return nil, err
+			log.Debug().Int("group", groupID).
+				Msg("gitlab> service accounts unavailable for this tier or token")
+			return []any{}, nil
 		}
 		all = append(all, accounts...)
 		if resp.NextPage == 0 {
@@ -329,12 +319,12 @@ func (g *mqlGitlabGroup) sshCertificates() ([]any, error) {
 	for {
 		certificates, resp, err := conn.Client().GroupSSHCertificates.ListGroupSSHCertificates(groupID, nextOpts...)
 		if err != nil {
-			if isTierOrPermissionGated(resp) {
-				log.Debug().Int("group", groupID).
-					Msg("gitlab> SSH certificate authorities unavailable for this tier or token")
-				return []any{}, nil
+			if err = tierGatedError(err); err != nil {
+				return nil, err
 			}
-			return nil, err
+			log.Debug().Int("group", groupID).
+				Msg("gitlab> SSH certificate authorities unavailable for this tier or token")
+			return []any{}, nil
 		}
 		all = append(all, certificates...)
 		next, hasNext := gitlab.WithNext(resp)
@@ -411,14 +401,14 @@ func (g *mqlGitlabGroup) scimIdentities() ([]any, error) {
 
 	// The endpoint returns every identity in one response; it takes no
 	// pagination options.
-	identities, resp, err := conn.Client().GroupSCIM.GetSCIMIdentitiesForGroup(groupID)
+	identities, _, err := conn.Client().GroupSCIM.GetSCIMIdentitiesForGroup(groupID)
 	if err != nil {
-		if isTierOrPermissionGated(resp) {
-			log.Debug().Int("group", groupID).
-				Msg("gitlab> SCIM identities unavailable for this tier or token")
-			return []any{}, nil
+		if err = tierGatedError(err); err != nil {
+			return nil, err
 		}
-		return nil, err
+		log.Debug().Int("group", groupID).
+			Msg("gitlab> SCIM identities unavailable for this tier or token")
+		return []any{}, nil
 	}
 
 	res := make([]any, 0, len(identities))
@@ -549,12 +539,12 @@ func listAccessRequests(
 			Page: page, PerPage: gitlabPerPage,
 		})
 		if err != nil {
-			if isTierOrPermissionGated(resp) {
-				log.Debug().Str("scope", scope).Int64("id", scopeID).
-					Msg("gitlab> access requests unavailable for this token")
-				return nil, nil
+			if err = tierGatedError(err); err != nil {
+				return nil, err
 			}
-			return nil, err
+			log.Debug().Str("scope", scope).Int64("id", scopeID).
+				Msg("gitlab> access requests unavailable for this token")
+			return nil, nil
 		}
 		all = append(all, requests...)
 		if resp.NextPage == 0 {

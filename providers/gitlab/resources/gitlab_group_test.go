@@ -314,3 +314,30 @@ func TestSamlIdentityData(t *testing.T) {
 	assert.Equal(t, map[string]any{"externUid": "okta|00u1", "provider": "group_saml"}, data.Value)
 	assert.Nil(t, samlIdentityData(nil).Value, "a member without a SAML identity must read null")
 }
+
+func TestGroupGatedListingsClassifyRefusals(t *testing.T) {
+	// Synthetic: GitLab answers 404 on a tier without the feature and 403 for
+	// a caller below the required role; no target showed these.
+	newGroup := func(t *testing.T, status int) *mqlGitlabGroup {
+		t.Helper()
+		runtime := newTestGroupRuntime(t, statusHandler(status))
+		res, err := CreateResource(runtime, "gitlab.group", map[string]*llx.RawData{"id": llx.IntData(7), "name": llx.StringData("api"), "path": llx.StringData("api")})
+		require.NoError(t, err)
+		return res.(*mqlGitlabGroup)
+	}
+
+	t.Run("memberRoles", func(t *testing.T) {
+		assertGatedRead(t, func(t *testing.T, status int) (bool, error) { return gatedResult(newGroup(t, status).GetMemberRoles()) })
+	})
+	t.Run("samlGroupLinks", func(t *testing.T) {
+		assertGatedRead(t, func(t *testing.T, status int) (bool, error) {
+			return gatedResult(newGroup(t, status).GetSamlGroupLinks())
+		})
+	})
+	t.Run("auditEvents", func(t *testing.T) {
+		assertGatedRead(t, func(t *testing.T, status int) (bool, error) { return gatedResult(newGroup(t, status).GetAuditEvents()) })
+	})
+	t.Run("parentGroup", func(t *testing.T) {
+		assertGatedRead(t, func(t *testing.T, status int) (bool, error) { return gatedResult(newGroup(t, status).GetParentGroup()) })
+	})
+}

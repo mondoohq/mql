@@ -71,3 +71,32 @@ func TestScimIdentitiesWithoutExternalIDStayDistinct(t *testing.T) {
 	assert.EqualValues(t, 10, first.cacheUserID)
 	assert.EqualValues(t, 20, second.cacheUserID)
 }
+
+func TestGroupIdentityGatedListingsClassifyRefusals(t *testing.T) {
+	// Synthetic: these endpoints answer 401 or 404 on a tier without the
+	// feature and 403 for a caller below the Owner role; no target showed
+	// these.
+	newGroup := func(t *testing.T, status int) *mqlGitlabGroup {
+		t.Helper()
+		runtime := newTestGroupRuntime(t, statusHandler(status))
+		g, err := CreateResource(runtime, "gitlab.group", map[string]*llx.RawData{"id": llx.IntData(1), "name": llx.StringData("g"), "path": llx.StringData("g")})
+		require.NoError(t, err)
+		return g.(*mqlGitlabGroup)
+	}
+
+	for name, read := range map[string]func(*mqlGitlabGroup) (bool, error){
+		"serviceAccounts": func(g *mqlGitlabGroup) (bool, error) { return gatedResult(g.GetServiceAccounts()) },
+		"sshCertificates": func(g *mqlGitlabGroup) (bool, error) { return gatedResult(g.GetSshCertificates()) },
+		"scimIdentities":  func(g *mqlGitlabGroup) (bool, error) { return gatedResult(g.GetScimIdentities()) },
+		"accessRequests":  func(g *mqlGitlabGroup) (bool, error) { return gatedResult(g.GetAccessRequests()) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			assertGatedRead(t, func(t *testing.T, status int) (bool, error) { return read(newGroup(t, status)) })
+
+			withStructuredErrors(t, true)
+			empty, err := read(newGroup(t, http.StatusUnauthorized))
+			require.NoError(t, err, "a 401 keeps reading as no data")
+			assert.True(t, empty)
+		})
+	}
+}

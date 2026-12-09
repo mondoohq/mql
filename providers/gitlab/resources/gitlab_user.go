@@ -37,6 +37,7 @@ type mqlGitlabUserInternal struct {
 	// concurrently on the same resource.
 	fetched         atomic.Bool
 	user            *gitlab.User
+	fetchErr        error
 	cacheIdentities []*gitlab.UserIdentity
 	lock            sync.Mutex
 }
@@ -101,32 +102,40 @@ func initGitlabUser(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[
 
 // fetchUser loads the full user record by ID (with double-checked locking).
 // Used as a fallback when no creator seeded the user data. Returns (nil, nil)
-// on 403/404 - non-admin tokens lack permission to read /users/:id but should
-// not fail the whole resource graph. The first such denial in a session emits
-// a warning so the operator knows admin-scoped accessors (isAdmin, isAuditor,
-// lastSignInAt, ...) are returning zero values rather than reflecting actual
-// state.
+// on 404, so the accessors return zero values. A 403 is a refusal and comes
+// back as llx.Forbidden when structured errors are on; without them it reads
+// like a 404, and the first such case in a session emits a warning so the
+// operator knows admin-scoped accessors (isAdmin, isAuditor, lastSignInAt,
+// ...) are returning zero values rather than reflecting actual state. The
+// refusal is cached like a record so every accessor shares one call.
 func (u *mqlGitlabUser) fetchUser() (*gitlab.User, error) {
 	if u.fetched.Load() {
-		return u.user, nil
+		return u.user, u.fetchErr
 	}
 	u.lock.Lock()
 	defer u.lock.Unlock()
 	if u.fetched.Load() {
-		return u.user, nil
+		return u.user, u.fetchErr
 	}
 	conn := u.MqlRuntime.Connection.(*connection.GitLabConnection)
 	user, resp, err := conn.Client().Users.GetUser(u.Id.Data, &gitlab.GetUserOptions{})
 	if err != nil {
-		if resp != nil && (resp.StatusCode == 403 || resp.StatusCode == 404) {
+		refused := isGitlabStatus(err, 403)
+		if err = gatedError(err); err != nil {
+			if refused {
+				u.fetchErr = err
+				u.fetched.Store(true)
+			}
+			return nil, err
+		}
+		if resp != nil {
 			gitlabUserScopeWarn.Do(func() {
 				log.Warn().Int("status", resp.StatusCode).
 					Msg("gitlab token cannot read /users/:id; admin-scoped user fields (isAdmin, isAuditor, lastSignInAt, ...) will return zero values")
 			})
-			u.fetched.Store(true)
-			return nil, nil
 		}
-		return nil, err
+		u.fetched.Store(true)
+		return nil, nil
 	}
 	u.user = user
 	u.fetched.Store(true)
@@ -134,8 +143,7 @@ func (u *mqlGitlabUser) fetchUser() (*gitlab.User, error) {
 }
 
 // The accessors below all defer to fetchUser, which is gated by the user's
-// access scope. fetchUser() returns (nil, nil) on 403/404 so non-admin tokens
-// don't fail the whole resource graph — in that case the accessor returns the
+// access scope. When fetchUser() returns (nil, nil) the accessor returns the
 // type's zero value.
 
 func (u *mqlGitlabUser) isAdmin() (bool, error) {
@@ -375,8 +383,8 @@ func (i *mqlGitlabUserExternalIdentity) user() (*mqlGitlabUser, error) {
 //
 // Uses cacheIdentities seeded by the creator (e.g. members()) to avoid an
 // N+1 GetUser call per user. Falls back to fetchUser() only when a user was
-// constructed via NewResource (lazy lookup), and that fall-back gracefully
-// returns an empty list on 403/404 instead of failing the whole graph.
+// constructed via NewResource (lazy lookup), and that fall-back returns an
+// empty list when fetchUser() finds no record.
 func (u *mqlGitlabUser) externalIdentities() ([]any, error) {
 	identities := u.cacheIdentities
 	if identities == nil {
@@ -504,8 +512,8 @@ func (t *mqlGitlabUserPersonalAccessToken) id() (string, error) {
 }
 
 // personalAccessTokens lists the user's personal access tokens. Requires an
-// admin token (to see other users' tokens) or self-access; on 403/404 it
-// returns an empty list rather than failing the resource graph.
+// admin token (to see other users' tokens) or self-access; a 404 returns an
+// empty list, a 403 is a refusal.
 func (u *mqlGitlabUser) personalAccessTokens() ([]any, error) {
 	conn := u.MqlRuntime.Connection.(*connection.GitLabConnection)
 	userID := u.Id.Data
@@ -519,10 +527,10 @@ func (u *mqlGitlabUser) personalAccessTokens() ([]any, error) {
 			UserID: &userID,
 		})
 		if err != nil {
-			if resp != nil && (resp.StatusCode == 403 || resp.StatusCode == 404) {
-				return []any{}, nil
+			if err = gatedError(err); err != nil {
+				return nil, err
 			}
-			return nil, err
+			return []any{}, nil
 		}
 		all = append(all, tokens...)
 		if resp.NextPage == 0 {
@@ -616,8 +624,8 @@ func (e *mqlGitlabUserEmailAddress) id() (string, error) {
 }
 
 // emails lists the email addresses registered to the user. Requires an admin
-// token (to see other users' emails) or self-access; on 403/404 it returns an
-// empty list rather than failing the resource graph.
+// token (to see other users' emails) or self-access; a 404 returns an empty
+// list, a 403 is a refusal.
 func (u *mqlGitlabUser) emails() ([]any, error) {
 	conn := u.MqlRuntime.Connection.(*connection.GitLabConnection)
 
@@ -629,10 +637,10 @@ func (u *mqlGitlabUser) emails() ([]any, error) {
 			Page: page, PerPage: perPage,
 		})
 		if err != nil {
-			if resp != nil && (resp.StatusCode == 403 || resp.StatusCode == 404) {
-				return []any{}, nil
+			if err = gatedError(err); err != nil {
+				return nil, err
 			}
-			return nil, err
+			return []any{}, nil
 		}
 		all = append(all, emails...)
 		if resp.NextPage == 0 {
