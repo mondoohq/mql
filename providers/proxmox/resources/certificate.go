@@ -4,6 +4,8 @@
 package resources
 
 import (
+	"errors"
+	"strings"
 	"time"
 
 	"go.mondoo.com/mql/llx"
@@ -48,6 +50,7 @@ func certificateArgs(node string, c connection.CertInfo) map[string]*llx.RawData
 		"publicKeyType": llx.StringDataPtr(c.PublicKeyType),
 		"san":           llx.ArrayData(san, types.String),
 		"subject":       llx.StringData(c.Subject),
+		"pem":           llx.StringData(c.Pem),
 	}
 }
 
@@ -57,4 +60,36 @@ func (r *mqlProxmoxCertificate) daysUntilExpiry() (int64, error) {
 		return 0, nil
 	}
 	return daysBetween(time.Now(), *r.NotAfter.Data), nil
+}
+
+// x509Certificate parses the pem field into the network provider's
+// certificate resource. PVE fills pem with the one certificate it read from
+// the file, so the first parsed certificate is the answer. An empty value is
+// null. A value with no certificate that parses fails with the network
+// provider's parse error, so a damaged certificate does not read as none.
+func (r *mqlProxmoxCertificate) x509Certificate() (plugin.Resource, error) {
+	if strings.TrimSpace(r.Pem.Data) == "" {
+		r.X509Certificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	certs, err := r.MqlRuntime.CreateSharedResource("certificates", map[string]*llx.RawData{
+		"pem": llx.StringData(r.Pem.Data),
+	})
+	if err != nil {
+		return nil, err
+	}
+	list, err := r.MqlRuntime.GetSharedData("certificates", certs.MqlID(), "list")
+	if err != nil {
+		return nil, err
+	}
+	items, _ := list.Value.([]any)
+	if len(items) == 0 {
+		r.X509Certificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, ok := items[0].(plugin.Resource)
+	if !ok {
+		return nil, errors.New("unexpected certificate data type")
+	}
+	return res, nil
 }

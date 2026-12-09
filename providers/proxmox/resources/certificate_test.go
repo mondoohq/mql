@@ -54,7 +54,8 @@ func TestCertificateArgs(t *testing.T) {
 		// (OpenSSL short name for an RSA key is rsaEncryption).
 		raw := `{"filename":"pve-ssl.pem","fingerprint":"AB:CD","issuer":"/CN=Proxmox Virtual Environment",
 			"notbefore":1700000000,"notafter":1800000000,"public-key-bits":2048,
-			"public-key-type":"rsaEncryption","san":["127.0.0.1","pve1"],"subject":"/CN=pve1"}`
+			"public-key-type":"rsaEncryption","san":["127.0.0.1","pve1"],"subject":"/CN=pve1",
+			"pem":"-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"}`
 		var c connection.CertInfo
 		require.NoError(t, json.Unmarshal([]byte(raw), &c))
 		args := certificateArgs("pve1", c)
@@ -65,6 +66,7 @@ func TestCertificateArgs(t *testing.T) {
 		assert.Equal(t, int64(2048), args["publicKeyBits"].Value)
 		assert.Equal(t, "rsaEncryption", args["publicKeyType"].Value)
 		assert.Equal(t, []any{"127.0.0.1", "pve1"}, args["san"].Value)
+		assert.Equal(t, "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n", args["pem"].Value)
 	})
 
 	t.Run("dates and key left out", func(t *testing.T) {
@@ -79,6 +81,7 @@ func TestCertificateArgs(t *testing.T) {
 		assert.Nil(t, args["notBefore"].Value)
 		assert.Nil(t, args["publicKeyBits"].Value, "absent key size must be null, not 0")
 		assert.Nil(t, args["publicKeyType"].Value)
+		assert.Equal(t, "", args["pem"].Value, "absent pem must read as empty")
 	})
 }
 
@@ -89,4 +92,17 @@ func TestCertificateDaysUntilExpiryNullWithoutNotAfter(t *testing.T) {
 	_, err := r.daysUntilExpiry()
 	require.NoError(t, err)
 	assert.True(t, r.DaysUntilExpiry.IsNull())
+}
+
+func TestCertificateX509CertificateNullWithoutPem(t *testing.T) {
+	// Synthetic: an entry without a pem value has no certificate to parse,
+	// which must read as null rather than as an error or a blank certificate.
+	for _, pemValue := range []string{"", " \n"} {
+		r := &mqlProxmoxCertificate{}
+		r.Pem = plugin.TValue[string]{Data: pemValue, State: plugin.StateIsSet}
+		res, err := r.x509Certificate()
+		require.NoError(t, err)
+		assert.Nil(t, res)
+		assert.True(t, r.X509Certificate.IsNull())
+	}
 }
