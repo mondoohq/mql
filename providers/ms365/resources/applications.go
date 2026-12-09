@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"strings"
 	"time"
 
 	abstractions "github.com/microsoft/kiota-abstractions-go"
@@ -626,4 +627,30 @@ func (a *mqlMicrosoftApplication) ownerServicePrincipals() ([]any, error) {
 		return nil, classifyGraphError(err, "Application.Read.All")
 	}
 	return servicePrincipalsFromCollection(ctx, a.MqlRuntime, graphClient, resp)
+}
+
+// tokenEncryptionKey resolves the token encryption key ID to the application's
+// key credential with that key ID.
+func (a *mqlMicrosoftApplication) tokenEncryptionKey() (*mqlMicrosoftKeyCredential, error) {
+	cred := keyCredentialByKeyID(a.Certificates.Data, a.TokenEncryptionKeyId.Data)
+	if cred == nil {
+		a.TokenEncryptionKey.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return cred, nil
+}
+
+// keyCredentialByKeyID returns the key credential with this key ID, compared
+// case-insensitively, or nil when the ID is empty or none matches.
+func keyCredentialByKeyID(creds []any, keyID string) *mqlMicrosoftKeyCredential {
+	if keyID == "" {
+		return nil
+	}
+	for _, c := range creds {
+		cred, ok := c.(*mqlMicrosoftKeyCredential)
+		if ok && strings.EqualFold(cred.KeyId.Data, keyID) {
+			return cred
+		}
+	}
+	return nil
 }

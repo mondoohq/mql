@@ -42,6 +42,9 @@ const (
 	ResourceMicrosoftUsers                                                                               string = "microsoft.users"
 	ResourceMicrosoftIdentityAndAccess                                                                   string = "microsoft.identityAndAccess"
 	ResourceMicrosoftIdentityAndAccessIdentityProvider                                                   string = "microsoft.identityAndAccess.identityProvider"
+	ResourceMicrosoftIdentityAndAccessCertificateBasedAuthPki                                            string = "microsoft.identityAndAccess.certificateBasedAuthPki"
+	ResourceMicrosoftIdentityAndAccessCertificateAuthorityDetail                                         string = "microsoft.identityAndAccess.certificateAuthorityDetail"
+	ResourceMicrosoftIdentityAndAccessCertificateAuthority                                               string = "microsoft.identityAndAccess.certificateAuthority"
 	ResourceMicrosoftIdentityAndAccessB2xUserFlow                                                        string = "microsoft.identityAndAccess.b2xUserFlow"
 	ResourceMicrosoftIdentityAndAccessApiConnector                                                       string = "microsoft.identityAndAccess.apiConnector"
 	ResourceMicrosoftIdentityAndAccessEntitlementManagementSettings                                      string = "microsoft.identityAndAccess.entitlementManagementSettings"
@@ -374,6 +377,18 @@ func init() {
 		"microsoft.identityAndAccess.identityProvider": {
 			// to override args, implement: initMicrosoftIdentityAndAccessIdentityProvider(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createMicrosoftIdentityAndAccessIdentityProvider,
+		},
+		"microsoft.identityAndAccess.certificateBasedAuthPki": {
+			// to override args, implement: initMicrosoftIdentityAndAccessCertificateBasedAuthPki(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createMicrosoftIdentityAndAccessCertificateBasedAuthPki,
+		},
+		"microsoft.identityAndAccess.certificateAuthorityDetail": {
+			// to override args, implement: initMicrosoftIdentityAndAccessCertificateAuthorityDetail(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createMicrosoftIdentityAndAccessCertificateAuthorityDetail,
+		},
+		"microsoft.identityAndAccess.certificateAuthority": {
+			// to override args, implement: initMicrosoftIdentityAndAccessCertificateAuthority(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createMicrosoftIdentityAndAccessCertificateAuthority,
 		},
 		"microsoft.identityAndAccess.b2xUserFlow": {
 			// to override args, implement: initMicrosoftIdentityAndAccessB2xUserFlow(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -1971,6 +1986,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"microsoft.identityAndAccess.customSecurityAttributeDefinitions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftIdentityAndAccess).GetCustomSecurityAttributeDefinitions()).ToDataRes(types.Array(types.Resource("microsoft.identityAndAccess.customSecurityAttributeDefinition")))
 	},
+	"microsoft.identityAndAccess.certificateBasedAuthPkis": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccess).GetCertificateBasedAuthPkis()).ToDataRes(types.Array(types.Resource("microsoft.identityAndAccess.certificateBasedAuthPki")))
+	},
+	"microsoft.identityAndAccess.certificateAuthorities": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccess).GetCertificateAuthorities()).ToDataRes(types.Array(types.Resource("microsoft.identityAndAccess.certificateAuthority")))
+	},
 	"microsoft.identityAndAccess.attributeSets": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftIdentityAndAccess).GetAttributeSets()).ToDataRes(types.Array(types.Resource("microsoft.identityAndAccess.attributeSet")))
 	},
@@ -2028,8 +2049,83 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"microsoft.identityAndAccess.identityProvider.signingCertificate": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftIdentityAndAccessIdentityProvider).GetSigningCertificate()).ToDataRes(types.String)
 	},
+	"microsoft.identityAndAccess.identityProvider.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessIdentityProvider).GetCertificate()).ToDataRes(types.Resource("certificate"))
+	},
 	"microsoft.identityAndAccess.identityProvider.domains": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftIdentityAndAccessIdentityProvider).GetDomains()).ToDataRes(types.Array(types.String))
+	},
+	"microsoft.identityAndAccess.certificateBasedAuthPki.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessCertificateBasedAuthPki).GetId()).ToDataRes(types.String)
+	},
+	"microsoft.identityAndAccess.certificateBasedAuthPki.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessCertificateBasedAuthPki).GetDisplayName()).ToDataRes(types.String)
+	},
+	"microsoft.identityAndAccess.certificateBasedAuthPki.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessCertificateBasedAuthPki).GetStatus()).ToDataRes(types.String)
+	},
+	"microsoft.identityAndAccess.certificateBasedAuthPki.statusDetails": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessCertificateBasedAuthPki).GetStatusDetails()).ToDataRes(types.String)
+	},
+	"microsoft.identityAndAccess.certificateBasedAuthPki.lastModifiedDateTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessCertificateBasedAuthPki).GetLastModifiedDateTime()).ToDataRes(types.Time)
+	},
+	"microsoft.identityAndAccess.certificateBasedAuthPki.certificateAuthorities": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessCertificateBasedAuthPki).GetCertificateAuthorities()).ToDataRes(types.Array(types.Resource("microsoft.identityAndAccess.certificateAuthorityDetail")))
+	},
+	"microsoft.identityAndAccess.certificateAuthorityDetail.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessCertificateAuthorityDetail).GetId()).ToDataRes(types.String)
+	},
+	"microsoft.identityAndAccess.certificateAuthorityDetail.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessCertificateAuthorityDetail).GetDisplayName()).ToDataRes(types.String)
+	},
+	"microsoft.identityAndAccess.certificateAuthorityDetail.certificateAuthorityType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessCertificateAuthorityDetail).GetCertificateAuthorityType()).ToDataRes(types.String)
+	},
+	"microsoft.identityAndAccess.certificateAuthorityDetail.issuer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessCertificateAuthorityDetail).GetIssuer()).ToDataRes(types.String)
+	},
+	"microsoft.identityAndAccess.certificateAuthorityDetail.issuerSubjectKeyIdentifier": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessCertificateAuthorityDetail).GetIssuerSubjectKeyIdentifier()).ToDataRes(types.String)
+	},
+	"microsoft.identityAndAccess.certificateAuthorityDetail.thumbprint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessCertificateAuthorityDetail).GetThumbprint()).ToDataRes(types.String)
+	},
+	"microsoft.identityAndAccess.certificateAuthorityDetail.expirationDateTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessCertificateAuthorityDetail).GetExpirationDateTime()).ToDataRes(types.Time)
+	},
+	"microsoft.identityAndAccess.certificateAuthorityDetail.createdDateTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessCertificateAuthorityDetail).GetCreatedDateTime()).ToDataRes(types.Time)
+	},
+	"microsoft.identityAndAccess.certificateAuthorityDetail.isIssuerHintEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessCertificateAuthorityDetail).GetIsIssuerHintEnabled()).ToDataRes(types.Bool)
+	},
+	"microsoft.identityAndAccess.certificateAuthorityDetail.certificateRevocationListUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessCertificateAuthorityDetail).GetCertificateRevocationListUrl()).ToDataRes(types.String)
+	},
+	"microsoft.identityAndAccess.certificateAuthorityDetail.deltaCertificateRevocationListUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessCertificateAuthorityDetail).GetDeltaCertificateRevocationListUrl()).ToDataRes(types.String)
+	},
+	"microsoft.identityAndAccess.certificateAuthorityDetail.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessCertificateAuthorityDetail).GetCertificate()).ToDataRes(types.Resource("certificate"))
+	},
+	"microsoft.identityAndAccess.certificateAuthority.isRootAuthority": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessCertificateAuthority).GetIsRootAuthority()).ToDataRes(types.Bool)
+	},
+	"microsoft.identityAndAccess.certificateAuthority.issuer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessCertificateAuthority).GetIssuer()).ToDataRes(types.String)
+	},
+	"microsoft.identityAndAccess.certificateAuthority.issuerSki": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessCertificateAuthority).GetIssuerSki()).ToDataRes(types.String)
+	},
+	"microsoft.identityAndAccess.certificateAuthority.certificateRevocationListUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessCertificateAuthority).GetCertificateRevocationListUrl()).ToDataRes(types.String)
+	},
+	"microsoft.identityAndAccess.certificateAuthority.deltaCertificateRevocationListUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessCertificateAuthority).GetDeltaCertificateRevocationListUrl()).ToDataRes(types.String)
+	},
+	"microsoft.identityAndAccess.certificateAuthority.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessCertificateAuthority).GetCertificate()).ToDataRes(types.Resource("certificate"))
 	},
 	"microsoft.identityAndAccess.b2xUserFlow.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftIdentityAndAccessB2xUserFlow).GetId()).ToDataRes(types.String)
@@ -3687,6 +3783,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"microsoft.domain.federationConfiguration.nextSigningCertificate": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftDomainFederationConfiguration).GetNextSigningCertificate()).ToDataRes(types.String)
 	},
+	"microsoft.domain.federationConfiguration.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftDomainFederationConfiguration).GetCertificate()).ToDataRes(types.Resource("certificate"))
+	},
+	"microsoft.domain.federationConfiguration.nextCertificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftDomainFederationConfiguration).GetNextCertificate()).ToDataRes(types.Resource("certificate"))
+	},
 	"microsoft.domain.federationConfiguration.signingCertificateUpdateResult": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftDomainFederationConfiguration).GetSigningCertificateUpdateResult()).ToDataRes(types.String)
 	},
@@ -3833,6 +3935,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"microsoft.application.tokenEncryptionKeyId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftApplication).GetTokenEncryptionKeyId()).ToDataRes(types.String)
+	},
+	"microsoft.application.tokenEncryptionKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftApplication).GetTokenEncryptionKey()).ToDataRes(types.Resource("microsoft.keyCredential"))
 	},
 	"microsoft.application.samlMetadataUrl": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftApplication).GetSamlMetadataUrl()).ToDataRes(types.String)
@@ -7803,6 +7908,42 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ms365.exchangeonline.dkimSigningConfigEntry.status": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMs365ExchangeonlineDkimSigningConfigEntry).GetStatus()).ToDataRes(types.String)
 	},
+	"ms365.exchangeonline.dkimSigningConfigEntry.selector1KeySize": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineDkimSigningConfigEntry).GetSelector1KeySize()).ToDataRes(types.Int)
+	},
+	"ms365.exchangeonline.dkimSigningConfigEntry.selector2KeySize": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineDkimSigningConfigEntry).GetSelector2KeySize()).ToDataRes(types.Int)
+	},
+	"ms365.exchangeonline.dkimSigningConfigEntry.selector1Cname": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineDkimSigningConfigEntry).GetSelector1Cname()).ToDataRes(types.String)
+	},
+	"ms365.exchangeonline.dkimSigningConfigEntry.selector2Cname": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineDkimSigningConfigEntry).GetSelector2Cname()).ToDataRes(types.String)
+	},
+	"ms365.exchangeonline.dkimSigningConfigEntry.algorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineDkimSigningConfigEntry).GetAlgorithm()).ToDataRes(types.String)
+	},
+	"ms365.exchangeonline.dkimSigningConfigEntry.bodyCanonicalization": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineDkimSigningConfigEntry).GetBodyCanonicalization()).ToDataRes(types.String)
+	},
+	"ms365.exchangeonline.dkimSigningConfigEntry.headerCanonicalization": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineDkimSigningConfigEntry).GetHeaderCanonicalization()).ToDataRes(types.String)
+	},
+	"ms365.exchangeonline.dkimSigningConfigEntry.keyCreationTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineDkimSigningConfigEntry).GetKeyCreationTime()).ToDataRes(types.Time)
+	},
+	"ms365.exchangeonline.dkimSigningConfigEntry.rotateOnDate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineDkimSigningConfigEntry).GetRotateOnDate()).ToDataRes(types.Time)
+	},
+	"ms365.exchangeonline.dkimSigningConfigEntry.selectorBeforeRotateOnDate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineDkimSigningConfigEntry).GetSelectorBeforeRotateOnDate()).ToDataRes(types.String)
+	},
+	"ms365.exchangeonline.dkimSigningConfigEntry.selectorAfterRotateOnDate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineDkimSigningConfigEntry).GetSelectorAfterRotateOnDate()).ToDataRes(types.String)
+	},
+	"ms365.exchangeonline.dkimSigningConfigEntry.lastChecked": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineDkimSigningConfigEntry).GetLastChecked()).ToDataRes(types.Time)
+	},
 	"ms365.exchangeonline.authenticationPolicyEntry.identity": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMs365ExchangeonlineAuthenticationPolicyEntry).GetIdentity()).ToDataRes(types.String)
 	},
@@ -9062,6 +9203,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlMicrosoftIdentityAndAccess).CustomSecurityAttributeDefinitions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"microsoft.identityAndAccess.certificateBasedAuthPkis": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccess).CertificateBasedAuthPkis, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.certificateAuthorities": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccess).CertificateAuthorities, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"microsoft.identityAndAccess.attributeSets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMicrosoftIdentityAndAccess).AttributeSets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -9142,8 +9291,120 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlMicrosoftIdentityAndAccessIdentityProvider).SigningCertificate, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"microsoft.identityAndAccess.identityProvider.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessIdentityProvider).Certificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
 	"microsoft.identityAndAccess.identityProvider.domains": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMicrosoftIdentityAndAccessIdentityProvider).Domains, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.certificateBasedAuthPki.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessCertificateBasedAuthPki).__id, ok = v.Value.(string)
+		return
+	},
+	"microsoft.identityAndAccess.certificateBasedAuthPki.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessCertificateBasedAuthPki).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.certificateBasedAuthPki.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessCertificateBasedAuthPki).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.certificateBasedAuthPki.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessCertificateBasedAuthPki).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.certificateBasedAuthPki.statusDetails": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessCertificateBasedAuthPki).StatusDetails, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.certificateBasedAuthPki.lastModifiedDateTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessCertificateBasedAuthPki).LastModifiedDateTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.certificateBasedAuthPki.certificateAuthorities": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessCertificateBasedAuthPki).CertificateAuthorities, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.certificateAuthorityDetail.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessCertificateAuthorityDetail).__id, ok = v.Value.(string)
+		return
+	},
+	"microsoft.identityAndAccess.certificateAuthorityDetail.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessCertificateAuthorityDetail).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.certificateAuthorityDetail.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessCertificateAuthorityDetail).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.certificateAuthorityDetail.certificateAuthorityType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessCertificateAuthorityDetail).CertificateAuthorityType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.certificateAuthorityDetail.issuer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessCertificateAuthorityDetail).Issuer, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.certificateAuthorityDetail.issuerSubjectKeyIdentifier": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessCertificateAuthorityDetail).IssuerSubjectKeyIdentifier, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.certificateAuthorityDetail.thumbprint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessCertificateAuthorityDetail).Thumbprint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.certificateAuthorityDetail.expirationDateTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessCertificateAuthorityDetail).ExpirationDateTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.certificateAuthorityDetail.createdDateTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessCertificateAuthorityDetail).CreatedDateTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.certificateAuthorityDetail.isIssuerHintEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessCertificateAuthorityDetail).IsIssuerHintEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.certificateAuthorityDetail.certificateRevocationListUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessCertificateAuthorityDetail).CertificateRevocationListUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.certificateAuthorityDetail.deltaCertificateRevocationListUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessCertificateAuthorityDetail).DeltaCertificateRevocationListUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.certificateAuthorityDetail.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessCertificateAuthorityDetail).Certificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.certificateAuthority.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessCertificateAuthority).__id, ok = v.Value.(string)
+		return
+	},
+	"microsoft.identityAndAccess.certificateAuthority.isRootAuthority": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessCertificateAuthority).IsRootAuthority, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.certificateAuthority.issuer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessCertificateAuthority).Issuer, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.certificateAuthority.issuerSki": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessCertificateAuthority).IssuerSki, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.certificateAuthority.certificateRevocationListUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessCertificateAuthority).CertificateRevocationListUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.certificateAuthority.deltaCertificateRevocationListUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessCertificateAuthority).DeltaCertificateRevocationListUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.certificateAuthority.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessCertificateAuthority).Certificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
 		return
 	},
 	"microsoft.identityAndAccess.b2xUserFlow.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -11638,6 +11899,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlMicrosoftDomainFederationConfiguration).NextSigningCertificate, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"microsoft.domain.federationConfiguration.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftDomainFederationConfiguration).Certificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
+	"microsoft.domain.federationConfiguration.nextCertificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftDomainFederationConfiguration).NextCertificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
 	"microsoft.domain.federationConfiguration.signingCertificateUpdateResult": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMicrosoftDomainFederationConfiguration).SigningCertificateUpdateResult, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -11840,6 +12109,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"microsoft.application.tokenEncryptionKeyId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMicrosoftApplication).TokenEncryptionKeyId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.application.tokenEncryptionKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftApplication).TokenEncryptionKey, ok = plugin.RawToTValue[*mqlMicrosoftKeyCredential](v.Value, v.Error)
 		return
 	},
 	"microsoft.application.samlMetadataUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -17702,6 +17975,54 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlMs365ExchangeonlineDkimSigningConfigEntry).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"ms365.exchangeonline.dkimSigningConfigEntry.selector1KeySize": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineDkimSigningConfigEntry).Selector1KeySize, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.dkimSigningConfigEntry.selector2KeySize": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineDkimSigningConfigEntry).Selector2KeySize, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.dkimSigningConfigEntry.selector1Cname": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineDkimSigningConfigEntry).Selector1Cname, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.dkimSigningConfigEntry.selector2Cname": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineDkimSigningConfigEntry).Selector2Cname, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.dkimSigningConfigEntry.algorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineDkimSigningConfigEntry).Algorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.dkimSigningConfigEntry.bodyCanonicalization": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineDkimSigningConfigEntry).BodyCanonicalization, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.dkimSigningConfigEntry.headerCanonicalization": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineDkimSigningConfigEntry).HeaderCanonicalization, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.dkimSigningConfigEntry.keyCreationTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineDkimSigningConfigEntry).KeyCreationTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.dkimSigningConfigEntry.rotateOnDate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineDkimSigningConfigEntry).RotateOnDate, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.dkimSigningConfigEntry.selectorBeforeRotateOnDate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineDkimSigningConfigEntry).SelectorBeforeRotateOnDate, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.dkimSigningConfigEntry.selectorAfterRotateOnDate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineDkimSigningConfigEntry).SelectorAfterRotateOnDate, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.dkimSigningConfigEntry.lastChecked": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineDkimSigningConfigEntry).LastChecked, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
 	"ms365.exchangeonline.authenticationPolicyEntry.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMs365ExchangeonlineAuthenticationPolicyEntry).__id, ok = v.Value.(string)
 		return
@@ -20677,6 +20998,8 @@ type mqlMicrosoftIdentityAndAccess struct {
 	TermsOfUseAgreements               plugin.TValue[[]any]
 	LifecycleWorkflows                 plugin.TValue[[]any]
 	CustomSecurityAttributeDefinitions plugin.TValue[[]any]
+	CertificateBasedAuthPkis           plugin.TValue[[]any]
+	CertificateAuthorities             plugin.TValue[[]any]
 	AttributeSets                      plugin.TValue[[]any]
 }
 
@@ -20957,6 +21280,38 @@ func (c *mqlMicrosoftIdentityAndAccess) GetCustomSecurityAttributeDefinitions() 
 	})
 }
 
+func (c *mqlMicrosoftIdentityAndAccess) GetCertificateBasedAuthPkis() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CertificateBasedAuthPkis, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("microsoft.identityAndAccess", c.__id, "certificateBasedAuthPkis")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificateBasedAuthPkis()
+	})
+}
+
+func (c *mqlMicrosoftIdentityAndAccess) GetCertificateAuthorities() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CertificateAuthorities, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("microsoft.identityAndAccess", c.__id, "certificateAuthorities")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificateAuthorities()
+	})
+}
+
 func (c *mqlMicrosoftIdentityAndAccess) GetAttributeSets() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.AttributeSets, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -20996,6 +21351,7 @@ type mqlMicrosoftIdentityAndAccessIdentityProvider struct {
 	PassiveSignInUri                plugin.TValue[string]
 	PreferredAuthenticationProtocol plugin.TValue[string]
 	SigningCertificate              plugin.TValue[string]
+	Certificate                     plugin.TValue[plugin.Resource]
 	Domains                         plugin.TValue[[]any]
 }
 
@@ -21103,8 +21459,285 @@ func (c *mqlMicrosoftIdentityAndAccessIdentityProvider) GetSigningCertificate() 
 	return &c.SigningCertificate
 }
 
+func (c *mqlMicrosoftIdentityAndAccessIdentityProvider) GetCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.Certificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("microsoft.identityAndAccess.identityProvider", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.certificate()
+	})
+}
+
 func (c *mqlMicrosoftIdentityAndAccessIdentityProvider) GetDomains() *plugin.TValue[[]any] {
 	return &c.Domains
+}
+
+// mqlMicrosoftIdentityAndAccessCertificateBasedAuthPki for the microsoft.identityAndAccess.certificateBasedAuthPki resource
+type mqlMicrosoftIdentityAndAccessCertificateBasedAuthPki struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlMicrosoftIdentityAndAccessCertificateBasedAuthPkiInternal it will be used here
+	Id                     plugin.TValue[string]
+	DisplayName            plugin.TValue[string]
+	Status                 plugin.TValue[string]
+	StatusDetails          plugin.TValue[string]
+	LastModifiedDateTime   plugin.TValue[*time.Time]
+	CertificateAuthorities plugin.TValue[[]any]
+}
+
+// createMicrosoftIdentityAndAccessCertificateBasedAuthPki creates a new instance of this resource
+func createMicrosoftIdentityAndAccessCertificateBasedAuthPki(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlMicrosoftIdentityAndAccessCertificateBasedAuthPki{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("microsoft.identityAndAccess.certificateBasedAuthPki", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlMicrosoftIdentityAndAccessCertificateBasedAuthPki) MqlName() string {
+	return "microsoft.identityAndAccess.certificateBasedAuthPki"
+}
+
+func (c *mqlMicrosoftIdentityAndAccessCertificateBasedAuthPki) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlMicrosoftIdentityAndAccessCertificateBasedAuthPki) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlMicrosoftIdentityAndAccessCertificateBasedAuthPki) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlMicrosoftIdentityAndAccessCertificateBasedAuthPki) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlMicrosoftIdentityAndAccessCertificateBasedAuthPki) GetStatusDetails() *plugin.TValue[string] {
+	return &c.StatusDetails
+}
+
+func (c *mqlMicrosoftIdentityAndAccessCertificateBasedAuthPki) GetLastModifiedDateTime() *plugin.TValue[*time.Time] {
+	return &c.LastModifiedDateTime
+}
+
+func (c *mqlMicrosoftIdentityAndAccessCertificateBasedAuthPki) GetCertificateAuthorities() *plugin.TValue[[]any] {
+	return &c.CertificateAuthorities
+}
+
+// mqlMicrosoftIdentityAndAccessCertificateAuthorityDetail for the microsoft.identityAndAccess.certificateAuthorityDetail resource
+type mqlMicrosoftIdentityAndAccessCertificateAuthorityDetail struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlMicrosoftIdentityAndAccessCertificateAuthorityDetailInternal
+	Id                                plugin.TValue[string]
+	DisplayName                       plugin.TValue[string]
+	CertificateAuthorityType          plugin.TValue[string]
+	Issuer                            plugin.TValue[string]
+	IssuerSubjectKeyIdentifier        plugin.TValue[string]
+	Thumbprint                        plugin.TValue[string]
+	ExpirationDateTime                plugin.TValue[*time.Time]
+	CreatedDateTime                   plugin.TValue[*time.Time]
+	IsIssuerHintEnabled               plugin.TValue[bool]
+	CertificateRevocationListUrl      plugin.TValue[string]
+	DeltaCertificateRevocationListUrl plugin.TValue[string]
+	Certificate                       plugin.TValue[plugin.Resource]
+}
+
+// createMicrosoftIdentityAndAccessCertificateAuthorityDetail creates a new instance of this resource
+func createMicrosoftIdentityAndAccessCertificateAuthorityDetail(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlMicrosoftIdentityAndAccessCertificateAuthorityDetail{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("microsoft.identityAndAccess.certificateAuthorityDetail", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlMicrosoftIdentityAndAccessCertificateAuthorityDetail) MqlName() string {
+	return "microsoft.identityAndAccess.certificateAuthorityDetail"
+}
+
+func (c *mqlMicrosoftIdentityAndAccessCertificateAuthorityDetail) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlMicrosoftIdentityAndAccessCertificateAuthorityDetail) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlMicrosoftIdentityAndAccessCertificateAuthorityDetail) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlMicrosoftIdentityAndAccessCertificateAuthorityDetail) GetCertificateAuthorityType() *plugin.TValue[string] {
+	return &c.CertificateAuthorityType
+}
+
+func (c *mqlMicrosoftIdentityAndAccessCertificateAuthorityDetail) GetIssuer() *plugin.TValue[string] {
+	return &c.Issuer
+}
+
+func (c *mqlMicrosoftIdentityAndAccessCertificateAuthorityDetail) GetIssuerSubjectKeyIdentifier() *plugin.TValue[string] {
+	return &c.IssuerSubjectKeyIdentifier
+}
+
+func (c *mqlMicrosoftIdentityAndAccessCertificateAuthorityDetail) GetThumbprint() *plugin.TValue[string] {
+	return &c.Thumbprint
+}
+
+func (c *mqlMicrosoftIdentityAndAccessCertificateAuthorityDetail) GetExpirationDateTime() *plugin.TValue[*time.Time] {
+	return &c.ExpirationDateTime
+}
+
+func (c *mqlMicrosoftIdentityAndAccessCertificateAuthorityDetail) GetCreatedDateTime() *plugin.TValue[*time.Time] {
+	return &c.CreatedDateTime
+}
+
+func (c *mqlMicrosoftIdentityAndAccessCertificateAuthorityDetail) GetIsIssuerHintEnabled() *plugin.TValue[bool] {
+	return &c.IsIssuerHintEnabled
+}
+
+func (c *mqlMicrosoftIdentityAndAccessCertificateAuthorityDetail) GetCertificateRevocationListUrl() *plugin.TValue[string] {
+	return &c.CertificateRevocationListUrl
+}
+
+func (c *mqlMicrosoftIdentityAndAccessCertificateAuthorityDetail) GetDeltaCertificateRevocationListUrl() *plugin.TValue[string] {
+	return &c.DeltaCertificateRevocationListUrl
+}
+
+func (c *mqlMicrosoftIdentityAndAccessCertificateAuthorityDetail) GetCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.Certificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("microsoft.identityAndAccess.certificateAuthorityDetail", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.certificate()
+	})
+}
+
+// mqlMicrosoftIdentityAndAccessCertificateAuthority for the microsoft.identityAndAccess.certificateAuthority resource
+type mqlMicrosoftIdentityAndAccessCertificateAuthority struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlMicrosoftIdentityAndAccessCertificateAuthorityInternal
+	IsRootAuthority                   plugin.TValue[bool]
+	Issuer                            plugin.TValue[string]
+	IssuerSki                         plugin.TValue[string]
+	CertificateRevocationListUrl      plugin.TValue[string]
+	DeltaCertificateRevocationListUrl plugin.TValue[string]
+	Certificate                       plugin.TValue[plugin.Resource]
+}
+
+// createMicrosoftIdentityAndAccessCertificateAuthority creates a new instance of this resource
+func createMicrosoftIdentityAndAccessCertificateAuthority(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlMicrosoftIdentityAndAccessCertificateAuthority{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("microsoft.identityAndAccess.certificateAuthority", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlMicrosoftIdentityAndAccessCertificateAuthority) MqlName() string {
+	return "microsoft.identityAndAccess.certificateAuthority"
+}
+
+func (c *mqlMicrosoftIdentityAndAccessCertificateAuthority) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlMicrosoftIdentityAndAccessCertificateAuthority) GetIsRootAuthority() *plugin.TValue[bool] {
+	return &c.IsRootAuthority
+}
+
+func (c *mqlMicrosoftIdentityAndAccessCertificateAuthority) GetIssuer() *plugin.TValue[string] {
+	return &c.Issuer
+}
+
+func (c *mqlMicrosoftIdentityAndAccessCertificateAuthority) GetIssuerSki() *plugin.TValue[string] {
+	return &c.IssuerSki
+}
+
+func (c *mqlMicrosoftIdentityAndAccessCertificateAuthority) GetCertificateRevocationListUrl() *plugin.TValue[string] {
+	return &c.CertificateRevocationListUrl
+}
+
+func (c *mqlMicrosoftIdentityAndAccessCertificateAuthority) GetDeltaCertificateRevocationListUrl() *plugin.TValue[string] {
+	return &c.DeltaCertificateRevocationListUrl
+}
+
+func (c *mqlMicrosoftIdentityAndAccessCertificateAuthority) GetCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.Certificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("microsoft.identityAndAccess.certificateAuthority", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.certificate()
+	})
 }
 
 // mqlMicrosoftIdentityAndAccessB2xUserFlow for the microsoft.identityAndAccess.b2xUserFlow resource
@@ -27643,6 +28276,8 @@ type mqlMicrosoftDomainFederationConfiguration struct {
 	PromptLoginBehavior                     plugin.TValue[string]
 	SigningCertificate                      plugin.TValue[string]
 	NextSigningCertificate                  plugin.TValue[string]
+	Certificate                             plugin.TValue[plugin.Resource]
+	NextCertificate                         plugin.TValue[plugin.Resource]
 	SigningCertificateUpdateResult          plugin.TValue[string]
 	SigningCertificateUpdateLastRunDateTime plugin.TValue[*time.Time]
 	SystemBrowserEnabledOn                  plugin.TValue[[]any]
@@ -27734,6 +28369,38 @@ func (c *mqlMicrosoftDomainFederationConfiguration) GetSigningCertificate() *plu
 
 func (c *mqlMicrosoftDomainFederationConfiguration) GetNextSigningCertificate() *plugin.TValue[string] {
 	return &c.NextSigningCertificate
+}
+
+func (c *mqlMicrosoftDomainFederationConfiguration) GetCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.Certificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("microsoft.domain.federationConfiguration", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.certificate()
+	})
+}
+
+func (c *mqlMicrosoftDomainFederationConfiguration) GetNextCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.NextCertificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("microsoft.domain.federationConfiguration", c.__id, "nextCertificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.nextCertificate()
+	})
 }
 
 func (c *mqlMicrosoftDomainFederationConfiguration) GetSigningCertificateUpdateResult() *plugin.TValue[string] {
@@ -27907,6 +28574,7 @@ type mqlMicrosoftApplication struct {
 	NativeAuthenticationApisEnabled   plugin.TValue[string]
 	ServiceManagementReference        plugin.TValue[string]
 	TokenEncryptionKeyId              plugin.TValue[string]
+	TokenEncryptionKey                plugin.TValue[*mqlMicrosoftKeyCredential]
 	SamlMetadataUrl                   plugin.TValue[string]
 	DefaultRedirectUri                plugin.TValue[string]
 	Certification                     plugin.TValue[any]
@@ -28131,6 +28799,22 @@ func (c *mqlMicrosoftApplication) GetServiceManagementReference() *plugin.TValue
 
 func (c *mqlMicrosoftApplication) GetTokenEncryptionKeyId() *plugin.TValue[string] {
 	return &c.TokenEncryptionKeyId
+}
+
+func (c *mqlMicrosoftApplication) GetTokenEncryptionKey() *plugin.TValue[*mqlMicrosoftKeyCredential] {
+	return plugin.GetOrCompute[*mqlMicrosoftKeyCredential](&c.TokenEncryptionKey, func() (*mqlMicrosoftKeyCredential, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("microsoft.application", c.__id, "tokenEncryptionKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlMicrosoftKeyCredential), nil
+			}
+		}
+
+		return c.tokenEncryptionKey()
+	})
 }
 
 func (c *mqlMicrosoftApplication) GetSamlMetadataUrl() *plugin.TValue[string] {
@@ -42810,10 +43494,22 @@ type mqlMs365ExchangeonlineDkimSigningConfigEntry struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlMs365ExchangeonlineDkimSigningConfigEntryInternal it will be used here
-	Identity plugin.TValue[string]
-	Domain   plugin.TValue[string]
-	Enabled  plugin.TValue[bool]
-	Status   plugin.TValue[string]
+	Identity                   plugin.TValue[string]
+	Domain                     plugin.TValue[string]
+	Enabled                    plugin.TValue[bool]
+	Status                     plugin.TValue[string]
+	Selector1KeySize           plugin.TValue[int64]
+	Selector2KeySize           plugin.TValue[int64]
+	Selector1Cname             plugin.TValue[string]
+	Selector2Cname             plugin.TValue[string]
+	Algorithm                  plugin.TValue[string]
+	BodyCanonicalization       plugin.TValue[string]
+	HeaderCanonicalization     plugin.TValue[string]
+	KeyCreationTime            plugin.TValue[*time.Time]
+	RotateOnDate               plugin.TValue[*time.Time]
+	SelectorBeforeRotateOnDate plugin.TValue[string]
+	SelectorAfterRotateOnDate  plugin.TValue[string]
+	LastChecked                plugin.TValue[*time.Time]
 }
 
 // createMs365ExchangeonlineDkimSigningConfigEntry creates a new instance of this resource
@@ -42862,6 +43558,54 @@ func (c *mqlMs365ExchangeonlineDkimSigningConfigEntry) GetEnabled() *plugin.TVal
 
 func (c *mqlMs365ExchangeonlineDkimSigningConfigEntry) GetStatus() *plugin.TValue[string] {
 	return &c.Status
+}
+
+func (c *mqlMs365ExchangeonlineDkimSigningConfigEntry) GetSelector1KeySize() *plugin.TValue[int64] {
+	return &c.Selector1KeySize
+}
+
+func (c *mqlMs365ExchangeonlineDkimSigningConfigEntry) GetSelector2KeySize() *plugin.TValue[int64] {
+	return &c.Selector2KeySize
+}
+
+func (c *mqlMs365ExchangeonlineDkimSigningConfigEntry) GetSelector1Cname() *plugin.TValue[string] {
+	return &c.Selector1Cname
+}
+
+func (c *mqlMs365ExchangeonlineDkimSigningConfigEntry) GetSelector2Cname() *plugin.TValue[string] {
+	return &c.Selector2Cname
+}
+
+func (c *mqlMs365ExchangeonlineDkimSigningConfigEntry) GetAlgorithm() *plugin.TValue[string] {
+	return &c.Algorithm
+}
+
+func (c *mqlMs365ExchangeonlineDkimSigningConfigEntry) GetBodyCanonicalization() *plugin.TValue[string] {
+	return &c.BodyCanonicalization
+}
+
+func (c *mqlMs365ExchangeonlineDkimSigningConfigEntry) GetHeaderCanonicalization() *plugin.TValue[string] {
+	return &c.HeaderCanonicalization
+}
+
+func (c *mqlMs365ExchangeonlineDkimSigningConfigEntry) GetKeyCreationTime() *plugin.TValue[*time.Time] {
+	return &c.KeyCreationTime
+}
+
+func (c *mqlMs365ExchangeonlineDkimSigningConfigEntry) GetRotateOnDate() *plugin.TValue[*time.Time] {
+	return &c.RotateOnDate
+}
+
+func (c *mqlMs365ExchangeonlineDkimSigningConfigEntry) GetSelectorBeforeRotateOnDate() *plugin.TValue[string] {
+	return &c.SelectorBeforeRotateOnDate
+}
+
+func (c *mqlMs365ExchangeonlineDkimSigningConfigEntry) GetSelectorAfterRotateOnDate() *plugin.TValue[string] {
+	return &c.SelectorAfterRotateOnDate
+}
+
+func (c *mqlMs365ExchangeonlineDkimSigningConfigEntry) GetLastChecked() *plugin.TValue[*time.Time] {
+	return &c.LastChecked
 }
 
 // mqlMs365ExchangeonlineAuthenticationPolicyEntry for the ms365.exchangeonline.authenticationPolicyEntry resource

@@ -886,6 +886,22 @@ microsoft.identityAndAccess {
   // Each entry reports its attribute set, data type, status, and whether it
   // only accepts predefined values.
   customSecurityAttributeDefinitions() []microsoft.identityAndAccess.customSecurityAttributeDefinition
+  // Certificate-based authentication PKI configurations
+  //
+  // The public key infrastructures that hold the root and intermediate
+  // certificate authorities Microsoft Entra trusts for certificate-based
+  // sign-in, for example with smart cards. Each entry lists its
+  // `certificateAuthorities` with their parsed certificates. Requires the
+  // PublicKeyInfrastructure.Read.All permission.
+  certificateBasedAuthPkis() []microsoft.identityAndAccess.certificateBasedAuthPki
+  // Certificate authorities in the classic certificate-based authentication store
+  //
+  // The root and intermediate certificate authorities Microsoft Entra trusts
+  // to issue user certificates for certificate-based sign-in, as configured
+  // in the tenant-wide certificate authority store outside of a PKI
+  // configuration. Each entry carries its parsed certificate and CRL
+  // locations. Requires the Organization.Read.All permission.
+  certificateAuthorities() []microsoft.identityAndAccess.certificateAuthority
   // Custom security attribute sets
   //
   // The attribute sets that group custom security attribute definitions and
@@ -980,11 +996,105 @@ private microsoft.identityAndAccess.identityProvider @defaults("displayName type
   //
   // Base64 encoded. Carries a value for SAML or WS-Fed providers.
   signingCertificate string
+  // X.509 certificate that signs the federation server's tokens
+  //
+  // Parsed from signingCertificate, so its public key algorithm and size,
+  // signature algorithm, subject, issuer, and validity can be audited. Null
+  // when the provider carries no signing certificate.
+  certificate() network.certificate
   // Domains the federation applies to
   //
   // External domain names whose users sign in through this SAML or WS-Fed
   // provider. Empty for other types.
   domains []string
+}
+
+// Certificate-based authentication PKI configuration
+//
+// A public key infrastructure that groups the certificate authorities
+// Microsoft Entra trusts for certificate-based authentication. The `status`
+// field reports the state of the last upload of its authorities, and
+// `certificateAuthorities` lists them with their parsed certificates, for
+// example `certificateBasedAuthPkis { certificateAuthorities { certificate.signingAlgorithm } }`.
+private microsoft.identityAndAccess.certificateBasedAuthPki @defaults("displayName status") {
+  // Unique identifier of the PKI configuration
+  id string
+  // Display name of the PKI configuration
+  displayName string
+  // Status of the last certificate authority upload
+  status string
+  // Details of the last certificate authority upload status
+  statusDetails string
+  // When the PKI configuration was last modified
+  lastModifiedDateTime time
+  // Certificate authorities in the PKI configuration
+  certificateAuthorities []microsoft.identityAndAccess.certificateAuthorityDetail
+}
+
+// Certificate authority of a certificate-based authentication PKI configuration
+//
+// A root or intermediate certificate authority Microsoft Entra trusts for
+// certificate-based sign-in. The `certificate` field carries its parsed X.509
+// certificate, so the public key algorithm and size and the signature
+// algorithm the tenant's certificate trust rests on can be audited, and the
+// CRL fields show where revocation is checked.
+private microsoft.identityAndAccess.certificateAuthorityDetail @defaults("displayName certificateAuthorityType expirationDateTime") {
+  // Unique identifier of the certificate authority
+  id string
+  // Display name of the certificate authority
+  displayName string
+  // Kind of certificate authority
+  //
+  // One of root, intermediate, or unknownFutureValue.
+  certificateAuthorityType string
+  // Issuer of the certificate authority's certificate
+  issuer string
+  // Subject key identifier of the issuer
+  issuerSubjectKeyIdentifier string
+  // Thumbprint of the certificate authority's certificate
+  thumbprint string
+  // When the certificate authority's certificate expires
+  expirationDateTime time
+  // When the certificate authority was added
+  createdDateTime time
+  // Whether the issuer hint is sent to clients
+  //
+  // When true, the authority appears in the list of trusted issuers offered
+  // to users choosing a certificate at sign-in.
+  isIssuerHintEnabled bool
+  // URL of the certificate revocation list
+  certificateRevocationListUrl string
+  // URL of the delta certificate revocation list
+  deltaCertificateRevocationListUrl string
+  // X.509 certificate of the certificate authority
+  //
+  // Null when Microsoft Graph returns no certificate data.
+  certificate() network.certificate
+}
+
+// Certificate authority in the classic certificate-based authentication store
+//
+// A root or intermediate certificate authority Microsoft Entra trusts to
+// issue user certificates for certificate-based sign-in. The `certificate`
+// field carries its parsed X.509 certificate, so its public key algorithm
+// and size, signature algorithm, and validity can be audited.
+private microsoft.identityAndAccess.certificateAuthority @defaults("issuer isRootAuthority") {
+  // Whether the authority is a root certificate authority
+  //
+  // False for an intermediate certificate authority.
+  isRootAuthority bool
+  // Issuer of the certificate authority's certificate
+  issuer string
+  // Subject key identifier of the issuer
+  issuerSki string
+  // URL of the certificate revocation list
+  certificateRevocationListUrl string
+  // URL of the delta certificate revocation list
+  deltaCertificateRevocationListUrl string
+  // X.509 certificate of the certificate authority
+  //
+  // Null when Microsoft Graph returns no certificate data.
+  certificate() network.certificate
 }
 
 // Self-service sign-up user flow
@@ -3054,6 +3164,16 @@ private microsoft.domain.federationConfiguration @defaults("displayName federate
   // signingCertificate at the next rotation. Empty when no successor is
   // staged.
   nextSigningCertificate string
+  // Current token-signing X.509 certificate of the federated provider
+  //
+  // Parsed from signingCertificate, so its public key algorithm and size,
+  // signature algorithm, subject, issuer, and validity can be audited. Null
+  // when no signing certificate is configured.
+  certificate() network.certificate
+  // Next token-signing X.509 certificate of the federated provider
+  //
+  // Parsed from nextSigningCertificate. Null when no successor is staged.
+  nextCertificate() network.certificate
   // Outcome of the last automatic signing-certificate rotation
   //
   // One of success, unknownError, internalServerError,
@@ -3247,7 +3367,14 @@ microsoft.application @defaults("id name hasExpiredCredentials") {
   // Service management reference
   serviceManagementReference string
   // Token encryption key ID
-  tokenEncryptionKeyId string
+  //
+  // Deprecated in favor of tokenEncryptionKey.
+  tokenEncryptionKeyId @maturity("deprecated") @replaced_by("microsoft.application.tokenEncryptionKey") string
+  // Certificate credential Microsoft Entra encrypts tokens for this application with
+  //
+  // The entry of `certificates` whose keyId matches the application's token
+  // encryption key ID. Null when token encryption is not configured.
+  tokenEncryptionKey() microsoft.keyCredential
   // SAML metadata URL
   samlMetadataUrl string
   // Default redirect URI
@@ -8036,6 +8163,36 @@ private ms365.exchangeonline.dkimSigningConfigEntry @defaults("domain enabled st
   enabled bool
   // The configuration status
   status string
+  // Size in bits of the selector1 signing key
+  selector1KeySize int
+  // Size in bits of the selector2 signing key
+  selector2KeySize int
+  // DNS name the domain's selector1 CNAME record must point to
+  selector1Cname string
+  // DNS name the domain's selector2 CNAME record must point to
+  selector2Cname string
+  // Signing algorithm
+  //
+  // For example RsaSHA256.
+  algorithm string
+  // Body canonicalization
+  //
+  // Either Relaxed or Simple.
+  bodyCanonicalization string
+  // Header canonicalization
+  //
+  // Either Relaxed or Simple.
+  headerCanonicalization string
+  // When the current signing keys were created
+  keyCreationTime time
+  // When the signing selector rotates next
+  rotateOnDate time
+  // Selector used for signing before rotateOnDate
+  selectorBeforeRotateOnDate string
+  // Selector used for signing after rotateOnDate
+  selectorAfterRotateOnDate string
+  // When Exchange Online last checked the domain's DKIM DNS records
+  lastChecked time
 }
 
 // Exchange Online authentication policy

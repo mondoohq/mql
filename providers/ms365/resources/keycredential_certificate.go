@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -72,11 +73,11 @@ func keysByKeyID(creds []models.KeyCredentialable) map[string][]byte {
 	return res
 }
 
-// keyCredentialPem turns the key data of an X.509 key credential into a PEM
+// certificatePem turns the data of an X.509 certificate into a PEM
 // certificate. Graph returns the DER bytes of the certificate; a credential
 // uploaded as PEM text comes back as that text. It fails when the data holds
 // no parseable certificate.
-func keyCredentialPem(key []byte) (string, error) {
+func certificatePem(key []byte) (string, error) {
 	der := key
 	if block, _ := pem.Decode(bytes.TrimSpace(key)); block != nil {
 		if block.Type != "CERTIFICATE" {
@@ -165,27 +166,78 @@ func (a *mqlMicrosoftKeyCredential) certificate() (plugin.Resource, error) {
 		a.Certificate.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
-	certPem, err := keyCredentialPem(key)
+	certPem, err := certificatePem(key)
 	if err != nil {
 		return nil, llx.MalformedData(fmt.Errorf("key credential %s holds no parseable certificate: %w", a.KeyId.Data, err))
 	}
-	certs, err := a.MqlRuntime.CreateSharedResource("certificates", map[string]*llx.RawData{
+	return newCertificateResource(a.MqlRuntime, certPem, "key credential "+a.KeyId.Data)
+}
+
+// newCertificateResource parses one PEM certificate into a network.certificate.
+// what names the certificate's source in errors.
+func newCertificateResource(runtime *plugin.Runtime, certPem string, what string) (plugin.Resource, error) {
+	certs, err := runtime.CreateSharedResource("certificates", map[string]*llx.RawData{
 		"pem": llx.StringData(certPem),
 	})
 	if err != nil {
 		return nil, err
 	}
-	list, err := a.MqlRuntime.GetSharedData("certificates", certs.MqlID(), "list")
+	list, err := runtime.GetSharedData("certificates", certs.MqlID(), "list")
 	if err != nil {
 		return nil, err
 	}
 	items, ok := list.Value.([]any)
 	if !ok || len(items) == 0 {
-		return nil, llx.MalformedData(fmt.Errorf("key credential %s holds no parseable certificate", a.KeyId.Data))
+		return nil, llx.MalformedData(fmt.Errorf("%s holds no parseable certificate", what))
 	}
 	res, ok := items[0].(plugin.Resource)
 	if !ok {
 		return nil, errors.New("unexpected certificate data type")
 	}
 	return res, nil
+}
+
+// certificateFromDER turns the DER or PEM bytes of one certificate into a
+// network.certificate. It returns nil when there is no data, and a
+// MalformedData error when the data holds no parseable certificate.
+func certificateFromDER(runtime *plugin.Runtime, data []byte, what string) (plugin.Resource, error) {
+	if len(bytes.TrimSpace(data)) == 0 {
+		return nil, nil
+	}
+	certPem, err := certificatePem(data)
+	if err != nil {
+		return nil, llx.MalformedData(fmt.Errorf("%s holds no parseable certificate: %w", what, err))
+	}
+	return newCertificateResource(runtime, certPem, what)
+}
+
+// certificateFromBase64 turns a base64 encoded DER certificate, as Microsoft
+// Graph returns token-signing certificates, into a network.certificate. PEM
+// text is accepted too. It returns nil for an empty value, and a
+// MalformedData error when the value holds no parseable certificate.
+func certificateFromBase64(runtime *plugin.Runtime, value string, what string) (plugin.Resource, error) {
+	data, err := base64CertificateBytes(value)
+	if err != nil {
+		return nil, llx.MalformedData(fmt.Errorf("%s holds no parseable certificate: %w", what, err))
+	}
+	return certificateFromDER(runtime, data, what)
+}
+
+// base64CertificateBytes decodes a base64 encoded certificate, ignoring line
+// breaks and other whitespace. PEM text is returned as is.
+func base64CertificateBytes(value string) ([]byte, error) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return nil, nil
+	}
+	if strings.HasPrefix(value, "-----BEGIN") {
+		return []byte(value), nil
+	}
+	return base64.StdEncoding.DecodeString(strings.Join(strings.Fields(value), ""))
+}
+
+// setNullCertificate marks a certificate accessor as resolved to null.
+func setNullCertificate(field *plugin.TValue[plugin.Resource]) (plugin.Resource, error) {
+	field.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
 }
