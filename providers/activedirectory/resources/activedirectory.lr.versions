@@ -171,6 +171,10 @@ activedirectory.groups 13.0.1
 activedirectory.lapsEnabled 13.0.1
 activedirectory.ldapChannelBindingRequired 13.0.2
 activedirectory.ldapSigningRequired 13.0.1
+activedirectory.ldapTlsCertificate 14.0.16
+activedirectory.ldapTlsCipherSuite 14.0.16
+activedirectory.ldapTlsKeyExchangeGroup 14.0.16
+activedirectory.ldapTlsVersion 14.0.16
 activedirectory.machineAccountQuota 13.0.1
 activedirectory.netbiosName 13.0.1
 activedirectory.organizationalUnits 13.0.1
