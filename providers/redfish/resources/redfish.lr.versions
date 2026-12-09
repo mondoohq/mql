@@ -41,6 +41,8 @@ redfish.accountService.tacacsPlusEnabled 13.1.1
 redfish.accountService.tacacsPlusServiceAddresses 13.1.1
 redfish.accounts 13.0.0
 redfish.certificate 13.0.7
+redfish.certificate.certificate 14.1.2
+redfish.certificate.certificateChain 14.1.2
 redfish.certificate.certificateType 13.0.7
 redfish.certificate.certificateUsageTypes 13.0.7
 redfish.certificate.fingerprint 13.0.7

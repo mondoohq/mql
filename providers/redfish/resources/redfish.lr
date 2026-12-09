@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/redfish"
 option go_package = "go.mondoo.com/mql/providers/redfish/resources"
@@ -726,7 +727,9 @@ redfish.networkProtocol @defaults("hostName ipmiEnabled telnetEnabled") {
 // Certificate that a management controller presents on its HTTPS endpoint.
 // Covers the issuer, the subject, the validity window, and the public key
 // size, so an audit can find expired certificates, self-signed certificates,
-// and keys below the required strength.
+// and keys below the required strength. The certificate field holds the
+// decoded certificate, including the key curve and the signature algorithm
+// name, for a post-quantum inventory.
 redfish.certificate @defaults("subjectCommonName validNotAfter") {
   // Common name of the issuer
   issuerCommonName string
@@ -781,6 +784,18 @@ redfish.certificate @defaults("subjectCommonName validNotAfter") {
   // audit does not read missing identity data as a certificate signed by a
   // certificate authority.
   selfSigned bool
+  // Parsed certificate
+  //
+  // The first certificate of the encoded body the controller returns, with
+  // the key algorithm, curve, signature algorithm, extensions, and key usage
+  // decoded. Null when the controller does not return the encoded certificate.
+  certificate() network.certificate
+  // Parsed certificates of the encoded body
+  //
+  // In the order the controller returns them. Holds one certificate for a PEM certificate, and the leaf followed by the
+  // issuing certificates for a PEM chain or a PKCS #7 bundle. Empty when the
+  // controller does not return the encoded certificate.
+  certificateChain() []network.certificate
 }
 
 // Session service
