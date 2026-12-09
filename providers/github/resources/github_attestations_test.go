@@ -6,6 +6,7 @@ package resources
 import (
 	"encoding/base64"
 	"encoding/json"
+	"net/url"
 	"testing"
 	"time"
 
@@ -116,4 +117,25 @@ func TestAttestationsPath(t *testing.T) {
 		attestationsPath("acme", "app", "sha256:abc", ""))
 	assert.Equal(t, "repos/acme/app/attestations/sha256:abc?per_page=100&after=Y3Vy%3D",
 		attestationsPath("acme", "app", "sha256:abc", "Y3Vy="))
+}
+
+func TestCheckBundleURL(t *testing.T) {
+	// Synthetic: the URL shapes a bundle_url or a redirect could take.
+	for raw, ok := range map[string]bool{
+		"https://tmaproduction.blob.core.windows.net/bundles/x?sig=abc": true,
+		"https://ghes.example.com/storage/attestations/1":               true,
+		"http://tmaproduction.blob.core.windows.net/bundles/x":          false,
+		"file:///etc/passwd":              false,
+		"https://user:pass@example.com/x": false,
+		"https:///x":                      false,
+		"gopher://169.254.169.254/":       false,
+	} {
+		u, err := url.Parse(raw)
+		require.NoError(t, err, raw)
+		if ok {
+			assert.NoError(t, checkBundleURL(u), raw)
+		} else {
+			assert.Error(t, checkBundleURL(u), raw)
+		}
+	}
 }

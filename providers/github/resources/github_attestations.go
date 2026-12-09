@@ -143,11 +143,36 @@ func decodeAttestationBundle(body []byte) ([]byte, error) {
 
 // bundleHTTPClient downloads bundles from GitHub's pre-signed storage URLs. It
 // is deliberately not the API client, which would send the GitHub credential to
-// the storage host.
-var bundleHTTPClient = &http.Client{Timeout: 60 * time.Second}
+// the storage host. It follows only https redirects, at most five.
+var bundleHTTPClient = &http.Client{
+	Timeout: 60 * time.Second,
+	CheckRedirect: func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 5 {
+			return errors.New("attestation bundle download: too many redirects")
+		}
+		return checkBundleURL(req.URL)
+	},
+}
+
+// checkBundleURL accepts only an https URL with a host and no user info. The
+// URL comes from the API's answer; a GitHub Enterprise Server serves bundles
+// from its own host, so no host list is enforced.
+func checkBundleURL(u *url.URL) error {
+	if u.Scheme != "https" || u.Host == "" || u.User != nil {
+		return fmt.Errorf("attestation bundle URL is not an https URL: %s", u.Redacted())
+	}
+	return nil
+}
 
 func fetchAttestationBundle(ctx context.Context, bundleURL string) ([]byte, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, bundleURL, nil)
+	u, err := url.Parse(bundleURL)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkBundleURL(u); err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
 		return nil, err
 	}
