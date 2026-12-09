@@ -6,6 +6,8 @@
 package javasecurity
 
 import (
+	"io"
+	"io/fs"
 	"path"
 	"regexp"
 	"sort"
@@ -23,6 +25,10 @@ const SystemPropertiesFile = "/etc/crypto-policies/back-ends/java.config"
 
 // maxIncludeDepth bounds nested include properties.
 const maxIncludeDepth = 16
+
+// maxFileSize bounds the bytes read from an included file or the system
+// properties file; a java.security file is a few tens of kilobytes.
+const maxFileSize = 1 << 20
 
 // Config is the security properties of one runtime.
 type Config struct {
@@ -48,7 +54,11 @@ func JavaHome(p string) string {
 //
 // An `include` property (Java 24 and later) inlines the file it names, a
 // relative path resolving against the directory of the file that includes
-// it. ${java.home} in the path expands to javaHome and any other
+// it. An include is followed only to a regular file that anyone on the
+// system may read, or that has the owner of the file including it; where the
+// file system reports no owner, only to a file inside javaHome. A
+// java.security file a user can write then cannot pull another user's file,
+// or a device, into the properties. ${java.home} in the path expands to javaHome and any other
 // ${property} to the empty string, since no other system property is known
 // to a scan. When security.useSystemPropertiesFile is true, as the Red Hat
 // builds of OpenJDK ship it, the properties of SystemPropertiesFile are
@@ -64,11 +74,14 @@ func Load(fsys afero.Fs, p string, javaHome string) (*Config, error) {
 		cfg:      &Config{Properties: map[string]string{}},
 		seen:     map[string]bool{p: true},
 	}
+	if fi, err := fsys.Stat(p); err == nil {
+		l.rootOwner, l.rootOwnerKnown = fileOwner(fi)
+	}
 	l.cfg.Files = append(l.cfg.Files, p)
 	l.apply(p, string(data), 0)
 
 	if strings.EqualFold(strings.TrimSpace(l.cfg.Properties["security.useSystemPropertiesFile"]), "true") {
-		if data, err := afero.ReadFile(fsys, SystemPropertiesFile); err == nil {
+		if data, err := readFile(fsys, SystemPropertiesFile); err == nil {
 			l.cfg.Files = append(l.cfg.Files, SystemPropertiesFile)
 			l.seen[SystemPropertiesFile] = true
 			l.apply(SystemPropertiesFile, string(data), 0)
@@ -78,10 +91,61 @@ func Load(fsys afero.Fs, p string, javaHome string) (*Config, error) {
 }
 
 type loader struct {
-	fsys     afero.Fs
-	javaHome string
-	cfg      *Config
-	seen     map[string]bool
+	fsys           afero.Fs
+	javaHome       string
+	cfg            *Config
+	seen           map[string]bool
+	rootOwner      int64
+	rootOwnerKnown bool
+}
+
+// includable reports whether the include target may be read into the
+// properties (see Load).
+func (l *loader) includable(target string, fi fs.FileInfo) bool {
+	if !fi.Mode().IsRegular() || fi.Size() > maxFileSize {
+		return false
+	}
+	owner, known := fileOwner(fi)
+	if !known || !l.rootOwnerKnown || isWindows(target) {
+		return l.javaHome != "" && within(l.javaHome, target)
+	}
+	return fi.Mode().Perm()&0o004 != 0 || owner == l.rootOwner
+}
+
+// within reports whether p lies inside the directory base, after cleaning
+// both, so that ".." cannot step out of it.
+func within(base, p string) bool {
+	if isWindows(base) || isWindows(p) {
+		b := strings.ToLower(strings.TrimRight(strings.ReplaceAll(base, "/", `\`), `\`)) + `\`
+		q := strings.ToLower(strings.ReplaceAll(p, "/", `\`))
+		return !strings.Contains(q+`\`, `\..\`) && strings.HasPrefix(q, b)
+	}
+	b := path.Clean(base)
+	return strings.HasPrefix(path.Clean(p), strings.TrimSuffix(b, "/")+"/")
+}
+
+// readFile reads at most maxFileSize bytes of a regular file.
+func readFile(fsys afero.Fs, p string) ([]byte, error) {
+	fi, err := fsys.Stat(p)
+	if err != nil {
+		return nil, err
+	}
+	if !fi.Mode().IsRegular() || fi.Size() > maxFileSize {
+		return nil, fs.ErrInvalid
+	}
+	f, err := fsys.Open(p)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, maxFileSize+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > maxFileSize {
+		return nil, fs.ErrInvalid
+	}
+	return data, nil
 }
 
 func (l *loader) set(key, value string) {
@@ -107,7 +171,11 @@ func (l *loader) apply(file string, content string, depth int) {
 		if l.seen[target] {
 			continue
 		}
-		data, err := afero.ReadFile(l.fsys, target)
+		fi, err := l.fsys.Stat(target)
+		if err != nil || !l.includable(target, fi) {
+			continue
+		}
+		data, err := readFile(l.fsys, target)
 		if err != nil {
 			continue
 		}

@@ -5,11 +5,14 @@ package javasecurity
 
 import (
 	"io/fs"
+	"os"
+	"strings"
 	"testing"
 
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers/os/connection/shared"
 )
 
 func memFS(t *testing.T, files map[string]string) afero.Fs {
@@ -184,4 +187,100 @@ func TestLoadIncludeWindows(t *testing.T) {
 	cfg, err := Load(fsys, p, JavaHome(p))
 	require.NoError(t, err)
 	assert.Equal(t, "TLSv1.2", cfg.Properties["jdk.tls.disabledAlgorithms"])
+}
+
+// ownerFS reports an owner and mode for each file, as a local or SSH
+// connection's stat does; the contents come from the embedded MemMapFs.
+type ownerFS struct {
+	afero.Fs
+	meta map[string]shared.FileInfo
+}
+
+func (o ownerFS) Stat(p string) (os.FileInfo, error) {
+	fi, err := o.Fs.Stat(p)
+	if err != nil {
+		return nil, err
+	}
+	m, ok := o.meta[p]
+	if !ok {
+		return fi, nil
+	}
+	m.FName, m.FSize = fi.Name(), fi.Size()
+	return &m, nil
+}
+
+type statMeta struct {
+	uid  int64
+	mode os.FileMode
+	body string
+}
+
+func newOwnerFS(t *testing.T, files map[string]statMeta) ownerFS {
+	t.Helper()
+	o := ownerFS{Fs: afero.NewMemMapFs(), meta: map[string]shared.FileInfo{}}
+	for p, f := range files {
+		require.NoError(t, afero.WriteFile(o.Fs, p, []byte(f.body), 0o644))
+		o.meta[p] = shared.FileInfo{Uid: f.uid, FMode: f.mode}
+	}
+	return o
+}
+
+// Synthetic: the include targets a user could aim a java.security file they
+// own at; the scan runs as root, so every target is readable to it.
+func TestLoadIncludeGuard(t *testing.T) {
+	const user, root = 1000, 0
+	p := "/home/u/jdk/conf/security/java.security"
+	tests := []struct {
+		name   string
+		target statMeta
+		follow bool
+	}{
+		{"another owner, not world-readable", statMeta{root, 0o640, "root:$6$hash\n"}, false},
+		{"another owner, world-readable", statMeta{root, 0o644, "a=1\n"}, true},
+		{"same owner, private", statMeta{user, 0o600, "a=1\n"}, true},
+		{"a device", statMeta{root, os.ModeDevice | os.ModeCharDevice | 0o666, "a=1\n"}, false},
+		{"a named pipe", statMeta{user, os.ModeNamedPipe | 0o644, "a=1\n"}, false},
+		{"too large", statMeta{user, 0o644, "a=" + strings.Repeat("x", maxFileSize) + "\n"}, false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			fsys := newOwnerFS(t, map[string]statMeta{
+				p:             {user, 0o644, "include /etc/target\n"},
+				"/etc/target": tc.target,
+			})
+			cfg, err := Load(fsys, p, JavaHome(p))
+			require.NoError(t, err)
+			if tc.follow {
+				assert.Equal(t, []string{p, "/etc/target"}, cfg.Files)
+				assert.Equal(t, "1", cfg.Properties["a"])
+			} else {
+				assert.Equal(t, []string{p}, cfg.Files)
+				assert.Empty(t, cfg.Properties)
+			}
+		})
+	}
+}
+
+// Synthetic: with no owner reported (a Windows file system), an include is
+// followed only inside java.home.
+func TestLoadIncludeOutsideJavaHomeWithoutOwner(t *testing.T) {
+	p := `C:\Users\u\jdk\conf\security\java.security`
+	fsys := memFS(t, map[string]string{
+		p:                       "include C:\\Windows\\secret.txt\ninclude ..\\..\\..\\x.security\n",
+		`C:\Windows\secret.txt`: "a=1\n",
+		`C:\Users\u\x.security`: "b=1\n",
+	})
+	cfg, err := Load(fsys, p, JavaHome(p))
+	require.NoError(t, err)
+	assert.Equal(t, []string{p}, cfg.Files)
+	assert.Empty(t, cfg.Properties)
+}
+
+func TestWithin(t *testing.T) {
+	assert.True(t, within("/opt/jdk", "/opt/jdk/conf/security/x"))
+	assert.False(t, within("/opt/jdk", "/opt/jdk-evil/x"))
+	assert.False(t, within("/opt/jdk", "/opt/jdk/../../etc/shadow"))
+	assert.True(t, within(`C:\Java\jdk`, `c:\java\JDK\conf\x`))
+	assert.False(t, within(`C:\Java\jdk`, `C:\Java\jdk\..\..\x`))
+	assert.False(t, within(`C:\Java\jdk`, `C:\Java\jdk-evil\x`))
 }
