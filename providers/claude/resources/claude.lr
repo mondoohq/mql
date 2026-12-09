@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/claude"
 option go_package = "go.mondoo.com/mql/providers/claude/resources"
@@ -2411,6 +2412,60 @@ claude.organization.federationIssuer @defaults("id name issuerUrl") {
   archivedByActorId string
   // Rules that accept tokens from this issuer
   rules() []claude.organization.federationRule
+  // Custom CA certificates trusted for the JWKS fetch
+  //
+  // Parsed from the PEM the issuer configures to verify the TLS connection
+  // to its discovery document or JWKS endpoint, with each certificate's
+  // signature algorithm, public key algorithm and size, and expiry. Empty
+  // when the fetch relies on the default trust store or the keys are
+  // supplied inline.
+  jwksCaCertificates() []network.certificate
+  // Signing keys supplied inline
+  //
+  // Empty when the issuer's keys are fetched from a discovery document or a
+  // JWKS endpoint.
+  jwksKeys() []claude.organization.federationIssuer.jwk
+  // Consecutive JWKS fetch failures since the last successful fetch
+  //
+  // Null when the API returned no poll status.
+  pollConsecutiveFailures int
+  // Timestamp when the most recent successful JWKS fetch completed
+  pollLastFetchedAt time
+  // Timestamp when the next JWKS fetch is scheduled
+  //
+  // Null while polling is paused.
+  pollNextAt time
+}
+
+// Signing key supplied inline for a federation issuer
+private claude.organization.federationIssuer.jwk @defaults("keyId keyType algorithm") {
+  // Key identifier (kid)
+  keyId string
+  // Key type (kty)
+  //
+  // RSA, EC, or OKP for the asymmetric keys that verify token signatures.
+  keyType string
+  // Algorithm the key is meant for (alg), such as RS256, ES256, or EdDSA
+  //
+  // Null when the key does not name one.
+  algorithm string
+  // Intended use of the key (use)
+  //
+  // sig for a signing key. Null when the key does not say.
+  publicKeyUse string
+  // Curve of an EC or OKP key (crv), such as P-256 or Ed25519
+  //
+  // Null for RSA keys.
+  curve string
+  // Key size in bits
+  //
+  // The modulus length of an RSA key, or the size of the named curve of an EC
+  // or OKP key. Null when the size cannot be determined.
+  keySize int
+  // Certificates from the key's x5c chain, leaf first
+  //
+  // Empty when the key carries no certificate chain.
+  certificates() []network.certificate
 }
 
 // Claude workload identity federation rule

@@ -68,6 +68,7 @@ const (
 	ResourceClaudeOrganizationCostEntry                     string = "claude.organization.costEntry"
 	ResourceClaudeOrganizationServiceAccount                string = "claude.organization.serviceAccount"
 	ResourceClaudeOrganizationFederationIssuer              string = "claude.organization.federationIssuer"
+	ResourceClaudeOrganizationFederationIssuerJwk           string = "claude.organization.federationIssuer.jwk"
 	ResourceClaudeOrganizationFederationRule                string = "claude.organization.federationRule"
 	ResourceClaudeOrganizationActivity                      string = "claude.organization.activity"
 	ResourceClaudeOrganizationExternalKey                   string = "claude.organization.externalKey"
@@ -300,6 +301,10 @@ func init() {
 		"claude.organization.federationIssuer": {
 			// to override args, implement: initClaudeOrganizationFederationIssuer(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createClaudeOrganizationFederationIssuer,
+		},
+		"claude.organization.federationIssuer.jwk": {
+			// to override args, implement: initClaudeOrganizationFederationIssuerJwk(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createClaudeOrganizationFederationIssuerJwk,
 		},
 		"claude.organization.federationRule": {
 			// to override args, implement: initClaudeOrganizationFederationRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -2178,6 +2183,42 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"claude.organization.federationIssuer.rules": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationFederationIssuer).GetRules()).ToDataRes(types.Array(types.Resource("claude.organization.federationRule")))
+	},
+	"claude.organization.federationIssuer.jwksCaCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationFederationIssuer).GetJwksCaCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"claude.organization.federationIssuer.jwksKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationFederationIssuer).GetJwksKeys()).ToDataRes(types.Array(types.Resource("claude.organization.federationIssuer.jwk")))
+	},
+	"claude.organization.federationIssuer.pollConsecutiveFailures": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationFederationIssuer).GetPollConsecutiveFailures()).ToDataRes(types.Int)
+	},
+	"claude.organization.federationIssuer.pollLastFetchedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationFederationIssuer).GetPollLastFetchedAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.federationIssuer.pollNextAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationFederationIssuer).GetPollNextAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.federationIssuer.jwk.keyId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationFederationIssuerJwk).GetKeyId()).ToDataRes(types.String)
+	},
+	"claude.organization.federationIssuer.jwk.keyType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationFederationIssuerJwk).GetKeyType()).ToDataRes(types.String)
+	},
+	"claude.organization.federationIssuer.jwk.algorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationFederationIssuerJwk).GetAlgorithm()).ToDataRes(types.String)
+	},
+	"claude.organization.federationIssuer.jwk.publicKeyUse": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationFederationIssuerJwk).GetPublicKeyUse()).ToDataRes(types.String)
+	},
+	"claude.organization.federationIssuer.jwk.curve": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationFederationIssuerJwk).GetCurve()).ToDataRes(types.String)
+	},
+	"claude.organization.federationIssuer.jwk.keySize": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationFederationIssuerJwk).GetKeySize()).ToDataRes(types.Int)
+	},
+	"claude.organization.federationIssuer.jwk.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationFederationIssuerJwk).GetCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
 	},
 	"claude.organization.federationRule.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationFederationRule).GetId()).ToDataRes(types.String)
@@ -5317,6 +5358,58 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"claude.organization.federationIssuer.rules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeOrganizationFederationIssuer).Rules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.organization.federationIssuer.jwksCaCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationFederationIssuer).JwksCaCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.organization.federationIssuer.jwksKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationFederationIssuer).JwksKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.organization.federationIssuer.pollConsecutiveFailures": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationFederationIssuer).PollConsecutiveFailures, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"claude.organization.federationIssuer.pollLastFetchedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationFederationIssuer).PollLastFetchedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.federationIssuer.pollNextAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationFederationIssuer).PollNextAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.federationIssuer.jwk.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationFederationIssuerJwk).__id, ok = v.Value.(string)
+		return
+	},
+	"claude.organization.federationIssuer.jwk.keyId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationFederationIssuerJwk).KeyId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.federationIssuer.jwk.keyType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationFederationIssuerJwk).KeyType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.federationIssuer.jwk.algorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationFederationIssuerJwk).Algorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.federationIssuer.jwk.publicKeyUse": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationFederationIssuerJwk).PublicKeyUse, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.federationIssuer.jwk.curve": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationFederationIssuerJwk).Curve, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.federationIssuer.jwk.keySize": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationFederationIssuerJwk).KeySize, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"claude.organization.federationIssuer.jwk.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationFederationIssuerJwk).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"claude.organization.federationRule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -12347,22 +12440,27 @@ func (c *mqlClaudeOrganizationServiceAccount) GetUsageReport() *plugin.TValue[[]
 type mqlClaudeOrganizationFederationIssuer struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlClaudeOrganizationFederationIssuerInternal it will be used here
-	Id                    plugin.TValue[string]
-	Name                  plugin.TValue[string]
-	IssuerUrl             plugin.TValue[string]
-	CheckJti              plugin.TValue[bool]
-	MaxJwtLifetimeSeconds plugin.TValue[int64]
-	JwksPollingDisabledAt plugin.TValue[*time.Time]
-	PollStatus            plugin.TValue[any]
-	Jwks                  plugin.TValue[any]
-	CreatedAt             plugin.TValue[*time.Time]
-	UpdatedAt             plugin.TValue[*time.Time]
-	ArchivedAt            plugin.TValue[*time.Time]
-	CreatedByActorId      plugin.TValue[string]
-	UpdatedByActorId      plugin.TValue[string]
-	ArchivedByActorId     plugin.TValue[string]
-	Rules                 plugin.TValue[[]any]
+	mqlClaudeOrganizationFederationIssuerInternal
+	Id                      plugin.TValue[string]
+	Name                    plugin.TValue[string]
+	IssuerUrl               plugin.TValue[string]
+	CheckJti                plugin.TValue[bool]
+	MaxJwtLifetimeSeconds   plugin.TValue[int64]
+	JwksPollingDisabledAt   plugin.TValue[*time.Time]
+	PollStatus              plugin.TValue[any]
+	Jwks                    plugin.TValue[any]
+	CreatedAt               plugin.TValue[*time.Time]
+	UpdatedAt               plugin.TValue[*time.Time]
+	ArchivedAt              plugin.TValue[*time.Time]
+	CreatedByActorId        plugin.TValue[string]
+	UpdatedByActorId        plugin.TValue[string]
+	ArchivedByActorId       plugin.TValue[string]
+	Rules                   plugin.TValue[[]any]
+	JwksCaCertificates      plugin.TValue[[]any]
+	JwksKeys                plugin.TValue[[]any]
+	PollConsecutiveFailures plugin.TValue[int64]
+	PollLastFetchedAt       plugin.TValue[*time.Time]
+	PollNextAt              plugin.TValue[*time.Time]
 }
 
 // createClaudeOrganizationFederationIssuer creates a new instance of this resource
@@ -12466,6 +12564,136 @@ func (c *mqlClaudeOrganizationFederationIssuer) GetRules() *plugin.TValue[[]any]
 		}
 
 		return c.rules()
+	})
+}
+
+func (c *mqlClaudeOrganizationFederationIssuer) GetJwksCaCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.JwksCaCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.federationIssuer", c.__id, "jwksCaCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.jwksCaCertificates()
+	})
+}
+
+func (c *mqlClaudeOrganizationFederationIssuer) GetJwksKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.JwksKeys, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.federationIssuer", c.__id, "jwksKeys")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.jwksKeys()
+	})
+}
+
+func (c *mqlClaudeOrganizationFederationIssuer) GetPollConsecutiveFailures() *plugin.TValue[int64] {
+	return &c.PollConsecutiveFailures
+}
+
+func (c *mqlClaudeOrganizationFederationIssuer) GetPollLastFetchedAt() *plugin.TValue[*time.Time] {
+	return &c.PollLastFetchedAt
+}
+
+func (c *mqlClaudeOrganizationFederationIssuer) GetPollNextAt() *plugin.TValue[*time.Time] {
+	return &c.PollNextAt
+}
+
+// mqlClaudeOrganizationFederationIssuerJwk for the claude.organization.federationIssuer.jwk resource
+type mqlClaudeOrganizationFederationIssuerJwk struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlClaudeOrganizationFederationIssuerJwkInternal
+	KeyId        plugin.TValue[string]
+	KeyType      plugin.TValue[string]
+	Algorithm    plugin.TValue[string]
+	PublicKeyUse plugin.TValue[string]
+	Curve        plugin.TValue[string]
+	KeySize      plugin.TValue[int64]
+	Certificates plugin.TValue[[]any]
+}
+
+// createClaudeOrganizationFederationIssuerJwk creates a new instance of this resource
+func createClaudeOrganizationFederationIssuerJwk(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClaudeOrganizationFederationIssuerJwk{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("claude.organization.federationIssuer.jwk", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClaudeOrganizationFederationIssuerJwk) MqlName() string {
+	return "claude.organization.federationIssuer.jwk"
+}
+
+func (c *mqlClaudeOrganizationFederationIssuerJwk) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClaudeOrganizationFederationIssuerJwk) GetKeyId() *plugin.TValue[string] {
+	return &c.KeyId
+}
+
+func (c *mqlClaudeOrganizationFederationIssuerJwk) GetKeyType() *plugin.TValue[string] {
+	return &c.KeyType
+}
+
+func (c *mqlClaudeOrganizationFederationIssuerJwk) GetAlgorithm() *plugin.TValue[string] {
+	return &c.Algorithm
+}
+
+func (c *mqlClaudeOrganizationFederationIssuerJwk) GetPublicKeyUse() *plugin.TValue[string] {
+	return &c.PublicKeyUse
+}
+
+func (c *mqlClaudeOrganizationFederationIssuerJwk) GetCurve() *plugin.TValue[string] {
+	return &c.Curve
+}
+
+func (c *mqlClaudeOrganizationFederationIssuerJwk) GetKeySize() *plugin.TValue[int64] {
+	return &c.KeySize
+}
+
+func (c *mqlClaudeOrganizationFederationIssuerJwk) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.federationIssuer.jwk", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
 	})
 }
 

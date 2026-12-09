@@ -5,9 +5,13 @@ package resources
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
+	"math/big"
+	"strings"
 	"time"
 
 	"github.com/anthropics/anthropic-sdk-go/v2"
@@ -152,6 +156,9 @@ func (r *mqlClaudeOrganization) federationIssuers() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		ref := mqlIssuer.(*mqlClaudeOrganizationFederationIssuer)
+		ref.cacheCACertPEM = iss.JWKS.CACertPEM
+		ref.cacheInlineKeys = iss.JWKS.Keys
 		res = append(res, mqlIssuer)
 	}
 	if err := pager.Err(); err != nil {
@@ -171,22 +178,32 @@ func federationIssuerArgs(iss anthropic.BetaFederationIssuer) (map[string]*llx.R
 		return nil, err
 	}
 
+	// An issuer without a poll status reads null, not zero failures, which
+	// would claim a healthy key fetch nobody reported.
+	pollConsecutiveFailures := llx.NilData
+	if iss.PollStatus.JSON.ConsecutiveFailures.Valid() {
+		pollConsecutiveFailures = llx.IntData(iss.PollStatus.ConsecutiveFailures)
+	}
+
 	return map[string]*llx.RawData{
-		"__id":                  llx.StringData(iss.ID),
-		"id":                    llx.StringData(iss.ID),
-		"name":                  llx.StringData(iss.Name),
-		"issuerUrl":             llx.StringData(iss.IssuerURL),
-		"checkJti":              llx.BoolData(iss.CheckJTI),
-		"maxJwtLifetimeSeconds": llx.IntData(iss.MaxJWTLifetimeSeconds),
-		"jwksPollingDisabledAt": llx.TimeDataPtr(nullableTime(iss.JWKSPollingDisabledAt)),
-		"pollStatus":            llx.DictData(pollStatus),
-		"jwks":                  llx.DictData(jwks),
-		"createdAt":             llx.TimeDataPtr(nullableTime(iss.CreatedAt)),
-		"updatedAt":             llx.TimeDataPtr(nullableTime(iss.UpdatedAt)),
-		"archivedAt":            llx.TimeDataPtr(nullableTime(iss.ArchivedAt)),
-		"createdByActorId":      llx.StringData(iss.CreatedByActorID),
-		"updatedByActorId":      llx.StringDataPtr(nullableString(iss.UpdatedByActorID)),
-		"archivedByActorId":     llx.StringDataPtr(nullableString(iss.ArchivedByActorID)),
+		"__id":                    llx.StringData(iss.ID),
+		"id":                      llx.StringData(iss.ID),
+		"name":                    llx.StringData(iss.Name),
+		"issuerUrl":               llx.StringData(iss.IssuerURL),
+		"checkJti":                llx.BoolData(iss.CheckJTI),
+		"maxJwtLifetimeSeconds":   llx.IntData(iss.MaxJWTLifetimeSeconds),
+		"jwksPollingDisabledAt":   llx.TimeDataPtr(nullableTime(iss.JWKSPollingDisabledAt)),
+		"pollStatus":              llx.DictData(pollStatus),
+		"jwks":                    llx.DictData(jwks),
+		"pollConsecutiveFailures": pollConsecutiveFailures,
+		"pollLastFetchedAt":       llx.TimeDataPtr(nullableTime(iss.PollStatus.LastFetchedAt)),
+		"pollNextAt":              llx.TimeDataPtr(nullableTime(iss.PollStatus.NextPollAt)),
+		"createdAt":               llx.TimeDataPtr(nullableTime(iss.CreatedAt)),
+		"updatedAt":               llx.TimeDataPtr(nullableTime(iss.UpdatedAt)),
+		"archivedAt":              llx.TimeDataPtr(nullableTime(iss.ArchivedAt)),
+		"createdByActorId":        llx.StringData(iss.CreatedByActorID),
+		"updatedByActorId":        llx.StringDataPtr(nullableString(iss.UpdatedByActorID)),
+		"archivedByActorId":       llx.StringDataPtr(nullableString(iss.ArchivedByActorID)),
 	}, nil
 }
 
@@ -215,6 +232,168 @@ func (r *mqlClaudeOrganizationFederationIssuer) rules() ([]any, error) {
 		}
 	}
 	return res, nil
+}
+
+type mqlClaudeOrganizationFederationIssuerInternal struct {
+	cacheCACertPEM  string
+	cacheInlineKeys []map[string]any
+}
+
+// jwksCaCertificates parses the custom CA the issuer trusts for its JWKS
+// fetch.
+func (r *mqlClaudeOrganizationFederationIssuer) jwksCaCertificates() ([]any, error) {
+	return pemCertificates(r.MqlRuntime, r.cacheCACertPEM)
+}
+
+// jwksKeys lists the signing keys the issuer supplies inline.
+func (r *mqlClaudeOrganizationFederationIssuer) jwksKeys() ([]any, error) {
+	res := []any{}
+	for i, key := range r.cacheInlineKeys {
+		args := jwkArgs(key)
+		args["__id"] = llx.StringData(fmt.Sprintf("%s/jwks/%d", r.Id.Data, i))
+		mqlKey, err := CreateResource(r.MqlRuntime, "claude.organization.federationIssuer.jwk", args)
+		if err != nil {
+			return nil, err
+		}
+		mqlKey.(*mqlClaudeOrganizationFederationIssuerJwk).cacheX5c = key["x5c"]
+		res = append(res, mqlKey)
+	}
+	return res, nil
+}
+
+// claude.organization.federationIssuer.jwk
+
+type mqlClaudeOrganizationFederationIssuerJwkInternal struct {
+	cacheX5c any
+}
+
+// jwkArgs maps an inline JWK onto resource arguments. Members a key leaves out
+// read null.
+func jwkArgs(key map[string]any) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"keyId":        llx.StringDataPtr(jwkString(key, "kid")),
+		"keyType":      llx.StringDataPtr(jwkString(key, "kty")),
+		"algorithm":    llx.StringDataPtr(jwkString(key, "alg")),
+		"publicKeyUse": llx.StringDataPtr(jwkString(key, "use")),
+		"curve":        llx.StringDataPtr(jwkString(key, "crv")),
+		"keySize":      llx.IntDataPtr(jwkKeySize(key)),
+	}
+}
+
+// jwkString reads a string member of a JWK. A missing, empty or non-string
+// member returns nil.
+func jwkString(key map[string]any, name string) *string {
+	s, ok := key[name].(string)
+	if !ok || s == "" {
+		return nil
+	}
+	return &s
+}
+
+// curveSizes maps the named curves of EC and OKP keys (RFC 7518, RFC 8037) to
+// their size in bits.
+var curveSizes = map[string]int64{
+	"P-256":     256,
+	"P-384":     384,
+	"P-521":     521,
+	"secp256k1": 256,
+	"Ed25519":   256,
+	"Ed448":     456,
+	"X25519":    256,
+	"X448":      448,
+}
+
+// jwkKeySize returns the key size in bits: the modulus length of an RSA key,
+// or the size of the named curve of an EC or OKP key. It returns nil when the
+// size cannot be determined.
+func jwkKeySize(key map[string]any) *int64 {
+	switch kty, _ := key["kty"].(string); kty {
+	case "RSA":
+		n, ok := key["n"].(string)
+		if !ok || n == "" {
+			return nil
+		}
+		// RFC 7518 encodes n as unpadded base64url; tolerate padding.
+		raw, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(n, "="))
+		if err != nil {
+			return nil
+		}
+		bits := int64(new(big.Int).SetBytes(raw).BitLen())
+		if bits == 0 {
+			return nil
+		}
+		return &bits
+	case "EC", "OKP":
+		crv, _ := key["crv"].(string)
+		size, ok := curveSizes[crv]
+		if !ok {
+			return nil
+		}
+		return &size
+	}
+	return nil
+}
+
+// x5cPEM turns a JWK's x5c member, a list of standard base64 DER
+// certificates (RFC 7517 section 4.7), into one PEM bundle. An absent member
+// returns an empty string.
+func x5cPEM(x5c any) (string, error) {
+	if x5c == nil {
+		return "", nil
+	}
+	list, ok := x5c.([]any)
+	if !ok {
+		return "", fmt.Errorf("x5c is a %T, not a list", x5c)
+	}
+	var b strings.Builder
+	for i, item := range list {
+		s, ok := item.(string)
+		if !ok {
+			return "", fmt.Errorf("x5c entry %d is a %T, not a string", i, item)
+		}
+		der, err := base64.StdEncoding.DecodeString(strings.Join(strings.Fields(s), ""))
+		if err != nil {
+			return "", fmt.Errorf("x5c entry %d is not base64: %w", i, err)
+		}
+		b.Write(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
+	}
+	return b.String(), nil
+}
+
+// certificates parses the key's x5c certificate chain.
+func (r *mqlClaudeOrganizationFederationIssuerJwk) certificates() ([]any, error) {
+	bundle, err := x5cPEM(r.cacheX5c)
+	if err != nil {
+		return nil, llx.MalformedData(fmt.Errorf("claude: federation issuer key: %w", err))
+	}
+	return pemCertificates(r.MqlRuntime, bundle)
+}
+
+// pemCertificates parses a PEM bundle into network.certificate resources. An
+// empty bundle returns an empty list. Certificates Go cannot parse are skipped
+// by the network provider; a bundle holding none that parse is an error.
+func pemCertificates(runtime *plugin.Runtime, bundle string) ([]any, error) {
+	if strings.TrimSpace(bundle) == "" {
+		return []any{}, nil
+	}
+	certs, err := runtime.CreateSharedResource("certificates", map[string]*llx.RawData{
+		"pem": llx.StringData(bundle),
+	})
+	if err != nil {
+		return nil, err
+	}
+	list, err := runtime.GetSharedData("certificates", certs.MqlID(), "list")
+	if err != nil {
+		return nil, err
+	}
+	if list.Error != nil {
+		return nil, list.Error
+	}
+	items, ok := list.Value.([]any)
+	if !ok {
+		return []any{}, nil
+	}
+	return items, nil
 }
 
 // claude.organization.federationRule
