@@ -621,6 +621,7 @@ oci.apiAccessControl.privilegedApiRequest.timeUpdated 13.19.1
 oci.apiAccessControl.privilegedApiRequests 13.19.1
 oci.apigateway 13.4.1
 oci.apigateway.certificate 13.4.1
+oci.apigateway.certificate.certificates 14.11.1
 oci.apigateway.certificate.compartment 13.12.2
 oci.apigateway.certificate.created 13.4.1
 oci.apigateway.certificate.definedTags 13.4.1
@@ -722,6 +723,7 @@ oci.artifacts.containerImageSignature.freeformTags 13.19.1
 oci.artifacts.containerImageSignature.id 13.19.1
 oci.artifacts.containerImageSignature.image 13.19.1
 oci.artifacts.containerImageSignature.kmsKey 13.19.1
+oci.artifacts.containerImageSignature.kmsKeyVersion 14.11.1
 oci.artifacts.containerImageSignature.kmsKeyVersionId 13.19.1
 oci.artifacts.containerImageSignature.message 13.19.1
 oci.artifacts.containerImageSignature.name 13.19.1
@@ -854,6 +856,7 @@ oci.bastion.session.targetUser 14.2.3
 oci.bastion.session.ttlInSeconds 14.2.3
 oci.certificates 13.4.1
 oci.certificates.caBundle 13.4.1
+oci.certificates.caBundle.certificates 14.11.1
 oci.certificates.caBundle.compartment 13.12.2
 oci.certificates.caBundle.created 13.4.1
 oci.certificates.caBundle.definedTags 13.4.1
@@ -865,6 +868,7 @@ oci.certificates.caBundle.state 13.4.1
 oci.certificates.caBundles 13.4.1
 oci.certificates.certificate 13.4.1
 oci.certificates.certificate.autoRenewalEnabled 13.4.1
+oci.certificates.certificate.certificates 14.11.1
 oci.certificates.certificate.compartment 13.12.2
 oci.certificates.certificate.configType 13.4.1
 oci.certificates.certificate.created 13.4.1
@@ -886,6 +890,7 @@ oci.certificates.certificate.validityNotAfter 13.4.1
 oci.certificates.certificate.validityNotBefore 13.4.1
 oci.certificates.certificateAuthorities 13.4.1
 oci.certificates.certificateAuthority 13.4.1
+oci.certificates.certificateAuthority.certificates 14.11.1
 oci.certificates.certificateAuthority.compartment 13.12.2
 oci.certificates.certificateAuthority.configType 13.4.1
 oci.certificates.certificateAuthority.created 13.4.1
@@ -1807,6 +1812,7 @@ oci.database.dbSystem.securityAttributes 13.20.1
 oci.database.dbSystem.securityGroups 13.6.2
 oci.database.dbSystem.shape 13.1.1
 oci.database.dbSystem.sourceDbSystem 13.12.2
+oci.database.dbSystem.sshAuthorizedKeys 14.11.1
 oci.database.dbSystem.sshPublicKeys 13.20.1
 oci.database.dbSystem.state 13.1.1
 oci.database.dbSystem.storageManagement 13.20.1
@@ -2267,15 +2273,22 @@ oci.identity.domain.accountRecoveryMaxIncorrectAttempts 14.2.3
 oci.identity.domain.app 13.17.2
 oci.identity.domain.app.active 13.17.2
 oci.identity.domain.app.allowedGrants 13.17.2
+oci.identity.domain.app.certificates 14.11.1
 oci.identity.domain.app.clientType 13.17.2
 oci.identity.domain.app.description 13.17.2
 oci.identity.domain.app.displayName 13.17.2
 oci.identity.domain.app.id 13.17.2
+oci.identity.domain.app.idTokenEncryptionAlgorithm 14.11.1
 oci.identity.domain.app.isOAuthClient 13.17.2
 oci.identity.domain.app.isOAuthResource 13.17.2
 oci.identity.domain.app.isWebTierPolicy 13.17.2
 oci.identity.domain.app.landingPageUrl 13.17.2
 oci.identity.domain.app.name 13.17.2
+oci.identity.domain.app.samlEncryptAssertion 14.11.1
+oci.identity.domain.app.samlEncryptionAlgorithm 14.11.1
+oci.identity.domain.app.samlEncryptionCertificate 14.11.1
+oci.identity.domain.app.samlKeyEncryptionAlgorithm 14.11.1
+oci.identity.domain.app.samlSigningCertificate 14.11.1
 oci.identity.domain.apps 13.17.2
 oci.identity.domain.auditEventRetentionPeriodInDays 14.0.2
 oci.identity.domain.authenticationFactorSettings 13.17.2
@@ -2336,6 +2349,7 @@ oci.identity.domain.identityProvider.authnRequestBinding 14.0.2
 oci.identity.domain.identityProvider.created 14.0.2
 oci.identity.domain.identityProvider.description 14.0.2
 oci.identity.domain.identityProvider.enabled 14.0.2
+oci.identity.domain.identityProvider.encryptionCertificate 14.11.1
 oci.identity.domain.identityProvider.id 14.0.2
 oci.identity.domain.identityProvider.idpSsoUrl 14.0.2
 oci.identity.domain.identityProvider.includeSigningCertInSignature 14.0.2
@@ -2359,6 +2373,7 @@ oci.identity.domain.identityProvider.requiresEncryptedAssertion 14.0.2
 oci.identity.domain.identityProvider.samlHoKRequired 14.0.2
 oci.identity.domain.identityProvider.shownOnLoginPage 14.0.2
 oci.identity.domain.identityProvider.signatureHashAlgorithm 14.0.2
+oci.identity.domain.identityProvider.signingCertificate 14.11.1
 oci.identity.domain.identityProvider.tenantProviderId 14.0.2
 oci.identity.domain.identityProvider.type 14.0.2
 oci.identity.domain.identityProvider.userMappingMethod 14.0.2
@@ -2733,6 +2748,7 @@ oci.kms.keyVersion.compartment 13.6.2
 oci.kms.keyVersion.created 13.1.1
 oci.kms.keyVersion.id 13.1.1
 oci.kms.keyVersion.isAutoRotated 13.1.1
+oci.kms.keyVersion.key 14.11.1
 oci.kms.keyVersion.keyId 13.1.1
 oci.kms.keyVersion.origin 13.1.1
 oci.kms.keyVersion.state 13.1.1
@@ -3915,6 +3931,7 @@ oci.oke.nodePool.nodeShape 13.0.6
 oci.oke.nodePool.nodeShapeConfig 13.0.6
 oci.oke.nodePool.nodeSizing 13.21.1
 oci.oke.nodePool.size 13.20.1
+oci.oke.nodePool.sshAuthorizedKeys 14.11.1
 oci.oke.nodePool.sshPublicKey 13.0.6
 oci.oke.nodePool.state 13.0.6
 oci.oke.nodePool.subnets 13.3.1

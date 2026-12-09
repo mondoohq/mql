@@ -877,6 +877,7 @@ func (o *mqlOciDatabaseAutonomousDatabase) sourceDatabase() (*mqlOciDatabaseAuto
 type mqlOciKmsKeyVersionInternal struct {
 	ociCompartmentRef
 	cacheVaultID string
+	parentKey    *mqlOciKmsKey
 }
 
 type mqlOciMonitoringAlarmInternal struct {

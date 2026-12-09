@@ -410,23 +410,7 @@ func (o *mqlOciAiDataScienceModelArtifactSignature) kmsKeyVersion() (*mqlOciKmsK
 		o.KmsKeyVersion.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
-	key := o.GetKmsKey()
-	if key.Error != nil {
-		return nil, key.Error
-	}
-	if key.Data == nil {
-		o.KmsKeyVersion.State = plugin.StateIsSet | plugin.StateIsNull
-		return nil, nil
-	}
-	versions := key.Data.GetKeyVersions()
-	if versions.Error != nil {
-		return nil, versions.Error
-	}
-	if v := ociKeyVersionByID(versions.Data, versionID); v != nil {
-		return v, nil
-	}
-	o.KmsKeyVersion.State = plugin.StateIsSet | plugin.StateIsNull
-	return nil, nil
+	return resolveOciKmsKeyVersion(*o.GetKmsKey(), versionID, &o.KmsKeyVersion)
 }
 
 // ociKeyVersionByID picks the key version with the given OCID out of a key's

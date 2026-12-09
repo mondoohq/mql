@@ -521,6 +521,15 @@ type mqlOciArtifactsContainerImageSignatureInternal struct {
 	cacheKmsKeyID      string
 }
 
+func (o *mqlOciArtifactsContainerImageSignature) kmsKeyVersion() (*mqlOciKmsKeyVersion, error) {
+	versionID := ocidOrEmpty(o.KmsKeyVersionId.Data)
+	if versionID == "" {
+		o.KmsKeyVersion.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return resolveOciKmsKeyVersion(*o.GetKmsKey(), versionID, &o.KmsKeyVersion)
+}
+
 func (o *mqlOciArtifacts) containerImageSignatures() ([]any, error) {
 	conn := o.MqlRuntime.Connection.(*connection.OciConnection)
 

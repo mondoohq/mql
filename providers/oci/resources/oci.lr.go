@@ -2235,6 +2235,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.identity.domain.identityProvider.jitUserProvAssignedGroups": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciIdentityDomainIdentityProvider).GetJitUserProvAssignedGroups()).ToDataRes(types.Array(types.Resource("oci.identity.domain.group")))
 	},
+	"oci.identity.domain.identityProvider.signingCertificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainIdentityProvider).GetSigningCertificate()).ToDataRes(types.Resource("certificate"))
+	},
+	"oci.identity.domain.identityProvider.encryptionCertificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainIdentityProvider).GetEncryptionCertificate()).ToDataRes(types.Resource("certificate"))
+	},
 	"oci.identity.domain.identityProvider.created": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciIdentityDomainIdentityProvider).GetCreated()).ToDataRes(types.Time)
 	},
@@ -2531,6 +2537,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.identity.domain.app.isWebTierPolicy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciIdentityDomainApp).GetIsWebTierPolicy()).ToDataRes(types.Bool)
+	},
+	"oci.identity.domain.app.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainApp).GetCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"oci.identity.domain.app.idTokenEncryptionAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainApp).GetIdTokenEncryptionAlgorithm()).ToDataRes(types.String)
+	},
+	"oci.identity.domain.app.samlSigningCertificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainApp).GetSamlSigningCertificate()).ToDataRes(types.Resource("certificate"))
+	},
+	"oci.identity.domain.app.samlEncryptionCertificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainApp).GetSamlEncryptionCertificate()).ToDataRes(types.Resource("certificate"))
+	},
+	"oci.identity.domain.app.samlEncryptAssertion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainApp).GetSamlEncryptAssertion()).ToDataRes(types.Bool)
+	},
+	"oci.identity.domain.app.samlEncryptionAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainApp).GetSamlEncryptionAlgorithm()).ToDataRes(types.String)
+	},
+	"oci.identity.domain.app.samlKeyEncryptionAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainApp).GetSamlKeyEncryptionAlgorithm()).ToDataRes(types.String)
 	},
 	"oci.identity.domain.policy.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciIdentityDomainPolicy).GetId()).ToDataRes(types.String)
@@ -4853,6 +4880,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.kms.keyVersion.keyId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciKmsKeyVersion).GetKeyId()).ToDataRes(types.String)
+	},
+	"oci.kms.keyVersion.key": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciKmsKeyVersion).GetKey()).ToDataRes(types.Resource("oci.kms.key"))
 	},
 	"oci.kms.keyVersion.vault": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciKmsKeyVersion).GetVault()).ToDataRes(types.Resource("oci.kms.vault"))
@@ -8631,6 +8661,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.oke.nodePool.sshPublicKey": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciOkeNodePool).GetSshPublicKey()).ToDataRes(types.String)
 	},
+	"oci.oke.nodePool.sshAuthorizedKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciOkeNodePool).GetSshAuthorizedKeys()).ToDataRes(types.Array(types.Dict))
+	},
 	"oci.oke.nodePool.subnets": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciOkeNodePool).GetSubnets()).ToDataRes(types.Array(types.Resource("oci.network.subnet")))
 	},
@@ -9462,6 +9495,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.database.dbSystem.sshPublicKeys": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciDatabaseDbSystem).GetSshPublicKeys()).ToDataRes(types.Array(types.String))
 	},
+	"oci.database.dbSystem.sshAuthorizedKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseDbSystem).GetSshAuthorizedKeys()).ToDataRes(types.Array(types.Dict))
+	},
 	"oci.database.dbSystem.faultDomains": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciDatabaseDbSystem).GetFaultDomains()).ToDataRes(types.Array(types.String))
 	},
@@ -10059,6 +10095,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.apigateway.certificate.timeNotValidAfter": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciApigatewayCertificate).GetTimeNotValidAfter()).ToDataRes(types.Time)
 	},
+	"oci.apigateway.certificate.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciApigatewayCertificate).GetCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
 	"oci.apigateway.certificate.state": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciApigatewayCertificate).GetState()).ToDataRes(types.String)
 	},
@@ -10128,6 +10167,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.certificates.certificate.currentVersion": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciCertificatesCertificate).GetCurrentVersion()).ToDataRes(types.Int)
 	},
+	"oci.certificates.certificate.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciCertificatesCertificate).GetCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
 	"oci.certificates.certificate.autoRenewalEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciCertificatesCertificate).GetAutoRenewalEnabled()).ToDataRes(types.Bool)
 	},
@@ -10179,6 +10221,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.certificates.certificateAuthority.signingAlgorithm": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciCertificatesCertificateAuthority).GetSigningAlgorithm()).ToDataRes(types.String)
 	},
+	"oci.certificates.certificateAuthority.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciCertificatesCertificateAuthority).GetCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
 	"oci.certificates.certificateAuthority.kmsKey": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciCertificatesCertificateAuthority).GetKmsKey()).ToDataRes(types.Resource("oci.kms.key"))
 	},
@@ -10205,6 +10250,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.certificates.caBundle.compartment": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciCertificatesCaBundle).GetCompartment()).ToDataRes(types.Resource("oci.compartment"))
+	},
+	"oci.certificates.caBundle.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciCertificatesCaBundle).GetCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
 	},
 	"oci.certificates.caBundle.state": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciCertificatesCaBundle).GetState()).ToDataRes(types.String)
@@ -13302,6 +13350,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.artifacts.containerImageSignature.kmsKeyVersionId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciArtifactsContainerImageSignature).GetKmsKeyVersionId()).ToDataRes(types.String)
 	},
+	"oci.artifacts.containerImageSignature.kmsKeyVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciArtifactsContainerImageSignature).GetKmsKeyVersion()).ToDataRes(types.Resource("oci.kms.keyVersion"))
+	},
 	"oci.artifacts.containerImageSignature.signingAlgorithm": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciArtifactsContainerImageSignature).GetSigningAlgorithm()).ToDataRes(types.String)
 	},
@@ -15355,6 +15406,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciIdentityDomainIdentityProvider).JitUserProvAssignedGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"oci.identity.domain.identityProvider.signingCertificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainIdentityProvider).SigningCertificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.identityProvider.encryptionCertificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainIdentityProvider).EncryptionCertificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
 	"oci.identity.domain.identityProvider.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciIdentityDomainIdentityProvider).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
@@ -15773,6 +15832,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.identity.domain.app.isWebTierPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciIdentityDomainApp).IsWebTierPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.app.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainApp).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.app.idTokenEncryptionAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainApp).IdTokenEncryptionAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.app.samlSigningCertificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainApp).SamlSigningCertificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.app.samlEncryptionCertificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainApp).SamlEncryptionCertificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.app.samlEncryptAssertion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainApp).SamlEncryptAssertion, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.app.samlEncryptionAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainApp).SamlEncryptionAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.app.samlKeyEncryptionAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainApp).SamlKeyEncryptionAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"oci.identity.domain.policy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -19125,6 +19212,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.kms.keyVersion.keyId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciKmsKeyVersion).KeyId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.kms.keyVersion.key": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciKmsKeyVersion).Key, ok = plugin.RawToTValue[*mqlOciKmsKey](v.Value, v.Error)
 		return
 	},
 	"oci.kms.keyVersion.vault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -24623,6 +24714,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciOkeNodePool).SshPublicKey, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"oci.oke.nodePool.sshAuthorizedKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciOkeNodePool).SshAuthorizedKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"oci.oke.nodePool.subnets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciOkeNodePool).Subnets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -25835,6 +25930,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciDatabaseDbSystem).SshPublicKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"oci.database.dbSystem.sshAuthorizedKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseDbSystem).SshAuthorizedKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"oci.database.dbSystem.faultDomains": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciDatabaseDbSystem).FaultDomains, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -26667,6 +26766,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciApigatewayCertificate).TimeNotValidAfter, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"oci.apigateway.certificate.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciApigatewayCertificate).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"oci.apigateway.certificate.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciApigatewayCertificate).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -26767,6 +26870,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciCertificatesCertificate).CurrentVersion, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
+	"oci.certificates.certificate.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciCertificatesCertificate).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"oci.certificates.certificate.autoRenewalEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciCertificatesCertificate).AutoRenewalEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -26839,6 +26946,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciCertificatesCertificateAuthority).SigningAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"oci.certificates.certificateAuthority.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciCertificatesCertificateAuthority).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"oci.certificates.certificateAuthority.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciCertificatesCertificateAuthority).KmsKey, ok = plugin.RawToTValue[*mqlOciKmsKey](v.Value, v.Error)
 		return
@@ -26877,6 +26988,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.certificates.caBundle.compartment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciCertificatesCaBundle).Compartment, ok = plugin.RawToTValue[*mqlOciCompartment](v.Value, v.Error)
+		return
+	},
+	"oci.certificates.caBundle.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciCertificatesCaBundle).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"oci.certificates.caBundle.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -31347,6 +31462,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciArtifactsContainerImageSignature).KmsKeyVersionId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"oci.artifacts.containerImageSignature.kmsKeyVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciArtifactsContainerImageSignature).KmsKeyVersion, ok = plugin.RawToTValue[*mqlOciKmsKeyVersion](v.Value, v.Error)
+		return
+	},
 	"oci.artifacts.containerImageSignature.signingAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciArtifactsContainerImageSignature).SigningAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -34756,6 +34875,8 @@ type mqlOciIdentityDomainIdentityProvider struct {
 	JitUserProvGroupMappingMode               plugin.TValue[string]
 	JitUserProvGroupSAMLAttributeName         plugin.TValue[string]
 	JitUserProvAssignedGroups                 plugin.TValue[[]any]
+	SigningCertificate                        plugin.TValue[plugin.Resource]
+	EncryptionCertificate                     plugin.TValue[plugin.Resource]
 	Created                                   plugin.TValue[*time.Time]
 }
 
@@ -34924,6 +35045,38 @@ func (c *mqlOciIdentityDomainIdentityProvider) GetJitUserProvAssignedGroups() *p
 		}
 
 		return c.jitUserProvAssignedGroups()
+	})
+}
+
+func (c *mqlOciIdentityDomainIdentityProvider) GetSigningCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.SigningCertificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.identity.domain.identityProvider", c.__id, "signingCertificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.signingCertificate()
+	})
+}
+
+func (c *mqlOciIdentityDomainIdentityProvider) GetEncryptionCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.EncryptionCertificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.identity.domain.identityProvider", c.__id, "encryptionCertificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.encryptionCertificate()
 	})
 }
 
@@ -35613,18 +35766,25 @@ func (c *mqlOciIdentityDomainAuthenticationFactorSettings) GetMfaEnabledCategory
 type mqlOciIdentityDomainApp struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlOciIdentityDomainAppInternal it will be used here
-	Id              plugin.TValue[string]
-	Name            plugin.TValue[string]
-	DisplayName     plugin.TValue[string]
-	Description     plugin.TValue[string]
-	Active          plugin.TValue[bool]
-	IsOAuthClient   plugin.TValue[bool]
-	IsOAuthResource plugin.TValue[bool]
-	ClientType      plugin.TValue[string]
-	AllowedGrants   plugin.TValue[[]any]
-	LandingPageUrl  plugin.TValue[string]
-	IsWebTierPolicy plugin.TValue[bool]
+	mqlOciIdentityDomainAppInternal
+	Id                         plugin.TValue[string]
+	Name                       plugin.TValue[string]
+	DisplayName                plugin.TValue[string]
+	Description                plugin.TValue[string]
+	Active                     plugin.TValue[bool]
+	IsOAuthClient              plugin.TValue[bool]
+	IsOAuthResource            plugin.TValue[bool]
+	ClientType                 plugin.TValue[string]
+	AllowedGrants              plugin.TValue[[]any]
+	LandingPageUrl             plugin.TValue[string]
+	IsWebTierPolicy            plugin.TValue[bool]
+	Certificates               plugin.TValue[[]any]
+	IdTokenEncryptionAlgorithm plugin.TValue[string]
+	SamlSigningCertificate     plugin.TValue[plugin.Resource]
+	SamlEncryptionCertificate  plugin.TValue[plugin.Resource]
+	SamlEncryptAssertion       plugin.TValue[bool]
+	SamlEncryptionAlgorithm    plugin.TValue[string]
+	SamlKeyEncryptionAlgorithm plugin.TValue[string]
 }
 
 // createOciIdentityDomainApp creates a new instance of this resource
@@ -35701,6 +35861,70 @@ func (c *mqlOciIdentityDomainApp) GetLandingPageUrl() *plugin.TValue[string] {
 
 func (c *mqlOciIdentityDomainApp) GetIsWebTierPolicy() *plugin.TValue[bool] {
 	return &c.IsWebTierPolicy
+}
+
+func (c *mqlOciIdentityDomainApp) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.identity.domain.app", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
+	})
+}
+
+func (c *mqlOciIdentityDomainApp) GetIdTokenEncryptionAlgorithm() *plugin.TValue[string] {
+	return &c.IdTokenEncryptionAlgorithm
+}
+
+func (c *mqlOciIdentityDomainApp) GetSamlSigningCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.SamlSigningCertificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.identity.domain.app", c.__id, "samlSigningCertificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.samlSigningCertificate()
+	})
+}
+
+func (c *mqlOciIdentityDomainApp) GetSamlEncryptionCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.SamlEncryptionCertificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.identity.domain.app", c.__id, "samlEncryptionCertificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.samlEncryptionCertificate()
+	})
+}
+
+func (c *mqlOciIdentityDomainApp) GetSamlEncryptAssertion() *plugin.TValue[bool] {
+	return &c.SamlEncryptAssertion
+}
+
+func (c *mqlOciIdentityDomainApp) GetSamlEncryptionAlgorithm() *plugin.TValue[string] {
+	return &c.SamlEncryptionAlgorithm
+}
+
+func (c *mqlOciIdentityDomainApp) GetSamlKeyEncryptionAlgorithm() *plugin.TValue[string] {
+	return &c.SamlKeyEncryptionAlgorithm
 }
 
 // mqlOciIdentityDomainPolicy for the oci.identity.domain.policy resource
@@ -44571,6 +44795,7 @@ type mqlOciKmsKeyVersion struct {
 	mqlOciKmsKeyVersionInternal
 	Id             plugin.TValue[string]
 	KeyId          plugin.TValue[string]
+	Key            plugin.TValue[*mqlOciKmsKey]
 	Vault          plugin.TValue[*mqlOciKmsVault]
 	Compartment    plugin.TValue[*mqlOciCompartment]
 	Origin         plugin.TValue[string]
@@ -44623,6 +44848,22 @@ func (c *mqlOciKmsKeyVersion) GetId() *plugin.TValue[string] {
 
 func (c *mqlOciKmsKeyVersion) GetKeyId() *plugin.TValue[string] {
 	return &c.KeyId
+}
+
+func (c *mqlOciKmsKeyVersion) GetKey() *plugin.TValue[*mqlOciKmsKey] {
+	return plugin.GetOrCompute[*mqlOciKmsKey](&c.Key, func() (*mqlOciKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.kms.keyVersion", c.__id, "key")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciKmsKey), nil
+			}
+		}
+
+		return c.key()
+	})
 }
 
 func (c *mqlOciKmsKeyVersion) GetVault() *plugin.TValue[*mqlOciKmsVault] {
@@ -58961,6 +59202,7 @@ type mqlOciOkeNodePool struct {
 	NodeImage                       plugin.TValue[*mqlOciComputeImage]
 	BootVolumeSizeInGBs             plugin.TValue[int64]
 	SshPublicKey                    plugin.TValue[string]
+	SshAuthorizedKeys               plugin.TValue[[]any]
 	Subnets                         plugin.TValue[[]any]
 	NetworkSecurityGroups           plugin.TValue[[]any]
 	Size                            plugin.TValue[int64]
@@ -59106,6 +59348,10 @@ func (c *mqlOciOkeNodePool) GetBootVolumeSizeInGBs() *plugin.TValue[int64] {
 
 func (c *mqlOciOkeNodePool) GetSshPublicKey() *plugin.TValue[string] {
 	return &c.SshPublicKey
+}
+
+func (c *mqlOciOkeNodePool) GetSshAuthorizedKeys() *plugin.TValue[[]any] {
+	return &c.SshAuthorizedKeys
 }
 
 func (c *mqlOciOkeNodePool) GetSubnets() *plugin.TValue[[]any] {
@@ -62052,6 +62298,7 @@ type mqlOciDatabaseDbSystem struct {
 	BackupSecurityGroups       plugin.TValue[[]any]
 	BackupSubnet               plugin.TValue[*mqlOciNetworkSubnet]
 	SshPublicKeys              plugin.TValue[[]any]
+	SshAuthorizedKeys          plugin.TValue[[]any]
 	FaultDomains               plugin.TValue[[]any]
 	OsVersion                  plugin.TValue[string]
 	TimeZone                   plugin.TValue[string]
@@ -62285,6 +62532,10 @@ func (c *mqlOciDatabaseDbSystem) GetBackupSubnet() *plugin.TValue[*mqlOciNetwork
 
 func (c *mqlOciDatabaseDbSystem) GetSshPublicKeys() *plugin.TValue[[]any] {
 	return &c.SshPublicKeys
+}
+
+func (c *mqlOciDatabaseDbSystem) GetSshAuthorizedKeys() *plugin.TValue[[]any] {
+	return &c.SshAuthorizedKeys
 }
 
 func (c *mqlOciDatabaseDbSystem) GetFaultDomains() *plugin.TValue[[]any] {
@@ -64089,6 +64340,7 @@ type mqlOciApigatewayCertificate struct {
 	Compartment       plugin.TValue[*mqlOciCompartment]
 	SubjectNames      plugin.TValue[[]any]
 	TimeNotValidAfter plugin.TValue[*time.Time]
+	Certificates      plugin.TValue[[]any]
 	State             plugin.TValue[string]
 	Created           plugin.TValue[*time.Time]
 	TimeUpdated       plugin.TValue[*time.Time]
@@ -64164,6 +64416,22 @@ func (c *mqlOciApigatewayCertificate) GetSubjectNames() *plugin.TValue[[]any] {
 
 func (c *mqlOciApigatewayCertificate) GetTimeNotValidAfter() *plugin.TValue[*time.Time] {
 	return &c.TimeNotValidAfter
+}
+
+func (c *mqlOciApigatewayCertificate) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.apigateway.certificate", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
+	})
 }
 
 func (c *mqlOciApigatewayCertificate) GetState() *plugin.TValue[string] {
@@ -64304,6 +64572,7 @@ type mqlOciCertificatesCertificate struct {
 	SignatureAlgorithm         plugin.TValue[string]
 	ProfileType                plugin.TValue[string]
 	CurrentVersion             plugin.TValue[int64]
+	Certificates               plugin.TValue[[]any]
 	AutoRenewalEnabled         plugin.TValue[bool]
 	RenewalInterval            plugin.TValue[string]
 	State                      plugin.TValue[string]
@@ -64429,6 +64698,22 @@ func (c *mqlOciCertificatesCertificate) GetCurrentVersion() *plugin.TValue[int64
 	return &c.CurrentVersion
 }
 
+func (c *mqlOciCertificatesCertificate) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.certificates.certificate", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
+	})
+}
+
 func (c *mqlOciCertificatesCertificate) GetAutoRenewalEnabled() *plugin.TValue[bool] {
 	return &c.AutoRenewalEnabled
 }
@@ -64469,6 +64754,7 @@ type mqlOciCertificatesCertificateAuthority struct {
 	ValidityNotBefore          plugin.TValue[*time.Time]
 	ValidityNotAfter           plugin.TValue[*time.Time]
 	SigningAlgorithm           plugin.TValue[string]
+	Certificates               plugin.TValue[[]any]
 	KmsKey                     plugin.TValue[*mqlOciKmsKey]
 	State                      plugin.TValue[string]
 	Created                    plugin.TValue[*time.Time]
@@ -64581,6 +64867,22 @@ func (c *mqlOciCertificatesCertificateAuthority) GetSigningAlgorithm() *plugin.T
 	return &c.SigningAlgorithm
 }
 
+func (c *mqlOciCertificatesCertificateAuthority) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.certificates.certificateAuthority", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
+	})
+}
+
 func (c *mqlOciCertificatesCertificateAuthority) GetKmsKey() *plugin.TValue[*mqlOciKmsKey] {
 	return plugin.GetOrCompute[*mqlOciKmsKey](&c.KmsKey, func() (*mqlOciKmsKey, error) {
 		if c.MqlRuntime.HasRecording {
@@ -64622,6 +64924,7 @@ type mqlOciCertificatesCaBundle struct {
 	Name         plugin.TValue[string]
 	Description  plugin.TValue[string]
 	Compartment  plugin.TValue[*mqlOciCompartment]
+	Certificates plugin.TValue[[]any]
 	State        plugin.TValue[string]
 	Created      plugin.TValue[*time.Time]
 	FreeformTags plugin.TValue[map[string]any]
@@ -64690,6 +64993,22 @@ func (c *mqlOciCertificatesCaBundle) GetCompartment() *plugin.TValue[*mqlOciComp
 		}
 
 		return c.compartment()
+	})
+}
+
+func (c *mqlOciCertificatesCaBundle) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.certificates.caBundle", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
 	})
 }
 
@@ -75990,6 +76309,7 @@ type mqlOciArtifactsContainerImageSignature struct {
 	Image            plugin.TValue[*mqlOciArtifactsContainerImage]
 	KmsKey           plugin.TValue[*mqlOciKmsKey]
 	KmsKeyVersionId  plugin.TValue[string]
+	KmsKeyVersion    plugin.TValue[*mqlOciKmsKeyVersion]
 	SigningAlgorithm plugin.TValue[string]
 	Message          plugin.TValue[string]
 	Signature        plugin.TValue[string]
@@ -76095,6 +76415,22 @@ func (c *mqlOciArtifactsContainerImageSignature) GetKmsKey() *plugin.TValue[*mql
 
 func (c *mqlOciArtifactsContainerImageSignature) GetKmsKeyVersionId() *plugin.TValue[string] {
 	return &c.KmsKeyVersionId
+}
+
+func (c *mqlOciArtifactsContainerImageSignature) GetKmsKeyVersion() *plugin.TValue[*mqlOciKmsKeyVersion] {
+	return plugin.GetOrCompute[*mqlOciKmsKeyVersion](&c.KmsKeyVersion, func() (*mqlOciKmsKeyVersion, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.artifacts.containerImageSignature", c.__id, "kmsKeyVersion")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciKmsKeyVersion), nil
+			}
+		}
+
+		return c.kmsKeyVersion()
+	})
 }
 
 func (c *mqlOciArtifactsContainerImageSignature) GetSigningAlgorithm() *plugin.TValue[string] {

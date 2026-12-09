@@ -45,6 +45,8 @@ func (o *mqlOciIdentityDomain) identityProviders() ([]any, error) {
 		provider := mqlProvider.(*mqlOciIdentityDomainIdentityProvider)
 		provider.domain = o
 		provider.cacheAssignedGroups = providers[i].JitUserProvAssignedGroups
+		provider.cacheSigningCertificate = stringValue(providers[i].SigningCertificate)
+		provider.cacheEncryptionCertificate = stringValue(providers[i].EncryptionCertificate)
 		res = append(res, provider)
 	}
 	return res, nil
@@ -53,9 +55,9 @@ func (o *mqlOciIdentityDomain) identityProviders() ([]any, error) {
 // ociIdentityProviderArgs maps an identity provider onto its resource fields.
 //
 // Deliberately absent: the social extension, which carries the OAuth client
-// secret the domain uses with the social provider, and the raw signing and
-// encryption certificates and SAML metadata, which are large blobs that answer
-// no configuration question. Booleans the service leaves unset stay null
+// secret the domain uses with the social provider, and the SAML metadata. The
+// signing and encryption certificates are kept on the resource and exposed
+// parsed rather than as raw blobs. Booleans the service leaves unset stay null
 // rather than reading as a setting that is switched off.
 func ociIdentityProviderArgs(domainID string, p *identitydomains.IdentityProvider) map[string]*llx.RawData {
 	return map[string]*llx.RawData{
@@ -97,8 +99,20 @@ func ociIdentityProviderArgs(domainID string, p *identitydomains.IdentityProvide
 }
 
 type mqlOciIdentityDomainIdentityProviderInternal struct {
-	domain              *mqlOciIdentityDomain
-	cacheAssignedGroups []identitydomains.IdentityProviderJitUserProvAssignedGroups
+	domain                     *mqlOciIdentityDomain
+	cacheAssignedGroups        []identitydomains.IdentityProviderJitUserProvAssignedGroups
+	cacheSigningCertificate    string
+	cacheEncryptionCertificate string
+}
+
+func (o *mqlOciIdentityDomainIdentityProvider) signingCertificate() (plugin.Resource, error) {
+	return ociNetworkCertificate(o.MqlRuntime, o.cacheSigningCertificate,
+		"signing certificate of identity provider "+o.Name.Data, &o.SigningCertificate)
+}
+
+func (o *mqlOciIdentityDomainIdentityProvider) encryptionCertificate() (plugin.Resource, error) {
+	return ociNetworkCertificate(o.MqlRuntime, o.cacheEncryptionCertificate,
+		"encryption certificate of identity provider "+o.Name.Data, &o.EncryptionCertificate)
 }
 
 // jitUserProvAssignedGroups resolves the fixed groups the provider adds every

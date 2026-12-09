@@ -6,7 +6,6 @@ package resources
 import (
 	"context"
 	"errors"
-	"strings"
 	"time"
 
 	"github.com/oracle/oci-go-sdk/v65/loadbalancer"
@@ -601,27 +600,7 @@ func (o *mqlOciLoadBalancerCertificateBundle) id() (string, error) {
 // leaf and the chain are parsed as one bundle so the chain is queryable
 // alongside the certificate it issued.
 func (o *mqlOciLoadBalancerCertificateBundle) certificates() ([]any, error) {
-	pem := o.PublicCertificate.Data + "\n" + o.CaCertificate.Data
-	if strings.TrimSpace(pem) == "" {
-		return []any{}, nil
-	}
-
-	certs, err := o.MqlRuntime.CreateSharedResource("certificates", map[string]*llx.RawData{
-		"pem": llx.StringData(pem),
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	list, err := o.MqlRuntime.GetSharedData("certificates", certs.MqlID(), "list")
-	if err != nil {
-		return nil, err
-	}
-	items, ok := list.Value.([]any)
-	if !ok {
-		return []any{}, nil
-	}
-	return items, nil
+	return ociNetworkCertificates(o.MqlRuntime, o.PublicCertificate.Data+"\n"+o.CaCertificate.Data)
 }
 
 func (o *mqlOciLoadBalancerLoadBalancer) ruleSets() ([]any, error) {
