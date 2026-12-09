@@ -395,7 +395,10 @@ proxmox.acme.plugin @defaults("plugin type api") {
 // vote count and ring addresses, so a cluster whose members all reach
 // each other over a single link has no redundancy against that link
 // failing. The `qdevice` field reports an external tie-breaker when one
-// is configured, and `totem` holds the raw transport settings.
+// is configured, and `totem` holds the raw transport settings. The
+// `transport`, `cryptoCipher`, `cryptoHash`, `cryptoModel`, and
+// `secureAuthentication` fields report how traffic between nodes is
+// encrypted and authenticated, as written in corosync.conf.
 //
 // A standalone node has no corosync configuration; `nodes` is empty
 // there.
@@ -410,6 +413,37 @@ proxmox.corosync @defaults("preferredNode") {
   // `config_version`, `transport`, `secauth`, `crypto_cipher`, and
   // `crypto_hash`.
   totem() dict
+  // Corosync transport
+  //
+  // The `transport` totem option: `knet`, `udp`, or `udpu`. Only `knet`
+  // encrypts and authenticates cluster traffic; `udp` and `udpu` carry it
+  // in the clear whatever the crypto settings say. Null when the option is
+  // unset, in which case corosync 3 uses `knet`.
+  transport() string
+  // Whether the deprecated `secauth` totem option is set to `on`
+  //
+  // Null when the option is unset. On corosync 3, `secauth: on` without
+  // `cryptoCipher` and `cryptoHash` selects `aes256` and `sha256`, and
+  // `secauth: off` selects no encryption and no authentication.
+  secureAuthentication() bool
+  // Cipher that encrypts corosync traffic between nodes
+  //
+  // The `crypto_cipher` totem option: `none`, `aes128`, `aes192`, or
+  // `aes256`. Null when the option is unset, in which case corosync
+  // derives the cipher from `secureAuthentication` or its build default.
+  cryptoCipher() string
+  // Hash that authenticates corosync traffic between nodes
+  //
+  // The `crypto_hash` totem option: `none`, `md5`, `sha1`, `sha256`,
+  // `sha384`, or `sha512`. Null when the option is unset, in which case
+  // corosync derives the hash from `secureAuthentication` or its build
+  // default.
+  cryptoHash() string
+  // Cryptographic library corosync uses for traffic protection
+  //
+  // The `crypto_model` totem option, `nss` or `openssl`. Null when the
+  // option is unset, in which case corosync uses `nss`.
+  cryptoModel() string
   // Digest of the corosync configuration
   configDigest() string
   // External quorum device configuration
