@@ -69,6 +69,8 @@ func parseUserLine(u *LocalUser, tokens []string) {
 	}
 	switch tokens[0] {
 	case "ssh-key", "sshkey":
+		// The key runs to the end of the line, so every remaining token is
+		// part of it and nothing after it is parsed.
 		rest := tokens[1:]
 		if len(rest) > 0 && rest[0] == "secondary" {
 			return
@@ -102,6 +104,9 @@ func parseUserLine(u *LocalUser, tokens []string) {
 			} else if len(rest) == 1 {
 				u.Secret = rest[0]
 			}
+			// A bare `secret` with nothing after it leaves both fields unset:
+			// EOS always renders a value, and there is no hash to report.
+			// `secret` is the last keyword EOS renders on a username line.
 			return
 		}
 	}

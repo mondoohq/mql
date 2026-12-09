@@ -43,6 +43,7 @@ func TestParseUsers_ShellBeforePassword(t *testing.T) {
 	users := usersByName(`username ops privilege 15 role network-admin shell /bin/bash secret sha512 $6$s$h
 username svc privilege 1 shell /sbin/nologin nopassword
 `)
+	assert.Equal(t, "network-admin", users["ops"].Role)
 	assert.Equal(t, "sha512", users["ops"].SecretFormat)
 	assert.Equal(t, "$6$s$h", users["ops"].Secret)
 	assert.True(t, users["svc"].NoPassword)
