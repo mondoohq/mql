@@ -116,6 +116,23 @@ func TestAzureKeyvaultIdParser(t *testing.T) {
 	}
 }
 
+// Synthetic: IDs whose text before .vault.azure.net would make another host
+// the base URL; no real Key Vault ID has these characters in the vault name.
+func TestAzureKeyvaultIdParserRejectsOtherHosts(t *testing.T) {
+	for _, u := range []string{
+		"https://evil.example#.vault.azure.net/keys/k",
+		"https://evil.example?.vault.azure.net/keys/k",
+		"https://evil.example/x.vault.azure.net/keys/k",
+		"https://user@evil.example:443@x.vault.azure.net/keys/k",
+		"https://evil.example:8443.vault.azure.net/keys/k",
+		"https://a.b.vault.azure.net/keys/k",
+		"https://.vault.azure.net/keys/k",
+	} {
+		_, err := parseKeyVaultId(u)
+		assert.Error(t, err, u)
+	}
+}
+
 func TestAnyStrings(t *testing.T) {
 	// Synthetic: a string list with a non-string element mixed in.
 	assert.Equal(t, []string{"a", "b"}, anyStrings([]any{"a", 1, nil, "b"}))
