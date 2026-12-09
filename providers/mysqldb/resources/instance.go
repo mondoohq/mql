@@ -350,6 +350,7 @@ func (r *mqlMysqldbInstance) newReplicationChannel(ch replicationChannelRow) (pl
 		"sslAllowed":          llx.BoolData(ch.sslAllowed),
 		"sslVerifyServerCert": llx.BoolData(ch.sslVerifyServerCert),
 		"sslCipher":           llx.StringData(ch.sslCipher),
+		"sslCiphers":          llx.ArrayData(splitCipherList(ch.sslCipher, ":, \t"), types.String),
 		"sslCert":             llx.StringData(ch.sslCert),
 		"sslKey":              llx.StringData(ch.sslKey),
 		"sslCaFile":           llx.StringData(ch.sslCaFile),

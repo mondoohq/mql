@@ -242,6 +242,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"mysqldb.instance.tlsChannels": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMysqldbInstance).GetTlsChannels()).ToDataRes(types.Array(types.Resource("mysqldb.tlsChannel")))
 	},
+	"mysqldb.instance.serverCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMysqldbInstance).GetServerCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"mysqldb.instance.negotiatedTlsVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMysqldbInstance).GetNegotiatedTlsVersion()).ToDataRes(types.String)
+	},
+	"mysqldb.instance.negotiatedCipherSuite": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMysqldbInstance).GetNegotiatedCipherSuite()).ToDataRes(types.String)
+	},
+	"mysqldb.instance.negotiatedKeyExchangeGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMysqldbInstance).GetNegotiatedKeyExchangeGroup()).ToDataRes(types.String)
+	},
 	"mysqldb.instance.auditLogFilters": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMysqldbInstance).GetAuditLogFilters()).ToDataRes(types.Array(types.Resource("mysqldb.auditLogFilter")))
 	},
@@ -448,6 +460,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"mysqldb.replicationChannel.sslCipher": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMysqldbReplicationChannel).GetSslCipher()).ToDataRes(types.String)
+	},
+	"mysqldb.replicationChannel.sslCiphers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMysqldbReplicationChannel).GetSslCiphers()).ToDataRes(types.Array(types.String))
 	},
 	"mysqldb.replicationChannel.sslCert": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMysqldbReplicationChannel).GetSslCert()).ToDataRes(types.String)
@@ -676,6 +691,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"mysqldb.instance.tlsChannels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMysqldbInstance).TlsChannels, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"mysqldb.instance.serverCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMysqldbInstance).ServerCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"mysqldb.instance.negotiatedTlsVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMysqldbInstance).NegotiatedTlsVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mysqldb.instance.negotiatedCipherSuite": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMysqldbInstance).NegotiatedCipherSuite, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mysqldb.instance.negotiatedKeyExchangeGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMysqldbInstance).NegotiatedKeyExchangeGroup, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"mysqldb.instance.auditLogFilters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -994,6 +1025,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlMysqldbReplicationChannel).SslCipher, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"mysqldb.replicationChannel.sslCiphers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMysqldbReplicationChannel).SslCiphers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"mysqldb.replicationChannel.sslCert": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMysqldbReplicationChannel).SslCert, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -1239,31 +1274,35 @@ type mqlMysqldbInstance struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlMysqldbInstanceInternal it will be used here
-	Version                   plugin.TValue[string]
-	VersionComment            plugin.TValue[string]
-	Flavor                    plugin.TValue[string]
-	ServerUuid                plugin.TValue[string]
-	Ssl                       plugin.TValue[bool]
-	RequireSecureTransport    plugin.TValue[bool]
-	TlsVersion                plugin.TValue[string]
-	SslCiphers                plugin.TValue[[]any]
-	SslCipherConfigured       plugin.TValue[bool]
-	TlsCiphersuites           plugin.TValue[[]any]
-	TlsCiphersuitesConfigured plugin.TValue[bool]
-	SqlMode                   plugin.TValue[string]
-	SecureFilePriv            plugin.TValue[string]
-	LocalInfile               plugin.TValue[bool]
-	BindAddress               plugin.TValue[string]
-	Variables                 plugin.TValue[[]any]
-	Users                     plugin.TValue[[]any]
-	Schemas                   plugin.TValue[[]any]
-	Plugins                   plugin.TValue[[]any]
-	Components                plugin.TValue[[]any]
-	ReplicationChannels       plugin.TValue[[]any]
-	KeyringComponentStatus    plugin.TValue[*mqlMysqldbKeyringComponentStatus]
-	TlsChannels               plugin.TValue[[]any]
-	AuditLogFilters           plugin.TValue[[]any]
-	AuditLogUsers             plugin.TValue[[]any]
+	Version                    plugin.TValue[string]
+	VersionComment             plugin.TValue[string]
+	Flavor                     plugin.TValue[string]
+	ServerUuid                 plugin.TValue[string]
+	Ssl                        plugin.TValue[bool]
+	RequireSecureTransport     plugin.TValue[bool]
+	TlsVersion                 plugin.TValue[string]
+	SslCiphers                 plugin.TValue[[]any]
+	SslCipherConfigured        plugin.TValue[bool]
+	TlsCiphersuites            plugin.TValue[[]any]
+	TlsCiphersuitesConfigured  plugin.TValue[bool]
+	SqlMode                    plugin.TValue[string]
+	SecureFilePriv             plugin.TValue[string]
+	LocalInfile                plugin.TValue[bool]
+	BindAddress                plugin.TValue[string]
+	Variables                  plugin.TValue[[]any]
+	Users                      plugin.TValue[[]any]
+	Schemas                    plugin.TValue[[]any]
+	Plugins                    plugin.TValue[[]any]
+	Components                 plugin.TValue[[]any]
+	ReplicationChannels        plugin.TValue[[]any]
+	KeyringComponentStatus     plugin.TValue[*mqlMysqldbKeyringComponentStatus]
+	TlsChannels                plugin.TValue[[]any]
+	ServerCertificates         plugin.TValue[[]any]
+	NegotiatedTlsVersion       plugin.TValue[string]
+	NegotiatedCipherSuite      plugin.TValue[string]
+	NegotiatedKeyExchangeGroup plugin.TValue[string]
+	AuditLogFilters            plugin.TValue[[]any]
+	AuditLogUsers              plugin.TValue[[]any]
 }
 
 // createMysqldbInstance creates a new instance of this resource
@@ -1483,6 +1522,40 @@ func (c *mqlMysqldbInstance) GetTlsChannels() *plugin.TValue[[]any] {
 		}
 
 		return c.tlsChannels()
+	})
+}
+
+func (c *mqlMysqldbInstance) GetServerCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ServerCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("mysqldb.instance", c.__id, "serverCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.serverCertificates()
+	})
+}
+
+func (c *mqlMysqldbInstance) GetNegotiatedTlsVersion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.NegotiatedTlsVersion, func() (string, error) {
+		return c.negotiatedTlsVersion()
+	})
+}
+
+func (c *mqlMysqldbInstance) GetNegotiatedCipherSuite() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.NegotiatedCipherSuite, func() (string, error) {
+		return c.negotiatedCipherSuite()
+	})
+}
+
+func (c *mqlMysqldbInstance) GetNegotiatedKeyExchangeGroup() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.NegotiatedKeyExchangeGroup, func() (string, error) {
+		return c.negotiatedKeyExchangeGroup()
 	})
 }
 
@@ -2273,6 +2346,7 @@ type mqlMysqldbReplicationChannel struct {
 	SslAllowed                plugin.TValue[bool]
 	SslVerifyServerCert       plugin.TValue[bool]
 	SslCipher                 plugin.TValue[string]
+	SslCiphers                plugin.TValue[[]any]
 	SslCert                   plugin.TValue[string]
 	SslKey                    plugin.TValue[string]
 	SslCaFile                 plugin.TValue[string]
@@ -2334,6 +2408,10 @@ func (c *mqlMysqldbReplicationChannel) GetSslVerifyServerCert() *plugin.TValue[b
 
 func (c *mqlMysqldbReplicationChannel) GetSslCipher() *plugin.TValue[string] {
 	return &c.SslCipher
+}
+
+func (c *mqlMysqldbReplicationChannel) GetSslCiphers() *plugin.TValue[[]any] {
+	return &c.SslCiphers
 }
 
 func (c *mqlMysqldbReplicationChannel) GetSslCert() *plugin.TValue[string] {

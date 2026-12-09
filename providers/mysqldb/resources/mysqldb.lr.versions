@@ -22,11 +22,15 @@ mysqldb.instance.components 13.0.0
 mysqldb.instance.flavor 13.0.0
 mysqldb.instance.keyringComponentStatus 14.0.12
 mysqldb.instance.localInfile 13.0.0
+mysqldb.instance.negotiatedCipherSuite 14.1.1
+mysqldb.instance.negotiatedKeyExchangeGroup 14.1.1
+mysqldb.instance.negotiatedTlsVersion 14.1.1
 mysqldb.instance.plugins 13.0.0
 mysqldb.instance.replicationChannels 13.0.0
 mysqldb.instance.requireSecureTransport 13.0.0
 mysqldb.instance.schemas 13.0.0
 mysqldb.instance.secureFilePriv 13.0.0
+mysqldb.instance.serverCertificates 14.1.1
 mysqldb.instance.serverUuid 13.0.0
 mysqldb.instance.sqlMode 13.0.0
 mysqldb.instance.ssl 13.0.0
@@ -75,6 +79,7 @@ mysqldb.replicationChannel.sslCaFile 14.0.12
 mysqldb.replicationChannel.sslCaPath 14.1.1
 mysqldb.replicationChannel.sslCert 14.0.12
 mysqldb.replicationChannel.sslCipher 14.0.12
+mysqldb.replicationChannel.sslCiphers 14.1.1
 mysqldb.replicationChannel.sslCrlFile 14.1.1
 mysqldb.replicationChannel.sslCrlPath 14.1.1
 mysqldb.replicationChannel.sslKey 14.0.12
