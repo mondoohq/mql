@@ -236,25 +236,7 @@ func (r *mqlDatadog) logsArchives() ([]any, error) {
 			rehydrationTags = append(rehydrationTags, t)
 		}
 
-		destType := ""
-		dest := map[string]any{}
-		if d := attrs.GetDestination(); d.LogsArchiveDestinationS3 != nil {
-			destType = "s3"
-			s3 := d.LogsArchiveDestinationS3
-			dest["bucket"] = s3.GetBucket()
-			dest["path"] = s3.GetPath()
-		} else if d.LogsArchiveDestinationGCS != nil {
-			destType = "gcs"
-			gcs := d.LogsArchiveDestinationGCS
-			dest["bucket"] = gcs.GetBucket()
-			dest["path"] = gcs.GetPath()
-		} else if d.LogsArchiveDestinationAzure != nil {
-			destType = "azure"
-			az := d.LogsArchiveDestinationAzure
-			dest["container"] = az.GetContainer()
-			dest["storageAccount"] = az.GetStorageAccount()
-			dest["path"] = az.GetPath()
-		}
+		destType, dest := logsArchiveDestination(attrs.GetDestination())
 
 		res, err := CreateResource(r.MqlRuntime, "datadog.logsArchive", map[string]*llx.RawData{
 			"id":                         llx.StringData(a.GetId()),
@@ -273,6 +255,40 @@ func (r *mqlDatadog) logsArchives() ([]any, error) {
 		all = append(all, res)
 	}
 	return all, nil
+}
+
+// logsArchiveDestination reads the destination type and its settings. An
+// S3 destination carries its server-side encryption override under
+// `encryption`, with `type` (NO_OVERRIDE, SSE_S3, SSE_KMS) and, for SSE_KMS,
+// the KMS `key` ARN.
+func logsArchiveDestination(v datadogV2.LogsArchiveDestination) (string, map[string]any) {
+	dest := map[string]any{}
+	switch {
+	case v.LogsArchiveDestinationS3 != nil:
+		s3 := v.LogsArchiveDestinationS3
+		dest["bucket"] = s3.GetBucket()
+		dest["path"] = s3.GetPath()
+		if enc, ok := s3.GetEncryptionOk(); ok && enc != nil {
+			e := map[string]any{"type": string(enc.GetType())}
+			if key, ok := enc.GetKeyOk(); ok {
+				e["key"] = *key
+			}
+			dest["encryption"] = e
+		}
+		return "s3", dest
+	case v.LogsArchiveDestinationGCS != nil:
+		gcs := v.LogsArchiveDestinationGCS
+		dest["bucket"] = gcs.GetBucket()
+		dest["path"] = gcs.GetPath()
+		return "gcs", dest
+	case v.LogsArchiveDestinationAzure != nil:
+		az := v.LogsArchiveDestinationAzure
+		dest["container"] = az.GetContainer()
+		dest["storageAccount"] = az.GetStorageAccount()
+		dest["path"] = az.GetPath()
+		return "azure", dest
+	}
+	return "", dest
 }
 
 func (r *mqlDatadogLogsArchive) id() (string, error) {
