@@ -39348,7 +39348,9 @@ func (c *mqlAlicloudNlbListener) GetSecurityPolicy() *plugin.TValue[*mqlAlicloud
 }
 
 func (c *mqlAlicloudNlbListener) GetCertificateIds() *plugin.TValue[[]any] {
-	return &c.CertificateIds
+	return plugin.GetOrCompute[[]any](&c.CertificateIds, func() ([]any, error) {
+		return c.certificateIds()
+	})
 }
 
 func (c *mqlAlicloudNlbListener) GetCaCertificateIds() *plugin.TValue[[]any] {
