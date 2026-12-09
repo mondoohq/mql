@@ -271,6 +271,7 @@ digitalocean.database.backup.sizeGigabytes 13.2.1
 digitalocean.database.backupCount 13.2.1
 digitalocean.database.backups 13.2.1
 digitalocean.database.caCertificate 13.2.1
+digitalocean.database.caCertificates 14.10.1
 digitalocean.database.connectionHost 13.0.2
 digitalocean.database.connectionPort 13.0.2
 digitalocean.database.connectionSslEnabled 13.8.2
@@ -288,6 +289,8 @@ digitalocean.database.id 13.0.1
 digitalocean.database.internetReachable 13.7.1
 digitalocean.database.latestBackupAt 13.2.1
 digitalocean.database.logsink 13.15.2
+digitalocean.database.logsink.caCertificates 14.10.1
+digitalocean.database.logsink.clientCertificates 14.10.1
 digitalocean.database.logsink.database 13.15.2
 digitalocean.database.logsink.databaseId 13.15.2
 digitalocean.database.logsink.format 13.15.2
@@ -923,6 +926,7 @@ digitalocean.kubernetes.cluster.amdGpuDeviceMetricsExporterPluginEnabled 13.6.2
 digitalocean.kubernetes.cluster.amdGpuDevicePluginEnabled 13.6.2
 digitalocean.kubernetes.cluster.autoUpgrade 13.0.1
 digitalocean.kubernetes.cluster.availableUpgradeVersions 13.10.2
+digitalocean.kubernetes.cluster.caCertificates 14.10.1
 digitalocean.kubernetes.cluster.clusterAutoscaler 13.10.2
 digitalocean.kubernetes.cluster.clusterSubnet 13.0.1
 digitalocean.kubernetes.cluster.controlPlaneFirewallAllowedAddresses 13.6.2
@@ -1001,6 +1005,7 @@ digitalocean.loadBalancer.algorithm 13.0.1
 digitalocean.loadBalancer.backendTag 14.4.2
 digitalocean.loadBalancer.createdAt 13.0.1
 digitalocean.loadBalancer.disableLetsEncryptDnsRecords 13.0.1
+digitalocean.loadBalancer.domainCertificates 14.10.1
 digitalocean.loadBalancer.domains 13.6.2
 digitalocean.loadBalancer.droplets 13.0.2
 digitalocean.loadBalancer.enableBackendKeepalive 13.0.1

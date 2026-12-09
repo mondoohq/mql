@@ -514,6 +514,10 @@ type mqlDigitaloceanLoadBalancerInternal struct {
 	// cacheForwardingRules holds the port mappings the load balancer accepts
 	// connections on, so listeners() can build one resource per rule.
 	cacheForwardingRules []godo.ForwardingRule
+	// cacheDomainCertificateIDs holds the certificates a global load
+	// balancer's domains are bound to, so domainCertificates() can resolve
+	// them without a refetch.
+	cacheDomainCertificateIDs []string
 }
 
 func (r *mqlDigitaloceanLoadBalancer) id() (string, error) {

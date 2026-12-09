@@ -423,6 +423,7 @@ func newMqlLoadBalancer(runtime *plugin.Runtime, lb *godo.LoadBalancer) (*mqlDig
 	mqlLB.cacheDropletIDs = toIntSlice(lb.DropletIDs)
 	mqlLB.cacheTargetLoadBalancerIDs = lb.TargetLoadBalancerIDs
 	mqlLB.cacheForwardingRules = lb.ForwardingRules
+	mqlLB.cacheDomainCertificateIDs = domainCertificateIDs(lb.Domains)
 	return mqlLB, nil
 }
 
