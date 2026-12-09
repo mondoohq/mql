@@ -93,7 +93,10 @@ func (c *mqlCloudflareOne) gatewayConfiguration() (*mqlCloudflareOneGatewayConfi
 		return nil, err
 	}
 
-	return res.(*mqlCloudflareOneGatewayConfiguration), nil
+	cfg := res.(*mqlCloudflareOneGatewayConfiguration)
+	cfg.cacheInterceptionCertID = interceptionCertID
+	cfg.parent = c
+	return cfg, nil
 }
 
 // nilUUID is the all-zero UUID Cloudflare returns for a Gateway interception
@@ -389,4 +392,109 @@ func (c *mqlCloudflareOne) dlpProfiles() ([]any, error) {
 	}
 
 	return result, nil
+}
+
+type mqlCloudflareOneGatewayConfigurationInternal struct {
+	// cacheInterceptionCertID is the identifier of the configured interception
+	// certificate, empty when the Cloudflare Root CA is in use.
+	cacheInterceptionCertID string
+	// parent resolves the interception certificate through the parent's
+	// gatewayCertificates list, which the runtime caches after the first call.
+	parent *mqlCloudflareOne
+}
+
+// interceptionCertificate resolves the configured interception certificate
+// out of the account's Gateway certificates. It is null when the Cloudflare
+// Root CA handles interception, or when the account does not list the
+// configured certificate.
+func (c *mqlCloudflareOneGatewayConfiguration) interceptionCertificate() (*mqlCloudflareOneGatewayCertificate, error) {
+	if c.cacheInterceptionCertID == "" || c.parent == nil {
+		c.InterceptionCertificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	certs := c.parent.GetGatewayCertificates()
+	if certs.Error != nil {
+		return nil, certs.Error
+	}
+	for _, item := range certs.Data {
+		cert, ok := item.(*mqlCloudflareOneGatewayCertificate)
+		if ok && cert.Id.Data == c.cacheInterceptionCertID {
+			return cert, nil
+		}
+	}
+	c.InterceptionCertificate.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
+type mqlCloudflareOneGatewayCertificateInternal struct {
+	cachePem string
+}
+
+// gatewayCertificate mirrors a Gateway certificate, decoded via the client's
+// generic Get.
+type gatewayCertificate struct {
+	ID            string     `json:"id"`
+	BindingStatus string     `json:"binding_status"`
+	Certificate   string     `json:"certificate"`
+	Fingerprint   string     `json:"fingerprint"`
+	InUse         bool       `json:"in_use"`
+	IssuerOrg     string     `json:"issuer_org"`
+	IssuerRaw     string     `json:"issuer_raw"`
+	Region        string     `json:"region"`
+	Type          string     `json:"type"`
+	CreatedAt     *time.Time `json:"created_at"`
+	UpdatedAt     *time.Time `json:"updated_at"`
+	UploadedOn    *time.Time `json:"uploaded_on"`
+	ExpiresOn     *time.Time `json:"expires_on"`
+}
+
+func (c *mqlCloudflareOne) gatewayCertificates() ([]any, error) {
+	conn := c.MqlRuntime.Connection.(*connection.CloudflareConnection)
+
+	if c.AccountID == "" {
+		return nil, errNoAccountBound
+	}
+
+	records, err := cfGetPaged[gatewayCertificate](conn, fmt.Sprintf("accounts/%s/gateway/certificates", c.AccountID))
+	if err != nil {
+		return degradedList(err)
+	}
+
+	result := make([]any, 0, len(records))
+	for i := range records {
+		rec := records[i]
+		res, err := CreateResource(c.MqlRuntime, ResourceCloudflareOneGatewayCertificate, map[string]*llx.RawData{
+			"__id":          llx.StringData("cloudflare.one.gatewayCertificate@" + c.AccountID + "/" + rec.ID),
+			"id":            llx.StringData(rec.ID),
+			"type":          llx.StringData(rec.Type),
+			"bindingStatus": llx.StringData(rec.BindingStatus),
+			"inUse":         llx.BoolData(rec.InUse),
+			"issuerOrg":     llx.StringData(rec.IssuerOrg),
+			"issuer":        llx.StringData(rec.IssuerRaw),
+			"fingerprint":   llx.StringData(rec.Fingerprint),
+			"region":        llx.StringData(rec.Region),
+			"createdAt":     llx.TimeDataPtr(rec.CreatedAt),
+			"updatedAt":     llx.TimeDataPtr(rec.UpdatedAt),
+			"uploadedOn":    llx.TimeDataPtr(rec.UploadedOn),
+			"expiresOn":     llx.TimeDataPtr(rec.ExpiresOn),
+		})
+		if err != nil {
+			return nil, err
+		}
+		res.(*mqlCloudflareOneGatewayCertificate).cachePem = rec.Certificate
+		result = append(result, res)
+	}
+	return result, nil
+}
+
+func (c *mqlCloudflareOneGatewayCertificate) certificate() (plugin.Resource, error) {
+	cert, err := firstCertificate(c.MqlRuntime, c.cachePem)
+	if err != nil {
+		return nil, err
+	}
+	if cert == nil {
+		c.Certificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return cert, nil
 }

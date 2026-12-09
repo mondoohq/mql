@@ -133,6 +133,11 @@ func TestIdentityProviders(t *testing.T) {
 	assert.False(t, otp.Saml.Data)
 	assert.False(t, otp.ScimEnabled.Data)
 	assert.Empty(t, otp.SsoTargetUrl.Data)
+
+	// An identity provider without a signing certificate has none to parse.
+	otpCerts, err := otp.signingCertificates()
+	require.NoError(t, err)
+	assert.Equal(t, []any{}, otpCerts)
 }
 
 // warpAuthNonBrowser401 is optional on the organization payload. An absent
@@ -595,4 +600,33 @@ func TestIdentityProviderScimAndOidcSettings(t *testing.T) {
 	assert.True(t, otp.ScimIdentityUpdateBehavior.IsNull())
 	assert.True(t, otp.PkceEnabled.IsNull())
 	assert.True(t, otp.ConditionalAccessEnabled.IsNull())
+}
+
+func TestAccessCertificates(t *testing.T) {
+	env := setupTestEnv(t)
+	one, err := newOne(env.Runtime, testAccountID, "")
+	require.NoError(t, err)
+
+	// Synthetic: field names follow the API schema; no live account was read.
+	env.Mux.HandleFunc(fmt.Sprintf("/accounts/%s/access/certificates", testAccountID), func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, http.MethodGet, r.Method)
+		jsonResponse(w, `{"success":true,"errors":[],"messages":[],"result":[
+			{"id":"acc-cert-1","name":"Corp device CA","fingerprint":"MD5 Fingerprint=E9:...","associated_hostnames":["admin.example.com","vpn.example.com"],"expires_on":"2030-01-01T00:00:00Z"},
+			{"id":"acc-cert-2","name":"Unused CA","associated_hostnames":[]}
+		],"result_info":{"page":1,"per_page":50,"total_pages":1,"count":2,"total_count":2}}`)
+	})
+
+	result, err := one.accessCertificates()
+	require.NoError(t, err)
+	require.Len(t, result, 2)
+
+	a := result[0].(*mqlCloudflareOneAccessCertificate)
+	assert.Equal(t, "acc-cert-1", a.Id.Data)
+	assert.Equal(t, "Corp device CA", a.Name.Data)
+	assert.Equal(t, []any{"admin.example.com", "vpn.example.com"}, a.AssociatedHostnames.Data)
+	assert.Equal(t, time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC), a.ExpiresOn.Data.UTC())
+
+	b := result[1].(*mqlCloudflareOneAccessCertificate)
+	assert.Equal(t, []any{}, b.AssociatedHostnames.Data, "a CA enforced on no hostname has an empty list")
+	assert.True(t, b.ExpiresOn.IsNull(), "absent expires_on reads null, not year 1")
 }

@@ -4,14 +4,19 @@ package resources
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
+	"encoding/pem"
+	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	cloudflare "github.com/cloudflare/cloudflare-go/v7"
 	"github.com/cloudflare/cloudflare-go/v7/custom_certificates"
 	"github.com/cloudflare/cloudflare-go/v7/origin_ca_certificates"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/providers/cloudflare/connection"
 	"go.mondoo.com/mql/types"
@@ -84,6 +89,7 @@ type certificatePack struct {
 	Certificates       []struct {
 		ID        json.RawMessage `json:"id"`
 		ExpiresOn *time.Time      `json:"expires_on"`
+		Signature string          `json:"signature"`
 	} `json:"certificates"`
 	ValidationErrors []struct {
 		Message string `json:"message"`
@@ -119,6 +125,19 @@ func (p certificatePack) primaryExpiresOn() *llx.RawData {
 	return llx.NilData
 }
 
+// signatures lists the signature algorithm of each of the pack's
+// certificates, in the order the API returns them. Certificates without one
+// are left out.
+func (p certificatePack) signatures() []any {
+	out := make([]any, 0, len(p.Certificates))
+	for i := range p.Certificates {
+		if sig := p.Certificates[i].Signature; sig != "" {
+			out = append(out, sig)
+		}
+	}
+	return out
+}
+
 // validationErrorMessages lists the pack's domain validation error messages.
 func (p certificatePack) validationErrorMessages() []any {
 	out := make([]any, 0, len(p.ValidationErrors))
@@ -152,6 +171,7 @@ func (c *mqlCloudflareZone) certificatePacks() ([]any, error) {
 			"certificateAuthority": llx.StringData(pack.CertificateAuthority),
 			"expiresOn":            pack.primaryExpiresOn(),
 			"validationErrors":     llx.ArrayData(pack.validationErrorMessages(), types.String),
+			"signatures":           llx.ArrayData(pack.signatures(), types.String),
 		})
 		if err != nil {
 			return nil, err
@@ -191,6 +211,7 @@ func (c *mqlCloudflareZone) originCACertificates() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		res.(*mqlCloudflareZoneOriginCACertificate).cachePem = cert.Certificate
 
 		result = append(result, res)
 	}
@@ -199,4 +220,148 @@ func (c *mqlCloudflareZone) originCACertificates() ([]any, error) {
 	}
 
 	return result, nil
+}
+
+// certificatePEM turns certificate data, as a Cloudflare endpoint returns it,
+// into a PEM bundle the network provider's certificate parser reads. PEM data
+// passes through. A bare base64 DER body, which is how SAML identity provider
+// metadata carries a signing certificate, is wrapped in a PEM block. Empty
+// data yields an empty bundle.
+func certificatePEM(data string) (string, error) {
+	data = strings.TrimSpace(data)
+	if data == "" {
+		return "", nil
+	}
+	if strings.Contains(data, "-----BEGIN") {
+		return data + "\n", nil
+	}
+	der, err := base64.StdEncoding.DecodeString(strings.Join(strings.Fields(data), ""))
+	if err != nil {
+		return "", fmt.Errorf("certificate data is neither PEM nor base64: %w", err)
+	}
+	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})), nil
+}
+
+// certificateResources parses certificate data into network.certificate
+// resources. Data that is neither PEM nor base64 is reported as malformed,
+// not as an empty list, which would read as "no certificate". Empty data
+// yields an empty list.
+func certificateResources(runtime *plugin.Runtime, data string) ([]any, error) {
+	bundle, err := certificatePEM(data)
+	if err != nil {
+		return nil, llx.MalformedData(err)
+	}
+	if bundle == "" {
+		return []any{}, nil
+	}
+	certs, err := runtime.CreateSharedResource("certificates", map[string]*llx.RawData{
+		"pem": llx.StringData(bundle),
+	})
+	if err != nil {
+		return nil, err
+	}
+	list, err := runtime.GetSharedData("certificates", certs.MqlID(), "list")
+	if err != nil {
+		return nil, err
+	}
+	items, ok := list.Value.([]any)
+	if !ok {
+		return nil, errors.New("unexpected certificate list type")
+	}
+	return items, nil
+}
+
+// firstCertificate parses certificate data that holds one certificate and
+// returns it. It returns nil when the data holds none; the caller marks its
+// field null.
+func firstCertificate(runtime *plugin.Runtime, data string) (plugin.Resource, error) {
+	certs, err := certificateResources(runtime, data)
+	if err != nil {
+		return nil, err
+	}
+	if len(certs) == 0 {
+		return nil, nil
+	}
+	cert, ok := certs[0].(plugin.Resource)
+	if !ok {
+		return nil, errors.New("unexpected certificate resource type")
+	}
+	return cert, nil
+}
+
+type mqlCloudflareZoneOriginCACertificateInternal struct {
+	cachePem string
+}
+
+func (c *mqlCloudflareZoneOriginCACertificate) certificate() (plugin.Resource, error) {
+	cert, err := firstCertificate(c.MqlRuntime, c.cachePem)
+	if err != nil {
+		return nil, err
+	}
+	if cert == nil {
+		c.Certificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return cert, nil
+}
+
+// customTrustStore mirrors a certificate in a zone's custom origin trust
+// store, decoded via the client's generic Get.
+type customTrustStore struct {
+	ID          string     `json:"id"`
+	Certificate string     `json:"certificate"`
+	Issuer      string     `json:"issuer"`
+	Signature   string     `json:"signature"`
+	Status      string     `json:"status"`
+	ExpiresOn   *time.Time `json:"expires_on"`
+	UploadedOn  *time.Time `json:"uploaded_on"`
+	UpdatedAt   *time.Time `json:"updated_at"`
+}
+
+type mqlCloudflareZoneCustomTrustStoreInternal struct {
+	cachePem string
+}
+
+func (c *mqlCloudflareZone) customTrustStores() ([]any, error) {
+	conn := c.MqlRuntime.Connection.(*connection.CloudflareConnection)
+
+	// The custom origin trust store is part of Advanced Certificate Manager,
+	// so a zone without it answers 403.
+	recs, err := cfGetPaged[customTrustStore](conn, fmt.Sprintf("zones/%s/acm/custom_trust_store", c.Id.Data))
+	if err != nil {
+		return degradedList(err)
+	}
+
+	result := make([]any, 0, len(recs))
+	for i := range recs {
+		rec := recs[i]
+		res, err := CreateResource(c.MqlRuntime, ResourceCloudflareZoneCustomTrustStore, map[string]*llx.RawData{
+			"__id":       llx.StringData("cloudflare.zone.customTrustStore@" + c.Id.Data + "/" + rec.ID),
+			"id":         llx.StringData(rec.ID),
+			"issuer":     llx.StringData(rec.Issuer),
+			"signature":  llx.StringData(rec.Signature),
+			"status":     llx.StringData(rec.Status),
+			"uploadedOn": llx.TimeDataPtr(rec.UploadedOn),
+			"updatedAt":  llx.TimeDataPtr(rec.UpdatedAt),
+			"expiresOn":  llx.TimeDataPtr(rec.ExpiresOn),
+		})
+		if err != nil {
+			return nil, err
+		}
+		res.(*mqlCloudflareZoneCustomTrustStore).cachePem = rec.Certificate
+		result = append(result, res)
+	}
+	return result, nil
+}
+
+func (c *mqlCloudflareZoneCustomTrustStore) certificate() (plugin.Resource, error) {
+	cert, err := firstCertificate(c.MqlRuntime, c.cachePem)
+	if err != nil {
+		return nil, err
+	}
+	if cert == nil {
+		c.Certificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return cert, nil
 }

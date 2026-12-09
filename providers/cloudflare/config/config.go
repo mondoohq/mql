@@ -15,9 +15,11 @@ var Config = plugin.Provider{
 	Root:    "cloudflare",
 	ID:      "go.mondoo.com/mql/providers/cloudflare",
 	Version: "14.7.0",
-	// Every root carries `asset`, which core owns (ADR 042).
+	// Every root carries `asset`, which core owns (ADR 042). Parsed
+	// certificates are network.certificate resources.
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
+		{ID: "go.mondoo.com/mql/providers/network", Name: "network", MinVersion: "13.0.0"},
 	},
 	ConnectionTypes: []string{provider.DefaultConnectionType},
 	Platforms:       connection.Platforms,

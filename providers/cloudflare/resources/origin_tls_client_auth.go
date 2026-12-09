@@ -22,6 +22,8 @@ type aopZoneCertificate struct {
 	Status     string     `json:"status"`
 	ExpiresOn  *time.Time `json:"expires_on"`
 	UploadedOn *time.Time `json:"uploaded_on"`
+	// Certificate is the PEM of the zone's leaf certificate.
+	Certificate string `json:"certificate"`
 }
 
 // aopHostname is a per-hostname authenticated origin pull binding, decoded via
@@ -52,10 +54,20 @@ type aopHostnameCertificate struct {
 	Status       string     `json:"status"`
 	ExpiresOn    *time.Time `json:"expires_on"`
 	UploadedOn   *time.Time `json:"uploaded_on"`
+	// Certificate is the PEM of the hostname's certificate.
+	Certificate string `json:"certificate"`
 }
 
 type mqlCloudflareZoneAuthenticatedOriginPullsInternal struct {
 	zoneID string
+}
+
+type mqlCloudflareZoneAuthenticatedOriginPullsCertificateInternal struct {
+	cachePem string
+}
+
+type mqlCloudflareZoneAuthenticatedOriginPullsHostnameCertificateInternal struct {
+	cachePem string
 }
 
 type mqlCloudflareZoneAuthenticatedOriginPullsHostnameInternal struct {
@@ -127,6 +139,7 @@ func (c *mqlCloudflareZoneAuthenticatedOriginPulls) certificates() ([]any, error
 		if err != nil {
 			return nil, err
 		}
+		res.(*mqlCloudflareZoneAuthenticatedOriginPullsCertificate).cachePem = cert.Certificate
 		results = append(results, res)
 	}
 	return results, nil
@@ -200,6 +213,7 @@ func (c *mqlCloudflareZoneAuthenticatedOriginPulls) hostnameCertificates() ([]an
 		if err != nil {
 			return nil, err
 		}
+		res.(*mqlCloudflareZoneAuthenticatedOriginPullsHostnameCertificate).cachePem = cert.Certificate
 		results = append(results, res)
 	}
 	return results, nil
@@ -231,4 +245,28 @@ func (c *mqlCloudflareZoneAuthenticatedOriginPullsHostname) certificate() (*mqlC
 
 	c.Certificate.State = plugin.StateIsSet | plugin.StateIsNull
 	return nil, nil
+}
+
+func (c *mqlCloudflareZoneAuthenticatedOriginPullsCertificate) certificate() (plugin.Resource, error) {
+	cert, err := firstCertificate(c.MqlRuntime, c.cachePem)
+	if err != nil {
+		return nil, err
+	}
+	if cert == nil {
+		c.Certificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return cert, nil
+}
+
+func (c *mqlCloudflareZoneAuthenticatedOriginPullsHostnameCertificate) certificate() (plugin.Resource, error) {
+	cert, err := firstCertificate(c.MqlRuntime, c.cachePem)
+	if err != nil {
+		return nil, err
+	}
+	if cert == nil {
+		c.Certificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return cert, nil
 }

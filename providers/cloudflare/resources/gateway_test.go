@@ -6,7 +6,9 @@ package resources
 import (
 	"fmt"
 	"net/http"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -317,4 +319,135 @@ func TestGatewayConfiguration_unreadableIsNullNotAllDisabled(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, cfg, "an unreadable configuration must be null, not a resource reading all-false")
 	assert.True(t, one.GatewayConfiguration.IsNull())
+}
+
+// gatewayCertificatesResponse lists a custom certificate, the one the
+// gateway_configuration_full fixture names, and a Gateway-managed one.
+// Synthetic: field names and values follow the API schema; no live account
+// was read.
+const gatewayCertificatesResponse = `{"success":true,"errors":[],"messages":[],"result":[
+	{"id":"d4c5e6f7-1234-4321-abcd-0123456789ab","type":"custom","binding_status":"available","in_use":true,
+	 "issuer_org":"Example Corp","issuer_raw":"O=Example Corp,CN=Example Inspection CA",
+	 "fingerprint":"E9:7B:0E","region":"eu",
+	 "certificate":"-----BEGIN CERTIFICATE-----\nMIIBkTCB\n-----END CERTIFICATE-----",
+	 "created_at":"2026-01-01T00:00:00Z","updated_at":"2026-02-01T00:00:00Z",
+	 "uploaded_on":"2026-01-01T00:00:00Z","expires_on":"2031-01-01T00:00:00Z"},
+	{"id":"0f1e2d3c-0000-4000-8000-000000000001","type":"gateway_managed","binding_status":"inactive","in_use":false,
+	 "issuer_org":"Cloudflare, Inc."}
+]}`
+
+func TestGatewayCertificates(t *testing.T) {
+	env := setupTestEnv(t)
+	one := createTestOne(t, env)
+
+	env.Mux.HandleFunc(fmt.Sprintf("/accounts/%s/gateway/certificates", testAccountID), func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, http.MethodGet, r.Method)
+		jsonResponse(w, gatewayCertificatesResponse)
+	})
+
+	result, err := one.gatewayCertificates()
+	require.NoError(t, err)
+	require.Len(t, result, 2)
+
+	custom := result[0].(*mqlCloudflareOneGatewayCertificate)
+	assert.Equal(t, "d4c5e6f7-1234-4321-abcd-0123456789ab", custom.Id.Data)
+	assert.Equal(t, "custom", custom.Type.Data)
+	assert.Equal(t, "available", custom.BindingStatus.Data)
+	assert.True(t, custom.InUse.Data)
+	assert.Equal(t, "Example Corp", custom.IssuerOrg.Data)
+	assert.Equal(t, "O=Example Corp,CN=Example Inspection CA", custom.Issuer.Data)
+	assert.Equal(t, "E9:7B:0E", custom.Fingerprint.Data)
+	assert.Equal(t, "eu", custom.Region.Data)
+	assert.Equal(t, time.Date(2031, 1, 1, 0, 0, 0, 0, time.UTC), custom.ExpiresOn.Data.UTC())
+	assert.Equal(t, time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC), custom.UpdatedAt.Data.UTC())
+	assert.Equal(t, "-----BEGIN CERTIFICATE-----\nMIIBkTCB\n-----END CERTIFICATE-----", custom.cachePem)
+
+	managed := result[1].(*mqlCloudflareOneGatewayCertificate)
+	assert.Equal(t, "gateway_managed", managed.Type.Data)
+	assert.False(t, managed.InUse.Data)
+	assert.True(t, managed.ExpiresOn.IsNull(), "absent expires_on reads null, not year 1")
+	assert.Equal(t, "", managed.Region.Data)
+	parsed, err := managed.certificate()
+	require.NoError(t, err)
+	assert.Nil(t, parsed)
+	assert.True(t, managed.Certificate.IsNull())
+}
+
+func TestGatewayCertificatesWithoutZeroTrustIsEmpty(t *testing.T) {
+	env := setupTestEnv(t)
+	one := createTestOne(t, env)
+
+	// Synthetic: an account without Zero Trust answers 403 with the generic code.
+	env.Mux.HandleFunc(fmt.Sprintf("/accounts/%s/gateway/certificates", testAccountID), func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		jsonResponse(w, `{"success":false,"errors":[{"code":10000,"message":"Zero Trust is not enabled"}]}`)
+	})
+
+	result, err := one.gatewayCertificates()
+	require.NoError(t, err)
+	assert.Empty(t, result)
+}
+
+func TestGatewayConfigurationInterceptionCertificate(t *testing.T) {
+	t.Run("resolves the configured certificate through one list call", func(t *testing.T) {
+		env := setupTestEnv(t)
+		one := createTestOne(t, env)
+		env.Mux.HandleFunc(fmt.Sprintf("/accounts/%s/gateway/configuration", testAccountID), func(w http.ResponseWriter, r *http.Request) {
+			jsonResponse(w, loadFixture("gateway_configuration_full"))
+		})
+		var listCalls atomic.Int32
+		env.Mux.HandleFunc(fmt.Sprintf("/accounts/%s/gateway/certificates", testAccountID), func(w http.ResponseWriter, r *http.Request) {
+			listCalls.Add(1)
+			jsonResponse(w, gatewayCertificatesResponse)
+		})
+
+		cfg, err := one.gatewayConfiguration()
+		require.NoError(t, err)
+		cert, err := cfg.interceptionCertificate()
+		require.NoError(t, err)
+		require.NotNil(t, cert)
+		assert.Equal(t, "d4c5e6f7-1234-4321-abcd-0123456789ab", cert.Id.Data)
+		assert.True(t, cert.InUse.Data)
+
+		// The account's certificate list is the one the runtime caches.
+		list := one.GetGatewayCertificates()
+		require.NoError(t, list.Error)
+		assert.Equal(t, int32(1), listCalls.Load())
+	})
+
+	t.Run("Cloudflare Root CA reads null without a list call", func(t *testing.T) {
+		env := setupTestEnv(t)
+		one := createTestOne(t, env)
+		env.Mux.HandleFunc(fmt.Sprintf("/accounts/%s/gateway/configuration", testAccountID), func(w http.ResponseWriter, r *http.Request) {
+			jsonResponse(w, loadFixture("gateway_configuration"))
+		})
+		env.Mux.HandleFunc(fmt.Sprintf("/accounts/%s/gateway/certificates", testAccountID), func(w http.ResponseWriter, r *http.Request) {
+			t.Error("the certificate list must not be read when no account certificate is configured")
+		})
+
+		cfg, err := one.gatewayConfiguration()
+		require.NoError(t, err)
+		cert, err := cfg.interceptionCertificate()
+		require.NoError(t, err)
+		assert.Nil(t, cert)
+		assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, cfg.InterceptionCertificate.State)
+	})
+
+	t.Run("a certificate the account does not list reads null", func(t *testing.T) {
+		env := setupTestEnv(t)
+		one := createTestOne(t, env)
+		env.Mux.HandleFunc(fmt.Sprintf("/accounts/%s/gateway/configuration", testAccountID), func(w http.ResponseWriter, r *http.Request) {
+			jsonResponse(w, loadFixture("gateway_configuration_full"))
+		})
+		env.Mux.HandleFunc(fmt.Sprintf("/accounts/%s/gateway/certificates", testAccountID), func(w http.ResponseWriter, r *http.Request) {
+			jsonResponse(w, `{"success":true,"errors":[],"messages":[],"result":[]}`)
+		})
+
+		cfg, err := one.gatewayConfiguration()
+		require.NoError(t, err)
+		cert, err := cfg.interceptionCertificate()
+		require.NoError(t, err)
+		assert.Nil(t, cert)
+		assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, cfg.InterceptionCertificate.State)
+	})
 }

@@ -11,6 +11,10 @@ import (
 	"go.mondoo.com/mql/providers/cloudflare/connection"
 )
 
+type mqlCloudflareMtlsCertificateInternal struct {
+	cachePem string
+}
+
 func (c *mqlCloudflareMtlsCertificate) id() (string, error) {
 	if c.Id.Error != nil {
 		return "", c.Id.Error
@@ -48,6 +52,7 @@ func (c *mqlCloudflareZone) mtlsCertificates() ([]any, error) {
 			"ca":           llx.BoolData(rec.CA),
 			"uploadedOn":   timeOrNil(rec.UploadedOn),
 			"expiresAt":    timeOrNil(rec.ExpiresOn),
+			"type":         llx.StringData(string(rec.Type)),
 			// The API response for an mTLS certificate carries no last-updated
 			// timestamp, so this field is always null.
 			"updatedAt": llx.NilData,
@@ -55,8 +60,13 @@ func (c *mqlCloudflareZone) mtlsCertificates() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		res.(*mqlCloudflareMtlsCertificate).cachePem = rec.Certificates
 		result = append(result, res)
 	}
 
 	return result, nil
+}
+
+func (c *mqlCloudflareMtlsCertificate) certificates() ([]any, error) {
+	return certificateResources(c.MqlRuntime, c.cachePem)
 }

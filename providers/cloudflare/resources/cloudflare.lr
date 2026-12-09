@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/cloudflare"
 option go_package = "go.mondoo.com/mql/providers/cloudflare/resources"
@@ -105,6 +106,11 @@ private cloudflare.zone @defaults("name account.name") @root {
 	originCACertificates() []cloudflare.zone.originCACertificate
 	// mTLS certificates
 	mtlsCertificates() []cloudflare.mtlsCertificate
+	// Custom origin trust store
+	//
+	// Certificate authorities Cloudflare trusts when it validates the
+	// certificate the zone's origin presents. Empty when the zone has none.
+	customTrustStores() []cloudflare.zone.customTrustStore
 	// Custom hostnames
 	customHostnames() []cloudflare.zone.customHostname
 
@@ -375,6 +381,12 @@ private cloudflare.zone.certificatePack @defaults("id status") {
 	//
 	// The error messages. Empty when validation reported no errors.
 	validationErrors []string
+	// Signature algorithms of the pack's certificates
+	//
+	// One entry per issued certificate, for example `ECDSAWithSHA256` and
+	// `SHA256WithRSA` for a pack that serves both an ECDSA and an RSA
+	// certificate. Empty while the pack is pending issuance.
+	signatures []string
 }
 
 // Cloudflare DNS namespace
@@ -1243,7 +1255,9 @@ private cloudflare.workers.page @defaults("shortId") {
 // their SAML/SCIM settings; `accessPolicies` and `accessGroups` the reusable policy
 // components; `serviceTokens` the machine-to-machine token inventory; `organization`
 // org-wide settings such as auth domain and WARP session duration; `gatewayRules`
-// the DNS/HTTP/L4 traffic policies; `lists`, `locations`, and `dlpProfiles` the
+// the DNS/HTTP/L4 traffic policies; `gatewayCertificates` the TLS interception
+// CAs; `accessCertificates` the CAs trusted for client mTLS; `lists`,
+// `locations`, and `dlpProfiles` the
 // Gateway data sources; `devices` the enrolled device inventory; and
 // `devicePostureRules` and `devicePostureIntegrations` the posture-check configuration.
 private cloudflare.one {
@@ -1267,6 +1281,17 @@ private cloudflare.one {
 	gatewayConfiguration() cloudflare.one.gatewayConfiguration
 	// Gateway rules
 	gatewayRules() []cloudflare.one.gatewayRule
+	// Certificate authorities Gateway can use to intercept TLS
+	//
+	// Both Gateway-managed certificates and certificates uploaded by the
+	// account (BYO-PKI). `inUse` marks the one Gateway signs intercepted
+	// connections with.
+	gatewayCertificates() []cloudflare.one.gatewayCertificate
+	// Root certificate authorities Access trusts for client mTLS
+	//
+	// Each certificate validates the client certificates presented to the
+	// hostnames in its `associatedHostnames`.
+	accessCertificates() []cloudflare.one.accessCertificate
 	// Gateway lists
 	lists() []cloudflare.one.list
 	// Gateway locations
@@ -1649,6 +1674,11 @@ private cloudflare.one.idp @defaults("name") {
 	signRequest bool
 	// PEM-encoded IdP signing certificate (SAML)
 	idpPublicCert string
+	// Parsed IdP signing certificates (SAML)
+	//
+	// The certificates in idpPublicCert. Empty for identity providers that
+	// are not SAML-based.
+	signingCertificates() []network.certificate
 	// SAML attribute used as the user's email
 	emailAttributeName string
 	// Additional SAML attributes mapped from the IdP
@@ -2050,14 +2080,84 @@ private cloudflare.one.gatewayConfiguration @defaults("tlsDecryptEnabled activit
 
 	// Identifier of the certificate Gateway presents when intercepting TLS
 	//
-	// Empty or an all-zero UUID when the Cloudflare Root CA handles
-	// interception rather than a customer certificate.
-	interceptionCertificateId string
+	// Deprecated in favor of interceptionCertificate. Empty when the
+	// Cloudflare Root CA handles interception rather than an account
+	// certificate.
+	interceptionCertificateId @maturity("deprecated") @replaced_by("cloudflare.one.gatewayConfiguration.interceptionCertificate") string
+	// Certificate Gateway presents when intercepting TLS
+	//
+	// Null when the Cloudflare Root CA handles interception rather than an
+	// account certificate, or when the configured certificate is not among
+	// the account's Gateway certificates.
+	interceptionCertificate() cloudflare.one.gatewayCertificate
 
 	// Time the Gateway configuration was created
 	createdAt time
 	// Time the Gateway configuration was last updated
 	updatedAt time
+}
+
+// Cloudflare One Gateway certificate
+//
+// Certificate authority Gateway uses to re-sign the TLS connections it
+// inspects. The `type` field separates Gateway-managed certificates from
+// ones the account uploaded, `bindingStatus` reports whether the certificate
+// is deployed to Cloudflare's edge, and `inUse` marks the certificate
+// interception currently uses. `certificate` parses the CA certificate, which
+// gives its key algorithm, key size and signature algorithm.
+private cloudflare.one.gatewayCertificate @defaults("id type inUse expiresOn") {
+	// Certificate identifier
+	id string
+	// Certificate type
+	//
+	// Either custom (uploaded by the account) or gateway_managed.
+	type string
+	// Deployment status of the certificate on Cloudflare's edge
+	//
+	// For example pending_deployment, available, pending_deletion or
+	// inactive. Interception can use only an available certificate.
+	bindingStatus string
+	// Whether Gateway TLS interception uses this certificate
+	inUse bool
+	// Organization that issued the certificate
+	issuerOrg string
+	// Full issuer of the certificate
+	issuer string
+	// SHA-256 fingerprint of the certificate
+	fingerprint string
+	// Region the certificate authority's key material is pinned to
+	//
+	// Empty when the certificate was created without a region.
+	region string
+	// Parsed CA certificate
+	certificate() network.certificate
+	// Time the certificate was created
+	createdAt time
+	// Time the certificate was last updated
+	updatedAt time
+	// Time the certificate was uploaded
+	uploadedOn time
+	// Time the certificate expires
+	expiresOn time
+}
+
+// Cloudflare Access mTLS root certificate
+//
+// Root certificate authority uploaded to Cloudflare Access to validate the
+// client certificates that devices present. `associatedHostnames` lists the
+// hostnames where mTLS authentication with this CA is enforced, so a CA with
+// no hostnames is uploaded but unused. `expiresOn` bounds its validity.
+private cloudflare.one.accessCertificate @defaults("name expiresOn") {
+	// Certificate identifier
+	id string
+	// Certificate name
+	name string
+	// SHA-256 fingerprint of the certificate
+	fingerprint string
+	// Hostnames that enforce mTLS with this certificate
+	associatedHostnames []string
+	// Time the certificate expires
+	expiresOn time
 }
 
 // Cloudflare One Gateway rule
@@ -2645,6 +2745,38 @@ private cloudflare.zone.originCACertificate @defaults("id requestType") {
 	expiresAt time
 	// Time the certificate was revoked
 	revokedAt time
+	// Parsed origin CA certificate
+	//
+	// Null when the API returns no certificate.
+	certificate() network.certificate
+}
+
+// Certificate authority in a zone's custom origin trust store
+//
+// CA certificate Cloudflare uses to validate the zone's origin server
+// certificate instead of the publicly trusted roots. `status` reports whether
+// it is deployed, `expiresOn` bounds its validity, and `certificate` parses it
+// for its key algorithm, key size and signature algorithm.
+private cloudflare.zone.customTrustStore @defaults("issuer status expiresOn") {
+	// Certificate identifier
+	id string
+	// Certificate authority that issued the certificate
+	issuer string
+	// Signature algorithm of the certificate
+	signature string
+	// Deployment status of the certificate
+	//
+	// For example initializing, pending_deployment, active, expired or
+	// deleted.
+	status string
+	// Parsed CA certificate
+	certificate() network.certificate
+	// Time the certificate was uploaded
+	uploadedOn time
+	// Time the certificate was last updated
+	updatedAt time
+	// Time the certificate expires
+	expiresOn time
 }
 
 // Cloudflare mTLS certificate
@@ -2678,6 +2810,15 @@ private cloudflare.mtlsCertificate @defaults("name id") {
 	updatedAt time
 	// Time the certificate expires
 	expiresAt time
+	// Certificate type
+	//
+	// One of custom (uploaded by the account), gateway_managed or
+	// access_managed.
+	type string
+	// Parsed certificates
+	//
+	// The certificate and any chain uploaded with it.
+	certificates() []network.certificate
 }
 
 // Cloudflare custom hostname
@@ -3438,6 +3579,10 @@ private cloudflare.zone.clientCertificate @defaults("commonName status expiresOn
 	organization string
 	// Organizational unit from the certificate signing request
 	organizationalUnit string
+	// Parsed client certificate
+	//
+	// Null when the API returns no certificate.
+	certificate() network.certificate
 }
 
 // Authenticated origin pulls
@@ -3481,6 +3626,10 @@ private cloudflare.zone.authenticatedOriginPulls.certificate @defaults("id statu
 	expiresOn time
 	// Time the certificate was uploaded
 	uploadedOn time
+	// Parsed certificate
+	//
+	// Null when the API returns no certificate.
+	certificate() network.certificate
 }
 
 // Per-hostname authenticated origin pull binding
@@ -3541,6 +3690,10 @@ private cloudflare.zone.authenticatedOriginPulls.hostnameCertificate @defaults("
 	expiresOn time
 	// Time the certificate was uploaded
 	uploadedOn time
+	// Parsed certificate
+	//
+	// Null when the API returns no certificate.
+	certificate() network.certificate
 }
 
 // Leaked credential checks
