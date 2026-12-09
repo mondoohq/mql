@@ -29,6 +29,11 @@ const (
 	DiscoveryRabbitMq             = "rabbitmq-instances"
 	DiscoveryLogMe                = "logme-instances"
 	DiscoverySecretsManager       = "secrets-manager-instances"
+	DiscoveryValkey               = "valkey-instances"
+	DiscoveryLoadBalancers        = "load-balancers"
+	DiscoveryAlbLoadBalancers     = "alb-load-balancers"
+	DiscoveryObservability        = "observability-instances"
+	DiscoveryDnsZones             = "dns-zones"
 )
 
 // AllDiscoveryTargets is the set "all"/"auto" expand to.
@@ -45,6 +50,11 @@ var AllDiscoveryTargets = []string{
 	DiscoveryRabbitMq,
 	DiscoveryLogMe,
 	DiscoverySecretsManager,
+	DiscoveryValkey,
+	DiscoveryLoadBalancers,
+	DiscoveryAlbLoadBalancers,
+	DiscoveryObservability,
+	DiscoveryDnsZones,
 }
 
 // Discover enumerates STACKIT sub-assets for the connection's discovery targets
@@ -328,8 +338,99 @@ func discoverTarget(runtime *plugin.Runtime, conn *connection.StackitConnection,
 		}
 		return assets, nil
 
+	case DiscoveryValkey:
+		res, err := NewResource(runtime, "stackit.valkey", nil)
+		if err != nil {
+			return nil, err
+		}
+		list := res.(*mqlStackitValkey).GetInstances()
+		if list.Error != nil {
+			return nil, list.Error
+		}
+		assets := []*inventory.Asset{}
+		for _, item := range list.Data {
+			i := item.(*mqlStackitValkeyInstance)
+			assets = append(assets, objectAsset(conn, "stackit-valkey-instance", "valkey", i.Region.Data, i.Id.Data, i.Name.Data, nil))
+		}
+		return assets, nil
+
+	case DiscoveryLoadBalancers:
+		res, err := NewResource(runtime, "stackit", nil)
+		if err != nil {
+			return nil, err
+		}
+		list := res.(*mqlStackit).GetLoadBalancers()
+		if list.Error != nil {
+			return nil, list.Error
+		}
+		assets := []*inventory.Asset{}
+		for _, item := range list.Data {
+			lb := item.(*mqlStackitLoadBalancer)
+			// Load balancers are keyed by name (no separate id field).
+			assets = append(assets, objectAsset(conn, "stackit-load-balancer", "load-balancer", lb.Region.Data, lb.Name.Data, lb.Name.Data, mapToStringString(lb.Labels.Data)))
+		}
+		return assets, nil
+
+	case DiscoveryAlbLoadBalancers:
+		res, err := NewResource(runtime, "stackit", nil)
+		if err != nil {
+			return nil, err
+		}
+		list := res.(*mqlStackit).GetAlbLoadBalancers()
+		if list.Error != nil {
+			return nil, list.Error
+		}
+		assets := []*inventory.Asset{}
+		for _, item := range list.Data {
+			lb := item.(*mqlStackitAlbLoadBalancer)
+			// Application load balancers are keyed by name (no separate id field).
+			assets = append(assets, objectAsset(conn, "stackit-alb-load-balancer", "alb", lb.Region.Data, lb.Name.Data, lb.Name.Data, mapToStringString(lb.Labels.Data)))
+		}
+		return assets, nil
+
+	case DiscoveryObservability:
+		res, err := NewResource(runtime, "stackit.observability", nil)
+		if err != nil {
+			return nil, err
+		}
+		list := res.(*mqlStackitObservability).GetInstances()
+		if list.Error != nil {
+			return nil, list.Error
+		}
+		assets := []*inventory.Asset{}
+		for _, item := range list.Data {
+			i := item.(*mqlStackitObservabilityInstance)
+			assets = append(assets, objectAsset(conn, "stackit-observability-instance", "observability", "", i.Id.Data, i.Name.Data, nil))
+		}
+		return assets, nil
+
+	case DiscoveryDnsZones:
+		res, err := NewResource(runtime, "stackit.dns", nil)
+		if err != nil {
+			return nil, err
+		}
+		list := res.(*mqlStackitDns).GetZones()
+		if list.Error != nil {
+			return nil, list.Error
+		}
+		assets := []*inventory.Asset{}
+		for _, item := range list.Data {
+			z := item.(*mqlStackitDnsZone)
+			assets = append(assets, objectAsset(conn, "stackit-dns-zone", "dns", "", z.Id.Data, dnsZoneAssetName(z.Name.Data, z.DnsName.Data), mapToStringString(z.Labels.Data)))
+		}
+		return assets, nil
+
 	default:
 		log.Warn().Str("target", target).Msg("stackit> unknown discovery target")
 		return nil, nil
 	}
+}
+
+// dnsZoneAssetName names a discovered DNS zone after its DNS name, which is
+// what people recognize a zone by. The free-form display name is the fallback.
+func dnsZoneAssetName(displayName, dnsName string) string {
+	if dnsName != "" {
+		return dnsName
+	}
+	return displayName
 }

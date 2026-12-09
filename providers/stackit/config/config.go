@@ -64,6 +64,11 @@ You can also pass credentials via STACKIT environment variables
 				resources.DiscoveryRabbitMq,
 				resources.DiscoveryLogMe,
 				resources.DiscoverySecretsManager,
+				resources.DiscoveryValkey,
+				resources.DiscoveryLoadBalancers,
+				resources.DiscoveryAlbLoadBalancers,
+				resources.DiscoveryObservability,
+				resources.DiscoveryDnsZones,
 			},
 			Flags: []plugin.Flag{
 				{
@@ -139,6 +144,11 @@ You can also pass credentials via STACKIT environment variables
 						"rabbitmq":        nil,
 						"logme":           nil,
 						"secrets-manager": nil,
+						"valkey":          nil,
+						"load-balancer":   nil,
+						"alb":             nil,
+						"observability":   nil,
+						"dns":             nil,
 					},
 				},
 			},

@@ -95,6 +95,16 @@ func TestSubAssetPlatformsAreConsistent(t *testing.T) {
 		"stackit-mongodb-flex-instance",
 		"stackit-sqlserver-flex-instance",
 		"stackit-secrets-manager-instance",
+		"stackit-opensearch-instance",
+		"stackit-mariadb-instance",
+		"stackit-redis-instance",
+		"stackit-rabbitmq-instance",
+		"stackit-logme-instance",
+		"stackit-valkey-instance",
+		"stackit-load-balancer",
+		"stackit-alb-load-balancer",
+		"stackit-observability-instance",
+		"stackit-dns-zone",
 	} {
 		pi := PlatformByName(name)
 		if pi == nil {
