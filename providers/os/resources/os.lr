@@ -25380,11 +25380,14 @@ private solaris.ipadm.interfaceProperty @defaults("interface protocol name curre
 // (`condition`), the default audit preselection flags of users (`activeFlags`,
 // `configuredFlags`), the flags for events that no user can be attributed
 // to (`activeNonAttributableFlags`, `configuredNonAttributableFlags`), the
-// audit policies, and the audit plugins with their attributes. Active
-// values are those in effect in the kernel; configured values are what the
-// audit service applies when it next starts or refreshes. Reading them
-// requires the Audit Configuration rights profile; without it each field
-// reports a permission error. Oracle Solaris only.
+// audit policies, and the audit plugins with their attributes. The
+// `*Classes` fields resolve the flags into the audit classes they cover,
+// separately for successful and failed events, so `sstore` reports lo and
+// the other classes it contains. Active values are those in effect in the
+// kernel; configured values are what the audit service applies when it next
+// starts or refreshes. Reading them requires the Audit Configuration rights
+// profile; without it each field reports a permission error. Oracle Solaris
+// only.
 solaris.audit @defaults("condition activeFlags activePolicies") {
   // Audit condition (auditconfig -getcond)
   //
@@ -25403,6 +25406,27 @@ solaris.audit @defaults("condition activeFlags activePolicies") {
   activeNonAttributableFlags() []string
   // Configured non-attributable audit flags (auditconfig -getnaflags, configured)
   configuredNonAttributableFlags() []string
+  // Audit classes audited for successful events, in effect
+  //
+  // Names of the classes in /etc/security/audit_class or
+  // /etc/security/audit_class.system whose every bit is set in the active
+  // success mask of auditconfig -getflags. Includes meta-classes such as
+  // sstore when all of their classes are set.
+  activeSuccessClasses() []string
+  // Audit classes audited for failed events, in effect (active failure mask of auditconfig -getflags)
+  activeFailureClasses() []string
+  // Audit classes configured for successful events (configured success mask of auditconfig -getflags)
+  configuredSuccessClasses() []string
+  // Audit classes configured for failed events (configured failure mask of auditconfig -getflags)
+  configuredFailureClasses() []string
+  // Non-attributable audit classes for successful events, in effect (active success mask of auditconfig -getnaflags)
+  activeNonAttributableSuccessClasses() []string
+  // Non-attributable audit classes for failed events, in effect (active failure mask of auditconfig -getnaflags)
+  activeNonAttributableFailureClasses() []string
+  // Configured non-attributable audit classes for successful events (configured success mask of auditconfig -getnaflags)
+  configuredNonAttributableSuccessClasses() []string
+  // Configured non-attributable audit classes for failed events (configured failure mask of auditconfig -getnaflags)
+  configuredNonAttributableFailureClasses() []string
   // Audit policies in effect (auditconfig -getpolicy, active)
   //
   // Policy names such as cnt, ahlt, argv, or perzone. Empty when the policy is none.

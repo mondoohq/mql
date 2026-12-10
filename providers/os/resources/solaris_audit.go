@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"errors"
 	"sync"
 
 	"go.mondoo.com/mql/llx"
@@ -16,6 +17,7 @@ type mqlSolarisAuditInternal struct {
 	flags    *solarisadmin.AuditSetting
 	naflags  *solarisadmin.AuditSetting
 	policies *solarisadmin.AuditSetting
+	classes  []solarisadmin.AuditClass
 }
 
 func (a *mqlSolarisAudit) id() (string, error) {
@@ -103,6 +105,98 @@ func (a *mqlSolarisAudit) configuredNonAttributableFlags() ([]any, error) {
 		return nil, err
 	}
 	return stringsToAny(s.Configured), nil
+}
+
+// auditClassFiles are the audit_class(5) files in the order the audit
+// system searches them. Releases before Solaris 11.4 have only the first.
+var auditClassFiles = []string{"/etc/security/audit_class", "/etc/security/audit_class.system"}
+
+// auditClasses reads the audit class definitions once.
+func (a *mqlSolarisAudit) auditClasses() ([]solarisadmin.AuditClass, error) {
+	a.lock.Lock()
+	defer a.lock.Unlock()
+	if a.classes != nil {
+		return a.classes, nil
+	}
+	if err := requireSolaris(a.MqlRuntime, "solaris.audit"); err != nil {
+		return nil, err
+	}
+	files := [][]solarisadmin.AuditClass{}
+	for _, path := range auditClassFiles {
+		f, err := CreateResource(a.MqlRuntime, "file", map[string]*llx.RawData{
+			"path": llx.StringData(path),
+		})
+		if err != nil {
+			return nil, err
+		}
+		file := f.(*mqlFile)
+		exists := file.GetExists()
+		if exists.Error != nil {
+			return nil, exists.Error
+		}
+		if !exists.Data {
+			continue
+		}
+		content := file.GetContent()
+		if content.Error != nil {
+			return nil, content.Error
+		}
+		classes, err := solarisadmin.ParseAuditClass(content.Data)
+		if err != nil {
+			return nil, llx.MalformedData(err)
+		}
+		files = append(files, classes)
+	}
+	if len(files) == 0 {
+		return nil, llx.NotFound(errors.New("neither /etc/security/audit_class nor /etc/security/audit_class.system exists"))
+	}
+	a.classes = solarisadmin.MergeAuditClasses(files...)
+	return a.classes, nil
+}
+
+// classesInMask resolves one mask of an auditconfig setting into class names.
+func (a *mqlSolarisAudit) classesInMask(setting func() (*solarisadmin.AuditSetting, error), mask func(*solarisadmin.AuditSetting) uint64) ([]any, error) {
+	s, err := setting()
+	if err != nil {
+		return nil, err
+	}
+	classes, err := a.auditClasses()
+	if err != nil {
+		return nil, err
+	}
+	return stringsToAny(solarisadmin.AuditClassesInMask(classes, mask(s))), nil
+}
+
+func (a *mqlSolarisAudit) activeSuccessClasses() ([]any, error) {
+	return a.classesInMask(a.flagsSetting, func(s *solarisadmin.AuditSetting) uint64 { return s.ActiveSuccess })
+}
+
+func (a *mqlSolarisAudit) activeFailureClasses() ([]any, error) {
+	return a.classesInMask(a.flagsSetting, func(s *solarisadmin.AuditSetting) uint64 { return s.ActiveFailure })
+}
+
+func (a *mqlSolarisAudit) configuredSuccessClasses() ([]any, error) {
+	return a.classesInMask(a.flagsSetting, func(s *solarisadmin.AuditSetting) uint64 { return s.ConfiguredSuccess })
+}
+
+func (a *mqlSolarisAudit) configuredFailureClasses() ([]any, error) {
+	return a.classesInMask(a.flagsSetting, func(s *solarisadmin.AuditSetting) uint64 { return s.ConfiguredFailure })
+}
+
+func (a *mqlSolarisAudit) activeNonAttributableSuccessClasses() ([]any, error) {
+	return a.classesInMask(a.naflagsSetting, func(s *solarisadmin.AuditSetting) uint64 { return s.ActiveSuccess })
+}
+
+func (a *mqlSolarisAudit) activeNonAttributableFailureClasses() ([]any, error) {
+	return a.classesInMask(a.naflagsSetting, func(s *solarisadmin.AuditSetting) uint64 { return s.ActiveFailure })
+}
+
+func (a *mqlSolarisAudit) configuredNonAttributableSuccessClasses() ([]any, error) {
+	return a.classesInMask(a.naflagsSetting, func(s *solarisadmin.AuditSetting) uint64 { return s.ConfiguredSuccess })
+}
+
+func (a *mqlSolarisAudit) configuredNonAttributableFailureClasses() ([]any, error) {
+	return a.classesInMask(a.naflagsSetting, func(s *solarisadmin.AuditSetting) uint64 { return s.ConfiguredFailure })
 }
 
 func (a *mqlSolarisAudit) activePolicies() ([]any, error) {

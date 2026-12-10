@@ -5,14 +5,21 @@ package solarisadmin
 
 import (
 	"fmt"
+	"slices"
+	"strconv"
 	"strings"
 )
 
 // AuditSetting is a setting auditconfig reports in an active and a
-// configured version.
+// configured version. The masks are set only by ParseAuditFlags.
 type AuditSetting struct {
 	Active     []string
 	Configured []string
+
+	ActiveSuccess     uint64
+	ActiveFailure     uint64
+	ConfiguredSuccess uint64
+	ConfiguredFailure uint64
 }
 
 // ParseAuditFlags reads `auditconfig -getflags` or `-getnaflags`:
@@ -21,13 +28,128 @@ type AuditSetting struct {
 //	configured user default audit flags = lo,ps(0x101000,0x101000)
 //
 // Each list holds the class expressions before the mask, such as lo or -fw.
+// The parenthesized pair is the resolved (success,failure) class mask.
 func ParseAuditFlags(out string) (AuditSetting, error) {
-	return parseAuditPair(out, func(v string) []string {
-		if i := strings.IndexByte(v, '('); i >= 0 {
-			v = v[:i]
+	active, configured, err := auditPairValues(out)
+	if err != nil {
+		return AuditSetting{}, err
+	}
+	res := AuditSetting{}
+	res.Active, res.ActiveSuccess, res.ActiveFailure, err = parseAuditFlagValue(active)
+	if err != nil {
+		return AuditSetting{}, err
+	}
+	res.Configured, res.ConfiguredSuccess, res.ConfiguredFailure, err = parseAuditFlagValue(configured)
+	if err != nil {
+		return AuditSetting{}, err
+	}
+	return res, nil
+}
+
+// parseAuditFlagValue splits "lo,ps(0x101000,0x101000)" into the class
+// expressions and the success and failure masks. Masks are 64 bits wide.
+func parseAuditFlagValue(v string) ([]string, uint64, uint64, error) {
+	open := strings.IndexByte(v, '(')
+	if open < 0 || !strings.HasSuffix(v, ")") {
+		return nil, 0, 0, fmt.Errorf("auditconfig: no class mask in %q", v)
+	}
+	success, failure, ok := strings.Cut(v[open+1:len(v)-1], ",")
+	if !ok {
+		return nil, 0, 0, fmt.Errorf("auditconfig: no failure mask in %q", v)
+	}
+	s, err := parseAuditMask(success)
+	if err != nil {
+		return nil, 0, 0, err
+	}
+	f, err := parseAuditMask(failure)
+	if err != nil {
+		return nil, 0, 0, err
+	}
+	return SplitList(v[:open]), s, f, nil
+}
+
+func parseAuditMask(v string) (uint64, error) {
+	v = strings.TrimSpace(v)
+	hex, ok := strings.CutPrefix(strings.ToLower(v), "0x")
+	if !ok {
+		return 0, fmt.Errorf("audit mask %q is not hexadecimal", v)
+	}
+	m, err := strconv.ParseUint(hex, 16, 64)
+	if err != nil {
+		return 0, fmt.Errorf("audit mask %q: %w", v, err)
+	}
+	return m, nil
+}
+
+// AuditClass is one audit_class(5) entry. A meta-class, such as all or
+// sstore, has more than one bit in its mask.
+type AuditClass struct {
+	Name        string
+	Mask        uint64
+	Description string
+}
+
+// ParseAuditClass reads an audit_class(5) file, /etc/security/audit_class
+// or /etc/security/audit_class.system, one mask:name:description entry per
+// line:
+//
+//	0x0000000000001000:lo:login or logout
+//
+// Blank lines and lines starting with # are skipped.
+func ParseAuditClass(content string) ([]AuditClass, error) {
+	res := []AuditClass{}
+	for line := range strings.SplitSeq(content, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
 		}
-		return SplitList(v)
-	})
+		f := strings.SplitN(line, ":", 3)
+		if len(f) < 2 || strings.TrimSpace(f[1]) == "" {
+			return nil, fmt.Errorf("audit_class: malformed entry %q", line)
+		}
+		m, err := parseAuditMask(f[0])
+		if err != nil {
+			return nil, fmt.Errorf("audit_class: %w", err)
+		}
+		c := AuditClass{Name: strings.TrimSpace(f[1]), Mask: m}
+		if len(f) == 3 {
+			c.Description = strings.TrimSpace(f[2])
+		}
+		res = append(res, c)
+	}
+	return res, nil
+}
+
+// MergeAuditClasses combines audit_class files in the order the audit
+// system searches them, /etc/security/audit_class before
+// /etc/security/audit_class.system: the first definition of a name wins.
+func MergeAuditClasses(files ...[]AuditClass) []AuditClass {
+	seen := map[string]bool{}
+	res := []AuditClass{}
+	for _, classes := range files {
+		for _, c := range classes {
+			if seen[c.Name] {
+				continue
+			}
+			seen[c.Name] = true
+			res = append(res, c)
+		}
+	}
+	return res
+}
+
+// AuditClassesInMask returns the sorted names of the classes whose every
+// bit is set in mask. A meta-class is listed when all of its classes are.
+// The invalid class no, with mask 0, is never listed.
+func AuditClassesInMask(classes []AuditClass, mask uint64) []string {
+	res := []string{}
+	for _, c := range classes {
+		if c.Mask != 0 && c.Mask&mask == c.Mask && !slices.Contains(res, c.Name) {
+			res = append(res, c.Name)
+		}
+	}
+	slices.Sort(res)
+	return res
 }
 
 // ParseAuditPolicy reads `auditconfig -getpolicy`:
@@ -46,7 +168,17 @@ func ParseAuditPolicy(out string) (AuditSetting, error) {
 }
 
 func parseAuditPair(out string, values func(string) []string) (AuditSetting, error) {
-	var res AuditSetting
+	active, configured, err := auditPairValues(out)
+	if err != nil {
+		return AuditSetting{}, err
+	}
+	return AuditSetting{Active: values(active), Configured: values(configured)}, nil
+}
+
+// auditPairValues returns the values of the "active ... =" and
+// "configured ... =" lines of auditconfig output.
+func auditPairValues(out string) (string, string, error) {
+	var active, configured *string
 	for line := range strings.SplitSeq(out, "\n") {
 		label, value, ok := strings.Cut(line, "=")
 		if !ok {
@@ -56,15 +188,15 @@ func parseAuditPair(out string, values func(string) []string) (AuditSetting, err
 		value = strings.TrimSpace(value)
 		switch {
 		case strings.HasPrefix(label, "active "):
-			res.Active = values(value)
+			active = &value
 		case strings.HasPrefix(label, "configured "):
-			res.Configured = values(value)
+			configured = &value
 		}
 	}
-	if res.Active == nil || res.Configured == nil {
-		return res, fmt.Errorf("auditconfig: no active and configured values in %q", strings.TrimSpace(out))
+	if active == nil || configured == nil {
+		return "", "", fmt.Errorf("auditconfig: no active and configured values in %q", strings.TrimSpace(out))
 	}
-	return res, nil
+	return *active, *configured, nil
 }
 
 // ParseAuditCondition reads `auditconfig -getcond`: "audit condition = auditing".
