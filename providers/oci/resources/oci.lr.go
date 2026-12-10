@@ -64411,7 +64411,9 @@ func (c *mqlOciApigatewayCertificate) GetCompartment() *plugin.TValue[*mqlOciCom
 }
 
 func (c *mqlOciApigatewayCertificate) GetSubjectNames() *plugin.TValue[[]any] {
-	return &c.SubjectNames
+	return plugin.GetOrCompute[[]any](&c.SubjectNames, func() ([]any, error) {
+		return c.subjectNames()
+	})
 }
 
 func (c *mqlOciApigatewayCertificate) GetTimeNotValidAfter() *plugin.TValue[*time.Time] {
