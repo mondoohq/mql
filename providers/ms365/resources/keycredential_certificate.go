@@ -96,19 +96,22 @@ func certificatePem(key []byte) (string, error) {
 // certificateSHA1Thumbprint returns the upper-case hex SHA-1 fingerprint of
 // the certificate in key, the form Microsoft Graph reports thumbprints in. It
 // returns an empty string when key holds no parseable certificate.
+//
+// SHA-1 is not a choice here: preferredTokenSigningKeyThumbprint is defined as
+// the SHA-1 of the certificate, and the value is only compared with it to
+// find a credential. Nothing is protected by this digest.
 func certificateSHA1Thumbprint(key []byte) string {
 	if len(key) == 0 {
 		return ""
 	}
-	certPem, err := certificatePem(key)
-	if err != nil {
+	der := key
+	if block, _ := pem.Decode(bytes.TrimSpace(key)); block != nil {
+		der = block.Bytes
+	}
+	if _, err := x509.ParseCertificate(der); err != nil {
 		return ""
 	}
-	block, _ := pem.Decode([]byte(certPem))
-	if block == nil {
-		return ""
-	}
-	sum := sha1.Sum(block.Bytes) //nolint:gosec // a certificate thumbprint is SHA-1 by definition
+	sum := sha1.Sum(der) //nolint:gosec // a certificate thumbprint is SHA-1 by definition
 	return strings.ToUpper(hex.EncodeToString(sum[:]))
 }
 

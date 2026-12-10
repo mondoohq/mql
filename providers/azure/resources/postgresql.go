@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	"net/http"
 	"strings"
 
@@ -17,6 +16,7 @@ import (
 	"go.mondoo.com/mql/providers/azure/connection"
 	"go.mondoo.com/mql/types"
 
+	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/arm"
 	postgresql "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/postgresql/armpostgresql"
 	flexible "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/postgresql/armpostgresqlflexibleservers/v6"
@@ -709,7 +709,7 @@ func (a *mqlAzureSubscriptionPostgreSqlServiceFlexibleServer) serverParameter(na
 		if errors.As(err, &rerr) && rerr.StatusCode == http.StatusNotFound {
 			return nil, nil
 		}
-		return nil, err
+		return nil, classifyAzureRefusal(err, "Microsoft.DBforPostgreSQL/flexibleServers/configurations/read")
 	}
 	return orZero(resp.Properties).Value, nil
 }
