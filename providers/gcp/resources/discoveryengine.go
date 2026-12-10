@@ -153,6 +153,13 @@ func (g *mqlGcpProjectDiscoveryEngineService) id() (string, error) {
 	return fmt.Sprintf("gcp.project/%s/discoveryEngineService", g.ProjectId.Data), nil
 }
 
+// discoveryEngineDataStoreKmsKeyName returns the Cloud KMS key that protects a
+// data store. DataStore.KmsKeyName is input only: the API takes it on create
+// and never returns it. The key is reported in the output-only CmekConfig.
+func discoveryEngineDataStoreKmsKeyName(ds *discoveryenginepb.DataStore) string {
+	return ds.GetCmekConfig().GetKmsKey()
+}
+
 // newMqlDiscoveryEngineDataStore maps a Discovery Engine DataStore proto into an
 // MQL resource. Shared by the dataStores() lister and engine.dataStores().
 func newMqlDiscoveryEngineDataStore(runtime *plugin.Runtime, scopeProjectId string, ds *discoveryenginepb.DataStore) (*mqlGcpProjectDiscoveryEngineServiceDataStore, error) {
@@ -168,6 +175,7 @@ func newMqlDiscoveryEngineDataStore(runtime *plugin.Runtime, scopeProjectId stri
 	if cfg := ds.GetCmekConfig(); cfg != nil {
 		cmekState = cfg.GetState().String()
 	}
+	kmsKeyName := discoveryEngineDataStoreKmsKeyName(ds)
 	var workspaceType string
 	if ws := ds.GetWorkspaceConfig(); ws != nil {
 		workspaceType = ws.GetType().String()
@@ -182,7 +190,7 @@ func newMqlDiscoveryEngineDataStore(runtime *plugin.Runtime, scopeProjectId stri
 		"contentConfig":            llx.StringData(ds.ContentConfig.String()),
 		"defaultSchemaId":          llx.StringData(ds.DefaultSchemaId),
 		"aclEnabled":               llx.BoolData(ds.AclEnabled),
-		"kmsKeyName":               llx.StringData(ds.KmsKeyName),
+		"kmsKeyName":               llx.StringData(kmsKeyName),
 		"cmekState":                llx.StringData(cmekState),
 		"workspaceType":            llx.StringData(workspaceType),
 		"workspaceSuperAdminEmail": llx.StringData(ds.GetWorkspaceConfig().GetSuperAdminEmailAddress()),
@@ -203,7 +211,7 @@ func newMqlDiscoveryEngineDataStore(runtime *plugin.Runtime, scopeProjectId stri
 	mqlDs := res.(*mqlGcpProjectDiscoveryEngineServiceDataStore)
 	mqlDs.scopeProjectId = scopeProjectId
 	mqlDs.cacheIdentityMappingStore = ds.GetIdentityMappingStore()
-	mqlDs.cacheKmsKeyName = ds.KmsKeyName
+	mqlDs.cacheKmsKeyName = kmsKeyName
 	mqlDs.cacheSuperAdminServiceAccount = ds.GetWorkspaceConfig().GetSuperAdminServiceAccount()
 	mqlDs.cacheProjectId = projectFromResourceName(ds.Name)
 	mqlDs.cacheSensitiveDataProtectionPolicy = ds.GetDataProtectionPolicy().GetSensitiveDataProtectionPolicy().GetPolicy()

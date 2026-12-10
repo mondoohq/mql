@@ -1157,8 +1157,39 @@ func (g *mqlGcpProjectDiscoveryEngineServiceDataConnector) id() (string, error) 
 	return g.Name.Data, g.Name.Error
 }
 
+// kmsKey reports the key that protects the data stores the connector syncs
+// into. DataConnector.KmsKeyName is input only and never returned, so the key
+// is read from those data stores instead. It is null unless every data store
+// reports the same key, so a connector whose data is only partly protected
+// does not read as encrypted.
 func (g *mqlGcpProjectDiscoveryEngineServiceDataConnector) kmsKey() (*mqlGcpProjectKmsServiceKeyringCryptokey, error) {
-	return newKmsCryptoKeyRef(g.MqlRuntime, &g.KmsKey, g.cacheKmsKey)
+	key := g.cacheKmsKey
+	if key == "" {
+		stores, err := g.dataStores()
+		if err != nil {
+			return nil, err
+		}
+		keys := make([]string, 0, len(stores))
+		for _, s := range stores {
+			keys = append(keys, s.(*mqlGcpProjectDiscoveryEngineServiceDataStore).cacheKmsKeyName)
+		}
+		key = commonKmsKeyName(keys)
+	}
+	return newKmsCryptoKeyRef(g.MqlRuntime, &g.KmsKey, key)
+}
+
+// commonKmsKeyName returns the key shared by every entry, or "" when the list
+// is empty, an entry has no key, or the entries name different keys.
+func commonKmsKeyName(keys []string) string {
+	if len(keys) == 0 {
+		return ""
+	}
+	for _, k := range keys {
+		if k == "" || k != keys[0] {
+			return ""
+		}
+	}
+	return keys[0]
 }
 
 func (g *mqlGcpProjectDiscoveryEngineServiceDataConnector) sensitiveDataProtectionPolicy() (*mqlGcpProjectDlpServiceContentPolicy, error) {
