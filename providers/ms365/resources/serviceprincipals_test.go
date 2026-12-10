@@ -168,3 +168,37 @@ func TestFetchServicePrincipalGroupMemberships(t *testing.T) {
 	require.Len(t, direct["sp-1"], 1)
 	assert.Equal(t, "g-1", *direct["sp-1"][0].GetId())
 }
+
+// The permissions of a service principal read their delegated grants from one
+// tenant-wide listing grouped by client, instead of a $batch sub-request per
+// principal. Synthetic grants over two pages, in the Graph v1.0
+// oAuth2PermissionGrant collection shape.
+func TestFetchOauthGrantsGroupsByClient(t *testing.T) {
+	f := newFakeGraph(t, map[string]fakeRoute{
+		"/oauth2PermissionGrants": {status: 200, body: `{
+			"@odata.nextLink": "{{base}}/oauth2PermissionGrants/page2",
+			"value": [
+				{"id": "g-1", "clientId": "sp-1", "resourceId": "graph", "consentType": "AllPrincipals", "scope": "User.Read"},
+				{"id": "g-2", "clientId": "sp-2", "resourceId": "graph", "consentType": "Principal", "principalId": "u-1", "scope": "Mail.Read"}
+			]}`},
+		"/oauth2PermissionGrants/page2": {status: 200, body: `{
+			"value": [{"id": "g-3", "clientId": "sp-1", "resourceId": "graph", "consentType": "Principal", "principalId": "u-2", "scope": "Files.Read"}]}`},
+	})
+
+	grants, err := fetchOauthGrants(context.Background(), f.client())
+	require.NoError(t, err)
+	require.Len(t, grants, 3, "the second page is followed")
+
+	var c oauthGrantCache
+	c.setGrants(grants)
+	ids := func(client string) []string {
+		res := []string{}
+		for _, g := range c.byClient[client] {
+			res = append(res, *g.GetId())
+		}
+		return res
+	}
+	assert.Equal(t, []string{"g-1", "g-3"}, ids("sp-1"))
+	assert.Equal(t, []string{"g-2"}, ids("sp-2"))
+	assert.Empty(t, ids("sp-3"), "a principal without grants has none")
+}

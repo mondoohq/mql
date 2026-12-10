@@ -625,28 +625,25 @@ func (m *mqlMicrosoft) loadServicePrincipalPermissions(ids []string) (map[string
 		return nil, nil, spList.Error
 	}
 
+	// delegated grants come from one tenant-wide listing, grouped by client
+	// (see loadOauthGrants); app role assignments still need a request per
+	// principal, as Graph has no tenant-wide listing of them
+	grants, err := m.loadOauthGrants()
+	if err != nil {
+		return nil, nil, err
+	}
+
 	ctx := context.Background()
 	roleReqs := make([]batchItemRequest, 0, len(ids))
-	oauthReqs := make([]batchItemRequest, 0, len(ids))
 	for _, id := range ids {
 		roleInfo, err := graphClient.ServicePrincipals().ByServicePrincipalId(id).AppRoleAssignments().ToGetRequestInformation(ctx, nil)
 		if err != nil {
 			return nil, nil, transformError(err)
 		}
 		roleReqs = append(roleReqs, batchItemRequest{key: id, reqInfo: roleInfo})
-
-		oauthInfo, err := graphClient.ServicePrincipals().ByServicePrincipalId(id).Oauth2PermissionGrants().ToGetRequestInformation(ctx, nil)
-		if err != nil {
-			return nil, nil, transformError(err)
-		}
-		oauthReqs = append(oauthReqs, batchItemRequest{key: id, reqInfo: oauthInfo})
 	}
 
 	roleRes, err := batchGet[*models.AppRoleAssignmentCollectionResponse](ctx, graphClient.GetAdapter(), roleReqs, models.CreateAppRoleAssignmentCollectionResponseFromDiscriminatorValue)
-	if err != nil {
-		return nil, nil, err
-	}
-	oauthRes, err := batchGet[*models.OAuth2PermissionGrantCollectionResponse](ctx, graphClient.GetAdapter(), oauthReqs, models.CreateOAuth2PermissionGrantCollectionResponseFromDiscriminatorValue)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -659,14 +656,10 @@ func (m *mqlMicrosoft) loadServicePrincipalPermissions(ids []string) (map[string
 			errs[id] = e
 			continue
 		}
-		if e := oauthRes.errs[id]; e != nil {
-			errs[id] = e
-			continue
-		}
 
 		// A $batch sub-response carries only the first page of a collection.
 		// Drain any @odata.nextLink so service principals with many role
-		// assignments or grants are not silently truncated; the PageIterator
+		// assignments are not silently truncated; the PageIterator
 		// makes no additional HTTP calls when the first page is already
 		// complete, which is the common case.
 		var roleAssignments []models.AppRoleAssignmentable
@@ -677,16 +670,7 @@ func (m *mqlMicrosoft) loadServicePrincipalPermissions(ids []string) (map[string
 				continue
 			}
 		}
-		var oauthGrants []models.OAuth2PermissionGrantable
-		if coll := oauthRes.results[id]; coll != nil {
-			oauthGrants, err = iterate[models.OAuth2PermissionGrantable](ctx, coll, adapter, models.CreateOAuth2PermissionGrantCollectionResponseFromDiscriminatorValue)
-			if err != nil {
-				errs[id] = err
-				continue
-			}
-		}
-
-		list, err := m.buildServicePrincipalPermissions(roleAssignments, oauthGrants)
+		list, err := m.buildServicePrincipalPermissions(roleAssignments, grants.byClient[id])
 		if err != nil {
 			errs[id] = err
 			continue
