@@ -165,7 +165,7 @@ const encryptionAtRestPayload = `{
   "awsKms": {
     "enabled": true,
     "valid": true,
-    "accessKeyID": "AKIAEXAMPLEACCESSKEY",
+    "accessKeyID": "aws-access-key-id-must-not-leak",
     "secretAccessKey": "aws-secret-must-not-leak",
     "customerMasterKeyID": "1234abcd-12ab-34cd-56ef-1234567890ab",
     "region": "US_EAST_1",
@@ -243,7 +243,7 @@ func TestEncryptionConfigFieldsNoSecrets(t *testing.T) {
 		if !ok {
 			continue
 		}
-		for _, secret := range []string{"aws-secret-must-not-leak", "azure-secret-must-not-leak", "gcp-key-must-not-leak", "AKIAEXAMPLEACCESSKEY", "11111111-2222-3333-4444-555555555555"} {
+		for _, secret := range []string{"aws-secret-must-not-leak", "azure-secret-must-not-leak", "gcp-key-must-not-leak", "aws-access-key-id-must-not-leak", "11111111-2222-3333-4444-555555555555"} {
 			assert.NotContains(t, s, secret, field)
 		}
 	}
