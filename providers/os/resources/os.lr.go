@@ -22222,6 +22222,30 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"solaris.audit.configuredNonAttributableFlags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSolarisAudit).GetConfiguredNonAttributableFlags()).ToDataRes(types.Array(types.String))
 	},
+	"solaris.audit.activeSuccessClasses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisAudit).GetActiveSuccessClasses()).ToDataRes(types.Array(types.String))
+	},
+	"solaris.audit.activeFailureClasses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisAudit).GetActiveFailureClasses()).ToDataRes(types.Array(types.String))
+	},
+	"solaris.audit.configuredSuccessClasses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisAudit).GetConfiguredSuccessClasses()).ToDataRes(types.Array(types.String))
+	},
+	"solaris.audit.configuredFailureClasses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisAudit).GetConfiguredFailureClasses()).ToDataRes(types.Array(types.String))
+	},
+	"solaris.audit.activeNonAttributableSuccessClasses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisAudit).GetActiveNonAttributableSuccessClasses()).ToDataRes(types.Array(types.String))
+	},
+	"solaris.audit.activeNonAttributableFailureClasses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisAudit).GetActiveNonAttributableFailureClasses()).ToDataRes(types.Array(types.String))
+	},
+	"solaris.audit.configuredNonAttributableSuccessClasses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisAudit).GetConfiguredNonAttributableSuccessClasses()).ToDataRes(types.Array(types.String))
+	},
+	"solaris.audit.configuredNonAttributableFailureClasses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisAudit).GetConfiguredNonAttributableFailureClasses()).ToDataRes(types.Array(types.String))
+	},
 	"solaris.audit.activePolicies": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSolarisAudit).GetActivePolicies()).ToDataRes(types.Array(types.String))
 	},
@@ -53213,6 +53237,38 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"solaris.audit.configuredNonAttributableFlags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlSolarisAudit).ConfiguredNonAttributableFlags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"solaris.audit.activeSuccessClasses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisAudit).ActiveSuccessClasses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"solaris.audit.activeFailureClasses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisAudit).ActiveFailureClasses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"solaris.audit.configuredSuccessClasses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisAudit).ConfiguredSuccessClasses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"solaris.audit.configuredFailureClasses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisAudit).ConfiguredFailureClasses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"solaris.audit.activeNonAttributableSuccessClasses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisAudit).ActiveNonAttributableSuccessClasses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"solaris.audit.activeNonAttributableFailureClasses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisAudit).ActiveNonAttributableFailureClasses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"solaris.audit.configuredNonAttributableSuccessClasses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisAudit).ConfiguredNonAttributableSuccessClasses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"solaris.audit.configuredNonAttributableFailureClasses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisAudit).ConfiguredNonAttributableFailureClasses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"solaris.audit.activePolicies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -134569,14 +134625,22 @@ type mqlSolarisAudit struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlSolarisAuditInternal
-	Condition                      plugin.TValue[string]
-	ActiveFlags                    plugin.TValue[[]any]
-	ConfiguredFlags                plugin.TValue[[]any]
-	ActiveNonAttributableFlags     plugin.TValue[[]any]
-	ConfiguredNonAttributableFlags plugin.TValue[[]any]
-	ActivePolicies                 plugin.TValue[[]any]
-	ConfiguredPolicies             plugin.TValue[[]any]
-	Plugins                        plugin.TValue[[]any]
+	Condition                               plugin.TValue[string]
+	ActiveFlags                             plugin.TValue[[]any]
+	ConfiguredFlags                         plugin.TValue[[]any]
+	ActiveNonAttributableFlags              plugin.TValue[[]any]
+	ConfiguredNonAttributableFlags          plugin.TValue[[]any]
+	ActiveSuccessClasses                    plugin.TValue[[]any]
+	ActiveFailureClasses                    plugin.TValue[[]any]
+	ConfiguredSuccessClasses                plugin.TValue[[]any]
+	ConfiguredFailureClasses                plugin.TValue[[]any]
+	ActiveNonAttributableSuccessClasses     plugin.TValue[[]any]
+	ActiveNonAttributableFailureClasses     plugin.TValue[[]any]
+	ConfiguredNonAttributableSuccessClasses plugin.TValue[[]any]
+	ConfiguredNonAttributableFailureClasses plugin.TValue[[]any]
+	ActivePolicies                          plugin.TValue[[]any]
+	ConfiguredPolicies                      plugin.TValue[[]any]
+	Plugins                                 plugin.TValue[[]any]
 }
 
 // createSolarisAudit creates a new instance of this resource
@@ -134643,6 +134707,54 @@ func (c *mqlSolarisAudit) GetActiveNonAttributableFlags() *plugin.TValue[[]any] 
 func (c *mqlSolarisAudit) GetConfiguredNonAttributableFlags() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.ConfiguredNonAttributableFlags, func() ([]any, error) {
 		return c.configuredNonAttributableFlags()
+	})
+}
+
+func (c *mqlSolarisAudit) GetActiveSuccessClasses() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ActiveSuccessClasses, func() ([]any, error) {
+		return c.activeSuccessClasses()
+	})
+}
+
+func (c *mqlSolarisAudit) GetActiveFailureClasses() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ActiveFailureClasses, func() ([]any, error) {
+		return c.activeFailureClasses()
+	})
+}
+
+func (c *mqlSolarisAudit) GetConfiguredSuccessClasses() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ConfiguredSuccessClasses, func() ([]any, error) {
+		return c.configuredSuccessClasses()
+	})
+}
+
+func (c *mqlSolarisAudit) GetConfiguredFailureClasses() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ConfiguredFailureClasses, func() ([]any, error) {
+		return c.configuredFailureClasses()
+	})
+}
+
+func (c *mqlSolarisAudit) GetActiveNonAttributableSuccessClasses() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ActiveNonAttributableSuccessClasses, func() ([]any, error) {
+		return c.activeNonAttributableSuccessClasses()
+	})
+}
+
+func (c *mqlSolarisAudit) GetActiveNonAttributableFailureClasses() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ActiveNonAttributableFailureClasses, func() ([]any, error) {
+		return c.activeNonAttributableFailureClasses()
+	})
+}
+
+func (c *mqlSolarisAudit) GetConfiguredNonAttributableSuccessClasses() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ConfiguredNonAttributableSuccessClasses, func() ([]any, error) {
+		return c.configuredNonAttributableSuccessClasses()
+	})
+}
+
+func (c *mqlSolarisAudit) GetConfiguredNonAttributableFailureClasses() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ConfiguredNonAttributableFailureClasses, func() ([]any, error) {
+		return c.configuredNonAttributableFailureClasses()
 	})
 }
 
