@@ -28,12 +28,21 @@ type mqlK8sNodeInternal struct {
 }
 
 func initK8sNode(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
-	// we only look up the node, if we have been supplied by its name and nothing else
-	raw, ok := args["name"]
-	if !ok || len(args) != 1 {
+	// we look up the node by its name alone, or with no args by the asset's
+	// own node; any other asset has no node to fall back to (NotApplicable)
+	var name string
+	switch raw, ok := args["name"]; {
+	case ok && len(args) == 1:
+		name = raw.Value.(string)
+	case len(args) == 0:
+		obj := getAssetObject(runtime)
+		if err := resolveAssetObject("k8s.node", "a name", obj); err != nil {
+			return args, nil, err
+		}
+		name = obj.name
+	default:
 		return args, nil, nil
 	}
-	name := raw.Value.(string)
 
 	k8sRaw, err := CreateResource(runtime, "k8s", nil)
 	if err != nil {

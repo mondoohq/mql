@@ -93,6 +93,6 @@ func TestDiscoverWithoutClusterTargetRelatesNoCluster(t *testing.T) {
 
 func TestRelateNamespacesToClusterWithoutCluster(t *testing.T) {
 	ns := &inventory.Asset{Name: "team-a"}
-	relateNamespacesToCluster(nil, []*inventory.Asset{ns})
+	relateToCluster(nil, []*inventory.Asset{ns})
 	assert.Empty(t, ns.RelatedAssets)
 }
