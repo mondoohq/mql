@@ -720,6 +720,9 @@ const (
 	ResourceMdadm                                          string = "mdadm"
 	ResourceMdadmArray                                     string = "mdadm.array"
 	ResourceMdadmDevice                                    string = "mdadm.device"
+	ResourceWireguard                                      string = "wireguard"
+	ResourceWireguardInterface                             string = "wireguard.interface"
+	ResourceWireguardPeer                                  string = "wireguard.peer"
 	ResourceZfs                                            string = "zfs"
 	ResourceZfsPool                                        string = "zfs.pool"
 	ResourceZfsPoolVdev                                    string = "zfs.pool.vdev"
@@ -3720,6 +3723,18 @@ func init() {
 		"mdadm.device": {
 			// to override args, implement: initMdadmDevice(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createMdadmDevice,
+		},
+		"wireguard": {
+			// to override args, implement: initWireguard(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createWireguard,
+		},
+		"wireguard.interface": {
+			// to override args, implement: initWireguardInterface(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createWireguardInterface,
+		},
+		"wireguard.peer": {
+			// to override args, implement: initWireguardPeer(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createWireguardPeer,
 		},
 		"zfs": {
 			// to override args, implement: initZfs(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -21754,6 +21769,39 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"mdadm.device.state": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMdadmDevice).GetState()).ToDataRes(types.String)
+	},
+	"wireguard.interfaces": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWireguard).GetInterfaces()).ToDataRes(types.Array(types.Resource("wireguard.interface")))
+	},
+	"wireguard.configurations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWireguard).GetConfigurations()).ToDataRes(types.Array(types.Resource("wireguard.interface")))
+	},
+	"wireguard.interface.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWireguardInterface).GetName()).ToDataRes(types.String)
+	},
+	"wireguard.interface.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWireguardInterface).GetFile()).ToDataRes(types.Resource("file"))
+	},
+	"wireguard.interface.listenPort": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWireguardInterface).GetListenPort()).ToDataRes(types.Int)
+	},
+	"wireguard.interface.publicKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWireguardInterface).GetPublicKey()).ToDataRes(types.String)
+	},
+	"wireguard.interface.peers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWireguardInterface).GetPeers()).ToDataRes(types.Array(types.Resource("wireguard.peer")))
+	},
+	"wireguard.peer.publicKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWireguardPeer).GetPublicKey()).ToDataRes(types.String)
+	},
+	"wireguard.peer.hasPresharedKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWireguardPeer).GetHasPresharedKey()).ToDataRes(types.Bool)
+	},
+	"wireguard.peer.endpoint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWireguardPeer).GetEndpoint()).ToDataRes(types.String)
+	},
+	"wireguard.peer.allowedIps": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWireguardPeer).GetAllowedIps()).ToDataRes(types.Array(types.String))
 	},
 	"zfs.version": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlZfs).GetVersion()).ToDataRes(types.String)
@@ -52383,6 +52431,62 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"mdadm.device.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMdadmDevice).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"wireguard.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWireguard).__id, ok = v.Value.(string)
+		return
+	},
+	"wireguard.interfaces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWireguard).Interfaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"wireguard.configurations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWireguard).Configurations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"wireguard.interface.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWireguardInterface).__id, ok = v.Value.(string)
+		return
+	},
+	"wireguard.interface.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWireguardInterface).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"wireguard.interface.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWireguardInterface).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"wireguard.interface.listenPort": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWireguardInterface).ListenPort, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"wireguard.interface.publicKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWireguardInterface).PublicKey, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"wireguard.interface.peers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWireguardInterface).Peers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"wireguard.peer.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWireguardPeer).__id, ok = v.Value.(string)
+		return
+	},
+	"wireguard.peer.publicKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWireguardPeer).PublicKey, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"wireguard.peer.hasPresharedKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWireguardPeer).HasPresharedKey, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"wireguard.peer.endpoint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWireguardPeer).Endpoint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"wireguard.peer.allowedIps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWireguardPeer).AllowedIps, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"zfs.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -132457,6 +132561,237 @@ func (c *mqlMdadmDevice) GetRole() *plugin.TValue[int64] {
 
 func (c *mqlMdadmDevice) GetState() *plugin.TValue[string] {
 	return &c.State
+}
+
+// mqlWireguard for the wireguard resource
+type mqlWireguard struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlWireguardInternal it will be used here
+	Interfaces     plugin.TValue[[]any]
+	Configurations plugin.TValue[[]any]
+}
+
+// createWireguard creates a new instance of this resource
+func createWireguard(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlWireguard{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("wireguard", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlWireguard) MqlName() string {
+	return "wireguard"
+}
+
+func (c *mqlWireguard) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlWireguard) GetInterfaces() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Interfaces, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("wireguard", c.__id, "interfaces")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.interfaces()
+	})
+}
+
+func (c *mqlWireguard) GetConfigurations() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Configurations, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("wireguard", c.__id, "configurations")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.configurations()
+	})
+}
+
+// mqlWireguardInterface for the wireguard.interface resource
+type mqlWireguardInterface struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlWireguardInterfaceInternal
+	Name       plugin.TValue[string]
+	File       plugin.TValue[*mqlFile]
+	ListenPort plugin.TValue[int64]
+	PublicKey  plugin.TValue[string]
+	Peers      plugin.TValue[[]any]
+}
+
+// createWireguardInterface creates a new instance of this resource
+func createWireguardInterface(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlWireguardInterface{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("wireguard.interface", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlWireguardInterface) MqlName() string {
+	return "wireguard.interface"
+}
+
+func (c *mqlWireguardInterface) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlWireguardInterface) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlWireguardInterface) GetFile() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.File, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("wireguard.interface", c.__id, "file")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.file()
+	})
+}
+
+func (c *mqlWireguardInterface) GetListenPort() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.ListenPort, func() (int64, error) {
+		return c.listenPort()
+	})
+}
+
+func (c *mqlWireguardInterface) GetPublicKey() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.PublicKey, func() (string, error) {
+		return c.publicKey()
+	})
+}
+
+func (c *mqlWireguardInterface) GetPeers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Peers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("wireguard.interface", c.__id, "peers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.peers()
+	})
+}
+
+// mqlWireguardPeer for the wireguard.peer resource
+type mqlWireguardPeer struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlWireguardPeerInternal
+	PublicKey       plugin.TValue[string]
+	HasPresharedKey plugin.TValue[bool]
+	Endpoint        plugin.TValue[string]
+	AllowedIps      plugin.TValue[[]any]
+}
+
+// createWireguardPeer creates a new instance of this resource
+func createWireguardPeer(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlWireguardPeer{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("wireguard.peer", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlWireguardPeer) MqlName() string {
+	return "wireguard.peer"
+}
+
+func (c *mqlWireguardPeer) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlWireguardPeer) GetPublicKey() *plugin.TValue[string] {
+	return &c.PublicKey
+}
+
+func (c *mqlWireguardPeer) GetHasPresharedKey() *plugin.TValue[bool] {
+	return &c.HasPresharedKey
+}
+
+func (c *mqlWireguardPeer) GetEndpoint() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Endpoint, func() (string, error) {
+		return c.endpoint()
+	})
+}
+
+func (c *mqlWireguardPeer) GetAllowedIps() *plugin.TValue[[]any] {
+	return &c.AllowedIps
 }
 
 // mqlZfs for the zfs resource
