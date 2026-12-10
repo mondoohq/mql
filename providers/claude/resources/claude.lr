@@ -343,6 +343,11 @@ private claude.agent.customTool @defaults("name") {
   description string
   // JSON Schema for the tool's input parameters
   inputSchema dict
+  // Permission policy for calls to the tool
+  //
+  // One of always_allow, always_ask, or auto. Null when the agent does not
+  // return a policy for the tool.
+  permissionPolicy string
 }
 
 // Claude execution environment
@@ -461,6 +466,11 @@ claude.session @defaults("id title status") {
   vaults() []claude.vault
   // Repositories, files, and memory stores mounted into the session
   resources []claude.session.resource
+  // Whether the agent keeps working while its tool calls run
+  //
+  // When true, the agent can continue and respond to messages before a
+  // tool call returns. Null when the session does not report the setting.
+  asyncTools bool
   // User-provided metadata key-value pairs
   metadata map[string]string
   // Spend ceiling of the session
@@ -624,6 +634,11 @@ claude.deployment @defaults("id name status") {
   // For example agent_archived_error, vault_not_found_error, or
   // mcp_egress_blocked_error. Null unless `pausedReason` is error.
   pausedErrorType string
+  // Whether the agent keeps working while its tool calls run
+  //
+  // Applies to each session created from the deployment. Null when the
+  // deployment does not report the setting.
+  asyncTools bool
   // Spend ceiling of each session, in the currency's minor units
   //
   // List cost a session created from the deployment may accrue, for

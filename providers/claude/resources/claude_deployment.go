@@ -69,6 +69,7 @@ func deploymentArgs(d anthropic.BetaManagedAgentsDeployment) (map[string]*llx.Ra
 		"status":          llx.StringData(string(d.Status)),
 		"pausedReason":    llx.NilData,
 		"pausedErrorType": llx.NilData,
+		"asyncTools":      asyncToolsEnabled(d.AsyncTools),
 		"budgetAmount":    llx.NilData,
 		"budgetCurrency":  llx.NilData,
 		"metadata":        llx.MapData(toInterfaceMap(d.Metadata), types.String),

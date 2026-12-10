@@ -38,6 +38,7 @@ func TestDeploymentArgsScheduledAndPaused(t *testing.T) {
 		"status": "paused",
 		"paused_reason": {"type": "error", "error": {"type": "vault_not_found_error", "message": "vault gone"}},
 		"budget": {"type": "limit", "max_list_cost": {"amount": "2500", "currency": "USD"}},
+		"async_tools": {"type": "disabled"},
 		"created_at": "2026-11-01T00:00:00Z",
 		"updated_at": "2026-11-02T00:00:00Z",
 		"archived_at": null
@@ -57,6 +58,8 @@ func TestDeploymentArgsScheduledAndPaused(t *testing.T) {
 	assert.Equal(t, "paused", args["status"].Value)
 	assert.Equal(t, "error", args["pausedReason"].Value)
 	assert.Equal(t, "vault_not_found_error", args["pausedErrorType"].Value)
+	// An explicit disabled setting is false, not null.
+	assert.Equal(t, false, args["asyncTools"].Value)
 	assert.Equal(t, int64(2500), args["budgetAmount"].Value)
 	assert.Equal(t, "USD", args["budgetCurrency"].Value)
 	assert.Equal(t, map[string]any{"team": "core"}, args["metadata"].Value)
@@ -94,6 +97,7 @@ func TestDeploymentArgsOnDemandActive(t *testing.T) {
 	assert.Nil(t, args["pausedErrorType"].Value)
 	assert.Nil(t, args["budgetAmount"].Value)
 	assert.Nil(t, args["budgetCurrency"].Value)
+	assert.Nil(t, args["asyncTools"].Value)
 	assert.Equal(t, time.Date(2026, 11, 3, 0, 0, 0, 0, time.UTC), args["archivedAt"].Value.(*time.Time).UTC())
 }
 
