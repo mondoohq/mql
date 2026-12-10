@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -83,30 +83,36 @@ func azureResourcePlatformID(resourceID string) string {
 }
 
 // cloudHostRelationship is the anchored relationship to the cloud resource
-// with the platform id, anchored on its MQL resource. The API server reports
-// the resource (the node's providerID, the cluster's identity), so the
-// evidence is recorded.
+// with the platform id, anchored on its MQL resource.
 func cloudHostRelationship(platformID, resourceType, resourceID string) *inventory.AssetRelationship {
 	return &inventory.AssetRelationship{
 		Asset:        &inventory.Asset{PlatformIds: []string{platformID}},
 		ResourceType: resourceType,
 		ResourceId:   resourceID,
-		Evidence:     inventory.RelationshipEvidence_RELATIONSHIP_EVIDENCE_RECORDED,
 	}
 }
 
 // nodeHostRelationship is the relationship from a node to the virtual
-// machine it runs on, nil when its cloud identity does not name one. account
-// is the account the cluster runs in, which an EC2 node's providerID leaves
-// out.
+// machine it runs on, nil when its cloud identity does not name one. d is
+// the cluster's distribution: an EC2 node's providerID names no account, so
+// it is the cluster's. A node's providerID is what the node registered with,
+// so where the cluster's identity names its GCP project or Azure
+// subscription, a node that names another is related to nothing.
 //
 // The anchor is the VM's MQL resource id where the node can derive it: the
 // instance's ARN, the VM's ARM id. A GCE instance's id is a number the node
 // never sees, so its anchor is the instance's resource name
 // (projects/<project>/zones/<zone>/instances/<name>).
-func nodeHostRelationship(c nodeCloud, account string) *inventory.AssetRelationship {
+func nodeHostRelationship(c nodeCloud, d *distro.Result) *inventory.AssetRelationship {
 	if c.instanceID == "" {
 		return nil
+	}
+	var account string
+	if d != nil {
+		account = d.Identity.Account
+		if c.provider != "aws" && distro.CloudOf(d.Name) == c.provider && account != "" && !strings.EqualFold(account, c.account) {
+			return nil
+		}
 	}
 	switch c.provider {
 	case "aws":

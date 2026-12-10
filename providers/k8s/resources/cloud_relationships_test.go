@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package resources
@@ -72,14 +72,13 @@ func TestNodeHostRelationship(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			r := nodeHostRelationship(parseNodeCloud(tt.providerID, tt.labels), tt.account)
+			r := nodeHostRelationship(parseNodeCloud(tt.providerID, tt.labels), &distro.Result{Name: distro.Unknown, Identity: distro.Identity{Account: tt.account}})
 			require.NotNil(t, r)
 			require.NoError(t, r.Validate())
 			assert.Equal(t, []string{tt.platformID}, r.GetAsset().GetPlatformIds())
 			assert.Equal(t, tt.resourceType, r.GetResourceType())
 			assert.Equal(t, tt.resourceID, r.GetResourceId())
 			assert.Empty(t, r.GetKind(), "the anchored kind")
-			assert.Equal(t, inventory.RelationshipEvidence_RELATIONSHIP_EVIDENCE_RECORDED, r.GetEvidence())
 		})
 	}
 }
@@ -96,9 +95,24 @@ func TestNodeHostRelationshipNeedsAnIdentity(t *testing.T) {
 		"minikube":                          {"", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
-			assert.Nil(t, nodeHostRelationship(parseNodeCloud(tt.providerID, nil), tt.account))
+			assert.Nil(t, nodeHostRelationship(parseNodeCloud(tt.providerID, nil), &distro.Result{Name: distro.Unknown, Identity: distro.Identity{Account: tt.account}}))
 		})
 	}
+}
+
+func TestNodeHostRelationshipMatchesTheClusterIdentity(t *testing.T) {
+	gce := parseNodeCloud("gce://my-project/us-central1-a/node-1", nil)
+	vm := parseNodeCloud("azure:///subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/node-1", nil)
+
+	assert.NotNil(t, nodeHostRelationship(gce, &distro.Result{Name: distro.GKE, Identity: distro.Identity{Account: "my-project"}}))
+	assert.Nil(t, nodeHostRelationship(gce, &distro.Result{Name: distro.GKE, Identity: distro.Identity{Account: "other-project"}}),
+		"a node naming another project than its GKE cluster's")
+	assert.NotNil(t, nodeHostRelationship(gce, &distro.Result{Name: distro.GKE}), "the cluster's project unknown")
+	assert.NotNil(t, nodeHostRelationship(gce, nil))
+
+	assert.NotNil(t, nodeHostRelationship(vm, &distro.Result{Name: distro.AKS, Identity: distro.Identity{Account: "00000000-0000-0000-0000-000000000001"}}))
+	assert.Nil(t, nodeHostRelationship(vm, &distro.Result{Name: distro.AKS, Identity: distro.Identity{Account: "00000000-0000-0000-0000-000000000002"}}),
+		"a node naming another subscription than its AKS cluster's")
 }
 
 func TestClusterHostRelationship(t *testing.T) {
@@ -238,7 +252,7 @@ func discoverAllStages(t *testing.T, staged bool, pods []corev1.Pod, targets ...
 	if !staged {
 		return inv
 	}
-	nsConn := nodeTestConn(true, map[string]string{shared.OPTION_NAMESPACE: "team-a"}, targets...)
+	nsConn := nodeTestConn(true, map[string]string{shared.OPTION_NAMESPACE: "team-a", shared.OPTION_NAMESPACE_STAGE: ""}, targets...)
 	nsConn.pods = pods
 	nsInv, err := Discover(newDiscoveryTestRuntime(nsConn), mql.Features{})
 	require.NoError(t, err)
