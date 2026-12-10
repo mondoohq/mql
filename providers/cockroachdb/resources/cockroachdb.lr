@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/cockroachdb"
 option go_package = "go.mondoo.com/mql/providers/cockroachdb/resources"
@@ -46,6 +47,33 @@ cockroachdb.cluster @defaults("id version") {
   // crdb_internal.node_runtime_info, which carries sslmode=disable only in
   // insecure mode. Reading it needs the VIEWCLUSTERMETADATA privilege.
   insecure() bool
+  // Certificate chain the connected node presented to the scan
+  //
+  // Certificates from the TLS handshake of the scan's own SQL connection, leaf
+  // first, with their key algorithm and size, signature algorithm, issuer, and
+  // validity. Null when the connection is not encrypted (sslmode disable, or a
+  // node started with --insecure).
+  serverCertificates() []network.certificate
+  // TLS protocol version of the scan's connection
+  //
+  // Version negotiated with the connected node, for example "TLS 1.3". Null
+  // when the connection is not encrypted.
+  negotiatedTlsVersion() string
+  // TLS cipher suite of the scan's connection
+  //
+  // IANA name of the cipher suite negotiated with the connected node, for
+  // example "TLS_AES_128_GCM_SHA256". Null when the connection is not
+  // encrypted.
+  negotiatedCipherSuite() string
+  // TLS key exchange group of the scan's connection
+  //
+  // IANA name of the named group negotiated with the connected node, for
+  // example "X25519MLKEM768", "x25519", or "secp256r1". The scan offers the
+  // hybrid post-quantum group X25519MLKEM768 alongside the classical groups,
+  // so a classical group means the node did not select the hybrid one. Null
+  // when the connection is not encrypted, and for a TLS 1.2 session with RSA
+  // key exchange, which uses no named group.
+  negotiatedKeyExchangeGroup() string
   // Cluster settings
   settings() []cockroachdb.setting
   // Host-based authentication rules, in the order CockroachDB evaluates them
