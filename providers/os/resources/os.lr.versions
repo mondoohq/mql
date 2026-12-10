@@ -6812,6 +6812,7 @@ user.gid 9.0.0
 user.group 9.0.0
 user.hasLoginShell 14.4.1
 user.home 9.0.0
+user.local 14.63.1
 user.loggedIn 13.7.1
 user.name 9.0.0
 user.ntuserDat 13.29.1

@@ -89,6 +89,13 @@ func (x *mqlUser) group(gid int64) (*mqlGroup, error) {
 	return groups.findID(gid)
 }
 
+// local is set by users.list. A user created elsewhere, such as a group
+// member that is not one of the listed accounts, has no known origin.
+func (u *mqlUser) local() (bool, error) {
+	u.Local.State = plugin.StateIsSet | plugin.StateIsNull
+	return false, nil
+}
+
 func (u *mqlUser) authorizedkeys(home string) (*mqlAuthorizedkeys, error) {
 	// TODO: we may need to handle ".ssh/authorized_keys2" too
 	authorizedKeysPath := path.Join(home, ".ssh", "authorized_keys")
@@ -164,6 +171,10 @@ func (x *mqlUsers) list() ([]any, error) {
 		if user.EnabledUnknown {
 			enabled = llx.NilData
 		}
+		local := llx.NilData
+		if user.Local != nil {
+			local = llx.BoolData(*user.Local)
+		}
 		nu, err := CreateResource(x.MqlRuntime, "user", map[string]*llx.RawData{
 			"name":    llx.StringData(user.Name),
 			"uid":     llx.IntData(user.Uid),
@@ -172,6 +183,7 @@ func (x *mqlUsers) list() ([]any, error) {
 			"home":    llx.StringData(user.Home),
 			"shell":   llx.StringData(user.Shell),
 			"enabled": enabled,
+			"local":   local,
 		})
 		if err != nil {
 			return nil, err
