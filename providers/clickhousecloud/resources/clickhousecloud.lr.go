@@ -214,6 +214,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"clickhousecloud.service.hasTransparentDataEncryption": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClickhousecloudService).GetHasTransparentDataEncryption()).ToDataRes(types.Bool)
 	},
+	"clickhousecloud.service.transparentDataEncryptionKeyId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudService).GetTransparentDataEncryptionKeyId()).ToDataRes(types.String)
+	},
+	"clickhousecloud.service.encryptionRoleId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudService).GetEncryptionRoleId()).ToDataRes(types.String)
+	},
+	"clickhousecloud.service.encryptionKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudService).GetEncryptionKey()).ToDataRes(types.String)
+	},
+	"clickhousecloud.service.encryptionAssumedRoleIdentifier": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudService).GetEncryptionAssumedRoleIdentifier()).ToDataRes(types.String)
+	},
+	"clickhousecloud.service.transparentDataEncryptionAzureKeyVaultUri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudService).GetTransparentDataEncryptionAzureKeyVaultUri()).ToDataRes(types.String)
+	},
+	"clickhousecloud.service.transparentDataEncryptionAzureKeyName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudService).GetTransparentDataEncryptionAzureKeyName()).ToDataRes(types.String)
+	},
+	"clickhousecloud.service.transparentDataEncryptionAzureKeyTenantId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudService).GetTransparentDataEncryptionAzureKeyTenantId()).ToDataRes(types.String)
+	},
 	"clickhousecloud.service.hasPrivateEndpoints": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClickhousecloudService).GetHasPrivateEndpoints()).ToDataRes(types.Bool)
 	},
@@ -529,6 +550,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"clickhousecloud.service.hasTransparentDataEncryption": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClickhousecloudService).HasTransparentDataEncryption, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.service.transparentDataEncryptionKeyId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudService).TransparentDataEncryptionKeyId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.service.encryptionRoleId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudService).EncryptionRoleId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.service.encryptionKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudService).EncryptionKey, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.service.encryptionAssumedRoleIdentifier": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudService).EncryptionAssumedRoleIdentifier, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.service.transparentDataEncryptionAzureKeyVaultUri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudService).TransparentDataEncryptionAzureKeyVaultUri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.service.transparentDataEncryptionAzureKeyName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudService).TransparentDataEncryptionAzureKeyName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.service.transparentDataEncryptionAzureKeyTenantId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudService).TransparentDataEncryptionAzureKeyTenantId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"clickhousecloud.service.hasPrivateEndpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1098,27 +1147,34 @@ type mqlClickhousecloudService struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlClickhousecloudServiceInternal
-	Id                           plugin.TValue[string]
-	Name                         plugin.TValue[string]
-	CloudProvider                plugin.TValue[string]
-	Region                       plugin.TValue[string]
-	State                        plugin.TValue[string]
-	Tier                         plugin.TValue[string]
-	OpenToAllIps                 plugin.TValue[bool]
-	IpAccessList                 plugin.TValue[[]any]
-	Endpoints                    plugin.TValue[[]any]
-	HasTransparentDataEncryption plugin.TValue[bool]
-	HasPrivateEndpoints          plugin.TValue[bool]
-	PrivateEndpointIds           plugin.TValue[[]any]
-	PrivateEndpoints             plugin.TValue[[]any]
-	IsReadonly                   plugin.TValue[bool]
-	MinReplicaMemoryGb           plugin.TValue[int64]
-	MaxReplicaMemoryGb           plugin.TValue[int64]
-	NumReplicas                  plugin.TValue[int64]
-	IdleScaling                  plugin.TValue[bool]
-	IdleTimeoutMinutes           plugin.TValue[int64]
-	ReleaseChannel               plugin.TValue[string]
-	ClickPipes                   plugin.TValue[[]any]
+	Id                                        plugin.TValue[string]
+	Name                                      plugin.TValue[string]
+	CloudProvider                             plugin.TValue[string]
+	Region                                    plugin.TValue[string]
+	State                                     plugin.TValue[string]
+	Tier                                      plugin.TValue[string]
+	OpenToAllIps                              plugin.TValue[bool]
+	IpAccessList                              plugin.TValue[[]any]
+	Endpoints                                 plugin.TValue[[]any]
+	HasTransparentDataEncryption              plugin.TValue[bool]
+	TransparentDataEncryptionKeyId            plugin.TValue[string]
+	EncryptionRoleId                          plugin.TValue[string]
+	EncryptionKey                             plugin.TValue[string]
+	EncryptionAssumedRoleIdentifier           plugin.TValue[string]
+	TransparentDataEncryptionAzureKeyVaultUri plugin.TValue[string]
+	TransparentDataEncryptionAzureKeyName     plugin.TValue[string]
+	TransparentDataEncryptionAzureKeyTenantId plugin.TValue[string]
+	HasPrivateEndpoints                       plugin.TValue[bool]
+	PrivateEndpointIds                        plugin.TValue[[]any]
+	PrivateEndpoints                          plugin.TValue[[]any]
+	IsReadonly                                plugin.TValue[bool]
+	MinReplicaMemoryGb                        plugin.TValue[int64]
+	MaxReplicaMemoryGb                        plugin.TValue[int64]
+	NumReplicas                               plugin.TValue[int64]
+	IdleScaling                               plugin.TValue[bool]
+	IdleTimeoutMinutes                        plugin.TValue[int64]
+	ReleaseChannel                            plugin.TValue[string]
+	ClickPipes                                plugin.TValue[[]any]
 }
 
 // createClickhousecloudService creates a new instance of this resource
@@ -1191,6 +1247,34 @@ func (c *mqlClickhousecloudService) GetEndpoints() *plugin.TValue[[]any] {
 
 func (c *mqlClickhousecloudService) GetHasTransparentDataEncryption() *plugin.TValue[bool] {
 	return &c.HasTransparentDataEncryption
+}
+
+func (c *mqlClickhousecloudService) GetTransparentDataEncryptionKeyId() *plugin.TValue[string] {
+	return &c.TransparentDataEncryptionKeyId
+}
+
+func (c *mqlClickhousecloudService) GetEncryptionRoleId() *plugin.TValue[string] {
+	return &c.EncryptionRoleId
+}
+
+func (c *mqlClickhousecloudService) GetEncryptionKey() *plugin.TValue[string] {
+	return &c.EncryptionKey
+}
+
+func (c *mqlClickhousecloudService) GetEncryptionAssumedRoleIdentifier() *plugin.TValue[string] {
+	return &c.EncryptionAssumedRoleIdentifier
+}
+
+func (c *mqlClickhousecloudService) GetTransparentDataEncryptionAzureKeyVaultUri() *plugin.TValue[string] {
+	return &c.TransparentDataEncryptionAzureKeyVaultUri
+}
+
+func (c *mqlClickhousecloudService) GetTransparentDataEncryptionAzureKeyName() *plugin.TValue[string] {
+	return &c.TransparentDataEncryptionAzureKeyName
+}
+
+func (c *mqlClickhousecloudService) GetTransparentDataEncryptionAzureKeyTenantId() *plugin.TValue[string] {
+	return &c.TransparentDataEncryptionAzureKeyTenantId
 }
 
 func (c *mqlClickhousecloudService) GetHasPrivateEndpoints() *plugin.TValue[bool] {

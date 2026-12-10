@@ -95,6 +95,41 @@ clickhousecloud.service @defaults("name state") {
   // TDE encrypts data at rest. The key is ClickHouse-managed unless a customer
   // key was configured, so true does not mean a customer-managed key is in use.
   hasTransparentDataEncryption bool
+  // ID of the Transparent Data Encryption key
+  //
+  // The key that encrypts the service's data at rest, set only when
+  // hasTransparentDataEncryption is true. Null when the service has no TDE key.
+  transparentDataEncryptionKeyId string
+  // IAM role ClickHouse Cloud uses for Transparent Data Encryption
+  //
+  // Set only when hasTransparentDataEncryption is true. Null when no role is
+  // configured.
+  encryptionRoleId string
+  // Customer-provided disk encryption key
+  //
+  // The key in the service's cloud provider that encrypts its disks, for
+  // example an AWS KMS key ARN. Null when the disks use a ClickHouse-managed key.
+  encryptionKey string
+  // Role ClickHouse Cloud assumes to use the customer-provided disk encryption key
+  //
+  // For example an AWS IAM role ARN with access to encryptionKey. Null when no
+  // role is configured.
+  encryptionAssumedRoleIdentifier string
+  // URI of the Azure Key Vault holding the Transparent Data Encryption key
+  //
+  // For example "https://my-vault.vault.azure.net". Null unless the service
+  // encrypts data at rest with a customer key in Azure Key Vault.
+  transparentDataEncryptionAzureKeyVaultUri string
+  // Name of the Transparent Data Encryption key in Azure Key Vault
+  //
+  // Null unless the service encrypts data at rest with a customer key in Azure
+  // Key Vault.
+  transparentDataEncryptionAzureKeyName string
+  // Microsoft Entra tenant ID that owns the Azure Key Vault
+  //
+  // Null unless the service encrypts data at rest with a customer key in Azure
+  // Key Vault.
+  transparentDataEncryptionAzureKeyTenantId string
   // Whether the service has private endpoints attached
   hasPrivateEndpoints bool
   // IDs of the private endpoints attached to the service
