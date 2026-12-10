@@ -1420,6 +1420,98 @@ user @defaults("name uid gid") {
   // consulted: login and sshd do not read it, and some distributions list
   // /bin/false in it. Null on Windows.
   hasLoginShell() bool
+  // Cloud and registry credential entries in the user's home directory
+  //
+  // One entry per profile, context, identity or registry in the credential files that
+  // the AWS CLI, gcloud, the Azure CLI, kubectl and Docker write below the home
+  // directory: `.aws/credentials`, `.aws/config`, `.aws/sso/cache/*.json`,
+  // `.config/gcloud/application_default_credentials.json` and
+  // `.config/gcloud/legacy_credentials/*/adc.json` (below `AppData/Roaming/gcloud` on
+  // Windows), `.azure/azureProfile.json`, `.azure/msal_token_cache.json`,
+  // `.azure/service_principal_entries.json`, `.kube/config` and `.docker/config.json`.
+  // No other path is searched, and environment variables that move these files are not
+  // read. For gcloud these are application default credentials only: gcloud's own
+  // credential database is not read. Identifiers only: no secret value is read into any
+  // field, and hasSecret says whether a secret is present. Empty when none of the files
+  // exist or the user has no home directory. A forbidden error when the home directory
+  // or a present credential file cannot be read. A file larger than 1 MiB, or one that
+  // does not parse, is an entry with only kind and file set and every other field a
+  // malformed-data error. For example
+  // `users { cloudCredentials { kind name keyId roleArn hasSecret } }`.
+  cloudCredentials() []user.cloudCredential
+}
+
+// Credential entry in a cloud or registry credential file
+private user.cloudCredential @defaults("kind name keyId") {
+  // Credential file format
+  //
+  // One of `aws-shared`, `aws-sso-cache`, `gcloud-adc`, `azure-cli`, `kubeconfig` or
+  // `docker-config`.
+  kind string
+  // File the entry was read from
+  //
+  // For an AWS profile, the file that holds its aws_access_key_id, else `.aws/config`
+  // when the profile is in it. For an Azure CLI entry, the file that lists it.
+  file file
+  // Name the entry is listed under in its file
+  //
+  // The AWS profile, the kubeconfig context, the kubeconfig user for a user that no
+  // context names, the Docker registry, or the account directory of a gcloud `adc.json`.
+  // Null when the format names none, and for a name that is longer than 128 bytes or
+  // has unprintable characters.
+  name string
+  // AWS access key ID of a static or session key
+  //
+  // AKIA or ASIA followed by 16 upper-case letters or digits, from aws_access_key_id.
+  // Null for other kinds, for profiles without one, and for a value of another shape.
+  keyId string
+  // Identity the entry authenticates as, when the file names it
+  //
+  // The service account email of a gcloud key or impersonation target, the account of a
+  // gcloud user credential, the user name or the service principal client ID of an
+  // Azure CLI entry, or the kubeconfig user. Null when the file names none.
+  principal string
+  // Cloud account the file states for the entry
+  //
+  // The sso_account_id of an AWS profile, the Azure subscription ID, or the project_id
+  // or quota_project_id of a gcloud credential. Null when the file states none. The
+  // credential may reach other accounts too.
+  account string
+  // Azure tenant ID of an Azure CLI entry, null for other kinds
+  tenant string
+  // ARN of the IAM role the entry assumes
+  //
+  // From role_arn of an AWS profile, or the role argument of an `aws eks get-token` or
+  // `aws-iam-authenticator` kubeconfig user. It identifies an IAM role in the AWS
+  // account the ARN names; join it on `aws.iam.role.arn` in a scan of that account.
+  // Null when the entry assumes no role, and for a value that is not a role ARN.
+  roleArn string
+  // Endpoint the entry authenticates to
+  //
+  // The cluster URL of a kubeconfig context, the registry of a Docker entry, or the
+  // start URL of an AWS SSO profile or session, without user information, query and
+  // fragment. Null when the format has none.
+  server string
+  // Whether the entry holds a secret, or names a file that holds one
+  //
+  // True for a secret in the file: a static AWS secret access key, a cached SSO token,
+  // a gcloud private key or refresh token, a cached Azure refresh token, a stored
+  // service principal secret, a kubeconfig token, client key or password, a secret
+  // passed to a kubeconfig exec plugin, and a Docker `auth`, password or token. Also
+  // true for the path of a file that holds the secret: a kubeconfig `tokenFile` or
+  // `client-key`, an AWS web_identity_token_file, an Azure service principal
+  // certificate, and the file of a gcloud external account. False when the credential
+  // comes from a program or a sign-in: a credential helper or store, an exec plugin, a
+  // credential_process, an SSO profile, or a role assumed from another profile. A
+  // forbidden error for an Azure CLI entry whose token cache or service principal
+  // store is encrypted, as on Windows, and a malformed-data error when that file does
+  // not parse.
+  hasSecret bool
+  // End of the time the stored credential can be used, null when the file states none
+  //
+  // Stated only by an AWS SSO cache file: the expiry of the access token, or with a
+  // refresh token the end of the client registration that renews it.
+  expiresAt time
 }
 
 // Private key on disk

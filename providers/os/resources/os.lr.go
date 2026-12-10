@@ -62,6 +62,7 @@ const (
 	ResourceParseCertificates                              string = "parse.certificates"
 	ResourceParseOpenpgp                                   string = "parse.openpgp"
 	ResourceUser                                           string = "user"
+	ResourceUserCloudCredential                            string = "user.cloudCredential"
 	ResourcePrivatekey                                     string = "privatekey"
 	ResourceUsers                                          string = "users"
 	ResourceAuthorizedkeys                                 string = "authorizedkeys"
@@ -1091,6 +1092,10 @@ func init() {
 		"user": {
 			Init:   initUser,
 			Create: createUser,
+		},
+		"user.cloudCredential": {
+			// to override args, implement: initUserCloudCredential(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createUserCloudCredential,
 		},
 		"privatekey": {
 			Init:   initPrivatekey,
@@ -5230,6 +5235,42 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"user.hasLoginShell": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlUser).GetHasLoginShell()).ToDataRes(types.Bool)
+	},
+	"user.cloudCredentials": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlUser).GetCloudCredentials()).ToDataRes(types.Array(types.Resource("user.cloudCredential")))
+	},
+	"user.cloudCredential.kind": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlUserCloudCredential).GetKind()).ToDataRes(types.String)
+	},
+	"user.cloudCredential.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlUserCloudCredential).GetFile()).ToDataRes(types.Resource("file"))
+	},
+	"user.cloudCredential.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlUserCloudCredential).GetName()).ToDataRes(types.String)
+	},
+	"user.cloudCredential.keyId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlUserCloudCredential).GetKeyId()).ToDataRes(types.String)
+	},
+	"user.cloudCredential.principal": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlUserCloudCredential).GetPrincipal()).ToDataRes(types.String)
+	},
+	"user.cloudCredential.account": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlUserCloudCredential).GetAccount()).ToDataRes(types.String)
+	},
+	"user.cloudCredential.tenant": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlUserCloudCredential).GetTenant()).ToDataRes(types.String)
+	},
+	"user.cloudCredential.roleArn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlUserCloudCredential).GetRoleArn()).ToDataRes(types.String)
+	},
+	"user.cloudCredential.server": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlUserCloudCredential).GetServer()).ToDataRes(types.String)
+	},
+	"user.cloudCredential.hasSecret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlUserCloudCredential).GetHasSecret()).ToDataRes(types.Bool)
+	},
+	"user.cloudCredential.expiresAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlUserCloudCredential).GetExpiresAt()).ToDataRes(types.Time)
 	},
 	"privatekey.pem": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPrivatekey).GetPem()).ToDataRes(types.String)
@@ -27777,6 +27818,58 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"user.hasLoginShell": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlUser).HasLoginShell, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"user.cloudCredentials": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlUser).CloudCredentials, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"user.cloudCredential.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlUserCloudCredential).__id, ok = v.Value.(string)
+		return
+	},
+	"user.cloudCredential.kind": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlUserCloudCredential).Kind, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"user.cloudCredential.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlUserCloudCredential).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"user.cloudCredential.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlUserCloudCredential).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"user.cloudCredential.keyId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlUserCloudCredential).KeyId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"user.cloudCredential.principal": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlUserCloudCredential).Principal, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"user.cloudCredential.account": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlUserCloudCredential).Account, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"user.cloudCredential.tenant": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlUserCloudCredential).Tenant, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"user.cloudCredential.roleArn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlUserCloudCredential).RoleArn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"user.cloudCredential.server": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlUserCloudCredential).Server, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"user.cloudCredential.hasSecret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlUserCloudCredential).HasSecret, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"user.cloudCredential.expiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlUserCloudCredential).ExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"privatekey.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -63557,20 +63650,21 @@ type mqlUser struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlUserInternal it will be used here
-	Uid            plugin.TValue[int64]
-	Gid            plugin.TValue[int64]
-	Sid            plugin.TValue[string]
-	Name           plugin.TValue[string]
-	Home           plugin.TValue[string]
-	Shell          plugin.TValue[string]
-	Enabled        plugin.TValue[bool]
-	Authorizedkeys plugin.TValue[*mqlAuthorizedkeys]
-	Sshkeys        plugin.TValue[[]any]
-	Group          plugin.TValue[*mqlGroup]
-	LoggedIn       plugin.TValue[bool]
-	NtuserDat      plugin.TValue[string]
-	System         plugin.TValue[bool]
-	HasLoginShell  plugin.TValue[bool]
+	Uid              plugin.TValue[int64]
+	Gid              plugin.TValue[int64]
+	Sid              plugin.TValue[string]
+	Name             plugin.TValue[string]
+	Home             plugin.TValue[string]
+	Shell            plugin.TValue[string]
+	Enabled          plugin.TValue[bool]
+	Authorizedkeys   plugin.TValue[*mqlAuthorizedkeys]
+	Sshkeys          plugin.TValue[[]any]
+	Group            plugin.TValue[*mqlGroup]
+	LoggedIn         plugin.TValue[bool]
+	NtuserDat        plugin.TValue[string]
+	System           plugin.TValue[bool]
+	HasLoginShell    plugin.TValue[bool]
+	CloudCredentials plugin.TValue[[]any]
 }
 
 // createUser creates a new instance of this resource
@@ -63723,6 +63817,116 @@ func (c *mqlUser) GetHasLoginShell() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.HasLoginShell, func() (bool, error) {
 		return c.hasLoginShell()
 	})
+}
+
+func (c *mqlUser) GetCloudCredentials() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CloudCredentials, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("user", c.__id, "cloudCredentials")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.cloudCredentials()
+	})
+}
+
+// mqlUserCloudCredential for the user.cloudCredential resource
+type mqlUserCloudCredential struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlUserCloudCredentialInternal it will be used here
+	Kind      plugin.TValue[string]
+	File      plugin.TValue[*mqlFile]
+	Name      plugin.TValue[string]
+	KeyId     plugin.TValue[string]
+	Principal plugin.TValue[string]
+	Account   plugin.TValue[string]
+	Tenant    plugin.TValue[string]
+	RoleArn   plugin.TValue[string]
+	Server    plugin.TValue[string]
+	HasSecret plugin.TValue[bool]
+	ExpiresAt plugin.TValue[*time.Time]
+}
+
+// createUserCloudCredential creates a new instance of this resource
+func createUserCloudCredential(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlUserCloudCredential{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("user.cloudCredential", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlUserCloudCredential) MqlName() string {
+	return "user.cloudCredential"
+}
+
+func (c *mqlUserCloudCredential) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlUserCloudCredential) GetKind() *plugin.TValue[string] {
+	return &c.Kind
+}
+
+func (c *mqlUserCloudCredential) GetFile() *plugin.TValue[*mqlFile] {
+	return &c.File
+}
+
+func (c *mqlUserCloudCredential) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlUserCloudCredential) GetKeyId() *plugin.TValue[string] {
+	return &c.KeyId
+}
+
+func (c *mqlUserCloudCredential) GetPrincipal() *plugin.TValue[string] {
+	return &c.Principal
+}
+
+func (c *mqlUserCloudCredential) GetAccount() *plugin.TValue[string] {
+	return &c.Account
+}
+
+func (c *mqlUserCloudCredential) GetTenant() *plugin.TValue[string] {
+	return &c.Tenant
+}
+
+func (c *mqlUserCloudCredential) GetRoleArn() *plugin.TValue[string] {
+	return &c.RoleArn
+}
+
+func (c *mqlUserCloudCredential) GetServer() *plugin.TValue[string] {
+	return &c.Server
+}
+
+func (c *mqlUserCloudCredential) GetHasSecret() *plugin.TValue[bool] {
+	return &c.HasSecret
+}
+
+func (c *mqlUserCloudCredential) GetExpiresAt() *plugin.TValue[*time.Time] {
+	return &c.ExpiresAt
 }
 
 // mqlPrivatekey for the privatekey resource

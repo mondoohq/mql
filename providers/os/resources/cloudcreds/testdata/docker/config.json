@@ -1,0 +1,24 @@
+{
+	"auths": {
+		"https://index.docker.io/v1/": {
+			@json:auth@
+		},
+		"ghcr.io": {},
+		"registry.example.com": {
+			@json:identitytoken@
+		},
+		"basic.example.com": {
+			"username": "deploy",
+			@json:password@
+		},
+		"token.example.com": {
+			@json:registrytoken@
+		}
+	},
+	"credsStore": "pass",
+	"credHelpers": {
+		"123456789012.dkr.ecr.us-west-2.amazonaws.com": "ecr-login",
+		"gcr.io": "gcloud"
+	},
+	"HttpHeaders": {@json:X-Secret@}
+}
