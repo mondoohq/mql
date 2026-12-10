@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path"
+	"slices"
 	"strings"
 	"sync"
 
@@ -192,7 +193,7 @@ func (s *mqlJavaSecurityConfigs) paths() ([]any, error) {
 				}
 			}
 		}
-		return stringsToAny(dedupeByRealPath(found, nil)), nil
+		return stringsToAny(dedupeByRealPath(found, nil, nil)), nil
 	}
 
 	var userHomes []string
@@ -209,8 +210,45 @@ func (s *mqlJavaSecurityConfigs) paths() ([]any, error) {
 	// Distributions keep the file under /etc and link each JVM name to it
 	// (Debian's /etc/java-21-openjdk/security/java.security, Fedora's
 	// /etc/java/java-21-openjdk), and version aliases such as
-	// /usr/lib/jvm/default-java name a JDK that is listed as well.
-	return stringsToAny(dedupeByRealPath(found, resolveTruststorePaths(conn, found))), nil
+	// /usr/lib/jvm/default-java name a JDK that is listed as well. The JVM
+	// directories are resolved in the same pass, so that the file is reported
+	// under the JDK's own directory rather than an alias of it.
+	homes := javaSecurityHomes(found)
+	resolve := slices.Clone(found)
+	for _, home := range homes {
+		resolve = append(resolve, home)
+	}
+	slices.Sort(resolve)
+	resolve = slices.Compact(resolve)
+	return stringsToAny(dedupeJavaSecurityPaths(found, homes, resolveTruststorePaths(conn, resolve))), nil
+}
+
+// javaSecurityHomes maps each java.security candidate to the JVM directory it
+// was found in.
+func javaSecurityHomes(found []string) map[string]string {
+	homes := make(map[string]string, len(found))
+	for _, p := range found {
+		for _, rel := range javaSecurityFiles {
+			if home, ok := strings.CutSuffix(p, "/"+rel); ok {
+				homes[p] = home
+				break
+			}
+		}
+	}
+	return homes
+}
+
+// dedupeJavaSecurityPaths keeps one name per java.security file, preferring a
+// name in a JVM directory that is not a link to another one. real maps the
+// candidates and their JVM directories to the paths they resolve to.
+func dedupeJavaSecurityPaths(found []string, homes map[string]string, real map[string]string) []string {
+	linked := map[string]bool{}
+	for p, home := range homes {
+		if r, ok := real[home]; ok && r != home {
+			linked[p] = true
+		}
+	}
+	return dedupeByRealPath(found, real, linked)
 }
 
 // javaSecurityCandidates returns the java.security files of the JVM homes,

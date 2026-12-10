@@ -431,7 +431,7 @@ func findJavaTruststores(conn shared.Connection, afs *afero.Afero, userHomes []s
 	// Windows has no distribution store and no symlinked JVM aliases to fold
 	// together, and resolving links goes through readlink, which it lacks.
 	if conn.Asset().Platform.IsFamily("windows") {
-		return dedupeByRealPath(javaWindowsTruststoreCandidates(afs), nil)
+		return dedupeByRealPath(javaWindowsTruststoreCandidates(afs), nil, nil)
 	}
 
 	candidates := javaTruststoreCandidates(afs, userHomes)
@@ -441,7 +441,7 @@ func findJavaTruststores(conn shared.Connection, afs *afero.Afero, userHomes []s
 	// /etc/ssl/certs/java/cacerts), and version aliases such as
 	// /usr/lib/jvm/java-21 link to a JDK directory that is listed as well.
 	// Reporting each name would audit one file many times over.
-	return dedupeByRealPath(candidates, resolveTruststorePaths(conn, candidates))
+	return dedupeByRealPath(candidates, resolveTruststorePaths(conn, candidates), nil)
 }
 
 // javaHomeCandidates returns the directories that may hold a JVM: every
@@ -639,17 +639,20 @@ func resolveSymlinks(lr afero.LinkReader, p string) (string, error) {
 // same file, a fixed store location (javaTruststoreFiles) wins over a name
 // reached through a JVM directory, so a shared store is reported under the
 // distribution's own name (/etc/pki/java/cacerts, /etc/ssl/certs/java/cacerts,
-// /var/lib/ca-certificates/java-cacerts). Among equals the lexicographically
-// smallest is kept, which is stable across scans. The result is sorted so a
-// check's output does not shuffle between scans of the same host.
-func dedupeByRealPath(candidates []string, real map[string]string) []string {
+// /var/lib/ca-certificates/java-cacerts). Next, a name in linked loses to one
+// that is not: linked holds the names reached through a JVM directory that is
+// itself a link to another, such as Debian's java-1.21.0-openjdk-amd64 alias of
+// java-21-openjdk-amd64. Among equals the lexicographically smallest is kept,
+// which is stable across scans. The result is sorted so a check's output does
+// not shuffle between scans of the same host.
+func dedupeByRealPath(candidates []string, real map[string]string, linked map[string]bool) []string {
 	keep := map[string]string{}
 	for _, p := range candidates {
 		key, ok := real[p]
 		if !ok {
 			key = p
 		}
-		if cur, ok := keep[key]; !ok || preferTruststoreName(p, cur) {
+		if cur, ok := keep[key]; !ok || preferTruststoreName(p, cur, linked) {
 			keep[key] = p
 		}
 	}
@@ -662,12 +665,15 @@ func dedupeByRealPath(candidates []string, real map[string]string) []string {
 }
 
 // preferTruststoreName reports whether a is the better name than b for the
-// same store.
-func preferTruststoreName(a, b string) bool {
+// same file.
+func preferTruststoreName(a, b string, linked map[string]bool) bool {
 	aFixed := slices.Contains(javaTruststoreFiles, a)
 	bFixed := slices.Contains(javaTruststoreFiles, b)
 	if aFixed != bFixed {
 		return aFixed
+	}
+	if linked[a] != linked[b] {
+		return !linked[a]
 	}
 	return a < b
 }

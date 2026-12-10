@@ -197,7 +197,7 @@ func TestDedupeTruststoresByRealPath(t *testing.T) {
 		"/etc/pki/java/cacerts":                             store,
 		"/usr/lib/jvm/java-25-openjdk/lib/security/cacerts": store,
 		// /opt/java/openjdk is unresolved: kept under its own name.
-	})
+	}, nil)
 	assert.Equal(t, []string{
 		"/etc/pki/java/cacerts",
 		"/opt/java/openjdk/lib/security/cacerts",
@@ -293,7 +293,7 @@ func TestDedupeTruststoresSUSE(t *testing.T) {
 		require.NoError(t, err, p)
 		real[p] = r
 	}
-	assert.Equal(t, []string{"/var/lib/ca-certificates/java-cacerts"}, dedupeByRealPath(candidates, real))
+	assert.Equal(t, []string{"/var/lib/ca-certificates/java-cacerts"}, dedupeByRealPath(candidates, real, nil))
 }
 
 // A JDK or JRE tarball extracts to a directory named for its version, which
