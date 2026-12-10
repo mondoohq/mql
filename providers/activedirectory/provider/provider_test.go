@@ -293,3 +293,79 @@ func TestParseCLITransportSelection(t *testing.T) {
 		})
 	}
 }
+
+func TestParseCLIPort(t *testing.T) {
+	svc := Init()
+	tests := []struct {
+		name     string
+		port     *llx.Primitive
+		wantPort string
+		wantErr  string
+	}{
+		{
+			// Synthetic: the CLI sends --port 636 as an int primitive, the flag's declared type.
+			name:     "int flag",
+			port:     llx.IntPrimitive(636),
+			wantPort: "636",
+		},
+		{
+			// Synthetic: a non-default LDAP port.
+			name:     "int flag 3269",
+			port:     llx.IntPrimitive(3269),
+			wantPort: "3269",
+		},
+		{
+			// Synthetic: the int flag's default value means unset.
+			name:     "int flag zero is unset",
+			port:     llx.IntPrimitive(0),
+			wantPort: "",
+		},
+		{
+			// Synthetic: out-of-range port.
+			name:    "int flag out of range",
+			port:    llx.IntPrimitive(70000),
+			wantErr: "port flag must be between 1 and 65535, got 70000",
+		},
+		{
+			// Synthetic: a string primitive holding digits is accepted.
+			name:     "string flag",
+			port:     llx.StringPrimitive("389"),
+			wantPort: "389",
+		},
+		{
+			// Synthetic: a string primitive that is not a number.
+			name:    "string flag not a number",
+			port:    llx.StringPrimitive("ldap"),
+			wantErr: `port flag must be a valid integer: strconv.ParseInt: parsing "ldap": invalid syntax`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			res, err := svc.ParseCLI(&plugin.ParseCLIReq{
+				Flags: map[string]*llx.Primitive{
+					"dc":   {Value: []byte("dc01")},
+					"port": tt.port,
+				},
+			})
+			if tt.wantErr != "" {
+				if err == nil || err.Error() != tt.wantErr {
+					t.Fatalf("ParseCLI() error = %v, want %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			got, ok := res.Asset.Connections[0].Options[connection.OptionPort]
+			if tt.wantPort == "" {
+				if ok {
+					t.Fatalf("port should be unset, got %q", got)
+				}
+				return
+			}
+			if got != tt.wantPort {
+				t.Fatalf("port = %q, want %q", got, tt.wantPort)
+			}
+		})
+	}
+}

@@ -6,10 +6,12 @@ package provider
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"strconv"
 	"strings"
 
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/upstream"
@@ -51,7 +53,6 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 	ldaps := flagValue("ldaps")
 	plainLDAP := flagValue("plain-ldap")
 	starttls := flagValue("starttls")
-	port := flagValue("port")
 	insecure := flagValue("insecure")
 	kerberos := flagValue("kerberos")
 	keytab := flagValue("keytab")
@@ -103,12 +104,12 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 
 	setStrOpt(opts, connection.OptionDomain, domain)
 	setStrOpt(opts, connection.OptionBaseDN, baseDN)
-	portStr := strVal(port)
-	if portStr != "" && portStr != "0" {
-		if _, err := strconv.Atoi(portStr); err != nil {
-			return nil, errors.New("port flag must be a valid integer: " + err.Error())
-		}
-		opts[connection.OptionPort] = portStr
+	port, err := portFlagValue(flags["port"])
+	if err != nil {
+		return nil, err
+	}
+	if port != "" {
+		opts[connection.OptionPort] = port
 	}
 	setBoolOpt(opts, connection.OptionInsecure, insecure)
 	setBoolOpt(opts, connection.OptionKerberos, kerberos)
@@ -257,6 +258,39 @@ func setBoolOpt(opts map[string]string, key string, value []byte) {
 	if isTrueFlagValue(value) {
 		opts[key] = "true"
 	}
+}
+
+// portFlagValue returns the --port flag as a decimal string, or "" when the
+// flag is unset or 0. The CLI sends the flag as an int primitive (its
+// declared type); a string primitive holding digits is accepted as well.
+func portFlagValue(flag *llx.Primitive) (string, error) {
+	if flag == nil || len(flag.Value) == 0 {
+		return "", nil
+	}
+	var port int64
+	switch v := flag.RawData().Value.(type) {
+	case int64:
+		port = v
+	case string:
+		s := strings.TrimRight(v, "\x00")
+		if s == "" {
+			return "", nil
+		}
+		parsed, err := strconv.ParseInt(s, 10, 64)
+		if err != nil {
+			return "", errors.New("port flag must be a valid integer: " + err.Error())
+		}
+		port = parsed
+	default:
+		return "", fmt.Errorf("port flag must be an integer, got %s", flag.Type)
+	}
+	if port == 0 {
+		return "", nil
+	}
+	if port < 0 || port > 65535 {
+		return "", fmt.Errorf("port flag must be between 1 and 65535, got %d", port)
+	}
+	return strconv.FormatInt(port, 10), nil
 }
 
 // strVal converts a plugin flag value to a clean Go string, stripping
