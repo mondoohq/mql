@@ -2,6 +2,18 @@
 # SPDX-License-Identifier: BUSL-1.1
 
 clickhousedb 13.0.0
+clickhousedb.certificate 14.0.17
+clickhousedb.certificate.defaultLocation 14.0.17
+clickhousedb.certificate.issuer 14.0.17
+clickhousedb.certificate.notAfter 14.0.17
+clickhousedb.certificate.notBefore 14.0.17
+clickhousedb.certificate.path 14.0.17
+clickhousedb.certificate.protocol 14.0.17
+clickhousedb.certificate.publicKeyAlgorithm 14.0.17
+clickhousedb.certificate.serialNumber 14.0.17
+clickhousedb.certificate.signatureAlgorithm 14.0.17
+clickhousedb.certificate.subject 14.0.17
+clickhousedb.certificate.version 14.0.17
 clickhousedb.cluster 13.0.0
 clickhousedb.cluster.maxReplicaCount 13.0.0
 clickhousedb.cluster.name 13.0.0
@@ -17,6 +29,7 @@ clickhousedb.instance.settingsProfiles 13.0.0
 clickhousedb.instance.tcpPort 13.0.2
 clickhousedb.instance.tcpPortSecure 13.0.2
 clickhousedb.instance.tlsEnabled 13.0.2
+clickhousedb.instance.trustedCertificates 14.0.17
 clickhousedb.instance.users 13.0.0
 clickhousedb.instance.version 13.0.0
 clickhousedb.quota 13.0.0
