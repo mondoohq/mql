@@ -24,6 +24,7 @@ const (
 	ResourceElasticsearchRoleIndexPrivilege string = "elasticsearch.role.indexPrivilege"
 	ResourceElasticsearchRoleMapping        string = "elasticsearch.roleMapping"
 	ResourceElasticsearchApiKey             string = "elasticsearch.apiKey"
+	ResourceElasticsearchCertificate        string = "elasticsearch.certificate"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -61,6 +62,10 @@ func init() {
 		"elasticsearch.apiKey": {
 			// to override args, implement: initElasticsearchApiKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createElasticsearchApiKey,
+		},
+		"elasticsearch.certificate": {
+			// to override args, implement: initElasticsearchCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createElasticsearchCertificate,
 		},
 	}
 }
@@ -175,6 +180,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"elasticsearch.cluster.apiKeys": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlElasticsearchCluster).GetApiKeys()).ToDataRes(types.Array(types.Resource("elasticsearch.apiKey")))
 	},
+	"elasticsearch.cluster.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchCluster).GetCertificates()).ToDataRes(types.Array(types.Resource("elasticsearch.certificate")))
+	},
 	"elasticsearch.security.enabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlElasticsearchSecurity).GetEnabled()).ToDataRes(types.Bool)
 	},
@@ -274,6 +282,30 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"elasticsearch.apiKey.invalidated": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlElasticsearchApiKey).GetInvalidated()).ToDataRes(types.Bool)
 	},
+	"elasticsearch.certificate.path": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchCertificate).GetPath()).ToDataRes(types.String)
+	},
+	"elasticsearch.certificate.format": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchCertificate).GetFormat()).ToDataRes(types.String)
+	},
+	"elasticsearch.certificate.alias": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchCertificate).GetAlias()).ToDataRes(types.String)
+	},
+	"elasticsearch.certificate.subjectDn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchCertificate).GetSubjectDn()).ToDataRes(types.String)
+	},
+	"elasticsearch.certificate.issuerDn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchCertificate).GetIssuerDn()).ToDataRes(types.String)
+	},
+	"elasticsearch.certificate.serialNumber": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchCertificate).GetSerialNumber()).ToDataRes(types.String)
+	},
+	"elasticsearch.certificate.expiresAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchCertificate).GetExpiresAt()).ToDataRes(types.Time)
+	},
+	"elasticsearch.certificate.hasPrivateKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchCertificate).GetHasPrivateKey()).ToDataRes(types.Bool)
+	},
 }
 
 func GetData(resource plugin.Resource, field string, args map[string]*llx.RawData) *plugin.DataRes {
@@ -348,6 +380,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"elasticsearch.cluster.apiKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlElasticsearchCluster).ApiKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.cluster.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchCluster).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"elasticsearch.security.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -506,6 +542,42 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlElasticsearchApiKey).Invalidated, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"elasticsearch.certificate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchCertificate).__id, ok = v.Value.(string)
+		return
+	},
+	"elasticsearch.certificate.path": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchCertificate).Path, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.certificate.format": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchCertificate).Format, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.certificate.alias": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchCertificate).Alias, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.certificate.subjectDn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchCertificate).SubjectDn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.certificate.issuerDn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchCertificate).IssuerDn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.certificate.serialNumber": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchCertificate).SerialNumber, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.certificate.expiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchCertificate).ExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.certificate.hasPrivateKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchCertificate).HasPrivateKey, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 }
 
 func SetData(resource plugin.Resource, field string, val *llx.RawData) error {
@@ -593,6 +665,7 @@ type mqlElasticsearchCluster struct {
 	Roles         plugin.TValue[[]any]
 	RoleMappings  plugin.TValue[[]any]
 	ApiKeys       plugin.TValue[[]any]
+	Certificates  plugin.TValue[[]any]
 }
 
 // createElasticsearchCluster creates a new instance of this resource
@@ -740,6 +813,22 @@ func (c *mqlElasticsearchCluster) GetApiKeys() *plugin.TValue[[]any] {
 		}
 
 		return c.apiKeys()
+	})
+}
+
+func (c *mqlElasticsearchCluster) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("elasticsearch.cluster", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
 	})
 }
 
@@ -1152,4 +1241,83 @@ func (c *mqlElasticsearchApiKey) GetNeverExpires() *plugin.TValue[bool] {
 
 func (c *mqlElasticsearchApiKey) GetInvalidated() *plugin.TValue[bool] {
 	return &c.Invalidated
+}
+
+// mqlElasticsearchCertificate for the elasticsearch.certificate resource
+type mqlElasticsearchCertificate struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlElasticsearchCertificateInternal it will be used here
+	Path          plugin.TValue[string]
+	Format        plugin.TValue[string]
+	Alias         plugin.TValue[string]
+	SubjectDn     plugin.TValue[string]
+	IssuerDn      plugin.TValue[string]
+	SerialNumber  plugin.TValue[string]
+	ExpiresAt     plugin.TValue[*time.Time]
+	HasPrivateKey plugin.TValue[bool]
+}
+
+// createElasticsearchCertificate creates a new instance of this resource
+func createElasticsearchCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlElasticsearchCertificate{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("elasticsearch.certificate", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlElasticsearchCertificate) MqlName() string {
+	return "elasticsearch.certificate"
+}
+
+func (c *mqlElasticsearchCertificate) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlElasticsearchCertificate) GetPath() *plugin.TValue[string] {
+	return &c.Path
+}
+
+func (c *mqlElasticsearchCertificate) GetFormat() *plugin.TValue[string] {
+	return &c.Format
+}
+
+func (c *mqlElasticsearchCertificate) GetAlias() *plugin.TValue[string] {
+	return &c.Alias
+}
+
+func (c *mqlElasticsearchCertificate) GetSubjectDn() *plugin.TValue[string] {
+	return &c.SubjectDn
+}
+
+func (c *mqlElasticsearchCertificate) GetIssuerDn() *plugin.TValue[string] {
+	return &c.IssuerDn
+}
+
+func (c *mqlElasticsearchCertificate) GetSerialNumber() *plugin.TValue[string] {
+	return &c.SerialNumber
+}
+
+func (c *mqlElasticsearchCertificate) GetExpiresAt() *plugin.TValue[*time.Time] {
+	return &c.ExpiresAt
+}
+
+func (c *mqlElasticsearchCertificate) GetHasPrivateKey() *plugin.TValue[bool] {
+	return &c.HasPrivateKey
 }

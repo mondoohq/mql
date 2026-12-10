@@ -51,6 +51,12 @@ elasticsearch.cluster @defaults("name version healthStatus") {
   roleMappings() []elasticsearch.roleMapping
   // API keys defined on the cluster
   apiKeys() []elasticsearch.apiKey
+  // Certificates loaded by the TLS contexts of the node that answered
+  //
+  // Every certificate in the files and keystores that the HTTP, transport,
+  // and realm TLS configurations reference, read from the node that served
+  // the request. Needs the monitor cluster privilege.
+  certificates() []elasticsearch.certificate
 }
 
 // Elasticsearch security posture
@@ -173,4 +179,31 @@ elasticsearch.apiKey @defaults("name username neverExpires") {
   neverExpires bool
   // Whether the key has been invalidated
   invalidated bool
+}
+
+// Elasticsearch TLS certificate
+//
+// A certificate in a file or keystore that one of the node's TLS contexts
+// loads: where it is stored, its subject and issuer, its serial number, when
+// it expires, and whether the node holds its private key. The path field
+// names the configured file, for example
+// elasticsearch.cluster.certificates.where(path == "certs/http.p12"). The API
+// returns no key or signature algorithm.
+elasticsearch.certificate @defaults("path subjectDn expiresAt") {
+  // Path of the certificate file or keystore, as configured in elasticsearch.yml
+  path string
+  // Format of the file: PEM, jks, or PKCS12
+  format string
+  // Alias of the certificate in a jks or PKCS12 keystore, or null for a PEM file
+  alias string
+  // Distinguished name of the certificate's subject
+  subjectDn string
+  // Distinguished name of the certificate's issuer
+  issuerDn string
+  // Serial number of the certificate, in hexadecimal
+  serialNumber string
+  // Time the certificate expires (its not-after date)
+  expiresAt time
+  // Whether the node has access to the certificate's private key
+  hasPrivateKey bool
 }
