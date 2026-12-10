@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/proxmox"
 option go_package = "go.mondoo.com/mql/providers/proxmox/resources"
@@ -1490,6 +1491,16 @@ proxmox.certificate @defaults("subject notAfter") {
   san []string
   // Certificate subject
   subject string
+  // Certificate in PEM format
+  //
+  // The certificate as the node reports it, without its private key.
+  pem string
+  // Parsed X.509 certificate
+  //
+  // The certificate in the pem field, with its signature algorithm, public
+  // key algorithm, curve and size, issuer and validity. Null when the node
+  // reports no certificate, an error when the pem value holds none that parses.
+  x509Certificate() network.certificate
   // Days remaining until `notAfter`
   //
   // Computed as `notAfter` minus the time the value is read. Negative

@@ -239,6 +239,7 @@ type CertInfo struct {
 	PublicKeyType *string  `json:"public-key-type"`
 	San           []string `json:"san"`
 	Subject       string   `json:"subject"`
+	Pem           string   `json:"pem"`
 }
 
 func (c *PveConnection) GetNodeCertificates(node string) ([]CertInfo, error) {

@@ -156,10 +156,12 @@ proxmox.certificate.fingerprint 0.1.1
 proxmox.certificate.issuer 0.1.1
 proxmox.certificate.notAfter 0.1.1
 proxmox.certificate.notBefore 0.1.1
+proxmox.certificate.pem 14.1.4
 proxmox.certificate.publicKeyBits 0.1.1
 proxmox.certificate.publicKeyType 0.1.1
 proxmox.certificate.san 0.1.1
 proxmox.certificate.subject 0.1.1
+proxmox.certificate.x509Certificate 14.1.4
 proxmox.cluster 0.1.1
 proxmox.cluster.aliases 0.1.9
 proxmox.cluster.bandwidthLimits 0.1.9

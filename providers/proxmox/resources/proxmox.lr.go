@@ -1573,6 +1573,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"proxmox.certificate.subject": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlProxmoxCertificate).GetSubject()).ToDataRes(types.String)
 	},
+	"proxmox.certificate.pem": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProxmoxCertificate).GetPem()).ToDataRes(types.String)
+	},
+	"proxmox.certificate.x509Certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProxmoxCertificate).GetX509Certificate()).ToDataRes(types.Resource("certificate"))
+	},
 	"proxmox.certificate.daysUntilExpiry": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlProxmoxCertificate).GetDaysUntilExpiry()).ToDataRes(types.Int)
 	},
@@ -4450,6 +4456,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"proxmox.certificate.subject": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlProxmoxCertificate).Subject, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"proxmox.certificate.pem": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProxmoxCertificate).Pem, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"proxmox.certificate.x509Certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProxmoxCertificate).X509Certificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
 		return
 	},
 	"proxmox.certificate.daysUntilExpiry": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -10580,6 +10594,8 @@ type mqlProxmoxCertificate struct {
 	PublicKeyType   plugin.TValue[string]
 	San             plugin.TValue[[]any]
 	Subject         plugin.TValue[string]
+	Pem             plugin.TValue[string]
+	X509Certificate plugin.TValue[plugin.Resource]
 	DaysUntilExpiry plugin.TValue[int64]
 }
 
@@ -10649,6 +10665,26 @@ func (c *mqlProxmoxCertificate) GetSan() *plugin.TValue[[]any] {
 
 func (c *mqlProxmoxCertificate) GetSubject() *plugin.TValue[string] {
 	return &c.Subject
+}
+
+func (c *mqlProxmoxCertificate) GetPem() *plugin.TValue[string] {
+	return &c.Pem
+}
+
+func (c *mqlProxmoxCertificate) GetX509Certificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.X509Certificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("proxmox.certificate", c.__id, "x509Certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.x509Certificate()
+	})
 }
 
 func (c *mqlProxmoxCertificate) GetDaysUntilExpiry() *plugin.TValue[int64] {
