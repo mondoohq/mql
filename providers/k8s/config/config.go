@@ -69,6 +69,7 @@ Examples:
 				resources.DiscoveryIngresses,
 				resources.DiscoveryJobs,
 				resources.DiscoveryNamespaces,
+				resources.DiscoveryNodes,
 				resources.DiscoveryPods,
 				resources.DiscoveryReplicaSets,
 				resources.DiscoveryServices,

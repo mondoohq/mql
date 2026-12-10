@@ -111,6 +111,7 @@ type namespaceDiscoveryConnection struct {
 	asset      *inventory.Asset
 	namespaces []corev1.Namespace
 	pods       []corev1.Pod
+	nodes      []corev1.Node
 	// forbidClusterWidePods makes a cluster-wide pod list come back empty, as the
 	// API connection does when namespace-scoped RBAC forbids it.
 	forbidClusterWidePods bool
@@ -128,10 +129,17 @@ func (c *namespaceDiscoveryConnection) Runtime() string {
 	return "k8s-cluster"
 }
 
-// Resources serves the fake's pods for the pods kind and nothing for any
-// other kind, so discovery targets other than pods find an empty cluster.
+// Resources serves the fake's pods for the pods kind, its nodes for the nodes
+// kind and nothing for any other kind, so other discovery targets find an
+// empty cluster.
 func (c *namespaceDiscoveryConnection) Resources(kind string, name string, namespace string) (*shared.ResourceResult, error) {
 	res := &shared.ResourceResult{Kind: kind, Name: name, Namespace: namespace}
+	if kind == gvkString(corev1.SchemeGroupVersion.WithKind("nodes")) {
+		for i := range c.nodes {
+			res.Resources = append(res.Resources, &c.nodes[i])
+		}
+		return res, nil
+	}
 	if kind != gvkString(corev1.SchemeGroupVersion.WithKind("pods")) {
 		return res, nil
 	}
@@ -355,6 +363,45 @@ func TestAssetFromAdmissionReviewUsesAdmittedObjectPlatform(t *testing.T) {
 	assert.Equal(t, "v1", asset.Labels["k8s.mondoo.com/apiVersion"])
 	assert.NotContains(t, asset.PlatformIds[0], "admissionreview")
 	assert.Contains(t, asset.PlatformIds[0], "pod")
+}
+
+// TestDiscoverAdmissionReviewsReadsThroughParentConnection guards the
+// admissionreviews target: the admitted object's asset must neither discover
+// again nor open a connection of its own, or every query on it fails with
+// "connection N not found".
+func TestDiscoverAdmissionReviewsReadsThroughParentConnection(t *testing.T) {
+	deployRaw := []byte(`{"apiVersion": "apps/v1", "kind": "Deployment", "metadata": {"name": "web", "namespace": "default", "uid": "deploy-uid"}}`)
+	review := admissionv1.AdmissionReview{
+		APIVersion: "admission.k8s.io/v1",
+		Kind:       "AdmissionReview",
+		Request: &admissionv1.AdmissionRequest{
+			UID:       types.UID("review-uid"),
+			Namespace: "default",
+			Object:    runtime.RawExtension{Raw: deployRaw},
+		},
+	}
+	reviewJSON, err := json.Marshal(review)
+	require.NoError(t, err)
+
+	connection := &inventory.Config{
+		Id:       7,
+		Type:     "k8s",
+		Options:  map[string]string{shared.OPTION_ADMISSION: base64.StdEncoding.EncodeToString(reviewJSON)},
+		Discover: &inventory.Discovery{Targets: []string{DiscoveryAdmissionReviews}},
+	}
+	parent := &inventory.Asset{Name: "admission-review", Connections: []*inventory.Config{connection}}
+	conn, err := admissionconn.NewConnection(7, parent, connection.Options[shared.OPTION_ADMISSION])
+	require.NoError(t, err)
+
+	assets, err := discoverAdmissionReviews(conn, connection, "cluster-id", nil, nil, FilterOpts{}, nil)
+	require.NoError(t, err)
+	require.Len(t, assets, 1)
+	require.Len(t, assets[0].Connections, 1)
+	child := assets[0].Connections[0]
+	assert.Empty(t, child.GetDiscover().GetTargets(), "the admitted object is not discovered again")
+	assert.Equal(t, uint32(7), child.ParentConnectionId, "the admitted object reads through the review's connection")
+	assert.Equal(t, connection.Options[shared.OPTION_ADMISSION], child.Options[shared.OPTION_ADMISSION])
+	assert.Equal(t, []string{DiscoveryAdmissionReviews}, connection.Discover.Targets, "the parent's config is left as it was")
 }
 
 func TestAssetFromAdmissionReviewAppliesNamespaceLabelSelector(t *testing.T) {
