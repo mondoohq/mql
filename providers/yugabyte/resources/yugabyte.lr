@@ -150,6 +150,74 @@ yugabyte.ysql @defaults("version authenticationEnabled") {
   functions() []yugabyte.ysql.function
   // Privileges granted on the relations of the connected database, without the system schemas
   grants() []yugabyte.ysql.grant
+  // Client connections to the connected tablet server and the TLS session each negotiated
+  //
+  // One entry per client connection to the YSQL server of the connected
+  // tablet server, from pg_stat_ssl joined with pg_stat_activity: whether it
+  // uses TLS, the protocol version, cipher, and key size it negotiated, the
+  // client certificate it presented, and the role, database, address, and
+  // application behind it. Each tablet server tracks only its own
+  // connections. Lists which clients connect without TLS or still negotiate
+  // TLS 1.2, for example
+  // `yugabyte.cluster.ysql.sslConnections.where(ssl == false)`. Requires
+  // superuser or membership in pg_read_all_stats: any other role sees only
+  // its own connections, so it gets a permission error instead of a partial
+  // list.
+  sslConnections() []yugabyte.ysql.sslConnection
+}
+
+// TLS state of a YSQL client connection
+//
+// One client backend in pg_stat_ssl, joined with pg_stat_activity on `pid`.
+// `ssl` says whether the connection uses TLS; `version`, `cipher`, and `bits`
+// are what it negotiated, for example "TLSv1.3", "TLS_AES_256_GCM_SHA384",
+// and 256. `clientDn`, `clientSerial`, and `issuerDn` describe the client
+// certificate, when one was presented. `user`, `database`, `clientAddress`,
+// and `applicationName` identify who is connected, for example
+// `yugabyte.cluster.ysql.sslConnections.where(ssl && version != "TLSv1.3") { user.name clientAddress }`.
+yugabyte.ysql.sslConnection @defaults("pid ssl version cipher") {
+  // Process ID of the backend serving the connection
+  pid int
+  // Whether the connection uses TLS
+  ssl bool
+  // TLS protocol version, for example TLSv1.2 or TLSv1.3
+  //
+  // Null when the connection does not use TLS.
+  version string
+  // Name of the TLS cipher in use, as OpenSSL reports it
+  //
+  // For example TLS_AES_256_GCM_SHA384 or ECDHE-RSA-AES256-GCM-SHA384. Null
+  // when the connection does not use TLS.
+  cipher string
+  // Number of bits in the encryption algorithm
+  //
+  // Null when the connection does not use TLS.
+  bits int
+  // Distinguished name of the client certificate
+  //
+  // Null when the connection does not use TLS or the client sent no
+  // certificate. The server truncates it at 64 bytes.
+  clientDn string
+  // Serial number of the client certificate, in decimal
+  //
+  // Null when the connection does not use TLS or the client sent no
+  // certificate, and on releases based on PostgreSQL 11.
+  clientSerial string
+  // Distinguished name of the issuer of the client certificate
+  //
+  // Null when the connection does not use TLS or the client sent no
+  // certificate, and on releases based on PostgreSQL 11.
+  issuerDn string
+  // Role the connection is logged in as
+  user() yugabyte.ysql.role
+  // Database the connection is using
+  database() yugabyte.ysql.database
+  // IP address of the client
+  //
+  // Null for a connection over a Unix-domain socket.
+  clientAddress string
+  // Application name the client set (application_name)
+  applicationName string
 }
 
 // YugabyteDB YSQL setting
