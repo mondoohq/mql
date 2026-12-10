@@ -23582,7 +23582,7 @@ azure.subscription.automationService.account @defaults("id name location publicN
   // Managed identity attached to the resource
   resourceIdentity azure.subscription.resourceIdentity
   // Account lifecycle state ("Ok", "Unavailable", "Suspended")
-  state string
+  state() string
   // Whether public network access is enabled on the account
   //
   // Null when the account carries no explicit setting.
@@ -23590,11 +23590,11 @@ azure.subscription.automationService.account @defaults("id name location publicN
   // Whether key-based (local) authentication is disabled
   disableLocalAuth bool
   // Encryption key source ("Microsoft.Keyvault" for customer-managed keys; "Microsoft.Automation" for platform-managed)
-  cmkKeySource string
+  cmkKeySource() string
   // Name of the customer-managed Key Vault key encrypting the account; empty for platform-managed keys
-  cmkKeyName string
+  cmkKeyName() string
   // Key Vault URI holding the customer-managed encryption key
-  cmkKeyVaultUri string
+  cmkKeyVaultUri() string
   // Customer-managed Key Vault key encrypting the account
   //
   // Resolved from cmkKeyVaultUri, cmkKeyName, and the key version. Null when

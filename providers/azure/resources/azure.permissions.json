@@ -1,7 +1,7 @@
 {
   "provider": "azure",
   "version": "14.21.2",
-  "generated_at": "2026-12-09T13:52:19-08:00",
+  "generated_at": "2026-12-09T19:30:10-08:00",
   "permissions": [
     "Microsoft.Advisor/recommendations/read",
     "Microsoft.ApiManagement/service/apis/policies/read",
@@ -601,7 +601,7 @@
     {
       "permission": "Microsoft.Automation/automationAccounts/read",
       "service": "Microsoft.Automation",
-      "action": "NewListPager",
+      "action": "Get",
       "source_file": "automation.go"
     },
     {
