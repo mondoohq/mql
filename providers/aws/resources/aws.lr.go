@@ -9038,6 +9038,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.iam.user.sshPublicKey.uploadedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsIamUserSshPublicKey).GetUploadedAt()).ToDataRes(types.Time)
 	},
+	"aws.iam.user.sshPublicKey.publicKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamUserSshPublicKey).GetPublicKey()).ToDataRes(types.String)
+	},
+	"aws.iam.user.sshPublicKey.fingerprint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamUserSshPublicKey).GetFingerprint()).ToDataRes(types.String)
+	},
+	"aws.iam.user.sshPublicKey.algorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamUserSshPublicKey).GetAlgorithm()).ToDataRes(types.String)
+	},
+	"aws.iam.user.sshPublicKey.bits": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamUserSshPublicKey).GetBits()).ToDataRes(types.Int)
+	},
 	"aws.iam.user.accessKey.accessKeyId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsIamUserAccessKey).GetAccessKeyId()).ToDataRes(types.String)
 	},
@@ -53186,6 +53198,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.iam.user.sshPublicKey.uploadedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsIamUserSshPublicKey).UploadedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.iam.user.sshPublicKey.publicKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamUserSshPublicKey).PublicKey, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.iam.user.sshPublicKey.fingerprint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamUserSshPublicKey).Fingerprint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.iam.user.sshPublicKey.algorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamUserSshPublicKey).Algorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.iam.user.sshPublicKey.bits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamUserSshPublicKey).Bits, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"aws.iam.user.accessKey.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -122195,11 +122223,15 @@ func (c *mqlAwsIamUserServiceSpecificCredential) GetExpiresAt() *plugin.TValue[*
 type mqlAwsIamUserSshPublicKey struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlAwsIamUserSshPublicKeyInternal it will be used here
-	Id         plugin.TValue[string]
-	Username   plugin.TValue[string]
-	Status     plugin.TValue[string]
-	UploadedAt plugin.TValue[*time.Time]
+	mqlAwsIamUserSshPublicKeyInternal
+	Id          plugin.TValue[string]
+	Username    plugin.TValue[string]
+	Status      plugin.TValue[string]
+	UploadedAt  plugin.TValue[*time.Time]
+	PublicKey   plugin.TValue[string]
+	Fingerprint plugin.TValue[string]
+	Algorithm   plugin.TValue[string]
+	Bits        plugin.TValue[int64]
 }
 
 // createAwsIamUserSshPublicKey creates a new instance of this resource
@@ -122253,6 +122285,30 @@ func (c *mqlAwsIamUserSshPublicKey) GetStatus() *plugin.TValue[string] {
 
 func (c *mqlAwsIamUserSshPublicKey) GetUploadedAt() *plugin.TValue[*time.Time] {
 	return &c.UploadedAt
+}
+
+func (c *mqlAwsIamUserSshPublicKey) GetPublicKey() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.PublicKey, func() (string, error) {
+		return c.publicKey()
+	})
+}
+
+func (c *mqlAwsIamUserSshPublicKey) GetFingerprint() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Fingerprint, func() (string, error) {
+		return c.fingerprint()
+	})
+}
+
+func (c *mqlAwsIamUserSshPublicKey) GetAlgorithm() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Algorithm, func() (string, error) {
+		return c.algorithm()
+	})
+}
+
+func (c *mqlAwsIamUserSshPublicKey) GetBits() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.Bits, func() (int64, error) {
+		return c.bits()
+	})
 }
 
 // mqlAwsIamUserAccessKey for the aws.iam.user.accessKey resource

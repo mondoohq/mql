@@ -24,6 +24,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
+	"go.mondoo.com/mql/providers-sdk/v1/util/sshutil"
 	"go.mondoo.com/mql/providers/aws/connection"
 	"go.mondoo.com/mql/providers/aws/resources/awsiam"
 	"go.mondoo.com/mql/types"
@@ -1596,6 +1597,131 @@ func (a *mqlAwsIamUserServiceSpecificCredential) id() (string, error) {
 
 func (a *mqlAwsIamUserSshPublicKey) id() (string, error) {
 	return a.Id.Data, nil
+}
+
+type mqlAwsIamUserSshPublicKeyInternal struct {
+	detailFetched atomic.Bool
+	detailLock    sync.Mutex
+	// detail is nil when the key no longer exists.
+	detail    *sshPublicKeyDetail
+	detailErr error
+}
+
+// sshPublicKeyDetail holds what GetSSHPublicKey returns for one key, with the
+// algorithm and size parsed from the key body.
+type sshPublicKeyDetail struct {
+	publicKey   string
+	fingerprint string
+	algorithm   string
+	bits        int64
+}
+
+// newSSHPublicKeyDetail reads a GetSSHPublicKey answer requested with the SSH
+// encoding. It returns nil when the answer carries no key body.
+func newSSHPublicKeyDetail(key *iamtypes.SSHPublicKey) *sshPublicKeyDetail {
+	if key == nil || key.SSHPublicKeyBody == nil {
+		return nil
+	}
+	body := strings.TrimSpace(*key.SSHPublicKeyBody)
+	algorithm, bits := sshutil.ParsePublicKey(body)
+	fingerprint := ""
+	if key.Fingerprint != nil {
+		fingerprint = *key.Fingerprint
+	}
+	return &sshPublicKeyDetail{
+		publicKey:   body,
+		fingerprint: fingerprint,
+		algorithm:   algorithm,
+		bits:        bits,
+	}
+}
+
+// fetchDetail reads the key body once and shares it between publicKey,
+// fingerprint, algorithm and bits.
+func (a *mqlAwsIamUserSshPublicKey) fetchDetail() (*sshPublicKeyDetail, error) {
+	if a.detailFetched.Load() {
+		return a.detail, a.detailErr
+	}
+	a.detailLock.Lock()
+	defer a.detailLock.Unlock()
+	if a.detailFetched.Load() {
+		return a.detail, a.detailErr
+	}
+
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	svc := conn.Iam("")
+	username := a.Username.Data
+	keyID := a.Id.Data
+	resp, err := svc.GetSSHPublicKey(context.Background(), &iam.GetSSHPublicKeyInput{
+		UserName:       &username,
+		SSHPublicKeyId: &keyID,
+		Encoding:       iamtypes.EncodingTypeSsh,
+	})
+	if err != nil {
+		var notFoundErr *iamtypes.NoSuchEntityException
+		if errors.As(err, &notFoundErr) {
+			// The key was deleted after it was listed.
+			a.detailFetched.Store(true)
+			return nil, nil
+		}
+		if Is400AccessDeniedError(err) {
+			a.detailErr = llx.Forbidden(err, llx.WithPermissions("iam:GetSSHPublicKey"))
+			a.detailFetched.Store(true)
+			return nil, a.detailErr
+		}
+		return nil, err
+	}
+	a.detail = newSSHPublicKeyDetail(resp.SSHPublicKey)
+	a.detailFetched.Store(true)
+	return a.detail, nil
+}
+
+func (a *mqlAwsIamUserSshPublicKey) publicKey() (string, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return "", err
+	}
+	if detail == nil {
+		a.PublicKey.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return detail.publicKey, nil
+}
+
+func (a *mqlAwsIamUserSshPublicKey) fingerprint() (string, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return "", err
+	}
+	if detail == nil {
+		a.Fingerprint.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return detail.fingerprint, nil
+}
+
+func (a *mqlAwsIamUserSshPublicKey) algorithm() (string, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return "", err
+	}
+	if detail == nil {
+		a.Algorithm.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return detail.algorithm, nil
+}
+
+func (a *mqlAwsIamUserSshPublicKey) bits() (int64, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return 0, err
+	}
+	if detail == nil {
+		a.Bits.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
+	}
+	return detail.bits, nil
 }
 
 func (a *mqlAwsIamUser) policies() ([]any, error) {
