@@ -72,3 +72,48 @@ func TestCustomerManagedKeyIdentifiers(t *testing.T) {
 		assert.Empty(t, ids.keyArn)
 	})
 }
+
+func TestReuseKeyForClusterVolumes(t *testing.T) {
+	decode := func(t *testing.T, body string) provisioning.CustomerManagedKey {
+		t.Helper()
+		var k provisioning.CustomerManagedKey
+		require.NoError(t, json.Unmarshal([]byte(body), &k))
+		return k
+	}
+	awsKey := func(useCases, extra string) string {
+		return `{"customer_managed_key_id": "cmk-1", "use_cases": ` + useCases + `,
+			"aws_key_info": {"key_arn": "arn:aws:kms:us-west-2:111122223333:key/abcd", "key_region": "us-west-2"` + extra + `}}`
+	}
+
+	t.Run("explicit false", func(t *testing.T) {
+		// Synthetic: storage key that turns EBS reuse off; no Databricks account was available.
+		got := reuseKeyForClusterVolumes(decode(t, awsKey(`["STORAGE"]`, `, "reuse_key_for_cluster_volumes": false`)))
+		require.NotNil(t, got)
+		assert.False(t, *got)
+	})
+
+	t.Run("explicit true", func(t *testing.T) {
+		// Synthetic: storage key that sets EBS reuse on.
+		got := reuseKeyForClusterVolumes(decode(t, awsKey(`["MANAGED_SERVICES", "STORAGE"]`, `, "reuse_key_for_cluster_volumes": true`)))
+		require.NotNil(t, got)
+		assert.True(t, *got)
+	})
+
+	t.Run("omitted defaults to true", func(t *testing.T) {
+		// Synthetic: storage key without the field; the API reference documents omitted as true.
+		got := reuseKeyForClusterVolumes(decode(t, awsKey(`["STORAGE"]`, ``)))
+		require.NotNil(t, got)
+		assert.True(t, *got)
+	})
+
+	t.Run("managed services only is null", func(t *testing.T) {
+		// Synthetic: the setting applies only to STORAGE keys.
+		assert.Nil(t, reuseKeyForClusterVolumes(decode(t, awsKey(`["MANAGED_SERVICES"]`, `, "reuse_key_for_cluster_volumes": true`))))
+	})
+
+	t.Run("non-aws key is null", func(t *testing.T) {
+		// Synthetic: Azure storage key has no AWS key info.
+		assert.Nil(t, reuseKeyForClusterVolumes(decode(t, `{"customer_managed_key_id": "cmk-2", "use_cases": ["STORAGE"],
+			"azure_key_info": {"key_vault_uri": "https://kv-example.vault.azure.net/", "key_name": "k"}}`)))
+	})
+}
