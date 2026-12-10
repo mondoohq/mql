@@ -84,6 +84,14 @@ fastly.tls.configuration.id 14.0.1
 fastly.tls.configuration.name 14.0.1
 fastly.tls.configuration.tlsProtocols 14.0.1
 fastly.tls.configuration.updatedAt 14.0.1
+fastly.tls.privateKey 14.1.1
+fastly.tls.privateKey.createdAt 14.1.1
+fastly.tls.privateKey.id 14.1.1
+fastly.tls.privateKey.keyLength 14.1.1
+fastly.tls.privateKey.keyType 14.1.1
+fastly.tls.privateKey.name 14.1.1
+fastly.tls.privateKey.publicKeySha1 14.1.1
+fastly.tls.privateKey.replace 14.1.1
 fastly.tls.subscription 14.0.0
 fastly.tls.subscription.certificateAuthority 14.0.0
 fastly.tls.subscription.commonName 14.0.0
@@ -96,6 +104,7 @@ fastly.tls.subscription.updatedAt 14.0.0
 fastly.tlsActivations 14.0.0
 fastly.tlsCertificates 14.0.0
 fastly.tlsConfigurations 14.0.1
+fastly.tlsPrivateKeys 14.1.1
 fastly.tlsSubscriptions 14.0.0
 fastly.user 14.0.0
 fastly.user.createdAt 14.0.0

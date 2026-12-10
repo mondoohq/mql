@@ -13,8 +13,9 @@ option root = "fastly"
 // A Fastly account, read through the Fastly API. `services` lists the delivery
 // and compute services, each with the domains it answers on and the backends it
 // forwards to. `tlsSubscriptions`, `tlsCertificates`, and `tlsActivations` cover
-// TLS for the account's domains, `tlsConfigurations` the TLS and HTTP protocol
-// versions offered to clients, and `users` lists the account's users.
+// TLS for the account's domains, `tlsPrivateKeys` the type and length of the
+// keys behind the account's certificates, `tlsConfigurations` the TLS and HTTP
+// protocol versions offered to clients, and `users` lists the account's users.
 fastly @root {
 	// Services on the account
 	services() []fastly.service
@@ -24,6 +25,11 @@ fastly @root {
 	tlsCertificates() []fastly.tls.certificate
 	// TLS activations enabling TLS on the account's domains
 	tlsActivations() []fastly.tls.activation
+	// Private keys uploaded for the account's TLS certificates
+	//
+	// Metadata of each key: its type, length, and the SHA-1 fingerprint of its
+	// public key. The key material is never returned by the Fastly API.
+	tlsPrivateKeys() []fastly.tls.privateKey
 	// TLS configurations setting the protocol versions offered to clients
 	tlsConfigurations() []fastly.tls.configuration
 	// Users on the account
@@ -231,6 +237,31 @@ private fastly.tls.certificate @defaults("name issuedTo notAfter") {
 	createdAt time
 	// Time the certificate was last updated
 	updatedAt time
+}
+
+// Fastly TLS private key
+//
+// A private key uploaded to Fastly for signing a TLS certificate. `keyType` is
+// the key algorithm, for example RSA, and `keyLength` its size in bits, which
+// together show how the account's edge certificates are keyed. `publicKeySha1`
+// identifies the key's public half, and `replace` is true when Fastly flags the
+// key for rotation. Only metadata is exposed; the key material is never returned
+// by the Fastly API.
+private fastly.tls.privateKey @defaults("name keyType keyLength") {
+	// Private key ID
+	id string
+	// Private key name
+	name string
+	// Key algorithm, for example RSA
+	keyType string
+	// Key length in bits, for example 2048
+	keyLength int
+	// SHA-1 fingerprint of the key's public half
+	publicKeySha1 string
+	// Whether Fastly flags the key for replacement
+	replace bool
+	// Time the key was uploaded
+	createdAt time
 }
 
 // Fastly TLS activation

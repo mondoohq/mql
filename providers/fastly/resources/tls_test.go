@@ -205,3 +205,68 @@ func TestTLSDomainNames(t *testing.T) {
 		})
 	}
 }
+
+// TestDecodeTLSPrivateKeys decodes a /tls/private_keys page through the SDK.
+// Synthetic: the body follows the response shape of the go-fastly PrivateKey
+// type and the Fastly API reference; no live account was available. A mistyped
+// attribute tag would leave keyType empty and keyLength 0, hiding the key
+// algorithm and size this resource exists to report.
+func TestDecodeTLSPrivateKeys(t *testing.T) {
+	client := tlsAPIServer(t, map[string]string{
+		"/tls/private_keys": `{"data":[
+			{"id":"KeYguUGZzb2W9Euo4Mo4r","type":"tls_private_key","attributes":{
+				"created_at":"2019-02-01T12:12:12.000Z","name":"www key",
+				"key_length":2048,"key_type":"RSA",
+				"public_key_sha1":"KeYguUGZzb2W9Euo4Mo4rKeYguU","replace":false}},
+			{"id":"rotate","type":"tls_private_key","attributes":{
+				"name":"old key","key_type":"RSA","key_length":1024,"replace":true}},
+			{"id":"sparse","type":"tls_private_key","attributes":{"name":"sparse"}}
+		]}`,
+	})
+
+	got, err := client.ListPrivateKeys(&fastly.ListPrivateKeysInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 3 {
+		t.Fatalf("len = %d, want 3", len(got))
+	}
+
+	k := got[0]
+	if k.ID != "KeYguUGZzb2W9Euo4Mo4r" || k.Name != "www key" {
+		t.Errorf("id/name = %q/%q", k.ID, k.Name)
+	}
+	if k.KeyType != "RSA" || k.KeyLength != 2048 {
+		t.Errorf("keyType/keyLength = %q/%d, want RSA/2048", k.KeyType, k.KeyLength)
+	}
+	if k.PublicKeySHA1 != "KeYguUGZzb2W9Euo4Mo4rKeYguU" {
+		t.Errorf("publicKeySha1 = %q", k.PublicKeySHA1)
+	}
+	if k.Replace {
+		t.Error("replace = true, want false")
+	}
+	if k.CreatedAt == nil || k.CreatedAt.Year() != 2019 {
+		t.Errorf("createdAt = %v", k.CreatedAt)
+	}
+
+	if !got[1].Replace || got[1].KeyLength != 1024 {
+		t.Errorf("rotate replace/keyLength = %v/%d, want true/1024", got[1].Replace, got[1].KeyLength)
+	}
+
+	// Synthetic: a record without key_length or created_at decodes to 0 and nil,
+	// which the resource reports as null.
+	if got[2].KeyLength != 0 || got[2].CreatedAt != nil {
+		t.Errorf("sparse keyLength/createdAt = %d/%v, want 0/nil", got[2].KeyLength, got[2].CreatedAt)
+	}
+}
+
+// TestKeyLengthData maps a decoded key length to MQL data. Synthetic: no
+// target showed this; 0 is what a response without key_length decodes to.
+func TestKeyLengthData(t *testing.T) {
+	if got := keyLengthData(2048); got.Value != int64(2048) {
+		t.Errorf("keyLengthData(2048) = %v, want 2048", got.Value)
+	}
+	if got := keyLengthData(0); got.Value != nil {
+		t.Errorf("keyLengthData(0) = %v, want null", got.Value)
+	}
+}

@@ -113,6 +113,32 @@ func (r *mqlFastly) tlsActivations() ([]any, error) {
 	return out, nil
 }
 
+func (r *mqlFastly) tlsPrivateKeys() ([]any, error) {
+	conn := fastlyConnection(r.MqlRuntime)
+	keys, err := paginateAll(func(page int) ([]*fastly.PrivateKey, error) {
+		return conn.Client().ListPrivateKeys(&fastly.ListPrivateKeysInput{
+			PageNumber: page,
+			PageSize:   tlsPageSize,
+		})
+	})
+	if err != nil {
+		return nil, classifyError(err)
+	}
+
+	out := make([]any, 0, len(keys))
+	for _, k := range keys {
+		if k == nil {
+			continue
+		}
+		res, err := newTLSPrivateKey(r.MqlRuntime, k)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, res)
+	}
+	return out, nil
+}
+
 func (r *mqlFastly) tlsConfigurations() ([]any, error) {
 	conn := fastlyConnection(r.MqlRuntime)
 	configs, err := paginateAll(func(page int) ([]*fastly.CustomTLSConfiguration, error) {

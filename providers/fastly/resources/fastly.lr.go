@@ -23,6 +23,7 @@ const (
 	ResourceFastlyServiceHealthCheck string = "fastly.service.healthCheck"
 	ResourceFastlyTlsSubscription    string = "fastly.tls.subscription"
 	ResourceFastlyTlsCertificate     string = "fastly.tls.certificate"
+	ResourceFastlyTlsPrivateKey      string = "fastly.tls.privateKey"
 	ResourceFastlyTlsActivation      string = "fastly.tls.activation"
 	ResourceFastlyTlsConfiguration   string = "fastly.tls.configuration"
 	ResourceFastlyUser               string = "fastly.user"
@@ -59,6 +60,10 @@ func init() {
 		"fastly.tls.certificate": {
 			// to override args, implement: initFastlyTlsCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createFastlyTlsCertificate,
+		},
+		"fastly.tls.privateKey": {
+			// to override args, implement: initFastlyTlsPrivateKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createFastlyTlsPrivateKey,
 		},
 		"fastly.tls.activation": {
 			// to override args, implement: initFastlyTlsActivation(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -154,6 +159,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"fastly.tlsActivations": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlFastly).GetTlsActivations()).ToDataRes(types.Array(types.Resource("fastly.tls.activation")))
+	},
+	"fastly.tlsPrivateKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFastly).GetTlsPrivateKeys()).ToDataRes(types.Array(types.Resource("fastly.tls.privateKey")))
 	},
 	"fastly.tlsConfigurations": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlFastly).GetTlsConfigurations()).ToDataRes(types.Array(types.Resource("fastly.tls.configuration")))
@@ -368,6 +376,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"fastly.tls.certificate.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlFastlyTlsCertificate).GetUpdatedAt()).ToDataRes(types.Time)
 	},
+	"fastly.tls.privateKey.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFastlyTlsPrivateKey).GetId()).ToDataRes(types.String)
+	},
+	"fastly.tls.privateKey.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFastlyTlsPrivateKey).GetName()).ToDataRes(types.String)
+	},
+	"fastly.tls.privateKey.keyType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFastlyTlsPrivateKey).GetKeyType()).ToDataRes(types.String)
+	},
+	"fastly.tls.privateKey.keyLength": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFastlyTlsPrivateKey).GetKeyLength()).ToDataRes(types.Int)
+	},
+	"fastly.tls.privateKey.publicKeySha1": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFastlyTlsPrivateKey).GetPublicKeySha1()).ToDataRes(types.String)
+	},
+	"fastly.tls.privateKey.replace": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFastlyTlsPrivateKey).GetReplace()).ToDataRes(types.Bool)
+	},
+	"fastly.tls.privateKey.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFastlyTlsPrivateKey).GetCreatedAt()).ToDataRes(types.Time)
+	},
 	"fastly.tls.activation.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlFastlyTlsActivation).GetId()).ToDataRes(types.String)
 	},
@@ -467,6 +496,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"fastly.tlsActivations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlFastly).TlsActivations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"fastly.tlsPrivateKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFastly).TlsPrivateKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"fastly.tlsConfigurations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -777,6 +810,38 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlFastlyTlsCertificate).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"fastly.tls.privateKey.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFastlyTlsPrivateKey).__id, ok = v.Value.(string)
+		return
+	},
+	"fastly.tls.privateKey.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFastlyTlsPrivateKey).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"fastly.tls.privateKey.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFastlyTlsPrivateKey).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"fastly.tls.privateKey.keyType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFastlyTlsPrivateKey).KeyType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"fastly.tls.privateKey.keyLength": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFastlyTlsPrivateKey).KeyLength, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"fastly.tls.privateKey.publicKeySha1": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFastlyTlsPrivateKey).PublicKeySha1, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"fastly.tls.privateKey.replace": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFastlyTlsPrivateKey).Replace, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"fastly.tls.privateKey.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFastlyTlsPrivateKey).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
 	"fastly.tls.activation.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlFastlyTlsActivation).__id, ok = v.Value.(string)
 		return
@@ -914,6 +979,7 @@ type mqlFastly struct {
 	TlsSubscriptions  plugin.TValue[[]any]
 	TlsCertificates   plugin.TValue[[]any]
 	TlsActivations    plugin.TValue[[]any]
+	TlsPrivateKeys    plugin.TValue[[]any]
 	TlsConfigurations plugin.TValue[[]any]
 	Users             plugin.TValue[[]any]
 }
@@ -1016,6 +1082,22 @@ func (c *mqlFastly) GetTlsActivations() *plugin.TValue[[]any] {
 		}
 
 		return c.tlsActivations()
+	})
+}
+
+func (c *mqlFastly) GetTlsPrivateKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TlsPrivateKeys, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("fastly", c.__id, "tlsPrivateKeys")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.tlsPrivateKeys()
 	})
 }
 
@@ -1742,6 +1824,85 @@ func (c *mqlFastlyTlsCertificate) GetCreatedAt() *plugin.TValue[*time.Time] {
 
 func (c *mqlFastlyTlsCertificate) GetUpdatedAt() *plugin.TValue[*time.Time] {
 	return &c.UpdatedAt
+}
+
+// mqlFastlyTlsPrivateKey for the fastly.tls.privateKey resource
+type mqlFastlyTlsPrivateKey struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlFastlyTlsPrivateKeyInternal it will be used here
+	Id            plugin.TValue[string]
+	Name          plugin.TValue[string]
+	KeyType       plugin.TValue[string]
+	KeyLength     plugin.TValue[int64]
+	PublicKeySha1 plugin.TValue[string]
+	Replace       plugin.TValue[bool]
+	CreatedAt     plugin.TValue[*time.Time]
+}
+
+// createFastlyTlsPrivateKey creates a new instance of this resource
+func createFastlyTlsPrivateKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlFastlyTlsPrivateKey{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("fastly.tls.privateKey", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlFastlyTlsPrivateKey) MqlName() string {
+	return "fastly.tls.privateKey"
+}
+
+func (c *mqlFastlyTlsPrivateKey) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlFastlyTlsPrivateKey) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlFastlyTlsPrivateKey) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlFastlyTlsPrivateKey) GetKeyType() *plugin.TValue[string] {
+	return &c.KeyType
+}
+
+func (c *mqlFastlyTlsPrivateKey) GetKeyLength() *plugin.TValue[int64] {
+	return &c.KeyLength
+}
+
+func (c *mqlFastlyTlsPrivateKey) GetPublicKeySha1() *plugin.TValue[string] {
+	return &c.PublicKeySha1
+}
+
+func (c *mqlFastlyTlsPrivateKey) GetReplace() *plugin.TValue[bool] {
+	return &c.Replace
+}
+
+func (c *mqlFastlyTlsPrivateKey) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
 }
 
 // mqlFastlyTlsActivation for the fastly.tls.activation resource
