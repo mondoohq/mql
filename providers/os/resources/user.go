@@ -5,6 +5,7 @@ package resources
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path"
 	"strconv"
@@ -17,6 +18,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/resources"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/users"
+	"go.mondoo.com/mql/types"
 	"go.mondoo.com/mql/utils/multierr"
 )
 
@@ -160,10 +162,6 @@ func (x *mqlUsers) list() ([]any, error) {
 	res := make([]any, 0, len(users))
 	for i := range users {
 		user := users[i]
-		enabled := llx.BoolData(user.Enabled)
-		if user.EnabledUnknown {
-			enabled = llx.NilData
-		}
 		nu, err := CreateResource(x.MqlRuntime, "user", map[string]*llx.RawData{
 			"name":    llx.StringData(user.Name),
 			"uid":     llx.IntData(user.Uid),
@@ -171,7 +169,7 @@ func (x *mqlUsers) list() ([]any, error) {
 			"sid":     llx.StringData(user.Sid),
 			"home":    llx.StringData(user.Home),
 			"shell":   llx.StringData(user.Shell),
-			"enabled": enabled,
+			"enabled": userEnabledData(user),
 		})
 		if err != nil {
 			return nil, err
@@ -181,6 +179,25 @@ func (x *mqlUsers) list() ([]any, error) {
 	}
 
 	return res, x.refreshCache(res)
+}
+
+// userEnabledData is the enabled field of a listed user. An unknown state is
+// null: the account has no entry in a readable /etc/shadow (a directory
+// service account), the file does not exist, or v13 behavior is on. A shadow
+// file the scan may not read is a refusal (ADR 046), returned only with
+// structured errors on, since v13 returned null here.
+func userEnabledData(u *users.User) *llx.RawData {
+	if !u.EnabledUnknown {
+		return llx.BoolData(u.Enabled)
+	}
+	err := u.EnabledErr
+	if err == nil || errors.Is(err, fs.ErrNotExist) || !plugin.StructuredErrors() {
+		return llx.NilData
+	}
+	if errors.Is(err, fs.ErrPermission) {
+		err = llx.Forbidden(err)
+	}
+	return &llx.RawData{Type: types.Bool, Error: err}
 }
 
 // refreshCache publishes the account indexes. The caller must hold x.lock when
