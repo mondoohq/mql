@@ -151,6 +151,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"opensearch.cluster.dataNodeCount": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpensearchCluster).GetDataNodeCount()).ToDataRes(types.Int)
 	},
+	"opensearch.cluster.serverCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensearchCluster).GetServerCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"opensearch.cluster.negotiatedTlsVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensearchCluster).GetNegotiatedTlsVersion()).ToDataRes(types.String)
+	},
+	"opensearch.cluster.negotiatedCipherSuite": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensearchCluster).GetNegotiatedCipherSuite()).ToDataRes(types.String)
+	},
+	"opensearch.cluster.negotiatedKeyExchangeGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensearchCluster).GetNegotiatedKeyExchangeGroup()).ToDataRes(types.String)
+	},
 	"opensearch.cluster.security": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpensearchCluster).GetSecurity()).ToDataRes(types.Resource("opensearch.security"))
 	},
@@ -300,6 +312,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"opensearch.cluster.dataNodeCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpensearchCluster).DataNodeCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"opensearch.cluster.serverCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensearchCluster).ServerCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"opensearch.cluster.negotiatedTlsVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensearchCluster).NegotiatedTlsVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"opensearch.cluster.negotiatedCipherSuite": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensearchCluster).NegotiatedCipherSuite, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"opensearch.cluster.negotiatedKeyExchangeGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensearchCluster).NegotiatedKeyExchangeGroup, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"opensearch.cluster.security": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -527,18 +555,22 @@ type mqlOpensearchCluster struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlOpensearchClusterInternal it will be used here
-	Name          plugin.TValue[string]
-	Uuid          plugin.TValue[string]
-	Version       plugin.TValue[string]
-	Distribution  plugin.TValue[string]
-	LuceneVersion plugin.TValue[string]
-	HealthStatus  plugin.TValue[string]
-	NodeCount     plugin.TValue[int64]
-	DataNodeCount plugin.TValue[int64]
-	Security      plugin.TValue[*mqlOpensearchSecurity]
-	Users         plugin.TValue[[]any]
-	Roles         plugin.TValue[[]any]
-	RoleMappings  plugin.TValue[[]any]
+	Name                       plugin.TValue[string]
+	Uuid                       plugin.TValue[string]
+	Version                    plugin.TValue[string]
+	Distribution               plugin.TValue[string]
+	LuceneVersion              plugin.TValue[string]
+	HealthStatus               plugin.TValue[string]
+	NodeCount                  plugin.TValue[int64]
+	DataNodeCount              plugin.TValue[int64]
+	ServerCertificates         plugin.TValue[[]any]
+	NegotiatedTlsVersion       plugin.TValue[string]
+	NegotiatedCipherSuite      plugin.TValue[string]
+	NegotiatedKeyExchangeGroup plugin.TValue[string]
+	Security                   plugin.TValue[*mqlOpensearchSecurity]
+	Users                      plugin.TValue[[]any]
+	Roles                      plugin.TValue[[]any]
+	RoleMappings               plugin.TValue[[]any]
 }
 
 // createOpensearchCluster creates a new instance of this resource
@@ -603,6 +635,40 @@ func (c *mqlOpensearchCluster) GetNodeCount() *plugin.TValue[int64] {
 
 func (c *mqlOpensearchCluster) GetDataNodeCount() *plugin.TValue[int64] {
 	return &c.DataNodeCount
+}
+
+func (c *mqlOpensearchCluster) GetServerCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ServerCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("opensearch.cluster", c.__id, "serverCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.serverCertificates()
+	})
+}
+
+func (c *mqlOpensearchCluster) GetNegotiatedTlsVersion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.NegotiatedTlsVersion, func() (string, error) {
+		return c.negotiatedTlsVersion()
+	})
+}
+
+func (c *mqlOpensearchCluster) GetNegotiatedCipherSuite() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.NegotiatedCipherSuite, func() (string, error) {
+		return c.negotiatedCipherSuite()
+	})
+}
+
+func (c *mqlOpensearchCluster) GetNegotiatedKeyExchangeGroup() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.NegotiatedKeyExchangeGroup, func() (string, error) {
+		return c.negotiatedKeyExchangeGroup()
+	})
 }
 
 func (c *mqlOpensearchCluster) GetSecurity() *plugin.TValue[*mqlOpensearchSecurity] {

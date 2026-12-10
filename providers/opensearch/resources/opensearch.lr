@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/opensearch"
 option go_package = "go.mondoo.com/mql/providers/opensearch/resources"
@@ -39,6 +40,33 @@ opensearch.cluster @defaults("name version healthStatus") {
   nodeCount int
   // Number of data nodes in the cluster
   dataNodeCount int
+  // Certificate chain the REST endpoint presented to the scan
+  //
+  // Certificates from the TLS handshake of the scan's own connection to the
+  // REST API, leaf first, with their key algorithm and size, signature
+  // algorithm, issuer, and validity. Null when the scan connects over plain
+  // HTTP.
+  serverCertificates() []network.certificate
+  // TLS protocol version of the scan's connection
+  //
+  // Version negotiated with the REST endpoint, for example "TLS 1.3". Null
+  // when the scan connects over plain HTTP.
+  negotiatedTlsVersion() string
+  // TLS cipher suite of the scan's connection
+  //
+  // IANA name of the cipher suite negotiated with the REST endpoint, for
+  // example "TLS_AES_256_GCM_SHA384". Null when the scan connects over plain
+  // HTTP.
+  negotiatedCipherSuite() string
+  // TLS key exchange group of the scan's connection
+  //
+  // IANA name of the named group negotiated with the REST endpoint, for
+  // example "X25519MLKEM768", "x25519", or "secp256r1". The scan offers the
+  // hybrid post-quantum group X25519MLKEM768 alongside the classical groups,
+  // so a classical group means the endpoint did not select the hybrid one.
+  // Null when the scan connects over plain HTTP, and for a TLS 1.2 session
+  // with RSA key exchange, which uses no named group.
+  negotiatedKeyExchangeGroup() string
   // Security posture of the cluster
   security() opensearch.security
   // Internal-database users defined on the cluster
