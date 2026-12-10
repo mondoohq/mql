@@ -51,6 +51,23 @@ func TestParseWindowsAcl(t *testing.T) {
 	assert.False(t, deny.AllowsRead())
 }
 
+// Measured: AclScript output on Windows Server 2025 de-DE, 2026-12-05 (the
+// machine name replaced with WINHOST). One file whose owner was set to the
+// local account mqluser and whose group to BUILTIN\Users, and the stock hosts
+// file, owned by SYSTEM. The names are localized, the SIDs are not.
+func TestParseWindowsAclGroupSid(t *testing.T) {
+	owned := loadAcl(t, "acl-file-owned-by-user-de.json")
+	assert.Equal(t, `WINHOST\mqluser`, owned.Owner)
+	assert.Equal(t, "S-1-5-21-1271008356-3229121408-1731285448-1000", owned.OwnerSid)
+	assert.Equal(t, `VORDEFINIERT\Benutzer`, owned.Group)
+	assert.Equal(t, "S-1-5-32-545", owned.GroupSid)
+
+	hosts := loadAcl(t, "acl-hosts-de.json")
+	assert.Equal(t, `NT-AUTORITÄT\SYSTEM`, hosts.Owner)
+	assert.Equal(t, "S-1-5-18", hosts.OwnerSid)
+	assert.Equal(t, "S-1-5-18", hosts.GroupSid)
+}
+
 // The rights label cannot be used for assertions, and this is the evidence.
 // Two of the shapes in these fixtures defeat a substring match on it.
 func TestWindowsAclRightsLabelIsNotAssertable(t *testing.T) {

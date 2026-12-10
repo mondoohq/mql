@@ -244,6 +244,18 @@ func (x *mqlUsers) findID(id int64) (*mqlUser, error) {
 	return res, nil
 }
 
+// findSid returns the account with the SID, or nil when no account has it or
+// the SID is empty.
+func (x *mqlUsers) findSid(sid string) (*mqlUser, error) {
+	if x := x.GetList(); x.Error != nil {
+		return nil, x.Error
+	}
+	if sid == "" {
+		return nil, nil
+	}
+	return x.usersBySid[sid], nil
+}
+
 // loggedInUsers returns the set of currently logged-in usernames, read once
 // per scan and shared by every user (e.g. users.list { loggedIn }).
 func loggedInUsers(runtime *plugin.Runtime, conn shared.Connection) (map[string]bool, error) {
