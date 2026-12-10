@@ -78,6 +78,7 @@ postgresdb.instance.settings 13.0.0
 postgresdb.instance.shareDir 14.0.17
 postgresdb.instance.ssl 13.0.0
 postgresdb.instance.sslCiphers 14.1.1
+postgresdb.instance.sslConnections 14.2.1
 postgresdb.instance.sslGroups 14.1.1
 postgresdb.instance.sslLibrary 14.1.1
 postgresdb.instance.sslMaxProtocolVersion 14.1.1
@@ -149,6 +150,18 @@ postgresdb.setting.resetValue 13.0.0
 postgresdb.setting.setting 13.0.0
 postgresdb.setting.source 13.0.0
 postgresdb.setting.unit 13.0.0
+postgresdb.sslConnection 14.2.1
+postgresdb.sslConnection.applicationName 14.2.1
+postgresdb.sslConnection.bits 14.2.1
+postgresdb.sslConnection.cipher 14.2.1
+postgresdb.sslConnection.clientAddress 14.2.1
+postgresdb.sslConnection.clientDn 14.2.1
+postgresdb.sslConnection.clientSerial 14.2.1
+postgresdb.sslConnection.issuerDn 14.2.1
+postgresdb.sslConnection.pid 14.2.1
+postgresdb.sslConnection.ssl 14.2.1
+postgresdb.sslConnection.user 14.2.1
+postgresdb.sslConnection.version 14.2.1
 postgresdb.subscription 13.0.0
 postgresdb.subscription.connectionSanitized 13.0.0
 postgresdb.subscription.enabled 13.0.0
