@@ -58,13 +58,102 @@ func (r *mqlIbmCisZone) authenticatedOriginPulls() (string, error) {
 	return setting(&r.AuthenticatedOriginPulls, v, err)
 }
 
-func (r *mqlIbmCisZone) dnssecStatus() (string, error) {
-	svc, err := r.settings()
+type cisDnssecSetting = zonessettingsv1.ZonesDnssecRespResult
+
+// dnssec reads the zone's DNSSEC setting once for all its fields; nil when
+// the API answers without one.
+func (r *mqlIbmCisZone) dnssec() (*cisDnssecSetting, error) {
+	v, err := conn(r.MqlRuntime).Memo("cis/dnssec/"+r.cacheInstanceCRN+"/"+r.Id.Data, func() (any, error) {
+		svc, err := r.settings()
+		if err != nil {
+			return nil, err
+		}
+		return cisDnssec(svc)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return v.(*cisDnssecSetting), nil
+}
+
+// dnssecValue reads one value of a DNSSEC setting; false when there is no
+// setting or the API does not return the value.
+func dnssecValue[T any](d *cisDnssecSetting, get func(*cisDnssecSetting) *T) (T, bool) {
+	var zero T
+	if d == nil {
+		return zero, false
+	}
+	v := get(d)
+	if v == nil {
+		return zero, false
+	}
+	return *v, true
+}
+
+// dnssecString reads one string of the DNSSEC setting; null when the API
+// does not return it or returns it empty.
+func (r *mqlIbmCisZone) dnssecString(field *plugin.TValue[string], get func(*cisDnssecSetting) *string) (string, error) {
+	d, err := r.dnssec()
 	if err != nil {
 		return "", err
 	}
-	v, err := cisDnssecStatus(svc)
-	return setting(&r.DnssecStatus, v, err)
+	v, ok := dnssecValue(d, get)
+	if !ok || v == "" {
+		nullResource(field)
+		return "", nil
+	}
+	return v, nil
+}
+
+// dnssecInt reads one number of the DNSSEC setting; null when the API does
+// not return it.
+func (r *mqlIbmCisZone) dnssecInt(field *plugin.TValue[int64], get func(*cisDnssecSetting) *int64) (int64, error) {
+	d, err := r.dnssec()
+	if err != nil {
+		return 0, err
+	}
+	v, ok := dnssecValue(d, get)
+	if !ok {
+		nullResource(field)
+		return 0, nil
+	}
+	return v, nil
+}
+
+func (r *mqlIbmCisZone) dnssecStatus() (string, error) {
+	return r.dnssecString(&r.DnssecStatus, func(d *cisDnssecSetting) *string { return d.Status })
+}
+
+func (r *mqlIbmCisZone) dnssecAlgorithm() (string, error) {
+	return r.dnssecString(&r.DnssecAlgorithm, func(d *cisDnssecSetting) *string { return d.Algorithm })
+}
+
+func (r *mqlIbmCisZone) dnssecKeyType() (string, error) {
+	return r.dnssecString(&r.DnssecKeyType, func(d *cisDnssecSetting) *string { return d.KeyType })
+}
+
+func (r *mqlIbmCisZone) dnssecDigestType() (string, error) {
+	return r.dnssecString(&r.DnssecDigestType, func(d *cisDnssecSetting) *string { return d.DigestType })
+}
+
+func (r *mqlIbmCisZone) dnssecDigestAlgorithm() (string, error) {
+	return r.dnssecString(&r.DnssecDigestAlgorithm, func(d *cisDnssecSetting) *string { return d.DigestAlgorithm })
+}
+
+func (r *mqlIbmCisZone) dnssecDs() (string, error) {
+	return r.dnssecString(&r.DnssecDs, func(d *cisDnssecSetting) *string { return d.Ds })
+}
+
+func (r *mqlIbmCisZone) dnssecPublicKey() (string, error) {
+	return r.dnssecString(&r.DnssecPublicKey, func(d *cisDnssecSetting) *string { return d.PublicKey })
+}
+
+func (r *mqlIbmCisZone) dnssecFlags() (int64, error) {
+	return r.dnssecInt(&r.DnssecFlags, func(d *cisDnssecSetting) *int64 { return d.Flags })
+}
+
+func (r *mqlIbmCisZone) dnssecKeyTag() (int64, error) {
+	return r.dnssecInt(&r.DnssecKeyTag, func(d *cisDnssecSetting) *int64 { return d.KeyTag })
 }
 
 type cisHstsSetting = zonessettingsv1.SecurityHeaderRespResultValueStrictTransportSecurity
@@ -171,15 +260,12 @@ func cisTlsClientAuth(svc *zonessettingsv1.ZonesSettingsV1) (string, error) {
 	return derefStr(res.Result.Value), nil
 }
 
-func cisDnssecStatus(svc *zonessettingsv1.ZonesSettingsV1) (string, error) {
+func cisDnssec(svc *zonessettingsv1.ZonesSettingsV1) (*cisDnssecSetting, error) {
 	res, resp, err := svc.GetZoneDnssec(&zonessettingsv1.GetZoneDnssecOptions{})
 	if err != nil {
-		return "", classifyError(withStatus(err, resp), "internet-svcs.security.read")
+		return nil, classifyError(withStatus(err, resp), "internet-svcs.security.read")
 	}
-	if res.Result == nil {
-		return "", nil
-	}
-	return derefStr(res.Result.Status), nil
+	return res.Result, nil
 }
 
 func cisHsts(svc *zonessettingsv1.ZonesSettingsV1) (*cisHstsSetting, error) {

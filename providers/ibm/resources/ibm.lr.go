@@ -2716,6 +2716,30 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ibm.cis.zone.dnssecStatus": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmCisZone).GetDnssecStatus()).ToDataRes(types.String)
 	},
+	"ibm.cis.zone.dnssecAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCisZone).GetDnssecAlgorithm()).ToDataRes(types.String)
+	},
+	"ibm.cis.zone.dnssecKeyType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCisZone).GetDnssecKeyType()).ToDataRes(types.String)
+	},
+	"ibm.cis.zone.dnssecDigestType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCisZone).GetDnssecDigestType()).ToDataRes(types.String)
+	},
+	"ibm.cis.zone.dnssecDigestAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCisZone).GetDnssecDigestAlgorithm()).ToDataRes(types.String)
+	},
+	"ibm.cis.zone.dnssecFlags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCisZone).GetDnssecFlags()).ToDataRes(types.Int)
+	},
+	"ibm.cis.zone.dnssecKeyTag": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCisZone).GetDnssecKeyTag()).ToDataRes(types.Int)
+	},
+	"ibm.cis.zone.dnssecDs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCisZone).GetDnssecDs()).ToDataRes(types.String)
+	},
+	"ibm.cis.zone.dnssecPublicKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmCisZone).GetDnssecPublicKey()).ToDataRes(types.String)
+	},
 	"ibm.cis.zone.certificates": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmCisZone).GetCertificates()).ToDataRes(types.Array(types.Resource("ibm.cis.certificate")))
 	},
@@ -6326,6 +6350,38 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ibm.cis.zone.dnssecStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlIbmCisZone).DnssecStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.cis.zone.dnssecAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCisZone).DnssecAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.cis.zone.dnssecKeyType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCisZone).DnssecKeyType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.cis.zone.dnssecDigestType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCisZone).DnssecDigestType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.cis.zone.dnssecDigestAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCisZone).DnssecDigestAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.cis.zone.dnssecFlags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCisZone).DnssecFlags, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ibm.cis.zone.dnssecKeyTag": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCisZone).DnssecKeyTag, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ibm.cis.zone.dnssecDs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCisZone).DnssecDs, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.cis.zone.dnssecPublicKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmCisZone).DnssecPublicKey, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"ibm.cis.zone.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -14751,6 +14807,14 @@ type mqlIbmCisZone struct {
 	AutomaticHttpsRewrites   plugin.TValue[string]
 	AuthenticatedOriginPulls plugin.TValue[string]
 	DnssecStatus             plugin.TValue[string]
+	DnssecAlgorithm          plugin.TValue[string]
+	DnssecKeyType            plugin.TValue[string]
+	DnssecDigestType         plugin.TValue[string]
+	DnssecDigestAlgorithm    plugin.TValue[string]
+	DnssecFlags              plugin.TValue[int64]
+	DnssecKeyTag             plugin.TValue[int64]
+	DnssecDs                 plugin.TValue[string]
+	DnssecPublicKey          plugin.TValue[string]
 	Certificates             plugin.TValue[[]any]
 	OriginPullCertificates   plugin.TValue[[]any]
 }
@@ -14934,6 +14998,54 @@ func (c *mqlIbmCisZone) GetAuthenticatedOriginPulls() *plugin.TValue[string] {
 func (c *mqlIbmCisZone) GetDnssecStatus() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.DnssecStatus, func() (string, error) {
 		return c.dnssecStatus()
+	})
+}
+
+func (c *mqlIbmCisZone) GetDnssecAlgorithm() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.DnssecAlgorithm, func() (string, error) {
+		return c.dnssecAlgorithm()
+	})
+}
+
+func (c *mqlIbmCisZone) GetDnssecKeyType() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.DnssecKeyType, func() (string, error) {
+		return c.dnssecKeyType()
+	})
+}
+
+func (c *mqlIbmCisZone) GetDnssecDigestType() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.DnssecDigestType, func() (string, error) {
+		return c.dnssecDigestType()
+	})
+}
+
+func (c *mqlIbmCisZone) GetDnssecDigestAlgorithm() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.DnssecDigestAlgorithm, func() (string, error) {
+		return c.dnssecDigestAlgorithm()
+	})
+}
+
+func (c *mqlIbmCisZone) GetDnssecFlags() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.DnssecFlags, func() (int64, error) {
+		return c.dnssecFlags()
+	})
+}
+
+func (c *mqlIbmCisZone) GetDnssecKeyTag() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.DnssecKeyTag, func() (int64, error) {
+		return c.dnssecKeyTag()
+	})
+}
+
+func (c *mqlIbmCisZone) GetDnssecDs() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.DnssecDs, func() (string, error) {
+		return c.dnssecDs()
+	})
+}
+
+func (c *mqlIbmCisZone) GetDnssecPublicKey() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.DnssecPublicKey, func() (string, error) {
+		return c.dnssecPublicKey()
 	})
 }
 

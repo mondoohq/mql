@@ -2025,6 +2025,26 @@ private ibm.cis.zone @defaults("name status") {
   authenticatedOriginPulls() string
   // DNSSEC status, for example active, pending, disabled, or pending-disabled
   dnssecStatus() string
+  // DNSSEC signing algorithm number, for example 13 (ECDSAP256SHA256)
+  //
+  // The DNSKEY algorithm number from the IANA DNS Security Algorithm Numbers registry. Null when the API returns none, as for a zone without DNSSEC.
+  dnssecAlgorithm() string
+  // DNSSEC signing key type, for example ECDSAP256SHA256; null when the API returns none, as for a zone without DNSSEC
+  dnssecKeyType() string
+  // DNSSEC DS record digest type number, for example 2 (SHA-256); null when the API returns none, as for a zone without DNSSEC
+  dnssecDigestType() string
+  // DNSSEC DS record digest algorithm, for example SHA256; null when the API returns none, as for a zone without DNSSEC
+  dnssecDigestAlgorithm() string
+  // DNSSEC DNSKEY flags, for example 257 for a key signing key; null when the API returns none, as for a zone without DNSSEC
+  dnssecFlags() int
+  // DNSSEC key tag the DS record refers to; null when the API returns none, as for a zone without DNSSEC
+  dnssecKeyTag() int
+  // DS record to publish at the registrar
+  //
+  // For example `example.com. 3600 IN DS 2371 13 2 48E9...`. Null when the API returns none, as for a zone without DNSSEC.
+  dnssecDs() string
+  // Base64 DNSSEC public key of the zone; null when the API returns none, as for a zone without DNSSEC
+  dnssecPublicKey() string
   // Edge, custom, and origin certificates of the zone
   certificates() []ibm.cis.certificate
   // Client certificates the edge presents to origin servers for zone-wide authenticated origin pulls
