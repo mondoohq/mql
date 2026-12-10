@@ -426,17 +426,18 @@ bearer_token_env_var = "MCP_BEARER"
 }
 
 // Measured: Ubuntu 27.04 daily with codex-cli 0.176.0, 2026-12-10, the
-// ubuntu user's ~/.codex/config.toml (proxy arguments left out). Fails if
-// hasEnv counts only env: env_vars passes P6_FETCH_UA to the server, envNames
+// ubuntu user's ~/.codex/config.toml (names replaced, proxy arguments left
+// out). Fails if hasEnv counts only env: env_vars passes FETCH_USER_AGENT to
+// the server, envNames
 // listed it, and openai.codex.mcpServers.none(hasEnv) passed. The table form
 // of env_vars, env alone, and neither are synthetic.
 func TestOpenaiCodexMcpServerHasEnv(t *testing.T) {
 	rt := newAIToolsTestRuntime(t, map[string]string{
 		"/home/ubuntu/.codex/config.toml": `
-[mcp_servers.p6-codex-uvx-ubuntu]
+[mcp_servers.fetch]
 command = "uvx"
-args = ["mcp-server-fetch", "--user-agent", "p6-audit/1.0"]
-env_vars = ["P6_FETCH_UA"]
+args = ["mcp-server-fetch", "--user-agent", "example/1.0"]
+env_vars = ["FETCH_USER_AGENT"]
 
 [mcp_servers.table]
 command = "npx"
@@ -465,12 +466,12 @@ command = "npx"
 		names[srv.Name.Data] = srv.EnvNames.Data
 	}
 	assert.Equal(t, map[string]bool{
-		"p6-codex-uvx-ubuntu": true,
-		"table":               true,
-		"env":                 true,
-		"none":                false,
+		"fetch": true,
+		"table": true,
+		"env":   true,
+		"none":  false,
 	}, got)
-	assert.Equal(t, []any{"P6_FETCH_UA"}, names["p6-codex-uvx-ubuntu"])
+	assert.Equal(t, []any{"FETCH_USER_AGENT"}, names["fetch"])
 }
 
 // Codex loads the "local" version of a plugin when present, otherwise the highest.
