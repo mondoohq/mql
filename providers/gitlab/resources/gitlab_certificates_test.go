@@ -77,6 +77,27 @@ func TestSshKeyArgs(t *testing.T) {
 	}
 }
 
+func TestSshKeyFingerprint(t *testing.T) {
+	// Synthetic: the keys of TestSshKeyArgs. Expected values are what
+	// ssh-keygen -lf printed for each key.
+	tests := []struct {
+		name        string
+		key         string
+		fingerprint any
+	}{
+		{"ed25519", "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMS1pPfsxC868Iin1459Bjjra189LZE1A+Q9Q1IUNJXR", "SHA256:40t7+Jm9YaH6oozVWuD+uIVQt3IBb+mTdOtI7zFR3iQ"},
+		{"rsa 3072", "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDV5DJFLgfbMlxdvEUZTtUIK2DuysijqigRffWnJ+g789Sk18UDpjrZs54vtYHu3/ONu55EUSeNwDYZ++MDkZRNNnAJCVqKlCDvcZiq4mXioZkeoncO1ni0KwGrYReyySE+oS1M82Gv+gC9rAfrPIrwexMw1xxcuZzKhUba3VMd3UGLTwcDze4Seu4U7UmX4ft/Fg1jZ08g1/qHHv7NCKTh28aAf68QSISZS9JOqnjqm6wiqr+S53VTPTFVe172PvtK/MEDP7O5FiTPm3lLb/T0mqUPVWT7vooi3CrR41KuXDB5GX7RO+ne/kyshzjdz9211Lw8Ok5zxHXnzaddAOzymEZhRSYh+DIAPAn1aDmW0MY9iqcoTIcYRUVWTh6IY6QMBw+NSIBlZY/FunoX5YKoPF5Ew/bk0jkKFsyi+vBsIGLBHd+Jz+/rOUL4QoOR2n468grSrdCkU+76WsFn+gcg8v8xgSF0IDx4SoFpGHNg4SX32E3dYFZA/QcyKvCZ0tE= user@host", "SHA256:Qu8a0HJztUsvZ1O/fLkGrTGsuiVh9Wx1B3IcWmnkwYc"},
+		{"ecdsa p384", "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBDC6Q3qMHbiwnj9fY0KF3tnQDF//92wiKsWpT9YbLeJFYWU4gD5UPEdUlHzjSjQ84j4aBAQc+H2ec/mqHJZbyIYiBMpBxVVHWePjnn451q3BFQwq8L0YKTFAVu2chX6yIA==", "SHA256:GtVd5hk7U+SDJH7Bnz0PXgwDLnNRy1llhDE6Wcm5SkY"},
+		{"unparseable", "not a key", nil},
+		{"empty", "", nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.fingerprint, sshKeyFingerprint(tt.key).Value)
+		})
+	}
+}
+
 // gitlab.user.sshKey.lastUsedAt reads last_used_at. A key that has never been
 // used carries last_used_at: null and must stay nil, not a zero time.
 func TestDecodeUserSSHKeyLastUsedAt(t *testing.T) {

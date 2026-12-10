@@ -706,6 +706,13 @@ private gitlab.user.sshKey @defaults("id title createdAt") {
   // Ed25519 keys report 256. 0 when the public key cannot be parsed or the
   // size cannot be determined.
   bits int
+  // SHA256 fingerprint of the key
+  //
+  // Computed from the public key in the form ssh-keygen -l prints, for example
+  // SHA256:40t7+Jm9YaH6oozVWuD+uIVQt3IBb+mTdOtI7zFR3iQ. It matches
+  // gitlab.project.deployKey.fingerprintSHA256, so a user key also registered
+  // as a deploy key can be found. Null when the public key cannot be parsed.
+  fingerprintSHA256 string
   // Time the key was last used
   //
   // Null when the key has never been used. GitLab refreshes this at most once

@@ -1115,6 +1115,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gitlab.user.sshKey.bits": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGitlabUserSshKey).GetBits()).ToDataRes(types.Int)
 	},
+	"gitlab.user.sshKey.fingerprintSHA256": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabUserSshKey).GetFingerprintSHA256()).ToDataRes(types.String)
+	},
 	"gitlab.user.sshKey.lastUsedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGitlabUserSshKey).GetLastUsedAt()).ToDataRes(types.Time)
 	},
@@ -5119,6 +5122,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gitlab.user.sshKey.bits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGitlabUserSshKey).Bits, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gitlab.user.sshKey.fingerprintSHA256": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabUserSshKey).FingerprintSHA256, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"gitlab.user.sshKey.lastUsedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -11149,17 +11156,18 @@ type mqlGitlabUserSshKey struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlGitlabUserSshKeyInternal
-	Id         plugin.TValue[int64]
-	Title      plugin.TValue[string]
-	Key        plugin.TValue[string]
-	Algorithm  plugin.TValue[string]
-	Bits       plugin.TValue[int64]
-	LastUsedAt plugin.TValue[*time.Time]
-	CreatedAt  plugin.TValue[*time.Time]
-	ExpiresAt  plugin.TValue[*time.Time]
-	UsageType  plugin.TValue[string]
-	DaysOld    plugin.TValue[int64]
-	User       plugin.TValue[*mqlGitlabUser]
+	Id                plugin.TValue[int64]
+	Title             plugin.TValue[string]
+	Key               plugin.TValue[string]
+	Algorithm         plugin.TValue[string]
+	Bits              plugin.TValue[int64]
+	FingerprintSHA256 plugin.TValue[string]
+	LastUsedAt        plugin.TValue[*time.Time]
+	CreatedAt         plugin.TValue[*time.Time]
+	ExpiresAt         plugin.TValue[*time.Time]
+	UsageType         plugin.TValue[string]
+	DaysOld           plugin.TValue[int64]
+	User              plugin.TValue[*mqlGitlabUser]
 }
 
 // createGitlabUserSshKey creates a new instance of this resource
@@ -11217,6 +11225,10 @@ func (c *mqlGitlabUserSshKey) GetAlgorithm() *plugin.TValue[string] {
 
 func (c *mqlGitlabUserSshKey) GetBits() *plugin.TValue[int64] {
 	return &c.Bits
+}
+
+func (c *mqlGitlabUserSshKey) GetFingerprintSHA256() *plugin.TValue[string] {
+	return &c.FingerprintSHA256
 }
 
 func (c *mqlGitlabUserSshKey) GetLastUsedAt() *plugin.TValue[*time.Time] {

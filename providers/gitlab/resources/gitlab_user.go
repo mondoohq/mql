@@ -498,6 +498,7 @@ func (u *mqlGitlabUser) sshKeys() ([]any, error) {
 			"usageType":  llx.StringData(key.UsageType),
 		}
 		keyInfo["algorithm"], keyInfo["bits"] = sshKeyArgs(key.Key)
+		keyInfo["fingerprintSHA256"] = sshKeyFingerprint(key.Key)
 		mqlKey, err := CreateResource(u.MqlRuntime, "gitlab.user.sshKey", keyInfo)
 		if err != nil {
 			return nil, err
