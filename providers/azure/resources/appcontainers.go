@@ -77,6 +77,9 @@ type mqlAzureSubscriptionContainerAppServiceManagedEnvironmentDaprComponentInter
 
 type mqlAzureSubscriptionContainerAppServiceManagedEnvironmentCertificateInternal struct {
 	cacheSystemData any
+	// cacheKeyVaultURL is the Key Vault secret URL of a certificate imported
+	// from Key Vault, empty for an uploaded one
+	cacheKeyVaultURL string
 }
 
 type mqlAzureSubscriptionContainerAppServiceContainerAppRevisionInternal struct {
@@ -625,7 +628,7 @@ func (a *mqlAzureSubscriptionContainerAppServiceManagedEnvironment) certificates
 			if entry == nil {
 				continue
 			}
-			var subject, thumbprint, provisioningState, deploymentErrors, issuer, publicKeyHash string
+			var subject, thumbprint, provisioningState, deploymentErrors, issuer, publicKeyHash, keyVaultURL string
 			var issueDate, notAfter *time.Time
 			var validPtr *bool
 			sans := []any{}
@@ -657,6 +660,9 @@ func (a *mqlAzureSubscriptionContainerAppServiceManagedEnvironment) certificates
 				issueDate = p.IssueDate
 				notAfter = p.ExpirationDate
 				validPtr = p.Valid
+				if kv := p.CertificateKeyVaultProperties; kv != nil && kv.KeyVaultURL != nil {
+					keyVaultURL = *kv.KeyVaultURL
+				}
 			}
 			valid := false
 			if validPtr != nil {
@@ -687,7 +693,9 @@ func (a *mqlAzureSubscriptionContainerAppServiceManagedEnvironment) certificates
 			if err != nil {
 				return nil, err
 			}
-			mqlCert.(*mqlAzureSubscriptionContainerAppServiceManagedEnvironmentCertificate).cacheSystemData = sysData
+			envCert := mqlCert.(*mqlAzureSubscriptionContainerAppServiceManagedEnvironmentCertificate)
+			envCert.cacheSystemData = sysData
+			envCert.cacheKeyVaultURL = keyVaultURL
 			res = append(res, mqlCert)
 		}
 	}
@@ -741,6 +749,7 @@ func acaContainerAppToMQL(runtime *plugin.Runtime, entry *apps.ContainerApp) (pl
 	outboundIPs := []any{}
 	var ingressEnabled bool
 	var ingressExternal *bool
+	var ingressFqdn *string
 	var targetPort *int32
 	var transport, clientCertMode, stickySessions string
 	httpsOnly := true
@@ -796,6 +805,7 @@ func acaContainerAppToMQL(runtime *plugin.Runtime, entry *apps.ContainerApp) (pl
 				ingressEnabled = true
 				ing := cfg.Ingress
 				ingressExternal = ing.External
+				ingressFqdn = ing.Fqdn
 				targetPort = ing.TargetPort
 				if ing.Transport != nil {
 					transport = string(*ing.Transport)
@@ -939,6 +949,7 @@ func acaContainerAppToMQL(runtime *plugin.Runtime, entry *apps.ContainerApp) (pl
 			"latestRevisionFqdn":       llx.StringData(latestRevFqdn),
 			"ingressEnabled":           llx.BoolData(ingressEnabled),
 			"ingressExternal":          llx.BoolDataPtr(ingressExternal),
+			"ingressFqdn":              llx.StringDataPtr(ingressFqdn),
 			"targetPort":               llx.IntDataDefault(targetPort, 0),
 			"transport":                llx.StringData(transport),
 			"httpsOnly":                llx.BoolData(httpsOnly),
@@ -1773,6 +1784,16 @@ func (a *mqlAzureSubscriptionContainerAppServiceContainerApp) secrets() ([]any, 
 		res = append(res, mqlSec)
 	}
 	return res, nil
+}
+
+// keyVaultSecret resolves the Key Vault secret a certificate imported from
+// Key Vault is read from.
+func (a *mqlAzureSubscriptionContainerAppServiceManagedEnvironmentCertificate) keyVaultSecret() (*mqlAzureSubscriptionKeyVaultServiceSecret, error) {
+	if a.cacheKeyVaultURL == "" {
+		a.KeyVaultSecret.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return newKeyVaultSecretResource(a.MqlRuntime, a.cacheKeyVaultURL)
 }
 
 func (a *mqlAzureSubscriptionContainerAppServiceContainerAppSecret) keyVaultSecret() (*mqlAzureSubscriptionKeyVaultServiceSecret, error) {

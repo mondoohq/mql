@@ -3634,6 +3634,21 @@ microsoft.serviceprincipal @defaults("name") {
   signInAudience string
   // Preferred single sign-on mode
   preferredSingleSignOnMode string
+  // Thumbprint of the certificate that signs SAML tokens issued for the application
+  //
+  // Names the token signing certificate Microsoft Entra ID uses when it issues
+  // SAML tokens for this enterprise application. Empty when the application
+  // has no SAML signing certificate selected.
+  preferredTokenSigningKeyThumbprint string
+  // Certificate credential that signs SAML tokens issued for the application
+  //
+  // The entry of `keyCredentials` that holds the public certificate with the
+  // thumbprint in preferredTokenSigningKeyThumbprint, so its public key
+  // algorithm and size, signing algorithm, and validity can be audited
+  // through its `certificate` field, for example
+  // `tokenSigningKey.certificate.publicKeyBits`. Null when no SAML signing
+  // certificate is selected or no key credential carries that thumbprint.
+  tokenSigningKey() microsoft.keyCredential
   // Notification email addresses
   notificationEmailAddresses []string
   // App role assignment required

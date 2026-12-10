@@ -2077,6 +2077,7 @@ azure.subscription.containerAppService.containerApp.httpsOnly 13.10.2
 azure.subscription.containerAppService.containerApp.id 13.10.2
 azure.subscription.containerAppService.containerApp.ingressEnabled 13.10.2
 azure.subscription.containerAppService.containerApp.ingressExternal 13.10.2
+azure.subscription.containerAppService.containerApp.ingressFqdn 14.22.2
 azure.subscription.containerAppService.containerApp.ingressIpRestrictions 13.36.1
 azure.subscription.containerAppService.containerApp.initContainers 13.10.2
 azure.subscription.containerAppService.containerApp.ipRestriction 13.36.1
@@ -2164,6 +2165,7 @@ azure.subscription.containerAppService.managedEnvironment.certificate.deployment
 azure.subscription.containerAppService.managedEnvironment.certificate.id 13.10.2
 azure.subscription.containerAppService.managedEnvironment.certificate.issueDate 13.10.2
 azure.subscription.containerAppService.managedEnvironment.certificate.issuer 13.11.3
+azure.subscription.containerAppService.managedEnvironment.certificate.keyVaultSecret 14.22.2
 azure.subscription.containerAppService.managedEnvironment.certificate.name 13.10.2
 azure.subscription.containerAppService.managedEnvironment.certificate.notAfter 13.10.2
 azure.subscription.containerAppService.managedEnvironment.certificate.provisioningState 13.10.2
@@ -3772,6 +3774,7 @@ azure.subscription.keyVaultService.managedHsm.tenantId 13.3.3
 azure.subscription.keyVaultService.managedHsm.type 13.3.3
 azure.subscription.keyVaultService.managedHsms 13.3.3
 azure.subscription.keyVaultService.secret 9.0.1
+azure.subscription.keyVaultService.secret.certificate 14.22.2
 azure.subscription.keyVaultService.secret.contentType 9.0.1
 azure.subscription.keyVaultService.secret.created 9.0.1
 azure.subscription.keyVaultService.secret.enabled 9.0.1
@@ -6713,6 +6716,8 @@ azure.subscription.postgreSqlService.flexibleServer.replicationRole 13.35.1
 azure.subscription.postgreSqlService.flexibleServer.skuName 14.12.1
 azure.subscription.postgreSqlService.flexibleServer.skuTier 14.12.1
 azure.subscription.postgreSqlService.flexibleServer.sourceServer 13.35.1
+azure.subscription.postgreSqlService.flexibleServer.sslEnforcement 14.22.2
+azure.subscription.postgreSqlService.flexibleServer.sslMinProtocolVersion 14.22.2
 azure.subscription.postgreSqlService.flexibleServer.standbyAvailabilityZone 13.35.1
 azure.subscription.postgreSqlService.flexibleServer.state 13.35.1
 azure.subscription.postgreSqlService.flexibleServer.storageAutoGrow 13.35.1

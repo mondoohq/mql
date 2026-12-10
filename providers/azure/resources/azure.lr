@@ -10388,6 +10388,16 @@ private azure.subscription.postgreSqlService.flexibleServer @defaults("name loca
   maintenanceSchedule azure.subscription.maintenanceWindow
   // PostgreSQL server configuration
   configuration() []azure.subscription.sqlService.configuration
+  // Whether the server refuses connections that do not use TLS
+  //
+  // The `require_secure_transport` server parameter. True when it is `on`,
+  // which is the default, false when it is `off`.
+  sslEnforcement() bool
+  // Lowest TLS protocol version the server accepts
+  //
+  // The `ssl_min_protocol_version` server parameter, for example `TLSv1.2`
+  // or `TLSv1.3`. Null when the server does not report the parameter.
+  sslMinProtocolVersion() string
   // PostgreSQL server databases
   databases() []azure.subscription.postgreSqlService.database
   // PostgreSQL server firewall rules
@@ -12244,6 +12254,15 @@ private azure.subscription.keyVaultService.secret @defaults("id secretName") {
   //
   // Set for certificate-backed secrets created after 2025-06-01.
   previousVersion() azure.subscription.keyVaultService.secret
+  // Key Vault certificate this secret belongs to
+  //
+  // A Key Vault certificate keeps its certificate and private key in a
+  // secret of the same name and version, marked `managed`. For such a secret
+  // this is that certificate, with its policy, key properties, and the
+  // issued X.509 certificate, so a service that references a certificate by
+  // its secret can be audited for key type, key size, and signature
+  // algorithm. Null for a secret that is not managed by a certificate.
+  certificate() azure.subscription.keyVaultService.certificate
 }
 
 // Azure Monitor
@@ -19387,6 +19406,11 @@ private azure.subscription.containerAppService.managedEnvironment.certificate @d
   publicKeyHash string
   // Subject alternative names declared on the cert
   subjectAlternativeNames []string
+  // Key Vault secret the certificate is read from
+  //
+  // Set for a certificate the environment imports from Azure Key Vault
+  // instead of an uploaded file. Null for an uploaded certificate.
+  keyVaultSecret() azure.subscription.keyVaultService.secret
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
 }
@@ -19434,6 +19458,11 @@ azure.subscription.containerAppService.containerApp @defaults("name location pro
   //
   // Only meaningful when `ingressEnabled` is true; defaults to false when ingress is disabled.
   ingressExternal bool
+  // Hostname the app's ingress answers on
+  //
+  // The fully qualified domain name clients use to reach the app, stable
+  // across revisions. Null when ingress is disabled.
+  ingressFqdn string
   // Target port for ingress
   targetPort int
   // Allowed transport ("Auto", "Http", "Http2", "Tcp")

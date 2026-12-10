@@ -705,6 +705,78 @@ func keyVaultSecretArgs(id string, secret *azsecrets.Secret) map[string]*llx.Raw
 	return args
 }
 
+// keyVaultCertificateIDForSecret returns the ID of the certificate that owns
+// a managed secret: the same vault, name and version under /certificates/.
+// It returns an empty string for a secret no certificate manages, or an ID
+// that is not a secret ID.
+func keyVaultCertificateIDForSecret(secretID string, managed bool) string {
+	if !managed {
+		return ""
+	}
+	kvid, err := parseKeyVaultId(secretID)
+	if err != nil || kvid.Type != "secrets" || kvid.Name == "" {
+		return ""
+	}
+	id := strings.TrimSuffix(kvid.BaseUrl, "/") + "/certificates/" + kvid.Name
+	if kvid.Version != "" {
+		id += "/" + kvid.Version
+	}
+	return id
+}
+
+// certificate resolves the Key Vault certificate a managed secret belongs to.
+func (a *mqlAzureSubscriptionKeyVaultServiceSecret) certificate() (*mqlAzureSubscriptionKeyVaultServiceCertificate, error) {
+	certID := keyVaultCertificateIDForSecret(a.Id.Data, a.Managed.Data)
+	if certID == "" {
+		a.Certificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	kvid, err := parseKeyVaultId(certID)
+	if err != nil {
+		return nil, err
+	}
+	conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
+	client, err := azcertificates.NewClient(kvid.BaseUrl, conn.Token(), &azcertificates.ClientOptions{
+		ClientOptions: conn.ClientOptions(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	resp, err := client.GetCertificate(context.Background(), kvid.Name, kvid.Version, nil)
+	if err != nil {
+		return nil, classifyAzureRefusal(err, "Microsoft.KeyVault/vaults/certificates/read")
+	}
+	attrs := resp.Attributes
+	if attrs == nil {
+		attrs = &azcertificates.CertificateAttributes{}
+	}
+	id := certID
+	if resp.ID != nil && *resp.ID != "" {
+		id = string(*resp.ID)
+	}
+	res, err := CreateResource(a.MqlRuntime, "azure.subscription.keyVaultService.certificate",
+		map[string]*llx.RawData{
+			"id":            llx.StringData(id),
+			"tags":          llx.MapData(convert.PtrMapStrToInterface(resp.Tags), types.String),
+			"enabled":       llx.BoolDataPtr(attrs.Enabled),
+			"created":       llx.TimeDataPtr(attrs.Created),
+			"updated":       llx.TimeDataPtr(attrs.Updated),
+			"expires":       llx.TimeDataPtr(attrs.Expires),
+			"notBefore":     llx.TimeDataPtr(attrs.NotBefore),
+			"recoveryLevel": llx.StringDataPtr((*string)(attrs.RecoveryLevel)),
+			"x5t":           llx.StringData(hex.EncodeToString(resp.X509Thumbprint)),
+		})
+	if err != nil {
+		return nil, err
+	}
+	cert := res.(*mqlAzureSubscriptionKeyVaultServiceCertificate)
+	// the bundle was just read: share it, so certificate, key and secret of
+	// the resource need no second call
+	bundle := resp.Certificate
+	cert.bundleOnce.Do(func() { cert.bundle = &bundle })
+	return cert, nil
+}
+
 func (a *mqlAzureSubscriptionKeyVaultServiceVault) diagnosticSettings() ([]any, error) {
 	conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
 	return getDiagnosticSettings(a.Id.Data, a.MqlRuntime, conn)

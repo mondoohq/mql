@@ -118,9 +118,11 @@ func createWebAppResourceFromSite(runtime *plugin.Runtime, resourceType string, 
 	if resourceType == ResourceAzureSubscriptionWebServiceAppsite && site.Properties != nil {
 		args["httpsOnly"] = llx.BoolDataPtr(site.Properties.HTTPSOnly)
 		args["clientCertEnabled"] = llx.BoolDataPtr(site.Properties.ClientCertEnabled)
-		if site.Properties.ClientCertMode != nil {
-			args["clientCertMode"] = llx.StringData(string(*site.Properties.ClientCertMode))
-		}
+		// Set on every path, to null when Azure omits it (a function app hosted
+		// on Azure Container Apps reports no client certificate mode). A field
+		// left out of the args is never set on the resource, and reading it
+		// then returns neither data nor error.
+		args["clientCertMode"] = llx.StringDataPtr(stringEnumPtr(site.Properties.ClientCertMode))
 		args["enabled"] = llx.BoolDataPtr(site.Properties.Enabled)
 		args["state"] = llx.StringDataPtr(site.Properties.State)
 		args["defaultHostName"] = llx.StringDataPtr(site.Properties.DefaultHostName)

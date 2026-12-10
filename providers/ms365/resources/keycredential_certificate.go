@@ -6,8 +6,10 @@ package resources
 import (
 	"bytes"
 	"context"
+	"crypto/sha1" //nolint:gosec // certificate thumbprints are SHA-1
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -89,6 +91,28 @@ func certificatePem(key []byte) (string, error) {
 		return "", err
 	}
 	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})), nil
+}
+
+// certificateSHA1Thumbprint returns the upper-case hex SHA-1 fingerprint of
+// the certificate in key, the form Microsoft Graph reports thumbprints in. It
+// returns an empty string when key holds no parseable certificate.
+//
+// SHA-1 is not a choice here: preferredTokenSigningKeyThumbprint is defined as
+// the SHA-1 of the certificate, and the value is only compared with it to
+// find a credential. Nothing is protected by this digest.
+func certificateSHA1Thumbprint(key []byte) string {
+	if len(key) == 0 {
+		return ""
+	}
+	der := key
+	if block, _ := pem.Decode(bytes.TrimSpace(key)); block != nil {
+		der = block.Bytes
+	}
+	if _, err := x509.ParseCertificate(der); err != nil {
+		return ""
+	}
+	sum := sha1.Sum(der) //nolint:gosec // a certificate thumbprint is SHA-1 by definition
+	return strings.ToUpper(hex.EncodeToString(sum[:]))
 }
 
 func applicationKeyCredentials(runtime *plugin.Runtime, id string) *keyCredentialKeys {

@@ -5,6 +5,7 @@ package resources
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -201,4 +202,45 @@ func TestFetchOauthGrantsGroupsByClient(t *testing.T) {
 	assert.Equal(t, []string{"g-1", "g-3"}, ids("sp-1"))
 	assert.Equal(t, []string{"g-2"}, ids("sp-2"))
 	assert.Empty(t, ids("sp-3"), "a principal without grants has none")
+}
+
+func TestSigningKeyIndex(t *testing.T) {
+	cred := func(keyID, usage string) *mqlMicrosoftKeyCredential {
+		return &mqlMicrosoftKeyCredential{
+			KeyId: plugin.TValue[string]{Data: keyID},
+			Usage: plugin.TValue[string]{Data: usage},
+			Type:  plugin.TValue[string]{Data: keyCredentialTypeX509},
+		}
+	}
+	current := testCertDER(t, "current signing certificate")
+	previous := testCertDER(t, "previous signing certificate")
+	currentThumbprint := certificateSHA1Thumbprint(current)
+	require.Len(t, currentThumbprint, 40)
+
+	// Measured: Microsoft Entra ID tenant, Graph v1.0, 2026-12-10. A SAML
+	// enterprise application registers its signing certificate twice, as a
+	// Sign and a Verify credential of type AsymmetricX509Cert, and
+	// preferredTokenSigningKeyThumbprint is the 40 character upper-case hex
+	// SHA-1 of the certificate. The certificates here are generated.
+	sign := cred("11111111-1111-1111-1111-111111111111", "Sign")
+	verify := cred("22222222-2222-2222-2222-222222222222", "Verify")
+	old := cred("33333333-3333-3333-3333-333333333333", "Verify")
+	creds := []*mqlMicrosoftKeyCredential{sign, verify, old}
+	keys := map[string][]byte{
+		sign.KeyId.Data:   current,
+		verify.KeyId.Data: current,
+		old.KeyId.Data:    previous,
+	}
+	assert.Equal(t, 1, signingKeyIndex(creds, keys, currentThumbprint), "the Verify credential is the public half")
+	assert.Equal(t, 1, signingKeyIndex(creds, keys, strings.ToLower(currentThumbprint)), "hex case does not matter")
+	assert.Equal(t, 2, signingKeyIndex(creds, keys, certificateSHA1Thumbprint(previous)))
+
+	// Synthetic: Graph returns no key data for the Verify half; the Sign
+	// credential with the same certificate is the only match.
+	assert.Equal(t, 0, signingKeyIndex(creds, map[string][]byte{sign.KeyId.Data: current}, currentThumbprint))
+	// Synthetic: the thumbprint names a certificate no credential holds.
+	assert.Equal(t, -1, signingKeyIndex(creds, keys, "0000000000000000000000000000000000000000"))
+	assert.Equal(t, -1, signingKeyIndex(nil, nil, currentThumbprint))
+	// Synthetic: a credential without key data never matches an empty thumbprint.
+	assert.Equal(t, -1, signingKeyIndex(creds, map[string][]byte{}, ""))
 }

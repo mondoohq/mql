@@ -8,12 +8,15 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/sha1" //nolint:gosec // certificate thumbprints are SHA-1
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/pem"
 	"errors"
 	"math/big"
+	"strings"
 	"testing"
 	"time"
 
@@ -203,4 +206,20 @@ func TestBase64CertificateBytes(t *testing.T) {
 		_, err := base64CertificateBytes("not*base64")
 		assert.Error(t, err)
 	})
+}
+
+func TestCertificateSHA1Thumbprint(t *testing.T) {
+	// Synthetic: a generated certificate. The expected value is the SHA-1 of
+	// its DER encoding, which is what `openssl x509 -fingerprint -sha1` prints.
+	der := testCertDER(t, "thumbprint")
+	sum := sha1.Sum(der) //nolint:gosec // certificate thumbprints are SHA-1
+	want := strings.ToUpper(hex.EncodeToString(sum[:]))
+
+	assert.Equal(t, want, certificateSHA1Thumbprint(der))
+	// Synthetic: a credential uploaded as PEM text has the same thumbprint.
+	pemText := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+	assert.Equal(t, want, certificateSHA1Thumbprint(pemText))
+	// Synthetic: no data and data that is no certificate have no thumbprint.
+	assert.Empty(t, certificateSHA1Thumbprint(nil))
+	assert.Empty(t, certificateSHA1Thumbprint([]byte("not a certificate")))
 }
