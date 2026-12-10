@@ -5,6 +5,7 @@ package resources
 
 import (
 	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/oracle/oci-go-sdk/v65/apigateway"
@@ -429,4 +430,49 @@ func TestFlattenApiRouteDynamicBackend(t *testing.T) {
 	stockOnly := flattenApiRoute(routes[2])
 	assert.Nil(t, stockOnly.IsSslVerifyDisabled)
 	assert.Empty(t, stockOnly.BackendURLs)
+}
+
+func TestApigatewayCertificateSubjectNames(t *testing.T) {
+	// Measured: OCI API Gateway us-sanjose-1, list vs get, 2026-12-09.
+	// ListCertificates returned "subject-names": null for a certificate whose
+	// GetCertificate returned the two names below (CN and SAN, both the same
+	// host).
+	t.Run("listing null, detail has names", func(t *testing.T) {
+		calls := 0
+		got, err := apigatewayCertificateSubjectNames(nil, true, func() ([]string, error) {
+			calls++
+			return []string{"mqlv-gw.example.com", "mqlv-gw.example.com"}, nil
+		})
+		require.NoError(t, err)
+		assert.Equal(t, []string{"mqlv-gw.example.com", "mqlv-gw.example.com"}, got)
+		assert.Equal(t, 1, calls)
+	})
+
+	// Synthetic: a listing that does carry the names; no target showed this.
+	t.Run("listing has names, no fetch", func(t *testing.T) {
+		got, err := apigatewayCertificateSubjectNames([]string{"a.example.com"}, true, func() ([]string, error) {
+			t.Fatal("fetch must not run when the listing has names")
+			return nil, nil
+		})
+		require.NoError(t, err)
+		assert.Equal(t, []string{"a.example.com"}, got)
+	})
+
+	// Synthetic: no region to call GetCertificate in; no target showed this.
+	t.Run("no region, no fetch", func(t *testing.T) {
+		got, err := apigatewayCertificateSubjectNames(nil, false, func() ([]string, error) {
+			t.Fatal("fetch must not run without a region")
+			return nil, nil
+		})
+		require.NoError(t, err)
+		assert.Empty(t, got)
+	})
+
+	// Synthetic: GetCertificate fails; no target showed this.
+	t.Run("detail error is returned", func(t *testing.T) {
+		_, err := apigatewayCertificateSubjectNames(nil, true, func() ([]string, error) {
+			return nil, errors.New("denied")
+		})
+		assert.EqualError(t, err, "denied")
+	})
 }

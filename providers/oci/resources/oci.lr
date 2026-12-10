@@ -9903,7 +9903,7 @@ private oci.apigateway.certificate @defaults("name") {
   // Compartment containing the certificate
   compartment() oci.compartment
   // Subject names secured by the certificate (CN plus SANs)
-  subjectNames []string
+  subjectNames() []string
   // Certificate expiration time
   timeNotValidAfter time
   // Certificates the gateway presents, parsed

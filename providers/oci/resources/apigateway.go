@@ -668,12 +668,9 @@ func (o *mqlOciApigateway) certificates() ([]any, error) {
 					notValidAfter = &c.TimeNotValidAfter.Time
 				}
 
-				subjectNames := convert.SliceAnyToInterface(c.SubjectNames)
-
 				mqlInstance, err := createOciResourceInCompartment(o.MqlRuntime, "oci.apigateway.certificate", stringValue(c.CompartmentId), map[string]*llx.RawData{
 					"id":                llx.StringDataPtr(c.Id),
 					"name":              llx.StringDataPtr(c.DisplayName),
-					"subjectNames":      llx.ArrayData(subjectNames, types.String),
 					"timeNotValidAfter": llx.TimeDataPtr(notValidAfter),
 					"state":             llx.StringData(string(c.LifecycleState)),
 					"created":           llx.TimeDataPtr(created),
@@ -685,7 +682,9 @@ func (o *mqlOciApigateway) certificates() ([]any, error) {
 				if err != nil {
 					return nil, err
 				}
-				mqlInstance.(*mqlOciApigatewayCertificate).cacheRegion = region
+				mqlCert := mqlInstance.(*mqlOciApigatewayCertificate)
+				mqlCert.cacheRegion = region
+				mqlCert.cacheSubjectNames = c.SubjectNames
 				res = append(res, mqlInstance)
 			}
 			return res, nil
@@ -725,7 +724,53 @@ func (o *mqlOciApigatewayCertificate) id() (string, error) {
 
 type mqlOciApigatewayCertificateInternal struct {
 	ociCompartmentRef
-	cacheRegion string
+	cacheRegion       string
+	cacheSubjectNames []string
+	detail            ociLazy[*apigateway.Certificate]
+}
+
+// getDetail reads the certificate with GetCertificate, once per certificate.
+// It carries the PEM and intermediates, which the listing never returns, and
+// the subject names, which the listing returns as null.
+func (o *mqlOciApigatewayCertificate) getDetail() (*apigateway.Certificate, error) {
+	return o.detail.get(func() (*apigateway.Certificate, error) {
+		conn := o.MqlRuntime.Connection.(*connection.OciConnection)
+		svc, err := conn.ApiGatewayClient(o.cacheRegion)
+		if err != nil {
+			return nil, err
+		}
+		resp, err := svc.GetCertificate(context.Background(), apigateway.GetCertificateRequest{
+			CertificateId: new(o.Id.Data),
+		})
+		if err != nil {
+			return nil, err
+		}
+		return &resp.Certificate, nil
+	})
+}
+
+func (o *mqlOciApigatewayCertificate) subjectNames() ([]any, error) {
+	names, err := apigatewayCertificateSubjectNames(o.cacheSubjectNames, o.cacheRegion != "", func() ([]string, error) {
+		detail, err := o.getDetail()
+		if err != nil {
+			return nil, err
+		}
+		return detail.SubjectNames, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return convert.SliceAnyToInterface(names), nil
+}
+
+// apigatewayCertificateSubjectNames returns the listing's subject names, or
+// the ones GetCertificate returns when the listing has none. ListCertificates
+// returns subjectNames as null although the SDK marks the field mandatory.
+func apigatewayCertificateSubjectNames(listed []string, canFetch bool, fetch func() ([]string, error)) ([]string, error) {
+	if len(listed) > 0 || !canFetch {
+		return listed, nil
+	}
+	return fetch()
 }
 
 // certificates reads the certificate's PEM, which the listing leaves out, and
@@ -734,19 +779,12 @@ func (o *mqlOciApigatewayCertificate) certificates() ([]any, error) {
 	if !ociStateHasContent(o.State.Data) || o.cacheRegion == "" {
 		return []any{}, nil
 	}
-	conn := o.MqlRuntime.Connection.(*connection.OciConnection)
-	svc, err := conn.ApiGatewayClient(o.cacheRegion)
-	if err != nil {
-		return nil, err
-	}
-	resp, err := svc.GetCertificate(context.Background(), apigateway.GetCertificateRequest{
-		CertificateId: new(o.Id.Data),
-	})
+	detail, err := o.getDetail()
 	if err != nil {
 		return nil, err
 	}
 	return ociNetworkCertificates(o.MqlRuntime,
-		ociCertificateBundle(stringValue(resp.Certificate.Certificate), stringValue(resp.IntermediateCertificates)))
+		ociCertificateBundle(stringValue(detail.Certificate), stringValue(detail.IntermediateCertificates)))
 }
 
 func (o *mqlOciApigatewayDeployment) region() (*mqlOciRegion, error) {
