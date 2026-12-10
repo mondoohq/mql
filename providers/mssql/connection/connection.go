@@ -193,6 +193,9 @@ func (c *MssqlConnection) dial() (*sql.DB, error) {
 	var connector driver.Connector
 	var err error
 	if c.auth == "azure" {
+		// azuread.NewConnector takes only a DSN and builds its own driver
+		// config, so it offers no place for the TLS session hook. The TLS
+		// session fields read null on this path.
 		connector, err = azuread.NewConnector(dsn)
 	} else {
 		connector, err = c.connector(dsn)

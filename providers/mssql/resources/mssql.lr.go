@@ -1668,7 +1668,7 @@ func (c *mqlMssql) MqlID() string {
 type mqlMssqlServer struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlMssqlServerInternal it will be used here
+	mqlMssqlServerInternal
 	Name                       plugin.TValue[string]
 	MachineName                plugin.TValue[string]
 	InstanceName               plugin.TValue[string]

@@ -8,26 +8,38 @@ import (
 	"database/sql"
 	"encoding/pem"
 	"strings"
+	"sync"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/mssql/connection"
 )
 
+type mqlMssqlServerInternal struct {
+	tlsOnce  sync.Once
+	tlsState connection.TLSSession
+	tlsOk    bool
+	tlsErr   error
+}
+
 // tlsSession returns the TLS session of the scan's connection. A query runs
 // first so the pool has dialed, and so the handshake has happened, at least
-// once.
+// once. The result is read once and shared by every TLS field.
 func (c *mqlMssqlServer) tlsSession() (connection.TLSSession, bool, error) {
-	conn := mssqlConnection(c.MqlRuntime)
-	client, err := conn.Client()
-	if err != nil {
-		return connection.TLSSession{}, false, err
-	}
-	if err := client.PingContext(mssqlContext()); err != nil {
-		return connection.TLSSession{}, false, err
-	}
-	session, ok := conn.TLSSession()
-	return session, ok, nil
+	c.tlsOnce.Do(func() {
+		conn := mssqlConnection(c.MqlRuntime)
+		client, err := conn.Client()
+		if err != nil {
+			c.tlsErr = err
+			return
+		}
+		if err := client.PingContext(mssqlContext()); err != nil {
+			c.tlsErr = err
+			return
+		}
+		c.tlsState, c.tlsOk = conn.TLSSession()
+	})
+	return c.tlsState, c.tlsOk, c.tlsErr
 }
 
 func (c *mqlMssqlServer) serverCertificates() ([]any, error) {
