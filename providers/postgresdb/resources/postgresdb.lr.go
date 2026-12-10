@@ -233,6 +233,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"postgresdb.instance.sslLibrary": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPostgresdbInstance).GetSslLibrary()).ToDataRes(types.String)
 	},
+	"postgresdb.instance.serverCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetServerCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"postgresdb.instance.negotiatedTlsVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetNegotiatedTlsVersion()).ToDataRes(types.String)
+	},
+	"postgresdb.instance.negotiatedCipherSuite": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetNegotiatedCipherSuite()).ToDataRes(types.String)
+	},
+	"postgresdb.instance.negotiatedKeyExchangeGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresdbInstance).GetNegotiatedKeyExchangeGroup()).ToDataRes(types.String)
+	},
 	"postgresdb.instance.pgConfig": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPostgresdbInstance).GetPgConfig()).ToDataRes(types.Map(types.String, types.String))
 	},
@@ -737,6 +749,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"postgresdb.instance.sslLibrary": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlPostgresdbInstance).SslLibrary, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.serverCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).ServerCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.negotiatedTlsVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).NegotiatedTlsVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.negotiatedCipherSuite": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).NegotiatedCipherSuite, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"postgresdb.instance.negotiatedKeyExchangeGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresdbInstance).NegotiatedKeyExchangeGroup, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"postgresdb.instance.pgConfig": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1448,42 +1476,46 @@ type mqlPostgresdbInstance struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlPostgresdbInstanceInternal
-	Version                plugin.TValue[string]
-	VersionBanner          plugin.TValue[string]
-	SystemIdentifier       plugin.TValue[string]
-	StartTime              plugin.TValue[*time.Time]
-	InRecovery             plugin.TValue[bool]
-	Ssl                    plugin.TValue[bool]
-	PasswordEncryption     plugin.TValue[string]
-	ListenAddresses        plugin.TValue[string]
-	SslMinProtocolVersion  plugin.TValue[string]
-	SslMaxProtocolVersion  plugin.TValue[string]
-	SslCiphers             plugin.TValue[string]
-	SslTls13Ciphers        plugin.TValue[[]any]
-	SslGroups              plugin.TValue[[]any]
-	SslPreferServerCiphers plugin.TValue[bool]
-	SslLibrary             plugin.TValue[string]
-	PgConfig               plugin.TValue[map[string]any]
-	ShareDir               plugin.TValue[string]
-	PkgLibDir              plugin.TValue[string]
-	BinDir                 plugin.TValue[string]
-	LibDir                 plugin.TValue[string]
-	SysConfDir             plugin.TValue[string]
-	ControlVersion         plugin.TValue[int64]
-	CatalogVersion         plugin.TValue[int64]
-	ControlLastModified    plugin.TValue[*time.Time]
-	CheckpointLsn          plugin.TValue[string]
-	CheckpointTime         plugin.TValue[*time.Time]
-	DataChecksumVersion    plugin.TValue[int64]
-	WalSegmentSize         plugin.TValue[int64]
-	BlockSize              plugin.TValue[int64]
-	Settings               plugin.TValue[[]any]
-	Roles                  plugin.TValue[[]any]
-	Databases              plugin.TValue[[]any]
-	Tablespaces            plugin.TValue[[]any]
-	HbaRules               plugin.TValue[[]any]
-	ReplicationSlots       plugin.TValue[[]any]
-	Subscriptions          plugin.TValue[[]any]
+	Version                    plugin.TValue[string]
+	VersionBanner              plugin.TValue[string]
+	SystemIdentifier           plugin.TValue[string]
+	StartTime                  plugin.TValue[*time.Time]
+	InRecovery                 plugin.TValue[bool]
+	Ssl                        plugin.TValue[bool]
+	PasswordEncryption         plugin.TValue[string]
+	ListenAddresses            plugin.TValue[string]
+	SslMinProtocolVersion      plugin.TValue[string]
+	SslMaxProtocolVersion      plugin.TValue[string]
+	SslCiphers                 plugin.TValue[string]
+	SslTls13Ciphers            plugin.TValue[[]any]
+	SslGroups                  plugin.TValue[[]any]
+	SslPreferServerCiphers     plugin.TValue[bool]
+	SslLibrary                 plugin.TValue[string]
+	ServerCertificates         plugin.TValue[[]any]
+	NegotiatedTlsVersion       plugin.TValue[string]
+	NegotiatedCipherSuite      plugin.TValue[string]
+	NegotiatedKeyExchangeGroup plugin.TValue[string]
+	PgConfig                   plugin.TValue[map[string]any]
+	ShareDir                   plugin.TValue[string]
+	PkgLibDir                  plugin.TValue[string]
+	BinDir                     plugin.TValue[string]
+	LibDir                     plugin.TValue[string]
+	SysConfDir                 plugin.TValue[string]
+	ControlVersion             plugin.TValue[int64]
+	CatalogVersion             plugin.TValue[int64]
+	ControlLastModified        plugin.TValue[*time.Time]
+	CheckpointLsn              plugin.TValue[string]
+	CheckpointTime             plugin.TValue[*time.Time]
+	DataChecksumVersion        plugin.TValue[int64]
+	WalSegmentSize             plugin.TValue[int64]
+	BlockSize                  plugin.TValue[int64]
+	Settings                   plugin.TValue[[]any]
+	Roles                      plugin.TValue[[]any]
+	Databases                  plugin.TValue[[]any]
+	Tablespaces                plugin.TValue[[]any]
+	HbaRules                   plugin.TValue[[]any]
+	ReplicationSlots           plugin.TValue[[]any]
+	Subscriptions              plugin.TValue[[]any]
 }
 
 // createPostgresdbInstance creates a new instance of this resource
@@ -1589,6 +1621,40 @@ func (c *mqlPostgresdbInstance) GetSslPreferServerCiphers() *plugin.TValue[bool]
 func (c *mqlPostgresdbInstance) GetSslLibrary() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.SslLibrary, func() (string, error) {
 		return c.sslLibrary()
+	})
+}
+
+func (c *mqlPostgresdbInstance) GetServerCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ServerCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("postgresdb.instance", c.__id, "serverCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.serverCertificates()
+	})
+}
+
+func (c *mqlPostgresdbInstance) GetNegotiatedTlsVersion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.NegotiatedTlsVersion, func() (string, error) {
+		return c.negotiatedTlsVersion()
+	})
+}
+
+func (c *mqlPostgresdbInstance) GetNegotiatedCipherSuite() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.NegotiatedCipherSuite, func() (string, error) {
+		return c.negotiatedCipherSuite()
+	})
+}
+
+func (c *mqlPostgresdbInstance) GetNegotiatedKeyExchangeGroup() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.NegotiatedKeyExchangeGroup, func() (string, error) {
+		return c.negotiatedKeyExchangeGroup()
 	})
 }
 
