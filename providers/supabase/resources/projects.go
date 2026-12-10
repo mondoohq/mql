@@ -5,7 +5,10 @@ package resources
 
 import (
 	"context"
+	"encoding/base64"
+	"math/big"
 	"net/url"
+	"strings"
 	"sync"
 	"time"
 
@@ -494,6 +497,121 @@ func (p *mqlSupabaseProject) thirdPartyAuth() ([]any, error) {
 			"updatedAt":     llx.TimeDataPtr(rec.UpdatedAt.Time()),
 			"resolvedAt":    llx.TimeDataPtr(rec.ResolvedAt.Time()),
 		})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, obj)
+	}
+	return res, nil
+}
+
+// --- JWT signing keys -----------------------------------------------------
+
+// signingKeysRecord is the body of
+// GET /v1/projects/{ref}/config/auth/signing-keys.
+type signingKeysRecord struct {
+	Keys []signingKeyRecord `json:"keys"`
+}
+
+type signingKeyRecord struct {
+	ID        string        `json:"id"`
+	Algorithm string        `json:"algorithm"`
+	Status    string        `json:"status"`
+	PublicJwk *publicJwkRec `json:"public_jwk"`
+	CreatedAt apiTime       `json:"created_at"`
+	UpdatedAt apiTime       `json:"updated_at"`
+}
+
+// publicJwkRec holds the members of a public JWK that describe the key. Only
+// these are decoded, so a private member (d, p, q) or the shared secret of a
+// symmetric key (k) cannot reach a resource even if the API sent one.
+type publicJwkRec struct {
+	Kty string `json:"kty"`
+	Crv string `json:"crv"`
+	N   string `json:"n"`
+}
+
+// curveSizes maps the named curves of EC keys (RFC 7518) to their size in
+// bits, and those of OKP keys (RFC 8037) to the length of the encoded public
+// key in bits, as the network provider reports certificate keys.
+var curveSizes = map[string]int64{
+	"P-256":     256,
+	"P-384":     384,
+	"P-521":     521,
+	"secp256k1": 256,
+	"Ed25519":   256,
+	"Ed448":     456,
+}
+
+// keySize returns the size in bits of the public key: the modulus length of
+// an RSA key, the size of the named curve of an EC key, or the encoded public
+// key length of an OKP key. It returns
+// nil when there is no public key or its size cannot be determined.
+func (j *publicJwkRec) keySize() *int64 {
+	if j == nil {
+		return nil
+	}
+	switch j.Kty {
+	case "RSA":
+		if j.N == "" {
+			return nil
+		}
+		// RFC 7518 encodes n as unpadded base64url; tolerate padding.
+		raw, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(j.N, "="))
+		if err != nil {
+			return nil
+		}
+		bits := int64(new(big.Int).SetBytes(raw).BitLen())
+		if bits == 0 {
+			return nil
+		}
+		return &bits
+	case "EC", "OKP":
+		size, ok := curveSizes[j.Crv]
+		if !ok {
+			return nil
+		}
+		return &size
+	}
+	return nil
+}
+
+// signingKeyArgs maps a signing key onto resource arguments. A key without a
+// public JWK, such as an HS256 key, reads null for its key type, curve, and
+// size.
+func signingKeyArgs(projectRef string, rec *signingKeyRecord) map[string]*llx.RawData {
+	var kty, crv *string
+	if rec.PublicJwk != nil {
+		if rec.PublicJwk.Kty != "" {
+			kty = &rec.PublicJwk.Kty
+		}
+		if rec.PublicJwk.Crv != "" {
+			crv = &rec.PublicJwk.Crv
+		}
+	}
+	return map[string]*llx.RawData{
+		"__id":      llx.StringData(projectRef + "/signingKey/" + rec.ID),
+		"id":        llx.StringData(rec.ID),
+		"algorithm": llx.StringData(rec.Algorithm),
+		"status":    llx.StringData(rec.Status),
+		"keyType":   llx.StringDataPtr(kty),
+		"curve":     llx.StringDataPtr(crv),
+		"keySize":   llx.IntDataPtr(rec.PublicJwk.keySize()),
+		"createdAt": llx.TimeDataPtr(rec.CreatedAt.Time()),
+		"updatedAt": llx.TimeDataPtr(rec.UpdatedAt.Time()),
+	}
+}
+
+func (p *mqlSupabaseProject) signingKeys() ([]any, error) {
+	c := supabaseConn(p.MqlRuntime)
+	var rec signingKeysRecord
+	if err := c.Get(context.Background(), p.projectPath("/config/auth/signing-keys"), nil, &rec); err != nil {
+		return nil, connection.Classify(err)
+	}
+
+	res := []any{}
+	for i := range rec.Keys {
+		obj, err := CreateResource(p.MqlRuntime, "supabase.project.signingKey", signingKeyArgs(p.Ref.Data, &rec.Keys[i]))
 		if err != nil {
 			return nil, err
 		}

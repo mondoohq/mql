@@ -68,7 +68,8 @@ private supabase.organization.member @defaults("email roleName mfaEnabled") @mat
 // sslEnforcement of a project's settings, `apiKeys` its API keys,
 // `legacyApiKeysEnabled` whether the legacy JWT keys work, and `branches`,
 // `edgeFunctions`, `edgeFunctionSecrets`, `thirdPartyAuth`, and `networkBans`
-// the matching objects. Beyond those, `tables` reports row-level security on
+// the matching objects. `signingKeys` lists the keys that sign the project's
+// Auth tokens with their algorithm and status. Beyond those, `tables` reports row-level security on
 // each table with its policies, `securityLints` the findings of the Supabase
 // security advisor, and `buckets` the storage buckets. Select a project with
 // `supabase.projects.where(name == "production")`.
@@ -115,6 +116,11 @@ private supabase.project @defaults("name region status") @maturity("preview") {
   edgeFunctionSecrets() []supabase.project.edgeFunctionSecret
   // Third-party authentication providers whose tokens the project accepts
   thirdPartyAuth() []supabase.project.thirdPartyAuthProvider
+  // Keys that sign the access tokens Supabase Auth issues for the project
+  //
+  // Only the algorithm, status, and public key parameters are reported, never
+  // private key material or the shared secret of an HS256 key.
+  signingKeys() []supabase.project.signingKey
   // IPv4 addresses currently banned from connecting to the database
   networkBans() []string
   // Findings of the Supabase security advisor for the project
@@ -362,6 +368,43 @@ private supabase.project.thirdPartyAuthProvider @defaults("type oidcIssuerUrl") 
   updatedAt time
   // Time the signing keys were last resolved
   resolvedAt time
+}
+
+// JWT signing key of a Supabase project
+//
+// A key that Supabase Auth uses to sign, or accepts to verify, the project's
+// access tokens. `status` tells the key signing new tokens (in_use) apart from
+// one prepared for the next rotation (standby), one still accepted for tokens
+// it signed before (previously_used), and one no longer accepted (revoked).
+// `algorithm` is HS256 for a shared secret and RS256, ES256, or EdDSA for an
+// asymmetric key, whose public key parameters are in `keyType`, `curve`, and
+// `keySize`. Select the active key with
+// `supabase.projects[0].signingKeys.where(status == "in_use")`.
+private supabase.project.signingKey @defaults("algorithm status") @maturity("preview") {
+  // Key identifier, the kid of the tokens it signs
+  id string
+  // Signing algorithm: HS256, RS256, ES256, or EdDSA
+  algorithm string
+  // Key status: in_use, standby, previously_used, or revoked
+  status string
+  // Key type of the public key (kty), for example RSA, EC, or OKP
+  //
+  // Null for an HS256 key, which has no public key.
+  keyType string
+  // Curve of an EC or OKP public key (crv), for example P-256 or Ed25519
+  //
+  // Null for RSA and HS256 keys.
+  curve string
+  // Key size in bits
+  //
+  // The modulus length of an RSA key, the size of the curve of an EC key, or
+  // the length of the encoded public key of an OKP key (256 for Ed25519, 456
+  // for Ed448). Null for an HS256 key.
+  keySize int
+  // Time the key was created
+  createdAt time
+  // Time the key was last updated
+  updatedAt time
 }
 
 // Finding of the Supabase security advisor

@@ -27,6 +27,7 @@ const (
 	ResourceSupabaseProjectEdgeFunction           string = "supabase.project.edgeFunction"
 	ResourceSupabaseProjectEdgeFunctionSecret     string = "supabase.project.edgeFunctionSecret"
 	ResourceSupabaseProjectThirdPartyAuthProvider string = "supabase.project.thirdPartyAuthProvider"
+	ResourceSupabaseProjectSigningKey             string = "supabase.project.signingKey"
 	ResourceSupabaseProjectAdvisorLint            string = "supabase.project.advisorLint"
 	ResourceSupabaseProjectBucket                 string = "supabase.project.bucket"
 	ResourceSupabaseProjectApiKey                 string = "supabase.project.apiKey"
@@ -85,6 +86,10 @@ func init() {
 		"supabase.project.thirdPartyAuthProvider": {
 			// to override args, implement: initSupabaseProjectThirdPartyAuthProvider(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createSupabaseProjectThirdPartyAuthProvider,
+		},
+		"supabase.project.signingKey": {
+			// to override args, implement: initSupabaseProjectSigningKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createSupabaseProjectSigningKey,
 		},
 		"supabase.project.advisorLint": {
 			// to override args, implement: initSupabaseProjectAdvisorLint(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -282,6 +287,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"supabase.project.thirdPartyAuth": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSupabaseProject).GetThirdPartyAuth()).ToDataRes(types.Array(types.Resource("supabase.project.thirdPartyAuthProvider")))
+	},
+	"supabase.project.signingKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSupabaseProject).GetSigningKeys()).ToDataRes(types.Array(types.Resource("supabase.project.signingKey")))
 	},
 	"supabase.project.networkBans": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSupabaseProject).GetNetworkBans()).ToDataRes(types.Array(types.String))
@@ -534,6 +542,30 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"supabase.project.thirdPartyAuthProvider.resolvedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSupabaseProjectThirdPartyAuthProvider).GetResolvedAt()).ToDataRes(types.Time)
+	},
+	"supabase.project.signingKey.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSupabaseProjectSigningKey).GetId()).ToDataRes(types.String)
+	},
+	"supabase.project.signingKey.algorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSupabaseProjectSigningKey).GetAlgorithm()).ToDataRes(types.String)
+	},
+	"supabase.project.signingKey.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSupabaseProjectSigningKey).GetStatus()).ToDataRes(types.String)
+	},
+	"supabase.project.signingKey.keyType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSupabaseProjectSigningKey).GetKeyType()).ToDataRes(types.String)
+	},
+	"supabase.project.signingKey.curve": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSupabaseProjectSigningKey).GetCurve()).ToDataRes(types.String)
+	},
+	"supabase.project.signingKey.keySize": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSupabaseProjectSigningKey).GetKeySize()).ToDataRes(types.Int)
+	},
+	"supabase.project.signingKey.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSupabaseProjectSigningKey).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"supabase.project.signingKey.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSupabaseProjectSigningKey).GetUpdatedAt()).ToDataRes(types.Time)
 	},
 	"supabase.project.advisorLint.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSupabaseProjectAdvisorLint).GetName()).ToDataRes(types.String)
@@ -855,6 +887,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"supabase.project.thirdPartyAuth": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlSupabaseProject).ThirdPartyAuth, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"supabase.project.signingKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSupabaseProject).SigningKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"supabase.project.networkBans": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1219,6 +1255,42 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"supabase.project.thirdPartyAuthProvider.resolvedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlSupabaseProjectThirdPartyAuthProvider).ResolvedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"supabase.project.signingKey.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSupabaseProjectSigningKey).__id, ok = v.Value.(string)
+		return
+	},
+	"supabase.project.signingKey.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSupabaseProjectSigningKey).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"supabase.project.signingKey.algorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSupabaseProjectSigningKey).Algorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"supabase.project.signingKey.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSupabaseProjectSigningKey).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"supabase.project.signingKey.keyType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSupabaseProjectSigningKey).KeyType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"supabase.project.signingKey.curve": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSupabaseProjectSigningKey).Curve, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"supabase.project.signingKey.keySize": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSupabaseProjectSigningKey).KeySize, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"supabase.project.signingKey.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSupabaseProjectSigningKey).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"supabase.project.signingKey.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSupabaseProjectSigningKey).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"supabase.project.advisorLint.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1779,6 +1851,7 @@ type mqlSupabaseProject struct {
 	EdgeFunctions          plugin.TValue[[]any]
 	EdgeFunctionSecrets    plugin.TValue[[]any]
 	ThirdPartyAuth         plugin.TValue[[]any]
+	SigningKeys            plugin.TValue[[]any]
 	NetworkBans            plugin.TValue[[]any]
 	SecurityLints          plugin.TValue[[]any]
 	Buckets                plugin.TValue[[]any]
@@ -1973,6 +2046,22 @@ func (c *mqlSupabaseProject) GetThirdPartyAuth() *plugin.TValue[[]any] {
 		}
 
 		return c.thirdPartyAuth()
+	})
+}
+
+func (c *mqlSupabaseProject) GetSigningKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SigningKeys, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("supabase.project", c.__id, "signingKeys")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.signingKeys()
 	})
 }
 
@@ -2787,6 +2876,85 @@ func (c *mqlSupabaseProjectThirdPartyAuthProvider) GetUpdatedAt() *plugin.TValue
 
 func (c *mqlSupabaseProjectThirdPartyAuthProvider) GetResolvedAt() *plugin.TValue[*time.Time] {
 	return &c.ResolvedAt
+}
+
+// mqlSupabaseProjectSigningKey for the supabase.project.signingKey resource
+type mqlSupabaseProjectSigningKey struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlSupabaseProjectSigningKeyInternal it will be used here
+	Id        plugin.TValue[string]
+	Algorithm plugin.TValue[string]
+	Status    plugin.TValue[string]
+	KeyType   plugin.TValue[string]
+	Curve     plugin.TValue[string]
+	KeySize   plugin.TValue[int64]
+	CreatedAt plugin.TValue[*time.Time]
+	UpdatedAt plugin.TValue[*time.Time]
+}
+
+// createSupabaseProjectSigningKey creates a new instance of this resource
+func createSupabaseProjectSigningKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlSupabaseProjectSigningKey{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("supabase.project.signingKey", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlSupabaseProjectSigningKey) MqlName() string {
+	return "supabase.project.signingKey"
+}
+
+func (c *mqlSupabaseProjectSigningKey) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlSupabaseProjectSigningKey) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlSupabaseProjectSigningKey) GetAlgorithm() *plugin.TValue[string] {
+	return &c.Algorithm
+}
+
+func (c *mqlSupabaseProjectSigningKey) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlSupabaseProjectSigningKey) GetKeyType() *plugin.TValue[string] {
+	return &c.KeyType
+}
+
+func (c *mqlSupabaseProjectSigningKey) GetCurve() *plugin.TValue[string] {
+	return &c.Curve
+}
+
+func (c *mqlSupabaseProjectSigningKey) GetKeySize() *plugin.TValue[int64] {
+	return &c.KeySize
+}
+
+func (c *mqlSupabaseProjectSigningKey) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlSupabaseProjectSigningKey) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
 }
 
 // mqlSupabaseProjectAdvisorLint for the supabase.project.advisorLint resource

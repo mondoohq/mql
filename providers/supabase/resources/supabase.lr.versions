@@ -158,6 +158,16 @@ supabase.project.rlsPolicy.roles 14.0.0
 supabase.project.rlsPolicy.usingExpression 14.0.0
 supabase.project.securityLints 14.0.0
 supabase.project.settings 14.0.0
+supabase.project.signingKey 14.0.1
+supabase.project.signingKey.algorithm 14.0.1
+supabase.project.signingKey.createdAt 14.0.1
+supabase.project.signingKey.curve 14.0.1
+supabase.project.signingKey.id 14.0.1
+supabase.project.signingKey.keySize 14.0.1
+supabase.project.signingKey.keyType 14.0.1
+supabase.project.signingKey.status 14.0.1
+supabase.project.signingKey.updatedAt 14.0.1
+supabase.project.signingKeys 14.0.1
 supabase.project.status 14.0.0
 supabase.project.table 14.0.0
 supabase.project.table.anonPrivileges 14.0.0
