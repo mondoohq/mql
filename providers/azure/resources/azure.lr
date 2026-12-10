@@ -19458,6 +19458,11 @@ azure.subscription.containerAppService.containerApp @defaults("name location pro
   //
   // Only meaningful when `ingressEnabled` is true; defaults to false when ingress is disabled.
   ingressExternal bool
+  // Hostname the app's ingress answers on
+  //
+  // The fully qualified domain name clients use to reach the app, stable
+  // across revisions. Null when ingress is disabled.
+  ingressFqdn string
   // Target port for ingress
   targetPort int
   // Allowed transport ("Auto", "Http", "Http2", "Tcp")

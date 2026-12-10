@@ -2077,6 +2077,7 @@ azure.subscription.containerAppService.containerApp.httpsOnly 13.10.2
 azure.subscription.containerAppService.containerApp.id 13.10.2
 azure.subscription.containerAppService.containerApp.ingressEnabled 13.10.2
 azure.subscription.containerAppService.containerApp.ingressExternal 13.10.2
+azure.subscription.containerAppService.containerApp.ingressFqdn 14.22.2
 azure.subscription.containerAppService.containerApp.ingressIpRestrictions 13.36.1
 azure.subscription.containerAppService.containerApp.initContainers 13.10.2
 azure.subscription.containerAppService.containerApp.ipRestriction 13.36.1

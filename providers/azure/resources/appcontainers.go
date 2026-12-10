@@ -749,6 +749,7 @@ func acaContainerAppToMQL(runtime *plugin.Runtime, entry *apps.ContainerApp) (pl
 	outboundIPs := []any{}
 	var ingressEnabled bool
 	var ingressExternal *bool
+	var ingressFqdn *string
 	var targetPort *int32
 	var transport, clientCertMode, stickySessions string
 	httpsOnly := true
@@ -804,6 +805,7 @@ func acaContainerAppToMQL(runtime *plugin.Runtime, entry *apps.ContainerApp) (pl
 				ingressEnabled = true
 				ing := cfg.Ingress
 				ingressExternal = ing.External
+				ingressFqdn = ing.Fqdn
 				targetPort = ing.TargetPort
 				if ing.Transport != nil {
 					transport = string(*ing.Transport)
@@ -947,6 +949,7 @@ func acaContainerAppToMQL(runtime *plugin.Runtime, entry *apps.ContainerApp) (pl
 			"latestRevisionFqdn":       llx.StringData(latestRevFqdn),
 			"ingressEnabled":           llx.BoolData(ingressEnabled),
 			"ingressExternal":          llx.BoolDataPtr(ingressExternal),
+			"ingressFqdn":              llx.StringDataPtr(ingressFqdn),
 			"targetPort":               llx.IntDataDefault(targetPort, 0),
 			"transport":                llx.StringData(transport),
 			"httpsOnly":                llx.BoolData(httpsOnly),

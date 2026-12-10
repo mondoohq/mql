@@ -21787,6 +21787,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azure.subscription.containerAppService.containerApp.ingressExternal": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionContainerAppServiceContainerApp).GetIngressExternal()).ToDataRes(types.Bool)
 	},
+	"azure.subscription.containerAppService.containerApp.ingressFqdn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionContainerAppServiceContainerApp).GetIngressFqdn()).ToDataRes(types.String)
+	},
 	"azure.subscription.containerAppService.containerApp.targetPort": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionContainerAppServiceContainerApp).GetTargetPort()).ToDataRes(types.Int)
 	},
@@ -53767,6 +53770,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"azure.subscription.containerAppService.containerApp.ingressExternal": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionContainerAppServiceContainerApp).IngressExternal, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.containerAppService.containerApp.ingressFqdn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionContainerAppServiceContainerApp).IngressFqdn, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"azure.subscription.containerAppService.containerApp.targetPort": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -126458,6 +126465,7 @@ type mqlAzureSubscriptionContainerAppServiceContainerApp struct {
 	LatestRevisionFqdn       plugin.TValue[string]
 	IngressEnabled           plugin.TValue[bool]
 	IngressExternal          plugin.TValue[bool]
+	IngressFqdn              plugin.TValue[string]
 	TargetPort               plugin.TValue[int64]
 	Transport                plugin.TValue[string]
 	HttpsOnly                plugin.TValue[bool]
@@ -126598,6 +126606,10 @@ func (c *mqlAzureSubscriptionContainerAppServiceContainerApp) GetIngressEnabled(
 
 func (c *mqlAzureSubscriptionContainerAppServiceContainerApp) GetIngressExternal() *plugin.TValue[bool] {
 	return &c.IngressExternal
+}
+
+func (c *mqlAzureSubscriptionContainerAppServiceContainerApp) GetIngressFqdn() *plugin.TValue[string] {
+	return &c.IngressFqdn
 }
 
 func (c *mqlAzureSubscriptionContainerAppServiceContainerApp) GetTargetPort() *plugin.TValue[int64] {
