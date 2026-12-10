@@ -475,6 +475,7 @@ func splitFindOutput(out, from string) []string {
 //	BSD:     find: /var/root: Permission denied
 //	AIX:     find: cannot chdir to </var/spool/cron/crontabs> : Permission denied
 //	Solaris: find: cannot read dir /root: Permission denied
+//	bfs:     bfs: error: /var/root: Permission denied. (macOS 27)
 func findStartRefused(from, stderr string) bool {
 	if from == "" {
 		return false
