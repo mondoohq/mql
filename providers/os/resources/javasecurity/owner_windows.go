@@ -5,17 +5,9 @@
 
 package javasecurity
 
-import (
-	"io/fs"
+import "io/fs"
 
-	"go.mondoo.com/mql/providers/os/connection/shared"
-)
-
-// fileOwner returns the uid that owns the file, when the file system reports
-// one: a remote connection's shared.FileInfo.
-func fileOwner(fi fs.FileInfo) (int64, bool) {
-	if s, ok := fi.Sys().(*shared.FileInfo); ok {
-		return s.Uid, true
-	}
+// localOwner reports no owner: a local Windows stat carries no uid.
+func localOwner(fs.FileInfo) (int64, bool) {
 	return 0, false
 }
