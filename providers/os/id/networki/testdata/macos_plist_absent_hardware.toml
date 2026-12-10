@@ -59,6 +59,11 @@ content = """
 			<string>en0</string>
 			<key>IOInterfaceType</key>
 			<integer>6</integer>
+			<key>SCNetworkInterfaceInfo</key>
+			<dict>
+				<key>UserDefinedName</key>
+				<string>Wi-Fi</string>
+			</dict>
 			<key>SCNetworkInterfaceType</key>
 			<string>IEEE80211</string>
 		</dict>
@@ -69,6 +74,11 @@ content = """
 			<string>en7</string>
 			<key>IOInterfaceType</key>
 			<integer>6</integer>
+			<key>SCNetworkInterfaceInfo</key>
+			<dict>
+				<key>UserDefinedName</key>
+				<string>USB 10/100/1000 LAN</string>
+			</dict>
 			<key>SCNetworkInterfaceType</key>
 			<string>Ethernet</string>
 		</dict>

@@ -53,15 +53,16 @@ func (c *mqlNetwork) interfaces() ([]any, error) {
 			}
 
 			resource, err = NewResource(c.MqlRuntime, "networkInterface", map[string]*llx.RawData{
-				"__id":    llx.StringData(neti.Name + "/" + neti.MACAddress),
-				"name":    llx.StringData(neti.Name),
-				"mac":     llx.StringData(neti.MACAddress),
-				"mtu":     llx.IntData(neti.MTU),
-				"active":  llx.BoolDataPtr(neti.Active),
-				"virtual": llx.BoolDataPtr(neti.Virtual),
-				"vendor":  llx.StringData(neti.Vendor),
-				"flags":   llx.ArrayData(convert.SliceAnyToInterface(neti.Flags), types.String),
-				"ips":     llx.ArrayData(ipaddresses, types.Resource("ipAddress")),
+				"__id":        llx.StringData(neti.Name + "/" + neti.MACAddress),
+				"name":        llx.StringData(neti.Name),
+				"displayName": llx.StringData(neti.DisplayName),
+				"mac":         llx.StringData(neti.MACAddress),
+				"mtu":         llx.IntData(neti.MTU),
+				"active":      llx.BoolDataPtr(neti.Active),
+				"virtual":     llx.BoolDataPtr(neti.Virtual),
+				"vendor":      llx.StringData(neti.Vendor),
+				"flags":       llx.ArrayData(convert.SliceAnyToInterface(neti.Flags), types.String),
+				"ips":         llx.ArrayData(ipaddresses, types.Resource("ipAddress")),
 			})
 			if err != nil {
 				return resources, nil
@@ -305,15 +306,16 @@ func (c *mqlNetwork) routes() (*mqlNetworkRoutes, error) {
 			}
 
 			ifaceResource, err = NewResource(c.MqlRuntime, "networkInterface", map[string]*llx.RawData{
-				"__id":    llx.StringData(iface.Name + "/" + iface.MACAddress),
-				"name":    llx.StringData(iface.Name),
-				"mac":     llx.StringData(iface.MACAddress),
-				"mtu":     llx.IntData(iface.MTU),
-				"active":  llx.BoolDataPtr(iface.Active),
-				"virtual": llx.BoolDataPtr(iface.Virtual),
-				"vendor":  llx.StringData(iface.Vendor),
-				"flags":   llx.ArrayData(convert.SliceAnyToInterface(iface.Flags), types.String),
-				"ips":     llx.ArrayData(ipaddresses, types.Resource("ipAddress")),
+				"__id":        llx.StringData(iface.Name + "/" + iface.MACAddress),
+				"name":        llx.StringData(iface.Name),
+				"displayName": llx.StringData(iface.DisplayName),
+				"mac":         llx.StringData(iface.MACAddress),
+				"mtu":         llx.IntData(iface.MTU),
+				"active":      llx.BoolDataPtr(iface.Active),
+				"virtual":     llx.BoolDataPtr(iface.Virtual),
+				"vendor":      llx.StringData(iface.Vendor),
+				"flags":       llx.ArrayData(convert.SliceAnyToInterface(iface.Flags), types.String),
+				"ips":         llx.ArrayData(ipaddresses, types.Resource("ipAddress")),
 			})
 			if err != nil {
 				log.Debug().Err(err).Str("iface", route.Interface).Msg("unable to create networkInterface resource")

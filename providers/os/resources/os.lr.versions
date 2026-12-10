@@ -4536,6 +4536,7 @@ network.primaryIPv6 13.0.2
 network.routes 11.3.42
 networkInterface 11.3.42
 networkInterface.active 11.3.42
+networkInterface.displayName 14.65.1
 networkInterface.flags 11.3.42
 networkInterface.ips 11.3.42
 networkInterface.mac 11.3.42

@@ -21403,6 +21403,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"networkInterface.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNetworkInterface).GetName()).ToDataRes(types.String)
 	},
+	"networkInterface.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetworkInterface).GetDisplayName()).ToDataRes(types.String)
+	},
 	"networkInterface.mac": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNetworkInterface).GetMac()).ToDataRes(types.String)
 	},
@@ -52131,6 +52134,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"networkInterface.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlNetworkInterface).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"networkInterface.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetworkInterface).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"networkInterface.mac": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -131507,14 +131514,15 @@ type mqlNetworkInterface struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlNetworkInterfaceInternal it will be used here
-	Name    plugin.TValue[string]
-	Mac     plugin.TValue[string]
-	Vendor  plugin.TValue[string]
-	Ips     plugin.TValue[[]any]
-	Mtu     plugin.TValue[int64]
-	Flags   plugin.TValue[[]any]
-	Active  plugin.TValue[bool]
-	Virtual plugin.TValue[bool]
+	Name        plugin.TValue[string]
+	DisplayName plugin.TValue[string]
+	Mac         plugin.TValue[string]
+	Vendor      plugin.TValue[string]
+	Ips         plugin.TValue[[]any]
+	Mtu         plugin.TValue[int64]
+	Flags       plugin.TValue[[]any]
+	Active      plugin.TValue[bool]
+	Virtual     plugin.TValue[bool]
 }
 
 // createNetworkInterface creates a new instance of this resource
@@ -131551,6 +131559,10 @@ func (c *mqlNetworkInterface) MqlID() string {
 
 func (c *mqlNetworkInterface) GetName() *plugin.TValue[string] {
 	return &c.Name
+}
+
+func (c *mqlNetworkInterface) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
 }
 
 func (c *mqlNetworkInterface) GetMac() *plugin.TValue[string] {

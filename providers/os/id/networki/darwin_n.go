@@ -39,7 +39,9 @@ func (n *neti) detectDarwinInterfaces() ([]Interface, error) {
 	// works.
 	//
 	// Nothing is lost on a live scan: the plist contributes a name and Active,
-	// and ifconfig's own `status:` line already carries the latter.
+	// and ifconfig's own `status:` line already carries the latter. The display
+	// names it holds are added afterwards by labelDarwinInterfaces, which only
+	// labels the interfaces found here.
 	detectors := []func() ([]Interface, error){
 		n.getMacIfconfigInterfaces,
 		n.getMacSystemConfigInterfaces,
@@ -74,6 +76,10 @@ func (n *neti) detectDarwinInterfaces() ([]Interface, error) {
 
 	if len(interfaces) == 0 {
 		return interfaces, errors.Join(errs...)
+	}
+
+	if err := n.labelDarwinInterfaces(interfaces); err != nil {
+		log.Debug().Err(err).Msg("os.network.interface> unable to read interface display names")
 	}
 
 	for i := range interfaces {
@@ -117,15 +123,66 @@ func darwinInterfaceVirtual(name string) *bool {
 }
 
 func (n *neti) getMacSystemConfigInterfaces() ([]Interface, error) {
-	var interfaces []Interface
-	content, err := afero.ReadFile(
-		n.connection.FileSystem(),
-		"/Library/Preferences/SystemConfiguration/NetworkInterfaces.plist",
-	)
+	content, err := afero.ReadFile(n.connection.FileSystem(), darwinNetworkInterfacesPlist)
 	if err != nil {
 		return nil, err
 	}
 
+	interfaces, err := parseDarwinNetworkInterfacesPlist(content)
+	if err != nil {
+		return nil, err
+	}
+
+	log.Debug().
+		Interface("interfaces", interfaces).
+		Str("detector", "SystemConfiguration").
+		Msg("os.network.interfaces> discovered")
+	return interfaces, nil
+}
+
+// darwinNetworkInterfacesPlist is macOS's record of the network interfaces the
+// machine has seen, with the name System Settings shows for each.
+const darwinNetworkInterfacesPlist = "/Library/Preferences/SystemConfiguration/NetworkInterfaces.plist"
+
+// labelDarwinInterfaces sets the display name of each detected interface from
+// NetworkInterfaces.plist. It only labels interfaces that are already in the
+// list: the plist also remembers adapters that are not attached, and those
+// must not be reported.
+func (n *neti) labelDarwinInterfaces(interfaces []Interface) error {
+	content, err := afero.ReadFile(n.connection.FileSystem(), darwinNetworkInterfacesPlist)
+	if err != nil {
+		return err
+	}
+	known, err := parseDarwinNetworkInterfacesPlist(content)
+	if err != nil {
+		return err
+	}
+	labelInterfaces(interfaces, known)
+	return nil
+}
+
+// labelInterfaces copies the display name of each entry in known onto the
+// interface of the same name in interfaces, without adding any interface.
+func labelInterfaces(interfaces []Interface, known []Interface) {
+	for _, k := range known {
+		if k.DisplayName == "" {
+			continue
+		}
+		for i := range interfaces {
+			if interfaces[i].Name == k.Name && interfaces[i].DisplayName == "" {
+				interfaces[i].DisplayName = k.DisplayName
+			}
+		}
+	}
+}
+
+// parseDarwinNetworkInterfacesPlist reads the interfaces of a
+// NetworkInterfaces.plist: the BSD name, the name System Settings shows
+// (`SCNetworkInterfaceInfo.UserDefinedName`, such as "Wi-Fi" or
+// "Thunderbolt Ethernet Slot 0") and whether the interface is active. Hidden
+// interfaces are left out.
+func parseDarwinNetworkInterfacesPlist(content []byte) ([]Interface, error) {
+	var interfaces []Interface
 	var result map[string]any
 	if _, err := plist.Unmarshal(content, &result); err != nil {
 		return nil, err
@@ -160,15 +217,17 @@ func (n *neti) getMacSystemConfigInterfaces() ([]Interface, error) {
 					intf.Active = &active
 				}
 
+				if info, ok := iface["SCNetworkInterfaceInfo"].(map[string]any); ok {
+					if name, ok := info["UserDefinedName"].(string); ok {
+						intf.DisplayName = strings.TrimSpace(name)
+					}
+				}
+
 				interfaces = append(interfaces, intf)
 			}
 		}
 	}
 
-	log.Debug().
-		Interface("interfaces", interfaces).
-		Str("detector", "SystemConfiguration").
-		Msg("os.network.interfaces> discovered")
 	return interfaces, nil
 }
 
