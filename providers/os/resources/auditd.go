@@ -8,7 +8,6 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
-	"io"
 	"maps"
 	stdpath "path"
 	"regexp"
@@ -1168,23 +1167,25 @@ func (s *mqlAuditdLoadedRules) list() (*auditdRuleSet, error) {
 		return nil, llx.NotApplicable(errors.New("the loaded audit rules need a running system, and this connection cannot run commands"))
 	}
 
-	cmd, err := conn.RunCommand("auditctl -l")
+	// auditctl lives in /usr/sbin or /sbin, which a non-root user's PATH may
+	// leave out.
+	cmd, err := runSbinCommand(s.MqlRuntime, "auditctl -l")
 	if err != nil {
 		return nil, err
 	}
-	stdout, err := io.ReadAll(cmd.Stdout)
-	if err != nil {
-		return nil, err
+	exit := cmd.GetExitcode()
+	if exit.Error != nil {
+		return nil, exit.Error
 	}
-	if cmd.ExitStatus != 0 {
-		stderr, _ := io.ReadAll(cmd.Stderr)
-		return nil, auditctlListError(cmd.ExitStatus, string(stdout)+string(stderr))
+	stdout := cmd.GetStdout().Data
+	if exit.Data != 0 {
+		return nil, auditctlListError(int(exit.Data), stdout+cmd.GetStderr().Data)
 	}
 
 	// auditctl -l lists filter rules only, never control rules such as -b or
 	// -e, so the controls of the parsed set stay empty and are not exposed.
 	var errs multierr.Errors
-	listed := auditctlListedRules(string(stdout))
+	listed := auditctlListedRules(stdout)
 	s.listed, s.hasList = auditctlRuleLines(listed), true
 	rules := newAuditdRuleSet(s.MqlRuntime)
 	rules.parse(listed, &errs)
@@ -1286,20 +1287,19 @@ func initAuditdStatus(runtime *plugin.Runtime, args map[string]*llx.RawData) (ma
 		return nil, nil, errors.New("auditd.status runs auditctl, which this connection cannot do")
 	}
 
-	cmd, err := conn.RunCommand("auditctl -s")
+	cmd, err := runSbinCommand(runtime, "auditctl -s")
 	if err != nil {
 		return nil, nil, err
 	}
-	if cmd.ExitStatus != 0 {
-		stderr, _ := io.ReadAll(cmd.Stderr)
-		return nil, nil, fmt.Errorf("auditctl -s failed: %s", strings.TrimSpace(string(stderr)))
+	exit := cmd.GetExitcode()
+	if exit.Error != nil {
+		return nil, nil, exit.Error
 	}
-	stdout, err := io.ReadAll(cmd.Stdout)
-	if err != nil {
-		return nil, nil, err
+	if exit.Data != 0 {
+		return nil, nil, fmt.Errorf("auditctl -s failed: %s", strings.TrimSpace(cmd.GetStderr().Data))
 	}
 
-	status, err := parseAuditctlStatus(string(stdout))
+	status, err := parseAuditctlStatus(cmd.GetStdout().Data)
 	if err != nil {
 		return nil, nil, err
 	}
