@@ -1,0 +1,1 @@
+ikeuser::RO::auths=solaris.network.ipsec.ike*,solaris.smf.read.ipsec
