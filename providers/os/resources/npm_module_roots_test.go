@@ -4,9 +4,13 @@
 package resources
 
 import (
+	"path/filepath"
+	"strconv"
 	"testing"
 
+	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestIsNodeModuleRootPath(t *testing.T) {
@@ -32,4 +36,40 @@ func TestIsNodeModuleRootPath(t *testing.T) {
 	} {
 		assert.False(t, isNodeModuleRootPath(p), p)
 	}
+}
+
+// Synthetic: no target showed these; hidden entries and files beside the
+// packages, a directory without a package.json, and a chain deeper than the
+// bound. Fails if hidden entries or files are read as packages, if a scope
+// directory is not entered, or if the depth bound is dropped.
+func TestNestedNodeModulePackages(t *testing.T) {
+	mockFS := afero.NewMemMapFs()
+	write := func(p, content string) {
+		require.NoError(t, afero.WriteFile(mockFS, p, []byte(content), 0o644))
+	}
+	write("/g/node_modules/tool/package.json", `{"name":"tool","version":"1.0.0"}`)
+	write("/g/node_modules/tool/node_modules/.package-lock.json", `{}`)
+	write("/g/node_modules/tool/node_modules/.bin/package.json", `{"name":"bin","version":"0.0.0"}`)
+	write("/g/node_modules/tool/node_modules/README", "")
+	write("/g/node_modules/tool/node_modules/@scope/a/package.json", `{"name":"@scope/a","version":"2.0.0"}`)
+	write("/g/node_modules/tool/node_modules/@scope/a/node_modules/b/package.json", `{"name":"b","version":"3.0.0"}`)
+	require.NoError(t, mockFS.MkdirAll("/g/node_modules/tool/node_modules/no-manifest/node_modules/c", 0o755))
+	write("/g/node_modules/tool/node_modules/no-manifest/node_modules/c/package.json", `{"name":"c","version":"4.0.0"}`)
+
+	var got []string
+	for _, pkg := range nestedNodeModulePackages(mockFS, "/g/node_modules/tool") {
+		got = append(got, pkg.manifestPath)
+	}
+	assert.ElementsMatch(t, []string{
+		"/g/node_modules/tool/node_modules/@scope/a/package.json",
+		"/g/node_modules/tool/node_modules/@scope/a/node_modules/b/package.json",
+	}, got)
+
+	// a chain of packages, each nested in the one before
+	dir := "/deep"
+	for i := range maxNestedNodeModulesDepth + 5 {
+		dir = filepath.Join(dir, "node_modules", "p"+strconv.Itoa(i))
+		write(filepath.Join(dir, "package.json"), `{"name":"p`+strconv.Itoa(i)+`","version":"1.0.0"}`)
+	}
+	assert.Len(t, nestedNodeModulePackages(mockFS, "/deep"), maxNestedNodeModulesDepth)
 }

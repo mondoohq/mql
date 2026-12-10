@@ -769,6 +769,80 @@ func TestCollectNpmPackagesInPaths_solarisNodeStreams(t *testing.T) {
 	assert.ElementsMatch(t, []string{"npm@10.9.2", "corepack@0.32.0"}, packageNames(direct))
 }
 
+// Fails if a global package's own node_modules is not searched: semver
+// 7.5.4's lru-cache 6.0.0 and npm's bundled modules are on disk only there,
+// and npm.packages.list.none(name == "lru-cache" && version == "6.0.0")
+// passed on a host that had it. Also fails if the nested packages are listed
+// as direct dependencies, or a scoped package's own node_modules is skipped.
+func TestCollectNpmPackagesInPaths_globalPackagesNestedNodeModules(t *testing.T) {
+	// Measured: Ubuntu 27.04 daily, 2026-12-10. `npm ls -g --all --parseable`
+	// for /usr/local (npm install -g semver@7.5.4 @google/gemini-cli) and for
+	// the ubuntu user's nvm Node.js v22.24.0 (npm install -g chalk@4.1.2),
+	// each path's package.json trimmed to name and version; npm's 186 bundled
+	// modules trimmed to the @isaacs/cliui subtree and tar.
+	mockFS := afero.NewMemMapFs()
+	tree := map[string][2]string{
+		"/usr/local/lib/node_modules/semver":                                                                               {"semver", "7.5.4"},
+		"/usr/local/lib/node_modules/semver/node_modules/lru-cache":                                                        {"lru-cache", "6.0.0"},
+		"/usr/local/lib/node_modules/semver/node_modules/yallist":                                                          {"yallist", "4.0.0"},
+		"/usr/local/lib/node_modules/@google/gemini-cli":                                                                   {"@google/gemini-cli", "0.73.0"},
+		"/usr/local/lib/node_modules/@google/gemini-cli/node_modules/@github/keytar":                                       {"@github/keytar", "7.10.6"},
+		"/usr/local/lib/node_modules/@google/gemini-cli/node_modules/node-addon-api":                                       {"node-addon-api", "8.9.2"},
+		"/usr/local/lib/node_modules/@google/gemini-cli/node_modules/node-pty":                                             {"node-pty", "1.0.0"},
+		"/usr/local/lib/node_modules/@google/gemini-cli/node_modules/nan":                                                  {"nan", "2.30.0"},
+		"/usr/local/lib/node_modules/@openai/codex":                                                                        {"@openai/codex", "0.176.0"},
+		"/usr/local/lib/node_modules/@openai/codex/node_modules/@openai/codex-linux-x64":                                   {"@openai/codex", "0.176.0-linux-x64"},
+		"/home/ubuntu/.nvm/versions/node/v22.24.0/lib/node_modules/chalk":                                                  {"chalk", "4.1.2"},
+		"/home/ubuntu/.nvm/versions/node/v22.24.0/lib/node_modules/chalk/node_modules/has-flag":                            {"has-flag", "4.0.0"},
+		"/home/ubuntu/.nvm/versions/node/v22.24.0/lib/node_modules/npm":                                                    {"npm", "10.9.9"},
+		"/home/ubuntu/.nvm/versions/node/v22.24.0/lib/node_modules/npm/node_modules/tar":                                   {"tar", "7.5.22"},
+		"/home/ubuntu/.nvm/versions/node/v22.24.0/lib/node_modules/npm/node_modules/@isaacs/cliui":                         {"@isaacs/cliui", "8.0.2"},
+		"/home/ubuntu/.nvm/versions/node/v22.24.0/lib/node_modules/npm/node_modules/@isaacs/cliui/node_modules/strip-ansi": {"strip-ansi", "7.2.0"},
+	}
+	for dir, nv := range tree {
+		writeNpmManifest(t, mockFS, dir, nv[0], nv[1])
+	}
+
+	r := npmTestRuntime(t, mockFS)
+	direct, transitive, _, err := collectNpmPackagesInPaths(r, mockFS, unixNpmPaths)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{
+		"semver@7.5.4", "@google/gemini-cli@0.73.0", "@openai/codex@0.176.0", "chalk@4.1.2", "npm@10.9.9",
+	}, packageNames(direct))
+	assert.ElementsMatch(t, []string{
+		"semver@7.5.4", "lru-cache@6.0.0", "yallist@4.0.0",
+		"@google/gemini-cli@0.73.0", "@github/keytar@7.10.6", "node-addon-api@8.9.2", "node-pty@1.0.0", "nan@2.30.0",
+		"@openai/codex@0.176.0", "@openai/codex@0.176.0-linux-x64",
+		"chalk@4.1.2", "has-flag@4.0.0",
+		"npm@10.9.9", "tar@7.5.22", "@isaacs/cliui@8.0.2", "strip-ansi@7.2.0",
+	}, packageNames(transitive))
+
+	// each nested copy carries its own manifest as evidence
+	for _, pkg := range transitive {
+		if pkg.Name == "lru-cache" {
+			require.Len(t, pkg.EvidenceList, 1)
+			assert.Equal(t, "/usr/local/lib/node_modules/semver/node_modules/lru-cache/package.json", pkg.EvidenceList[0].Value)
+		}
+	}
+}
+
+// Fails if a node_modules directory given as the search path is not searched
+// below each package, or if Debian's module directories are: those hold over
+// 1,500 packages and one more round trip each doubles a scan over SSH.
+// Synthetic: no target showed a nested package in both kinds of root at once.
+func TestCollectNpmPackagesInPaths_nestedNodeModulesOfModuleRoots(t *testing.T) {
+	mockFS := afero.NewMemMapFs()
+	writeNpmManifest(t, mockFS, "/usr/lib/node_modules_24/npm", "npm", "11.16.0")
+	writeNpmManifest(t, mockFS, "/usr/lib/node_modules_24/npm/node_modules/tar", "tar", "7.5.1")
+	writeNpmManifest(t, mockFS, "/usr/share/nodejs/npm", "npm", "9.2.0")
+	writeNpmManifest(t, mockFS, "/usr/share/nodejs/npm/node_modules/proc-log", "proc-log", "5.0.0")
+
+	r := npmTestRuntime(t, mockFS)
+	_, transitive, _, err := collectNpmPackagesInPaths(r, mockFS, []string{"/usr/lib/node_modules_24", "/usr/share/nodejs"})
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"npm@11.16.0", "tar@7.5.1", "npm@9.2.0"}, packageNames(transitive))
+}
+
 // A Windows asset is searched with Windows paths only and any other asset with
 // Unix paths only. On Windows the target resolves /Users/* and /home/* to
 // C:\Users and probes every profile, one WinRM round trip each.
