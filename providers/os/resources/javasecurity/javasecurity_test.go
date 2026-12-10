@@ -213,6 +213,18 @@ type ownerFS struct {
 	// sftp reports the owner the way an SSH connection without sudo does,
 	// in an *sftp.FileStat.
 	sftp bool
+	// handleUID, when set, is the uid an open handle reports instead of the
+	// file's: -1 for none, as a running container's handle reports it before
+	// its content is read.
+	handleUID *int64
+	// readUID is the uid a handle reports once its content is read, as a
+	// running container's names the owner of the copied content. A path
+	// missing here keeps handleUID.
+	readUID map[string]int64
+	// links are paths that are symlinks to their file: their stat keeps
+	// fs.ModeSymlink beside the target's mode, as stat run on the asset
+	// reports it.
+	links map[string]bool
 }
 
 type statMeta struct {
@@ -226,7 +238,11 @@ func (o ownerFS) info(p string, fi os.FileInfo) os.FileInfo {
 	if !ok {
 		return fi
 	}
-	info := shared.FileInfo{FName: fi.Name(), FSize: fi.Size(), FMode: m.mode, Uid: m.uid}
+	mode := m.mode
+	if o.links[p] {
+		mode |= fs.ModeSymlink
+	}
+	info := shared.FileInfo{FName: fi.Name(), FSize: fi.Size(), FMode: mode, Uid: m.uid}
 	if m.uid < 0 {
 		return noOwner{&info}
 	}
@@ -249,18 +265,32 @@ type noOwner struct{ *shared.FileInfo }
 
 func (noOwner) Sys() any { return nil }
 
-func (o ownFile) Stat() (os.FileInfo, error) {
+func (o *ownFile) Stat() (os.FileInfo, error) {
 	fi, err := o.File.Stat()
 	if err != nil {
 		return nil, err
 	}
+	if uid := o.fs.handleUID; uid != nil {
+		m := o.fs.meta[o.path]
+		u := *uid
+		if r, ok := o.fs.readUID[o.path]; ok && o.read {
+			u = r
+		}
+		return &shared.FileInfo{FName: fi.Name(), FSize: fi.Size(), FMode: m.mode, Uid: u, Gid: -1}, nil
+	}
 	return o.fs.info(o.path, fi), nil
+}
+
+func (o *ownFile) Read(b []byte) (int, error) {
+	o.read = true
+	return o.File.Read(b)
 }
 
 type ownFile struct {
 	afero.File
 	fs   ownerFS
 	path string
+	read bool
 }
 
 func (o ownerFS) Stat(p string) (os.FileInfo, error) {
@@ -276,7 +306,7 @@ func (o ownerFS) Open(p string) (afero.File, error) {
 	if err != nil {
 		return nil, err
 	}
-	return ownFile{File: f, fs: o, path: p}, nil
+	return &ownFile{File: f, fs: o, path: p}, nil
 }
 
 func newOwnerFS(t *testing.T, files map[string]statMeta) ownerFS {
@@ -410,4 +440,88 @@ func TestLoadIncludeContainerImage(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{p, "/" + home + "extra.security"}, cfg.Files)
 	assert.Equal(t, map[string]string{"jdk.tls.disabledAlgorithms": "TLSv1.2"}, cfg.Properties)
+}
+
+// Layout measured: debian:13 with openjdk-21-jre-headless, scanned as a running
+// container, 2026-12-09. The path's stat runs stat in the container: it
+// reports the owner, and a symlink (the JDK's java.security links into /etc)
+// with fs.ModeSymlink beside the target's mode. The open handle reports the
+// Docker archive API's stat, which has no owner (uid -1), until its content
+// is read; then the owner the copied archive names. Files are read, and
+// includes (synthetic) are followed only to files of the same owner.
+func TestLoadRunningContainer(t *testing.T) {
+	const user, root = 1000, 0
+	noOwner := int64(-1)
+	p := "/usr/lib/jvm/java-21-openjdk-arm64/conf/security/java.security"
+	fsys := newOwnerFS(t, map[string]statMeta{
+		p: {uid: root, mode: 0o644, body: "include /etc/java-21-openjdk/security/extra.security\ninclude /home/u/x.security\n"},
+		"/etc/java-21-openjdk/security/extra.security": {uid: root, mode: 0o644, body: "jdk.tls.disabledAlgorithms=SSLv3, TLSv1\n"},
+		"/home/u/x.security":                           {uid: user, mode: 0o644, body: "b=1\n"},
+		"/tmp/plain.security":                          {uid: root, mode: 0o644, body: "a=1\n"},
+	})
+	fsys.handleUID = &noOwner
+	fsys.readUID = map[string]int64{
+		p: root, "/etc/java-21-openjdk/security/extra.security": root,
+		"/home/u/x.security": user, "/tmp/plain.security": root,
+	}
+	fsys.links = map[string]bool{p: true}
+
+	cfg, err := Load(fsys, p, JavaHome(p))
+	require.NoError(t, err)
+	assert.Equal(t, []string{p, "/etc/java-21-openjdk/security/extra.security"}, cfg.Files)
+	assert.Equal(t, map[string]string{"jdk.tls.disabledAlgorithms": "SSLv3, TLSv1"}, cfg.Properties)
+
+	cfg, err = Load(fsys, "/tmp/plain.security", "")
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"a": "1"}, cfg.Properties)
+}
+
+// Synthetic: a symlink to something other than a regular file is refused,
+// and an open handle that reports another owner than the path did is refused.
+func TestReadFileRefuses(t *testing.T) {
+	fsys := newOwnerFS(t, map[string]statMeta{
+		"/link-to-pipe": {uid: 0, mode: os.ModeNamedPipe | 0o644, body: "a=1\n"},
+		"/f":            {uid: 0, mode: 0o644, body: "a=1\n"},
+	})
+	fsys.links = map[string]bool{"/link-to-pipe": true}
+	_, err := Load(fsys, "/link-to-pipe", "")
+	assert.ErrorIs(t, err, fs.ErrInvalid)
+
+	other := int64(1000)
+	fsys.handleUID = &other
+	_, err = Load(fsys, "/f", "")
+	assert.ErrorIs(t, err, fs.ErrPermission)
+}
+
+// Synthetic: on a handle that names its owner only after the read (a running
+// container), a file whose owner changed between the path's stat and the
+// read is refused, as is a handle that never names an owner where the path
+// did.
+func TestLoadOwnerKnownAfterRead(t *testing.T) {
+	const user, root = 1000, 0
+	noOwner := int64(-1)
+	p := "/usr/lib/jvm/jdk/conf/security/java.security"
+	files := map[string]statMeta{
+		p:                     {root, 0o644, "include /etc/extra.security\nx=1\n"},
+		"/etc/extra.security": {root, 0o644, "a=1\n"},
+	}
+
+	// the include is swapped for a file of another owner after its stat
+	fsys := newOwnerFS(t, files)
+	fsys.handleUID = &noOwner
+	fsys.readUID = map[string]int64{p: root, "/etc/extra.security": user}
+	cfg, err := Load(fsys, p, JavaHome(p))
+	require.NoError(t, err)
+	assert.Equal(t, []string{p}, cfg.Files)
+	assert.Equal(t, map[string]string{"x": "1"}, cfg.Properties)
+
+	// the file read is swapped too
+	fsys.readUID = map[string]int64{p: user}
+	_, err = Load(fsys, p, JavaHome(p))
+	assert.ErrorIs(t, err, fs.ErrPermission)
+
+	// the handle never names an owner
+	fsys.readUID = nil
+	_, err = Load(fsys, p, JavaHome(p))
+	assert.ErrorIs(t, err, fs.ErrPermission)
 }

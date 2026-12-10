@@ -36,6 +36,8 @@ func FileOpen(dockerClient containerFiles, path string, container string, conn *
 		container:    container,
 		connection:   conn,
 		catFs:        catFs,
+		uid:          -1,
+		gid:          -1,
 	}
 	err := f.Open()
 	return f, err
@@ -55,6 +57,9 @@ type File struct {
 	viaCat bool
 	// stat is what the archive API reported when the file was opened
 	stat container.PathStat
+	// uid and gid own the content read, as the archive's tar header
+	// reports them; -1 until the content is read.
+	uid, gid int64
 
 	loadOnce sync.Once
 	reader   *bytes.Reader
@@ -126,15 +131,21 @@ func (f *File) load() (*bytes.Reader, error) {
 		return bytes.NewReader(data), nil
 	}
 
-	r, _, err := f.getFileDockerReader(f.path)
+	r, stat, err := f.getFileDockerReader(f.path)
 	if err != nil {
 		return nil, os.ErrNotExist
 	}
 	defer r.Close()
-	data, err := fsutil.ReadFileFromTarStream(r)
-	if err != nil {
-		return nil, err
+	// The path was a regular file when it was opened. If it is anything else
+	// now (it was replaced by a FIFO or a device), its content is not read.
+	if !stat.Mode.IsRegular() {
+		return nil, &os.PathError{Op: "read", Path: f.path, Err: syscall.EINVAL}
 	}
+	data, hdr, err := fsutil.ReadRegularFileFromTarStream(r)
+	if err != nil {
+		return nil, &os.PathError{Op: "read", Path: f.path, Err: err}
+	}
+	f.uid, f.gid = int64(hdr.Uid), int64(hdr.Gid)
 	return bytes.NewReader(data), nil
 }
 
@@ -149,8 +160,10 @@ func (f *File) Name() string {
 // Stat reports what the archive API said when the file was opened. Reading
 // a file (afero.ReadFile) stats it for its size, and asking the container
 // again cost an exec per file read: most of the three minutes the npm
-// inventory of a running container took. The owner is not part of it, it
-// is -1; FileInfo, which reports ownership, stats through the container.
+// inventory of a running container took. The archive API's stat has no
+// owner: until the content is read the owner is -1, after it the owner the
+// copied archive's tar header names for the content read. FileInfo, which
+// reports ownership, stats through the container.
 func (f *File) Stat() (os.FileInfo, error) {
 	if f.viaCat {
 		return f.catFs.Stat(f.path)
@@ -161,8 +174,8 @@ func (f *File) Stat() (os.FileInfo, error) {
 		FMode:    f.stat.Mode,
 		FIsDir:   f.stat.Mode.IsDir(),
 		FModTime: f.stat.Mtime,
-		Uid:      -1,
-		Gid:      -1,
+		Uid:      f.uid,
+		Gid:      f.gid,
 	}, nil
 }
 

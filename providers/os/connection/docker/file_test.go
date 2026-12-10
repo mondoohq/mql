@@ -75,9 +75,11 @@ func TestReaddirnamesOfAMissingDirectoryIsAnError(t *testing.T) {
 // it as a tar stream.
 type fakeArchive struct {
 	// err, when set, is what the daemon answers to every request
-	err    error
-	stats  map[string]container.PathStat
-	files  map[string]string
+	err   error
+	stats map[string]container.PathStat
+	files map[string]string
+	// uids are the owners the archive's tar headers name, 0 when missing
+	uids   map[string]int
 	copies []string
 }
 
@@ -103,7 +105,7 @@ func (a *fakeArchive) CopyFromContainer(_ context.Context, _ string, options cli
 	// a directory is archived with everything below it
 	for path, content := range a.files {
 		if path == options.SourcePath || strings.HasPrefix(path, options.SourcePath+"/") {
-			_ = tw.WriteHeader(&tar.Header{Name: path, Mode: 0o644, Size: int64(len(content)), Typeflag: tar.TypeReg})
+			_ = tw.WriteHeader(&tar.Header{Name: path, Mode: 0o644, Size: int64(len(content)), Typeflag: tar.TypeReg, Uid: a.uids[path], Gid: a.uids[path]})
 			_, _ = tw.Write([]byte(content))
 		}
 	}
@@ -224,4 +226,43 @@ func TestStatOfAnOpenedFile(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, fi.IsDir())
 	assert.Equal(t, 0, runner.commands)
+}
+
+// The archive API's stat names no owner, so an opened file reports -1 until
+// its content is read; then the owner the copied archive's tar header names
+// for the content, without a command in the container. For a symlink that is
+// the target's owner.
+func TestStatOwnerAfterRead(t *testing.T) {
+	runner := &countingContainer{}
+	archive := etcArchive()
+	archive.uids = map[string]int{"/etc/hostname": 0, "/usr/share/zoneinfo/Etc/UTC": 1000}
+	for path, uid := range map[string]int64{"/etc/hostname": 0, "/etc/localtime": 1000} {
+		f, err := FileOpen(archive, path, "ctr", nil, cat.New(runner))
+		require.NoError(t, err)
+		fi, err := f.Stat()
+		require.NoError(t, err)
+		assert.Equal(t, int64(-1), fi.Sys().(*shared.FileInfo).Uid, path)
+
+		_, err = io.ReadAll(f)
+		require.NoError(t, err)
+		fi, err = f.Stat()
+		require.NoError(t, err)
+		assert.Equal(t, uid, fi.Sys().(*shared.FileInfo).Uid, path)
+		assert.Equal(t, uid, fi.Sys().(*shared.FileInfo).Gid, path)
+	}
+	assert.Equal(t, 0, runner.commands)
+}
+
+// A path that was a regular file when it was opened and is something else
+// when it is read (replaced by a FIFO) is not read.
+func TestReadRefusesAFileNoLongerRegular(t *testing.T) {
+	archive := etcArchive()
+	f, err := FileOpen(archive, "/etc/hostname", "ctr", nil, cat.New(&fakeContainer{}))
+	require.NoError(t, err)
+	archive.stats["/etc/hostname"] = container.PathStat{Name: "hostname", Mode: os.ModeNamedPipe | 0o644}
+	_, err = io.ReadAll(f)
+	assert.ErrorIs(t, err, syscall.EINVAL)
+	fi, err := f.Stat()
+	require.NoError(t, err)
+	assert.Equal(t, int64(-1), fi.Sys().(*shared.FileInfo).Uid, "no owner for content not read")
 }
