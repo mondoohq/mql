@@ -104,3 +104,17 @@ curl on 2026-12-09 from a Vault 2.2.2 server in dev mode:
 `auth-kubernetes_new-config.json` are 404 answers, captured with curl on
 2026-12-09 from Vault 2.2.2 in dev mode: the config of a jwt, oidc or
 kubernetes method that was enabled but never configured.
+
+`ssh-*.json` are answers of SSH secrets engines, captured with curl on
+2026-12-10 from a Vault 2.2.2 server in dev mode:
+
+- `ssh-ed/`: a CA with a generated ssh-ed25519 key, and role `users` (ca,
+  user certificates for any user, algorithm signer default, allowed user key
+  lengths ed25519 and rsa 3072 or 4096, extensions permit-pty and
+  permit-port-forwarding with permit-pty by default, TTL 30m, max TTL 1h).
+- `ssh-rsa/`: a CA with a generated 4096-bit ssh-rsa key, role `hosts` (ca,
+  host certificates for subdomains of example.com, algorithm signer
+  rsa-sha2-512, TTL 720h), role `usha1` (ca, user certificates, algorithm
+  signer ssh-rsa) and role `otp` (otp, default user ubuntu, CIDR 10.0.0.0/8).
+- `ssh-noca-config-ca.json` is the 400 answer of config/ca on an SSH engine
+  without a CA key. Its role list answered 404.

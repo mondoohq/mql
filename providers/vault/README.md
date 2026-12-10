@@ -1,6 +1,6 @@
 # HashiCorp Vault Provider
 
-The `vault` provider connects to a HashiCorp Vault cluster through its [HTTP API](https://developer.hashicorp.com/vault/api-docs) and inventories it with read-only calls. It exposes the seal and cluster state, secrets engines, auth methods, audit devices and ACL policies, and for every PKI secrets engine its certificate authorities, issuing roles and stored certificates, so you can audit a Vault cluster for a missing audit device, weak or over-permissive PKI roles, and certificates that are weak, revoked or about to expire.
+The `vault` provider connects to a HashiCorp Vault cluster through its [HTTP API](https://developer.hashicorp.com/vault/api-docs) and inventories it with read-only calls. It exposes the seal and cluster state, secrets engines, auth methods, audit devices and ACL policies, and for every PKI secrets engine its certificate authorities, issuing roles and stored certificates, and for every SSH secrets engine its CA key and signing roles, so you can audit a Vault cluster for a missing audit device, weak or over-permissive PKI roles, and certificates that are weak, revoked or about to expire.
 
 The provider sends GET requests only and returns no secret values. It reads the settings of KV and transit engines, never a secret stored in a KV engine, `cubbyhole/`, transit key material, or any endpoint that issues or signs.
 
@@ -25,6 +25,7 @@ path "+/config/crl"        { capabilities = ["read"] }
 path "+/config/urls"       { capabilities = ["read"] }
 path "+/config/issuers"    { capabilities = ["read"] }
 path "+/config/auto-tidy"  { capabilities = ["read"] }
+path "+/config/ca"         { capabilities = ["read"] }
 path "sys/config/state/sanitized" { capabilities = ["read"] }
 path "sys/key-status"      { capabilities = ["read"] }
 path "sys/rotate/config"   { capabilities = ["read"] }
@@ -56,6 +57,8 @@ path "auth/+/certs/*"      { capabilities = ["read", "list"] }
 | `vault.pki.keys`, `vault.pki.issuer.key` | `<mount>/keys`, `<mount>/key/<id>` |
 | `vault.pki.roles` | `<mount>/roles`, `<mount>/roles/<name>` |
 | `vault.pki.certificates` | `<mount>/certs`, `<mount>/cert/<serial>` |
+| `vault.sshEngines` CA key | `<mount>/config/ca` |
+| `vault.ssh.roles` | `<mount>/roles`, `<mount>/roles/<name>` |
 | `vault.listeners`, `rawStorageEndpoint`, `uiEnabled`, `introspectionEndpoint`, `mlockDisabled`, `logLevel`, lease TTLs | `sys/config/state/sanitized` |
 | `vault.encryptionKey*` | `sys/key-status`, `sys/rotate/config` |
 | `vault.transitEngines` | `<mount>/keys`, `<mount>/keys/<name>` |
