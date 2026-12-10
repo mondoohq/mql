@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
@@ -422,6 +423,55 @@ bearer_token_env_var = "MCP_BEARER"
 	bearer := cfg.McpServers["bearer"]
 	assert.True(t, bearer.hasHeaders(), "a bearer token is sent as a header")
 	assert.Empty(t, bearer.headerNames())
+}
+
+// Measured: Ubuntu 27.04 daily with codex-cli 0.176.0, 2026-12-10, the
+// ubuntu user's ~/.codex/config.toml (names replaced, proxy arguments left
+// out). Fails if hasEnv counts only env: env_vars passes FETCH_USER_AGENT to
+// the server, envNames
+// listed it, and openai.codex.mcpServers.none(hasEnv) passed. The table form
+// of env_vars, env alone, and neither are synthetic.
+func TestOpenaiCodexMcpServerHasEnv(t *testing.T) {
+	rt := newAIToolsTestRuntime(t, map[string]string{
+		"/home/ubuntu/.codex/config.toml": `
+[mcp_servers.fetch]
+command = "uvx"
+args = ["mcp-server-fetch", "--user-agent", "example/1.0"]
+env_vars = ["FETCH_USER_AGENT"]
+
+[mcp_servers.table]
+command = "npx"
+env_vars = [{ name = "AWS_PROFILE", source = "local" }]
+
+[mcp_servers.env]
+command = "npx"
+env = { "GITHUB_TOKEN" = "secret-g" }
+
+[mcp_servers.none]
+command = "npx"
+`,
+	})
+	codex, err := NewResource(rt, "openai.codex", map[string]*llx.RawData{
+		"configPath": llx.StringData("/home/ubuntu/.codex"),
+	})
+	require.NoError(t, err)
+	servers := codex.(*mqlOpenaiCodex).GetMcpServers()
+	require.NoError(t, servers.Error)
+
+	got := map[string]bool{}
+	names := map[string][]any{}
+	for _, s := range servers.Data {
+		srv := s.(*mqlOpenaiCodexMcpServer)
+		got[srv.Name.Data] = srv.HasEnv.Data
+		names[srv.Name.Data] = srv.EnvNames.Data
+	}
+	assert.Equal(t, map[string]bool{
+		"fetch": true,
+		"table": true,
+		"env":   true,
+		"none":  false,
+	}, got)
+	assert.Equal(t, []any{"FETCH_USER_AGENT"}, names["fetch"])
 }
 
 // Codex loads the "local" version of a plugin when present, otherwise the highest.

@@ -180,6 +180,12 @@ func (s codexTomlMcpServer) envNames() []string {
 	return mcpNames(names)
 }
 
+// hasEnv reports whether the server gets environment variables, set in env or
+// passed through from Codex's environment by env_vars.
+func (s codexTomlMcpServer) hasEnv() bool {
+	return len(s.envNames()) > 0
+}
+
 // headerNames returns the names of the HTTP headers configured for the
 // server, from http_headers and env_http_headers.
 func (s codexTomlMcpServer) headerNames() []string {
@@ -454,7 +460,7 @@ func (r *mqlOpenaiCodex) mcpServers() ([]any, error) {
 			"command": llx.StringData(srv.Command),
 			"args":    mcpArgsData(srv.Args),
 			"url":     llx.StringData(redactURL(srv.URL)),
-			"hasEnv":  llx.BoolData(len(srv.Env) > 0),
+			"hasEnv":  llx.BoolData(srv.hasEnv()),
 			"note":    llx.StringData(""),
 			"plugin":  llx.StringData(""),
 
