@@ -15,7 +15,7 @@ var Config = plugin.Provider{
 	// Every kind this provider hands out as its own asset is a root (ADR 031).
 	Root:    "claude",
 	ID:      "go.mondoo.com/mql/providers/claude",
-	Version: "14.8.0",
+	Version: "14.8.1",
 	// Every root carries `asset`, which core owns (ADR 042). network owns the
 	// certificate resource the federation issuer fields return.
 	Requires: []plugin.ProviderDep{
