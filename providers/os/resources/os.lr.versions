@@ -5893,6 +5893,7 @@ service.enabled 9.0.0
 service.installed 9.0.0
 service.masked 9.0.0
 service.name 9.0.0
+service.properties 14.63.2
 service.running 9.0.0
 service.static 11.8.12
 service.type 9.0.0

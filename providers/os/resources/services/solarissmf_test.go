@@ -4,6 +4,7 @@
 package services
 
 import (
+	"os"
 	"strings"
 	"testing"
 
@@ -474,4 +475,99 @@ func findServiceByName(services []*Service, name string) *Service {
 		}
 	}
 	return nil
+}
+
+// Measured: Oracle Solaris 11.4.86 (OCI), 2026-12-10, stdout of
+// `svcprop svc:/network/dns/client:default`, identical for root and an
+// unprivileged user. A property with no values prints its type and a
+// trailing space.
+func TestParseSvcpropMeasured(t *testing.T) {
+	out, err := os.ReadFile("testdata/svcprop_dns_client_solaris114.txt")
+	require.NoError(t, err)
+
+	props, err := ParseSvcprop(string(out))
+	require.NoError(t, err)
+	assert.Len(t, props, 65)
+	for k, want := range map[string]string{
+		"config/nameserver":            "169.254.169.254",
+		"general/enabled":              "false",
+		"general_ovr/enabled":          "true",
+		"general/complete":             "",
+		"restarter/transient_contract": "",
+		"restarter_actions/refresh":    "",
+		"refresh/exec":                 "/lib/svc/method/dns-client %m",
+		"tm_common_name/C":             "DNS resolver",
+		"sysconfig/config_properties":  "sc_dns_nameserver:config/nameserver sc_dns_search:config/search",
+	} {
+		assert.Equal(t, want, props[k], k)
+	}
+	_, ok := props["general/complete"]
+	assert.True(t, ok)
+}
+
+// Synthetic: svcprop's multi-property format, built from svcprop(1) of
+// Oracle Solaris 11.4 (OUTPUT FORMAT; examples 3, 8 and 9) and
+// quote_for_shell() in illumos svcprop.c; no target showed this.
+func TestParseSvcprop(t *testing.T) {
+	tests := []struct {
+		name string
+		out  string
+		want map[string]string
+	}{
+		{
+			name: "booleans and escaped spaces",
+			out: "config/local_only boolean true\n" +
+				"config/enable_tcpwrappers boolean false\n" +
+				"start/exec astring /lib/svc/method/rpc-bind\\ start\n" +
+				"general/entity_stability astring Uncommitted\n",
+			want: map[string]string{
+				"config/local_only":         "true",
+				"config/enable_tcpwrappers": "false",
+				"start/exec":                "/lib/svc/method/rpc-bind start",
+				"general/entity_stability":  "Uncommitted",
+			},
+		},
+		{
+			name: "multiple values",
+			out:  "config/nameserver net_address 10.22.33.44 10.44.33.11\n",
+			want: map[string]string{"config/nameserver": "10.22.33.44 10.44.33.11"},
+		},
+		{
+			name: "empty string and escaped quotes",
+			out: "config/domain astring \"\"\n" +
+				"config/quoted astring \\\"\\\"\n",
+			want: map[string]string{"config/domain": "", "config/quoted": `""`},
+		},
+		{
+			name: "escaped newline, backslash and metacharacters",
+			out:  "config/banner astring line\\ one\\\nline\\ two\nstop/exec astring a\\\\b\\;\\&\\|\n",
+			want: map[string]string{"config/banner": "line one\nline two", "stop/exec": `a\b;&|`},
+		},
+		{
+			name: "nested property group and no trailing newline",
+			out:  "pga/pgb/property astring 123",
+			want: map[string]string{"pga/pgb/property": "123"},
+		},
+		{
+			name: "no output",
+			out:  "",
+			want: map[string]string{},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := ParseSvcprop(tt.out)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+// Synthetic: malformed output; no target showed this.
+func TestParseSvcpropMalformed(t *testing.T) {
+	_, err := ParseSvcprop("config/local_only\n")
+	assert.Error(t, err)
+
+	_, err = ParseSvcprop("config/local_only boolean true\\")
+	assert.Error(t, err)
 }

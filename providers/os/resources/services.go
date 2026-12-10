@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"fmt"
 	"strings"
 	"sync"
 
@@ -149,6 +150,55 @@ func missingServiceResource(runtime *plugin.Runtime, name string) plugin.Resourc
 }
 func (x *mqlService) id() (string, error) {
 	return x.Name.Data, nil
+}
+
+// properties reads the instance's effective SMF properties with svcprop, only
+// for the service it is asked of.
+func (x *mqlService) properties() (map[string]any, error) {
+	fmri := x.Name.Data
+	if x.GetType().Data != "smf" || !strings.HasPrefix(fmri, "svc:/") || strings.Contains(fmri, "'") {
+		x.Properties.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+
+	command := "svcprop '" + fmri + "'"
+	o, err := CreateResource(x.MqlRuntime, "command", map[string]*llx.RawData{
+		"command": llx.StringData(command),
+	})
+	if err != nil {
+		return nil, err
+	}
+	cmd := o.(*mqlCommand)
+	exit := cmd.GetExitcode()
+	if exit.Error != nil {
+		return nil, exit.Error
+	}
+	if exit.Data != 0 {
+		stderr := cmd.GetStderr()
+		if stderr.Error != nil {
+			return nil, stderr.Error
+		}
+		// "svcprop: Pattern '<FMRI>' doesn't match any entities": the
+		// instance was deleted after the services were listed
+		if strings.Contains(stderr.Data, "doesn't match any") {
+			return nil, llx.NotFound(fmt.Errorf("%q exited with %d: %s", command, exit.Data, strings.TrimSpace(stderr.Data)))
+		}
+		return nil, solarisCommandError(command, exit.Data, stderr.Data)
+	}
+	stdout := cmd.GetStdout()
+	if stdout.Error != nil {
+		return nil, stdout.Error
+	}
+
+	props, err := services.ParseSvcprop(stdout.Data)
+	if err != nil {
+		return nil, llx.MalformedData(err)
+	}
+	res := make(map[string]any, len(props))
+	for k, v := range props {
+		res[k] = v
+	}
+	return res, nil
 }
 
 type mqlServicesInternal struct {

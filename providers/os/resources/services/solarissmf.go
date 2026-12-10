@@ -5,6 +5,7 @@ package services
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -292,4 +293,80 @@ func smfStateToServiceState(state string) State {
 	default:
 		return ServiceUnknown
 	}
+}
+
+// ParseSvcprop parses the output of `svcprop <FMRI>` for a single FMRI. Each
+// property is one record of space-separated words: the designator
+// (property group and property name joined by a slash, "config/local_only"),
+// the type, then one word per value. svcprop escapes the Bourne shell
+// metacharacters of a string value with a backslash, including space,
+// newline and backslash itself, and prints an empty string as "". A record
+// therefore ends at an unescaped newline, and an escaped newline continues
+// the value. Values are unescaped and joined by single spaces; a property
+// with no values prints its type and a trailing space, and maps to an empty
+// string.
+func ParseSvcprop(out string) (map[string]string, error) {
+	res := map[string]string{}
+
+	var record []string
+	var word strings.Builder
+	inWord, escaped := false, false
+	// raw holds the word as printed, to tell the empty-string marker ""
+	// from an escaped \"\"
+	var raw strings.Builder
+
+	endWord := func() {
+		if !inWord {
+			return
+		}
+		if raw.String() == `""` {
+			record = append(record, "")
+		} else {
+			record = append(record, word.String())
+		}
+		word.Reset()
+		raw.Reset()
+		inWord = false
+	}
+	endRecord := func() error {
+		endWord()
+		defer func() { record = record[:0] }()
+		switch len(record) {
+		case 0:
+			return nil
+		case 1:
+			return fmt.Errorf("svcprop record %q has no type", record[0])
+		}
+		res[record[0]] = strings.Join(record[2:], " ")
+		return nil
+	}
+
+	for _, r := range out {
+		switch {
+		case escaped:
+			word.WriteRune(r)
+			raw.WriteRune(r)
+			escaped = false
+		case r == '\\':
+			inWord, escaped = true, true
+			raw.WriteRune(r)
+		case r == ' ':
+			endWord()
+		case r == '\n':
+			if err := endRecord(); err != nil {
+				return nil, err
+			}
+		default:
+			inWord = true
+			word.WriteRune(r)
+			raw.WriteRune(r)
+		}
+	}
+	if escaped {
+		return nil, errors.New("svcprop output ends in an escape")
+	}
+	if err := endRecord(); err != nil {
+		return nil, err
+	}
+	return res, nil
 }
