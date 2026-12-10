@@ -22171,6 +22171,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"solaris.ipadm.property.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSolarisIpadmProperty).GetName()).ToDataRes(types.String)
 	},
+	"solaris.ipadm.property.exists": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisIpadmProperty).GetExists()).ToDataRes(types.Bool)
+	},
 	"solaris.ipadm.property.current": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSolarisIpadmProperty).GetCurrent()).ToDataRes(types.String)
 	},
@@ -53134,6 +53137,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"solaris.ipadm.property.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlSolarisIpadmProperty).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.ipadm.property.exists": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisIpadmProperty).Exists, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"solaris.ipadm.property.current": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -134406,6 +134413,7 @@ type mqlSolarisIpadmProperty struct {
 	// optional: if you define mqlSolarisIpadmPropertyInternal it will be used here
 	Protocol   plugin.TValue[string]
 	Name       plugin.TValue[string]
+	Exists     plugin.TValue[bool]
 	Current    plugin.TValue[string]
 	Persistent plugin.TValue[string]
 	Default    plugin.TValue[string]
@@ -134455,6 +134463,10 @@ func (c *mqlSolarisIpadmProperty) GetProtocol() *plugin.TValue[string] {
 
 func (c *mqlSolarisIpadmProperty) GetName() *plugin.TValue[string] {
 	return &c.Name
+}
+
+func (c *mqlSolarisIpadmProperty) GetExists() *plugin.TValue[bool] {
+	return &c.Exists
 }
 
 func (c *mqlSolarisIpadmProperty) GetCurrent() *plugin.TValue[string] {

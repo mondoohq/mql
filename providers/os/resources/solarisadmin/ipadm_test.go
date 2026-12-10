@@ -90,8 +90,9 @@ func TestParseShowPropPrivate(t *testing.T) {
 	assert.Equal(t, "4096", *props[0].Current)
 	assert.Equal(t, "4096", *props[0].Persistent)
 
-	// Measured: a property ipadm does not know on the protocol prints only a
-	// warning to stderr and nothing to stdout, exiting 0.
+	// Measured: a property ipadm does not know on the protocol prints only
+	// warnings to stderr and nothing to stdout (exit 1 on 11.4.86,
+	// 2026-12-10; see TestIpadmUnknownProperty).
 	props, err = ParseShowProp("")
 	require.NoError(t, err)
 	assert.Empty(t, props)
@@ -143,4 +144,24 @@ func TestSplitParsable(t *testing.T) {
 	assert.Equal(t, []string{"ipv6", "hostmodel", "fe80\\:1", ""}, SplitParsable(`ipv6:hostmodel:fe80\\\:1:`))
 	assert.Equal(t, []string{"a:b", "c"}, SplitParsable(`a\:b:c`))
 	assert.Equal(t, []string{"x"}, SplitParsable("x"))
+}
+
+func TestIpadmUnknownProperty(t *testing.T) {
+	// Measured: Solaris 11.4.86, OCI, 2026-12-10. `ipadm show-prop -c -o
+	// ... -p no_such_prop tcp`, empty stdout, exit 1.
+	assert.True(t, IpadmUnknownProperty("ipadm: warning: 'no_such_prop' is not a valid property; ignoring\nipadm: no valid protocol properties specified\n"))
+	// Measured: Solaris 11.4 SRU 97, mql#13639, 2026-12-08.
+	assert.True(t, IpadmUnknownProperty("ipadm: warning: cannot get property '_forward_src_routed' for 'ipv6': Unknown property\n"))
+	// Synthetic: the bare libipadm status string for IPADM_PROP_UNKNOWN
+	// (illumos libipadm.c ipadm_errors), case folded; no target showed this.
+	assert.True(t, IpadmUnknownProperty("ipadm: UNKNOWN PROPERTY"))
+
+	// Measured: Solaris 11.4.86, OCI, 2026-12-10. `-p forwarding ipv7`,
+	// empty stdout, exit 1.
+	assert.False(t, IpadmUnknownProperty("ipadm: invalid protocol 'ipv7' specified\n"))
+	// Synthetic: libipadm's IPADM_BAD_PROTOCOL and IPADM_EAUTH strings
+	// (illumos libipadm.c ipadm_errors); no target showed these.
+	assert.False(t, IpadmUnknownProperty("ipadm: Incorrect protocol family for operation\n"))
+	assert.False(t, IpadmUnknownProperty("ipadm: Insufficient user authorizations\n"))
+	assert.False(t, IpadmUnknownProperty(""))
 }

@@ -17,9 +17,14 @@ import (
 
 func newIpadmPropertyTestResource(t *testing.T, protocol, name, stdout string) (*mqlSolarisIpadmProperty, error) {
 	t.Helper()
+	return newIpadmPropertyTestCommand(t, protocol, name, &mock.Command{Stdout: stdout})
+}
+
+func newIpadmPropertyTestCommand(t *testing.T, protocol, name string, result *mock.Command) (*mqlSolarisIpadmProperty, error) {
+	t.Helper()
 	cmd := "ipadm show-prop -c -o PROTO,PROPERTY,CURRENT,PERSISTENT,DEFAULT,POSSIBLE -p " + name + " " + protocol
 	conn, err := mock.New(0, &inventory.Asset{Platform: &inventory.Platform{Name: "solaris"}},
-		mock.WithData(&mock.TomlData{Commands: map[string]*mock.Command{cmd: {Stdout: stdout}}}))
+		mock.WithData(&mock.TomlData{Commands: map[string]*mock.Command{cmd: result}}))
 	require.NoError(t, err)
 	rt := &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}
 	res, err := NewResource(rt, "solaris.ipadm.property", map[string]*llx.RawData{
@@ -40,6 +45,7 @@ func TestSolarisIpadmPropertyAlias(t *testing.T) {
 	assert.Equal(t, "ipv4", p.Protocol.Data)
 	assert.Equal(t, "off", p.Current.Data)
 	assert.Equal(t, "on", p.Default.Data)
+	assert.True(t, p.Exists.Data)
 	id, err := p.id()
 	require.NoError(t, err)
 	assert.Equal(t, "solaris.ipadm.property/ipv4/_send_redirects", id)
@@ -51,6 +57,7 @@ func TestSolarisIpadmPropertyExactMatch(t *testing.T) {
 	assert.Equal(t, "_conn_req_max_q", p.Name.Data)
 	assert.Equal(t, "128", p.Current.Data)
 	assert.Equal(t, "1024", p.Persistent.Data)
+	assert.True(t, p.Exists.Data)
 }
 
 func TestSolarisIpadmPropertyNotFound(t *testing.T) {
@@ -62,4 +69,60 @@ func TestSolarisIpadmPropertyNotFound(t *testing.T) {
 	_, err = newIpadmPropertyTestResource(t, "tcp", "_conn_req_max_q", "")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "not found")
+}
+
+func TestSolarisIpadmPropertyUnknown(t *testing.T) {
+	assertMissing := func(t *testing.T, p *mqlSolarisIpadmProperty) {
+		t.Helper()
+		assert.False(t, p.Exists.Data)
+		assert.Equal(t, "_forward_src_routed", p.Name.Data)
+		assert.True(t, p.Current.IsNull())
+		assert.True(t, p.Persistent.IsNull())
+		assert.True(t, p.Default.IsNull())
+		assert.Equal(t, []any{}, p.Possible.Data)
+		id, err := p.id()
+		require.NoError(t, err)
+		assert.Equal(t, "solaris.ipadm.property/ipv6/_forward_src_routed", id)
+	}
+
+	t.Run("exit 1", func(t *testing.T) {
+		// Measured: Solaris 11.4 SRU 97, mql#13639, 2026-12-08. Stderr and
+		// exit code as reported; the stdout row is Synthetic from "current ?".
+		p, err := newIpadmPropertyTestCommand(t, "ipv6", "_forward_src_routed", &mock.Command{
+			Stdout:     "ipv6:_forward_src_routed:?:?:?:?\n",
+			Stderr:     "ipadm: warning: cannot get property '_forward_src_routed' for 'ipv6': Unknown property\n",
+			ExitStatus: 1,
+		})
+		require.NoError(t, err)
+		assertMissing(t, p)
+	})
+
+	t.Run("not a valid property", func(t *testing.T) {
+		// Measured: Solaris 11.4.86, OCI, 2026-12-10, with no_such_prop on
+		// tcp; the name is swapped for the one under test.
+		p, err := newIpadmPropertyTestCommand(t, "ipv6", "_forward_src_routed", &mock.Command{
+			Stderr:     "ipadm: warning: '_forward_src_routed' is not a valid property; ignoring\nipadm: no valid protocol properties specified\n",
+			ExitStatus: 1,
+		})
+		require.NoError(t, err)
+		assertMissing(t, p)
+	})
+}
+
+func TestSolarisIpadmPropertyCommandErrors(t *testing.T) {
+	// Measured: Solaris 11.4.86, OCI, 2026-12-10. Empty stdout, exit 1.
+	_, err := newIpadmPropertyTestCommand(t, "ipv7", "forwarding", &mock.Command{
+		Stderr:     "ipadm: invalid protocol 'ipv7' specified\n",
+		ExitStatus: 1,
+	})
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, llx.ErrForbidden)
+
+	// Synthetic: libipadm status string for IPADM_EAUTH; no target showed this.
+	_, err = newIpadmPropertyTestCommand(t, "tcp", "_conn_req_max_q", &mock.Command{
+		Stderr:     "ipadm: Insufficient user authorizations\n",
+		ExitStatus: 1,
+	})
+	require.Error(t, err)
+	assert.ErrorIs(t, err, llx.ErrForbidden)
 }
