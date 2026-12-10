@@ -4907,6 +4907,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"os.base.rebootpending": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOsBase).GetRebootpending()).ToDataRes(types.Bool)
 	},
+	"os.base.elevated": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOsBase).GetElevated()).ToDataRes(types.Bool)
+	},
 	"os.base.hostname": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOsBase).GetHostname()).ToDataRes(types.String)
 	},
@@ -27261,6 +27264,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"os.base.rebootpending": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOsBase).Rebootpending, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"os.base.elevated": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOsBase).Elevated, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"os.base.hostname": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -61533,6 +61540,7 @@ type mqlOsBase struct {
 	LastUpdateAge    plugin.TValue[*time.Time]
 	LastUpdateSource plugin.TValue[string]
 	Rebootpending    plugin.TValue[bool]
+	Elevated         plugin.TValue[bool]
 	Hostname         plugin.TValue[string]
 	Groups           plugin.TValue[*mqlGroups]
 	Users            plugin.TValue[*mqlUsers]
@@ -61685,6 +61693,12 @@ func (c *mqlOsBase) GetLastUpdateSource() *plugin.TValue[string] {
 func (c *mqlOsBase) GetRebootpending() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.Rebootpending, func() (bool, error) {
 		return c.rebootpending()
+	})
+}
+
+func (c *mqlOsBase) GetElevated() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Elevated, func() (bool, error) {
+		return c.elevated()
 	})
 }
 
