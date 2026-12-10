@@ -13503,6 +13503,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ufw.logging": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlUfw).GetLogging()).ToDataRes(types.String)
 	},
+	"ufw.ipv6": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlUfw).GetIpv6()).ToDataRes(types.Bool)
+	},
+	"ufw.defaultApplicationPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlUfw).GetDefaultApplicationPolicy()).ToDataRes(types.String)
+	},
 	"ufw.rules": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlUfw).GetRules()).ToDataRes(types.Array(types.Resource("ufw.rule")))
 	},
@@ -13538,6 +13544,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"ufw.rule.raw": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlUfwRule).GetRaw()).ToDataRes(types.String)
+	},
+	"ufw.rule.sourcePort": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlUfwRule).GetSourcePort()).ToDataRes(types.String)
+	},
+	"ufw.rule.inInterface": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlUfwRule).GetInInterface()).ToDataRes(types.String)
+	},
+	"ufw.rule.outInterface": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlUfwRule).GetOutInterface()).ToDataRes(types.String)
+	},
+	"ufw.rule.application": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlUfwRule).GetApplication()).ToDataRes(types.Resource("ufw.application"))
+	},
+	"ufw.rule.sourceApplication": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlUfwRule).GetSourceApplication()).ToDataRes(types.Resource("ufw.application"))
+	},
+	"ufw.rule.logging": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlUfwRule).GetLogging()).ToDataRes(types.String)
+	},
+	"ufw.rule.comment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlUfwRule).GetComment()).ToDataRes(types.String)
 	},
 	"ufw.application.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlUfwApplication).GetName()).ToDataRes(types.String)
@@ -40114,6 +40141,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlUfw).Logging, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"ufw.ipv6": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlUfw).Ipv6, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ufw.defaultApplicationPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlUfw).DefaultApplicationPolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"ufw.rules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlUfw).Rules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -40164,6 +40199,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ufw.rule.raw": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlUfwRule).Raw, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ufw.rule.sourcePort": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlUfwRule).SourcePort, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ufw.rule.inInterface": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlUfwRule).InInterface, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ufw.rule.outInterface": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlUfwRule).OutInterface, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ufw.rule.application": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlUfwRule).Application, ok = plugin.RawToTValue[*mqlUfwApplication](v.Value, v.Error)
+		return
+	},
+	"ufw.rule.sourceApplication": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlUfwRule).SourceApplication, ok = plugin.RawToTValue[*mqlUfwApplication](v.Value, v.Error)
+		return
+	},
+	"ufw.rule.logging": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlUfwRule).Logging, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ufw.rule.comment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlUfwRule).Comment, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"ufw.application.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -97016,13 +97079,15 @@ type mqlUfw struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlUfwInternal
-	Status          plugin.TValue[string]
-	DefaultIncoming plugin.TValue[string]
-	DefaultOutgoing plugin.TValue[string]
-	DefaultRouted   plugin.TValue[string]
-	Logging         plugin.TValue[string]
-	Rules           plugin.TValue[[]any]
-	Applications    plugin.TValue[[]any]
+	Status                   plugin.TValue[string]
+	DefaultIncoming          plugin.TValue[string]
+	DefaultOutgoing          plugin.TValue[string]
+	DefaultRouted            plugin.TValue[string]
+	Logging                  plugin.TValue[string]
+	Ipv6                     plugin.TValue[bool]
+	DefaultApplicationPolicy plugin.TValue[string]
+	Rules                    plugin.TValue[[]any]
+	Applications             plugin.TValue[[]any]
 }
 
 // createUfw creates a new instance of this resource
@@ -97092,6 +97157,18 @@ func (c *mqlUfw) GetLogging() *plugin.TValue[string] {
 	})
 }
 
+func (c *mqlUfw) GetIpv6() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Ipv6, func() (bool, error) {
+		return c.ipv6()
+	})
+}
+
+func (c *mqlUfw) GetDefaultApplicationPolicy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.DefaultApplicationPolicy, func() (string, error) {
+		return c.defaultApplicationPolicy()
+	})
+}
+
 func (c *mqlUfw) GetRules() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Rules, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -97128,17 +97205,24 @@ func (c *mqlUfw) GetApplications() *plugin.TValue[[]any] {
 type mqlUfwRule struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlUfwRuleInternal it will be used here
-	Number    plugin.TValue[int64]
-	Action    plugin.TValue[string]
-	Direction plugin.TValue[string]
-	Protocol  plugin.TValue[string]
-	Port      plugin.TValue[string]
-	Interface plugin.TValue[string]
-	From      plugin.TValue[string]
-	To        plugin.TValue[string]
-	Ipv6      plugin.TValue[bool]
-	Raw       plugin.TValue[string]
+	mqlUfwRuleInternal
+	Number            plugin.TValue[int64]
+	Action            plugin.TValue[string]
+	Direction         plugin.TValue[string]
+	Protocol          plugin.TValue[string]
+	Port              plugin.TValue[string]
+	Interface         plugin.TValue[string]
+	From              plugin.TValue[string]
+	To                plugin.TValue[string]
+	Ipv6              plugin.TValue[bool]
+	Raw               plugin.TValue[string]
+	SourcePort        plugin.TValue[string]
+	InInterface       plugin.TValue[string]
+	OutInterface      plugin.TValue[string]
+	Application       plugin.TValue[*mqlUfwApplication]
+	SourceApplication plugin.TValue[*mqlUfwApplication]
+	Logging           plugin.TValue[string]
+	Comment           plugin.TValue[string]
 }
 
 // createUfwRule creates a new instance of this resource
@@ -97216,6 +97300,58 @@ func (c *mqlUfwRule) GetIpv6() *plugin.TValue[bool] {
 
 func (c *mqlUfwRule) GetRaw() *plugin.TValue[string] {
 	return &c.Raw
+}
+
+func (c *mqlUfwRule) GetSourcePort() *plugin.TValue[string] {
+	return &c.SourcePort
+}
+
+func (c *mqlUfwRule) GetInInterface() *plugin.TValue[string] {
+	return &c.InInterface
+}
+
+func (c *mqlUfwRule) GetOutInterface() *plugin.TValue[string] {
+	return &c.OutInterface
+}
+
+func (c *mqlUfwRule) GetApplication() *plugin.TValue[*mqlUfwApplication] {
+	return plugin.GetOrCompute[*mqlUfwApplication](&c.Application, func() (*mqlUfwApplication, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ufw.rule", c.__id, "application")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlUfwApplication), nil
+			}
+		}
+
+		return c.application()
+	})
+}
+
+func (c *mqlUfwRule) GetSourceApplication() *plugin.TValue[*mqlUfwApplication] {
+	return plugin.GetOrCompute[*mqlUfwApplication](&c.SourceApplication, func() (*mqlUfwApplication, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ufw.rule", c.__id, "sourceApplication")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlUfwApplication), nil
+			}
+		}
+
+		return c.sourceApplication()
+	})
+}
+
+func (c *mqlUfwRule) GetLogging() *plugin.TValue[string] {
+	return &c.Logging
+}
+
+func (c *mqlUfwRule) GetComment() *plugin.TValue[string] {
+	return &c.Comment
 }
 
 // mqlUfwApplication for the ufw.application resource

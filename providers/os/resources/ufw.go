@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -35,6 +36,8 @@ type mqlUfwInternal struct {
 	cacheDefOutgoing string
 	cacheDefRouted   string
 	cacheLogging     string
+	cacheIPv6        *bool
+	cacheDefApp      *string
 	lock             sync.Mutex
 }
 
@@ -76,6 +79,8 @@ func (u *mqlUfw) fetchStatus() error {
 	u.cacheDefIncoming = st.defIncoming
 	u.cacheDefOutgoing = st.defOutgoing
 	u.cacheDefRouted = st.defRouted
+	u.cacheIPv6 = st.ipv6
+	u.cacheDefApp = st.defApplication
 	u.fetched = true
 	return nil
 }
@@ -115,6 +120,10 @@ type ufwState struct {
 	defIncoming string
 	defOutgoing string
 	defRouted   string
+	// ipv6 is IPV6=yes from /etc/default/ufw, nil when that file is missing.
+	ipv6 *bool
+	// defApplication is DEFAULT_APPLICATION_POLICY, nil when it is not set.
+	defApplication *string
 }
 
 // readUfwState reads the UFW configuration. Removing the ufw package without
@@ -168,6 +177,13 @@ func readUfwState(afs afero.Afero) (ufwState, error) {
 		st.defIncoming = ufwPolicyName(defaults["DEFAULT_INPUT_POLICY"])
 		st.defOutgoing = ufwPolicyName(defaults["DEFAULT_OUTPUT_POLICY"])
 		st.defRouted = ufwPolicyName(defaults["DEFAULT_FORWARD_POLICY"])
+		// ufw filters IPv6 only for IPV6=yes; a missing key reads as no
+		ipv6 := strings.EqualFold(defaults["IPV6"], "yes")
+		st.ipv6 = &ipv6
+		if v, ok := defaults["DEFAULT_APPLICATION_POLICY"]; ok {
+			name := ufwPolicyName(v)
+			st.defApplication = &name
+		}
 	}
 	return st, nil
 }
@@ -332,6 +348,28 @@ func (u *mqlUfw) logging() (string, error) {
 		return "", err
 	}
 	return u.cacheLogging, nil
+}
+
+func (u *mqlUfw) ipv6() (bool, error) {
+	if err := u.fetchStatus(); err != nil {
+		return false, err
+	}
+	if u.cacheIPv6 == nil {
+		u.Ipv6.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return *u.cacheIPv6, nil
+}
+
+func (u *mqlUfw) defaultApplicationPolicy() (string, error) {
+	if err := u.fetchStatus(); err != nil {
+		return "", err
+	}
+	if u.cacheDefApp == nil {
+		u.DefaultApplicationPolicy.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *u.cacheDefApp, nil
 }
 
 func (u *mqlUfw) rules() ([]any, error) {
@@ -518,18 +556,81 @@ func parseUfwApplications(data string) []ufwParsedApp {
 }
 
 func createUfwRuleResource(runtime *plugin.Runtime, rule ufwParsedRule) (plugin.Resource, error) {
-	return CreateResource(runtime, "ufw.rule", map[string]*llx.RawData{
-		"number":    llx.IntData(rule.number),
-		"action":    llx.StringData(rule.action),
-		"direction": llx.StringData(rule.direction),
-		"protocol":  llx.StringData(rule.protocol),
-		"port":      llx.StringData(rule.port),
-		"interface": llx.StringData(rule.iface),
-		"from":      llx.StringData(rule.from),
-		"to":        llx.StringData(rule.to),
-		"ipv6":      llx.BoolData(rule.ipv6),
-		"raw":       llx.StringData(rule.raw),
+	res, err := CreateResource(runtime, "ufw.rule", map[string]*llx.RawData{
+		"number":       llx.IntData(rule.number),
+		"action":       llx.StringData(rule.action),
+		"direction":    llx.StringData(rule.direction),
+		"protocol":     llx.StringData(rule.protocol),
+		"port":         llx.StringData(rule.port),
+		"interface":    llx.StringData(rule.iface),
+		"from":         llx.StringData(rule.from),
+		"to":           llx.StringData(rule.to),
+		"ipv6":         llx.BoolData(rule.ipv6),
+		"raw":          llx.StringData(rule.raw),
+		"sourcePort":   llx.StringData(rule.sourcePort),
+		"inInterface":  llx.StringData(rule.inIface),
+		"outInterface": llx.StringData(rule.outIface),
+		"logging":      llx.StringData(rule.logType),
+		"comment":      llx.StringData(rule.comment),
 	})
+	if err != nil {
+		return nil, err
+	}
+	r := res.(*mqlUfwRule)
+	r.dapp = rule.dapp
+	r.sapp = rule.sapp
+	return r, nil
+}
+
+type mqlUfwRuleInternal struct {
+	dapp string
+	sapp string
+}
+
+func (r *mqlUfwRule) application() (*mqlUfwApplication, error) {
+	app, err := r.findApplication(r.dapp)
+	if err != nil {
+		return nil, err
+	}
+	if app == nil {
+		r.Application.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return app, nil
+}
+
+func (r *mqlUfwRule) sourceApplication() (*mqlUfwApplication, error) {
+	app, err := r.findApplication(r.sapp)
+	if err != nil {
+		return nil, err
+	}
+	if app == nil {
+		r.SourceApplication.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return app, nil
+}
+
+// findApplication returns the profile with the given name from
+// ufw.applications, or nil when name is empty or no profile has it. ufw
+// stores the profile's own name in the rule, so the match is exact.
+func (r *mqlUfwRule) findApplication(name string) (*mqlUfwApplication, error) {
+	if name == "" {
+		return nil, nil
+	}
+	o, err := CreateResource(r.MqlRuntime, "ufw", map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	apps := o.(*mqlUfw).GetApplications()
+	if apps.Error != nil {
+		return nil, apps.Error
+	}
+	for _, a := range apps.Data {
+		app := a.(*mqlUfwApplication)
+		if app.Name.Data == name {
+			return app, nil
+		}
+	}
+	return nil, nil
 }
 
 func (r *mqlUfwRule) id() (string, error) {
@@ -581,6 +682,16 @@ type ufwParsedRule struct {
 	to        string
 	ipv6      bool
 	raw       string
+	// sourcePort is the source port, "any" when the rule names none
+	sourcePort string
+	inIface    string
+	outIface   string
+	// logType is "log", "log-all", or empty
+	logType string
+	comment string
+	// dapp and sapp are the destination and source application profiles
+	dapp string
+	sapp string
 }
 
 // parseUfwTuples parses UFW tuple comments from a user.rules or user6.rules file.
@@ -619,7 +730,8 @@ func parseUfwTuples(data string) []ufwParsedRule {
 
 		// A rule added with `comment '...'` carries a trailing
 		// "comment=<hex>" field after the direction.
-		if strings.HasPrefix(fields[len(fields)-1], "comment=") {
+		if hexComment, ok := strings.CutPrefix(fields[len(fields)-1], "comment="); ok {
+			rule.comment = ufwDecodeComment(hexComment)
 			fields = fields[:len(fields)-1]
 			if len(fields) < 7 {
 				continue
@@ -630,6 +742,7 @@ func parseUfwTuples(data string) []ufwParsedRule {
 		// and logging rules carry a _log or _log-all suffix.
 		action, routed := strings.CutPrefix(fields[0], "route:")
 		if i := strings.Index(action, "_log"); i != -1 {
+			rule.logType = action[i+1:]
 			action = action[:i]
 		}
 		rule.action = strings.ToUpper(action)
@@ -637,8 +750,15 @@ func parseUfwTuples(data string) []ufwParsedRule {
 		rule.protocol = fields[1]
 		rule.port = fields[2]
 		rule.to = fields[3]
-		// fields[4] is sport (source port), usually "any"
+		rule.sourcePort = fields[4]
 		rule.from = fields[5]
+		// Rules that name an application profile carry the destination and
+		// source profile before the direction, "-" for none, with spaces
+		// written as %20.
+		if len(fields) == 9 {
+			rule.dapp = ufwAppName(fields[6])
+			rule.sapp = ufwAppName(fields[7])
+		}
 
 		// Direction is always the last field: "in", "out", "in_eth0", or
 		// for routed rules with both interfaces "in_eth0!out_eth1".
@@ -651,6 +771,13 @@ func parseUfwTuples(data string) []ufwParsedRule {
 		} else if _, outIface, ok := strings.Cut(outPart, "_"); ok {
 			rule.iface = outIface
 		}
+		for part := range strings.SplitSeq(dirField, "!") {
+			if v, ok := strings.CutPrefix(part, "in_"); ok {
+				rule.inIface = v
+			} else if v, ok := strings.CutPrefix(part, "out_"); ok {
+				rule.outIface = v
+			}
+		}
 		if routed {
 			rule.direction = "FWD"
 		}
@@ -658,4 +785,27 @@ func parseUfwTuples(data string) []ufwParsedRule {
 		rules = append(rules, rule)
 	}
 	return rules
+}
+
+// ufwAppName decodes an application profile name from a tuple: "-" is no
+// profile, and ufw writes spaces as %20.
+func ufwAppName(field string) string {
+	if field == "-" {
+		return ""
+	}
+	return strings.ReplaceAll(field, "%20", " ")
+}
+
+// ufwDecodeComment decodes the hex comment of a tuple the way ufw does: an
+// odd trailing digit is dropped and invalid UTF-8 is replaced. A value that
+// is not hex is returned as is.
+func ufwDecodeComment(h string) string {
+	if len(h)%2 == 1 {
+		h = h[:len(h)-1]
+	}
+	b, err := hex.DecodeString(h)
+	if err != nil {
+		return h
+	}
+	return strings.ToValidUTF8(string(b), "\uFFFD")
 }
