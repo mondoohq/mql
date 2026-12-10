@@ -150,7 +150,6 @@ func enumeratePnPDevices() ([]Device, bool) {
 		// Only include if it looks like it has a firmware version in the HW ID
 		// (e.g., contains REV_ or FW_)
 		hasFirmwareHint := strings.Contains(hwIDUpper, "REV_") ||
-			strings.Contains(hwIDUpper, "&REV_") ||
 			strings.Contains(hwIDUpper, "FW_")
 
 		if !hasFirmwareHint {
