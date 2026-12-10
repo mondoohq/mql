@@ -11,10 +11,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cosi-project/runtime/api/v1alpha1"
+	"github.com/cosi-project/runtime/pkg/resource/protobuf"
 	"github.com/siderolabs/talos/pkg/machinery/config"
 	"github.com/siderolabs/talos/pkg/machinery/config/generate"
 	"github.com/siderolabs/talos/pkg/machinery/config/generate/secrets"
 	"github.com/siderolabs/talos/pkg/machinery/config/machine"
+	talosconfig "github.com/siderolabs/talos/pkg/machinery/resources/config"
 	"github.com/siderolabs/talos/pkg/machinery/resources/network"
 	talossecrets "github.com/siderolabs/talos/pkg/machinery/resources/secrets"
 	"go.mondoo.com/mql/llx"
@@ -62,28 +65,13 @@ func TestToDict(t *testing.T) {
 // fresh secrets and checks that none of them survives, while the
 // configuration itself does.
 func TestMachineConfigDocsRedacts(t *testing.T) {
-	contract := config.TalosVersionCurrent
-	bundle, err := secrets.NewBundle(secrets.NewFixedClock(time.Now()), contract)
-	if err != nil {
-		t.Fatal(err)
-	}
-	input, err := generate.NewInput("test", "https://10.5.0.2:6443", "1.37.1",
-		generate.WithVersionContract(contract),
-		generate.WithSecretsBundle(bundle),
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfg, err := input.Config(machine.TypeControlPlane)
-	if err != nil {
-		t.Fatal(err)
-	}
+	cfg, bundle := controlPlaneConfig(t)
 	data, err := cfg.Bytes()
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	docs, err := machineConfigDocs(data)
+	docs, err := redactedDocs(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,6 +121,118 @@ func TestMachineConfigDocsRedacts(t *testing.T) {
 	}
 	if typ := v1alpha1["machine"].(map[string]any)["type"]; typ != "controlplane" {
 		t.Errorf("machine.type = %v, want controlplane", typ)
+	}
+}
+
+// controlPlaneConfig generates a control plane configuration with fresh
+// secrets, as `talosctl gen config` does.
+func controlPlaneConfig(t *testing.T) (config.Provider, *secrets.Bundle) {
+	t.Helper()
+	contract := config.TalosVersionCurrent
+	bundle, err := secrets.NewBundle(secrets.NewFixedClock(time.Now()), contract)
+	if err != nil {
+		t.Fatal(err)
+	}
+	input, err := generate.NewInput("test", "https://10.5.0.2:6443", "1.37.1",
+		generate.WithVersionContract(contract),
+		generate.WithSecretsBundle(bundle),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := input.Config(machine.TypeControlPlane)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cfg, bundle
+}
+
+// TestMachineConfigProviderFromResource checks that the configuration comes
+// out of a MachineConfig resource as the client receives it over the API.
+func TestMachineConfigProviderFromResource(t *testing.T) {
+	// Synthetic: a generated control plane configuration in a MachineConfig
+	// resource, encoded as the COSI API sends it.
+	cfg, bundle := controlPlaneConfig(t)
+	want, err := cfg.Bytes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	wire, err := protobuf.FromResource(talosconfig.NewMachineConfig(cfg))
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg, err := wire.Marshal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Measured: a Talos v1.11.5 node in docker (talosctl cluster create,
+	// 2026-12-09) sent the YAML spec of MachineConfigs v1alpha1 as a map of
+	// the v1alpha1 document, not the configuration as one string. Only the
+	// protobuf spec holds it, so the YAML spec must not be read.
+	msg.Spec.YamlSpec = "version: v1alpha1\nmachine:\n    type: worker\n"
+	received, err := protobuf.Unmarshal(msg)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := machineConfigProvider(received)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := got.Bytes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != string(want) {
+		t.Fatalf("machineConfigProvider returned\n%s\nwant\n%s", data, want)
+	}
+
+	docs, err := redactedDocs(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v1alpha1, ok := docs[0].(map[string]any)
+	if !ok || v1alpha1["machine"] == nil {
+		t.Fatalf("the first document is not the v1alpha1 config: %v", docs[0])
+	}
+	if typ := v1alpha1["machine"].(map[string]any)["type"]; typ != "controlplane" {
+		t.Errorf("machine.type = %v, want controlplane", typ)
+	}
+	out, err := json.Marshal(docs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(out), bundle.Secrets.BootstrapToken) {
+		t.Error("the bootstrap token is in the redacted configuration")
+	}
+}
+
+func TestMachineConfigProviderWithoutConfig(t *testing.T) {
+	md := &v1alpha1.Metadata{
+		Namespace: machineConfigNamespace,
+		Type:      machineConfigType,
+		Id:        machineConfigID,
+		Version:   "1",
+		Phase:     "running",
+	}
+	for name, protoSpec := range map[string][]byte{
+		// Synthetic: a resource with no protobuf spec; no live node sent this.
+		"empty": nil,
+		// Synthetic: a protobuf spec that doesn't decode; no live node sent this.
+		"garbage": {0xff, 0xff, 0xff},
+	} {
+		t.Run(name, func(t *testing.T) {
+			item, err := protobuf.Unmarshal(&v1alpha1.Resource{
+				Metadata: md,
+				Spec:     &v1alpha1.Spec{ProtoSpec: protoSpec, YamlSpec: "version: v1alpha1\n"},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := machineConfigProvider(item); err == nil {
+				t.Error("machineConfigProvider returned no error")
+			}
+		})
 	}
 }
 
