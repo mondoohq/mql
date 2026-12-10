@@ -2562,8 +2562,10 @@ func (a *mqlAwsBedrockCustomModel) hasWildcardPolicy() (bool, error) {
 	return resourceIsPublic(a.GetPolicyStatements())
 }
 
+// resourcePolicy is always empty: GetResourcePolicy accepts only custom
+// model, guardrail and knowledge base ARNs, so it is not called.
 func (a *mqlAwsBedrockImportedModel) resourcePolicy() (string, error) {
-	return bedrockResourcePolicyJSON(a.MqlRuntime, a.Region.Data, a.Arn.Data)
+	return "", nil
 }
 
 func (a *mqlAwsBedrockImportedModel) policyStatements() ([]any, error) {
@@ -2584,8 +2586,10 @@ func (a *mqlAwsBedrockImportedModel) hasWildcardPolicy() (bool, error) {
 	return resourceIsPublic(a.GetPolicyStatements())
 }
 
+// resourcePolicy is always empty: GetResourcePolicy accepts only custom
+// model, guardrail and knowledge base ARNs, so it is not called.
 func (a *mqlAwsBedrockEvaluationJob) resourcePolicy() (string, error) {
-	return bedrockResourcePolicyJSON(a.MqlRuntime, a.Region.Data, a.JobArn.Data)
+	return "", nil
 }
 
 func (a *mqlAwsBedrockEvaluationJob) policyStatements() ([]any, error) {
@@ -2606,8 +2610,10 @@ func (a *mqlAwsBedrockEvaluationJob) hasWildcardPolicy() (bool, error) {
 	return resourceIsPublic(a.GetPolicyStatements())
 }
 
+// resourcePolicy is always empty: GetResourcePolicy accepts only custom
+// model, guardrail and knowledge base ARNs, so it is not called.
 func (a *mqlAwsBedrockInferenceProfile) resourcePolicy() (string, error) {
-	return bedrockResourcePolicyJSON(a.MqlRuntime, a.Region.Data, a.Arn.Data)
+	return "", nil
 }
 
 func (a *mqlAwsBedrockInferenceProfile) policyStatements() ([]any, error) {
