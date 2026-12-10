@@ -311,7 +311,9 @@ func (a *mqlAristaEosUser) locked() (bool, error) {
 	// The field carries the string "true" or "false", not the keyword itself.
 	hasNoPassword := a.Nopassword.Data == "true"
 	hasSecret := a.Secret.Data != ""
-	hasSSHKey := a.Sshkey.Data != ""
+	// A key from an `ssh-key secondary` line authenticates as well as the
+	// primary one.
+	hasSSHKey := a.Sshkey.Data != "" || len(a.cacheSecondarySSHKeys) > 0
 
 	// User is locked if they explicitly have nopassword and no SSH key
 	return hasNoPassword && !hasSecret && !hasSSHKey, nil

@@ -24,13 +24,17 @@ func TestUserLocked(t *testing.T) {
 		nopassword string
 		secret     string
 		sshkey     string
+		secondary  []string
 		want       bool
 	}{
-		{"nopassword and no key is locked", "true", "", "", true},
-		{"nopassword but an ssh key still authenticates", "true", "", "ssh-rsa AAAA", false},
-		{"a secret means the account can log in", "false", "$6$salt$hash", "", false},
-		{"a password-protected account is not locked", "false", "$6$salt$hash", "ssh-rsa AAAA", false},
-		{"no password and no key, keyword absent", "false", "", "", false},
+		// Synthetic: each case covers one combination of the credentials EOS
+		// stores for a local user; no device showed these accounts.
+		{"nopassword and no key is locked", "true", "", "", nil, true},
+		{"nopassword but an ssh key still authenticates", "true", "", "ssh-rsa AAAA", nil, false},
+		{"nopassword but a secondary ssh key still authenticates", "true", "", "", []string{"ssh-ed25519 AAAA"}, false},
+		{"a secret means the account can log in", "false", "$6$salt$hash", "", nil, false},
+		{"a password-protected account is not locked", "false", "$6$salt$hash", "ssh-rsa AAAA", nil, false},
+		{"no password and no key, keyword absent", "false", "", "", nil, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			u := &mqlAristaEosUser{
@@ -38,6 +42,7 @@ func TestUserLocked(t *testing.T) {
 				Secret:     tstr(tc.secret),
 				Sshkey:     tstr(tc.sshkey),
 			}
+			u.cacheSecondarySSHKeys = tc.secondary
 			got, err := u.locked()
 			if err != nil {
 				t.Fatalf("locked: %v", err)
