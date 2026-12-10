@@ -235,12 +235,12 @@ func TestRedactURI(t *testing.T) {
 
 	// Unparseable values: credentials in the authority are still redacted,
 	// up to the last @; a value without them stays as is.
-	_, err := url.Parse("http://user:se cret@%zz/repo/")
-	require.Error(t, err)
+	for _, v := range []string{"http://user:se cret@%zz/repo/", "http://%zz/a@b"} {
+		_, err := url.Parse(v)
+		require.Error(t, err, v)
+	}
 	assert.Equal(t, "http://xxxxx@%zz/repo/", RedactURI("http://user:se cret@%zz/repo/"))
 	assert.Equal(t, "http://xxxxx@%zz", RedactURI("http://us@r:pw@%zz"))
-	_, err = url.Parse("http://%zz/a@b")
-	require.Error(t, err)
 	assert.Equal(t, "http://%zz/a@b", RedactURI("http://%zz/a@b"))
 	assert.Equal(t, "%zz", RedactURI("%zz"))
 
