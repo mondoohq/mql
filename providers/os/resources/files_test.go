@@ -17,6 +17,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/fs"
 	"go.mondoo.com/mql/providers/os/connection/shared"
+	"go.mondoo.com/mql/providers/os/resources/mount"
 	"go.mondoo.com/mql/utils/syncx"
 )
 
@@ -121,7 +122,7 @@ func TestFilesFindForwardsMountScope(t *testing.T) {
 		rt := memFSRuntime(t, f)
 		res, err := CreateResource(rt, "files.find", map[string]*llx.RawData{"from": llx.StringData("/etc"), "xdev": llx.BoolData(cross)})
 		require.NoError(t, err)
-		found, err := res.(*mqlFilesFind).fsFilesFind(rt.Connection.(shared.Connection), "/etc", nil)
+		found, err := res.(*mqlFilesFind).fsFilesFind(rt.Connection.(shared.Connection), "/etc", nil, nil)
 		require.NoError(t, err)
 		require.Equal(t, []string{"/etc/example.conf"}, found)
 		require.Equal(t, []bool{cross}, f.cross)
@@ -218,6 +219,72 @@ func TestFilesFindLocalOnly(t *testing.T) {
 	remote, err := findPaths(t, live, map[string]*llx.RawData{"from": llx.StringData("/mnt/nfs"), "localOnly": llx.BoolData(true)})
 	require.NoError(t, err)
 	assert.Empty(t, remote)
+}
+
+// Measured: /proc/mounts lines of an Ubuntu 27.04 daily server image
+// (20261201) on EC2, 2026-12-10, cut down to one mount of each kind. The tmpfs
+// on /dev/shm sits on the devtmpfs on /dev. The files below them are
+// synthetic stand-ins for the world-writable files placed there.
+const localOnlyNestedProcMounts = `/dev/nvme0n1p1 / ext4 rw,relatime,discard,errors=remount-ro,commit=30 0 0
+devtmpfs /dev devtmpfs rw,nosuid,size=909996k,nr_inodes=227499,mode=755,inode64 0 0
+tmpfs /dev/shm tmpfs rw,nosuid,nodev,inode64,usrquota 0 0
+devpts /dev/pts devpts rw,nosuid,noexec,relatime,gid=5,mode=600,ptmxmode=000 0 0
+proc /proc proc rw,nosuid,nodev,noexec,relatime 0 0
+127.0.0.1:/srv/nfs/rw /mnt/nfs3 nfs rw,relatime,vers=3,hard,proto=tcp,sec=sys,addr=127.0.0.1 0 0
+`
+
+// A local filesystem mounted on a pruned pseudo one is searched: the tmpfs on
+// /dev/shm below the devtmpfs on /dev, whether the search starts above /dev
+// or on it.
+func TestFilesFindLocalOnlyBelowPseudoMount(t *testing.T) {
+	linux := &inventory.Platform{Name: "ubuntu", Family: []string{"debian", "linux", "unix", "os"}}
+	mockFS := afero.NewMemMapFs()
+	writeMemFSFile(t, mockFS, "/proc/mounts", []byte(localOnlyNestedProcMounts))
+	writeMemFSFile(t, mockFS, "/etc/ww", nil)
+	writeMemFSFile(t, mockFS, "/dev/null", nil)
+	writeMemFSFile(t, mockFS, "/dev/pts/0", nil)
+	writeMemFSFile(t, mockFS, "/dev/shm/ww", nil)
+	writeMemFSFile(t, mockFS, "/dev/shm/sub/ww", nil)
+	writeMemFSFile(t, mockFS, "/mnt/nfs3/ww", nil)
+	fsConn, err := fs.NewFileSystemConnectionWithFs(0, &inventory.Config{}, &inventory.Asset{Platform: linux}, "", nil, mockFS)
+	require.NoError(t, err)
+	live := &plugin.Runtime{
+		Resources:  &syncx.Map[plugin.Resource]{},
+		Connection: noFindConnection{fsConn},
+		Callback:   &providerCallbacks{},
+	}
+
+	local, err := findPaths(t, live, map[string]*llx.RawData{"from": llx.StringData("/"), "type": llx.StringData("file"), "localOnly": llx.BoolData(true)})
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"/etc/ww", "/dev/shm/ww", "/dev/shm/sub/ww"}, local)
+
+	dev, err := findPaths(t, live, map[string]*llx.RawData{"from": llx.StringData("/dev"), "type": llx.StringData("file"), "localOnly": llx.BoolData(true)})
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"/dev/shm/ww", "/dev/shm/sub/ww"}, dev)
+
+	// xdev: false keeps the search on the filesystem of the start
+	one, err := findPaths(t, live, map[string]*llx.RawData{"from": llx.StringData("/dev"), "type": llx.StringData("file"), "localOnly": llx.BoolData(true), "xdev": llx.BoolData(false)})
+	require.NoError(t, err)
+	assert.Empty(t, one)
+}
+
+// Synthetic: the depth left below each extra start; no target showed this.
+func TestLocalOnlyRoots(t *testing.T) {
+	scope := mount.LocalSearchScope{Starts: []string{"/dev/shm", "/a/b/c/d"}}
+	depth := func(d int64) *int64 { return &d }
+
+	roots := localOnlyRoots("/", nil, true, scope)
+	assert.Equal(t, []findRoot{{path: "/"}, {path: "/dev/shm"}, {path: "/a/b/c/d"}}, roots)
+
+	roots = localOnlyRoots("/", depth(2), true, scope)
+	assert.Equal(t, []findRoot{{path: "/", depth: depth(2)}, {path: "/dev/shm", depth: depth(0)}}, roots)
+
+	roots = localOnlyRoots("/a", depth(4), true, mount.LocalSearchScope{Starts: []string{"/a/b/c/d"}})
+	assert.Equal(t, []findRoot{{path: "/a", depth: depth(4)}, {path: "/a/b/c/d", depth: depth(1)}}, roots)
+
+	scope.StartNonLocal = true
+	assert.Equal(t, []findRoot{{path: "/dev/shm"}, {path: "/a/b/c/d"}}, localOnlyRoots("/", nil, true, scope))
+	assert.Empty(t, localOnlyRoots("/", nil, false, scope))
 }
 
 // A filesystem connection reads a scanned disk: its /proc/mounts is a file

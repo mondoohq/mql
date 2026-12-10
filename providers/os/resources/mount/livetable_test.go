@@ -69,6 +69,28 @@ func TestLiveMountsMountinfo(t *testing.T) {
 	assert.True(t, scope.StartNonLocal)
 }
 
+// Measured: testdata/ubuntu2704-mountinfo.toml. A local-only search from /
+// has to reach the tmpfs on /dev/shm, which sits on the pruned devtmpfs on
+// /dev, and the tmpfs mounts below /run; it never enters the nfs mounts.
+func TestLiveMountsUbuntu2704(t *testing.T) {
+	conn, err := mock.New(0, &inventory.Asset{Platform: debianPlatform}, mock.WithPath("./testdata/ubuntu2704-mountinfo.toml"))
+	require.NoError(t, err)
+	mounts, err := mount.LiveMounts(conn)
+	require.NoError(t, err)
+
+	scope, err := mount.LocalSearch(mounts, "/")
+	require.NoError(t, err)
+	assert.False(t, scope.StartNonLocal)
+	assert.Equal(t, []string{"/dev", "/mnt/nfs3", "/mnt/nfs4", "/proc", "/run/rpc_pipefs", "/sys"}, scope.Prune)
+	assert.Equal(t, []string{"/dev/shm"}, scope.Starts)
+
+	scope, err = mount.LocalSearch(mounts, "/dev")
+	require.NoError(t, err)
+	assert.True(t, scope.StartNonLocal)
+	assert.Empty(t, scope.Prune, "nothing pseudo sits on the tmpfs on /dev/shm")
+	assert.Equal(t, []string{"/dev/shm"}, scope.Starts)
+}
+
 // Synthetic: two mounts on / with neither on top of the other; no target
 // showed this. Which one a path shows cannot be told, so the search fails
 // instead of picking one.

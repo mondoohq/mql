@@ -118,16 +118,24 @@ func ClassifyFSType(fstype string) FSClass {
 	return FSLocal
 }
 
-// LocalSearchScope is what a search of a directory tree has to leave out to
-// stay on local filesystems.
+// LocalSearchScope is what a search of a directory tree has to leave out, and
+// where else it has to look, to cover the local filesystems below its start.
 type LocalSearchScope struct {
 	// Prune holds the mount points below the start of the search that carry a
-	// remote or pseudo filesystem, sorted. A search neither reports nor enters
-	// them. A mount point below another one in the list is left out, since
-	// the walk never reaches it.
+	// remote or pseudo filesystem and that a walk reaches, sorted: those
+	// mounted on a local filesystem. A search neither reports nor enters them.
+	// A non-local mount below another non-local one is left out, since no
+	// walk reaches it.
 	Prune []string
+	// Starts holds the local mount points below the start of the search that
+	// sit on a remote or pseudo filesystem, sorted, such as the tmpfs on
+	// /dev/shm below the devtmpfs on /dev. The walk from the start never
+	// reaches them, as it prunes the mount they sit on, so a search that
+	// crosses filesystems searches each of them as well, with the same Prune.
+	Starts []string
 	// StartNonLocal is set when the start of the search itself lies on a
-	// remote or pseudo filesystem. Such a search has no local files to report.
+	// remote or pseudo filesystem. Such a search reports nothing from the
+	// start's own filesystem, only what lies below Starts.
 	StartNonLocal bool
 }
 
@@ -149,16 +157,20 @@ func LocalSearch(mounts []MountPoint, from string) (LocalSearchScope, error) {
 	// the mount holding from is the longest mount point that contains it
 	holder := ""
 	holderClass := FSLocal
-	nonLocal := []string{}
+	type belowMount struct {
+		mp    string
+		class FSClass
+	}
+	below := []belowMount{}
 	seen := map[string]struct{}{}
 	for _, m := range mounts {
 		if m.Unmounted || m.Overmounted || m.MountPoint == "" {
 			continue
 		}
 		mp := path.Clean(m.MountPoint)
-		below := isBelow(mp, from)
+		isUnder := isBelow(mp, from)
 		holds := isBelow(from, mp) || mp == from
-		if !below && !holds {
+		if !isUnder && !holds {
 			continue
 		}
 		if _, dup := seen[mp]; dup {
@@ -173,35 +185,34 @@ func LocalSearch(mounts []MountPoint, from string) (LocalSearchScope, error) {
 			holder = mp
 			holderClass = class
 		}
-		if below && class != FSLocal {
-			nonLocal = append(nonLocal, mp)
+		if isUnder {
+			below = append(below, belowMount{mp: mp, class: class})
 		}
 	}
 	scope.StartNonLocal = holder != "" && holderClass != FSLocal
-	if scope.StartNonLocal {
-		return scope, nil
-	}
 
-	// Shorter paths first, so a mount point is kept before any below it.
-	sort.Slice(nonLocal, func(i, j int) bool {
-		if len(nonLocal[i]) != len(nonLocal[j]) {
-			return len(nonLocal[i]) < len(nonLocal[j])
-		}
-		return nonLocal[i] < nonLocal[j]
-	})
-	for _, mp := range nonLocal {
-		covered := false
-		for _, kept := range scope.Prune {
-			if kept == mp || isBelow(mp, kept) {
-				covered = true
-				break
+	// Each mount below from sits on the closest mount above it, or on the
+	// filesystem holding from. A walk reaches a mount point only from a local
+	// filesystem: a non-local mount there is pruned, and a local mount on a
+	// non-local filesystem is a start of its own.
+	for _, m := range below {
+		parent := ""
+		parentClass := holderClass
+		for _, o := range below {
+			if isBelow(m.mp, o.mp) && len(o.mp) > len(parent) {
+				parent = o.mp
+				parentClass = o.class
 			}
 		}
-		if !covered {
-			scope.Prune = append(scope.Prune, mp)
+		switch {
+		case m.class != FSLocal && parentClass == FSLocal:
+			scope.Prune = append(scope.Prune, m.mp)
+		case m.class == FSLocal && parentClass != FSLocal:
+			scope.Starts = append(scope.Starts, m.mp)
 		}
 	}
 	sort.Strings(scope.Prune)
+	sort.Strings(scope.Starts)
 	return scope, nil
 }
 

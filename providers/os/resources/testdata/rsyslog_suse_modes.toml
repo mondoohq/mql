@@ -43,7 +43,7 @@ content = """:msg, contains, "IN=" -/var/log/firewall
 mode = 384
 
 # include expansion; listing rsyslog.d works for a non-root scan (0755)
-[commands."find -H \"/etc/rsyslog.d\" -xdev -maxdepth 1 ! -type l -type f -perm -0 -print; find -H \"/etc/rsyslog.d\" -xdev -maxdepth 1 -type l -exec sh -c 'find -L \"$@\" -prune -type f -perm -0 -print' sh {} +"]
+[commands."find -H '/etc/rsyslog.d' -xdev -maxdepth 1 ! -type l -type f -perm -0 -print; find -H '/etc/rsyslog.d' -xdev -maxdepth 1 -type l -exec sh -c 'find -L \"$@\" -prune -type f -perm -0 -print' sh {} +"]
 stdout = """/etc/rsyslog.d/30-g04.conf
 /etc/rsyslog.d/remote.conf
 /etc/rsyslog.d/firewall.frule
@@ -51,7 +51,7 @@ stdout = """/etc/rsyslog.d/30-g04.conf
 
 # `<conf>.d` auto-discovery, used only when rsyslog.conf names no include
 # (which is what a scan that cannot read rsyslog.conf saw)
-[commands."find -H \"/etc/rsyslog.d\" -xdev ! -type l -type f -perm -0 -print; find -H \"/etc/rsyslog.d\" -xdev -type l -exec sh -c 'find -L \"$@\" -prune -type f -perm -0 -print' sh {} +"]
+[commands."find -H '/etc/rsyslog.d' -xdev ! -type l -type f -perm -0 -print; find -H '/etc/rsyslog.d' -xdev -type l -exec sh -c 'find -L \"$@\" -prune -type f -perm -0 -print' sh {} +"]
 stdout = """/etc/rsyslog.d/30-g04.conf
 /etc/rsyslog.d/remote.conf
 /etc/rsyslog.d/firewall.frule
