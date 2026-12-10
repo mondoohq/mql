@@ -794,6 +794,13 @@ mikrotik.user.name 13.0.0
 mikrotik.user.settings 14.1.1
 mikrotik.user.settings.minimumCategories 14.1.1
 mikrotik.user.settings.minimumPasswordLength 14.1.1
+mikrotik.user.sshKey 14.4.1
+mikrotik.user.sshKey.bits 14.4.1
+mikrotik.user.sshKey.fingerprint 14.4.1
+mikrotik.user.sshKey.keyOwner 14.4.1
+mikrotik.user.sshKey.keyType 14.4.1
+mikrotik.user.sshKey.user 14.4.1
+mikrotik.user.sshKeys 14.4.1
 mikrotik.user.userGroup 13.0.0
 mikrotik.userAaa 13.0.11
 mikrotik.userGroup 14.0.0
@@ -803,6 +810,7 @@ mikrotik.userGroup.policy 14.0.0
 mikrotik.userGroup.skin 14.0.0
 mikrotik.userGroups 13.0.0
 mikrotik.userSettings 14.1.1
+mikrotik.userSshKeys 14.4.1
 mikrotik.users 13.0.0
 mikrotik.vlans 13.0.0
 mikrotik.webProxy 14.1.1
