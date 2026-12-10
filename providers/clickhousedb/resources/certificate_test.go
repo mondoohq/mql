@@ -133,6 +133,33 @@ func TestCertificateFromRowErrors(t *testing.T) {
 	}
 }
 
+func TestCertificateID(t *testing.T) {
+	// Measured: two rows of the 26.11.16.15 trust store; issuer and serial
+	// key the id, so they differ.
+	isrg := certificateRow{
+		issuer:       strp("/C=US/O=Internet Security Research Group/CN=ISRG Root X1"),
+		serialNumber: strp("8210CFB0D240E3594463E0BB63828B00"), path: "/etc/ssl/certs/4042bcee.0",
+	}
+	if got, want := certificateID("s", isrg, 7), "s/certificate///etc/ssl/certs/4042bcee.0/"+
+		"/C=US/O=Internet Security Research Group/CN=ISRG Root X1/8210CFB0D240E3594463E0BB63828B00"; got != want {
+		t.Errorf("certificateID = %q, want %q", got, want)
+	}
+
+	// Synthetic: two certificates in one bundle file with NULL issuer and
+	// serial, which shared an id when it was protocol/path/issuer/serial only.
+	nb1 := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
+	a := certificateRow{path: "/etc/ca-bundle.pem", subject: strp("/CN=A"), notBefore: &nb1}
+	b := certificateRow{path: "/etc/ca-bundle.pem", subject: strp("/CN=B"), notBefore: &nb1}
+	if certificateID("s", a, 0) == certificateID("s", b, 1) {
+		t.Errorf("rows with NULL issuer and serial share id %q", certificateID("s", a, 0))
+	}
+	// Synthetic: every column but path NULL; only the row position tells them apart.
+	empty := certificateRow{path: "/etc/ca-bundle.pem"}
+	if certificateID("s", empty, 0) == certificateID("s", empty, 1) {
+		t.Error("all-NULL rows at different positions share an id")
+	}
+}
+
 func TestParseASN1Time(t *testing.T) {
 	cases := []struct {
 		in   string

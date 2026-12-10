@@ -102,8 +102,6 @@ func intValue(column string, v any) (int64, error) {
 		return t, nil
 	case uint8:
 		return int64(t), nil
-	case uint64:
-		return int64(t), nil
 	case int:
 		return int64(t), nil
 	case bool:
@@ -163,6 +161,29 @@ func strOrEmpty(s *string) string {
 	return *s
 }
 
+func timeOrEmpty(t *time.Time) string {
+	if t == nil {
+		return ""
+	}
+	return t.UTC().Format(time.RFC3339)
+}
+
+// certificateID builds the cache id of a system.certificates row. Issuer and
+// serial number identify a certificate within a file, so they key the id when
+// both are present; a second copy of the same certificate in one file is the
+// same certificate. When either is NULL the remaining columns are added, and
+// the row's position as a last resort, so two such rows never share an id and
+// the second never reads the first one's values from the cache.
+func certificateID(serverID string, c certificateRow, row int) string {
+	id := serverID + "/certificate/" + c.protocol + "/" + c.path + "/" +
+		strOrEmpty(c.issuer) + "/" + strOrEmpty(c.serialNumber)
+	if c.issuer != nil && c.serialNumber != nil {
+		return id
+	}
+	return id + "/" + strOrEmpty(c.subject) + "/" + timeOrEmpty(c.notBefore) + "/" +
+		timeOrEmpty(c.notAfter) + "/row" + strconv.Itoa(row)
+}
+
 func (r *mqlClickhousedbInstance) trustedCertificates() ([]any, error) {
 	conn := clickhousedbConnection(r.MqlRuntime)
 	db, err := conn.Client()
@@ -196,8 +217,7 @@ func (r *mqlClickhousedbInstance) trustedCertificates() ([]any, error) {
 			return nil, err
 		}
 		res, err := CreateResource(r.MqlRuntime, "clickhousedb.certificate", map[string]*llx.RawData{
-			"__id": llx.StringData(serverID + "/certificate/" + c.protocol + "/" + c.path + "/" +
-				strOrEmpty(c.issuer) + "/" + strOrEmpty(c.serialNumber)),
+			"__id":               llx.StringData(certificateID(serverID, c, len(list))),
 			"version":            llx.IntData(c.version),
 			"serialNumber":       llx.StringDataPtr(c.serialNumber),
 			"signatureAlgorithm": llx.StringDataPtr(c.signatureAlgorithm),
