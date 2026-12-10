@@ -24119,6 +24119,35 @@ private cloudInstance @defaults("publicHostname privateHostname") {
   privateIpv4() []ipAddress
   // Raw access to the cloud instance metadata
   metadata() dict
+  // Whether the instance metadata endpoint answered a probe from the host
+  //
+  // What the account running the scan observed from the host's network
+  // namespace when it sent one token request and one request without a token
+  // to 169.254.169.254, not the cloud's configuration of the endpoint. True
+  // when either request got an HTTP answer, including the refusal of an
+  // endpoint that is turned off. False is an observation about this probe and
+  // not proof that nothing on the host reaches the endpoint: a firewall rule
+  // for one user or a container network can give another process a different
+  // answer. The request without a token is counted by the instance's
+  // MetadataNoToken metric. No response body is read and no credential path
+  // is requested. AWS only: null on other clouds. An error on Windows, on
+  // hosts without curl, and on connections that do not run commands on a
+  // host, such as images and snapshots.
+  imdsReachable() bool
+  // Whether the instance metadata endpoint refuses a request without a session token
+  //
+  // True when the request without a token was refused for lacking one (IMDSv2
+  // required), false when it was served. Null when the endpoint did not
+  // answer or is turned off, and on other clouds than AWS. Observed by the
+  // same probe as imdsReachable, with the same limits.
+  imdsTokenRequired() bool
+  // Instance metadata API versions that answered the probe from the host
+  //
+  // Any of v1 (a request without a token was served) and v2 (a token was
+  // issued, or a request was refused for lacking one). Empty when the
+  // endpoint did not answer or is turned off. Null on other clouds than AWS.
+  // Observed by the same probe as imdsReachable, with the same limits.
+  imdsVersions() []string
 }
 
 // IP address (v4 or v6) with networking details

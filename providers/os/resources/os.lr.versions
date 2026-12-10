@@ -1092,6 +1092,9 @@ cloud 11.3.32
 cloud.instance 11.3.32
 cloud.provider 11.3.32
 cloudInstance 11.3.32
+cloudInstance.imdsReachable 14.62.1
+cloudInstance.imdsTokenRequired 14.62.1
+cloudInstance.imdsVersions 14.62.1
 cloudInstance.metadata 11.3.32
 cloudInstance.privateHostname 11.3.32
 cloudInstance.privateIpv4 11.3.32
