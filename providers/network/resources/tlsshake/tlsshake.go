@@ -110,6 +110,9 @@ type Findings struct {
 	// Groups maps a TLS 1.3 key exchange group name to whether the server
 	// accepts it.
 	Groups map[string]bool
+	// SignatureSchemes maps a TLS 1.3 signature scheme name to whether the
+	// server signs its handshake with it when it is the only one offered.
+	SignatureSchemes map[string]bool
 	// TLS12Groups maps an elliptic curve name to whether the server accepts
 	// it for a TLS 1.2 ECDHE key exchange.
 	TLS12Groups map[string]bool
@@ -135,12 +138,13 @@ func New(proto string, domainName string, host string, port int) *Tester {
 
 	return &Tester{
 		Findings: Findings{
-			Versions:    map[string]bool{},
-			Ciphers:     map[string]bool{},
-			Extensions:  map[string]bool{},
-			Revocations: map[string]*Revocation{},
-			Groups:      map[string]bool{},
-			TLS12Groups: map[string]bool{},
+			Versions:         map[string]bool{},
+			Ciphers:          map[string]bool{},
+			Extensions:       map[string]bool{},
+			Revocations:      map[string]*Revocation{},
+			Groups:           map[string]bool{},
+			TLS12Groups:      map[string]bool{},
+			SignatureSchemes: map[string]bool{},
 		},
 		proto:      proto,
 		target:     target,
@@ -277,6 +281,7 @@ func (s *Tester) Test(conf ScanConfig) error {
 	s.sync.Unlock()
 	if tls13 {
 		s.probeGroups()
+		s.probeSignatureSchemes()
 	}
 	if tls12 {
 		s.probeKeyExchange12()
