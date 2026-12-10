@@ -4,6 +4,7 @@
 package shared
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
@@ -96,6 +97,15 @@ type APIServerConnection interface {
 	// APIServerEndpoint returns the API server's TLS endpoint, and false when
 	// the API server is not reached over https.
 	APIServerEndpoint() (APIServerEndpoint, bool)
+}
+
+// RawGetter is implemented by connections that talk to a live API server.
+// Manifest and admission review connections have none.
+type RawGetter interface {
+	// GetRaw reads a path of the API server that is not an API resource, such
+	// as /openid/v1/jwks, with the connection's credentials. Errors are the
+	// API server's status errors.
+	GetRaw(ctx context.Context, path string) ([]byte, error)
 }
 
 type ClusterInfo struct {

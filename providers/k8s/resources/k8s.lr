@@ -41,6 +41,15 @@ k8s @root {
   // kubeconfig configures. Null for manifest and admission review scans and
   // for an API server reached over plain http.
   apiServerTls() network.tls
+  // Service account token issuer
+  //
+  // The issuer the API server publishes through service account issuer
+  // discovery, with the keys that verify the service account tokens it
+  // signs, for example
+  // `k8s.serviceAccountIssuer.signingKeys { keyType algorithm bits }`.
+  // Null for manifest and admission review scans, and when the API server
+  // does not serve issuer discovery.
+  serviceAccountIssuer() k8s.serviceAccountTokenIssuer
   // Available resource types
   apiResources() []k8s.apiresource
   // Cluster namespaces
@@ -8699,4 +8708,71 @@ private k8s.resourceclaimtemplate @defaults("namespace name created") {
   templateLabels map[string]string
   // Annotations stamped onto every generated claim
   templateAnnotations map[string]string
+}
+
+// Kubernetes service account token issuer
+//
+// Issuer discovery document the API server serves at
+// /.well-known/openid-configuration, and the public keys it serves at
+// /openid/v1/jwks. Every service account token the API server issues, and
+// every workload identity federation that trusts those tokens, is verified
+// with these keys. The issuer field is the iss claim of the tokens,
+// signingAlgorithms lists the JWS algorithms the tokens are signed with, and
+// signingKeys lists the verification keys with their type and size, for
+// example `k8s.serviceAccountIssuer.signingKeys.all(bits >= 2048)`.
+k8s.serviceAccountTokenIssuer @defaults("issuer signingAlgorithms") {
+  // Issuer URL
+  //
+  // The iss claim of the service account tokens the API server issues, set
+  // by the kube-apiserver --service-account-issuer flag.
+  issuer string
+  // URL of the JSON Web Key Set
+  //
+  // The jwks_uri of the discovery document, where relying parties outside
+  // the cluster fetch the verification keys. It can point to a host other
+  // than the API server, for example a public bucket the cluster operator
+  // publishes the keys to. signingKeys is always read from the API server.
+  jwksUri string
+  // JWS algorithms of the issued tokens
+  //
+  // The id_token_signing_alg_values_supported of the discovery document,
+  // for example `RS256` or `ES256`.
+  signingAlgorithms []string
+  // Keys that verify the issued tokens
+  signingKeys() []k8s.serviceAccountTokenIssuer.signingKey
+}
+
+// Service account token verification key
+private k8s.serviceAccountTokenIssuer.signingKey @defaults("keyId keyType algorithm bits") {
+  // Key ID
+  //
+  // The kid of the key, carried in the header of each token it signed. Null
+  // when the key does not name one.
+  keyId string
+  // Key type
+  //
+  // The kty of the key, for example `RSA`, `EC`, `OKP`, or `AKP` (ML-DSA).
+  keyType string
+  // JWS algorithm of the key
+  //
+  // The alg of the key, for example `RS256` or `ES256`. Null when the key
+  // does not name one.
+  algorithm string
+  // Intended use of the key
+  //
+  // The use of the key, `sig` for a signing key. Null when the key does not
+  // name one.
+  use string
+  // Curve of the key
+  //
+  // The crv of an `EC` or `OKP` key, for example `P-256` or `Ed25519`. Null
+  // for an `RSA` key.
+  curve string
+  // Size of the key in bits
+  //
+  // The modulus size for an `RSA` key, the curve size for an `EC` key, and
+  // the size of the encoded public key for an `OKP` key (256 for Ed25519)
+  // and an `AKP` (ML-DSA) key. Null when the key type or curve is not known,
+  // or the key does not decode.
+  bits int
 }

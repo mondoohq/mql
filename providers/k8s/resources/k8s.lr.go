@@ -118,6 +118,8 @@ const (
 	ResourceK8sResourceslice                             string = "k8s.resourceslice"
 	ResourceK8sResourceclaim                             string = "k8s.resourceclaim"
 	ResourceK8sResourceclaimtemplate                     string = "k8s.resourceclaimtemplate"
+	ResourceK8sServiceAccountTokenIssuer                 string = "k8s.serviceAccountTokenIssuer"
+	ResourceK8sServiceAccountTokenIssuerSigningKey       string = "k8s.serviceAccountTokenIssuer.signingKey"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -532,6 +534,14 @@ func init() {
 			Init:   initK8sResourceclaimtemplate,
 			Create: createK8sResourceclaimtemplate,
 		},
+		"k8s.serviceAccountTokenIssuer": {
+			Init:   initK8sServiceAccountTokenIssuer,
+			Create: createK8sServiceAccountTokenIssuer,
+		},
+		"k8s.serviceAccountTokenIssuer.signingKey": {
+			// to override args, implement: initK8sServiceAccountTokenIssuerSigningKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createK8sServiceAccountTokenIssuerSigningKey,
+		},
 	}
 }
 
@@ -608,6 +618,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.apiServerTls": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8s).GetApiServerTls()).ToDataRes(types.Resource("tls"))
+	},
+	"k8s.serviceAccountIssuer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8s).GetServiceAccountIssuer()).ToDataRes(types.Resource("k8s.serviceAccountTokenIssuer"))
 	},
 	"k8s.apiResources": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8s).GetApiResources()).ToDataRes(types.Array(types.Resource("k8s.apiresource")))
@@ -8091,6 +8104,36 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.resourceclaimtemplate.templateAnnotations": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sResourceclaimtemplate).GetTemplateAnnotations()).ToDataRes(types.Map(types.String, types.String))
 	},
+	"k8s.serviceAccountTokenIssuer.issuer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sServiceAccountTokenIssuer).GetIssuer()).ToDataRes(types.String)
+	},
+	"k8s.serviceAccountTokenIssuer.jwksUri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sServiceAccountTokenIssuer).GetJwksUri()).ToDataRes(types.String)
+	},
+	"k8s.serviceAccountTokenIssuer.signingAlgorithms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sServiceAccountTokenIssuer).GetSigningAlgorithms()).ToDataRes(types.Array(types.String))
+	},
+	"k8s.serviceAccountTokenIssuer.signingKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sServiceAccountTokenIssuer).GetSigningKeys()).ToDataRes(types.Array(types.Resource("k8s.serviceAccountTokenIssuer.signingKey")))
+	},
+	"k8s.serviceAccountTokenIssuer.signingKey.keyId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sServiceAccountTokenIssuerSigningKey).GetKeyId()).ToDataRes(types.String)
+	},
+	"k8s.serviceAccountTokenIssuer.signingKey.keyType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sServiceAccountTokenIssuerSigningKey).GetKeyType()).ToDataRes(types.String)
+	},
+	"k8s.serviceAccountTokenIssuer.signingKey.algorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sServiceAccountTokenIssuerSigningKey).GetAlgorithm()).ToDataRes(types.String)
+	},
+	"k8s.serviceAccountTokenIssuer.signingKey.use": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sServiceAccountTokenIssuerSigningKey).GetUse()).ToDataRes(types.String)
+	},
+	"k8s.serviceAccountTokenIssuer.signingKey.curve": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sServiceAccountTokenIssuerSigningKey).GetCurve()).ToDataRes(types.String)
+	},
+	"k8s.serviceAccountTokenIssuer.signingKey.bits": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sServiceAccountTokenIssuerSigningKey).GetBits()).ToDataRes(types.Int)
+	},
 }
 
 func GetData(resource plugin.Resource, field string, args map[string]*llx.RawData) *plugin.DataRes {
@@ -8113,6 +8156,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.apiServerTls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8s).ApiServerTls, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
+	"k8s.serviceAccountIssuer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8s).ServiceAccountIssuer, ok = plugin.RawToTValue[*mqlK8sServiceAccountTokenIssuer](v.Value, v.Error)
 		return
 	},
 	"k8s.apiResources": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -18495,6 +18542,54 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sResourceclaimtemplate).TemplateAnnotations, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
+	"k8s.serviceAccountTokenIssuer.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sServiceAccountTokenIssuer).__id, ok = v.Value.(string)
+		return
+	},
+	"k8s.serviceAccountTokenIssuer.issuer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sServiceAccountTokenIssuer).Issuer, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.serviceAccountTokenIssuer.jwksUri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sServiceAccountTokenIssuer).JwksUri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.serviceAccountTokenIssuer.signingAlgorithms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sServiceAccountTokenIssuer).SigningAlgorithms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.serviceAccountTokenIssuer.signingKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sServiceAccountTokenIssuer).SigningKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.serviceAccountTokenIssuer.signingKey.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sServiceAccountTokenIssuerSigningKey).__id, ok = v.Value.(string)
+		return
+	},
+	"k8s.serviceAccountTokenIssuer.signingKey.keyId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sServiceAccountTokenIssuerSigningKey).KeyId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.serviceAccountTokenIssuer.signingKey.keyType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sServiceAccountTokenIssuerSigningKey).KeyType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.serviceAccountTokenIssuer.signingKey.algorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sServiceAccountTokenIssuerSigningKey).Algorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.serviceAccountTokenIssuer.signingKey.use": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sServiceAccountTokenIssuerSigningKey).Use, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.serviceAccountTokenIssuer.signingKey.curve": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sServiceAccountTokenIssuerSigningKey).Curve, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.serviceAccountTokenIssuer.signingKey.bits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sServiceAccountTokenIssuerSigningKey).Bits, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
 }
 
 func SetData(resource plugin.Resource, field string, val *llx.RawData) error {
@@ -18526,6 +18621,7 @@ type mqlK8s struct {
 	mqlK8sInternal
 	ServerVersion                     plugin.TValue[any]
 	ApiServerTls                      plugin.TValue[plugin.Resource]
+	ServiceAccountIssuer              plugin.TValue[*mqlK8sServiceAccountTokenIssuer]
 	ApiResources                      plugin.TValue[[]any]
 	Namespaces                        plugin.TValue[[]any]
 	Nodes                             plugin.TValue[[]any]
@@ -18649,6 +18745,22 @@ func (c *mqlK8s) GetApiServerTls() *plugin.TValue[plugin.Resource] {
 		}
 
 		return c.apiServerTls()
+	})
+}
+
+func (c *mqlK8s) GetServiceAccountIssuer() *plugin.TValue[*mqlK8sServiceAccountTokenIssuer] {
+	return plugin.GetOrCompute[*mqlK8sServiceAccountTokenIssuer](&c.ServiceAccountIssuer, func() (*mqlK8sServiceAccountTokenIssuer, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s", c.__id, "serviceAccountIssuer")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sServiceAccountTokenIssuer), nil
+			}
+		}
+
+		return c.serviceAccountIssuer()
 	})
 }
 
@@ -44095,4 +44207,144 @@ func (c *mqlK8sResourceclaimtemplate) GetTemplateLabels() *plugin.TValue[map[str
 
 func (c *mqlK8sResourceclaimtemplate) GetTemplateAnnotations() *plugin.TValue[map[string]any] {
 	return &c.TemplateAnnotations
+}
+
+// mqlK8sServiceAccountTokenIssuer for the k8s.serviceAccountTokenIssuer resource
+type mqlK8sServiceAccountTokenIssuer struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlK8sServiceAccountTokenIssuerInternal it will be used here
+	Issuer            plugin.TValue[string]
+	JwksUri           plugin.TValue[string]
+	SigningAlgorithms plugin.TValue[[]any]
+	SigningKeys       plugin.TValue[[]any]
+}
+
+// createK8sServiceAccountTokenIssuer creates a new instance of this resource
+func createK8sServiceAccountTokenIssuer(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlK8sServiceAccountTokenIssuer{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("k8s.serviceAccountTokenIssuer", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlK8sServiceAccountTokenIssuer) MqlName() string {
+	return "k8s.serviceAccountTokenIssuer"
+}
+
+func (c *mqlK8sServiceAccountTokenIssuer) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlK8sServiceAccountTokenIssuer) GetIssuer() *plugin.TValue[string] {
+	return &c.Issuer
+}
+
+func (c *mqlK8sServiceAccountTokenIssuer) GetJwksUri() *plugin.TValue[string] {
+	return &c.JwksUri
+}
+
+func (c *mqlK8sServiceAccountTokenIssuer) GetSigningAlgorithms() *plugin.TValue[[]any] {
+	return &c.SigningAlgorithms
+}
+
+func (c *mqlK8sServiceAccountTokenIssuer) GetSigningKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SigningKeys, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.serviceAccountTokenIssuer", c.__id, "signingKeys")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.signingKeys()
+	})
+}
+
+// mqlK8sServiceAccountTokenIssuerSigningKey for the k8s.serviceAccountTokenIssuer.signingKey resource
+type mqlK8sServiceAccountTokenIssuerSigningKey struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlK8sServiceAccountTokenIssuerSigningKeyInternal it will be used here
+	KeyId     plugin.TValue[string]
+	KeyType   plugin.TValue[string]
+	Algorithm plugin.TValue[string]
+	Use       plugin.TValue[string]
+	Curve     plugin.TValue[string]
+	Bits      plugin.TValue[int64]
+}
+
+// createK8sServiceAccountTokenIssuerSigningKey creates a new instance of this resource
+func createK8sServiceAccountTokenIssuerSigningKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlK8sServiceAccountTokenIssuerSigningKey{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("k8s.serviceAccountTokenIssuer.signingKey", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlK8sServiceAccountTokenIssuerSigningKey) MqlName() string {
+	return "k8s.serviceAccountTokenIssuer.signingKey"
+}
+
+func (c *mqlK8sServiceAccountTokenIssuerSigningKey) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlK8sServiceAccountTokenIssuerSigningKey) GetKeyId() *plugin.TValue[string] {
+	return &c.KeyId
+}
+
+func (c *mqlK8sServiceAccountTokenIssuerSigningKey) GetKeyType() *plugin.TValue[string] {
+	return &c.KeyType
+}
+
+func (c *mqlK8sServiceAccountTokenIssuerSigningKey) GetAlgorithm() *plugin.TValue[string] {
+	return &c.Algorithm
+}
+
+func (c *mqlK8sServiceAccountTokenIssuerSigningKey) GetUse() *plugin.TValue[string] {
+	return &c.Use
+}
+
+func (c *mqlK8sServiceAccountTokenIssuerSigningKey) GetCurve() *plugin.TValue[string] {
+	return &c.Curve
+}
+
+func (c *mqlK8sServiceAccountTokenIssuerSigningKey) GetBits() *plugin.TValue[int64] {
+	return &c.Bits
 }
