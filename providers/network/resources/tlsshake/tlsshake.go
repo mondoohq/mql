@@ -951,8 +951,13 @@ func sniMsg(domainName string) []byte {
 // signature_algorithms extension (RFC 8446 4.2.3): ecdsa_secp256r1_sha256,
 // rsa_pss_rsae_sha256, rsa_pkcs1_sha256, ecdsa_secp384r1_sha384,
 // rsa_pss_rsae_sha384, rsa_pkcs1_sha384, rsa_pss_rsae_sha512,
-// rsa_pkcs1_sha512 and rsa_pkcs1_sha1.
-const signatureSchemes = "\x04\x03\x08\x04\x04\x01\x05\x03\x08\x05\x05\x01\x08\x06\x06\x01\x02\x01"
+// rsa_pkcs1_sha512, rsa_pkcs1_sha1, then ed25519, ed448,
+// rsa_pss_pss_sha256, rsa_pss_pss_sha384 and rsa_pss_pss_sha512. Without
+// ed25519 a server whose only certificate is Ed25519 has no scheme in common
+// with the probe and refuses every handshake; RFC 8422 allows EdDSA in TLS 1.2
+// as well.
+const signatureSchemes = "\x04\x03\x08\x04\x04\x01\x05\x03\x08\x05\x05\x01\x08\x06\x06\x01\x02\x01" +
+	"\x08\x07\x08\x08\x08\x09\x08\x0a\x08\x0b"
 
 // signatureSchemesMLDSA are mldsa44, mldsa65 and mldsa87 (IANA TLS
 // SignatureScheme registry, draft-ietf-tls-mldsa), which TLS 1.3 probes offer

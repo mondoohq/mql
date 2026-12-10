@@ -217,10 +217,19 @@ func helloExtension(handshake []byte, typ string) ([]byte, bool) {
 
 func TestHelloTLSMsg_SignatureAlgorithms(t *testing.T) {
 	// The schemes every version offers, in the order of the probes before
-	// ML-DSA was added; a change here changes what every server sees.
+	// ML-DSA was added, then EdDSA and RSA-PSS with PSS keys appended; a change
+	// here changes what every server sees.
+	//
+	// Measured: HAProxy 3.0.32 (OpenSSL 3), an Ed25519 certificate and
+	// ssl-min-ver TLSv1.3, 2026-12-09. openssl s_client -tls1_3 offering the
+	// first nine schemes only got alert 40 (handshake failure); adding ed25519
+	// completed the handshake. A probe without 0x0807 recorded no TLS 1.3 for
+	// that server, with it TLS 1.3 and its suites. Go's crypto/tls server does
+	// not refuse that way, so a Go test server cannot show it.
 	classic := []byte{
 		0x04, 0x03, 0x08, 0x04, 0x04, 0x01, 0x05, 0x03, 0x08, 0x05,
 		0x05, 0x01, 0x08, 0x06, 0x06, 0x01, 0x02, 0x01,
+		0x08, 0x07, 0x08, 0x08, 0x08, 0x09, 0x08, 0x0a, 0x08, 0x0b,
 	}
 	// Measured: the signature_algorithms extension of an openssl s_client
 	// -tls1_3 ClientHello, OpenSSL 3.5.10 (Alpine 3.22), 2026-12-03, sent
