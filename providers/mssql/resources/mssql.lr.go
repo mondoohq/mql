@@ -35,6 +35,7 @@ const (
 	ResourceMssqlAuditSpecification       string = "mssql.auditSpecification"
 	ResourceMssqlSymmetricKey             string = "mssql.symmetricKey"
 	ResourceMssqlAsymmetricKey            string = "mssql.asymmetricKey"
+	ResourceMssqlCertificate              string = "mssql.certificate"
 	ResourceMssqlBackup                   string = "mssql.backup"
 	ResourceMssqlClrAssembly              string = "mssql.clrAssembly"
 )
@@ -118,6 +119,10 @@ func init() {
 		"mssql.asymmetricKey": {
 			// to override args, implement: initMssqlAsymmetricKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createMssqlAsymmetricKey,
+		},
+		"mssql.certificate": {
+			// to override args, implement: initMssqlCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createMssqlCertificate,
 		},
 		"mssql.backup": {
 			// to override args, implement: initMssqlBackup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -498,6 +503,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"mssql.database.asymmetricKeys": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMssqlDatabase).GetAsymmetricKeys()).ToDataRes(types.Array(types.Resource("mssql.asymmetricKey")))
 	},
+	"mssql.database.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMssqlDatabase).GetCertificates()).ToDataRes(types.Array(types.Resource("mssql.certificate")))
+	},
 	"mssql.database.clrAssemblies": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMssqlDatabase).GetClrAssemblies()).ToDataRes(types.Array(types.Resource("mssql.clrAssembly")))
 	},
@@ -722,6 +730,45 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"mssql.asymmetricKey.keyLength": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMssqlAsymmetricKey).GetKeyLength()).ToDataRes(types.Int)
+	},
+	"mssql.certificate.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMssqlCertificate).GetName()).ToDataRes(types.String)
+	},
+	"mssql.certificate.certificateId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMssqlCertificate).GetCertificateId()).ToDataRes(types.Int)
+	},
+	"mssql.certificate.subject": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMssqlCertificate).GetSubject()).ToDataRes(types.String)
+	},
+	"mssql.certificate.issuerName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMssqlCertificate).GetIssuerName()).ToDataRes(types.String)
+	},
+	"mssql.certificate.serialNumber": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMssqlCertificate).GetSerialNumber()).ToDataRes(types.String)
+	},
+	"mssql.certificate.thumbprint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMssqlCertificate).GetThumbprint()).ToDataRes(types.String)
+	},
+	"mssql.certificate.startDate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMssqlCertificate).GetStartDate()).ToDataRes(types.Time)
+	},
+	"mssql.certificate.expiryDate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMssqlCertificate).GetExpiryDate()).ToDataRes(types.Time)
+	},
+	"mssql.certificate.keyLength": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMssqlCertificate).GetKeyLength()).ToDataRes(types.Int)
+	},
+	"mssql.certificate.privateKeyEncryptionType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMssqlCertificate).GetPrivateKeyEncryptionType()).ToDataRes(types.String)
+	},
+	"mssql.certificate.privateKeyLastBackupDate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMssqlCertificate).GetPrivateKeyLastBackupDate()).ToDataRes(types.Time)
+	},
+	"mssql.certificate.isActiveForBeginDialog": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMssqlCertificate).GetIsActiveForBeginDialog()).ToDataRes(types.Bool)
+	},
+	"mssql.certificate.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMssqlCertificate).GetCertificate()).ToDataRes(types.Resource("certificate"))
 	},
 	"mssql.backup.backupSetUuid": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMssqlBackup).GetBackupSetUuid()).ToDataRes(types.String)
@@ -1196,6 +1243,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlMssqlDatabase).AsymmetricKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"mssql.database.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMssqlDatabase).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"mssql.database.clrAssemblies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMssqlDatabase).ClrAssemblies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -1542,6 +1593,62 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"mssql.asymmetricKey.keyLength": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMssqlAsymmetricKey).KeyLength, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"mssql.certificate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMssqlCertificate).__id, ok = v.Value.(string)
+		return
+	},
+	"mssql.certificate.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMssqlCertificate).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mssql.certificate.certificateId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMssqlCertificate).CertificateId, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"mssql.certificate.subject": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMssqlCertificate).Subject, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mssql.certificate.issuerName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMssqlCertificate).IssuerName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mssql.certificate.serialNumber": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMssqlCertificate).SerialNumber, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mssql.certificate.thumbprint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMssqlCertificate).Thumbprint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mssql.certificate.startDate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMssqlCertificate).StartDate, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"mssql.certificate.expiryDate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMssqlCertificate).ExpiryDate, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"mssql.certificate.keyLength": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMssqlCertificate).KeyLength, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"mssql.certificate.privateKeyEncryptionType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMssqlCertificate).PrivateKeyEncryptionType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mssql.certificate.privateKeyLastBackupDate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMssqlCertificate).PrivateKeyLastBackupDate, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"mssql.certificate.isActiveForBeginDialog": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMssqlCertificate).IsActiveForBeginDialog, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"mssql.certificate.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMssqlCertificate).Certificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
 		return
 	},
 	"mssql.backup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2510,6 +2617,7 @@ type mqlMssqlDatabase struct {
 	ScopedCredentials   plugin.TValue[[]any]
 	SymmetricKeys       plugin.TValue[[]any]
 	AsymmetricKeys      plugin.TValue[[]any]
+	Certificates        plugin.TValue[[]any]
 	ClrAssemblies       plugin.TValue[[]any]
 	AuditSpecifications plugin.TValue[[]any]
 	Backups             plugin.TValue[[]any]
@@ -2716,6 +2824,22 @@ func (c *mqlMssqlDatabase) GetAsymmetricKeys() *plugin.TValue[[]any] {
 		}
 
 		return c.asymmetricKeys()
+	})
+}
+
+func (c *mqlMssqlDatabase) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("mssql.database", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
 	})
 }
 
@@ -3725,6 +3849,122 @@ func (c *mqlMssqlAsymmetricKey) GetAlgorithm() *plugin.TValue[string] {
 
 func (c *mqlMssqlAsymmetricKey) GetKeyLength() *plugin.TValue[int64] {
 	return &c.KeyLength
+}
+
+// mqlMssqlCertificate for the mssql.certificate resource
+type mqlMssqlCertificate struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlMssqlCertificateInternal
+	Name                     plugin.TValue[string]
+	CertificateId            plugin.TValue[int64]
+	Subject                  plugin.TValue[string]
+	IssuerName               plugin.TValue[string]
+	SerialNumber             plugin.TValue[string]
+	Thumbprint               plugin.TValue[string]
+	StartDate                plugin.TValue[*time.Time]
+	ExpiryDate               plugin.TValue[*time.Time]
+	KeyLength                plugin.TValue[int64]
+	PrivateKeyEncryptionType plugin.TValue[string]
+	PrivateKeyLastBackupDate plugin.TValue[*time.Time]
+	IsActiveForBeginDialog   plugin.TValue[bool]
+	Certificate              plugin.TValue[plugin.Resource]
+}
+
+// createMssqlCertificate creates a new instance of this resource
+func createMssqlCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlMssqlCertificate{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("mssql.certificate", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlMssqlCertificate) MqlName() string {
+	return "mssql.certificate"
+}
+
+func (c *mqlMssqlCertificate) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlMssqlCertificate) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlMssqlCertificate) GetCertificateId() *plugin.TValue[int64] {
+	return &c.CertificateId
+}
+
+func (c *mqlMssqlCertificate) GetSubject() *plugin.TValue[string] {
+	return &c.Subject
+}
+
+func (c *mqlMssqlCertificate) GetIssuerName() *plugin.TValue[string] {
+	return &c.IssuerName
+}
+
+func (c *mqlMssqlCertificate) GetSerialNumber() *plugin.TValue[string] {
+	return &c.SerialNumber
+}
+
+func (c *mqlMssqlCertificate) GetThumbprint() *plugin.TValue[string] {
+	return &c.Thumbprint
+}
+
+func (c *mqlMssqlCertificate) GetStartDate() *plugin.TValue[*time.Time] {
+	return &c.StartDate
+}
+
+func (c *mqlMssqlCertificate) GetExpiryDate() *plugin.TValue[*time.Time] {
+	return &c.ExpiryDate
+}
+
+func (c *mqlMssqlCertificate) GetKeyLength() *plugin.TValue[int64] {
+	return &c.KeyLength
+}
+
+func (c *mqlMssqlCertificate) GetPrivateKeyEncryptionType() *plugin.TValue[string] {
+	return &c.PrivateKeyEncryptionType
+}
+
+func (c *mqlMssqlCertificate) GetPrivateKeyLastBackupDate() *plugin.TValue[*time.Time] {
+	return &c.PrivateKeyLastBackupDate
+}
+
+func (c *mqlMssqlCertificate) GetIsActiveForBeginDialog() *plugin.TValue[bool] {
+	return &c.IsActiveForBeginDialog
+}
+
+func (c *mqlMssqlCertificate) GetCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.Certificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("mssql.certificate", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.certificate()
+	})
 }
 
 // mqlMssqlBackup for the mssql.backup resource

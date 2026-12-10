@@ -334,8 +334,8 @@ mssql.permission @defaults("permissionName state") {
 // principals (users and roles), and securable objects. Exposes ownership
 // (`ownerName`), security-relevant flags (`isTrustworthy`, `isEncrypted` for
 // TDE, `containment`, `isAutoCloseOn`), and the database principals,
-// permissions, scoped credentials, encryption keys, and CLR assemblies it
-// contains. Selected by `name`, for example
+// permissions, scoped credentials, encryption keys, certificates, and CLR
+// assemblies it contains. Selected by `name`, for example
 // `mssql.server.databases.where(name == "msdb").first`.
 mssql.database @defaults("name") {
   // Database name
@@ -392,6 +392,12 @@ mssql.database @defaults("name") {
   symmetricKeys() []mssql.symmetricKey
   // Asymmetric keys defined in the database
   asymmetricKeys() []mssql.asymmetricKey
+  // Certificates stored in the database
+  //
+  // The certificates of the master database protect database encryption keys
+  // (TDE) and backup encryption; those of a user database sign modules or
+  // map to users.
+  certificates() []mssql.certificate
   // CLR assemblies registered in the database
   clrAssemblies() []mssql.clrAssembly
   // Database-level audit specifications
@@ -666,6 +672,56 @@ mssql.asymmetricKey @defaults("name algorithm") {
   algorithm string
   // Key length in bits
   keyLength int
+}
+
+// SQL Server certificate
+//
+// A certificate (sys.certificates) stored in a database, selected by `name`.
+// Reports the subject, issuer, serial number, SHA-1 `thumbprint`, validity
+// (`startDate`, `expiryDate`), key length, and how the private key is
+// protected (`privateKeyEncryptionType`, `privateKeyLastBackupDate`).
+// `certificate` parses the X.509 certificate itself, with its public key
+// algorithm and signature algorithm, for example
+// `mssql.server.databases.where(name == "master").first.certificates.where(name == "TDECert").first.certificate.signingAlgorithm`.
+mssql.certificate @defaults("name subject expiryDate") {
+  // Certificate name, unique within the database
+  name string
+  // Certificate id within the database
+  certificateId int
+  // Subject of the certificate
+  subject string
+  // Name of the certificate issuer
+  issuerName string
+  // Serial number of the certificate, as SQL Server reports it
+  serialNumber string
+  // SHA-1 thumbprint of the certificate, in upper-case hex
+  //
+  // The value the encryptor thumbprint of a database encryption key or a
+  // backup set names, for example 971DDFC4A8CFBF08603556E8DA5C411F0C752B7B.
+  thumbprint string
+  // Start of the certificate's validity period
+  startDate time
+  // End of the certificate's validity period
+  expiryDate time
+  // Length of the certificate's key in bits
+  //
+  // Null before SQL Server 2016, which does not report it.
+  keyLength int
+  // How the private key is protected
+  //
+  // One of ENCRYPTED_BY_MASTER_KEY, ENCRYPTED_BY_PASSWORD, or NO_PRIVATE_KEY.
+  privateKeyEncryptionType string
+  // When the private key was last exported in a backup
+  //
+  // Null when the private key has never been backed up.
+  privateKeyLastBackupDate time
+  // Whether the certificate is used to start encrypted Service Broker dialogs
+  isActiveForBeginDialog bool
+  // X.509 certificate
+  //
+  // The certificate parsed from the DER that CERTENCODED returns. Null when
+  // SQL Server returns no encoded certificate for it.
+  certificate() network.certificate
 }
 
 // SQL Server backup record
