@@ -15,7 +15,7 @@ import (
 var Config = plugin.Provider{
 	Name:    "gcp",
 	ID:      "go.mondoo.com/mql/providers/gcp",
-	Version: "14.18.0",
+	Version: "14.19.0",
 	Requires: []plugin.ProviderDep{
 		// Queries read `asset`, which core owns (ADR 042).
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
