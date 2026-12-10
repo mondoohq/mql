@@ -450,6 +450,85 @@ func (r *mqlMikrotikUser) userGroup() (*mqlMikrotikUserGroup, error) {
 	return res.(*mqlMikrotikUserGroup), nil
 }
 
+// --- user.sshKey ---
+
+type mqlMikrotikUserSshKeyInternal struct {
+	cacheUser string
+}
+
+// userSshKeyArgs maps a `/user/ssh-keys` row. RouterOS 7.24 reports the key's
+// comment as `info`; earlier releases call the same column `key-owner`.
+func userSshKeyArgs(row map[string]string) map[string]*llx.RawData {
+	owner, ok := row["info"]
+	if !ok {
+		owner = row["key-owner"]
+	}
+	return map[string]*llx.RawData{
+		"__id":        llx.StringData(rowID("mikrotik.user.sshKey/", row, row["user"], row["fingerprint"], row["bits"], owner)),
+		"keyType":     stringField(row, "key-type"),
+		"bits":        intField(row, "bits"),
+		"keyOwner":    llx.StringData(owner),
+		"fingerprint": stringField(row, "fingerprint"),
+	}
+}
+
+func newMikrotikUserSshKey(runtime *plugin.Runtime, row map[string]string) (plugin.Resource, error) {
+	res, err := CreateResource(runtime, "mikrotik.user.sshKey", userSshKeyArgs(row))
+	if err != nil {
+		return nil, err
+	}
+	res.(*mqlMikrotikUserSshKey).cacheUser = row["user"]
+	return res, nil
+}
+
+// userSshKeyRows returns the `/user/ssh-keys` rows that belong to user.
+func userSshKeyRows(rows []map[string]string, user string) []map[string]string {
+	out := []map[string]string{}
+	for _, row := range rows {
+		if row["user"] == user {
+			out = append(out, row)
+		}
+	}
+	return out
+}
+
+func (r *mqlMikrotik) userSshKeys() ([]any, error) {
+	rows, err := mikrotikConn(r.MqlRuntime).Print("/user/ssh-keys")
+	if err != nil {
+		return nil, err
+	}
+	return buildList(r.MqlRuntime, rows, newMikrotikUserSshKey)
+}
+
+func (r *mqlMikrotikUser) sshKeys() ([]any, error) {
+	rows, err := mikrotikConn(r.MqlRuntime).Print("/user/ssh-keys")
+	if err != nil {
+		return nil, err
+	}
+	return buildList(r.MqlRuntime, userSshKeyRows(rows, r.Name.Data), newMikrotikUserSshKey)
+}
+
+// user resolves the key's owner in the cached `/user` list.
+func (r *mqlMikrotikUserSshKey) user() (*mqlMikrotikUser, error) {
+	if r.cacheUser != "" {
+		rows, err := mikrotikConn(r.MqlRuntime).Print("/user")
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			if row["name"] == r.cacheUser {
+				res, err := newMikrotikUser(r.MqlRuntime, row)
+				if err != nil {
+					return nil, err
+				}
+				return res.(*mqlMikrotikUser), nil
+			}
+		}
+	}
+	r.User.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
 // --- user.group ---
 
 func userGroupArgs(row map[string]string) map[string]*llx.RawData {

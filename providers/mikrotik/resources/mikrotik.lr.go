@@ -38,6 +38,7 @@ const (
 	ResourceMikrotikIpDhcpLease                  string = "mikrotik.ip.dhcp.lease"
 	ResourceMikrotikIpNeighbor                   string = "mikrotik.ip.neighbor"
 	ResourceMikrotikUser                         string = "mikrotik.user"
+	ResourceMikrotikUserSshKey                   string = "mikrotik.user.sshKey"
 	ResourceMikrotikUserGroup                    string = "mikrotik.userGroup"
 	ResourceMikrotikIpFirewallMangle             string = "mikrotik.ip.firewall.mangle"
 	ResourceMikrotikIpFirewallRaw                string = "mikrotik.ip.firewall.raw"
@@ -170,6 +171,10 @@ func init() {
 		"mikrotik.user": {
 			// to override args, implement: initMikrotikUser(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createMikrotikUser,
+		},
+		"mikrotik.user.sshKey": {
+			// to override args, implement: initMikrotikUserSshKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createMikrotikUserSshKey,
 		},
 		"mikrotik.userGroup": {
 			Init:   initMikrotikUserGroup,
@@ -463,6 +468,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"mikrotik.userGroups": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMikrotik).GetUserGroups()).ToDataRes(types.Array(types.Resource("mikrotik.userGroup")))
+	},
+	"mikrotik.userSshKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMikrotik).GetUserSshKeys()).ToDataRes(types.Array(types.Resource("mikrotik.user.sshKey")))
 	},
 	"mikrotik.mangleRules": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMikrotik).GetMangleRules()).ToDataRes(types.Array(types.Resource("mikrotik.ip.firewall.mangle")))
@@ -1381,6 +1389,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"mikrotik.user.userGroup": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMikrotikUser).GetUserGroup()).ToDataRes(types.Resource("mikrotik.userGroup"))
+	},
+	"mikrotik.user.sshKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMikrotikUser).GetSshKeys()).ToDataRes(types.Array(types.Resource("mikrotik.user.sshKey")))
+	},
+	"mikrotik.user.sshKey.keyType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMikrotikUserSshKey).GetKeyType()).ToDataRes(types.String)
+	},
+	"mikrotik.user.sshKey.bits": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMikrotikUserSshKey).GetBits()).ToDataRes(types.Int)
+	},
+	"mikrotik.user.sshKey.keyOwner": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMikrotikUserSshKey).GetKeyOwner()).ToDataRes(types.String)
+	},
+	"mikrotik.user.sshKey.fingerprint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMikrotikUserSshKey).GetFingerprint()).ToDataRes(types.String)
+	},
+	"mikrotik.user.sshKey.user": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMikrotikUserSshKey).GetUser()).ToDataRes(types.Resource("mikrotik.user"))
 	},
 	"mikrotik.userGroup.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMikrotikUserGroup).GetName()).ToDataRes(types.String)
@@ -2746,6 +2772,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlMikrotik).UserGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"mikrotik.userSshKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotik).UserSshKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"mikrotik.mangleRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMikrotik).MangleRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -4052,6 +4082,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"mikrotik.user.userGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMikrotikUser).UserGroup, ok = plugin.RawToTValue[*mqlMikrotikUserGroup](v.Value, v.Error)
+		return
+	},
+	"mikrotik.user.sshKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotikUser).SshKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"mikrotik.user.sshKey.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotikUserSshKey).__id, ok = v.Value.(string)
+		return
+	},
+	"mikrotik.user.sshKey.keyType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotikUserSshKey).KeyType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mikrotik.user.sshKey.bits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotikUserSshKey).Bits, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"mikrotik.user.sshKey.keyOwner": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotikUserSshKey).KeyOwner, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mikrotik.user.sshKey.fingerprint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotikUserSshKey).Fingerprint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mikrotik.user.sshKey.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotikUserSshKey).User, ok = plugin.RawToTValue[*mqlMikrotikUser](v.Value, v.Error)
 		return
 	},
 	"mikrotik.userGroup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -5941,6 +5999,7 @@ type mqlMikrotik struct {
 	Neighbors            plugin.TValue[[]any]
 	Users                plugin.TValue[[]any]
 	UserGroups           plugin.TValue[[]any]
+	UserSshKeys          plugin.TValue[[]any]
 	MangleRules          plugin.TValue[[]any]
 	RawRules             plugin.TValue[[]any]
 	FirewallAddressLists plugin.TValue[[]any]
@@ -6368,6 +6427,22 @@ func (c *mqlMikrotik) GetUserGroups() *plugin.TValue[[]any] {
 		}
 
 		return c.userGroups()
+	})
+}
+
+func (c *mqlMikrotik) GetUserSshKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.UserSshKeys, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("mikrotik", c.__id, "userSshKeys")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.userSshKeys()
 	})
 }
 
@@ -9237,6 +9312,7 @@ type mqlMikrotikUser struct {
 	InactivityPolicy  plugin.TValue[string]
 	InactivityTimeout plugin.TValue[string]
 	UserGroup         plugin.TValue[*mqlMikrotikUserGroup]
+	SshKeys           plugin.TValue[[]any]
 }
 
 // createMikrotikUser creates a new instance of this resource
@@ -9316,6 +9392,98 @@ func (c *mqlMikrotikUser) GetUserGroup() *plugin.TValue[*mqlMikrotikUserGroup] {
 		}
 
 		return c.userGroup()
+	})
+}
+
+func (c *mqlMikrotikUser) GetSshKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SshKeys, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("mikrotik.user", c.__id, "sshKeys")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.sshKeys()
+	})
+}
+
+// mqlMikrotikUserSshKey for the mikrotik.user.sshKey resource
+type mqlMikrotikUserSshKey struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlMikrotikUserSshKeyInternal
+	KeyType     plugin.TValue[string]
+	Bits        plugin.TValue[int64]
+	KeyOwner    plugin.TValue[string]
+	Fingerprint plugin.TValue[string]
+	User        plugin.TValue[*mqlMikrotikUser]
+}
+
+// createMikrotikUserSshKey creates a new instance of this resource
+func createMikrotikUserSshKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlMikrotikUserSshKey{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("mikrotik.user.sshKey", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlMikrotikUserSshKey) MqlName() string {
+	return "mikrotik.user.sshKey"
+}
+
+func (c *mqlMikrotikUserSshKey) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlMikrotikUserSshKey) GetKeyType() *plugin.TValue[string] {
+	return &c.KeyType
+}
+
+func (c *mqlMikrotikUserSshKey) GetBits() *plugin.TValue[int64] {
+	return &c.Bits
+}
+
+func (c *mqlMikrotikUserSshKey) GetKeyOwner() *plugin.TValue[string] {
+	return &c.KeyOwner
+}
+
+func (c *mqlMikrotikUserSshKey) GetFingerprint() *plugin.TValue[string] {
+	return &c.Fingerprint
+}
+
+func (c *mqlMikrotikUserSshKey) GetUser() *plugin.TValue[*mqlMikrotikUser] {
+	return plugin.GetOrCompute[*mqlMikrotikUser](&c.User, func() (*mqlMikrotikUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("mikrotik.user.sshKey", c.__id, "user")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlMikrotikUser), nil
+			}
+		}
+
+		return c.user()
 	})
 }
 

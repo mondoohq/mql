@@ -79,6 +79,12 @@ mikrotik @root {
   users() []mikrotik.user
   // User permission groups
   userGroups() []mikrotik.userGroup
+  // SSH public keys imported for local users
+  //
+  // Every key in `/user/ssh-keys`, across all users, with its key type and
+  // size, for example
+  // `mikrotik.userSshKeys.all(keyType == "ed25519" || bits >= 3072)`.
+  userSshKeys() []mikrotik.user.sshKey
   // IPv4 firewall mangle rules
   mangleRules() []mikrotik.ip.firewall.mangle
   // IPv4 firewall raw rules, evaluated before connection tracking
@@ -984,6 +990,47 @@ mikrotik.user @defaults("name group disabled") {
   inactivityTimeout string
   // Permission group the user belongs to
   userGroup() mikrotik.userGroup
+  // SSH public keys the user can log in with
+  //
+  // The keys imported for this user in `/user/ssh-keys`. Empty when the user
+  // has no SSH key.
+  sshKeys() []mikrotik.user.sshKey
+}
+
+// MikroTik user SSH public key
+//
+// Public key a local user can authenticate to the SSH server with, as listed
+// by `/user/ssh-keys/print`. RouterOS reports the key's type, size,
+// fingerprint, and owner label, not the key itself. `keyType` and `bits` show
+// which accounts still log in with short RSA keys, and `user` resolves the
+// account the key belongs to.
+mikrotik.user.sshKey @defaults("keyType bits keyOwner") {
+  // Key type
+  //
+  // For example rsa or ed25519. RouterOS 7 accepts RSA and Ed25519 user keys
+  // and rejects ECDSA ones on import. Null when the device does not report a
+  // key type, as older RouterOS releases that accept only RSA keys do not.
+  keyType string
+  // Key size in bits
+  //
+  // The modulus size for RSA keys. Ed25519 keys report 256.
+  bits int
+  // Owner label of the key
+  //
+  // The comment that followed the key in the imported public key file, often
+  // naming the person or host the key belongs to. Empty when the key had no
+  // comment.
+  keyOwner string
+  // SHA-256 fingerprint of the key
+  //
+  // For example `SHA256:ofCY4DXPR8ZRXg9zLo/ldTHbsgvWpWIbxf4rMqvF7g0=`.
+  // RouterOS keeps the trailing base64 padding that `ssh-keygen -l` drops.
+  // Null when the device does not report it.
+  fingerprint string
+  // Local user the key belongs to
+  //
+  // Null when the key names a user that is no longer in the user list.
+  user() mikrotik.user
 }
 
 // MikroTik user permission group
