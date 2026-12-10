@@ -5028,6 +5028,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.computeService.projectBlockProjectSshKeys": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectComputeService).GetProjectBlockProjectSshKeys()).ToDataRes(types.Bool)
 	},
+	"gcp.project.computeService.projectSshKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeService).GetProjectSshKeys()).ToDataRes(types.Array(types.Dict))
+	},
 	"gcp.project.computeService.projectSerialPortEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectComputeService).GetProjectSerialPortEnabled()).ToDataRes(types.Bool)
 	},
@@ -27476,6 +27479,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.computeService.projectBlockProjectSshKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectComputeService).ProjectBlockProjectSshKeys, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.projectSshKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeService).ProjectSshKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"gcp.project.computeService.projectSerialPortEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -63065,6 +63072,7 @@ type mqlGcpProjectComputeService struct {
 	InstanceTemplates          plugin.TValue[[]any]
 	ProjectOsLoginEnabled      plugin.TValue[bool]
 	ProjectBlockProjectSshKeys plugin.TValue[bool]
+	ProjectSshKeys             plugin.TValue[[]any]
 	ProjectSerialPortEnabled   plugin.TValue[bool]
 	IsSharedVpcHost            plugin.TValue[bool]
 	IsSharedVpcServiceProject  plugin.TValue[bool]
@@ -63806,6 +63814,12 @@ func (c *mqlGcpProjectComputeService) GetProjectOsLoginEnabled() *plugin.TValue[
 func (c *mqlGcpProjectComputeService) GetProjectBlockProjectSshKeys() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.ProjectBlockProjectSshKeys, func() (bool, error) {
 		return c.projectBlockProjectSshKeys()
+	})
+}
+
+func (c *mqlGcpProjectComputeService) GetProjectSshKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ProjectSshKeys, func() ([]any, error) {
+		return c.projectSshKeys()
 	})
 }
 

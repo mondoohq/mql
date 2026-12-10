@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/types"
 	"google.golang.org/api/compute/v1"
@@ -320,4 +321,48 @@ func TestAcceleratorTypeName(t *testing.T) {
 	for _, c := range cases {
 		assert.Equal(t, c.want, acceleratorTypeName(c.in), c.in)
 	}
+}
+
+// TestComputeServiceProjectSshKeys reads the project-wide SSH keys from the
+// project's commonInstanceMetadata through the Compute projects.get call.
+func TestComputeServiceProjectSshKeys(t *testing.T) {
+	newService := func(env *testEnv) *mqlGcpProjectComputeService {
+		s := &mqlGcpProjectComputeService{MqlRuntime: env.Runtime}
+		s.ProjectId = plugin.TValue[string]{Data: testProjectId, State: plugin.StateIsSet}
+		return s
+	}
+
+	// Synthetic: ssh-keys and legacy sshKeys both set project-wide, with an
+	// unrelated key that must not be parsed; no target showed the legacy key.
+	t.Run("ssh-keys and legacy sshKeys", func(t *testing.T) {
+		env := setupTestEnv(t, projectScopes())
+		items := fmt.Sprintf(`{"key": "enable-oslogin", "value": "FALSE"},
+			{"key": "ssh-keys", "value": %q},
+			{"key": "sshKeys", "value": %q}`,
+			"alice:"+testEd25519Key+"\n", "bob:"+testRSA2048Key)
+		seedProjectMetadataEndpoints(t, env, items)
+
+		got, err := newService(env).projectSshKeys()
+		require.NoError(t, err)
+		require.Len(t, got, 2)
+		first := got[0].(map[string]any)
+		assert.Equal(t, "alice", first["username"])
+		assert.Equal(t, "ssh-ed25519", first["algorithm"])
+		assert.Equal(t, int64(256), first["bits"])
+		second := got[1].(map[string]any)
+		assert.Equal(t, "bob", second["username"])
+		assert.Equal(t, "ssh-rsa", second["algorithm"])
+		assert.Equal(t, int64(2048), second["bits"])
+	})
+
+	// Synthetic: a project with metadata but no SSH keys.
+	t.Run("no project keys", func(t *testing.T) {
+		env := setupTestEnv(t, projectScopes())
+		seedProjectMetadataEndpoints(t, env, `{"key": "enable-oslogin", "value": "TRUE"}`)
+
+		got, err := newService(env).projectSshKeys()
+		require.NoError(t, err)
+		assert.Empty(t, got)
+		assert.NotNil(t, got)
+	})
 }

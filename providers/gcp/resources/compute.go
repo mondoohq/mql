@@ -4741,29 +4741,46 @@ func (g *mqlGcpProjectComputeServiceInstance) projectMetadataFlag(key string) (b
 	return metadataBoolFlag(projMd.Data, key), nil
 }
 
-func (g *mqlGcpProjectComputeService) projectMetadataFlag(key string) (bool, error) {
+// projectMetadata returns the project's commonInstanceMetadata, or nil when
+// the service has no project ID.
+func (g *mqlGcpProjectComputeService) projectMetadata() (map[string]any, error) {
 	if g.ProjectId.Error != nil {
-		return false, g.ProjectId.Error
+		return nil, g.ProjectId.Error
 	}
 	projectId := g.ProjectId.Data
 	if projectId == "" {
-		return false, nil
+		return nil, nil
 	}
 	projRes, err := NewResource(g.MqlRuntime, "gcp.project", map[string]*llx.RawData{
 		"id": llx.StringData(projectId),
 	})
 	if err != nil {
+		return nil, err
+	}
+	projMd := projRes.(*mqlGcpProject).GetCommonInstanceMetadata()
+	if projMd.Error != nil {
+		return nil, projMd.Error
+	}
+	return projMd.Data, nil
+}
+
+func (g *mqlGcpProjectComputeService) projectMetadataFlag(key string) (bool, error) {
+	md, err := g.projectMetadata()
+	if err != nil {
 		return false, err
 	}
-	proj := projRes.(*mqlGcpProject)
-	projMd := proj.GetCommonInstanceMetadata()
-	if projMd.Error != nil {
-		return false, projMd.Error
+	return metadataBoolFlag(md, key), nil
+}
+
+// projectSshKeys parses the project-wide `ssh-keys` and legacy `sshKeys`
+// metadata values, which the guest environment adds to every VM that does not
+// block project keys.
+func (g *mqlGcpProjectComputeService) projectSshKeys() ([]any, error) {
+	md, err := g.projectMetadata()
+	if err != nil {
+		return nil, err
 	}
-	if projMd.Data == nil {
-		return false, nil
-	}
-	return metadataBoolFlag(projMd.Data, key), nil
+	return parseInstanceSSHKeys(instanceMetadataSSHKeys(md)), nil
 }
 
 func (g *mqlGcpProjectComputeService) projectOsLoginEnabled() (bool, error) {

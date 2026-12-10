@@ -2910,6 +2910,7 @@ gcp.project.computeService.projectBlockProjectSshKeys 13.18.1
 gcp.project.computeService.projectId 9.0.0
 gcp.project.computeService.projectOsLoginEnabled 13.18.1
 gcp.project.computeService.projectSerialPortEnabled 13.18.1
+gcp.project.computeService.projectSshKeys 14.19.1
 gcp.project.computeService.publicAdvertisedPrefix 13.6.1
 gcp.project.computeService.publicAdvertisedPrefix.byoipApiVersion 13.6.1
 gcp.project.computeService.publicAdvertisedPrefix.created 13.6.1
