@@ -5,11 +5,14 @@ package connection
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 )
 
 // Measured: Vault 2.2.2 in dev mode, 2026-12-01.
@@ -127,6 +130,37 @@ func TestAuthConfig(t *testing.T) {
 	assert.Equal(t, "https://www.googleapis.com/oauth2/v3/certs", jwt.JWKSURL)
 	assert.Empty(t, jwt.JWTValidationPubkeys)
 	assert.Empty(t, jwt.JWTSupportedAlgs)
+}
+
+// Measured: Vault 2.2.2 in dev mode, 2026-12-09. A jwt, oidc or kubernetes
+// method that was enabled but never configured answers 404 with
+// {"errors":[]} for its config.
+func TestAuthConfigNotConfigured(t *testing.T) {
+	client := newFixtureClient(t)
+	ctx := context.Background()
+
+	for _, path := range []string{"jwt_new/", "oidc/", "kubernetes_new/"} {
+		c, err := client.AuthConfig(ctx, path)
+		require.NoError(t, err, path)
+		assert.Nil(t, c, path)
+	}
+}
+
+// Measured: Vault 2.0.0, a token whose policy does not cover the path. A
+// refused config is an error, not an unconfigured method.
+func TestAuthConfigForbidden(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write(readFixture(t, "forbidden.json"))
+	}))
+	defer srv.Close()
+	client, err := NewClient(ClientOptions{Address: srv.URL, Token: "t"})
+	require.NoError(t, err)
+
+	c, err := client.AuthConfig(context.Background(), "jwt/")
+	require.Error(t, err)
+	assert.Nil(t, c)
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.KindOf(err))
 }
 
 // Synthetic: the path of an auth method with and without its slashes.

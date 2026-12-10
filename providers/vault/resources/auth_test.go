@@ -4,11 +4,17 @@
 package resources
 
 import (
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers-sdk/v1/vault"
 	"go.mondoo.com/mql/providers/vault/connection"
 )
 
@@ -142,4 +148,122 @@ func TestAuthRoleTypeFieldsCert(t *testing.T) {
 	approle := authRoleTypeFields("approle", &connection.AuthRole{})
 	assert.Equal(t, llx.NilData, approle["allowedCommonNames"])
 	assert.Equal(t, llx.NilData, approle["ocspEnabled"])
+}
+
+// authMethodWithConfig is an auth method of methodType on a server that
+// answers its config with status and body, and counts those requests.
+func authMethodWithConfig(t *testing.T, methodType string, status int, body string) (*mqlVaultAuthMethod, *atomic.Int32) {
+	t.Helper()
+	var configReads atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/sys/health":
+			_, _ = w.Write([]byte(`{"initialized":true,"sealed":false,"version":"2.2.2"}`))
+		case "/v1/auth/token/lookup-self":
+			_, _ = w.Write([]byte(`{"data":{"display_name":"root"}}`))
+		case "/v1/auth/" + methodType + "/config":
+			configReads.Add(1)
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte(body))
+		default:
+			t.Errorf("unexpected request %s", r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	conf := &inventory.Config{
+		Options:     map[string]string{connection.OptionAddress: srv.URL},
+		Credentials: []*vault.Credential{vault.NewPasswordCredential("", "t")},
+	}
+	conn, err := connection.NewVaultConnection(1, &inventory.Asset{}, conf)
+	require.NoError(t, err)
+	return &mqlVaultAuthMethod{
+		MqlRuntime: &plugin.Runtime{Connection: conn},
+		Path:       plugin.TValue[string]{Data: methodType + "/", State: plugin.StateIsSet},
+		Type:       plugin.TValue[string]{Data: methodType, State: plugin.StateIsSet},
+	}, &configReads
+}
+
+// Measured: Vault 2.2.2 in dev mode, 2026-12-09. A jwt or oidc method that was
+// enabled but never configured answers 404 with {"errors":[]} for its config;
+// every jwt field is null, from one request.
+func TestAuthMethodJWTNotConfigured(t *testing.T) {
+	for _, methodType := range []string{"jwt", "oidc"} {
+		t.Run(methodType, func(t *testing.T) {
+			m, reads := authMethodWithConfig(t, methodType, http.StatusNotFound, `{"errors":[]}`)
+			null := plugin.StateIsSet | plugin.StateIsNull
+
+			_, err := m.jwtBoundIssuer()
+			require.NoError(t, err)
+			assert.Equal(t, null, m.JwtBoundIssuer.State)
+			_, err = m.jwtJwksUrl()
+			require.NoError(t, err)
+			assert.Equal(t, null, m.JwtJwksUrl.State)
+			_, err = m.jwtOidcDiscoveryUrl()
+			require.NoError(t, err)
+			assert.Equal(t, null, m.JwtOidcDiscoveryUrl.State)
+			_, err = m.jwtValidationPublicKeys()
+			require.NoError(t, err)
+			assert.Equal(t, null, m.JwtValidationPublicKeys.State)
+			algs, err := m.jwtSupportedAlgorithms()
+			require.NoError(t, err)
+			assert.Nil(t, algs)
+			assert.Equal(t, null, m.JwtSupportedAlgorithms.State)
+			_, err = m.jwtDefaultRole()
+			require.NoError(t, err)
+			assert.Equal(t, null, m.JwtDefaultRole.State)
+			certs, err := m.jwtJwksCaCertificates()
+			require.NoError(t, err)
+			assert.Nil(t, certs)
+			assert.Equal(t, null, m.JwtJwksCaCertificates.State)
+			certs, err = m.jwtOidcDiscoveryCaCertificates()
+			require.NoError(t, err)
+			assert.Nil(t, certs)
+			assert.Equal(t, null, m.JwtOidcDiscoveryCaCertificates.State)
+
+			assert.Equal(t, int32(1), reads.Load(), "one config read feeds every field")
+		})
+	}
+}
+
+// Measured: Vault 2.2.2 in dev mode, 2026-12-09. An unconfigured kubernetes
+// method answers its config the same way.
+func TestAuthMethodKubernetesNotConfigured(t *testing.T) {
+	m, _ := authMethodWithConfig(t, "kubernetes", http.StatusNotFound, `{"errors":[]}`)
+	_, err := m.kubernetesHost()
+	require.NoError(t, err)
+	assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, m.KubernetesHost.State)
+}
+
+// Synthetic: a token whose policy does not cover the config gets a Forbidden
+// error on every jwt field, not a null.
+func TestAuthMethodJWTConfigForbidden(t *testing.T) {
+	m, reads := authMethodWithConfig(t, "jwt", http.StatusForbidden, `{"errors":["1 error occurred:\n\t* permission denied\n\n"]}`)
+
+	_, err := m.jwtBoundIssuer()
+	require.Error(t, err)
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.KindOf(err))
+	_, err = m.jwtDefaultRole()
+	require.Error(t, err)
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.KindOf(err))
+	assert.Equal(t, int32(2), reads.Load(), "a refusal is not kept, the next field asks again")
+}
+
+// Measured: Vault 2.2.2 in dev mode, 2026-12-09, jwt method jwt_set/ with a
+// JWKS URL, bound issuer and default role.
+func TestAuthMethodJWTConfigured(t *testing.T) {
+	m, reads := authMethodWithConfig(t, "jwt", http.StatusOK,
+		`{"data":{"bound_issuer":"https://accounts.google.com","default_role":"dev","jwks_ca_pem":"","jwks_pairs":[],"jwks_url":"https://www.googleapis.com/oauth2/v3/certs","jwt_supported_algs":[],"jwt_validation_pubkeys":[],"oidc_discovery_ca_pem":"","oidc_discovery_url":""}}`)
+
+	issuer, err := m.jwtBoundIssuer()
+	require.NoError(t, err)
+	assert.Equal(t, "https://accounts.google.com", issuer)
+	role, err := m.jwtDefaultRole()
+	require.NoError(t, err)
+	assert.Equal(t, "dev", role)
+	url, err := m.jwtJwksUrl()
+	require.NoError(t, err)
+	assert.Equal(t, "https://www.googleapis.com/oauth2/v3/certs", url)
+	assert.Equal(t, int32(1), reads.Load())
 }

@@ -25,6 +25,10 @@ var fixtureStatus = map[string]int{
 	"pki_empty-roles.json":   http.StatusNotFound,
 	"pki_empty-certs.json":   http.StatusNotFound,
 	"pki_empty-keys.json":    http.StatusNotFound,
+
+	"auth-jwt_new-config.json":        http.StatusNotFound,
+	"auth-oidc-config.json":           http.StatusNotFound,
+	"auth-kubernetes_new-config.json": http.StatusNotFound,
 }
 
 // fixtureFile maps a request to the file that holds its answer. The ids in

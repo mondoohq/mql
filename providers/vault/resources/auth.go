@@ -233,7 +233,8 @@ func (r *mqlVaultAuthMethodRole) policies() ([]any, error) {
 }
 
 // authConfig is the configuration of a kubernetes, jwt or oidc method. ok
-// is false for a method of another type, whose fields are null.
+// is false for a method of another type and for a method that was never
+// configured, whose fields are null.
 func (r *mqlVaultAuthMethod) authConfig(types ...string) (*connection.AuthConfig, bool, error) {
 	match := false
 	for _, t := range types {
@@ -247,7 +248,7 @@ func (r *mqlVaultAuthMethod) authConfig(types ...string) (*connection.AuthConfig
 	c, err := r.config.get(func() (*connection.AuthConfig, error) {
 		return vaultClient(r.MqlRuntime).AuthConfig(context.Background(), r.Path.Data)
 	})
-	return c, err == nil, err
+	return c, err == nil && c != nil, err
 }
 
 func (r *mqlVaultAuthMethod) kubernetesHost() (string, error) {

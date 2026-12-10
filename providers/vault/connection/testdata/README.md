@@ -99,3 +99,8 @@ curl on 2026-12-09 from a Vault 2.2.2 server in dev mode:
   `pq` (trusts `mlroot`).
 - `kubernetes_ca/` with `mlroot` as CA, `jwt_ca/` with `ecroot` as JWKS CA,
   and `jwt_pairs/` with two JWKS URLs of which only the first has a CA.
+
+`auth-jwt_new-config.json`, `auth-oidc-config.json` and
+`auth-kubernetes_new-config.json` are 404 answers, captured with curl on
+2026-12-09 from Vault 2.2.2 in dev mode: the config of a jwt, oidc or
+kubernetes method that was enabled but never configured.
