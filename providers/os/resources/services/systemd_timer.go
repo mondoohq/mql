@@ -118,11 +118,17 @@ func (m *SystemdTimerManager) listViaSystemctl() ([]*SystemdTimer, error) {
 	}
 
 	// Step 3: Merge
-	unloaded := map[string]*string{}
+	unloaded := map[string]unloadedUnitRow{}
 	for _, timer := range timers {
 		unitState, ok := unitStates[timer.Name]
 		if !ok {
-			unloaded[ensureSystemdTimerUnit(timer.Name)] = &timer.Description
+			unloaded[ensureSystemdTimerUnit(timer.Name)] = unloadedUnitRow{
+				description: &timer.Description,
+				running:     &timer.Running,
+				enabled:     &timer.Enabled,
+				masked:      &timer.Masked,
+				static:      &timer.Static,
+			}
 			continue
 		}
 		timer.Description = unitState.Description
@@ -132,7 +138,7 @@ func (m *SystemdTimerManager) listViaSystemctl() ([]*SystemdTimer, error) {
 		}
 	}
 
-	describeUnloadedUnits(m.conn, unloaded)
+	resolveUnloadedUnitRows(m.conn, unloaded)
 
 	// Step 4: Add the units only list-units names, such as the instances of a
 	// template. A failed show keeps what list-units told about them.
