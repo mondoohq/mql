@@ -17,6 +17,7 @@ import (
 	"path"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/ProtonMail/go-crypto/openpgp"
@@ -78,10 +79,14 @@ func (dpm *DebPkgManager) Sources(pkgs []Package) ([]Source, error) {
 	}
 	installed := make(map[string]struct{}, len(pkgs))
 	arches := map[string]string{}
+	archSet := map[string]struct{}{}
 	for i := range pkgs {
 		if pkgs[i].Format == DpkgPkgFormat {
 			installed[pkgs[i].Name] = struct{}{}
 			arches[pkgs[i].Name] = pkgs[i].Arch
+			if a := pkgs[i].Arch; a != "" && a != "all" {
+				archSet[a] = struct{}{}
+			}
 		}
 	}
 	// Over SSH, read the keyring packages' file lists, the sources and the
@@ -92,6 +97,9 @@ func (dpm *DebPkgManager) Sources(pkgs []Package) ([]Source, error) {
 	files.prefetch(lists.releasePaths())
 	osKeys, keysKnown := readDpkgOSKeys(files, platform, arches)
 	lists.setTrust(osKeys, keysKnown, readAptSources(files))
+	for a := range archSet {
+		lists.arches = append(lists.arches, a)
+	}
 	idx, ok := lists.readRemote(dpm.conn, installed)
 	if ok {
 		log.Debug().Int("packages", len(installed)).Msg("mql[packages]> matched deb packages against the apt indexes filtered on the host")
@@ -834,6 +842,11 @@ type aptLists struct {
 	releaseFiles map[string]string
 	bases        []string
 	releases     map[string]*aptRelease
+	// arches are the architectures of the installed packages, the ones apt
+	// downloads indexes for.
+	arches []string
+	// indexSizes caches aptReleaseIndexSizes per release file name prefix.
+	indexSizes map[string]map[string]int64
 }
 
 func newAptLists(files *sourceFiles, sources aptSources) *aptLists {
@@ -948,14 +961,75 @@ func (l *aptLists) complete() bool {
 				}
 				continue
 			}
+			releaseBase := repo + "_dists_" + aptURIListPrefix(suite) + "_"
 			for _, comp := range e.components {
-				if !has(repo + "_dists_" + aptURIListPrefix(suite) + "_" + aptURIListPrefix(comp) + "_binary-") {
+				if !has(releaseBase+aptURIListPrefix(comp)+"_binary-") && !l.emptyComponent(releaseBase, comp) {
 					return false
 				}
 			}
 		}
 	}
 	return true
+}
+
+// emptyComponent reports whether a suite's release file lists the package
+// index of a component as empty for the installed architectures. apt stores no
+// file for an empty index, so such a component is complete without one. A
+// pocket that has published nothing yet looks like this: on a development
+// release, and on a new release until its first update, -updates, -security
+// and -backports list every Packages index with size 0.
+func (l *aptLists) emptyComponent(releaseBase, comp string) bool {
+	sizes, ok := l.indexSizes[releaseBase]
+	if !ok {
+		if f, found := l.releaseFiles[releaseBase]; found {
+			if data, err := l.files.read(path.Join(aptListsDir, f)); err == nil {
+				sizes = aptReleaseIndexSizes(data)
+			}
+		}
+		if l.indexSizes == nil {
+			l.indexSizes = map[string]map[string]int64{}
+		}
+		l.indexSizes[releaseBase] = sizes
+	}
+	listed := false
+	for _, arch := range l.arches {
+		size, ok := sizes[comp+"/binary-"+arch+"/Packages"]
+		if !ok {
+			continue
+		}
+		if size != 0 {
+			return false
+		}
+		listed = true
+	}
+	return listed
+}
+
+// aptReleaseIndexSizes reads the file lists of an InRelease or Release file
+// (MD5Sum, SHA256 and the others, each a " <hash> <size> <path>" line) and
+// returns the size of every file they name.
+func aptReleaseIndexSizes(data []byte) map[string]int64 {
+	if block, _ := clearsign.Decode(data); block != nil {
+		data = block.Plaintext
+	}
+	sizes := map[string]int64{}
+	scanner := bufio.NewScanner(bytes.NewReader(data))
+	for scanner.Scan() {
+		line := scanner.Text()
+		if !strings.HasPrefix(line, " ") {
+			continue
+		}
+		fields := strings.Fields(line)
+		if len(fields) != 3 {
+			continue
+		}
+		size, err := strconv.ParseInt(fields[1], 10, 64)
+		if err != nil {
+			continue
+		}
+		sizes[fields[2]] = size
+	}
+	return sizes
 }
 
 // read reads every package index from the file system, keeping only the entries
