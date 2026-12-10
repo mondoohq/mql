@@ -8,17 +8,11 @@ package javasecurity
 import (
 	"io/fs"
 	"syscall"
-
-	"go.mondoo.com/mql/providers/os/connection/shared"
 )
 
-// fileOwner returns the uid that owns the file, when the file system reports
-// one: a remote connection's shared.FileInfo or the local stat.
-func fileOwner(fi fs.FileInfo) (int64, bool) {
-	switch s := fi.Sys().(type) {
-	case *shared.FileInfo:
-		return s.Uid, true
-	case *syscall.Stat_t:
+// localOwner returns the uid of a file on the local file system.
+func localOwner(fi fs.FileInfo) (int64, bool) {
+	if s, ok := fi.Sys().(*syscall.Stat_t); ok {
 		return int64(s.Uid), true
 	}
 	return 0, false

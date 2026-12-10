@@ -4,15 +4,20 @@
 package javasecurity
 
 import (
+	archivetar "archive/tar"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/pkg/sftp"
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers/os/connection/shared"
+	"go.mondoo.com/mql/providers/os/connection/tar"
 )
 
 // memFS holds the files, all owned by root, as a Linux system ships them.
@@ -205,6 +210,9 @@ func TestLoadIncludeWindows(t *testing.T) {
 type ownerFS struct {
 	afero.Fs
 	meta map[string]statMeta
+	// sftp reports the owner the way an SSH connection without sudo does,
+	// in an *sftp.FileStat.
+	sftp bool
 }
 
 type statMeta struct {
@@ -222,8 +230,19 @@ func (o ownerFS) info(p string, fi os.FileInfo) os.FileInfo {
 	if m.uid < 0 {
 		return noOwner{&info}
 	}
+	if o.sftp {
+		return sftpInfo{&info, &sftp.FileStat{UID: uint32(m.uid), Mode: uint32(m.mode.Perm())}}
+	}
 	return &info
 }
+
+// sftpInfo is a FileInfo whose Sys is an SFTP stat.
+type sftpInfo struct {
+	*shared.FileInfo
+	stat *sftp.FileStat
+}
+
+func (s sftpInfo) Sys() any { return s.stat }
 
 // noOwner is a FileInfo whose Sys reports no owner.
 type noOwner struct{ *shared.FileInfo }
@@ -330,4 +349,65 @@ func TestLoadIncludeGuardChain(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, []string{p}, cfg.Files, "%o", mode)
 	}
+}
+
+// Synthetic: an SSH connection without sudo reads files over SFTP, whose stat
+// carries the owner in an *sftp.FileStat. Includes are followed, and the
+// owner guard still applies.
+func TestLoadIncludeSFTP(t *testing.T) {
+	const user, root = 1000, 0
+	p := "/usr/lib/jvm/jdk/conf/security/java.security"
+	fsys := newOwnerFS(t, map[string]statMeta{
+		p: {root, 0o644, "include extra.security\ninclude /home/u/x.security\n"},
+		"/usr/lib/jvm/jdk/conf/security/extra.security": {root, 0o644, "jdk.tls.disabledAlgorithms=TLSv1.2\n"},
+		"/home/u/x.security":                            {user, 0o644, "b=1\n"},
+	})
+	fsys.sftp = true
+	cfg, err := Load(fsys, p, JavaHome(p))
+	require.NoError(t, err)
+	assert.Equal(t, []string{p, "/usr/lib/jvm/jdk/conf/security/extra.security"}, cfg.Files)
+	assert.Equal(t, map[string]string{"jdk.tls.disabledAlgorithms": "TLSv1.2"}, cfg.Properties)
+}
+
+// Synthetic: a container image laid out like eclipse-temurin:25, with a
+// java.security that includes a file next to it, read through the tar
+// connection an image scan uses. Its stat carries the owner in a
+// *tar.Header. Includes are followed, and the owner guard still applies.
+func TestLoadIncludeContainerImage(t *testing.T) {
+	const user, root = 1000, 0
+	home := "opt/java/openjdk/conf/security/"
+	archive := filepath.Join(t.TempDir(), "image.tar")
+	f, err := os.Create(archive)
+	require.NoError(t, err)
+	tw := archivetar.NewWriter(f)
+	for _, e := range []struct {
+		name string
+		uid  int
+		body string
+	}{
+		{home + "java.security", root, "include extra.security\ninclude /home/u/x.security\n"},
+		{home + "extra.security", root, "jdk.tls.disabledAlgorithms=TLSv1.2\n"},
+		{"home/u/x.security", user, "b=1\n"},
+	} {
+		require.NoError(t, tw.WriteHeader(&archivetar.Header{
+			Name: e.name, Typeflag: archivetar.TypeReg, Mode: 0o644, Uid: e.uid, Size: int64(len(e.body)),
+		}))
+		_, err = tw.Write([]byte(e.body))
+		require.NoError(t, err)
+	}
+	require.NoError(t, tw.Close())
+	require.NoError(t, f.Close())
+
+	conn, err := tar.NewConnection(0, &inventory.Config{
+		Type:    "tar",
+		Options: map[string]string{tar.OPTION_FILE: archive},
+	}, &inventory.Asset{})
+	require.NoError(t, err)
+	t.Cleanup(conn.Close)
+
+	p := "/" + home + "java.security"
+	cfg, err := Load(conn.FileSystem(), p, JavaHome(p))
+	require.NoError(t, err)
+	assert.Equal(t, []string{p, "/" + home + "extra.security"}, cfg.Files)
+	assert.Equal(t, map[string]string{"jdk.tls.disabledAlgorithms": "TLSv1.2"}, cfg.Properties)
 }
