@@ -172,6 +172,33 @@ func TestIsSelfSigned(t *testing.T) {
 	sameName := newTestCert(t, "device", false, &device)
 	assert.Equal(t, sameName.cert.RawSubject, sameName.cert.RawIssuer)
 	assert.False(t, isSelfSigned(sameName.cert))
+
+	// Synthetic: a signature algorithm Go parses but does not implement
+	// (SLH-DSA, composite ML-DSA, Ed448) reaches CheckSignature as
+	// UnknownSignatureAlgorithm, which returns ErrUnsupportedAlgorithm. The
+	// test sets the field on generated certificates to take that path.
+	unsupported := func(c testCert) *x509.Certificate {
+		cp := *c.cert
+		cp.SignatureAlgorithm = x509.UnknownSignatureAlgorithm
+		return &cp
+	}
+	// A self-signed root with an algorithm Go cannot verify is still
+	// self-signed, from its names.
+	assert.True(t, isSelfSigned(unsupported(ca)))
+	// A same-name certificate issued by another key is not, because its
+	// authority key identifier names the issuer's key, not its own. Go omits
+	// the authority key identifier when subject and issuer names match, so
+	// the identifiers other issuers write are set on the copy.
+	other := unsupported(sameName)
+	other.AuthorityKeyId = device.cert.SubjectKeyId
+	other.SubjectKeyId = []byte{0x01, 0x02, 0x03}
+	require.NotEmpty(t, other.AuthorityKeyId)
+	assert.False(t, isSelfSigned(other))
+	// With matching identifiers it is self-signed.
+	own := unsupported(sameName)
+	own.AuthorityKeyId = []byte{0x01, 0x02, 0x03}
+	own.SubjectKeyId = []byte{0x01, 0x02, 0x03}
+	assert.True(t, isSelfSigned(own))
 }
 
 func TestBuildCertResourceSelfSigned(t *testing.T) {
