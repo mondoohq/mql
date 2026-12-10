@@ -600,3 +600,9 @@ func apiServerEndpoint(host, serverName string) (shared.APIServerEndpoint, bool)
 	}
 	return shared.APIServerEndpoint{Host: u.Hostname(), Port: port, ServerName: serverName}, true
 }
+
+// GetRaw reads a path of the API server that is not an API resource, the way
+// `kubectl get --raw` does.
+func (c *Connection) GetRaw(ctx context.Context, path string) ([]byte, error) {
+	return c.clientset.Discovery().RESTClient().Get().AbsPath(path).DoRaw(ctx)
+}
