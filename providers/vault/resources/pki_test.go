@@ -15,6 +15,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers/vault/connection"
 )
 
@@ -242,4 +243,12 @@ func TestMlDsaParameterSet(t *testing.T) {
 	assert.Equal(t, "", mlDsaParameterSet("rsa", "ml-dsa-44"))
 	assert.Equal(t, "", mlDsaParameterSet("ec", "ml-dsa-44"))
 	assert.Equal(t, "", mlDsaParameterSet("rsa", ""))
+}
+
+func TestManagedKeyName(t *testing.T) {
+	// Measured: Vault 2.2.2 sends no managed_key_name for a key it stores.
+	assert.Equal(t, llx.NilData, managedKeyName(&connection.PKIKey{Type: "ec"}))
+	// Synthetic: a key held in an HSM through a managed key; no target showed this.
+	got := managedKeyName(&connection.PKIKey{Type: "ec", ManagedKeyName: "pkcs11-root"})
+	assert.Equal(t, "pkcs11-root", got.Value)
 }

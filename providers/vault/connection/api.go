@@ -328,6 +328,9 @@ type PKIKey struct {
 	// is ml-dsa.
 	ParameterSet string `json:"parameter_set"`
 	SubjectKeyID string `json:"subject_key_id"`
+	// ManagedKeyName is set only for a key held in an HSM or cloud KMS
+	// through a managed key.
+	ManagedKeyName string `json:"managed_key_name"`
 }
 
 // PKIKeyList is the answer of LIST <mount>/keys: the key ids, and which one

@@ -506,13 +506,14 @@ func (r *mqlVaultPki) keys() ([]any, error) {
 	for _, id := range list.Keys {
 		rec := records[id].rec
 		key, err := CreateResource(r.MqlRuntime, ResourceVaultPkiKey, map[string]*llx.RawData{
-			"__id":         llx.StringData(pkiID(r.Path.Data, "key", rec.ID)),
-			"id":           llx.StringData(rec.ID),
-			"name":         llx.StringData(rec.Name),
-			"type":         llx.StringData(rec.Type),
-			"parameterSet": llx.StringData(mlDsaParameterSet(rec.Type, rec.ParameterSet)),
-			"subjectKeyId": llx.StringData(rec.SubjectKeyID),
-			"isDefault":    llx.BoolData(list.KeyInfo[id].IsDefault),
+			"__id":           llx.StringData(pkiID(r.Path.Data, "key", rec.ID)),
+			"id":             llx.StringData(rec.ID),
+			"name":           llx.StringData(rec.Name),
+			"type":           llx.StringData(rec.Type),
+			"parameterSet":   llx.StringData(mlDsaParameterSet(rec.Type, rec.ParameterSet)),
+			"subjectKeyId":   llx.StringData(rec.SubjectKeyID),
+			"managedKeyName": managedKeyName(rec),
+			"isDefault":      llx.BoolData(list.KeyInfo[id].IsDefault),
 		})
 		if err != nil {
 			return nil, err
@@ -522,6 +523,15 @@ func (r *mqlVaultPki) keys() ([]any, error) {
 		res = append(res, mqlKey)
 	}
 	return res, nil
+}
+
+// managedKeyName is the name of the managed key behind a PKI key, null for
+// a key whose private key Vault stores itself.
+func managedKeyName(rec *connection.PKIKey) *llx.RawData {
+	if rec.ManagedKeyName == "" {
+		return llx.NilData
+	}
+	return llx.StringData(rec.ManagedKeyName)
 }
 
 // mlDsaParameterSet is the parameter set of a key or role of type ml-dsa,

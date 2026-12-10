@@ -336,6 +336,28 @@ func TestPKIKeys(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "ecroot", issuer.Name)
 	assert.Equal(t, "214fdebd-4f38-ffb1-51de-9e54d7417247", issuer.KeyID)
+
+	assert.Empty(t, ml.ManagedKeyName, "Vault stores the key itself")
+}
+
+// Synthetic: a key held through a managed key (Vault Enterprise), in the
+// shape pathGetKeyHandler of builtin/logical/pki/path_fetch_keys.go answers.
+// key_type is the type of the managed key; no target showed this.
+func TestPKIManagedKey(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "/v1/pki_hsm/key/k1", r.URL.Path)
+		_, _ = w.Write([]byte(`{"data":{"key_id":"k1","key_name":"hsm-root","key_type":"ec",` +
+			`"managed_key_id":"2c7f0a66-1d5e-4b7a-9a43-3f1d1e2b9c10","managed_key_name":"pkcs11-root",` +
+			`"subject_key_id":"01:02"}}`))
+	}))
+	defer srv.Close()
+	client, err := NewClient(ClientOptions{Address: srv.URL, Token: "t"})
+	require.NoError(t, err)
+
+	key, err := client.PKIKey(context.Background(), "pki_hsm/", "k1")
+	require.NoError(t, err)
+	assert.Equal(t, "pkcs11-root", key.ManagedKeyName)
+	assert.Equal(t, "ec", key.Type)
 }
 
 // Measured: a PKI engine without keys answers the list with 404, Vault 2.2.2

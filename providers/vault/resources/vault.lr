@@ -625,6 +625,10 @@ vault.pki.key @defaults("name type") {
   parameterSet string
   // Subject key identifier of the public key, as colon-separated hex
   subjectKeyId string
+  // Name of the managed key that holds the private key in an HSM or cloud KMS
+  //
+  // Null when Vault stores the private key itself.
+  managedKeyName string
   // Whether this is the default key of the engine
   isDefault bool
   // Issuers that sign with the key

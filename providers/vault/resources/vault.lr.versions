@@ -152,6 +152,7 @@ vault.pki.key 14.0.4
 vault.pki.key.id 14.0.4
 vault.pki.key.isDefault 14.0.4
 vault.pki.key.issuers 14.0.4
+vault.pki.key.managedKeyName 14.1.1
 vault.pki.key.name 14.0.4
 vault.pki.key.parameterSet 14.0.4
 vault.pki.key.pki 14.0.4
