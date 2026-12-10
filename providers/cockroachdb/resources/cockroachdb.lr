@@ -97,6 +97,8 @@ cockroachdb.setting @defaults("name value") {
   // may change without notice.
   isDocumented bool
   // Whether the setting holds sensitive data
+  //
+  // Null on CockroachDB 24.3, which doesn't report it.
   isSensitive bool
   // Setting description
   description string

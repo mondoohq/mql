@@ -148,11 +148,11 @@ func roleOptions(runtime *plugin.Runtime) (map[string][]string, error) {
 		out := map[string][]string{}
 		for rows.Next() {
 			var name string
-			var options []string
+			var options any
 			if err := rows.Scan(&name, &options); err != nil {
 				return nil, err
 			}
-			out[name] = options
+			out[name] = parseRoleOptions(options)
 		}
 		return out, rows.Err()
 	})
@@ -160,6 +160,29 @@ func roleOptions(runtime *plugin.Runtime) (map[string][]string, error) {
 		return nil, refused(err, "admin role (SELECT ON system.users)")
 	}
 	return v.(map[string][]string), nil
+}
+
+// parseRoleOptions reads the options column of SHOW USERS. CockroachDB 25.x
+// and later report a STRING[]; 24.3 reports one STRING, the options joined
+// with ", ", empty when the role has none.
+func parseRoleOptions(v any) []string {
+	switch t := v.(type) {
+	case []any:
+		out := make([]string, 0, len(t))
+		for _, o := range t {
+			if s, ok := o.(string); ok {
+				out = append(out, s)
+			}
+		}
+		return out
+	case string:
+		if t == "" {
+			return []string{}
+		}
+		return strings.Split(t, ", ")
+	default:
+		return []string{}
+	}
 }
 
 func (r *mqlCockroachdbRole) options() ([]any, error) {
