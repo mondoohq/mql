@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/mssql"
 option go_package = "go.mondoo.com/mql/providers/mssql/resources"
@@ -25,7 +26,11 @@ mssql @root {}
 // service identity (`serviceAccount`, `servicePrincipalNames`), and the full
 // set of server principals, permissions, databases, credentials, linked
 // servers, proxy accounts, and audits. Surface-area sp_configure options are
-// available through `configurations`.
+// available through `configurations`. `serverCertificates`,
+// `negotiatedTlsVersion`, `negotiatedCipherSuite`,
+// `negotiatedKeyExchangeGroup`, and `isConnectionEncrypted` describe the TLS
+// session of the scan's own connection, for example
+// `mssql.server.serverCertificates.first.signingAlgorithm`.
 mssql.server @defaults("name version edition") {
   // Configured instance name reported by SERVERPROPERTY('ServerName')
   name string
@@ -77,6 +82,58 @@ mssql.server @defaults("name version edition") {
   // xp_instance_regread. Null when the value cannot be read (for example on
   // Linux or without sufficient privileges) rather than a misleading false.
   forceEncryption() bool
+  // Whether the server requires TDS 8.0 strict encryption (Force Strict Encryption)
+  //
+  // Reads the SuperSocketNetLib\ForceStrictEncryption registry value via
+  // xp_instance_regread. When true, clients must connect with encrypt=strict,
+  // which runs TLS on the socket before any TDS traffic. Null when the value
+  // cannot be read (for example on Linux or without sufficient privileges).
+  forceStrictEncryption() bool
+  // Thumbprint of the certificate the instance is configured to use for TLS
+  //
+  // SHA-1 thumbprint of the certificate in the Windows certificate store,
+  // read from the SuperSocketNetLib\Certificate registry value via
+  // xp_instance_regread, in upper case. Null when no certificate is configured
+  // (the instance then uses a self-signed certificate it generates at startup)
+  // or the value cannot be read.
+  certificateThumbprint() string
+  // Certificate chain the server presented to the scan
+  //
+  // Certificates from the TLS handshake of the scan's own connection, leaf
+  // first, with their key algorithm and size, signature algorithm, and
+  // validity. Null when the connection is not encrypted (encrypt disabled) or
+  // uses Microsoft Entra ID token authentication.
+  serverCertificates() []network.certificate
+  // TLS protocol version of the scan's connection
+  //
+  // Version negotiated with the server, for example "TLS 1.2" or "TLS 1.3".
+  // Null when the connection is not encrypted or uses Microsoft Entra ID
+  // token authentication.
+  negotiatedTlsVersion() string
+  // TLS cipher suite of the scan's connection
+  //
+  // IANA name of the cipher suite negotiated with the server, for example
+  // "TLS_AES_256_GCM_SHA384" or "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384". Null
+  // when the connection is not encrypted or uses Microsoft Entra ID token
+  // authentication.
+  negotiatedCipherSuite() string
+  // TLS key exchange group of the scan's connection
+  //
+  // IANA name of the named group negotiated with the server over TLS 1.3, for
+  // example "X25519MLKEM768", "x25519", or "secp384r1". The scan offers the
+  // hybrid post-quantum group X25519MLKEM768 alongside the classical groups,
+  // so a classical group means the server did not select the hybrid one. Null
+  // when the connection is not encrypted, uses Microsoft Entra ID token
+  // authentication, or is a TLS 1.2 session, whose key exchange is classical
+  // whatever the group.
+  negotiatedKeyExchangeGroup() string
+  // Whether the scan's connection is encrypted after login
+  //
+  // The encrypt_option of the scan's own session in sys.dm_exec_connections.
+  // False when only the login exchange was encrypted (encrypt optional against
+  // a server that does not force encryption), even though a TLS session was
+  // negotiated for the login.
+  isConnectionEncrypted() bool
   // Extended Protection for Authentication (EPA) setting
   //
   // One of Off, Allowed, or Required. Allowed and Required both defend against

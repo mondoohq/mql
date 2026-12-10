@@ -149,6 +149,7 @@ mssql.proxyAccount.name 13.0.0
 mssql.proxyAccount.subsystems 13.0.0
 mssql.server 13.0.0
 mssql.server.audits 13.0.0
+mssql.server.certificateThumbprint 14.0.17
 mssql.server.configuration 13.0.0
 mssql.server.configuration.isAdvanced 13.0.0
 mssql.server.configuration.isDynamic 13.0.0
@@ -164,15 +165,20 @@ mssql.server.edition 13.0.0
 mssql.server.errorLogFileCount 13.0.0
 mssql.server.extendedProtection 13.0.0
 mssql.server.forceEncryption 13.0.0
+mssql.server.forceStrictEncryption 14.0.17
 mssql.server.hideInstance 13.0.0
 mssql.server.instanceName 13.0.0
 mssql.server.isClustered 13.0.0
+mssql.server.isConnectionEncrypted 14.0.17
 mssql.server.isMixedModeAuthEnabled 13.0.0
 mssql.server.linkedServers 13.0.0
 mssql.server.loginAuditLevel 13.0.0
 mssql.server.logins 13.0.0
 mssql.server.machineName 13.0.0
 mssql.server.name 13.0.0
+mssql.server.negotiatedCipherSuite 14.0.17
+mssql.server.negotiatedKeyExchangeGroup 14.0.17
+mssql.server.negotiatedTlsVersion 14.0.17
 mssql.server.permissions 13.0.0
 mssql.server.port 13.0.0
 mssql.server.productLevel 13.0.0
@@ -181,6 +187,7 @@ mssql.server.productVersion 13.0.0
 mssql.server.proxyAccounts 13.0.0
 mssql.server.roles 13.0.0
 mssql.server.serverAuditSpecifications 13.0.0
+mssql.server.serverCertificates 14.0.17
 mssql.server.serviceAccount 13.0.0
 mssql.server.serviceAccountSid 13.0.0
 mssql.server.servicePrincipalNames 13.0.0
