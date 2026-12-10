@@ -455,3 +455,114 @@ func TestSudoValidateNonRootWithoutStderr(t *testing.T) {
 		})
 	}
 }
+
+// Measured: Ubuntu 27.04 (daily, 2026-12-10), which installs sudo-rs as
+// the `sudo` alternative and classic sudo as /usr/bin/sudo.ws. These are
+// the `env LC_ALL=C <path> -V` outputs as a non-root user.
+const (
+	ubuntu2704SudoRsV = "sudo-rs 0.2.14-1ubuntu4.1\n"
+	ubuntu2704SudoWsV = "Sudo version 1.9.17p2\n" +
+		"Sudoers policy plugin version 1.9.17p2\n" +
+		"Sudoers file grammar version 50\n" +
+		"Sudoers I/O plugin version 1.9.17p2\n" +
+		"Sudoers audit plugin version 1.9.17p2\n"
+)
+
+// multiSudoConn answers `<path> -V` with the output of the binary at path.
+type multiSudoConn struct {
+	sudoTestConn
+	out map[string]string
+}
+
+func (c *multiSudoConn) RunCommand(command string) (*shared.Command, error) {
+	res := &shared.Command{Command: command, Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}}
+	for path, out := range c.out {
+		if command == buildSudoVCommand(path) {
+			res.Stdout = bytes.NewBufferString(out)
+			return res, nil
+		}
+	}
+	res.ExitStatus = 127
+	return res, nil
+}
+
+func newMultiSudoRuntime(t *testing.T, out map[string]string) *plugin.Runtime {
+	t.Helper()
+	fs := afero.NewMemMapFs()
+	for p := range out {
+		require.NoError(t, afero.WriteFile(fs, p, []byte("binary"), 0o755))
+	}
+	return &plugin.Runtime{
+		Connection: &multiSudoConn{sudoTestConn: sudoTestConn{fs: fs}, out: out},
+		Resources:  &syncx.Map[plugin.Resource]{},
+	}
+}
+
+func newSudoInRuntime(t *testing.T, runtime *plugin.Runtime, path string) *mqlSudo {
+	t.Helper()
+	args := map[string]*llx.RawData{}
+	if path != "" {
+		args["path"] = llx.StringData(path)
+	}
+	res, err := NewResource(runtime, "sudo", args)
+	require.NoError(t, err)
+	return res.(*mqlSudo)
+}
+
+// The default `sudo` and `sudo(path: ...)` for another binary are evaluated
+// in one runtime by a policy. Each must describe its own binary, whichever
+// is created first.
+func TestSudoPathInstancesDoNotShareCache(t *testing.T) {
+	type want struct {
+		path, impl, version string
+		policyPlugin        bool
+	}
+	sudoRs := want{path: "/usr/bin/sudo", impl: "sudo-rs", version: "0.2.14"}
+	sudoWs := want{path: "/usr/bin/sudo.ws", impl: "sudo", version: "1.9.17p2", policyPlugin: true}
+	missing := want{path: "/usr/local/bin/nosuchsudo"}
+
+	check := func(t *testing.T, s *mqlSudo, w want) {
+		t.Helper()
+		assert.Equal(t, w.path, s.GetPath().Data)
+		assert.Equal(t, w.impl != "", s.GetInstalled().Data)
+		assert.Equal(t, w.impl, s.GetImplementation().Data)
+		assert.Equal(t, w.version, s.GetVersion().Data)
+		policy := s.GetPolicyPlugin()
+		require.NoError(t, policy.Error)
+		assert.Equal(t, w.policyPlugin, policy.Data != nil)
+	}
+
+	for _, order := range [][]want{
+		{sudoRs, sudoWs, missing},
+		{sudoWs, sudoRs, missing},
+		{missing, sudoWs, sudoRs},
+	} {
+		t.Run(order[0].path+" first", func(t *testing.T) {
+			runtime := newMultiSudoRuntime(t, map[string]string{
+				"/usr/bin/sudo":    ubuntu2704SudoRsV,
+				"/usr/bin/sudo.ws": ubuntu2704SudoWsV,
+			})
+			for _, w := range order {
+				arg := w.path
+				if w == sudoRs {
+					arg = "" // the default instance, resolved to /usr/bin/sudo
+				}
+				check(t, newSudoInRuntime(t, runtime, arg), w)
+			}
+		})
+	}
+}
+
+// The default instance and an explicit path naming the binary it resolves
+// to are the same binary, so they are the same instance.
+func TestSudoDefaultSharesInstanceWithItsResolvedPath(t *testing.T) {
+	// Synthetic: sudo only in /usr/local/bin, as on a source install.
+	runtime := newMultiSudoRuntime(t, map[string]string{"/usr/local/bin/sudo": ubuntu2704SudoWsV})
+	def := newSudoInRuntime(t, runtime, "")
+	assert.Equal(t, "/usr/local/bin/sudo", def.GetPath().Data)
+	explicit := newSudoInRuntime(t, runtime, "/usr/local/bin/sudo")
+	assert.Same(t, def, explicit)
+	other := newSudoInRuntime(t, runtime, "/usr/bin/sudo")
+	assert.NotSame(t, def, other)
+	assert.False(t, other.GetInstalled().Data)
+}

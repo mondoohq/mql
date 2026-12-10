@@ -69,8 +69,16 @@ type mqlSudoInternal struct {
 	parseEr error
 }
 
+// id keys the instance by the binary it describes, so `sudo` and
+// `sudo(path: ...)` for another binary are separate instances. The default
+// instance resolves its path first and so shares its entry with an
+// explicit `sudo(path: ...)` that names the same binary.
 func (s *mqlSudo) id() (string, error) {
-	return "sudo", nil
+	p := s.GetPath()
+	if p.Error != nil {
+		return "", p.Error
+	}
+	return "sudo\x00" + p.Data, nil
 }
 
 // path locates the sudo binary on the asset. Filesystem probing is
