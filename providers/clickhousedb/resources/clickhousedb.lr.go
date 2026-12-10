@@ -7,6 +7,7 @@ package resources
 
 import (
 	"errors"
+	"time"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -17,6 +18,7 @@ import (
 const (
 	ResourceClickhousedb                string = "clickhousedb"
 	ResourceClickhousedbInstance        string = "clickhousedb.instance"
+	ResourceClickhousedbCertificate     string = "clickhousedb.certificate"
 	ResourceClickhousedbUser            string = "clickhousedb.user"
 	ResourceClickhousedbRole            string = "clickhousedb.role"
 	ResourceClickhousedbSettingsProfile string = "clickhousedb.settingsProfile"
@@ -36,6 +38,10 @@ func init() {
 		"clickhousedb.instance": {
 			Init:   initClickhousedbInstance,
 			Create: createClickhousedbInstance,
+		},
+		"clickhousedb.certificate": {
+			// to override args, implement: initClickhousedbCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createClickhousedbCertificate,
 		},
 		"clickhousedb.user": {
 			// to override args, implement: initClickhousedbUser(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -167,6 +173,42 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"clickhousedb.instance.tlsEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClickhousedbInstance).GetTlsEnabled()).ToDataRes(types.Bool)
+	},
+	"clickhousedb.instance.trustedCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousedbInstance).GetTrustedCertificates()).ToDataRes(types.Array(types.Resource("clickhousedb.certificate")))
+	},
+	"clickhousedb.certificate.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousedbCertificate).GetVersion()).ToDataRes(types.Int)
+	},
+	"clickhousedb.certificate.serialNumber": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousedbCertificate).GetSerialNumber()).ToDataRes(types.String)
+	},
+	"clickhousedb.certificate.signatureAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousedbCertificate).GetSignatureAlgorithm()).ToDataRes(types.String)
+	},
+	"clickhousedb.certificate.publicKeyAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousedbCertificate).GetPublicKeyAlgorithm()).ToDataRes(types.String)
+	},
+	"clickhousedb.certificate.issuer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousedbCertificate).GetIssuer()).ToDataRes(types.String)
+	},
+	"clickhousedb.certificate.subject": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousedbCertificate).GetSubject()).ToDataRes(types.String)
+	},
+	"clickhousedb.certificate.notBefore": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousedbCertificate).GetNotBefore()).ToDataRes(types.Time)
+	},
+	"clickhousedb.certificate.notAfter": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousedbCertificate).GetNotAfter()).ToDataRes(types.Time)
+	},
+	"clickhousedb.certificate.path": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousedbCertificate).GetPath()).ToDataRes(types.String)
+	},
+	"clickhousedb.certificate.defaultLocation": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousedbCertificate).GetDefaultLocation()).ToDataRes(types.Bool)
+	},
+	"clickhousedb.certificate.protocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousedbCertificate).GetProtocol()).ToDataRes(types.String)
 	},
 	"clickhousedb.user.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClickhousedbUser).GetName()).ToDataRes(types.String)
@@ -354,6 +396,58 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"clickhousedb.instance.tlsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClickhousedbInstance).TlsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"clickhousedb.instance.trustedCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousedbInstance).TrustedCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"clickhousedb.certificate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousedbCertificate).__id, ok = v.Value.(string)
+		return
+	},
+	"clickhousedb.certificate.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousedbCertificate).Version, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"clickhousedb.certificate.serialNumber": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousedbCertificate).SerialNumber, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"clickhousedb.certificate.signatureAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousedbCertificate).SignatureAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"clickhousedb.certificate.publicKeyAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousedbCertificate).PublicKeyAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"clickhousedb.certificate.issuer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousedbCertificate).Issuer, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"clickhousedb.certificate.subject": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousedbCertificate).Subject, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"clickhousedb.certificate.notBefore": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousedbCertificate).NotBefore, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"clickhousedb.certificate.notAfter": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousedbCertificate).NotAfter, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"clickhousedb.certificate.path": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousedbCertificate).Path, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"clickhousedb.certificate.defaultLocation": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousedbCertificate).DefaultLocation, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"clickhousedb.certificate.protocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousedbCertificate).Protocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"clickhousedb.user.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -613,18 +707,19 @@ type mqlClickhousedbInstance struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlClickhousedbInstanceInternal
-	Version          plugin.TValue[string]
-	Users            plugin.TValue[[]any]
-	Roles            plugin.TValue[[]any]
-	SettingsProfiles plugin.TValue[[]any]
-	Quotas           plugin.TValue[[]any]
-	Clusters         plugin.TValue[[]any]
-	ServerSettings   plugin.TValue[[]any]
-	TcpPort          plugin.TValue[int64]
-	TcpPortSecure    plugin.TValue[int64]
-	HttpPort         plugin.TValue[int64]
-	HttpsPort        plugin.TValue[int64]
-	TlsEnabled       plugin.TValue[bool]
+	Version             plugin.TValue[string]
+	Users               plugin.TValue[[]any]
+	Roles               plugin.TValue[[]any]
+	SettingsProfiles    plugin.TValue[[]any]
+	Quotas              plugin.TValue[[]any]
+	Clusters            plugin.TValue[[]any]
+	ServerSettings      plugin.TValue[[]any]
+	TcpPort             plugin.TValue[int64]
+	TcpPortSecure       plugin.TValue[int64]
+	HttpPort            plugin.TValue[int64]
+	HttpsPort           plugin.TValue[int64]
+	TlsEnabled          plugin.TValue[bool]
+	TrustedCertificates plugin.TValue[[]any]
 }
 
 // createClickhousedbInstance creates a new instance of this resource
@@ -787,6 +882,116 @@ func (c *mqlClickhousedbInstance) GetTlsEnabled() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.TlsEnabled, func() (bool, error) {
 		return c.tlsEnabled()
 	})
+}
+
+func (c *mqlClickhousedbInstance) GetTrustedCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TrustedCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("clickhousedb.instance", c.__id, "trustedCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.trustedCertificates()
+	})
+}
+
+// mqlClickhousedbCertificate for the clickhousedb.certificate resource
+type mqlClickhousedbCertificate struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlClickhousedbCertificateInternal it will be used here
+	Version            plugin.TValue[int64]
+	SerialNumber       plugin.TValue[string]
+	SignatureAlgorithm plugin.TValue[string]
+	PublicKeyAlgorithm plugin.TValue[string]
+	Issuer             plugin.TValue[string]
+	Subject            plugin.TValue[string]
+	NotBefore          plugin.TValue[*time.Time]
+	NotAfter           plugin.TValue[*time.Time]
+	Path               plugin.TValue[string]
+	DefaultLocation    plugin.TValue[bool]
+	Protocol           plugin.TValue[string]
+}
+
+// createClickhousedbCertificate creates a new instance of this resource
+func createClickhousedbCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClickhousedbCertificate{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("clickhousedb.certificate", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClickhousedbCertificate) MqlName() string {
+	return "clickhousedb.certificate"
+}
+
+func (c *mqlClickhousedbCertificate) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClickhousedbCertificate) GetVersion() *plugin.TValue[int64] {
+	return &c.Version
+}
+
+func (c *mqlClickhousedbCertificate) GetSerialNumber() *plugin.TValue[string] {
+	return &c.SerialNumber
+}
+
+func (c *mqlClickhousedbCertificate) GetSignatureAlgorithm() *plugin.TValue[string] {
+	return &c.SignatureAlgorithm
+}
+
+func (c *mqlClickhousedbCertificate) GetPublicKeyAlgorithm() *plugin.TValue[string] {
+	return &c.PublicKeyAlgorithm
+}
+
+func (c *mqlClickhousedbCertificate) GetIssuer() *plugin.TValue[string] {
+	return &c.Issuer
+}
+
+func (c *mqlClickhousedbCertificate) GetSubject() *plugin.TValue[string] {
+	return &c.Subject
+}
+
+func (c *mqlClickhousedbCertificate) GetNotBefore() *plugin.TValue[*time.Time] {
+	return &c.NotBefore
+}
+
+func (c *mqlClickhousedbCertificate) GetNotAfter() *plugin.TValue[*time.Time] {
+	return &c.NotAfter
+}
+
+func (c *mqlClickhousedbCertificate) GetPath() *plugin.TValue[string] {
+	return &c.Path
+}
+
+func (c *mqlClickhousedbCertificate) GetDefaultLocation() *plugin.TValue[bool] {
+	return &c.DefaultLocation
+}
+
+func (c *mqlClickhousedbCertificate) GetProtocol() *plugin.TValue[string] {
+	return &c.Protocol
 }
 
 // mqlClickhousedbUser for the clickhousedb.user resource
