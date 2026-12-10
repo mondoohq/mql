@@ -5612,6 +5612,36 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ssh.config.hosts": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSshConfig).GetHosts()).ToDataRes(types.Array(types.String))
 	},
+	"ssh.config.kexs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSshConfig).GetKexs()).ToDataRes(types.Array(types.String))
+	},
+	"ssh.config.ciphers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSshConfig).GetCiphers()).ToDataRes(types.Array(types.String))
+	},
+	"ssh.config.macs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSshConfig).GetMacs()).ToDataRes(types.Array(types.String))
+	},
+	"ssh.config.hostkeyalgorithms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSshConfig).GetHostkeyalgorithms()).ToDataRes(types.Array(types.String))
+	},
+	"ssh.config.pubkeyAcceptedAlgorithms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSshConfig).GetPubkeyAcceptedAlgorithms()).ToDataRes(types.Array(types.String))
+	},
+	"ssh.config.effectiveKexs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSshConfig).GetEffectiveKexs()).ToDataRes(types.Array(types.String))
+	},
+	"ssh.config.effectiveCiphers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSshConfig).GetEffectiveCiphers()).ToDataRes(types.Array(types.String))
+	},
+	"ssh.config.effectiveMacs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSshConfig).GetEffectiveMacs()).ToDataRes(types.Array(types.String))
+	},
+	"ssh.config.effectiveHostkeyalgorithms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSshConfig).GetEffectiveHostkeyalgorithms()).ToDataRes(types.Array(types.String))
+	},
+	"ssh.config.effectivePubkeyAcceptedAlgorithms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSshConfig).GetEffectivePubkeyAcceptedAlgorithms()).ToDataRes(types.Array(types.String))
+	},
 	"ssh.config.block.kind": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSshConfigBlock).GetKind()).ToDataRes(types.String)
 	},
@@ -28323,6 +28353,46 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ssh.config.hosts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlSshConfig).Hosts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ssh.config.kexs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSshConfig).Kexs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ssh.config.ciphers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSshConfig).Ciphers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ssh.config.macs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSshConfig).Macs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ssh.config.hostkeyalgorithms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSshConfig).Hostkeyalgorithms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ssh.config.pubkeyAcceptedAlgorithms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSshConfig).PubkeyAcceptedAlgorithms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ssh.config.effectiveKexs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSshConfig).EffectiveKexs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ssh.config.effectiveCiphers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSshConfig).EffectiveCiphers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ssh.config.effectiveMacs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSshConfig).EffectiveMacs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ssh.config.effectiveHostkeyalgorithms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSshConfig).EffectiveHostkeyalgorithms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ssh.config.effectivePubkeyAcceptedAlgorithms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSshConfig).EffectivePubkeyAcceptedAlgorithms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"ssh.config.block.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -65660,11 +65730,21 @@ type mqlSshConfig struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlSshConfigInternal
-	File   plugin.TValue[*mqlFile]
-	Files  plugin.TValue[[]any]
-	Params plugin.TValue[map[string]any]
-	Blocks plugin.TValue[[]any]
-	Hosts  plugin.TValue[[]any]
+	File                              plugin.TValue[*mqlFile]
+	Files                             plugin.TValue[[]any]
+	Params                            plugin.TValue[map[string]any]
+	Blocks                            plugin.TValue[[]any]
+	Hosts                             plugin.TValue[[]any]
+	Kexs                              plugin.TValue[[]any]
+	Ciphers                           plugin.TValue[[]any]
+	Macs                              plugin.TValue[[]any]
+	Hostkeyalgorithms                 plugin.TValue[[]any]
+	PubkeyAcceptedAlgorithms          plugin.TValue[[]any]
+	EffectiveKexs                     plugin.TValue[[]any]
+	EffectiveCiphers                  plugin.TValue[[]any]
+	EffectiveMacs                     plugin.TValue[[]any]
+	EffectiveHostkeyalgorithms        plugin.TValue[[]any]
+	EffectivePubkeyAcceptedAlgorithms plugin.TValue[[]any]
 }
 
 // createSshConfig creates a new instance of this resource
@@ -65781,6 +65861,91 @@ func (c *mqlSshConfig) GetHosts() *plugin.TValue[[]any] {
 		}
 
 		return c.hosts(vargFile.Data)
+	})
+}
+
+func (c *mqlSshConfig) GetKexs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Kexs, func() ([]any, error) {
+		vargParams := c.GetParams()
+		if vargParams.Error != nil {
+			return nil, vargParams.Error
+		}
+
+		return c.kexs(vargParams.Data)
+	})
+}
+
+func (c *mqlSshConfig) GetCiphers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Ciphers, func() ([]any, error) {
+		vargParams := c.GetParams()
+		if vargParams.Error != nil {
+			return nil, vargParams.Error
+		}
+
+		return c.ciphers(vargParams.Data)
+	})
+}
+
+func (c *mqlSshConfig) GetMacs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Macs, func() ([]any, error) {
+		vargParams := c.GetParams()
+		if vargParams.Error != nil {
+			return nil, vargParams.Error
+		}
+
+		return c.macs(vargParams.Data)
+	})
+}
+
+func (c *mqlSshConfig) GetHostkeyalgorithms() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Hostkeyalgorithms, func() ([]any, error) {
+		vargParams := c.GetParams()
+		if vargParams.Error != nil {
+			return nil, vargParams.Error
+		}
+
+		return c.hostkeyalgorithms(vargParams.Data)
+	})
+}
+
+func (c *mqlSshConfig) GetPubkeyAcceptedAlgorithms() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PubkeyAcceptedAlgorithms, func() ([]any, error) {
+		vargParams := c.GetParams()
+		if vargParams.Error != nil {
+			return nil, vargParams.Error
+		}
+
+		return c.pubkeyAcceptedAlgorithms(vargParams.Data)
+	})
+}
+
+func (c *mqlSshConfig) GetEffectiveKexs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.EffectiveKexs, func() ([]any, error) {
+		return c.effectiveKexs()
+	})
+}
+
+func (c *mqlSshConfig) GetEffectiveCiphers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.EffectiveCiphers, func() ([]any, error) {
+		return c.effectiveCiphers()
+	})
+}
+
+func (c *mqlSshConfig) GetEffectiveMacs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.EffectiveMacs, func() ([]any, error) {
+		return c.effectiveMacs()
+	})
+}
+
+func (c *mqlSshConfig) GetEffectiveHostkeyalgorithms() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.EffectiveHostkeyalgorithms, func() ([]any, error) {
+		return c.effectiveHostkeyalgorithms()
+	})
+}
+
+func (c *mqlSshConfig) GetEffectivePubkeyAcceptedAlgorithms() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.EffectivePubkeyAcceptedAlgorithms, func() ([]any, error) {
+		return c.effectivePubkeyAcceptedAlgorithms()
 	})
 }
 
