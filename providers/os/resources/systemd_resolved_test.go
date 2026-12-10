@@ -700,7 +700,8 @@ func TestSystemdUnitActive_CommandCannotRun(t *testing.T) {
 // settings come from resolved.conf alone, as for a daemon that is not running.
 func TestSystemdResolved_ConfigWithoutCommands(t *testing.T) {
 	rt := noCommandRuntimeWithFiles(t, map[string]string{
-		"/etc/systemd/resolved.conf": "[Resolve]\nDNS=192.0.2.53\nDNSSEC=allow-downgrade\nCache=no\n",
+		"/usr/lib/systemd/systemd-resolved": "",
+		"/etc/systemd/resolved.conf":        "[Resolve]\nDNS=192.0.2.53\nDNSSEC=allow-downgrade\nCache=no\n",
 	})
 	r := mustResource(t, rt, "systemd.resolved").(*mqlSystemdResolved)
 

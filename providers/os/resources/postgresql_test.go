@@ -950,6 +950,7 @@ func TestPostgresqlTLSFile(t *testing.T) {
 // skipped the /proc walk and lost every running cluster.
 func TestRunningPostmasters_PgrepCannotRun(t *testing.T) {
 	rt := testRuntime(t, &failingCommandConn{fsConnWithFiles(t, map[string]string{
+		"/proc/1/cmdline":    "/sbin/init\x00",
 		"/proc/4242/cmdline": "/usr/lib/postgresql/16/bin/postgres\x00-D\x00/var/lib/postgresql/16/main\x00",
 	})})
 
