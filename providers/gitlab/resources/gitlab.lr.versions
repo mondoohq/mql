@@ -1341,6 +1341,7 @@ gitlab.user.sshKey.bits 14.4.1
 gitlab.user.sshKey.createdAt 13.0.8
 gitlab.user.sshKey.daysOld 13.0.8
 gitlab.user.sshKey.expiresAt 13.0.8
+gitlab.user.sshKey.fingerprintSHA256 14.5.1
 gitlab.user.sshKey.id 13.0.8
 gitlab.user.sshKey.key 13.0.8
 gitlab.user.sshKey.lastUsedAt 14.4.1

@@ -97,6 +97,16 @@ func sshKeyArgs(publicKey string) (algorithm, bits *llx.RawData) {
 	return llx.StringData(alg), llx.IntData(size)
 }
 
+// sshKeyFingerprint returns the SHA256 fingerprint of an OpenSSH public key in
+// the form ssh-keygen -l prints. An unparseable key reports null.
+func sshKeyFingerprint(publicKey string) *llx.RawData {
+	key, ok := sshutil.ParsePublicKeyLine(publicKey)
+	if !ok || key.Fingerprint == "" {
+		return llx.NilData
+	}
+	return llx.StringData(key.Fingerprint)
+}
+
 //
 // Accessors
 //
