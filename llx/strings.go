@@ -47,7 +47,9 @@ func StringifyValue(value any, typHint types.Type) string {
 			return "Never"
 		}
 
-		if v.Unix() > 0 {
+		// Durations fall before the Unix epoch (DurationToTime). The epoch itself
+		// is a time.
+		if v.Unix() >= 0 {
 			return v.String()
 		}
 
