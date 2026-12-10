@@ -917,11 +917,7 @@ func discoverNodes(
 		return nil, nodes.Error
 	}
 
-	// An EC2 node's providerID names no account: it is the cluster's.
-	var account string
-	if d := conn.Distro(); d != nil {
-		account = d.Identity.Account
-	}
+	d := conn.Distro()
 
 	assetList := make([]*inventory.Asset, 0, len(nodes.Data))
 	for _, n := range nodes.Data {
@@ -952,7 +948,7 @@ func discoverNodes(
 			Connections: []*inventory.Config{invConfig.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(invConfig.Id))}, // pass-in the parent connection config
 			Category:    conn.Asset().Category,
 		}
-		addHostRelationship(asset, nodeHostRelationship(node.cloud(), account))
+		addHostRelationship(asset, nodeHostRelationship(node.cloud(), d))
 		assetList = append(assetList, asset)
 	}
 	return assetList, nil
