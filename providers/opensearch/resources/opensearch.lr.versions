@@ -8,10 +8,14 @@ opensearch.cluster.distribution 13.0.0
 opensearch.cluster.healthStatus 13.0.0
 opensearch.cluster.luceneVersion 13.0.0
 opensearch.cluster.name 13.0.0
+opensearch.cluster.negotiatedCipherSuite 14.0.17
+opensearch.cluster.negotiatedKeyExchangeGroup 14.0.17
+opensearch.cluster.negotiatedTlsVersion 14.0.17
 opensearch.cluster.nodeCount 13.0.0
 opensearch.cluster.roleMappings 13.0.0
 opensearch.cluster.roles 13.0.0
 opensearch.cluster.security 13.0.0
+opensearch.cluster.serverCertificates 14.0.17
 opensearch.cluster.users 13.0.0
 opensearch.cluster.uuid 13.0.0
 opensearch.cluster.version 13.0.0
