@@ -1,0 +1,62 @@
+# Measured: /proc/self/mountinfo of an Ubuntu 27.04 daily server image
+# (20261201, kernel 7.3.0-9-generic) on EC2, 2026-12-10. Besides the usual
+# mounts it has LVM, md, LUKS, zfs and btrfs mounts below /mnt, /tank and
+# /mpool, an NFSv3 and an NFSv4 mount of localhost on /mnt/nfs3 and /mnt/nfs4,
+# tmpfs mounts on "/mnt/sp ace", /mnt/ro and twice on /mnt/over. The tmpfs on
+# /dev/shm sits on the devtmpfs on /dev.
+[files."/proc/self/mountinfo"]
+content = '''
+35 49 0:31 / /run rw,nosuid,nodev shared:13 - tmpfs tmpfs rw,size=389828k,nr_inodes=819200,mode=755,inode64
+49 1 259:2 / / rw,relatime shared:1 - ext4 /dev/nvme0n1p1 rw,discard,errors=remount-ro,commit=30
+41 49 0:9 / /dev rw,nosuid shared:2 - devtmpfs devtmpfs rw,size=909996k,nr_inodes=227499,mode=755,inode64
+43 41 0:29 / /dev/shm rw,nosuid,nodev shared:3 - tmpfs tmpfs rw,inode64,usrquota
+44 41 0:30 / /dev/pts rw,nosuid,noexec,relatime shared:4 - devpts devpts rw,gid=5,mode=600,ptmxmode=000
+45 49 0:28 / /sys rw,nosuid,nodev,noexec,relatime shared:5 - sysfs sysfs rw
+47 45 0:10 / /sys/kernel/security rw,nosuid,nodev,noexec,relatime shared:6 - securityfs securityfs rw
+48 45 0:32 / /sys/fs/cgroup rw,nosuid,nodev,noexec,relatime shared:7 - cgroup2 cgroup2 rw,nsdelegate,memory_recursiveprot,memory_hugetlb_accounting
+50 45 0:33 / /sys/fs/pstore rw,nosuid,nodev,noexec,relatime shared:8 - pstore none rw
+51 45 0:34 / /sys/firmware/efi/efivars rw,nosuid,nodev,noexec,relatime shared:9 - efivarfs efivarfs rw
+52 45 0:35 / /sys/fs/bpf rw,nosuid,nodev,noexec,relatime shared:10 - bpf bpf rw,mode=700
+53 45 0:23 / /sys/kernel/config rw,nosuid,nodev,noexec,relatime shared:11 - configfs configfs rw
+54 49 0:27 / /proc rw,nosuid,nodev,noexec,relatime shared:12 - proc proc rw
+30 54 0:36 / /proc/sys/fs/binfmt_misc rw,relatime shared:14 - autofs systemd-1 rw,fd=42,pgrp=1,timeout=0,minproto=5,maxproto=5,direct,pipe_ino=7405
+31 35 0:37 / /run/credentials/systemd-journald.service rw,nosuid,nodev,noexec,relatime,nosymfollow shared:15 - tmpfs none ro,size=1024k,nr_inodes=1024,mode=700,inode64,noswap
+33 41 0:25 / /dev/mqueue rw,nosuid,nodev,noexec,relatime shared:17 - mqueue mqueue rw
+34 45 0:11 / /sys/kernel/debug rw,nosuid,nodev,noexec,relatime shared:18 - debugfs debugfs rw
+36 45 0:16 / /sys/kernel/tracing rw,nosuid,nodev,noexec,relatime shared:19 - tracefs tracefs rw
+37 45 0:39 / /sys/fs/fuse/connections rw,nosuid,nodev,noexec,relatime shared:20 - fusectl fusectl rw
+38 41 0:40 / /dev/hugepages rw,nosuid,nodev,relatime shared:21 - hugetlbfs hugetlbfs rw,pagesize=2M
+39 49 0:41 / /tmp rw,nosuid,nodev shared:22 - tmpfs tmpfs rw,nr_inodes=1048576,inode64,usrquota
+40 35 0:42 / /run/credentials/systemd-resolved.service rw,nosuid,nodev,noexec,relatime,nosymfollow shared:23 - tmpfs none ro,size=1024k,nr_inodes=1024,mode=700,inode64,noswap
+55 49 259:3 / /boot rw,relatime shared:89 - ext4 /dev/nvme0n1p13 rw
+58 55 259:5 / /boot/efi rw,relatime shared:92 - vfat /dev/nvme0n1p15 rw,fmask=0077,dmask=0077,codepage=437,iocharset=iso8859-1,shortname=mixed,errors=remount-ro
+64 30 0:47 / /proc/sys/fs/binfmt_misc rw,nosuid,nodev,noexec,relatime shared:98 - binfmt_misc binfmt_misc rw
+29 35 0:38 / /run/credentials/systemd-networkd.service rw,nosuid,nodev,noexec,relatime,nosymfollow shared:40 - tmpfs none ro,size=1024k,nr_inodes=1024,mode=700,inode64,noswap
+146 35 0:61 / /run/credentials/getty@tty1.service rw,nosuid,nodev,noexec,relatime,nosymfollow shared:403 - tmpfs none ro,size=1024k,nr_inodes=1024,mode=700,inode64,noswap
+227 35 0:62 / /run/credentials/serial-getty@ttyS0.service rw,nosuid,nodev,noexec,relatime,nosymfollow shared:414 - tmpfs none ro,size=1024k,nr_inodes=1024,mode=700,inode64,noswap
+67 35 0:52 / /run/user/1000 rw,nosuid,nodev,relatime shared:283 - tmpfs tmpfs rw,size=194912k,nr_inodes=48728,mode=700,uid=1000,gid=1000,inode64
+221 49 7:0 / /snap/snapd/28332 ro,nodev,relatime shared:367 - squashfs /dev/loop0 ro,errors=continue,threads=single
+241 49 7:1 / /snap/core/17292 ro,nodev,relatime shared:377 - squashfs /dev/loop1 ro,errors=continue,threads=single
+286 49 7:2 / /snap/hello-world/29 ro,nodev,relatime shared:387 - squashfs /dev/loop2 ro,errors=continue,threads=single
+220 35 0:56 / /run/rpc_pipefs rw,relatime shared:292 - rpc_pipefs sunrpc rw
+313 54 0:57 / /proc/fs/nfsd rw,relatime shared:301 - nfsd nfsd rw
+325 49 252:0 / /mnt/lvlin rw,relatime shared:365 - ext4 /dev/mapper/vg--data-lv--lin rw
+364 49 252:8 / /mnt/thin rw,relatime shared:402 - ext4 /dev/mapper/vg--data-thinvol rw,stripe=16
+409 49 9:127 / /mnt/md rw,relatime shared:430 - ext4 /dev/md127 rw,stripe=512
+425 49 252:9 / /mnt/crypt rw,relatime shared:440 - ext4 /dev/mapper/g05crypt rw
+468 49 0:64 / /tank rw,relatime shared:450 - zfs tank rw,xattr,noacl,casesensitive
+497 49 0:65 / /mpool rw,relatime shared:460 - zfs mpool rw,xattr,noacl,casesensitive
+507 468 0:66 / /tank/fs1 rw,relatime shared:470 - zfs tank/fs1 rw,xattr,noacl,casesensitive
+517 468 0:67 / /tank/clone1 rw,relatime shared:480 - zfs tank/clone1 rw,xattr,noacl,casesensitive
+527 468 0:68 / /tank/secret rw,relatime shared:490 - zfs tank/secret rw,xattr,noacl,casesensitive
+537 49 0:69 / /mnt/nfs3 rw,relatime shared:500 - nfs 127.0.0.1:/srv/nfs/rw rw,vers=3,rsize=262144,wsize=262144,namlen=255,hard,fatal_neterrors=none,proto=tcp,timeo=600,retrans=2,sec=sys,mountaddr=127.0.0.1,mountvers=3,mountport=54471,mountproto=udp,local_lock=none,addr=127.0.0.1
+551 49 0:73 / /mnt/nfs4 ro,relatime shared:510 - nfs4 127.0.0.1:/srv/nfs/ro ro,vers=4.2,rsize=262144,wsize=262144,namlen=255,soft,fatal_neterrors=none,proto=tcp,timeo=600,retrans=2,sec=sys,clientaddr=127.0.0.1,local_lock=none,addr=127.0.0.1
+547 49 0:70 / /mnt/sp\040ace rw,relatime shared:520 - tmpfs g05sp rw,size=8192k,inode64
+567 49 0:71 / /mnt/over rw,relatime shared:530 - tmpfs g05over1 rw,size=4096k,inode64
+577 567 0:72 / /mnt/over rw,relatime shared:540 - tmpfs g05over2 rw,size=6144k,inode64
+587 49 0:74 / /mnt/ro ro,nosuid,noexec,relatime shared:550 - tmpfs g05ro ro,size=2048k,inode64
+598 49 0:75 / /mnt/btrtop rw,relatime shared:560 - btrfs /dev/loop8 rw,ssd,discard=async,space_cache=v2,subvolid=5,subvol=/
+608 49 0:75 /@a /mnt/btr/a rw,relatime shared:570 - btrfs /dev/loop8 rw,ssd,discard=async,space_cache=v2,subvolid=256,subvol=/@a
+618 49 0:75 /@b /mnt/btr/b rw,noatime shared:580 - btrfs /dev/loop8 rw,ssd,discard=async,space_cache=v2,subvolid=257,subvol=/@b
+597 34 0:16 / /sys/kernel/debug/tracing rw,nosuid,nodev,noexec,relatime shared:590 - tracefs tracefs rw
+'''

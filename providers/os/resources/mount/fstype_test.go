@@ -99,6 +99,7 @@ func TestLocalSearch(t *testing.T) {
 		mounts    []mount.MountPoint
 		from      string
 		want      []string
+		starts    []string
 		startNon  bool
 		wantError string
 	}{
@@ -148,6 +149,59 @@ func TestLocalSearch(t *testing.T) {
 			mounts: macos,
 			from:   "/System/Volumes/Data",
 			want:   []string{"/System/Volumes/Data/home"},
+		},
+		{
+			// Synthetic: the mounts of an Ubuntu 27.04 host cut down to one
+			// of each kind; testdata/ubuntu2704-mountinfo.toml has the full
+			// table. The tmpfs on /dev/shm sits on the pruned devtmpfs on
+			// /dev, so the walk from / never reaches it: it is a start of
+			// its own. The devpts on /dev/pts is not pruned, since no walk
+			// reaches it.
+			name: "local mount below a pseudo mount",
+			mounts: []mount.MountPoint{
+				{MountPoint: "/", FSType: "ext4"},
+				{MountPoint: "/dev", FSType: "devtmpfs"},
+				{MountPoint: "/dev/shm", FSType: "tmpfs"},
+				{MountPoint: "/dev/pts", FSType: "devpts"},
+				{MountPoint: "/proc", FSType: "proc"},
+				{MountPoint: "/mnt/nfs", FSType: "nfs"},
+			},
+			from:   "/",
+			want:   []string{"/dev", "/mnt/nfs", "/proc"},
+			starts: []string{"/dev/shm"},
+		},
+		{
+			// Synthetic: a start on the devtmpfs has no local files of its
+			// own, but the tmpfs below it has.
+			name: "start on a pseudo mount above a local one",
+			mounts: []mount.MountPoint{
+				{MountPoint: "/", FSType: "ext4"},
+				{MountPoint: "/dev", FSType: "devtmpfs"},
+				{MountPoint: "/dev/shm", FSType: "tmpfs"},
+				{MountPoint: "/dev/pts", FSType: "devpts"},
+			},
+			from:     "/dev",
+			startNon: true,
+			starts:   []string{"/dev/shm"},
+		},
+		{
+			// Synthetic: a remote mount on a local mount that sits on a
+			// pseudo mount is pruned from that local start, and a local
+			// mount below the remote one is a start again; no target showed
+			// this.
+			name: "alternating nesting",
+			mounts: []mount.MountPoint{
+				{MountPoint: "/", FSType: "ext4"},
+				{MountPoint: "/dev", FSType: "devtmpfs"},
+				{MountPoint: "/dev/shm", FSType: "tmpfs"},
+				{MountPoint: "/dev/shm/nfs", FSType: "nfs4"},
+				{MountPoint: "/dev/shm/nfs/proc", FSType: "proc"},
+				{MountPoint: "/dev/shm/nfs/tmp", FSType: "tmpfs"},
+				{MountPoint: "/dev/shm/nfs/tmp/x", FSType: "xfs"},
+			},
+			from:   "/",
+			want:   []string{"/dev", "/dev/shm/nfs"},
+			starts: []string{"/dev/shm", "/dev/shm/nfs/tmp"},
 		},
 		{
 			// Synthetic: a sibling sharing a name prefix is not below the
@@ -256,6 +310,7 @@ func TestLocalSearch(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, tt.startNon, scope.StartNonLocal)
 			assert.Equal(t, tt.want, scope.Prune)
+			assert.Equal(t, tt.starts, scope.Starts)
 		})
 	}
 }
