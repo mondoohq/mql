@@ -252,3 +252,17 @@ func TestStatOwnerAfterRead(t *testing.T) {
 	}
 	assert.Equal(t, 0, runner.commands)
 }
+
+// A path that was a regular file when it was opened and is something else
+// when it is read (replaced by a FIFO) is not read.
+func TestReadRefusesAFileNoLongerRegular(t *testing.T) {
+	archive := etcArchive()
+	f, err := FileOpen(archive, "/etc/hostname", "ctr", nil, cat.New(&fakeContainer{}))
+	require.NoError(t, err)
+	archive.stats["/etc/hostname"] = container.PathStat{Name: "hostname", Mode: os.ModeNamedPipe | 0o644}
+	_, err = io.ReadAll(f)
+	assert.ErrorIs(t, err, syscall.EINVAL)
+	fi, err := f.Stat()
+	require.NoError(t, err)
+	assert.Equal(t, int64(-1), fi.Sys().(*shared.FileInfo).Uid, "no owner for content not read")
+}

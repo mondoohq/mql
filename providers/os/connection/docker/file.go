@@ -131,18 +131,21 @@ func (f *File) load() (*bytes.Reader, error) {
 		return bytes.NewReader(data), nil
 	}
 
-	r, _, err := f.getFileDockerReader(f.path)
+	r, stat, err := f.getFileDockerReader(f.path)
 	if err != nil {
 		return nil, os.ErrNotExist
 	}
 	defer r.Close()
-	data, hdr, err := fsutil.ReadTarStream(r)
+	// The path was a regular file when it was opened. If it is anything else
+	// now (it was replaced by a FIFO or a device), its content is not read.
+	if !stat.Mode.IsRegular() {
+		return nil, &os.PathError{Op: "read", Path: f.path, Err: syscall.EINVAL}
+	}
+	data, hdr, err := fsutil.ReadRegularFileFromTarStream(r)
 	if err != nil {
-		return nil, err
+		return nil, &os.PathError{Op: "read", Path: f.path, Err: err}
 	}
-	if hdr != nil {
-		f.uid, f.gid = int64(hdr.Uid), int64(hdr.Gid)
-	}
+	f.uid, f.gid = int64(hdr.Uid), int64(hdr.Gid)
 	return bytes.NewReader(data), nil
 }
 
