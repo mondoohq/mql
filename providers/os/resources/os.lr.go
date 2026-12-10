@@ -745,6 +745,8 @@ const (
 	ResourceSolarisSecurityDefaultPasswd                   string = "solaris.security.defaultPasswd"
 	ResourceSolarisSecurityDefaultLogin                    string = "solaris.security.defaultLogin"
 	ResourceSolarisSecurityPolicyConf                      string = "solaris.security.policyConf"
+	ResourceSolarisUserAttributes                          string = "solaris.userAttributes"
+	ResourceSolarisUserAttribute                           string = "solaris.userAttribute"
 	ResourceAi                                             string = "ai"
 	ResourceAiModel                                        string = "ai.model"
 	ResourceOllamaConfig                                   string = "ollama.config"
@@ -3827,6 +3829,14 @@ func init() {
 		"solaris.security.policyConf": {
 			// to override args, implement: initSolarisSecurityPolicyConf(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createSolarisSecurityPolicyConf,
+		},
+		"solaris.userAttributes": {
+			// to override args, implement: initSolarisUserAttributes(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createSolarisUserAttributes,
+		},
+		"solaris.userAttribute": {
+			Init:   initSolarisUserAttribute,
+			Create: createSolarisUserAttribute,
 		},
 		"ai": {
 			// to override args, implement: initAi(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -22467,6 +22477,54 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"solaris.security.policyConf.cryptAlgorithmsDeprecate": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSolarisSecurityPolicyConf).GetCryptAlgorithmsDeprecate()).ToDataRes(types.Array(types.String))
+	},
+	"solaris.userAttributes.malformedEntries": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisUserAttributes).GetMalformedEntries()).ToDataRes(types.Int)
+	},
+	"solaris.userAttributes.list": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisUserAttributes).GetList()).ToDataRes(types.Array(types.Resource("solaris.userAttribute")))
+	},
+	"solaris.userAttribute.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisUserAttribute).GetName()).ToDataRes(types.String)
+	},
+	"solaris.userAttribute.user": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisUserAttribute).GetUser()).ToDataRes(types.Resource("user"))
+	},
+	"solaris.userAttribute.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisUserAttribute).GetType()).ToDataRes(types.String)
+	},
+	"solaris.userAttribute.roles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisUserAttribute).GetRoles()).ToDataRes(types.Array(types.String))
+	},
+	"solaris.userAttribute.profiles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisUserAttribute).GetProfiles()).ToDataRes(types.Array(types.String))
+	},
+	"solaris.userAttribute.authProfiles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisUserAttribute).GetAuthProfiles()).ToDataRes(types.Array(types.String))
+	},
+	"solaris.userAttribute.authorizations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisUserAttribute).GetAuthorizations()).ToDataRes(types.Array(types.String))
+	},
+	"solaris.userAttribute.defaultPrivileges": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisUserAttribute).GetDefaultPrivileges()).ToDataRes(types.Array(types.String))
+	},
+	"solaris.userAttribute.limitPrivileges": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisUserAttribute).GetLimitPrivileges()).ToDataRes(types.Array(types.String))
+	},
+	"solaris.userAttribute.lockAfterRetries": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisUserAttribute).GetLockAfterRetries()).ToDataRes(types.String)
+	},
+	"solaris.userAttribute.auditFlags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisUserAttribute).GetAuditFlags()).ToDataRes(types.String)
+	},
+	"solaris.userAttribute.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisUserAttribute).GetProject()).ToDataRes(types.String)
+	},
+	"solaris.userAttribute.attributes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisUserAttribute).GetAttributes()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"solaris.userAttribute.files": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisUserAttribute).GetFiles()).ToDataRes(types.Array(types.Resource("file")))
 	},
 	"ai.models": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAi).GetModels()).ToDataRes(types.Array(types.Resource("ai.model")))
@@ -53569,6 +53627,78 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"solaris.security.policyConf.cryptAlgorithmsDeprecate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlSolarisSecurityPolicyConf).CryptAlgorithmsDeprecate, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"solaris.userAttributes.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisUserAttributes).__id, ok = v.Value.(string)
+		return
+	},
+	"solaris.userAttributes.malformedEntries": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisUserAttributes).MalformedEntries, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"solaris.userAttributes.list": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisUserAttributes).List, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"solaris.userAttribute.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisUserAttribute).__id, ok = v.Value.(string)
+		return
+	},
+	"solaris.userAttribute.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisUserAttribute).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.userAttribute.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisUserAttribute).User, ok = plugin.RawToTValue[*mqlUser](v.Value, v.Error)
+		return
+	},
+	"solaris.userAttribute.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisUserAttribute).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.userAttribute.roles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisUserAttribute).Roles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"solaris.userAttribute.profiles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisUserAttribute).Profiles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"solaris.userAttribute.authProfiles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisUserAttribute).AuthProfiles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"solaris.userAttribute.authorizations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisUserAttribute).Authorizations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"solaris.userAttribute.defaultPrivileges": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisUserAttribute).DefaultPrivileges, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"solaris.userAttribute.limitPrivileges": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisUserAttribute).LimitPrivileges, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"solaris.userAttribute.lockAfterRetries": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisUserAttribute).LockAfterRetries, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.userAttribute.auditFlags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisUserAttribute).AuditFlags, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.userAttribute.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisUserAttribute).Project, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.userAttribute.attributes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisUserAttribute).Attributes, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"solaris.userAttribute.files": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisUserAttribute).Files, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"ai.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -135536,6 +135666,200 @@ func (c *mqlSolarisSecurityPolicyConf) GetCryptAlgorithmsDeprecate() *plugin.TVa
 	return plugin.GetOrCompute[[]any](&c.CryptAlgorithmsDeprecate, func() ([]any, error) {
 		return c.cryptAlgorithmsDeprecate()
 	})
+}
+
+// mqlSolarisUserAttributes for the solaris.userAttributes resource
+type mqlSolarisUserAttributes struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlSolarisUserAttributesInternal
+	MalformedEntries plugin.TValue[int64]
+	List             plugin.TValue[[]any]
+}
+
+// createSolarisUserAttributes creates a new instance of this resource
+func createSolarisUserAttributes(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlSolarisUserAttributes{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("solaris.userAttributes", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlSolarisUserAttributes) MqlName() string {
+	return "solaris.userAttributes"
+}
+
+func (c *mqlSolarisUserAttributes) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlSolarisUserAttributes) GetMalformedEntries() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.MalformedEntries, func() (int64, error) {
+		return c.malformedEntries()
+	})
+}
+
+func (c *mqlSolarisUserAttributes) GetList() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.List, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("solaris.userAttributes", c.__id, "list")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.list()
+	})
+}
+
+// mqlSolarisUserAttribute for the solaris.userAttribute resource
+type mqlSolarisUserAttribute struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlSolarisUserAttributeInternal it will be used here
+	Name              plugin.TValue[string]
+	User              plugin.TValue[*mqlUser]
+	Type              plugin.TValue[string]
+	Roles             plugin.TValue[[]any]
+	Profiles          plugin.TValue[[]any]
+	AuthProfiles      plugin.TValue[[]any]
+	Authorizations    plugin.TValue[[]any]
+	DefaultPrivileges plugin.TValue[[]any]
+	LimitPrivileges   plugin.TValue[[]any]
+	LockAfterRetries  plugin.TValue[string]
+	AuditFlags        plugin.TValue[string]
+	Project           plugin.TValue[string]
+	Attributes        plugin.TValue[map[string]any]
+	Files             plugin.TValue[[]any]
+}
+
+// createSolarisUserAttribute creates a new instance of this resource
+func createSolarisUserAttribute(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlSolarisUserAttribute{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("solaris.userAttribute", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlSolarisUserAttribute) MqlName() string {
+	return "solaris.userAttribute"
+}
+
+func (c *mqlSolarisUserAttribute) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlSolarisUserAttribute) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlSolarisUserAttribute) GetUser() *plugin.TValue[*mqlUser] {
+	return plugin.GetOrCompute[*mqlUser](&c.User, func() (*mqlUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("solaris.userAttribute", c.__id, "user")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlUser), nil
+			}
+		}
+
+		return c.user()
+	})
+}
+
+func (c *mqlSolarisUserAttribute) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlSolarisUserAttribute) GetRoles() *plugin.TValue[[]any] {
+	return &c.Roles
+}
+
+func (c *mqlSolarisUserAttribute) GetProfiles() *plugin.TValue[[]any] {
+	return &c.Profiles
+}
+
+func (c *mqlSolarisUserAttribute) GetAuthProfiles() *plugin.TValue[[]any] {
+	return &c.AuthProfiles
+}
+
+func (c *mqlSolarisUserAttribute) GetAuthorizations() *plugin.TValue[[]any] {
+	return &c.Authorizations
+}
+
+func (c *mqlSolarisUserAttribute) GetDefaultPrivileges() *plugin.TValue[[]any] {
+	return &c.DefaultPrivileges
+}
+
+func (c *mqlSolarisUserAttribute) GetLimitPrivileges() *plugin.TValue[[]any] {
+	return &c.LimitPrivileges
+}
+
+func (c *mqlSolarisUserAttribute) GetLockAfterRetries() *plugin.TValue[string] {
+	return &c.LockAfterRetries
+}
+
+func (c *mqlSolarisUserAttribute) GetAuditFlags() *plugin.TValue[string] {
+	return &c.AuditFlags
+}
+
+func (c *mqlSolarisUserAttribute) GetProject() *plugin.TValue[string] {
+	return &c.Project
+}
+
+func (c *mqlSolarisUserAttribute) GetAttributes() *plugin.TValue[map[string]any] {
+	return &c.Attributes
+}
+
+func (c *mqlSolarisUserAttribute) GetFiles() *plugin.TValue[[]any] {
+	return &c.Files
 }
 
 // mqlAi for the ai resource

@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 // Package solarisadmin parses the output of Oracle Solaris administration
-// commands (ipadm, auditconfig, coreadm) and the KEY=value files read
-// through defread(3C), such as /etc/default/login.
+// commands (ipadm, auditconfig, coreadm), the KEY=value files read
+// through defread(3C), such as /etc/default/login, and the user_attr(5)
+// database files.
 package solarisadmin
 
 import (

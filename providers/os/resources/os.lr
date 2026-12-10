@@ -25782,6 +25782,86 @@ solaris.security.policyConf @defaults("cryptDefault lockAfterRetries") {
   cryptAlgorithmsDeprecate() []string
 }
 
+// Solaris extended user attributes
+//
+// Entries of the extended user attributes database (user_attr) that give
+// users and roles their RBAC rights: the account `type` (normal or role),
+// the `roles` a user may assume, the rights `profiles` and
+// `authorizations` assigned directly, privilege sets, account locking,
+// and per-user audit flags. Read from /etc/user_attr and the files in
+// /etc/user_attr.d that packages install; a user found in several files
+// is merged, /etc/user_attr taking precedence for conflicting keys.
+// Entries from name services such as LDAP are not included, and rights
+// inherited from profiles or policy.conf are not applied. Oracle Solaris
+// only.
+solaris.userAttributes {
+  []solaris.userAttribute
+  // Number of entries skipped because they could not be parsed
+  //
+  // An entry needs five colon-separated fields and a user name.
+  malformedEntries() int
+}
+
+// Solaris extended user attributes of a user or role
+//
+// The merged user_attr entry of one user or role. The `name` field selects
+// it, for example `solaris.userAttribute(name: "root").type == "role"`;
+// a name without an entry in any user_attr file is not found. Typed fields
+// report the value the entry sets; for a key it does not set, the rights
+// profiles or policy.conf decide, and each field says what it reports.
+// Every key, including ones without a typed field, is in `attributes`.
+// Oracle Solaris only.
+solaris.userAttribute @defaults("name type roles") {
+  init(name string)
+  // User or role name
+  name string
+  // Account of the user or role
+  //
+  // Null when the passwd database has no account of that name.
+  user() user
+  // Account type: normal for a user who logs in, role for a role (type)
+  //
+  // normal when the entry sets no type: an account without the type key
+  // is not a role.
+  type string
+  // Roles the user may assume (roles)
+  //
+  // Empty when unset, in which case the user cannot assume a role.
+  roles []string
+  // Rights profiles assigned to the user, in order (profiles)
+  //
+  // Empty when unset.
+  profiles []string
+  // Rights profiles that require reauthentication (auth_profiles)
+  //
+  // Empty when unset.
+  authProfiles []string
+  // Authorizations assigned to the user, such as solaris.* (auths)
+  //
+  // Empty when unset.
+  authorizations []string
+  // Default privilege set (defaultpriv)
+  //
+  // Null when unset, in which case PRIV_DEFAULT of policy.conf applies.
+  defaultPrivileges []string
+  // Limit privilege set (limitpriv)
+  //
+  // Null when unset, in which case PRIV_LIMIT of policy.conf applies.
+  limitPrivileges []string
+  // Whether failed logins lock the account: yes, no, or a count from 1 to 15 (lock_after_retries)
+  //
+  // Null when unset, in which case LOCK_AFTER_RETRIES of policy.conf applies.
+  lockAfterRetries string
+  // Per-user audit flags as always-audit:never-audit, such as lo:no (audit_flags)
+  auditFlags string
+  // Default project at login (project)
+  project string
+  // Every key=value attribute of the merged entry, unescaped
+  attributes map[string]string
+  // Files that hold an entry for the user, /etc/user_attr first
+  files []file
+}
+
 // AI Model Cache
 //
 // Locally cached AI models discovered from tools such as Ollama, Hugging
