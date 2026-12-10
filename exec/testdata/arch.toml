@@ -14,12 +14,12 @@ stdout = "x86_64"
 [command."uname -r"]
 stdout = "5.10.104-linuxkit"
 
-[command."find -L \"/etc\" -xdev"]
+[command."find -L '/etc' -xdev"]
 stdout = """/etc/arch-release
 /etc/ssh/sshd_config
 """
 
-[command."find -L \"/etc/pam.d\" -xdev -type f"]
+[command."find -L '/etc/pam.d' -xdev -type f"]
 stdout = """/etc/pam.d/sshd
 """
 

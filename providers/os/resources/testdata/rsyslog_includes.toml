@@ -69,26 +69,26 @@ content = """unrelated
 """
 
 # Include expansion: list the immediate directory.
-[commands."find -H \"/etc/rsyslog.d\" -xdev -maxdepth 1 ! -type l -type f -perm -0 -print; find -H \"/etc/rsyslog.d\" -xdev -maxdepth 1 -type l -exec sh -c 'find -L \"$@\" -prune -type f -perm -0 -print' sh {} +"]
+[commands."find -H '/etc/rsyslog.d' -xdev -maxdepth 1 ! -type l -type f -perm -0 -print; find -H '/etc/rsyslog.d' -xdev -maxdepth 1 -type l -exec sh -c 'find -L \"$@\" -prune -type f -perm -0 -print' sh {} +"]
 stdout = """/etc/rsyslog.d/50-default.conf
 """
 
-[commands."find -H \"/etc/rsyslog.extra\" -xdev -maxdepth 1 ! -type l -type f -perm -0 -print; find -H \"/etc/rsyslog.extra\" -xdev -maxdepth 1 -type l -exec sh -c 'find -L \"$@\" -prune -type f -perm -0 -print' sh {} +"]
+[commands."find -H '/etc/rsyslog.extra' -xdev -maxdepth 1 ! -type l -type f -perm -0 -print; find -H '/etc/rsyslog.extra' -xdev -maxdepth 1 -type l -exec sh -c 'find -L \"$@\" -prune -type f -perm -0 -print' sh {} +"]
 stdout = """/etc/rsyslog.extra/10-site.conf
 /etc/rsyslog.extra/notes.txt
 """
 
-[commands."find -H \"/etc/rsyslog.deep\" -xdev -maxdepth 1 ! -type l -type f -perm -0 -print; find -H \"/etc/rsyslog.deep\" -xdev -maxdepth 1 -type l -exec sh -c 'find -L \"$@\" -prune -type f -perm -0 -print' sh {} +"]
+[commands."find -H '/etc/rsyslog.deep' -xdev -maxdepth 1 ! -type l -type f -perm -0 -print; find -H '/etc/rsyslog.deep' -xdev -maxdepth 1 -type l -exec sh -c 'find -L \"$@\" -prune -type f -perm -0 -print' sh {} +"]
 stdout = """/etc/rsyslog.deep/90-deep.conf
 """
 
-[commands."find -H \"/etc\" -xdev -maxdepth 1 ! -type l -type f -perm -0 -print; find -H \"/etc\" -xdev -maxdepth 1 -type l -exec sh -c 'find -L \"$@\" -prune -type f -perm -0 -print' sh {} +"]
+[commands."find -H '/etc' -xdev -maxdepth 1 ! -type l -type f -perm -0 -print; find -H '/etc' -xdev -maxdepth 1 -type l -exec sh -c 'find -L \"$@\" -prune -type f -perm -0 -print' sh {} +"]
 stdout = """/etc/rsyslog.conf
 /etc/rsyslog.single.conf
 /etc/other.conf
 """
 
 # Legacy `<conf>.d` auto-discovery, which runs regardless of the includes.
-[commands."find -H \"/etc/rsyslog.d\" -xdev ! -type l -type f -perm -0 -print; find -H \"/etc/rsyslog.d\" -xdev -type l -exec sh -c 'find -L \"$@\" -prune -type f -perm -0 -print' sh {} +"]
+[commands."find -H '/etc/rsyslog.d' -xdev ! -type l -type f -perm -0 -print; find -H '/etc/rsyslog.d' -xdev -type l -exec sh -c 'find -L \"$@\" -prune -type f -perm -0 -print' sh {} +"]
 stdout = """/etc/rsyslog.d/50-default.conf
 """

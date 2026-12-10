@@ -21,6 +21,6 @@ input(type="imudp" port="514")
 """
 
 # Legacy `<conf>.d` auto-discovery.
-[commands."find -H \"/etc/rsyslog.d\" -xdev ! -type l -type f -perm -0 -print; find -H \"/etc/rsyslog.d\" -xdev -type l -exec sh -c 'find -L \"$@\" -prune -type f -perm -0 -print' sh {} +"]
+[commands."find -H '/etc/rsyslog.d' -xdev ! -type l -type f -perm -0 -print; find -H '/etc/rsyslog.d' -xdev -type l -exec sh -c 'find -L \"$@\" -prune -type f -perm -0 -print' sh {} +"]
 stdout = """/etc/rsyslog.d/10-listen.conf
 """

@@ -42,13 +42,13 @@ content = """local3.* /var/log/rpmnew.log
 """
 
 # Legacy `<conf>.d` auto-discovery.
-[commands."find -H \"/etc/rsyslog.d\" -xdev ! -type l -type f -perm -0 -print; find -H \"/etc/rsyslog.d\" -xdev -type l -exec sh -c 'find -L \"$@\" -prune -type f -perm -0 -print' sh {} +"]
+[commands."find -H '/etc/rsyslog.d' -xdev ! -type l -type f -perm -0 -print; find -H '/etc/rsyslog.d' -xdev -type l -exec sh -c 'find -L \"$@\" -prune -type f -perm -0 -print' sh {} +"]
 stdout = """/etc/rsyslog.d/50-frag.conf
 /etc/rsyslog.d/50-frag.conf.rpmnew
 """
 
 # Include expansion out of the auto-discovered fragment.
-[commands."find -H \"/etc/rsyslog.nested\" -xdev -maxdepth 1 ! -type l -type f -perm -0 -print; find -H \"/etc/rsyslog.nested\" -xdev -maxdepth 1 -type l -exec sh -c 'find -L \"$@\" -prune -type f -perm -0 -print' sh {} +"]
+[commands."find -H '/etc/rsyslog.nested' -xdev -maxdepth 1 ! -type l -type f -perm -0 -print; find -H '/etc/rsyslog.nested' -xdev -maxdepth 1 -type l -exec sh -c 'find -L \"$@\" -prune -type f -perm -0 -print' sh {} +"]
 stdout = """/etc/rsyslog.nested/90-nested.conf
 /etc/rsyslog.nested/notes.txt
 """
