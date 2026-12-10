@@ -329,6 +329,26 @@ private cloudflare.zone.settings {
 
 	// SHA-1 support (on, off)
 	sha1Support string
+
+	// TLS compliance modes that constrain key exchange to the origin
+	//
+	// The named modes that limit which key-exchange groups Cloudflare offers
+	// when it opens a TLS connection to the zone's origin, for example `pqh`
+	// (post-quantum hybrid groups only) or `fips` (FIPS-approved groups only).
+	// Several modes combine as the intersection of their groups. Cloudflare may
+	// add modes such as `cnsa2`, so treat the list as open. Empty means no
+	// constraint: Cloudflare offers its default groups, which may include
+	// classical-only key exchange.
+	originTlsComplianceModes() []string
+
+	// Whether Cloudflare picks the origin key-exchange group automatically
+	//
+	// When true, Cloudflare periodically scans the zone's origins for the
+	// key-exchange group each one prefers and offers that group first in the
+	// TLS handshake to the origin, choosing among the groups that
+	// originTlsComplianceModes permits. False means the default ordering. Null
+	// when the response does not report the setting.
+	autoOriginTlsKexEnabled() bool
 }
 
 // Cloudflare custom SSL certificate (user-uploaded)

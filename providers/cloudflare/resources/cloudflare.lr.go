@@ -903,6 +903,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"cloudflare.zone.settings.sha1Support": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareZoneSettings).GetSha1Support()).ToDataRes(types.String)
 	},
+	"cloudflare.zone.settings.originTlsComplianceModes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareZoneSettings).GetOriginTlsComplianceModes()).ToDataRes(types.Array(types.String))
+	},
+	"cloudflare.zone.settings.autoOriginTlsKexEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareZoneSettings).GetAutoOriginTlsKexEnabled()).ToDataRes(types.Bool)
+	},
 	"cloudflare.zone.customCertificate.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareZoneCustomCertificate).GetId()).ToDataRes(types.String)
 	},
@@ -4112,6 +4118,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"cloudflare.zone.settings.sha1Support": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCloudflareZoneSettings).Sha1Support, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.zone.settings.originTlsComplianceModes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZoneSettings).OriginTlsComplianceModes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"cloudflare.zone.settings.autoOriginTlsKexEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareZoneSettings).AutoOriginTlsKexEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"cloudflare.zone.customCertificate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -9273,35 +9287,37 @@ func (c *mqlCloudflareZoneOwner) GetOwnerType() *plugin.TValue[string] {
 type mqlCloudflareZoneSettings struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlCloudflareZoneSettingsInternal it will be used here
-	Ssl                     plugin.TValue[string]
-	AlwaysUseHttps          plugin.TValue[string]
-	MinTlsVersion           plugin.TValue[string]
-	Tls13                   plugin.TValue[string]
-	AutomaticHttpsRewrites  plugin.TValue[string]
-	SecurityLevel           plugin.TValue[string]
-	Waf                     plugin.TValue[string]
-	BrowserCheck            plugin.TValue[string]
-	OpportunisticEncryption plugin.TValue[string]
-	EmailObfuscation        plugin.TValue[string]
-	HotlinkProtection       plugin.TValue[string]
-	ServerSideExcludes      plugin.TValue[string]
-	Http3                   plugin.TValue[string]
-	ZeroRtt                 plugin.TValue[string]
-	Websockets              plugin.TValue[string]
-	IpGeolocation           plugin.TValue[string]
-	TrueClientIpHeader      plugin.TValue[string]
-	ChallengeTtl            plugin.TValue[int64]
-	HstsEnabled             plugin.TValue[bool]
-	HstsMaxAge              plugin.TValue[int64]
-	HstsIncludeSubdomains   plugin.TValue[bool]
-	HstsPreload             plugin.TValue[bool]
-	HstsNoSniff             plugin.TValue[bool]
-	Ciphers                 plugin.TValue[[]any]
-	DevelopmentMode         plugin.TValue[string]
-	NelEnabled              plugin.TValue[bool]
-	ReplaceInsecureJs       plugin.TValue[string]
-	Sha1Support             plugin.TValue[string]
+	mqlCloudflareZoneSettingsInternal
+	Ssl                      plugin.TValue[string]
+	AlwaysUseHttps           plugin.TValue[string]
+	MinTlsVersion            plugin.TValue[string]
+	Tls13                    plugin.TValue[string]
+	AutomaticHttpsRewrites   plugin.TValue[string]
+	SecurityLevel            plugin.TValue[string]
+	Waf                      plugin.TValue[string]
+	BrowserCheck             plugin.TValue[string]
+	OpportunisticEncryption  plugin.TValue[string]
+	EmailObfuscation         plugin.TValue[string]
+	HotlinkProtection        plugin.TValue[string]
+	ServerSideExcludes       plugin.TValue[string]
+	Http3                    plugin.TValue[string]
+	ZeroRtt                  plugin.TValue[string]
+	Websockets               plugin.TValue[string]
+	IpGeolocation            plugin.TValue[string]
+	TrueClientIpHeader       plugin.TValue[string]
+	ChallengeTtl             plugin.TValue[int64]
+	HstsEnabled              plugin.TValue[bool]
+	HstsMaxAge               plugin.TValue[int64]
+	HstsIncludeSubdomains    plugin.TValue[bool]
+	HstsPreload              plugin.TValue[bool]
+	HstsNoSniff              plugin.TValue[bool]
+	Ciphers                  plugin.TValue[[]any]
+	DevelopmentMode          plugin.TValue[string]
+	NelEnabled               plugin.TValue[bool]
+	ReplaceInsecureJs        plugin.TValue[string]
+	Sha1Support              plugin.TValue[string]
+	OriginTlsComplianceModes plugin.TValue[[]any]
+	AutoOriginTlsKexEnabled  plugin.TValue[bool]
 }
 
 // createCloudflareZoneSettings creates a new instance of this resource
@@ -9446,6 +9462,18 @@ func (c *mqlCloudflareZoneSettings) GetReplaceInsecureJs() *plugin.TValue[string
 
 func (c *mqlCloudflareZoneSettings) GetSha1Support() *plugin.TValue[string] {
 	return &c.Sha1Support
+}
+
+func (c *mqlCloudflareZoneSettings) GetOriginTlsComplianceModes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.OriginTlsComplianceModes, func() ([]any, error) {
+		return c.originTlsComplianceModes()
+	})
+}
+
+func (c *mqlCloudflareZoneSettings) GetAutoOriginTlsKexEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AutoOriginTlsKexEnabled, func() (bool, error) {
+		return c.autoOriginTlsKexEnabled()
+	})
 }
 
 // mqlCloudflareZoneCustomCertificate for the cloudflare.zone.customCertificate resource
