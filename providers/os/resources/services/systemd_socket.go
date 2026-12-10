@@ -116,11 +116,17 @@ func (m *SystemdSocketManager) listViaSystemctl() ([]*SystemdSocket, error) {
 	}
 
 	// Step 3: Merge
-	unloaded := map[string]*string{}
+	unloaded := map[string]unloadedUnitRow{}
 	for _, socket := range sockets {
 		unitState, ok := unitStates[socket.Name]
 		if !ok {
-			unloaded[ensureSystemdSocketUnit(socket.Name)] = &socket.Description
+			unloaded[ensureSystemdSocketUnit(socket.Name)] = unloadedUnitRow{
+				description: &socket.Description,
+				running:     &socket.Running,
+				enabled:     &socket.Enabled,
+				masked:      &socket.Masked,
+				static:      &socket.Static,
+			}
 			continue
 		}
 		socket.Description = unitState.Description
@@ -132,7 +138,7 @@ func (m *SystemdSocketManager) listViaSystemctl() ([]*SystemdSocket, error) {
 
 	// Step 4: Add the units only list-units names, such as the instances of a
 	// template. A failed show keeps what list-units told about them.
-	describeUnloadedUnits(m.conn, unloaded)
+	resolveUnloadedUnitRows(m.conn, unloaded)
 
 	listed := make(map[string]bool, len(sockets))
 	for _, socket := range sockets {

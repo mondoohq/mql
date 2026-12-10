@@ -120,7 +120,7 @@ func TestSystemdTimerManagerList(t *testing.T) {
 			},
 			// fstrim.timer is disabled and not loaded, so list-units leaves it
 			// out and only systemctl show knows its description
-			"systemctl show --property=Id,LoadState,ActiveState,UnitFileState,Description fstrim.timer": {
+			"systemctl show --property=Id,Names,LoadState,ActiveState,UnitFileState,Description fstrim.timer": {
 				Stdout: strings.Join([]string{
 					"Id=fstrim.timer",
 					"Description=Discard unused blocks once a week",
@@ -408,7 +408,7 @@ func TestSystemdTimerManagerListAddsTemplateInstances(t *testing.T) {
 					"",
 				}, "\n"),
 			},
-			"systemctl show --property=Id,LoadState,ActiveState,UnitFileState,Description g04-ttpl@x.timer refresh-policy-routes@ens5.timer": {
+			"systemctl show --property=Id,Names,LoadState,ActiveState,UnitFileState,Description g04-ttpl@x.timer refresh-policy-routes@ens5.timer": {
 				Stdout: strings.Join([]string{
 					"Id=g04-ttpl@x.timer",
 					"Description=g04 templated timer x",
@@ -468,7 +468,7 @@ func TestSystemdTimerManagerListKeepsInstanceWhenShowFails(t *testing.T) {
 				Stdout: "  UNIT                             LOAD   ACTIVE   SUB     DESCRIPTION\n" +
 					"  refresh-policy-routes@ens5.timer loaded active   waiting refresh-policy-routes@ens5.timer\n\n1 loaded units listed.\n",
 			},
-			"systemctl show --property=Id,LoadState,ActiveState,UnitFileState,Description refresh-policy-routes@ens5.timer": {
+			"systemctl show --property=Id,Names,LoadState,ActiveState,UnitFileState,Description refresh-policy-routes@ens5.timer": {
 				ExitStatus: 1,
 			},
 		},
@@ -482,4 +482,66 @@ func TestSystemdTimerManagerListKeepsInstanceWhenShowFails(t *testing.T) {
 	assert.Equal(t, "refresh-policy-routes@ens5", ens5.Name)
 	assert.True(t, ens5.Installed)
 	assert.True(t, ens5.Running)
+}
+
+// An alias timer is listed under its own name with the state of the unit it
+// names, as services lists an alias service.
+// Measured: Ubuntu 27.04 daily (systemd 262.1-1ubuntu1), 2026-12-10, with a
+// test timer g04-cal.timer carrying Alias=g04-calalias.timer, enabled and
+// running.
+func TestSystemdTimerManagerListResolvesAliasRows(t *testing.T) {
+	mockConn, err := mock.New(0, &inventory.Asset{
+		Platform: &inventory.Platform{
+			Name:   "ubuntu",
+			Family: []string{"ubuntu", "linux"},
+		},
+	}, mock.WithData(&mock.TomlData{
+		Commands: map[string]*mock.Command{
+			"systemctl list-unit-files --type timer --all": {
+				Stdout: strings.Join([]string{
+					"UNIT FILE                      STATE    PRESET",
+					"g04-cal.timer                  enabled  enabled",
+					"g04-calalias.timer             alias    -",
+					"",
+					"2 unit files listed.",
+				}, "\n"),
+			},
+			"systemctl list-units --type timer --all": {
+				Stdout: strings.Join([]string{
+					"  UNIT                           LOAD   ACTIVE   SUB     DESCRIPTION",
+					"  g04-cal.timer                  loaded active   waiting g04 calendar timer",
+					"",
+					"1 loaded units listed.",
+				}, "\n"),
+			},
+			"systemctl show --property=Id,Names,LoadState,ActiveState,UnitFileState,Description g04-calalias.timer": {
+				Stdout: strings.Join([]string{
+					"Id=g04-cal.timer",
+					"Names=g04-cal.timer g04-calalias.timer",
+					"Description=g04 calendar timer",
+					"LoadState=loaded",
+					"ActiveState=active",
+					"UnitFileState=enabled",
+					"",
+				}, "\n"),
+			},
+		},
+	}))
+	require.NoError(t, err)
+
+	timers, err := (&SystemdTimerManager{conn: mockConn}).List()
+	require.NoError(t, err)
+	byName := map[string]*SystemdTimer{}
+	for _, timer := range timers {
+		byName[timer.Name] = timer
+	}
+	require.Len(t, byName, 2)
+
+	alias := byName["g04-calalias"]
+	require.NotNil(t, alias)
+	assert.True(t, alias.Installed)
+	assert.True(t, alias.Running)
+	assert.True(t, alias.Enabled)
+	assert.False(t, alias.Static)
+	assert.Equal(t, "g04 calendar timer", alias.Description)
 }
