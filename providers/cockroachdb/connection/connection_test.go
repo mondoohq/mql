@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
 )
@@ -35,6 +36,20 @@ func TestDefaults(t *testing.T) {
 	}
 	if got := u.Query().Get("sslmode"); got != "prefer" {
 		t.Errorf("sslmode = %q, want prefer", got)
+	}
+}
+
+// Synthetic: CockroachDB 26.4.2 refuses crdb_internal and system reads with
+// SQLSTATE 42501 unless the session sets allow_unsafe_internals; pgx must send
+// the option as a startup parameter.
+func TestConnStringAllowsUnsafeInternals(t *testing.T) {
+	conn := newTestConn(t, nil, "")
+	cfg, err := pgxpool.ParseConfig(conn.connString())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.ConnConfig.RuntimeParams["options"]; got != "-c allow_unsafe_internals=on" {
+		t.Errorf("options startup parameter = %q, want -c allow_unsafe_internals=on", got)
 	}
 }
 

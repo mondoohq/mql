@@ -194,6 +194,14 @@ func (c *CockroachdbConnection) Host() string {
 	return net.JoinHostPort(c.host, strconv.Itoa(c.port))
 }
 
+// unsafeInternalsOption turns on allow_unsafe_internals for each session.
+// The provider reads crdb_internal and system, which CockroachDB 26.x refuses
+// to every user, root included, unless the session allows it (25.x defaults
+// the variable to on). It cannot be set per role, so it goes in the startup
+// options: 24.x doesn't know the variable and ignores it there, where a SET
+// would fail with SQLSTATE 42704.
+const unsafeInternalsOption = "-c allow_unsafe_internals=on"
+
 // connString builds the postgresql:// URL for the connection.
 func (c *CockroachdbConnection) connString() string {
 	query := url.Values{}
@@ -208,16 +216,19 @@ func (c *CockroachdbConnection) connString() string {
 		query.Set("sslkey", c.sslkey)
 	}
 	query.Set("application_name", "mondoo")
+	query.Set("options", unsafeInternalsOption)
 	user := url.User(c.user)
 	if c.password != "" {
 		user = url.UserPassword(c.user, c.password)
 	}
 	u := &url.URL{
-		Scheme:   "postgresql",
-		User:     user,
-		Host:     c.Host(),
-		Path:     "/" + c.database,
-		RawQuery: query.Encode(),
+		Scheme: "postgresql",
+		User:   user,
+		Host:   c.Host(),
+		Path:   "/" + c.database,
+		// pgx reads "+" literally, so spaces are encoded as %20. Encode
+		// escapes a literal "+" as %2B, so every "+" left is a space.
+		RawQuery: strings.ReplaceAll(query.Encode(), "+", "%20"),
 	}
 	return u.String()
 }
