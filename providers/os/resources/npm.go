@@ -154,6 +154,19 @@ func collectNpmPackagesInPaths(runtime *plugin.Runtime, fs afero.Fs, paths []str
 			transitivePackageList = append(transitivePackageList, transitive...)
 		}
 	}
+	// a package's own node_modules holds the dependencies npm could not
+	// hoist. They are installed packages, but nothing at the search location
+	// depends on them directly.
+	addNested := func(pkgDir string) {
+		for _, pkg := range nestedNodeModulePackages(fs, pkgDir) {
+			bom, err := (&packagejson.Extractor{Installed: true}).Parse(bytes.NewReader(pkg.manifest), pkg.manifestPath)
+			if err != nil {
+				log.Debug().Err(err).Str("path", pkg.manifestPath).Msg("could not parse package.json")
+				continue
+			}
+			transitivePackageList = append(transitivePackageList, bom.Transitive()...)
+		}
+	}
 	handler := func(nodeModulesPath string) {
 		bom, err := collectNpmPackages(runtime, fs, nodeModulesPath)
 		if err != nil {
@@ -177,6 +190,11 @@ func collectNpmPackagesInPaths(runtime *plugin.Runtime, fs afero.Fs, paths []str
 			walkPaths = append(walkPaths, p)
 			continue
 		}
+		// Debian's module directories (/usr/share/nodejs, over 1,500
+		// packages) are not searched below each package: every package there
+		// belongs to a Debian package, and one more round trip per package
+		// would double the time a scan over SSH takes.
+		nested := isNodeModulesDir(p)
 		for _, pkg := range nodeModuleRootPackages(fs, p) {
 			bom, err := (&packagejson.Extractor{Installed: true}).Parse(bytes.NewReader(pkg.manifest), pkg.manifestPath)
 			if err != nil {
@@ -184,6 +202,9 @@ func collectNpmPackagesInPaths(runtime *plugin.Runtime, fs afero.Fs, paths []str
 				continue
 			}
 			addBom(bom)
+			if nested {
+				addNested(filepath.Dir(pkg.manifestPath))
+			}
 		}
 	}
 	paths = walkPaths
@@ -235,10 +256,12 @@ func collectNpmPackagesInPaths(runtime *plugin.Runtime, fs afero.Fs, paths []str
 							continue
 						}
 						handler(filepath.Join(scopePath, scopedPkg))
+						addNested(filepath.Join(scopePath, scopedPkg))
 					}
 				} else {
 					log.Debug().Str("path", p).Msg("checking for package-lock.json or package.json file")
 					handler(filepath.Join(nodeModulesPath, p))
+					addNested(filepath.Join(nodeModulesPath, p))
 				}
 			}
 			return nil
