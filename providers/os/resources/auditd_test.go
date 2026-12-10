@@ -679,12 +679,15 @@ loginuid_immutable 0 unlocked
 }
 
 func TestInitAuditdStatus(t *testing.T) {
-	newRuntime := func(cmd *mock.Command) *plugin.Runtime {
+	runtimeWith := func(commands map[string]*mock.Command) *plugin.Runtime {
 		conn, err := mock.New(0, &inventory.Asset{}, mock.WithData(&mock.TomlData{
-			Commands: map[string]*mock.Command{"auditctl -s": cmd},
+			Commands: commands,
 		}))
 		require.NoError(t, err)
 		return &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}
+	}
+	newRuntime := func(cmd *mock.Command) *plugin.Runtime {
+		return runtimeWith(map[string]*mock.Command{"auditctl -s": cmd})
 	}
 
 	t.Run("reports the kernel audit status", func(t *testing.T) {
@@ -703,6 +706,18 @@ func TestInitAuditdStatus(t *testing.T) {
 		}), map[string]*llx.RawData{})
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "Operation not permitted")
+	})
+
+	// Synthetic: root with PATH=/usr/local/bin:/usr/bin:/bin; no target
+	// showed this. The shell output is what Ubuntu 27.04's sh printed for
+	// the login user with that PATH.
+	t.Run("auditctl is installed but not on the PATH", func(t *testing.T) {
+		args, _, err := initAuditdStatus(runtimeWith(map[string]*mock.Command{
+			"auditctl -s":           {Stderr: "sh: 1: auditctl: not found\n", ExitStatus: 127},
+			"/usr/sbin/auditctl -s": {Stdout: "enabled 1\nfailure 1\npid 812\nrate_limit 0\nbacklog_limit 8192\nlost 0\nbacklog 0\n"},
+		}), map[string]*llx.RawData{})
+		require.NoError(t, err)
+		assert.Equal(t, int64(812), args["pid"].Value)
 	})
 }
 
@@ -816,10 +831,15 @@ func TestAuditdRuleIdentity(t *testing.T) {
 
 func newAuditdLoadedRules(t *testing.T, cmd *mock.Command) *mqlAuditdLoadedRules {
 	t.Helper()
+	return newAuditdLoadedRulesWithCommands(t, map[string]*mock.Command{"auditctl -l": cmd})
+}
+
+func newAuditdLoadedRulesWithCommands(t *testing.T, commands map[string]*mock.Command) *mqlAuditdLoadedRules {
+	t.Helper()
 	conn, err := mock.New(0, &inventory.Asset{
 		Platform: &inventory.Platform{Name: "rockylinux", Family: []string{"redhat", "linux", "unix"}},
 	}, mock.WithData(&mock.TomlData{
-		Commands: map[string]*mock.Command{"auditctl -l": cmd},
+		Commands: commands,
 	}))
 	require.NoError(t, err)
 	return &mqlAuditdLoadedRules{MqlRuntime: &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}}
@@ -1046,9 +1066,37 @@ func TestAuditdLoadedRulesErrors(t *testing.T) {
 	})
 
 	t.Run("auditctl is not installed", func(t *testing.T) {
-		rules := newAuditdLoadedRules(t, &mock.Command{Stderr: "sh: line 1: auditctl: command not found\n", ExitStatus: 127})
+		rules := newAuditdLoadedRulesWithCommands(t, map[string]*mock.Command{
+			"auditctl -l":           {Stderr: "sh: line 1: auditctl: command not found\n", ExitStatus: 127},
+			"/usr/sbin/auditctl -l": {Stderr: "sh: line 1: /usr/sbin/auditctl: No such file or directory\n", ExitStatus: 127},
+			"/sbin/auditctl -l":     {Stderr: "sh: line 1: /sbin/auditctl: No such file or directory\n", ExitStatus: 127},
+		})
 		_, err := rules.files()
 		assert.Equal(t, llx.ErrorKind_ERROR_KIND_NOT_FOUND, llx.KindOf(err))
+	})
+
+	// Measured: Ubuntu 27.04 daily, auditd 4.2.1, 2026-12-10, as the login
+	// user with PATH=/usr/local/bin:/usr/bin:/bin. The shell does not find
+	// auditctl, /usr/sbin/auditctl refuses the user.
+	t.Run("auditctl is installed but not on the PATH", func(t *testing.T) {
+		rules := newAuditdLoadedRulesWithCommands(t, map[string]*mock.Command{
+			"auditctl -l":           {Stderr: "sh: 1: auditctl: not found\n", ExitStatus: 127},
+			"/usr/sbin/auditctl -l": {Stderr: "You must be root to run this program.\n", ExitStatus: 4},
+		})
+		_, err := rules.files()
+		require.Error(t, err)
+		assert.Equal(t, llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.KindOf(err))
+	})
+
+	// Synthetic: root with the same PATH; no target showed this.
+	t.Run("root lists the rules from /usr/sbin", func(t *testing.T) {
+		rules := newAuditdLoadedRulesWithCommands(t, map[string]*mock.Command{
+			"auditctl -l":           {Stderr: "sh: 1: auditctl: not found\n", ExitStatus: 127},
+			"/usr/sbin/auditctl -l": {Stdout: "-w /etc/passwd -p wa -k identity\n"},
+		})
+		lines, err := rules.lines()
+		require.NoError(t, err)
+		assert.Equal(t, []any{"-w /etc/passwd -p wa -k identity"}, lines)
 	})
 
 	t.Run("another failure is an unclassified error", func(t *testing.T) {
