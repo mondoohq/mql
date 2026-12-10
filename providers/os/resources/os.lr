@@ -2299,7 +2299,11 @@ ssh {}
 // the Host and Match blocks in the order ssh reads them, where the first value
 // set for a setting wins, so settings such as `StrictHostKeyChecking`,
 // `ForwardAgent` or `ProxyCommand` can be checked per host. `hosts` lists the
-// host names the Host blocks name.
+// host names the Host blocks name. `kexs`, `ciphers`, `macs`,
+// `hostkeyalgorithms` and `pubkeyAcceptedAlgorithms` list the algorithms set
+// outside any block; the `effective` lists are what ssh -G reports, after
+// `Host *` blocks and ssh's built-in defaults apply, for example to check that
+// `effectiveKexs` offers `mlkem768x25519-sha256` first.
 ssh.config @defaults("file.path hosts") {
   init(path? string)
   // File of this SSH client configuration
@@ -2316,6 +2320,65 @@ ssh.config @defaults("file.path hosts") {
   blocks(file) []ssh.config.block
   // Host names the Host blocks name, without wildcard or negated patterns
   hosts(file) []string
+  // Key exchange algorithms set outside any Host or Match block
+  //
+  // A value starting with +, - or ^ changes ssh's built-in default list
+  // instead of replacing it. The list here is then the one ssh -G reports
+  // for this configuration, or an error when ssh -G cannot run.
+  kexs(params) []string
+  // Ciphers set outside any Host or Match block
+  //
+  // A value starting with +, - or ^ changes ssh's built-in default list
+  // instead of replacing it. The list here is then the one ssh -G reports
+  // for this configuration, or an error when ssh -G cannot run.
+  ciphers(params) []string
+  // MACs set outside any Host or Match block
+  //
+  // A value starting with +, - or ^ changes ssh's built-in default list
+  // instead of replacing it. The list here is then the one ssh -G reports
+  // for this configuration, or an error when ssh -G cannot run.
+  macs(params) []string
+  // Host key algorithms set outside any Host or Match block
+  //
+  // A value starting with +, - or ^ changes ssh's built-in default list
+  // instead of replacing it. The list here is then the one ssh -G reports
+  // for this configuration, or an error when ssh -G cannot run.
+  hostkeyalgorithms(params) []string
+  // Public key algorithms set outside any Host or Match block
+  //
+  // PubkeyAcceptedAlgorithms, or PubkeyAcceptedKeyTypes as OpenSSH before 8.5
+  // names it. A value starting with +, - or ^ changes ssh's built-in default
+  // list instead of replacing it. The list here is then the one ssh -G reports
+  // for this configuration, or an error when ssh -G cannot run.
+  pubkeyAcceptedAlgorithms(params) []string
+  // Effective key exchange algorithms reported by ssh -G
+  //
+  // The key exchange algorithms ssh offers, in order of preference, to a host
+  // that no Host or Match block names on its own: the settings outside any
+  // block, `Host *` blocks, and ssh's built-in defaults apply. ssh -G is not
+  // run for a configuration with a `Match exec` block, since it would run the
+  // block's command; the field is then an error.
+  effectiveKexs() []string
+  // Effective ciphers reported by ssh -G
+  //
+  // The ciphers ssh offers to a host that no Host or Match block names on
+  // its own, in order of preference.
+  effectiveCiphers() []string
+  // Effective MACs reported by ssh -G
+  //
+  // The MACs ssh offers to a host that no Host or Match block names on its
+  // own, in order of preference.
+  effectiveMacs() []string
+  // Effective host key algorithms reported by ssh -G
+  //
+  // The host key signature algorithms ssh accepts from a host that no Host or
+  // Match block names on its own, in order of preference.
+  effectiveHostkeyalgorithms() []string
+  // Effective public key algorithms reported by ssh -G
+  //
+  // The signature algorithms ssh uses for public key authentication to a host
+  // that no Host or Match block names on its own.
+  effectivePubkeyAcceptedAlgorithms() []string
 }
 
 // Host or Match block of an SSH client configuration

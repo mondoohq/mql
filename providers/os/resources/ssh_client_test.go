@@ -11,6 +11,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/mock"
 )
 
@@ -111,4 +113,156 @@ func TestKnownHostKeyBits(t *testing.T) {
 
 	// Synthetic: a key that does not decode has no size; no target showed this.
 	assert.Equal(t, int64(0), knownHostKeyBits("ssh-rsa", "not-base64"))
+}
+
+// Measured: macOS 27.2, OpenSSH 10.5p1, 2026-12-09. The system configuration
+// (comments left out) includes 100-macos.conf, whose `Host *` block includes
+// crypto.conf; the stdout and stderr are what
+// `ssh -G -v -F /etc/ssh/ssh_config mql-effective-config.invalid` printed.
+func TestSshConfigEffectiveMacOS(t *testing.T) {
+	files := map[string]*mock.MockFileData{
+		"/etc/ssh/ssh_config":                  {Path: "/etc/ssh/ssh_config", Content: "Include /etc/ssh/ssh_config.d/*\n"},
+		"/etc/ssh/ssh_config.d":                {Path: "/etc/ssh/ssh_config.d", StatData: mock.FileInfo{Mode: os.ModeDir | 0o755, IsDir: true}},
+		"/etc/ssh/ssh_config.d/100-macos.conf": {Path: "/etc/ssh/ssh_config.d/100-macos.conf", Content: "Host *\n  SendEnv LANG LC_*\n  Include /etc/ssh/crypto.conf\n"},
+		"/etc/ssh/crypto.conf":                 {Path: "/etc/ssh/crypto.conf", Content: "Ciphers ^aes128-gcm@openssh.com,aes256-gcm@openssh.com\nKexAlgorithms ^ecdh-sha2-nistp256\nMACs ^hmac-sha2-256-etm@openssh.com,hmac-sha2-256\n"},
+	}
+	commands := map[string]*mock.Command{
+		"ssh -G -v -F /etc/ssh/ssh_config mql-effective-config.invalid": {
+			Stdout: "ciphers aes128-gcm@openssh.com,aes256-gcm@openssh.com,chacha20-poly1305@openssh.com,aes128-ctr,aes192-ctr,aes256-ctr\n" +
+				"kexalgorithms ecdh-sha2-nistp256,mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com,curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp384,ecdh-sha2-nistp521,diffie-hellman-group-exchange-sha256,diffie-hellman-group16-sha512,diffie-hellman-group18-sha512,diffie-hellman-group14-sha256\n" +
+				"pubkeyacceptedalgorithms ssh-ed25519,ecdsa-sha2-nistp256,rsa-sha2-512,rsa-sha2-256\n",
+			Stderr: "debug1: OpenSSH_10.5p1, LibreSSL 3.3.6\n" +
+				"debug1: Reading configuration data /etc/ssh/ssh_config\n" +
+				"debug1: Reading configuration data /etc/ssh/ssh_config.d/100-macos.conf\n" +
+				"debug1: /etc/ssh/ssh_config.d/100-macos.conf line 1: Applying options for *\n" +
+				"debug1: Reading configuration data /etc/ssh/crypto.conf\n",
+		},
+	}
+	runtime := sshdMockRuntime(t, macosPlatform, commands, files)
+	raw, err := CreateResource(runtime, ResourceSshConfig, nil)
+	require.NoError(t, err)
+	config := raw.(*mqlSshConfig)
+
+	kexs := config.GetEffectiveKexs()
+	require.NoError(t, kexs.Error)
+	require.NotEmpty(t, kexs.Data)
+	assert.Equal(t, "ecdh-sha2-nistp256", kexs.Data[0], "crypto.conf moves ecdh-sha2-nistp256 ahead of the hybrid key exchanges")
+	assert.Contains(t, kexs.Data, "mlkem768x25519-sha256")
+
+	pubkey := config.GetEffectivePubkeyAcceptedAlgorithms()
+	require.NoError(t, pubkey.Error)
+	assert.Equal(t, []any{"ssh-ed25519", "ecdsa-sha2-nistp256", "rsa-sha2-512", "rsa-sha2-256"}, pubkey.Data)
+
+	// ssh -G printed no hostkeyalgorithms line here: not reported is null.
+	hostkeys := config.GetEffectiveHostkeyalgorithms()
+	require.NoError(t, hostkeys.Error)
+	assert.True(t, hostkeys.IsNull())
+
+	// The algorithms are set inside `Host *`, not outside any block.
+	configured := config.GetKexs()
+	require.NoError(t, configured.Error)
+	assert.True(t, configured.IsNull())
+}
+
+// aliceSshFiles is a user configuration with a relative Include, as written
+// on a Debian 13 host on 2026-12-09.
+func aliceSshFiles() map[string]*mock.MockFileData {
+	return map[string]*mock.MockFileData{
+		"/home/alice/.ssh/config":          {Path: "/home/alice/.ssh/config", Content: "Include config.d/*\nKexAlgorithms -sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com\nHost x\n  User y\n"},
+		"/home/alice/.ssh/config.d":        {Path: "/home/alice/.ssh/config.d", StatData: mock.FileInfo{Mode: os.ModeDir | 0o755, IsDir: true}},
+		"/home/alice/.ssh/config.d/a.conf": {Path: "/home/alice/.ssh/config.d/a.conf", Content: "Ciphers aes256-gcm@openssh.com\n"},
+	}
+}
+
+const aliceSshG = "ssh -G -v -F /home/alice/.ssh/config mql-effective-config.invalid"
+
+// Measured: Debian 13, OpenSSH 10.0p2, 2026-12-09. Run as alice, ssh -G read
+// the configuration and its include, and resolved the - modifier.
+func TestSshConfigKexsResolvesModifier(t *testing.T) {
+	commands := map[string]*mock.Command{aliceSshG: {
+		Stdout: "ciphers aes256-gcm@openssh.com\n" +
+			"kexalgorithms mlkem768x25519-sha256,curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521,diffie-hellman-group-exchange-sha256,diffie-hellman-group16-sha512,diffie-hellman-group18-sha512,diffie-hellman-group14-sha256\n",
+		Stderr: "debug1: Reading configuration data /home/alice/.ssh/config\n" +
+			"debug1: Reading configuration data /home/alice/.ssh/config.d/a.conf\n",
+	}}
+	runtime := sshdMockRuntime(t, linuxPlatform, commands, aliceSshFiles())
+	raw, err := NewResource(runtime, ResourceSshConfig, map[string]*llx.RawData{"path": llx.StringData("/home/alice/.ssh/config")})
+	require.NoError(t, err)
+	config := raw.(*mqlSshConfig)
+
+	kexs := config.GetKexs()
+	require.NoError(t, kexs.Error)
+	assert.Equal(t, []any{"mlkem768x25519-sha256", "curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "diffie-hellman-group-exchange-sha256", "diffie-hellman-group16-sha512", "diffie-hellman-group18-sha512", "diffie-hellman-group14-sha256"}, kexs.Data)
+
+	// The included file sets Ciphers outside any block, without a modifier.
+	ciphers := config.GetCiphers()
+	require.NoError(t, ciphers.Error)
+	assert.Equal(t, []any{"aes256-gcm@openssh.com"}, ciphers.Data)
+}
+
+// Measured: Debian 13, OpenSSH 10.0p2, 2026-12-09. Run as root, ssh -G
+// resolved `Include config.d/*` against /root/.ssh, never read a.conf, and
+// printed the default ciphers.
+func TestSshConfigEffectiveRejectsOtherFiles(t *testing.T) {
+	commands := map[string]*mock.Command{aliceSshG: {
+		Stdout: "ciphers chacha20-poly1305@openssh.com,aes128-gcm@openssh.com,aes256-gcm@openssh.com,aes128-ctr,aes192-ctr,aes256-ctr\n",
+		Stderr: "debug1: Reading configuration data /home/alice/.ssh/config\n",
+	}}
+	runtime := sshdMockRuntime(t, linuxPlatform, commands, aliceSshFiles())
+	raw, err := NewResource(runtime, ResourceSshConfig, map[string]*llx.RawData{"path": llx.StringData("/home/alice/.ssh/config")})
+	require.NoError(t, err)
+	config := raw.(*mqlSshConfig)
+
+	ciphers := config.GetEffectiveCiphers()
+	require.Error(t, ciphers.Error)
+	assert.Contains(t, ciphers.Error.Error(), "/home/alice/.ssh/config.d/a.conf")
+	assert.Error(t, config.GetKexs().Error, "the - modifier cannot be resolved either")
+}
+
+// Synthetic: a Match exec block; no target showed this. ssh -G would run its
+// command, so it is not run at all.
+func TestSshConfigEffectiveRefusesMatchExec(t *testing.T) {
+	files := map[string]*mock.MockFileData{
+		"/etc/ssh/ssh_config": {Path: "/etc/ssh/ssh_config", Content: "Match exec \"touch /tmp/ran\"\n  KexAlgorithms curve25519-sha256\n"},
+	}
+	commands := map[string]*mock.Command{
+		"ssh -G -v -F /etc/ssh/ssh_config mql-effective-config.invalid": {
+			Stdout: "kexalgorithms curve25519-sha256\n",
+			Stderr: "debug1: Reading configuration data /etc/ssh/ssh_config\n",
+		},
+	}
+	runtime := sshdMockRuntime(t, linuxPlatform, commands, files)
+	raw, err := CreateResource(runtime, ResourceSshConfig, nil)
+	require.NoError(t, err)
+	kexs := raw.(*mqlSshConfig).GetEffectiveKexs()
+	require.Error(t, kexs.Error)
+	assert.Contains(t, kexs.Error.Error(), "Match exec")
+}
+
+// Synthetic: a connection that cannot run commands, such as an image.
+func TestSshConfigEffectiveWithoutCommands(t *testing.T) {
+	conn, err := mock.New(0, &inventory.Asset{Platform: linuxPlatform})
+	require.NoError(t, err)
+	config := &mqlSshConfig{MqlRuntime: &plugin.Runtime{Connection: &noCommandConnection{Connection: conn}}}
+	_, err = config.effectiveKexs()
+	require.Error(t, err)
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_NOT_APPLICABLE, llx.KindOf(err))
+}
+
+// Synthetic: the stderr of a failed ssh -G ends with the error.
+func TestLastLines(t *testing.T) {
+	assert.Equal(t, "b; c", lastLines("debug1: a\n\nb\nc\n", 2))
+	assert.Equal(t, "a", lastLines("a\n", 3))
+}
+
+// Synthetic: OpenSSH before 8.5 prints pubkeyacceptedkeytypes, later releases
+// pubkeyacceptedalgorithms (OpenSSH 8.5 release notes); no target here ran a
+// release before 8.5.
+func TestEffectiveAlgorithmsPubkeyName(t *testing.T) {
+	list, err := effectiveAlgorithms(map[string]string{"pubkeyacceptedkeytypes": "ssh-ed25519,rsa-sha2-512"}, "pubkeyacceptedalgorithms")
+	require.NoError(t, err)
+	assert.Equal(t, []any{"ssh-ed25519", "rsa-sha2-512"}, list)
+	list, err = effectiveAlgorithms(map[string]string{"pubkeyacceptedalgorithms": "ssh-ed25519"}, "pubkeyacceptedkeytypes")
+	require.NoError(t, err)
+	assert.Equal(t, []any{"ssh-ed25519"}, list)
 }
