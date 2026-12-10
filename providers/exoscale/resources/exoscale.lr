@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/exoscale"
 option go_package = "go.mondoo.com/mql/providers/exoscale/resources"
@@ -50,6 +51,13 @@ exoscale @root {
   blockStorageSnapshots() []exoscale.blockStorage.snapshot
   // Managed database (DBaaS) services in all zones
   dbaasServices() []exoscale.dbaas.service
+  // CA certificate of the organization's DBaaS services
+  //
+  // The certificate authority that signs the TLS certificate of every managed
+  // database service in the organization, the one clients pin to verify the
+  // connection. Includes its signature algorithm, public key algorithm, curve
+  // and size, issuer, and validity.
+  dbaasCaCertificate() network.certificate
   // KMS keys in all zones
   kmsKeys() []exoscale.kms.key
   // IAM roles
@@ -756,6 +764,12 @@ private exoscale.dbaas.service @defaults("name type zone state") {
   maintenanceDow() string
   // Start time (UTC) of the maintenance window
   maintenanceTime() string
+  // CA certificate the service's TLS certificate chains to
+  //
+  // The organization's DBaaS certificate authority, the same for every service
+  // in the organization, so a policy on a single service can check its key
+  // algorithm and expiry.
+  caCertificate() network.certificate
   // Whether the service has a public endpoint
   //
   // True when a component of the service (the database, its connection pooler,

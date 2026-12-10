@@ -4,7 +4,10 @@
 package resources
 
 import (
+	"encoding/pem"
+	"errors"
 	"fmt"
+	"strings"
 	"sync"
 
 	v3 "github.com/exoscale/egoscale/v3"
@@ -260,4 +263,111 @@ func (r *mqlExoscaleDbaasService) maintenanceTime() (string, error) {
 		return "", err
 	}
 	return r.MaintenanceTime.Data, nil
+}
+
+// dbaasCaCertificate is the organization's DBaaS certificate authority.
+// GetDBAASCACertificate takes no zone or service, so one call answers for
+// every service. An empty answer is null.
+func (r *mqlExoscale) dbaasCaCertificate() (plugin.Resource, error) {
+	caPem, err := fetchDbaasCaPem(conn(r.MqlRuntime).Client())
+	if err != nil {
+		return nil, err
+	}
+	if caPem == "" {
+		nullResource(&r.DbaasCaCertificate)
+		return nil, nil
+	}
+	cert, err := parseFirstCertificate(r.MqlRuntime, caPem)
+	if err != nil {
+		return nil, err
+	}
+	if cert == nil {
+		nullResource(&r.DbaasCaCertificate)
+		return nil, nil
+	}
+	return cert, nil
+}
+
+// caCertificate reads the organization's CA through the root, so every
+// service shares one API call.
+func (r *mqlExoscaleDbaasService) caCertificate() (plugin.Resource, error) {
+	org, err := root(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	ca := org.GetDbaasCaCertificate()
+	if ca.Error != nil {
+		return nil, ca.Error
+	}
+	if ca.IsNull() || ca.Data == nil {
+		nullResource(&r.CaCertificate)
+		return nil, nil
+	}
+	return ca.Data, nil
+}
+
+// fetchDbaasCaPem returns the CERTIFICATE blocks of the organization's DBaaS
+// CA, or "" when the API returns none.
+func fetchDbaasCaPem(c *v3.Client) (string, error) {
+	res, err := c.GetDBAASCACertificate(ctx())
+	if err != nil {
+		return "", classifyError(err, "get-dbaas-ca-certificate")
+	}
+	if res == nil {
+		return "", nil
+	}
+	return certificatePEMBlocks(res.Certificate), nil
+}
+
+// certificatePEMBlocks keeps only the CERTIFICATE blocks of a PEM string, so
+// no other block (a key, a CRL) reaches the certificate parser. A value with
+// text but no PEM block is returned trimmed, so the parser reports it as
+// malformed instead of it reading as no certificate.
+func certificatePEMBlocks(s string) string {
+	rest := []byte(strings.TrimSpace(s))
+	if len(rest) == 0 {
+		return ""
+	}
+	var out strings.Builder
+	found := false
+	for {
+		var block *pem.Block
+		block, rest = pem.Decode(rest)
+		if block == nil {
+			break
+		}
+		found = true
+		if block.Type == "CERTIFICATE" {
+			out.Write(pem.EncodeToMemory(block))
+		}
+	}
+	if !found {
+		return strings.TrimSpace(s)
+	}
+	return out.String()
+}
+
+// parseFirstCertificate parses PEM into the network provider's certificate
+// resource and returns the first certificate, or nil when there is none. A
+// value that does not parse fails with the network provider's parse error.
+func parseFirstCertificate(runtime *plugin.Runtime, certPem string) (plugin.Resource, error) {
+	certs, err := runtime.CreateSharedResource("certificates", map[string]*llx.RawData{
+		"pem": llx.StringData(certPem),
+	})
+	if err != nil {
+		return nil, err
+	}
+	list, err := runtime.GetSharedData("certificates", certs.MqlID(), "list")
+	if err != nil {
+		return nil, err
+	}
+	items, _ := list.Value.([]any)
+	if len(items) == 0 {
+		return nil, nil
+	}
+	res, ok := items[0].(plugin.Resource)
+	if !ok {
+		return nil, errors.New("unexpected certificate data type")
+	}
+	return res, nil
 }

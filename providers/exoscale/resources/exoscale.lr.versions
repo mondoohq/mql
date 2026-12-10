@@ -121,6 +121,7 @@ exoscale.compute.template.version 14.0.0
 exoscale.compute.template.visibility 14.0.0
 exoscale.compute.template.zone 14.0.0
 exoscale.dbaas.service 14.0.0
+exoscale.dbaas.service.caCertificate 14.1.2
 exoscale.dbaas.service.created 14.0.0
 exoscale.dbaas.service.diskSize 14.0.0
 exoscale.dbaas.service.internetReachable 14.0.14
@@ -139,6 +140,7 @@ exoscale.dbaas.service.type 14.0.0
 exoscale.dbaas.service.updated 14.0.0
 exoscale.dbaas.service.version 14.0.0
 exoscale.dbaas.service.zone 14.0.0
+exoscale.dbaasCaCertificate 14.1.2
 exoscale.dbaasServices 14.0.0
 exoscale.dns.domain 14.0.0
 exoscale.dns.domain.created 14.0.0
