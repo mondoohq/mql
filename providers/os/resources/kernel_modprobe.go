@@ -388,16 +388,33 @@ func (m *mqlKernelModule) blacklisted() (bool, error) {
 
 func (m *mqlKernelModule) installBypass() (bool, error) {
 	rule, err := m.moduleRule()
-	if err != nil {
+	if err != nil || !rule.installBypass {
 		return false, err
 	}
-	return rule.installBypass, nil
+	builtIn, err := m.runningBuiltIn()
+	return !builtIn, err
 }
 
 func (m *mqlKernelModule) disabled() (bool, error) {
 	rule, err := m.moduleRule()
-	if err != nil {
+	if err != nil || !(rule.blacklisted || rule.installBypass) {
 		return false, err
 	}
-	return rule.blacklisted || rule.installBypass, nil
+	builtIn, err := m.runningBuiltIn()
+	return !builtIn, err
+}
+
+// runningBuiltIn reports whether the running kernel has the module compiled
+// in. Neither a blacklist nor an install rule can keep such a module off:
+// modprobe answers a request for it as already loaded without running the
+// install command. A connection that cannot run commands (a container image,
+// a disk snapshot) has no running kernel, so there the configuration alone
+// answers.
+func (m *mqlKernelModule) runningBuiltIn() (bool, error) {
+	conn := m.MqlRuntime.Connection.(shared.Connection)
+	if !conn.Capabilities().Has(shared.Capability_RunCommand) {
+		return false, nil
+	}
+	builtIn := m.GetBuiltIn()
+	return builtIn.Data, builtIn.Error
 }

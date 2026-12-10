@@ -4,9 +4,17 @@
 package resources
 
 import (
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/os/connection/mock"
+	"go.mondoo.com/mql/providers/os/connection/shared"
+	"go.mondoo.com/mql/utils/syncx"
 )
 
 // Platform names and versions as the os detector reports them. SUSE's kmod
@@ -78,4 +86,69 @@ func TestSelectModprobeConfigFiles_SuseKmod25SkipsUsrLib(t *testing.T) {
 		"/usr/local/lib/modprobe.d": {"example-local.conf"},
 		"/usr/lib/modprobe.d":       {"example.conf"},
 	}))
+}
+
+// A module compiled into the running kernel is always active: modprobe
+// reports it as loaded without running an install command, and a blacklist
+// does not apply to it. So installBypass and disabled are false for it, and
+// a "squashfs must not load" check fails where squashfs is built in.
+func TestKernelModuleBuiltInIsNeverDisabled(t *testing.T) {
+	fixturePath, err := filepath.Abs("testdata/kernel_ubuntu2704_builtin.toml")
+	require.NoError(t, err)
+	newRuntime := func(t *testing.T, running bool) *plugin.Runtime {
+		conn, err := mock.New(0, &inventory.Asset{
+			Platform: &inventory.Platform{Name: "ubuntu", Version: "27.04", Family: []string{"debian", "linux", "unix", "os"}},
+		}, mock.WithPath(fixturePath))
+		require.NoError(t, err)
+		var c shared.Connection = conn
+		if !running {
+			c = &noCommandConnection{Connection: conn}
+		}
+		return &plugin.Runtime{Connection: c, Resources: &syncx.Map[plugin.Resource]{}}
+	}
+
+	type state struct {
+		builtIn, onDisk, blacklisted, installBypass, disabled bool
+	}
+	get := func(t *testing.T, runtime *plugin.Runtime, name string) state {
+		raw, err := NewResource(runtime, "kernel.module", map[string]*llx.RawData{"name": llx.StringData(name)})
+		require.NoError(t, err)
+		m := raw.(*mqlKernelModule)
+		blacklisted := m.GetBlacklisted()
+		require.NoError(t, blacklisted.Error)
+		installBypass := m.GetInstallBypass()
+		require.NoError(t, installBypass.Error)
+		disabled := m.GetDisabled()
+		require.NoError(t, disabled.Error)
+		res := state{blacklisted: blacklisted.Data, installBypass: installBypass.Data, disabled: disabled.Data}
+		if runtime.Connection.(shared.Connection).Capabilities().Has(shared.Capability_RunCommand) {
+			builtIn := m.GetBuiltIn()
+			require.NoError(t, builtIn.Error)
+			onDisk := m.GetOnDisk()
+			require.NoError(t, onDisk.Error)
+			res.builtIn, res.onDisk = builtIn.Data, onDisk.Data
+		}
+		return res
+	}
+
+	t.Run("running system", func(t *testing.T) {
+		runtime := newRuntime(t, true)
+		// Measured: `install squashfs exec /bin/false` has no effect
+		assert.Equal(t, state{builtIn: true}, get(t, runtime, "squashfs"))
+		// Measured: the install rule and blacklist keep cramfs off
+		assert.Equal(t, state{onDisk: true, blacklisted: true, installBypass: true, disabled: true}, get(t, runtime, "cramfs"))
+		// Synthetic: the blacklist is still reported, but vfat stays active
+		assert.Equal(t, state{builtIn: true, blacklisted: true}, get(t, runtime, "vfat"))
+		assert.Equal(t, state{onDisk: true, blacklisted: true, disabled: true}, get(t, runtime, "hfs"))
+		// Measured: no rule for a compiled-in module
+		assert.Equal(t, state{builtIn: true}, get(t, runtime, "ext4"))
+	})
+
+	// Synthetic: an image has no running kernel, so the configuration
+	// answers as before.
+	t.Run("image without a running kernel", func(t *testing.T) {
+		runtime := newRuntime(t, false)
+		assert.Equal(t, state{installBypass: true, disabled: true}, get(t, runtime, "squashfs"))
+		assert.Equal(t, state{blacklisted: true, disabled: true}, get(t, runtime, "vfat"))
+	})
 }

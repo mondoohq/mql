@@ -9094,15 +9094,19 @@ kernel.module @defaults("name loaded") {
   // `install <name> /bin/false` (or `/bin/true`). This is stronger than
   // blacklisting: even an explicit `modprobe <name>` is replaced with
   // the no-op binary, so the module cannot be loaded without overriding
-  // the install rule. Always false on FreeBSD, which has no such rule.
+  // the install rule. False for a module compiled into the running kernel
+  // (`builtIn`), which modprobe reports as loaded without running the
+  // install command. Always false on FreeBSD, which has no such rule.
   installBypass() bool
   // Whether the module is effectively disabled
   //
   // True when the module is either blacklisted or has an install
   // short-circuit rule. Use this as the canonical "module will not load
-  // without explicit override" predicate. On FreeBSD it equals
-  // `blacklisted`; only a module with no .ko file (`onDisk` false) cannot be
-  // loaded at all.
+  // without explicit override" predicate. False for a module compiled into
+  // the running kernel (`builtIn`), which is always active whatever the
+  // configuration says; `blacklisted` still reports the configured rule. On
+  // FreeBSD it equals `blacklisted` for a module that is not compiled in;
+  // only a module with no .ko file (`onDisk` false) cannot be loaded at all.
   disabled() bool
   // Whether a loadable module file is installed on disk for the running kernel
   //
