@@ -5,6 +5,7 @@ package resources
 
 import (
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/spf13/afero"
@@ -43,7 +44,7 @@ func TestCollectPythonPackagesInPaths_DeduplicatesOverlappingGlobMatches(t *test
 	}
 	require.Greater(t, matches, 1, "precondition: the directory must be matched by several patterns")
 
-	results, err := collectPythonPackagesInPaths(nil, fs, defaultPythonPaths)
+	results, err := collectPythonPackagesInPaths(nil, fs, unixPythonPaths)
 	require.NoError(t, err)
 
 	require.Len(t, results, 1, "a directory matched by several patterns must be collected once")
@@ -64,7 +65,7 @@ func TestCollectPythonPackagesInPaths_SolarisVendorPackages(t *testing.T) {
 		require.NoError(t, fs.MkdirAll(lib+"/vendor-packages/"+d, 0o755))
 	}
 
-	results, err := collectPythonPackagesInPaths(nil, fs, defaultPythonPaths)
+	results, err := collectPythonPackagesInPaths(nil, fs, unixPythonPaths)
 	require.NoError(t, err)
 
 	got := map[string]string{}
@@ -375,13 +376,13 @@ func TestMergePythonPackages_EmptySecondary(t *testing.T) {
 	assert.Equal(t, primary, merged)
 }
 
-// walkedPaths returns every directory defaultPythonPaths resolves to on the
+// walkedPaths returns every directory unixPythonPaths resolves to on the
 // given filesystem. This is the discovery half of collectPythonPackagesInPaths,
 // isolated so it can be exercised without a plugin runtime.
 func walkedPaths(t *testing.T, fs afero.Fs) []string {
 	t.Helper()
 	found := []string{}
-	err := fsutil.WalkGlob(fs, defaultPythonPaths, func(fs afero.Fs, walkPath string) error {
+	err := fsutil.WalkGlob(fs, unixPythonPaths, func(fs afero.Fs, walkPath string) error {
 		found = append(found, walkPath)
 		return nil
 	})
@@ -490,14 +491,14 @@ func TestCollectPythonPackagesInPaths_SkipsUnreadableMatches(t *testing.T) {
 	require.NoError(t, fs.MkdirAll("/app/.venv/lib/python3.13/site-packages", 0o755))
 
 	found := []string{}
-	err = fsutil.WalkGlob(fs, defaultPythonPaths, func(fs afero.Fs, walkPath string) error {
+	err = fsutil.WalkGlob(fs, unixPythonPaths, func(fs afero.Fs, walkPath string) error {
 		found = append(found, walkPath)
 		return nil
 	})
 	require.NoError(t, err)
 	require.Contains(t, found, "/opt/weird/lib/python3.12", "precondition: the file must be matched by a glob")
 
-	_, err = collectPythonPackagesInPaths(nil, fs, defaultPythonPaths)
+	_, err = collectPythonPackagesInPaths(nil, fs, unixPythonPaths)
 	assert.NoError(t, err, "an unreadable match must be skipped, not fatal")
 }
 
@@ -588,7 +589,7 @@ func TestCollectPythonPackagesInPaths_SymlinkedLibDir(t *testing.T) {
 		"/usr/lib64/python2.7": "../../opt/freeware/lib64/python2.7",
 	}}
 
-	results, err := collectPythonPackagesInPaths(nil, fs, defaultPythonPaths)
+	results, err := collectPythonPackagesInPaths(nil, fs, unixPythonPaths)
 	require.NoError(t, err)
 
 	var got []string
@@ -615,4 +616,49 @@ func TestDedupePythonDirs(t *testing.T) {
 		"/usr/local/lib/python3/site-packages", // not resolved, kept as is
 	}, dedupePythonDirs(dirs, real))
 	assert.Empty(t, dedupePythonDirs(nil, nil))
+}
+
+// windowsPathFs accepts a Windows target's paths (C:\Python39 and
+// C:/Python39 alike) on any test runner, storing them under /C:/ in memory.
+type windowsPathFs struct{ afero.Fs }
+
+func (w windowsPathFs) key(name string) string {
+	return "/" + strings.ReplaceAll(name, `\`, "/")
+}
+
+func (w windowsPathFs) Open(name string) (afero.File, error)  { return w.Fs.Open(w.key(name)) }
+func (w windowsPathFs) Stat(name string) (os.FileInfo, error) { return w.Fs.Stat(w.key(name)) }
+
+// Synthetic: the fake install the 2026-12-05 audit planted on Windows Server
+// 2019 (C:\Python39\Lib\site-packages\mqlfake-1.2.3.dist-info), which default
+// discovery missed while python(path: ...) found it. The dist-info carries no
+// METADATA so the package resolves through the directory name and the test
+// needs no plugin runtime.
+func TestCollectPythonPackagesInPaths_WindowsDriveRootInstall(t *testing.T) {
+	mem := afero.NewMemMapFs()
+	require.NoError(t, mem.MkdirAll("/C:/Python39/Lib/site-packages/mqlfake-1.2.3.dist-info", 0o755))
+	require.NoError(t, mem.MkdirAll("/C:/Program Files/Python312/Lib/site-packages/requests-2.32.3.dist-info", 0o755))
+
+	results, err := collectPythonPackagesInPaths(nil, windowsPathFs{mem}, pythonSearchPaths(true))
+	require.NoError(t, err)
+
+	names := []string{}
+	for _, r := range results {
+		names = append(names, r.Name+"@"+r.Version)
+	}
+	assert.ElementsMatch(t, []string{"mqlfake@1.2.3", "requests@2.32.3"}, names)
+}
+
+// A Windows asset is searched with Windows paths only and any other asset with
+// Unix paths only. On Windows the target resolves /Users/*/*/lib/python* to
+// C:\Users and lists every profile directory, one WinRM round trip each.
+func TestPythonSearchPaths(t *testing.T) {
+	for _, p := range pythonSearchPaths(true) {
+		assert.Regexp(t, `^[A-Z]:\\`, p)
+	}
+	for _, p := range pythonSearchPaths(false) {
+		assert.True(t, strings.HasPrefix(p, "/"), p)
+	}
+	assert.Contains(t, pythonSearchPaths(true), `C:\Python*\Lib`)
+	assert.Contains(t, pythonSearchPaths(false), "/usr/lib/python*")
 }

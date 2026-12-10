@@ -6,6 +6,7 @@ package resources
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/spf13/afero"
@@ -499,7 +500,7 @@ func TestNpmDefaultsFindNvmGlobalsAndHomeApps(t *testing.T) {
 		Callback:   &providerCallbacks{},
 	}
 
-	direct, transitive, _, err := collectNpmPackagesInPaths(r, conn.FileSystem(), defaultNpmPaths)
+	direct, transitive, _, err := collectNpmPackagesInPaths(r, conn.FileSystem(), unixNpmPaths)
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []string{
 		"lodash@4.17.20",
@@ -539,7 +540,7 @@ func TestCollectNpmPackagesInPaths_fedoraVersionedNodeModules(t *testing.T) {
 	require.NoError(t, afero.WriteFile(mockFS, "/usr/lib/node_modules_24/.package-lock.json", []byte(`{}`), 0o644))
 
 	r := npmTestRuntime(t, mockFS)
-	direct, transitive, _, err := collectNpmPackagesInPaths(r, mockFS, defaultNpmPaths)
+	direct, transitive, _, err := collectNpmPackagesInPaths(r, mockFS, unixNpmPaths)
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []string{"npm@11.16.0", "@scope/tool@1.2.3"}, packageNames(direct))
 	assert.ElementsMatch(t, []string{"npm@11.16.0", "@scope/tool@1.2.3"}, packageNames(transitive))
@@ -554,7 +555,7 @@ func TestCollectNpmPackagesInPaths_rhel10LinkedNodeModulesOnce(t *testing.T) {
 	require.NoError(t, afero.WriteFile(mockFS, "/usr/lib/node_modules_22/npm/package.json", npm10, 0o644))
 
 	r := npmTestRuntime(t, mockFS)
-	direct, _, _, err := collectNpmPackagesInPaths(r, mockFS, defaultNpmPaths)
+	direct, _, _, err := collectNpmPackagesInPaths(r, mockFS, unixNpmPaths)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"npm@10.9.8"}, packageNames(direct))
 }
@@ -566,7 +567,7 @@ func TestCollectNpmPackagesInPaths_differentVersionsInBothDirs(t *testing.T) {
 	require.NoError(t, afero.WriteFile(mockFS, "/usr/lib/node_modules_24/npm/package.json", []byte(npm11PackageJSON), 0o644))
 
 	r := npmTestRuntime(t, mockFS)
-	direct, _, _, err := collectNpmPackagesInPaths(r, mockFS, defaultNpmPaths)
+	direct, _, _, err := collectNpmPackagesInPaths(r, mockFS, unixNpmPaths)
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []string{"npm@10.9.8", "npm@11.16.0"}, packageNames(direct))
 }
@@ -592,7 +593,7 @@ func TestCollectNpmPackagesInPaths_debianModuleRoots(t *testing.T) {
 	writeNpmManifest(t, mockFS, "/usr/local/lib/node_modules/semver", "semver", "7.5.0")
 
 	r := npmTestRuntime(t, mockFS)
-	direct, transitive, _, err := collectNpmPackagesInPaths(r, mockFS, defaultNpmPaths)
+	direct, transitive, _, err := collectNpmPackagesInPaths(r, mockFS, unixNpmPaths)
 	require.NoError(t, err)
 	installed := []string{
 		"npm@7.5.2", "node-gyp@7.1.2", "@types/node@14.14.20", "extend@3.0.2", "semver@7.5.0",
@@ -645,7 +646,7 @@ specifiers:
 `), 0o644))
 
 	r := npmTestRuntime(t, mockFS)
-	direct, _, _, err := collectNpmPackagesInPaths(r, mockFS, defaultNpmPaths)
+	direct, _, _, err := collectNpmPackagesInPaths(r, mockFS, unixNpmPaths)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"browserslist@4.21.4"}, packageNames(direct))
 }
@@ -682,7 +683,7 @@ func TestCollectNpmPackagesInPaths_debianPinnedDependenciesAreNotInstalled(t *te
 	writeNpmManifest(t, mockFS, "/usr/share/nodejs/semver", "semver", "7.7.4")
 
 	r := npmTestRuntime(t, mockFS)
-	direct, transitive, _, err := collectNpmPackagesInPaths(r, mockFS, defaultNpmPaths)
+	direct, transitive, _, err := collectNpmPackagesInPaths(r, mockFS, unixNpmPaths)
 	require.NoError(t, err)
 	installed := []string{"lodash-cli@4.17.21", "glob@13.0.6", "semver@7.7.4"}
 	assert.ElementsMatch(t, installed, packageNames(direct))
@@ -708,7 +709,7 @@ func TestCollectNpmPackagesInPaths_nodeModulesPinsAreNotInstalled(t *testing.T) 
 	assert.ElementsMatch(t, []string{"left@2.0.0", "left@2.0.0", "right@1.4.0"}, packageNames(transitive))
 }
 
-// Fails if /usr/lib64 is dropped from defaultNpmPaths: on SLES and openSUSE
+// Fails if /usr/lib64 is dropped from unixNpmPaths: on SLES and openSUSE
 // Leap the npm bundled with each nodejs package is the only npm on the host,
 // and npm.packages.list.none(name == "npm") passes.
 func TestCollectNpmPackagesInPaths_suseLib64BundledNpm(t *testing.T) {
@@ -719,7 +720,7 @@ func TestCollectNpmPackagesInPaths_suseLib64BundledNpm(t *testing.T) {
 	writeNpmManifest(t, mockFS, "/usr/lib64/node_modules/npm24", "npm", "11.16.0")
 
 	r := npmTestRuntime(t, mockFS)
-	direct, _, _, err := collectNpmPackagesInPaths(r, mockFS, defaultNpmPaths)
+	direct, _, _, err := collectNpmPackagesInPaths(r, mockFS, unixNpmPaths)
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []string{"npm@10.9.8", "npm@11.16.0"}, packageNames(direct))
 }
@@ -756,14 +757,28 @@ func TestCollectNpmPackagesInPaths_bundledNpmDeclaredRanges(t *testing.T) {
 // Measured: Solaris 11.4.86, runtime/nodejs/nodejs-22 22.15.1 from IPS,
 // 2026-12-05: `npm root -g` is /usr/nodejs/22/lib/node_modules, holding npm
 // 10.9.2 and corepack 0.32.0. Fails if /usr/nodejs/*/lib is dropped from
-// defaultNpmPaths: npm.packages.list was empty on that host.
+// unixNpmPaths: npm.packages.list was empty on that host.
 func TestCollectNpmPackagesInPaths_solarisNodeStreams(t *testing.T) {
 	mockFS := afero.NewMemMapFs()
 	writeNpmManifest(t, mockFS, "/usr/nodejs/22/lib/node_modules/npm", "npm", "10.9.2")
 	writeNpmManifest(t, mockFS, "/usr/nodejs/22/lib/node_modules/corepack", "corepack", "0.32.0")
 
 	r := npmTestRuntime(t, mockFS)
-	direct, _, _, err := collectNpmPackagesInPaths(r, mockFS, defaultNpmPaths)
+	direct, _, _, err := collectNpmPackagesInPaths(r, mockFS, unixNpmPaths)
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []string{"npm@10.9.2", "corepack@0.32.0"}, packageNames(direct))
+}
+
+// A Windows asset is searched with Windows paths only and any other asset with
+// Unix paths only. On Windows the target resolves /Users/* and /home/* to
+// C:\Users and probes every profile, one WinRM round trip each.
+func TestNpmSearchPaths(t *testing.T) {
+	for _, p := range npmSearchPaths(true) {
+		assert.Regexp(t, `^[A-Z]:\\`, p)
+	}
+	for _, p := range npmSearchPaths(false) {
+		assert.True(t, strings.HasPrefix(p, "/"), p)
+	}
+	assert.Contains(t, npmSearchPaths(true), `C:\Users\*\AppData\Roaming\npm`)
+	assert.Contains(t, npmSearchPaths(false), "/usr/local/lib")
 }

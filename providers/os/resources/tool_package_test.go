@@ -527,9 +527,25 @@ func TestNpmGlobalVersion(t *testing.T) {
 	write("/usr/lib/node_modules/@openai/codex/package.json", `{"name":"something-else","version":"9.9.9"}`)
 
 	afs := &afero.Afero{Fs: fs}
-	assert.Equal(t, "0.66.0", npmGlobalVersion(afs, "@google/gemini-cli"), "highest version across prefixes")
-	assert.Equal(t, "", npmGlobalVersion(afs, "@openai/codex"))
-	assert.Equal(t, "", npmGlobalVersion(afs, "@mariozechner/pi-coding-agent"))
+	assert.Equal(t, "0.66.0", npmGlobalVersion(afs, false, "@google/gemini-cli"), "highest version across prefixes")
+	assert.Equal(t, "", npmGlobalVersion(afs, false, "@openai/codex"))
+	assert.Equal(t, "", npmGlobalVersion(afs, false, "@mariozechner/pi-coding-agent"))
+}
+
+// Synthetic: npm's default global prefix on Windows,
+// %APPDATA%\npm\node_modules. With afero.Glob the pattern never matched from a
+// Linux or macOS scanner (WinRM), and a Windows asset was also searched with
+// every Unix prefix.
+func TestNpmGlobalVersion_Windows(t *testing.T) {
+	mem := afero.NewMemMapFs()
+	require.NoError(t, afero.WriteFile(mem, "/C:/Users/dev/AppData/Roaming/npm/node_modules/@google/gemini-cli/package.json",
+		[]byte(`{"name":"@google/gemini-cli","version":"0.66.0"}`), 0o644))
+	// a Unix prefix is not a location on a Windows asset
+	require.NoError(t, afero.WriteFile(mem, "/usr/local/lib/node_modules/@google/gemini-cli/package.json",
+		[]byte(`{"name":"@google/gemini-cli","version":"9.0.0"}`), 0o644))
+
+	afs := &afero.Afero{Fs: windowsPathFs{mem}}
+	assert.Equal(t, "0.66.0", npmGlobalVersion(afs, true, "@google/gemini-cli"))
 }
 
 func TestFindVSCodeExtensionTrailingBytes(t *testing.T) {
