@@ -1678,6 +1678,13 @@ databricks.customerManagedKey @defaults("id useCases creationTime") {
   keyAlias string
   // Region of the AWS KMS key, empty for non-AWS keys
   keyRegion string
+  // Whether the AWS KMS key also encrypts cluster EBS volumes
+  //
+  // Applies to AWS keys whose useCases include STORAGE. True when the key
+  // configuration sets it or leaves it out, which is the account API's default;
+  // false when the configuration turns it off. Null for keys of other clouds and
+  // for AWS keys used only for MANAGED_SERVICES.
+  reuseKeyForClusterVolumes bool
   // Resource id of the GCP KMS key, empty for non-GCP keys
   kmsKeyId string
   // Base URI of the Azure Key Vault holding the key, empty for non-Azure keys

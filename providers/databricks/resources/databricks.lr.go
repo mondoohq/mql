@@ -1915,6 +1915,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"databricks.customerManagedKey.keyRegion": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatabricksCustomerManagedKey).GetKeyRegion()).ToDataRes(types.String)
 	},
+	"databricks.customerManagedKey.reuseKeyForClusterVolumes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksCustomerManagedKey).GetReuseKeyForClusterVolumes()).ToDataRes(types.Bool)
+	},
 	"databricks.customerManagedKey.kmsKeyId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatabricksCustomerManagedKey).GetKmsKeyId()).ToDataRes(types.String)
 	},
@@ -5058,6 +5061,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"databricks.customerManagedKey.keyRegion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDatabricksCustomerManagedKey).KeyRegion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.customerManagedKey.reuseKeyForClusterVolumes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksCustomerManagedKey).ReuseKeyForClusterVolumes, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"databricks.customerManagedKey.kmsKeyId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -11722,18 +11729,19 @@ type mqlDatabricksCustomerManagedKey struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlDatabricksCustomerManagedKeyInternal it will be used here
-	Id                  plugin.TValue[string]
-	UseCases            plugin.TValue[[]any]
-	CreationTime        plugin.TValue[*time.Time]
-	KeyArn              plugin.TValue[string]
-	KeyAlias            plugin.TValue[string]
-	KeyRegion           plugin.TValue[string]
-	KmsKeyId            plugin.TValue[string]
-	KeyVaultUri         plugin.TValue[string]
-	KeyName             plugin.TValue[string]
-	KeyVersion          plugin.TValue[string]
-	KeyVaultTenantId    plugin.TValue[string]
-	DiskEncryptionSetId plugin.TValue[string]
+	Id                        plugin.TValue[string]
+	UseCases                  plugin.TValue[[]any]
+	CreationTime              plugin.TValue[*time.Time]
+	KeyArn                    plugin.TValue[string]
+	KeyAlias                  plugin.TValue[string]
+	KeyRegion                 plugin.TValue[string]
+	ReuseKeyForClusterVolumes plugin.TValue[bool]
+	KmsKeyId                  plugin.TValue[string]
+	KeyVaultUri               plugin.TValue[string]
+	KeyName                   plugin.TValue[string]
+	KeyVersion                plugin.TValue[string]
+	KeyVaultTenantId          plugin.TValue[string]
+	DiskEncryptionSetId       plugin.TValue[string]
 }
 
 // createDatabricksCustomerManagedKey creates a new instance of this resource
@@ -11790,6 +11798,10 @@ func (c *mqlDatabricksCustomerManagedKey) GetKeyAlias() *plugin.TValue[string] {
 
 func (c *mqlDatabricksCustomerManagedKey) GetKeyRegion() *plugin.TValue[string] {
 	return &c.KeyRegion
+}
+
+func (c *mqlDatabricksCustomerManagedKey) GetReuseKeyForClusterVolumes() *plugin.TValue[bool] {
+	return &c.ReuseKeyForClusterVolumes
 }
 
 func (c *mqlDatabricksCustomerManagedKey) GetKmsKeyId() *plugin.TValue[string] {

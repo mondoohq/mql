@@ -223,6 +223,7 @@ databricks.customerManagedKey.keyVaultTenantId 14.2.2
 databricks.customerManagedKey.keyVaultUri 14.2.2
 databricks.customerManagedKey.keyVersion 14.2.2
 databricks.customerManagedKey.kmsKeyId 13.0.1
+databricks.customerManagedKey.reuseKeyForClusterVolumes 14.3.1
 databricks.customerManagedKey.useCases 13.0.1
 databricks.customerManagedKeys 13.0.1
 databricks.deltaSharingRecipient 13.0.1

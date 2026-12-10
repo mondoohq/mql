@@ -6,6 +6,7 @@ package resources
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/databricks/databricks-sdk-go/service/provisioning"
 	"go.mondoo.com/mql/llx"
@@ -46,19 +47,20 @@ func newMqlDatabricksCustomerManagedKey(runtime *plugin.Runtime, k provisioning.
 
 	ids := customerManagedKeyIdentifiers(k)
 	res, err := CreateResource(runtime, "databricks.customerManagedKey", map[string]*llx.RawData{
-		"__id":                llx.StringData("databricks.customerManagedKey/" + k.CustomerManagedKeyId),
-		"id":                  llx.StringData(k.CustomerManagedKeyId),
-		"useCases":            llx.ArrayData(useCases, types.String),
-		"creationTime":        llx.TimeDataPtr(epochMsTime(k.CreationTime)),
-		"keyArn":              llx.StringData(ids.keyArn),
-		"keyAlias":            llx.StringData(ids.keyAlias),
-		"keyRegion":           llx.StringData(ids.keyRegion),
-		"kmsKeyId":            llx.StringData(ids.kmsKeyId),
-		"keyVaultUri":         llx.StringData(ids.keyVaultUri),
-		"keyName":             llx.StringData(ids.keyName),
-		"keyVersion":          llx.StringData(ids.keyVersion),
-		"keyVaultTenantId":    llx.StringData(ids.keyVaultTenantId),
-		"diskEncryptionSetId": llx.StringData(ids.diskEncryptionSetId),
+		"__id":                      llx.StringData("databricks.customerManagedKey/" + k.CustomerManagedKeyId),
+		"id":                        llx.StringData(k.CustomerManagedKeyId),
+		"useCases":                  llx.ArrayData(useCases, types.String),
+		"creationTime":              llx.TimeDataPtr(epochMsTime(k.CreationTime)),
+		"keyArn":                    llx.StringData(ids.keyArn),
+		"keyAlias":                  llx.StringData(ids.keyAlias),
+		"keyRegion":                 llx.StringData(ids.keyRegion),
+		"reuseKeyForClusterVolumes": llx.BoolDataPtr(reuseKeyForClusterVolumes(k)),
+		"kmsKeyId":                  llx.StringData(ids.kmsKeyId),
+		"keyVaultUri":               llx.StringData(ids.keyVaultUri),
+		"keyName":                   llx.StringData(ids.keyName),
+		"keyVersion":                llx.StringData(ids.keyVersion),
+		"keyVaultTenantId":          llx.StringData(ids.keyVaultTenantId),
+		"diskEncryptionSetId":       llx.StringData(ids.diskEncryptionSetId),
 	})
 	if err != nil {
 		return nil, err
@@ -123,4 +125,19 @@ func customerManagedKeyIdentifiers(k provisioning.CustomerManagedKey) cmkIdentif
 		ids.kmsKeyId = k.GcpKeyInfo.KmsKeyId
 	}
 	return ids
+}
+
+// reuseKeyForClusterVolumes reports whether an AWS storage key also encrypts
+// cluster EBS volumes. The account API treats an omitted
+// reuse_key_for_cluster_volumes as true, so only an explicit false turns it
+// off; the SDK records an explicit false in ForceSendFields. Returns nil for
+// non-AWS keys and for AWS keys without the STORAGE use case, where the
+// setting does not apply.
+func reuseKeyForClusterVolumes(k provisioning.CustomerManagedKey) *bool {
+	if k.AwsKeyInfo == nil || !slices.Contains(k.UseCases, provisioning.KeyUseCaseStorage) {
+		return nil
+	}
+	v := k.AwsKeyInfo.ReuseKeyForClusterVolumes ||
+		!slices.Contains(k.AwsKeyInfo.ForceSendFields, "ReuseKeyForClusterVolumes")
+	return &v
 }
