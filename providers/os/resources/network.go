@@ -218,31 +218,24 @@ func (c *mqlNetwork) ipv6() ([]any, error) {
 // global one sat on en0. Where no routable address remains the field reads
 // null, which is the answer a host with no default route already gets.
 func (c *mqlNetwork) primaryIPByDefaultRoute(version uint8, defaultDests []string) (llx.RawIP, error) {
-	res, err := c.primaryIPResourceByDefaultRoute(version, defaultDests)
-	if err != nil || res == nil {
-		return llx.RawIP{}, err
-	}
-
-	ip := res.GetIp()
-	if ip.Error != nil {
-		return llx.RawIP{}, ip.Error
-	}
-	return ip.Data, nil
+	ip, _, err := c.findPrimaryIP(version, defaultDests)
+	return ip, err
 }
 
-// primaryIPResourceByDefaultRoute is primaryIPByDefaultRoute's search, kept
-// apart so the ipAddress resource can hand back the address resource the
-// interface already carries rather than build a second one for the same
-// address. It reports nil, and no error, where no routable address remains.
-func (c *mqlNetwork) primaryIPResourceByDefaultRoute(version uint8, defaultDests []string) (*mqlIpAddress, error) {
+// findPrimaryIP is primaryIPByDefaultRoute's search. It also returns the
+// address resource when the search found the address on an interface, so the
+// ipAddress resource can hand that one back rather than build a second one for
+// the same address. The resource is nil when the route itself named its source
+// address, and the address is unset where no routable one remains.
+func (c *mqlNetwork) findPrimaryIP(version uint8, defaultDests []string) (llx.RawIP, *mqlIpAddress, error) {
 	routes := c.GetRoutes()
 	if routes.Error != nil {
-		return nil, routes.Error
+		return llx.RawIP{}, nil, routes.Error
 	}
 
 	defaults := routes.Data.GetDefaults()
 	if defaults.Error != nil {
-		return nil, defaults.Error
+		return llx.RawIP{}, nil, defaults.Error
 	}
 
 	destSet := make(map[string]bool, len(defaultDests))
@@ -266,7 +259,7 @@ func (c *mqlNetwork) primaryIPResourceByDefaultRoute(version uint8, defaultDests
 		// The address the route itself says traffic leaves from. It need not
 		// be on the interface: a host routing with BGP sends from its loopback.
 		if src := llx.ParseIP(route.Source.Data); isPrimaryIPCandidate(src, version) {
-			return src, nil
+			return src, nil, nil
 		}
 
 		iface := route.GetIface()
@@ -291,11 +284,49 @@ func (c *mqlNetwork) primaryIPResourceByDefaultRoute(version uint8, defaultDests
 			if !isPrimaryIPCandidate(ip.Data, version) {
 				continue
 			}
-			return ipAddr, nil
+			return ip.Data, ipAddr, nil
 		}
 	}
 
-	return nil, nil
+	return llx.RawIP{}, nil, nil
+}
+
+// ipAddressResource returns the address resource of the interface that carries
+// ip. An address no interface reports has no network context to give, so its
+// other fields are null.
+func (c *mqlNetwork) ipAddressResource(ip llx.RawIP) (*mqlIpAddress, error) {
+	interfaces := c.GetInterfaces()
+	if interfaces.Error != nil {
+		return nil, interfaces.Error
+	}
+	for _, ifaceRes := range interfaces.Data {
+		iface, ok := ifaceRes.(*mqlNetworkInterface)
+		if !ok {
+			continue
+		}
+		ips := iface.GetIps()
+		if ips.Error != nil {
+			continue
+		}
+		for _, ipRes := range ips.Data {
+			if addr, ok := ipRes.(*mqlIpAddress); ok && addr.Ip.Data.Equal(ip.IP) {
+				return addr, nil
+			}
+		}
+	}
+
+	res, err := CreateResource(c.MqlRuntime, "ipAddress", map[string]*llx.RawData{
+		"__id":      llx.StringData(ip.IP.String()),
+		"ip":        llx.IPData(ip),
+		"subnet":    llx.NilData,
+		"cidr":      llx.NilData,
+		"broadcast": llx.NilData,
+		"gateway":   llx.NilData,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlIpAddress), nil
 }
 
 // initIpAddress answers a bare `ipAddress` query with the address the host is
@@ -333,13 +364,19 @@ func initIpAddress(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[s
 		{4, []string{"0.0.0.0/0", "0.0.0.0", "default"}},
 		{6, []string{"::/0", "::"}},
 	} {
-		res, err := network.primaryIPResourceByDefaultRoute(candidate.version, candidate.dests)
+		ip, res, err := network.findPrimaryIP(candidate.version, candidate.dests)
 		if err != nil {
 			return nil, nil, err
 		}
-		if res != nil {
-			return nil, res, nil
+		if ip.IP == nil {
+			continue
 		}
+		if res == nil {
+			if res, err = network.ipAddressResource(ip); err != nil {
+				return nil, nil, err
+			}
+		}
+		return nil, res, nil
 	}
 
 	// Falling through to an empty args map is what produced the null fields.

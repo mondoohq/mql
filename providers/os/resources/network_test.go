@@ -206,3 +206,40 @@ func TestInitIpAddressPassesThroughAPartialAddress(t *testing.T) {
 	assert.Nil(t, res)
 	assert.Equal(t, args, got)
 }
+
+// The default route names its source address. ipAddress has to answer with the
+// resource of the interface that carries it, which has the network context.
+func TestInitIpAddressResolvesTheRouteSource(t *testing.T) {
+	// Measured: the routes are those of CentOS Stream 10, whose default route
+	// has the source 172.17.2.44.
+	pf := &inventory.Platform{Name: "centos", Family: []string{"redhat", "linux", "unix", "os"}}
+	conn, err := mock.New(0, &inventory.Asset{Platform: pf},
+		mock.WithPath("./networkinterface/testdata/linux_routes_centos-stream10.toml"))
+	require.NoError(t, err)
+	runtime := &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}, Callback: &providerCallbacks{}}
+	res, err := CreateResource(runtime, "network", map[string]*llx.RawData{})
+	require.NoError(t, err)
+	n := res.(*mqlNetwork)
+
+	// Synthetic: the interface addresses, which the fixture does not hold.
+	addr := func(ip string) *mqlIpAddress {
+		return &mqlIpAddress{Ip: plugin.TValue[llx.RawIP]{Data: llx.ParseIP(ip), State: plugin.StateIsSet}}
+	}
+	other, source := addr("10.0.0.7"), addr("172.17.2.44")
+	n.Interfaces = plugin.TValue[[]any]{State: plugin.StateIsSet, Data: []any{
+		&mqlNetworkInterface{Ips: plugin.TValue[[]any]{State: plugin.StateIsSet, Data: []any{other}}},
+		&mqlNetworkInterface{Ips: plugin.TValue[[]any]{State: plugin.StateIsSet, Data: []any{source}}},
+	}}
+	_, got, err := initIpAddress(runtime, map[string]*llx.RawData{})
+	require.NoError(t, err)
+	assert.Same(t, source, got)
+
+	// Synthetic: no interface reports the source address; no target showed
+	// this.
+	n.Interfaces.Data = n.Interfaces.Data[:1]
+	_, got, err = initIpAddress(runtime, map[string]*llx.RawData{})
+	require.NoError(t, err)
+	bare := got.(*mqlIpAddress)
+	assert.Equal(t, "172.17.2.44", bare.Ip.Data.IP.String())
+	assert.True(t, bare.Cidr.IsNull())
+}
