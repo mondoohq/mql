@@ -228,9 +228,12 @@ func chainCertificate(chain []string, fingerprintSha256 string) (string, *x509.C
 }
 
 // isSelfSigned reports whether the certificate's subject equals its issuer
-// and its signature verifies with its own public key. A signature algorithm
-// Go refuses to verify (MD5 or SHA-1 based) leaves the decision to the names,
-// since self-signed certificates with those signatures are common on devices.
+// and its signature verifies with its own public key. A signature Go cannot
+// check leaves the decision to the names and key identifiers: one it refuses
+// as insecure (MD5 or SHA-1 based, common on devices), and one it does not
+// implement (SLH-DSA, composite ML-DSA, Ed448). When both key identifiers are
+// present they must match, so a certificate issued by another key under the
+// same name is still not self-signed.
 func isSelfSigned(cert *x509.Certificate) bool {
 	if !bytes.Equal(cert.RawSubject, cert.RawIssuer) {
 		return false
@@ -240,7 +243,13 @@ func isSelfSigned(cert *x509.Certificate) bool {
 		return true
 	}
 	var insecure x509.InsecureAlgorithmError
-	return errors.As(err, &insecure)
+	if !errors.As(err, &insecure) && !errors.Is(err, x509.ErrUnsupportedAlgorithm) {
+		return false
+	}
+	if len(cert.AuthorityKeyId) > 0 && len(cert.SubjectKeyId) > 0 {
+		return bytes.Equal(cert.AuthorityKeyId, cert.SubjectKeyId)
+	}
+	return true
 }
 
 // sharedCertificates parses a PEM bundle into network.certificate resources.

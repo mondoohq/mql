@@ -216,8 +216,11 @@ private shodan.host.cert @defaults("subjectCN issuerCN expired") {
   // Self-signed certificate
   //
   // True if the certificate's subject equals its issuer and its signature
-  // verifies with its own public key. When the chain does not carry the
-  // certificate, true if the subject CN and O match the issuer CN and O.
+  // verifies with its own public key. For a signature that can't be checked
+  // (MD5 or SHA-1 based, or an algorithm such as SLH-DSA or Ed448), the names
+  // decide, and the authority and subject key identifiers must match when both
+  // are present. When the chain does not carry the certificate, true if the
+  // subject CN and O match the issuer CN and O.
   selfSigned bool
   // Parsed server certificate
   //
