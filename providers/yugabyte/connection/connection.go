@@ -114,6 +114,15 @@ type YugabyteConnection struct {
 	session     *gocql.Session
 	sessionErr  error
 
+	// ycqlCerts is the chain the YCQL server presented, kept by the TLS
+	// configuration of the YCQL session.
+	ycqlTLSMu sync.Mutex
+	ycqlCerts []*x509.Certificate
+
+	// webTLS holds the chain each web server presented, by HTTP address.
+	webTLSMu sync.Mutex
+	webTLS   map[string][]*x509.Certificate
+
 	memoMu sync.Mutex
 	memo   map[string]*memoEntry
 }
@@ -453,6 +462,7 @@ func (c *YugabyteConnection) YCQL() (*gocql.Session, error) {
 				c.sessionErr = err
 				return
 			}
+			cfg.VerifyConnection = c.recordYCQLCertificates
 			cluster.SslOpts = &gocql.SslOptions{
 				Config: cfg,
 				// With a configuration given, false leaves its checks as

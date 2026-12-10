@@ -23,12 +23,14 @@ yugabyte.master.rpcAddress 14.0.0
 yugabyte.master.status 14.0.0
 yugabyte.master.uptime 14.0.0
 yugabyte.master.uuid 14.0.0
+yugabyte.master.webserverCertificates 14.1.1
 yugabyte.tserver 14.0.0
 yugabyte.tserver.address 14.0.0
 yugabyte.tserver.flags 14.0.0
 yugabyte.tserver.status 14.0.0
 yugabyte.tserver.uptime 14.0.0
 yugabyte.tserver.uuid 14.0.0
+yugabyte.tserver.webserverCertificates 14.1.1
 yugabyte.ycql 14.0.0
 yugabyte.ycql.authenticationEnabled 14.0.0
 yugabyte.ycql.keyspace 14.0.0
@@ -44,6 +46,7 @@ yugabyte.ycql.role.memberOf 14.0.0
 yugabyte.ycql.role.name 14.0.0
 yugabyte.ycql.role.passwordEqualsName 14.0.0
 yugabyte.ycql.roles 14.0.0
+yugabyte.ycql.serverCertificates 14.1.1
 yugabyte.ycql.tlsEnabled 14.0.0
 yugabyte.ysql 14.0.0
 yugabyte.ysql.authenticationEnabled 14.0.0
@@ -88,6 +91,9 @@ yugabyte.ysql.hbaRule.options 14.0.0
 yugabyte.ysql.hbaRule.type 14.0.0
 yugabyte.ysql.hbaRule.users 14.0.0
 yugabyte.ysql.hbaRules 14.0.0
+yugabyte.ysql.negotiatedCipherSuite 14.1.1
+yugabyte.ysql.negotiatedKeyExchangeGroup 14.1.1
+yugabyte.ysql.negotiatedTlsVersion 14.1.1
 yugabyte.ysql.role 14.0.0
 yugabyte.ysql.role.bypassRls 14.0.0
 yugabyte.ysql.role.canCreateDb 14.0.0
@@ -99,6 +105,7 @@ yugabyte.ysql.role.memberOf 14.0.0
 yugabyte.ysql.role.name 14.0.0
 yugabyte.ysql.role.passwordEqualsName 14.0.0
 yugabyte.ysql.roles 14.0.0
+yugabyte.ysql.serverCertificates 14.1.1
 yugabyte.ysql.setting 14.0.0
 yugabyte.ysql.setting.context 14.0.0
 yugabyte.ysql.setting.name 14.0.0

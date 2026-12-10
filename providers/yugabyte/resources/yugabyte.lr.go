@@ -227,6 +227,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"yugabyte.master.flags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlYugabyteMaster).GetFlags()).ToDataRes(types.Array(types.Resource("yugabyte.flag")))
 	},
+	"yugabyte.master.webserverCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlYugabyteMaster).GetWebserverCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
 	"yugabyte.tserver.uuid": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlYugabyteTserver).GetUuid()).ToDataRes(types.String)
 	},
@@ -241,6 +244,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"yugabyte.tserver.flags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlYugabyteTserver).GetFlags()).ToDataRes(types.Array(types.Resource("yugabyte.flag")))
+	},
+	"yugabyte.tserver.webserverCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlYugabyteTserver).GetWebserverCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
 	},
 	"yugabyte.flag.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlYugabyteFlag).GetName()).ToDataRes(types.String)
@@ -286,6 +292,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"yugabyte.ysql.sslConnections": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlYugabyteYsql).GetSslConnections()).ToDataRes(types.Array(types.Resource("yugabyte.ysql.sslConnection")))
+	},
+	"yugabyte.ysql.serverCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlYugabyteYsql).GetServerCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"yugabyte.ysql.negotiatedTlsVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlYugabyteYsql).GetNegotiatedTlsVersion()).ToDataRes(types.String)
+	},
+	"yugabyte.ysql.negotiatedCipherSuite": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlYugabyteYsql).GetNegotiatedCipherSuite()).ToDataRes(types.String)
+	},
+	"yugabyte.ysql.negotiatedKeyExchangeGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlYugabyteYsql).GetNegotiatedKeyExchangeGroup()).ToDataRes(types.String)
 	},
 	"yugabyte.ysql.sslConnection.pid": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlYugabyteYsqlSslConnection).GetPid()).ToDataRes(types.Int)
@@ -491,6 +509,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"yugabyte.ycql.keyspaces": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlYugabyteYcql).GetKeyspaces()).ToDataRes(types.Array(types.Resource("yugabyte.ycql.keyspace")))
 	},
+	"yugabyte.ycql.serverCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlYugabyteYcql).GetServerCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
 	"yugabyte.ycql.role.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlYugabyteYcqlRole).GetName()).ToDataRes(types.String)
 	},
@@ -602,6 +623,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlYugabyteMaster).Flags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"yugabyte.master.webserverCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlYugabyteMaster).WebserverCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"yugabyte.tserver.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlYugabyteTserver).__id, ok = v.Value.(string)
 		return
@@ -624,6 +649,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"yugabyte.tserver.flags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlYugabyteTserver).Flags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"yugabyte.tserver.webserverCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlYugabyteTserver).WebserverCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"yugabyte.flag.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -692,6 +721,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"yugabyte.ysql.sslConnections": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlYugabyteYsql).SslConnections, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"yugabyte.ysql.serverCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlYugabyteYsql).ServerCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"yugabyte.ysql.negotiatedTlsVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlYugabyteYsql).NegotiatedTlsVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"yugabyte.ysql.negotiatedCipherSuite": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlYugabyteYsql).NegotiatedCipherSuite, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"yugabyte.ysql.negotiatedKeyExchangeGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlYugabyteYsql).NegotiatedKeyExchangeGroup, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"yugabyte.ysql.sslConnection.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1006,6 +1051,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlYugabyteYcql).Keyspaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"yugabyte.ycql.serverCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlYugabyteYcql).ServerCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"yugabyte.ycql.role.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlYugabyteYcqlRole).__id, ok = v.Value.(string)
 		return
@@ -1252,13 +1301,14 @@ type mqlYugabyteMaster struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlYugabyteMasterInternal it will be used here
-	Uuid       plugin.TValue[string]
-	Address    plugin.TValue[string]
-	RpcAddress plugin.TValue[string]
-	Status     plugin.TValue[string]
-	IsLeader   plugin.TValue[bool]
-	Uptime     plugin.TValue[int64]
-	Flags      plugin.TValue[[]any]
+	Uuid                  plugin.TValue[string]
+	Address               plugin.TValue[string]
+	RpcAddress            plugin.TValue[string]
+	Status                plugin.TValue[string]
+	IsLeader              plugin.TValue[bool]
+	Uptime                plugin.TValue[int64]
+	Flags                 plugin.TValue[[]any]
+	WebserverCertificates plugin.TValue[[]any]
 }
 
 // createYugabyteMaster creates a new instance of this resource
@@ -1333,16 +1383,33 @@ func (c *mqlYugabyteMaster) GetFlags() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlYugabyteMaster) GetWebserverCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.WebserverCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("yugabyte.master", c.__id, "webserverCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.webserverCertificates()
+	})
+}
+
 // mqlYugabyteTserver for the yugabyte.tserver resource
 type mqlYugabyteTserver struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlYugabyteTserverInternal it will be used here
-	Uuid    plugin.TValue[string]
-	Address plugin.TValue[string]
-	Status  plugin.TValue[string]
-	Uptime  plugin.TValue[int64]
-	Flags   plugin.TValue[[]any]
+	Uuid                  plugin.TValue[string]
+	Address               plugin.TValue[string]
+	Status                plugin.TValue[string]
+	Uptime                plugin.TValue[int64]
+	Flags                 plugin.TValue[[]any]
+	WebserverCertificates plugin.TValue[[]any]
 }
 
 // createYugabyteTserver creates a new instance of this resource
@@ -1409,6 +1476,22 @@ func (c *mqlYugabyteTserver) GetFlags() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlYugabyteTserver) GetWebserverCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.WebserverCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("yugabyte.tserver", c.__id, "webserverCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.webserverCertificates()
+	})
+}
+
 // mqlYugabyteFlag for the yugabyte.flag resource
 type mqlYugabyteFlag struct {
 	MqlRuntime *plugin.Runtime
@@ -1468,18 +1551,22 @@ type mqlYugabyteYsql struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlYugabyteYsqlInternal it will be used here
-	Version               plugin.TValue[string]
-	AuthenticationEnabled plugin.TValue[bool]
-	TlsEnabled            plugin.TValue[bool]
-	Settings              plugin.TValue[[]any]
-	Roles                 plugin.TValue[[]any]
-	HbaRules              plugin.TValue[[]any]
-	Databases             plugin.TValue[[]any]
-	Extensions            plugin.TValue[[]any]
-	Tables                plugin.TValue[[]any]
-	Functions             plugin.TValue[[]any]
-	Grants                plugin.TValue[[]any]
-	SslConnections        plugin.TValue[[]any]
+	Version                    plugin.TValue[string]
+	AuthenticationEnabled      plugin.TValue[bool]
+	TlsEnabled                 plugin.TValue[bool]
+	Settings                   plugin.TValue[[]any]
+	Roles                      plugin.TValue[[]any]
+	HbaRules                   plugin.TValue[[]any]
+	Databases                  plugin.TValue[[]any]
+	Extensions                 plugin.TValue[[]any]
+	Tables                     plugin.TValue[[]any]
+	Functions                  plugin.TValue[[]any]
+	Grants                     plugin.TValue[[]any]
+	SslConnections             plugin.TValue[[]any]
+	ServerCertificates         plugin.TValue[[]any]
+	NegotiatedTlsVersion       plugin.TValue[string]
+	NegotiatedCipherSuite      plugin.TValue[string]
+	NegotiatedKeyExchangeGroup plugin.TValue[string]
 }
 
 // createYugabyteYsql creates a new instance of this resource
@@ -1678,6 +1765,40 @@ func (c *mqlYugabyteYsql) GetSslConnections() *plugin.TValue[[]any] {
 		}
 
 		return c.sslConnections()
+	})
+}
+
+func (c *mqlYugabyteYsql) GetServerCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ServerCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("yugabyte.ysql", c.__id, "serverCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.serverCertificates()
+	})
+}
+
+func (c *mqlYugabyteYsql) GetNegotiatedTlsVersion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.NegotiatedTlsVersion, func() (string, error) {
+		return c.negotiatedTlsVersion()
+	})
+}
+
+func (c *mqlYugabyteYsql) GetNegotiatedCipherSuite() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.NegotiatedCipherSuite, func() (string, error) {
+		return c.negotiatedCipherSuite()
+	})
+}
+
+func (c *mqlYugabyteYsql) GetNegotiatedKeyExchangeGroup() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.NegotiatedKeyExchangeGroup, func() (string, error) {
+		return c.negotiatedKeyExchangeGroup()
 	})
 }
 
@@ -2466,6 +2587,7 @@ type mqlYugabyteYcql struct {
 	TlsEnabled            plugin.TValue[bool]
 	Roles                 plugin.TValue[[]any]
 	Keyspaces             plugin.TValue[[]any]
+	ServerCertificates    plugin.TValue[[]any]
 }
 
 // createYugabyteYcql creates a new instance of this resource
@@ -2546,6 +2668,22 @@ func (c *mqlYugabyteYcql) GetKeyspaces() *plugin.TValue[[]any] {
 		}
 
 		return c.keyspaces()
+	})
+}
+
+func (c *mqlYugabyteYcql) GetServerCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ServerCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("yugabyte.ycql", c.__id, "serverCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.serverCertificates()
 	})
 }
 
