@@ -106,7 +106,7 @@ func (r *mqlFirmware) collectLinux(conn shared.Connection) ([]firmware.Device, e
 		}
 		return nil, fwErr
 	case err != nil && exit != 0:
-		return nil, fmt.Errorf("could not list firmware devices: fwupdmgr exited with %d: %s", exit, strings.TrimSpace(stderr))
+		return nil, fmt.Errorf("could not list firmware devices: fwupdmgr exited with %d: %s (output did not parse: %w)", exit, strings.TrimSpace(stderr), err)
 	case err != nil:
 		return nil, llx.MalformedData(fmt.Errorf("could not parse fwupdmgr output: %w", err))
 	}
@@ -173,7 +173,8 @@ func (r *mqlFirmware) collectWindows(conn shared.Connection) ([]firmware.Device,
 
 func (r *mqlFirmware) toMqlDevices(devices []firmware.Device) ([]any, error) {
 	mqlDevices := make([]any, 0, len(devices))
-	for _, dev := range devices {
+	ids := firmwareDeviceIDs(devices)
+	for i, dev := range devices {
 		guid := make([]any, len(dev.Guid))
 		for i, g := range dev.Guid {
 			guid[i] = g
@@ -184,7 +185,7 @@ func (r *mqlFirmware) toMqlDevices(devices []firmware.Device) ([]any, error) {
 		}
 
 		mqlDev, err := CreateResource(r.MqlRuntime, "firmware.device", map[string]*llx.RawData{
-			"__id":          llx.StringData(firmwareDeviceID(dev.DeviceId, dev.Vendor, dev.Name, dev.Version)),
+			"__id":          llx.StringData(ids[i]),
 			"name":          llx.StringData(dev.Name),
 			"deviceId":      llx.StringData(dev.DeviceId),
 			"version":       llx.StringData(dev.Version),
@@ -214,6 +215,26 @@ func firmwareDeviceID(deviceID, vendor, name, version string) string {
 	return "firmware.device/" + vendor + "/" + name + "@" + version
 }
 
+// firmwareDeviceIDs returns a resource id per device. A device without a
+// device ID is identified by vendor, name and version, which two identical
+// devices share (two of the same USB key); a repeat gets its position among
+// the repeats, so each device keeps its own resource instead of the runtime
+// returning the cached first one.
+func firmwareDeviceIDs(devices []firmware.Device) []string {
+	ids := make([]string, len(devices))
+	seen := map[string]int{}
+	for i, dev := range devices {
+		id := firmwareDeviceID(dev.DeviceId, dev.Vendor, dev.Name, dev.Version)
+		if n := seen[id]; n > 0 {
+			ids[i] = fmt.Sprintf("%s#%d", id, n)
+		} else {
+			ids[i] = id
+		}
+		seen[id]++
+	}
+	return ids
+}
+
 func (r *mqlFirmwareDevice) id() (string, error) {
-	return firmwareDeviceID(r.DeviceId.Data, r.Vendor.Data, r.Name.Data, r.Version.Data), nil
+	return r.__id, nil
 }
