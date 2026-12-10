@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 func TestClaudeDesktopConfigDir(t *testing.T) {
@@ -136,4 +137,18 @@ func TestClaudeDesktopSkills(t *testing.T) {
 	assert.Equal(t, "run QA", skills[0].description)
 
 	assert.Empty(t, claudeDesktopSkillsDirs(afs, "/nowhere"))
+}
+
+func TestClaudeDesktopChildrenPerUser(t *testing.T) {
+	rt := newAIToolsTestRuntime(t, perUserFiles(map[string]string{
+		"/home/{u}/.config/Claude/claude_desktop_config.json": `{"mcpServers":{"fs":{"command":"{u}-cmd"}}}`,
+	}))
+	assertPerUser(t, childValues(t, rt, "claude.desktop", ".config/Claude", func(p plugin.Resource) (string, string, error) {
+		l := p.(*mqlClaudeDesktop).GetMcpServers()
+		s, err := only[*mqlClaudeDesktopMcpServer](t, l.Data, l.Error)
+		if err != nil {
+			return "", "", err
+		}
+		return s.MqlID(), s.Command.Data, nil
+	}), "%s-cmd")
 }
