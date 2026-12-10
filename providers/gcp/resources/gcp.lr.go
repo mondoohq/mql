@@ -323,6 +323,7 @@ const (
 	ResourceGcpProjectComputeServiceRouterNat                                          string = "gcp.project.computeService.router.nat"
 	ResourceGcpProjectCertificateAuthorityService                                      string = "gcp.project.certificateAuthorityService"
 	ResourceGcpProjectCertificateAuthorityServiceCaPool                                string = "gcp.project.certificateAuthorityService.caPool"
+	ResourceGcpProjectCertificateAuthorityServiceCaPoolAllowedKeyType                  string = "gcp.project.certificateAuthorityService.caPool.allowedKeyType"
 	ResourceGcpProjectCertificateAuthorityServiceCertificateAuthority                  string = "gcp.project.certificateAuthorityService.certificateAuthority"
 	ResourceGcpProjectCertificateAuthorityServiceCertificateRevocationList             string = "gcp.project.certificateAuthorityService.certificateRevocationList"
 	ResourceGcpProjectCertificateAuthorityServiceCertificateTemplate                   string = "gcp.project.certificateAuthorityService.certificateTemplate"
@@ -1888,6 +1889,10 @@ func init() {
 		"gcp.project.certificateAuthorityService.caPool": {
 			// to override args, implement: initGcpProjectCertificateAuthorityServiceCaPool(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createGcpProjectCertificateAuthorityServiceCaPool,
+		},
+		"gcp.project.certificateAuthorityService.caPool.allowedKeyType": {
+			// to override args, implement: initGcpProjectCertificateAuthorityServiceCaPoolAllowedKeyType(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectCertificateAuthorityServiceCaPoolAllowedKeyType,
 		},
 		"gcp.project.certificateAuthorityService.certificateAuthority": {
 			// to override args, implement: initGcpProjectCertificateAuthorityServiceCertificateAuthority(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -14307,6 +14312,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.certificateAuthorityService.caPool.issuancePolicy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCertificateAuthorityServiceCaPool).GetIssuancePolicy()).ToDataRes(types.Dict)
 	},
+	"gcp.project.certificateAuthorityService.caPool.allowedKeyTypes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCertificateAuthorityServiceCaPool).GetAllowedKeyTypes()).ToDataRes(types.Array(types.Resource("gcp.project.certificateAuthorityService.caPool.allowedKeyType")))
+	},
 	"gcp.project.certificateAuthorityService.caPool.publishingOptions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCertificateAuthorityServiceCaPool).GetPublishingOptions()).ToDataRes(types.Dict)
 	},
@@ -14330,6 +14338,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.certificateAuthorityService.caPool.iamPolicy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCertificateAuthorityServiceCaPool).GetIamPolicy()).ToDataRes(types.Array(types.Resource("gcp.resourcemanager.binding")))
+	},
+	"gcp.project.certificateAuthorityService.caPool.allowedKeyType.keyType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCertificateAuthorityServiceCaPoolAllowedKeyType).GetKeyType()).ToDataRes(types.String)
+	},
+	"gcp.project.certificateAuthorityService.caPool.allowedKeyType.rsaMinModulusSize": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCertificateAuthorityServiceCaPoolAllowedKeyType).GetRsaMinModulusSize()).ToDataRes(types.Int)
+	},
+	"gcp.project.certificateAuthorityService.caPool.allowedKeyType.rsaMaxModulusSize": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCertificateAuthorityServiceCaPoolAllowedKeyType).GetRsaMaxModulusSize()).ToDataRes(types.Int)
+	},
+	"gcp.project.certificateAuthorityService.caPool.allowedKeyType.ellipticCurveSignatureAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCertificateAuthorityServiceCaPoolAllowedKeyType).GetEllipticCurveSignatureAlgorithm()).ToDataRes(types.String)
 	},
 	"gcp.project.certificateAuthorityService.certificateAuthority.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCertificateAuthorityServiceCertificateAuthority).GetProjectId()).ToDataRes(types.String)
@@ -40922,6 +40942,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectCertificateAuthorityServiceCaPool).IssuancePolicy, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
 	},
+	"gcp.project.certificateAuthorityService.caPool.allowedKeyTypes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCertificateAuthorityServiceCaPool).AllowedKeyTypes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"gcp.project.certificateAuthorityService.caPool.publishingOptions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectCertificateAuthorityServiceCaPool).PublishingOptions, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
@@ -40952,6 +40976,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.certificateAuthorityService.caPool.iamPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectCertificateAuthorityServiceCaPool).IamPolicy, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.certificateAuthorityService.caPool.allowedKeyType.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCertificateAuthorityServiceCaPoolAllowedKeyType).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.certificateAuthorityService.caPool.allowedKeyType.keyType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCertificateAuthorityServiceCaPoolAllowedKeyType).KeyType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.certificateAuthorityService.caPool.allowedKeyType.rsaMinModulusSize": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCertificateAuthorityServiceCaPoolAllowedKeyType).RsaMinModulusSize, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.certificateAuthorityService.caPool.allowedKeyType.rsaMaxModulusSize": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCertificateAuthorityServiceCaPoolAllowedKeyType).RsaMaxModulusSize, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.certificateAuthorityService.caPool.allowedKeyType.ellipticCurveSignatureAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCertificateAuthorityServiceCaPoolAllowedKeyType).EllipticCurveSignatureAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"gcp.project.certificateAuthorityService.certificateAuthority.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -95093,6 +95137,7 @@ type mqlGcpProjectCertificateAuthorityServiceCaPool struct {
 	Location               plugin.TValue[string]
 	Tier                   plugin.TValue[string]
 	IssuancePolicy         plugin.TValue[any]
+	AllowedKeyTypes        plugin.TValue[[]any]
 	PublishingOptions      plugin.TValue[any]
 	PublishCaCert          plugin.TValue[bool]
 	PublishCrl             plugin.TValue[bool]
@@ -95162,6 +95207,10 @@ func (c *mqlGcpProjectCertificateAuthorityServiceCaPool) GetTier() *plugin.TValu
 
 func (c *mqlGcpProjectCertificateAuthorityServiceCaPool) GetIssuancePolicy() *plugin.TValue[any] {
 	return &c.IssuancePolicy
+}
+
+func (c *mqlGcpProjectCertificateAuthorityServiceCaPool) GetAllowedKeyTypes() *plugin.TValue[[]any] {
+	return &c.AllowedKeyTypes
 }
 
 func (c *mqlGcpProjectCertificateAuthorityServiceCaPool) GetPublishingOptions() *plugin.TValue[any] {
@@ -95242,6 +95291,65 @@ func (c *mqlGcpProjectCertificateAuthorityServiceCaPool) GetIamPolicy() *plugin.
 
 		return c.iamPolicy()
 	})
+}
+
+// mqlGcpProjectCertificateAuthorityServiceCaPoolAllowedKeyType for the gcp.project.certificateAuthorityService.caPool.allowedKeyType resource
+type mqlGcpProjectCertificateAuthorityServiceCaPoolAllowedKeyType struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGcpProjectCertificateAuthorityServiceCaPoolAllowedKeyTypeInternal it will be used here
+	KeyType                         plugin.TValue[string]
+	RsaMinModulusSize               plugin.TValue[int64]
+	RsaMaxModulusSize               plugin.TValue[int64]
+	EllipticCurveSignatureAlgorithm plugin.TValue[string]
+}
+
+// createGcpProjectCertificateAuthorityServiceCaPoolAllowedKeyType creates a new instance of this resource
+func createGcpProjectCertificateAuthorityServiceCaPoolAllowedKeyType(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectCertificateAuthorityServiceCaPoolAllowedKeyType{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.certificateAuthorityService.caPool.allowedKeyType", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectCertificateAuthorityServiceCaPoolAllowedKeyType) MqlName() string {
+	return "gcp.project.certificateAuthorityService.caPool.allowedKeyType"
+}
+
+func (c *mqlGcpProjectCertificateAuthorityServiceCaPoolAllowedKeyType) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectCertificateAuthorityServiceCaPoolAllowedKeyType) GetKeyType() *plugin.TValue[string] {
+	return &c.KeyType
+}
+
+func (c *mqlGcpProjectCertificateAuthorityServiceCaPoolAllowedKeyType) GetRsaMinModulusSize() *plugin.TValue[int64] {
+	return &c.RsaMinModulusSize
+}
+
+func (c *mqlGcpProjectCertificateAuthorityServiceCaPoolAllowedKeyType) GetRsaMaxModulusSize() *plugin.TValue[int64] {
+	return &c.RsaMaxModulusSize
+}
+
+func (c *mqlGcpProjectCertificateAuthorityServiceCaPoolAllowedKeyType) GetEllipticCurveSignatureAlgorithm() *plugin.TValue[string] {
+	return &c.EllipticCurveSignatureAlgorithm
 }
 
 // mqlGcpProjectCertificateAuthorityServiceCertificateAuthority for the gcp.project.certificateAuthorityService.certificateAuthority resource
