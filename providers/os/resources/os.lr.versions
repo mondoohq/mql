@@ -1234,6 +1234,7 @@ containerd.runtimes 14.17.1
 containerd.sandboxImage 14.17.1
 containerd.selinuxEnabled 14.17.1
 containerd.snapshotter 14.17.1
+containerd.socket 14.62.1
 containerd.state 14.17.1
 containerd.streamAddress 14.17.1
 containerd.streamPort 14.17.1
@@ -1417,6 +1418,7 @@ crio.runtimes 14.17.1
 crio.seccompProfile 14.17.1
 crio.selinux 14.17.1
 crio.signaturePolicy 14.17.1
+crio.socket 14.62.1
 crio.streamAddress 14.17.1
 crio.streamPort 14.17.1
 crio.streamTlsEnabled 14.17.1
@@ -1712,6 +1714,7 @@ docker.daemon.registryMirrors 14.17.1
 docker.daemon.runtimes 14.17.1
 docker.daemon.seccompProfile 14.17.1
 docker.daemon.selinuxEnabled 14.17.1
+docker.daemon.sockets 14.62.1
 docker.daemon.storageDriver 14.17.1
 docker.daemon.tls 14.17.1
 docker.daemon.tlsCaCert 14.17.1

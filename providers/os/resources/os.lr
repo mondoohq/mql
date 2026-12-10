@@ -10284,11 +10284,28 @@ docker.daemon @defaults("configFile.path hosts") {
   // Addresses the Engine API listens on
   //
   // As configured, for example "unix:///var/run/docker.sock", "fd://" (the
-  // socket systemd passes in) or "tcp://0.0.0.0:2376". When none is
+  // sockets systemd passes in) or "tcp://0.0.0.0:2376". Without a running
+  // dockerd they are the ones the configuration file sets, else the ones on
+  // the dockerd command line of the docker.service systemd unit. When none is
   // configured dockerd listens on "unix:///var/run/docker.sock" alone, or on
   // Windows on the "npipe:////./pipe/docker_engine" named pipe, which is what
   // this reports then. Null when the target has no dockerd.
   hosts() []string
+  // Unix sockets of the Engine API
+  //
+  // The sockets at the `unix://` entries of `hosts`, and for an `fd://` entry
+  // the sockets of every systemd socket unit that activates docker.service.
+  // Such a socket is listed while dockerd is stopped too: systemd holds it
+  // open and starts dockerd on the first connection. Each socket is listed
+  // once, under its path with symlinks resolved, so /var/run/docker.sock is
+  // /run/docker.sock where /var/run links to /run. Their permissions, user
+  // and group say who can use the API, which is as good as root on the host.
+  // A path with no socket at it is left out, so the list is empty for a
+  // daemon that listens on TCP only, for a stopped one without socket
+  // activation, and on Windows, where dockerd listens on a named pipe. The
+  // socket of a rootless dockerd that a user runs is not listed. Null when
+  // the target has no dockerd.
+  sockets() []file
   // Whether the Engine API serves TLS on its TCP listeners
   //
   // Set by `tls`, and turned on by any `tlsverify` setting, true or false.
@@ -10432,6 +10449,16 @@ containerd {
   grpcUid() int
   // Group ID that owns the API socket; containerd's default is 0
   grpcGid() int
+  // Unix socket containerd serves its API on
+  //
+  // The socket `grpcAddress` names, under its path with symlinks resolved.
+  // Its permissions, user and group say who can use the API, which is as good
+  // as root on the host. The socket of a second containerd on the target,
+  // such as the one dockerd or K3s starts next to a standalone containerd, is
+  // not reported. Null when containerd is not on the target, when no socket
+  // is at that path, as with a stopped containerd, and on Windows, where
+  // containerd listens on a named pipe.
+  socket() file
   // TCP address containerd also serves its API on; empty when it serves the socket only
   grpcTcpAddress() string
   // Plugins containerd does not load (for example "io.containerd.grpc.v1.cri" for Docker's containerd)
@@ -10808,6 +10835,15 @@ crio {
   streamPort() int
   // Whether the streaming server serves TLS
   streamTlsEnabled() bool
+  // Unix socket CRI-O serves its API on
+  //
+  // The socket at the path the `--listen` flag of the running CRI-O sets,
+  // else at the `listen` setting of the `api` table of `configuration`, by
+  // default /var/run/crio/crio.sock, under its path with symlinks resolved.
+  // Its permissions, user and group say who can use the API, which is as good
+  // as root on the host. Null when no socket is at that path, as on a target
+  // without CRI-O or with a stopped one.
+  socket() file
 }
 
 // Signature policy CRI-O applies to the pods of one Kubernetes namespace
