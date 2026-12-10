@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"testing"
@@ -115,6 +116,14 @@ func TestKnownHostKeyBits(t *testing.T) {
 	assert.Equal(t, int64(0), knownHostKeyBits("ssh-rsa", "not-base64"))
 }
 
+func sshDirs(owner int64, paths ...string) map[string]*mock.MockFileData {
+	res := map[string]*mock.MockFileData{}
+	for _, p := range paths {
+		res[p] = &mock.MockFileData{Path: p, StatData: mock.FileInfo{Mode: os.ModeDir | 0o755, IsDir: true, Uid: owner}}
+	}
+	return res
+}
+
 // Measured: macOS 27.2, OpenSSH 10.5p1, 2026-12-09. The system configuration
 // (comments left out) includes 100-macos.conf, whose `Host *` block includes
 // crypto.conf; the stdout and stderr are what
@@ -126,7 +135,9 @@ func TestSshConfigEffectiveMacOS(t *testing.T) {
 		"/etc/ssh/ssh_config.d/100-macos.conf": {Path: "/etc/ssh/ssh_config.d/100-macos.conf", Content: "Host *\n  SendEnv LANG LC_*\n  Include /etc/ssh/crypto.conf\n"},
 		"/etc/ssh/crypto.conf":                 {Path: "/etc/ssh/crypto.conf", Content: "Ciphers ^aes128-gcm@openssh.com,aes256-gcm@openssh.com\nKexAlgorithms ^ecdh-sha2-nistp256\nMACs ^hmac-sha2-256-etm@openssh.com,hmac-sha2-256\n"},
 	}
+	maps.Copy(files, sshDirs(0, "/", "/etc", "/etc/ssh"))
 	commands := map[string]*mock.Command{
+		"id -u": {Stdout: "0\n"},
 		"ssh -G -v -F /etc/ssh/ssh_config mql-effective-config.invalid": {
 			Stdout: "ciphers aes128-gcm@openssh.com,aes256-gcm@openssh.com,chacha20-poly1305@openssh.com,aes128-ctr,aes192-ctr,aes256-ctr\n" +
 				"kexalgorithms ecdh-sha2-nistp256,mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com,curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp384,ecdh-sha2-nistp521,diffie-hellman-group-exchange-sha256,diffie-hellman-group16-sha512,diffie-hellman-group18-sha512,diffie-hellman-group14-sha256\n" +
@@ -165,13 +176,15 @@ func TestSshConfigEffectiveMacOS(t *testing.T) {
 }
 
 // aliceSshFiles is a user configuration with a relative Include, as written
-// on a Debian 13 host on 2026-12-09.
-func aliceSshFiles() map[string]*mock.MockFileData {
-	return map[string]*mock.MockFileData{
-		"/home/alice/.ssh/config":          {Path: "/home/alice/.ssh/config", Content: "Include config.d/*\nKexAlgorithms -sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com\nHost x\n  User y\n"},
-		"/home/alice/.ssh/config.d":        {Path: "/home/alice/.ssh/config.d", StatData: mock.FileInfo{Mode: os.ModeDir | 0o755, IsDir: true}},
-		"/home/alice/.ssh/config.d/a.conf": {Path: "/home/alice/.ssh/config.d/a.conf", Content: "Ciphers aes256-gcm@openssh.com\n"},
+// on a Debian 13 host on 2026-12-09, owned by owner.
+func aliceSshFiles(owner int64) map[string]*mock.MockFileData {
+	files := map[string]*mock.MockFileData{
+		"/home/alice/.ssh/config":          {Path: "/home/alice/.ssh/config", Content: "Include config.d/*\nKexAlgorithms -sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com\nHost x\n  User y\n", StatData: mock.FileInfo{Mode: 0o600, Uid: owner}},
+		"/home/alice/.ssh/config.d/a.conf": {Path: "/home/alice/.ssh/config.d/a.conf", Content: "Ciphers aes256-gcm@openssh.com\n", StatData: mock.FileInfo{Mode: 0o600, Uid: owner}},
 	}
+	maps.Copy(files, sshDirs(owner, "/home/alice", "/home/alice/.ssh", "/home/alice/.ssh/config.d"))
+	maps.Copy(files, sshDirs(0, "/", "/home"))
+	return files
 }
 
 const aliceSshG = "ssh -G -v -F /home/alice/.ssh/config mql-effective-config.invalid"
@@ -179,13 +192,13 @@ const aliceSshG = "ssh -G -v -F /home/alice/.ssh/config mql-effective-config.inv
 // Measured: Debian 13, OpenSSH 10.0p2, 2026-12-09. Run as alice, ssh -G read
 // the configuration and its include, and resolved the - modifier.
 func TestSshConfigKexsResolvesModifier(t *testing.T) {
-	commands := map[string]*mock.Command{aliceSshG: {
+	commands := map[string]*mock.Command{"id -u": {Stdout: "1000\n"}, aliceSshG: {
 		Stdout: "ciphers aes256-gcm@openssh.com\n" +
 			"kexalgorithms mlkem768x25519-sha256,curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521,diffie-hellman-group-exchange-sha256,diffie-hellman-group16-sha512,diffie-hellman-group18-sha512,diffie-hellman-group14-sha256\n",
 		Stderr: "debug1: Reading configuration data /home/alice/.ssh/config\n" +
 			"debug1: Reading configuration data /home/alice/.ssh/config.d/a.conf\n",
 	}}
-	runtime := sshdMockRuntime(t, linuxPlatform, commands, aliceSshFiles())
+	runtime := sshdMockRuntime(t, linuxPlatform, commands, aliceSshFiles(1000))
 	raw, err := NewResource(runtime, ResourceSshConfig, map[string]*llx.RawData{"path": llx.StringData("/home/alice/.ssh/config")})
 	require.NoError(t, err)
 	config := raw.(*mqlSshConfig)
@@ -202,13 +215,14 @@ func TestSshConfigKexsResolvesModifier(t *testing.T) {
 
 // Measured: Debian 13, OpenSSH 10.0p2, 2026-12-09. Run as root, ssh -G
 // resolved `Include config.d/*` against /root/.ssh, never read a.conf, and
-// printed the default ciphers.
+// printed the default ciphers. Synthetic: the files are owned by root here,
+// so the ownership check passes and the file comparison has to catch it.
 func TestSshConfigEffectiveRejectsOtherFiles(t *testing.T) {
-	commands := map[string]*mock.Command{aliceSshG: {
+	commands := map[string]*mock.Command{"id -u": {Stdout: "0\n"}, aliceSshG: {
 		Stdout: "ciphers chacha20-poly1305@openssh.com,aes128-gcm@openssh.com,aes256-gcm@openssh.com,aes128-ctr,aes192-ctr,aes256-ctr\n",
 		Stderr: "debug1: Reading configuration data /home/alice/.ssh/config\n",
 	}}
-	runtime := sshdMockRuntime(t, linuxPlatform, commands, aliceSshFiles())
+	runtime := sshdMockRuntime(t, linuxPlatform, commands, aliceSshFiles(0))
 	raw, err := NewResource(runtime, ResourceSshConfig, map[string]*llx.RawData{"path": llx.StringData("/home/alice/.ssh/config")})
 	require.NoError(t, err)
 	config := raw.(*mqlSshConfig)
@@ -217,6 +231,38 @@ func TestSshConfigEffectiveRejectsOtherFiles(t *testing.T) {
 	require.Error(t, ciphers.Error)
 	assert.Contains(t, ciphers.Error.Error(), "/home/alice/.ssh/config.d/a.conf")
 	assert.Error(t, config.GetKexs().Error, "the - modifier cannot be resolved either")
+}
+
+// Synthetic: root scanning alice's configuration; no target showed this.
+// alice could add a Match exec block after the check and before ssh -G reads
+// the file, so ssh -G is not run.
+func TestSshConfigEffectiveRefusesFilesOthersCanWrite(t *testing.T) {
+	commands := map[string]*mock.Command{"id -u": {Stdout: "0\n"}, aliceSshG: {
+		Stdout: "ciphers aes256-gcm@openssh.com\n",
+		Stderr: "debug1: Reading configuration data /home/alice/.ssh/config\ndebug1: Reading configuration data /home/alice/.ssh/config.d/a.conf\n",
+	}}
+	runtime := sshdMockRuntime(t, linuxPlatform, commands, aliceSshFiles(1000))
+	raw, err := NewResource(runtime, ResourceSshConfig, map[string]*llx.RawData{"path": llx.StringData("/home/alice/.ssh/config")})
+	require.NoError(t, err)
+	ciphers := raw.(*mqlSshConfig).GetEffectiveCiphers()
+	require.Error(t, ciphers.Error)
+	assert.Contains(t, ciphers.Error.Error(), "owned by uid 1000")
+
+	// A group-writable system include directory.
+	files := map[string]*mock.MockFileData{
+		"/etc/ssh/ssh_config":   {Path: "/etc/ssh/ssh_config", Content: "Include /etc/ssh/ssh_config.d/*.conf\n"},
+		"/etc/ssh/ssh_config.d": {Path: "/etc/ssh/ssh_config.d", StatData: mock.FileInfo{Mode: os.ModeDir | 0o775, IsDir: true}},
+	}
+	maps.Copy(files, sshDirs(0, "/", "/etc", "/etc/ssh"))
+	commands = map[string]*mock.Command{"id -u": {Stdout: "0\n"}, "ssh -G -v -F /etc/ssh/ssh_config mql-effective-config.invalid": {
+		Stdout: "kexalgorithms curve25519-sha256\n",
+		Stderr: "debug1: Reading configuration data /etc/ssh/ssh_config\n",
+	}}
+	raw, err = CreateResource(sshdMockRuntime(t, linuxPlatform, commands, files), ResourceSshConfig, nil)
+	require.NoError(t, err)
+	kexs := raw.(*mqlSshConfig).GetEffectiveKexs()
+	require.Error(t, kexs.Error)
+	assert.Contains(t, kexs.Error.Error(), "/etc/ssh/ssh_config.d is writable")
 }
 
 // Synthetic: a Match exec block; no target showed this. ssh -G would run its

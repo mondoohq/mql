@@ -7,6 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	pathpkg "path"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -413,13 +416,19 @@ func (s *mqlSshConfig) fetchEffectiveParams() (map[string]string, error) {
 		// A missing system configuration: ssh runs on its defaults.
 		path = ""
 	} else {
-		if b, ok := s.cfg.MatchExecBlock(); ok {
-			return nil, fmt.Errorf("not running ssh -G, which would run the command of the Match exec block at %s line %d", b.Path, b.Line)
+		if len(s.cfg.ExecLines) > 0 {
+			l := s.cfg.ExecLines[0]
+			return nil, fmt.Errorf("not running ssh -G, which could run a command for the Match exec at %s line %d", l.Path, l.Line)
 		}
 		parsedFiles = s.cfg.Files
 	}
 
 	win := sshclient.IsWindowsPath(path)
+	if s.cfg != nil {
+		if err := s.checkConfigOnlyWritableByScanner(conn, win); err != nil {
+			return nil, fmt.Errorf("not running ssh -G: %w", err)
+		}
+	}
 	command, err := sshclient.EffectiveCommand(path, win, shared.ShellEscape)
 	if err != nil {
 		return nil, err
@@ -458,6 +467,57 @@ func (s *mqlSshConfig) fetchEffectiveParams() (map[string]string, error) {
 		return nil, fmt.Errorf("%s printed no configuration", command)
 	}
 	return params, nil
+}
+
+// checkConfigOnlyWritableByScanner makes sure no one but root and the
+// scanning user can change the configuration's files and include
+// directories between the Match exec check and ssh -G reading them. On
+// Windows only the system configuration in %ProgramData%\ssh, which only
+// administrators can write, is run.
+func (s *mqlSshConfig) checkConfigOnlyWritableByScanner(conn shared.Connection, win bool) error {
+	paths := append(slices.Clone(s.cfg.Files), s.cfg.IncludeDirs...)
+	if win {
+		for _, p := range paths {
+			if !strings.HasPrefix(strings.ToLower(strings.ReplaceAll(p, "/", `\`)), strings.ToLower(windowsSshdDir)+`\`) {
+				return fmt.Errorf("%s is outside %s, and who can write it is not checked on Windows", p, windowsSshdDir)
+			}
+		}
+		return nil
+	}
+
+	o, err := CreateResource(s.MqlRuntime, "command", map[string]*llx.RawData{"command": llx.StringData("id -u")})
+	if err != nil {
+		return err
+	}
+	cmd := o.(*mqlCommand)
+	if exit := cmd.GetExitcode(); exit.Error != nil || exit.Data != 0 {
+		return errors.New("cannot find the scanning user's uid with id -u")
+	}
+	uid, err := strconv.ParseInt(strings.TrimSpace(cmd.GetStdout().Data), 10, 64)
+	if err != nil {
+		return fmt.Errorf("cannot read the scanning user's uid from id -u: %w", err)
+	}
+
+	existing := make([]string, 0, len(paths))
+	for _, p := range paths {
+		// An include directory that does not exist yet can only be created
+		// in its parent, which the check of the configuration file's own
+		// directories or the next existing parent covers.
+		for p != "/" {
+			if _, err := conn.FileInfo(p); err == nil {
+				break
+			}
+			p = pathpkg.Dir(p)
+		}
+		existing = append(existing, p)
+	}
+	return sshclient.CheckOnlyWritableBy(existing, uid, func(p string) (int64, fs.FileMode, error) {
+		info, err := conn.FileInfo(p)
+		if err != nil {
+			return 0, 0, err
+		}
+		return info.Uid, info.Mode.FileMode, nil
+	})
 }
 
 // lastLines returns the last n non-empty lines of s, joined with "; ". The

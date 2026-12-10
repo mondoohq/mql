@@ -4,6 +4,7 @@
 package sshclient
 
 import (
+	"io/fs"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -83,8 +84,9 @@ func TestSameFiles(t *testing.T) {
 	assert.Equal(t, []string{"/etc/ssh/SSH_config"}, onlyParsed, "unix paths are case-sensitive")
 }
 
-// Synthetic: Match blocks with and without exec; no target showed this.
-func TestMatchExecBlock(t *testing.T) {
+// Synthetic: lines that could make ssh -G run a command, in the forms
+// OpenSSH accepts, and lines that cannot; no target showed these.
+func TestExecLines(t *testing.T) {
 	parse := func(text string) *Config {
 		files := map[string]string{"/etc/ssh/ssh_config": text}
 		cfg, err := Parse("/etc/ssh/ssh_config", "", func(p string) (string, error) { return files[p], nil }, func(p string) ([]string, error) { return []string{p}, nil })
@@ -92,15 +94,87 @@ func TestMatchExecBlock(t *testing.T) {
 		return cfg
 	}
 
-	b, ok := parse("Host exec\n  User x\nMatch host a\n  User y\nMatch host b EXEC \"test -f /x\"\n  User z\n").MatchExecBlock()
-	require.True(t, ok)
-	assert.Equal(t, 5, b.Line)
+	refuse := []string{
+		"Match exec \"touch /tmp/x\"",
+		"Match host a EXEC \"test -f /x\"",
+		"MATCH !exec true",
+		"Match Exec=true",
+		"Match=exec true",
+		"  match all exec \"true\"",
+		"\"Match\" exec true",
+		"Match host \"a,b\" exec \"true\"",
+		// unterminated quote: the parser cannot read it, so any exec counts
+		"Host \"a exec",
+		// fails closed: exec anywhere on a Match line counts
+		"Match host executor",
+	}
+	for _, line := range refuse {
+		cfg := parse("Host other\n  User x\n" + line + "\n")
+		require.Len(t, cfg.ExecLines, 1, line)
+		assert.Equal(t, Location{Path: "/etc/ssh/ssh_config", Line: 3}, cfg.ExecLines[0], line)
+	}
 
-	_, ok = parse("Match host a !exec \"true\"\n").MatchExecBlock()
-	assert.True(t, ok)
+	allow := []string{
+		"# Match exec \"true\"",
+		"Host exec",
+		"ProxyCommand exec nc %h %p",
+		"Match all",
+	}
+	for _, line := range allow {
+		assert.Empty(t, parse(line+"\n").ExecLines, line)
+	}
 
-	_, ok = parse("Host exec\nMatch host executor\nMatch all\n").MatchExecBlock()
-	assert.False(t, ok, "a Host pattern or host name named exec is not an exec criterion")
+	// A Match exec in an included file counts too.
+	files := map[string]string{
+		"/etc/ssh/ssh_config":          "Include /etc/ssh/ssh_config.d/*.conf\n",
+		"/etc/ssh/ssh_config.d/a.conf": "Match exec true\n",
+	}
+	cfg, err := Parse("/etc/ssh/ssh_config", "", func(p string) (string, error) { return files[p], nil }, func(p string) ([]string, error) {
+		return []string{"/etc/ssh/ssh_config.d/a.conf"}, nil
+	})
+	require.NoError(t, err)
+	assert.Equal(t, []Location{{Path: "/etc/ssh/ssh_config.d/a.conf", Line: 1}}, cfg.ExecLines)
+	assert.Equal(t, []string{"/etc/ssh/ssh_config.d"}, cfg.IncludeDirs)
+}
+
+// Synthetic: owners and modes of a configuration's files; no target showed
+// these.
+func TestCheckOnlyWritableBy(t *testing.T) {
+	type st struct {
+		uid  int64
+		mode fs.FileMode
+	}
+	tree := map[string]st{
+		"/":                       {0, fs.ModeDir | 0o755},
+		"/etc":                    {0, fs.ModeDir | 0o755},
+		"/etc/ssh":                {0, fs.ModeDir | 0o755},
+		"/etc/ssh/ssh_config":     {0, 0o644},
+		"/etc/ssh/open.conf":      {0, 0o666},
+		"/home":                   {0, fs.ModeDir | 0o755},
+		"/home/alice":             {1000, fs.ModeDir | 0o750},
+		"/home/alice/.ssh":        {1000, fs.ModeDir | 0o700},
+		"/home/alice/.ssh/config": {1000, 0o600},
+		"/tmp":                    {0, fs.ModeDir | fs.ModeSticky | 0o777},
+		"/tmp/ssh_config":         {0, 0o644},
+	}
+	stat := func(p string) (int64, fs.FileMode, error) {
+		e, ok := tree[p]
+		if !ok {
+			return 0, 0, fs.ErrNotExist
+		}
+		return e.uid, e.mode, nil
+	}
+
+	assert.NoError(t, CheckOnlyWritableBy([]string{"/etc/ssh/ssh_config"}, 0, stat))
+	assert.NoError(t, CheckOnlyWritableBy([]string{"/home/alice/.ssh/config"}, 1000, stat), "alice scanning her own configuration")
+
+	err := CheckOnlyWritableBy([]string{"/home/alice/.ssh/config"}, 0, stat)
+	require.Error(t, err, "root scanning alice's configuration")
+	assert.Contains(t, err.Error(), "uid 1000")
+
+	assert.Error(t, CheckOnlyWritableBy([]string{"/etc/ssh/open.conf"}, 0, stat), "world-writable file")
+	assert.Error(t, CheckOnlyWritableBy([]string{"/tmp/ssh_config"}, 0, stat), "world-writable directory, sticky or not")
+	assert.Error(t, CheckOnlyWritableBy([]string{"/etc/ssh/missing"}, 0, stat), "a path that cannot be checked")
 }
 
 func TestEffectiveCommand(t *testing.T) {

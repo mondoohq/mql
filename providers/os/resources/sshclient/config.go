@@ -40,6 +40,18 @@ type Config struct {
 	Blocks []*Block
 	// Files read, the configuration first.
 	Files []string
+	// IncludeDirs are the directories the Include patterns look in, without
+	// glob characters. A file added there later changes what ssh reads.
+	IncludeDirs []string
+	// ExecLines are the lines that could make ssh run a command when it
+	// evaluates the configuration (see mayRunCommand).
+	ExecLines []Location
+}
+
+// Location is a line of a configuration file.
+type Location struct {
+	Path string
+	Line int
 }
 
 type (
@@ -94,6 +106,9 @@ func (p *parser) file(file string, depth int) error {
 	}
 	for i, raw := range strings.Split(text, "\n") {
 		l, err := sshd.ParseLine([]rune(strings.TrimRight(raw, "\r")))
+		if mayRunCommand(raw, err != nil) {
+			p.cfg.ExecLines = append(p.cfg.ExecLines, Location{Path: file, Line: i + 1})
+		}
 		if err != nil {
 			// One unreadable line must not hide the rest of the file.
 			continue
@@ -121,7 +136,11 @@ func (p *parser) file(file string, depth int) error {
 			// after each file it includes (readconf.c), so the lines after the
 			// Include line stay in the block they were written in.
 			for _, pattern := range strings.Fields(args) {
-				matches, err := p.glob(p.resolve(pattern))
+				resolved := p.resolve(pattern)
+				if d := globFreeDir(resolved, p.win); !slices.Contains(p.cfg.IncludeDirs, d) {
+					p.cfg.IncludeDirs = append(p.cfg.IncludeDirs, d)
+				}
+				matches, err := p.glob(resolved)
 				if err != nil {
 					return err
 				}
@@ -213,6 +232,41 @@ func IsWindowsPath(p string) bool {
 		return c >= 'a' && c <= 'z'
 	}
 	return strings.HasPrefix(p, `\\`)
+}
+
+// globFreeDir returns the directory of an Include pattern, leaving out every
+// path element from the first one with a glob character on.
+func globFreeDir(pattern string, win bool) string {
+	d := dirOf(pattern, win)
+	for strings.ContainsAny(d, "*?[") {
+		next := dirOf(d, win)
+		if next == d {
+			break
+		}
+		d = next
+	}
+	return d
+}
+
+// mayRunCommand reports whether ssh could run a command when it evaluates a
+// line: a Match line whose criteria name exec in any form (exec, !exec,
+// Exec=..., quoted). It fails closed: any Match line, or a line the parser
+// could not read, that contains "exec" in any case counts. ssh skips a line
+// whose first non-blank character is #.
+func mayRunCommand(raw string, unreadable bool) bool {
+	line := strings.TrimLeft(raw, " \t")
+	if line == "" || line[0] == '#' {
+		return false
+	}
+	if !strings.Contains(strings.ToLower(line), "exec") {
+		return false
+	}
+	if unreadable {
+		return true
+	}
+	// OpenSSH splits the keyword at whitespace or '=' and strips quotes;
+	// any line starting with match, quoted or not, counts.
+	return strings.HasPrefix(strings.ToLower(strings.TrimLeft(line, `"`)), "match")
 }
 
 func dirOf(p string, win bool) string {

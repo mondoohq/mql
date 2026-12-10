@@ -5,6 +5,8 @@ package sshclient
 
 import (
 	"fmt"
+	"io/fs"
+	"path"
 	"slices"
 	"strings"
 )
@@ -91,22 +93,6 @@ func SameFiles(parsed []string, read []string, win bool) (onlyRead []string, onl
 	return onlyRead, onlyParsed
 }
 
-// MatchExecBlock returns the first Match block with an exec criterion. ssh -G
-// evaluates Match blocks, and so runs an exec criterion's command.
-func (c *Config) MatchExecBlock() (*Block, bool) {
-	for _, b := range c.Blocks {
-		if b.Kind != "Match" {
-			continue
-		}
-		for _, f := range strings.Fields(b.Criteria) {
-			if strings.EqualFold(strings.TrimPrefix(f, "!"), "exec") {
-				return b, true
-			}
-		}
-	}
-	return nil, false
-}
-
 // EffectiveCommand returns the ssh -G command for the configuration at path,
 // with -v so ssh reports the files it reads. An empty path reads no
 // configuration file (-F none), as ssh runs without a system configuration.
@@ -127,4 +113,35 @@ func EffectiveCommand(path string, win bool, shellEscape func(string) string) (s
 		cmd += shellEscape(path)
 	}
 	return cmd + " " + EffectiveHost, nil
+}
+
+// StatFunc returns the owner and mode of a path on the target.
+type StatFunc func(path string) (uid int64, mode fs.FileMode, err error)
+
+// CheckOnlyWritableBy returns an error unless every path and every
+// directory above it is owned by root or uid and writable by neither group
+// nor others. The configuration is checked before ssh -G reads it again; a
+// file another user can change in between could add a Match exec block
+// after the check, so ssh -G only runs on files no one else can write.
+func CheckOnlyWritableBy(paths []string, uid int64, stat StatFunc) error {
+	checked := map[string]bool{}
+	for _, p := range paths {
+		for cur := path.Clean(p); !checked[cur]; cur = path.Dir(cur) {
+			checked[cur] = true
+			owner, mode, err := stat(cur)
+			if err != nil {
+				return fmt.Errorf("cannot check who can write %s: %w", cur, err)
+			}
+			if owner != 0 && owner != uid {
+				return fmt.Errorf("%s is owned by uid %d, who could change it before ssh -G reads it", cur, owner)
+			}
+			if mode.Perm()&0o022 != 0 {
+				return fmt.Errorf("%s is writable by its group or others (mode %s), who could change it before ssh -G reads it", cur, mode.Perm())
+			}
+			if cur == "/" || cur == "." {
+				break
+			}
+		}
+	}
+	return nil
 }
