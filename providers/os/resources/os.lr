@@ -14362,9 +14362,12 @@ private umask.pamModule @defaults("service setting.octal") {
   setting umask.setting
   // Whether the line copies the user bits to the group bits for a user in a group of the same name
   //
-  // From the `usergroups` and `nousergroups` arguments: 027 becomes 007 for
-  // such a user who is not root. A Linux-PAM build can turn it on by
-  // default; upstream it is off.
+  // 027 becomes 007 for such a user who is not root. Upstream it is off
+  // unless the `usergroups` argument turns it on; Debian and Ubuntu build
+  // Linux-PAM 1.5.3 and later with it on. The last `usergroups` or
+  // `nousergroups` argument wins. Ubuntu's pam_umask also reads
+  // USERGROUPS_ENAB of login.defs: on a line without a `umask=` argument,
+  // when login.defs sets UMASK, USERGROUPS_ENAB decides over the arguments.
   usergroups bool
 }
 
