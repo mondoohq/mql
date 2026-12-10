@@ -39563,20 +39563,25 @@ private aws.bedrock.evaluationJob @defaults("jobName status jobType") {
   // Description of the evaluation job
   jobDescription() string
   // Resource-based policy JSON controlling cross-account access to the job
-  resourcePolicy() string
+  //
+  // Always empty: Amazon Bedrock supports resource-based policies only on
+  // custom models, guardrails and knowledge bases, not on evaluation jobs.
+  resourcePolicy() @maturity("deprecated") string
   // Parsed statements of the resource-based policy
-  policyStatements() []aws.iam.policyStatement
+  //
+  // Always empty: Amazon Bedrock supports resource-based policies only on
+  // custom models, guardrails and knowledge bases, not on evaluation jobs.
+  policyStatements() @maturity("deprecated") []aws.iam.policyStatement
   // Whether the resource policy grants access to a wildcard principal
   //
-  // Deprecated in favor of hasWildcardPolicy, which returns the same value.
-  // isPublic means reachable from the internet, and this field reads only
-  // the policy, not whether the resource can be reached.
-  isPublic() @maturity("deprecated") @replaced_by("aws.bedrock.evaluationJob.hasWildcardPolicy") bool
+  // Always false: Amazon Bedrock supports resource-based policies only on
+  // custom models, guardrails and knowledge bases, not on evaluation jobs.
+  isPublic() @maturity("deprecated") bool
   // Whether the resource policy grants access to a wildcard principal
   //
-  // True when an Allow statement grants a wildcard principal access that is
-  // not scoped by a source-restricting condition.
-  hasWildcardPolicy() bool
+  // Always false: Amazon Bedrock supports resource-based policies only on
+  // custom models, guardrails and knowledge bases, not on evaluation jobs.
+  hasWildcardPolicy() @maturity("deprecated") bool
 }
 
 // Amazon Bedrock model-import job
@@ -40667,20 +40672,25 @@ private aws.bedrock.inferenceProfile @defaults("name status type") {
   // Time the inference profile was last updated
   updatedAt time
   // Resource-based policy JSON controlling cross-account access to the profile
-  resourcePolicy() string
+  //
+  // Always empty: Amazon Bedrock supports resource-based policies only on
+  // custom models, guardrails and knowledge bases, not on inference profiles.
+  resourcePolicy() @maturity("deprecated") string
   // Parsed statements of the resource-based policy
-  policyStatements() []aws.iam.policyStatement
+  //
+  // Always empty: Amazon Bedrock supports resource-based policies only on
+  // custom models, guardrails and knowledge bases, not on inference profiles.
+  policyStatements() @maturity("deprecated") []aws.iam.policyStatement
   // Whether the resource policy grants access to a wildcard principal
   //
-  // Deprecated in favor of hasWildcardPolicy, which returns the same value.
-  // isPublic means reachable from the internet, and this field reads only
-  // the policy, not whether the resource can be reached.
-  isPublic() @maturity("deprecated") @replaced_by("aws.bedrock.inferenceProfile.hasWildcardPolicy") bool
+  // Always false: Amazon Bedrock supports resource-based policies only on
+  // custom models, guardrails and knowledge bases, not on inference profiles.
+  isPublic() @maturity("deprecated") bool
   // Whether the resource policy grants access to a wildcard principal
   //
-  // True when an Allow statement grants a wildcard principal access that is
-  // not scoped by a source-restricting condition.
-  hasWildcardPolicy() bool
+  // Always false: Amazon Bedrock supports resource-based policies only on
+  // custom models, guardrails and knowledge bases, not on inference profiles.
+  hasWildcardPolicy() @maturity("deprecated") bool
   // Tags assigned to the inference profile
   tags() map[string]string
 }
@@ -40707,20 +40717,25 @@ private aws.bedrock.importedModel @defaults("name modelArchitecture") {
   // Customer-managed KMS key used to encrypt the model
   kmsKey() aws.kms.key
   // Resource-based policy JSON controlling cross-account access to the model
-  resourcePolicy() string
+  //
+  // Always empty: Amazon Bedrock supports resource-based policies only on
+  // custom models, guardrails and knowledge bases, not on imported models.
+  resourcePolicy() @maturity("deprecated") string
   // Parsed statements of the resource-based policy
-  policyStatements() []aws.iam.policyStatement
+  //
+  // Always empty: Amazon Bedrock supports resource-based policies only on
+  // custom models, guardrails and knowledge bases, not on imported models.
+  policyStatements() @maturity("deprecated") []aws.iam.policyStatement
   // Whether the resource policy grants access to a wildcard principal
   //
-  // Deprecated in favor of hasWildcardPolicy, which returns the same value.
-  // isPublic means reachable from the internet, and this field reads only
-  // the policy, not whether the resource can be reached.
-  isPublic() @maturity("deprecated") @replaced_by("aws.bedrock.importedModel.hasWildcardPolicy") bool
+  // Always false: Amazon Bedrock supports resource-based policies only on
+  // custom models, guardrails and knowledge bases, not on imported models.
+  isPublic() @maturity("deprecated") bool
   // Whether the resource policy grants access to a wildcard principal
   //
-  // True when an Allow statement grants a wildcard principal access that is
-  // not scoped by a source-restricting condition.
-  hasWildcardPolicy() bool
+  // Always false: Amazon Bedrock supports resource-based policies only on
+  // custom models, guardrails and knowledge bases, not on imported models.
+  hasWildcardPolicy() @maturity("deprecated") bool
   // Tags assigned to the imported model
   tags() map[string]string
 }

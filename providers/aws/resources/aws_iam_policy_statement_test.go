@@ -82,18 +82,6 @@ func TestHasWildcardPolicyMatchesIsPublic(t *testing.T) {
 			r := &mqlAwsBedrockCustomModel{PolicyStatements: st}
 			return wildcardPolicyPair{r.isPublic, r.hasWildcardPolicy, &r.IsPublic, &r.HasWildcardPolicy}
 		},
-		"aws.bedrock.evaluationJob": func(st plugin.TValue[[]any]) wildcardPolicyPair {
-			r := &mqlAwsBedrockEvaluationJob{PolicyStatements: st}
-			return wildcardPolicyPair{r.isPublic, r.hasWildcardPolicy, &r.IsPublic, &r.HasWildcardPolicy}
-		},
-		"aws.bedrock.inferenceProfile": func(st plugin.TValue[[]any]) wildcardPolicyPair {
-			r := &mqlAwsBedrockInferenceProfile{PolicyStatements: st}
-			return wildcardPolicyPair{r.isPublic, r.hasWildcardPolicy, &r.IsPublic, &r.HasWildcardPolicy}
-		},
-		"aws.bedrock.importedModel": func(st plugin.TValue[[]any]) wildcardPolicyPair {
-			r := &mqlAwsBedrockImportedModel{PolicyStatements: st}
-			return wildcardPolicyPair{r.isPublic, r.hasWildcardPolicy, &r.IsPublic, &r.HasWildcardPolicy}
-		},
 		"aws.qBusiness.application": func(st plugin.TValue[[]any]) wildcardPolicyPair {
 			r := &mqlAwsQBusinessApplication{PolicyStatements: st}
 			return wildcardPolicyPair{r.isPublic, r.hasWildcardPolicy, &r.IsPublic, &r.HasWildcardPolicy}

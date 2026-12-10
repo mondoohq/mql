@@ -2562,70 +2562,64 @@ func (a *mqlAwsBedrockCustomModel) hasWildcardPolicy() (bool, error) {
 	return resourceIsPublic(a.GetPolicyStatements())
 }
 
+// resourcePolicy is always empty: GetResourcePolicy accepts only custom
+// model, guardrail and knowledge base ARNs, so it is not called.
 func (a *mqlAwsBedrockImportedModel) resourcePolicy() (string, error) {
-	return bedrockResourcePolicyJSON(a.MqlRuntime, a.Region.Data, a.Arn.Data)
+	return "", nil
 }
 
+// policyStatements, isPublic and hasWildcardPolicy are always empty or
+// false for the same reason as resourcePolicy.
 func (a *mqlAwsBedrockImportedModel) policyStatements() ([]any, error) {
-	policy := a.GetResourcePolicy()
-	if policy.Error != nil {
-		return nil, policy.Error
-	}
-	return newPolicyStatementResources(a.MqlRuntime, a.Arn.Data, policy.Data)
+	return []any{}, nil
 }
 
 func (a *mqlAwsBedrockImportedModel) isPublic() (bool, error) {
-	return resourceIsPublic(a.GetPolicyStatements())
+	return false, nil
 }
 
-// hasWildcardPolicy reports whether the policy grants a wildcard principal
-// access without a source-scoping condition. isPublic is its deprecated name.
 func (a *mqlAwsBedrockImportedModel) hasWildcardPolicy() (bool, error) {
-	return resourceIsPublic(a.GetPolicyStatements())
+	return false, nil
 }
 
+// resourcePolicy is always empty: GetResourcePolicy accepts only custom
+// model, guardrail and knowledge base ARNs, so it is not called.
 func (a *mqlAwsBedrockEvaluationJob) resourcePolicy() (string, error) {
-	return bedrockResourcePolicyJSON(a.MqlRuntime, a.Region.Data, a.JobArn.Data)
+	return "", nil
 }
 
+// policyStatements, isPublic and hasWildcardPolicy are always empty or
+// false for the same reason as resourcePolicy.
 func (a *mqlAwsBedrockEvaluationJob) policyStatements() ([]any, error) {
-	policy := a.GetResourcePolicy()
-	if policy.Error != nil {
-		return nil, policy.Error
-	}
-	return newPolicyStatementResources(a.MqlRuntime, a.JobArn.Data, policy.Data)
+	return []any{}, nil
 }
 
 func (a *mqlAwsBedrockEvaluationJob) isPublic() (bool, error) {
-	return resourceIsPublic(a.GetPolicyStatements())
+	return false, nil
 }
 
-// hasWildcardPolicy reports whether the policy grants a wildcard principal
-// access without a source-scoping condition. isPublic is its deprecated name.
 func (a *mqlAwsBedrockEvaluationJob) hasWildcardPolicy() (bool, error) {
-	return resourceIsPublic(a.GetPolicyStatements())
+	return false, nil
 }
 
+// resourcePolicy is always empty: GetResourcePolicy accepts only custom
+// model, guardrail and knowledge base ARNs, so it is not called.
 func (a *mqlAwsBedrockInferenceProfile) resourcePolicy() (string, error) {
-	return bedrockResourcePolicyJSON(a.MqlRuntime, a.Region.Data, a.Arn.Data)
+	return "", nil
 }
 
+// policyStatements, isPublic and hasWildcardPolicy are always empty or
+// false for the same reason as resourcePolicy.
 func (a *mqlAwsBedrockInferenceProfile) policyStatements() ([]any, error) {
-	policy := a.GetResourcePolicy()
-	if policy.Error != nil {
-		return nil, policy.Error
-	}
-	return newPolicyStatementResources(a.MqlRuntime, a.Arn.Data, policy.Data)
+	return []any{}, nil
 }
 
 func (a *mqlAwsBedrockInferenceProfile) isPublic() (bool, error) {
-	return resourceIsPublic(a.GetPolicyStatements())
+	return false, nil
 }
 
-// hasWildcardPolicy reports whether the policy grants a wildcard principal
-// access without a source-scoping condition. isPublic is its deprecated name.
 func (a *mqlAwsBedrockInferenceProfile) hasWildcardPolicy() (bool, error) {
-	return resourceIsPublic(a.GetPolicyStatements())
+	return false, nil
 }
 
 type mqlAwsBedrockProvisionedModelThroughputInternal struct {
