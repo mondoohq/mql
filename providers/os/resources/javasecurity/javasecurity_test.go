@@ -213,6 +213,13 @@ type ownerFS struct {
 	// sftp reports the owner the way an SSH connection without sudo does,
 	// in an *sftp.FileStat.
 	sftp bool
+	// handleUID, when set, is the uid an open handle reports instead of the
+	// file's: -1 for none, as a running container's handle reports it.
+	handleUID *int64
+	// links are paths that are symlinks to their file: their stat keeps
+	// fs.ModeSymlink beside the target's mode, as stat run on the asset
+	// reports it.
+	links map[string]bool
 }
 
 type statMeta struct {
@@ -226,7 +233,11 @@ func (o ownerFS) info(p string, fi os.FileInfo) os.FileInfo {
 	if !ok {
 		return fi
 	}
-	info := shared.FileInfo{FName: fi.Name(), FSize: fi.Size(), FMode: m.mode, Uid: m.uid}
+	mode := m.mode
+	if o.links[p] {
+		mode |= fs.ModeSymlink
+	}
+	info := shared.FileInfo{FName: fi.Name(), FSize: fi.Size(), FMode: mode, Uid: m.uid}
 	if m.uid < 0 {
 		return noOwner{&info}
 	}
@@ -253,6 +264,10 @@ func (o ownFile) Stat() (os.FileInfo, error) {
 	fi, err := o.File.Stat()
 	if err != nil {
 		return nil, err
+	}
+	if uid := o.fs.handleUID; uid != nil {
+		m := o.fs.meta[o.path]
+		return &shared.FileInfo{FName: fi.Name(), FSize: fi.Size(), FMode: m.mode, Uid: *uid, Gid: -1}, nil
 	}
 	return o.fs.info(o.path, fi), nil
 }
@@ -410,4 +425,50 @@ func TestLoadIncludeContainerImage(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{p, "/" + home + "extra.security"}, cfg.Files)
 	assert.Equal(t, map[string]string{"jdk.tls.disabledAlgorithms": "TLSv1.2"}, cfg.Properties)
+}
+
+// Layout measured: debian:13 with openjdk-21-jre-headless, scanned as a running
+// container, 2026-12-09. The path's stat runs stat in the container: it
+// reports the owner, and a symlink (the JDK's java.security links into /etc)
+// with fs.ModeSymlink beside the target's mode. The open handle reports the
+// Docker archive API's stat, which has no owner (uid -1). Files are read, and
+// includes (synthetic) are followed with the owner the path reported.
+func TestLoadRunningContainer(t *testing.T) {
+	const user, root = 1000, 0
+	noOwner := int64(-1)
+	p := "/usr/lib/jvm/java-21-openjdk-arm64/conf/security/java.security"
+	fsys := newOwnerFS(t, map[string]statMeta{
+		p: {uid: root, mode: 0o644, body: "include /etc/java-21-openjdk/security/extra.security\ninclude /home/u/x.security\n"},
+		"/etc/java-21-openjdk/security/extra.security": {uid: root, mode: 0o644, body: "jdk.tls.disabledAlgorithms=SSLv3, TLSv1\n"},
+		"/home/u/x.security":                           {uid: user, mode: 0o644, body: "b=1\n"},
+		"/tmp/plain.security":                          {uid: root, mode: 0o644, body: "a=1\n"},
+	})
+	fsys.handleUID = &noOwner
+	fsys.links = map[string]bool{p: true}
+
+	cfg, err := Load(fsys, p, JavaHome(p))
+	require.NoError(t, err)
+	assert.Equal(t, []string{p, "/etc/java-21-openjdk/security/extra.security"}, cfg.Files)
+	assert.Equal(t, map[string]string{"jdk.tls.disabledAlgorithms": "SSLv3, TLSv1"}, cfg.Properties)
+
+	cfg, err = Load(fsys, "/tmp/plain.security", "")
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"a": "1"}, cfg.Properties)
+}
+
+// Synthetic: a symlink to something other than a regular file is refused,
+// and an open handle that reports another owner than the path did is refused.
+func TestReadFileRefuses(t *testing.T) {
+	fsys := newOwnerFS(t, map[string]statMeta{
+		"/link-to-pipe": {uid: 0, mode: os.ModeNamedPipe | 0o644, body: "a=1\n"},
+		"/f":            {uid: 0, mode: 0o644, body: "a=1\n"},
+	})
+	fsys.links = map[string]bool{"/link-to-pipe": true}
+	_, err := Load(fsys, "/link-to-pipe", "")
+	assert.ErrorIs(t, err, fs.ErrInvalid)
+
+	other := int64(1000)
+	fsys.handleUID = &other
+	_, err = Load(fsys, "/f", "")
+	assert.ErrorIs(t, err, fs.ErrPermission)
 }

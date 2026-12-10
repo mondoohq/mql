@@ -100,7 +100,7 @@ type loader struct {
 // includable reports whether the file including, described by parent, may
 // pull the target described by fi into the properties (see Load).
 func includable(parent, fi fs.FileInfo) bool {
-	if !fi.Mode().IsRegular() || fi.Size() > maxFileSize {
+	if !regular(fi) || fi.Size() > maxFileSize {
 		return false
 	}
 	pOwner, pKnown := fileOwner(parent)
@@ -111,17 +111,30 @@ func includable(parent, fi fs.FileInfo) bool {
 	return owner == pOwner
 }
 
+// regular reports whether fi, which a file system's Stat returned, describes
+// a regular file. Stat follows symlinks; where it runs stat on the asset (a
+// running container, SSH with sudo) it reports a link to a regular file with
+// the target's type and fs.ModeSymlink beside it.
+func regular(fi fs.FileInfo) bool {
+	return fi.Mode().Type()&^fs.ModeSymlink == 0
+}
+
 // readFile opens p and reads at most maxFileSize bytes of it. allow vets the
 // path's FileInfo before the open (opening a FIFO blocks until a writer
 // appears, and reading some /proc files consumes them) and the handle's
 // after it, which must also be the same kind of file with the same owner. It
 // returns the handle's FileInfo.
+//
+// Where the handle reports no owner but the path did (an open file of a
+// running container is described by the Docker archive API, without one),
+// the handle carries the owner the path reported, which was vetted before
+// the open.
 func readFile(fsys afero.Fs, p string, allow func(fs.FileInfo) bool) ([]byte, fs.FileInfo, error) {
 	pre, err := fsys.Stat(p)
 	if err != nil {
 		return nil, nil, err
 	}
-	if !pre.Mode().IsRegular() || pre.Size() > maxFileSize {
+	if !regular(pre) || pre.Size() > maxFileSize {
 		return nil, nil, fs.ErrInvalid
 	}
 	if !allow(pre) {
@@ -138,7 +151,11 @@ func readFile(fsys afero.Fs, p string, allow func(fs.FileInfo) bool) ([]byte, fs
 	}
 	preOwner, preKnown := fileOwner(pre)
 	owner, known := fileOwner(fi)
-	if !fi.Mode().IsRegular() || fi.Size() > maxFileSize || !allow(fi) ||
+	if preKnown && !known {
+		fi = ownedAs{FileInfo: fi, sys: pre.Sys()}
+		owner, known = preOwner, true
+	}
+	if !regular(fi) || fi.Size() > maxFileSize || !allow(fi) ||
 		preKnown != known || preOwner != owner {
 		return nil, nil, fs.ErrPermission
 	}
@@ -151,6 +168,15 @@ func readFile(fsys afero.Fs, p string, allow func(fs.FileInfo) bool) ([]byte, fs
 	}
 	return data, fi, nil
 }
+
+// ownedAs describes an open file that reports no owner with the owner its
+// path reported, in sys.
+type ownedAs struct {
+	fs.FileInfo
+	sys any
+}
+
+func (o ownedAs) Sys() any { return o.sys }
 
 func anyFile(fs.FileInfo) bool { return true }
 
