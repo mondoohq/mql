@@ -397,7 +397,7 @@ func (m *mqlKernelModule) installBypass() (bool, error) {
 
 func (m *mqlKernelModule) disabled() (bool, error) {
 	rule, err := m.moduleRule()
-	if err != nil || !(rule.blacklisted || rule.installBypass) {
+	if err != nil || (!rule.blacklisted && !rule.installBypass) {
 		return false, err
 	}
 	builtIn, err := m.runningBuiltIn()
