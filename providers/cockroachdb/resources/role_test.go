@@ -4,8 +4,11 @@
 package resources
 
 import (
+	"errors"
 	"reflect"
 	"testing"
+
+	"go.mondoo.com/mql/llx"
 )
 
 func TestParseSessionSettings(t *testing.T) {
@@ -32,9 +35,34 @@ func TestParseRoleOptions(t *testing.T) {
 		"26.4 none":    {[]any{}, []string{}},
 		// Synthetic: NULL column; no target showed this.
 		"null": {nil, []string{}},
+		// Synthetic: a driver that decodes STRING[] into []string; no target showed this.
+		"[]string": {[]string{"NOLOGIN"}, []string{"NOLOGIN"}},
 	} {
-		if got := parseRoleOptions(tc.in); !reflect.DeepEqual(got, tc.want) {
+		got, err := parseRoleOptions(tc.in)
+		if err != nil {
+			t.Errorf("%s: parseRoleOptions(%#v) error: %v", name, tc.in, err)
+			continue
+		}
+		if !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("%s: parseRoleOptions(%#v) = %#v, want %#v", name, tc.in, got, tc.want)
+		}
+	}
+}
+
+func TestParseRoleOptionsRejectsUnknownShapes(t *testing.T) {
+	// Synthetic: shapes no target showed; each must fail as malformed data
+	// instead of reading as "no options".
+	for name, in := range map[string]any{
+		"unknown type":       int64(7),
+		"non-string element": []any{"CREATEDB", int64(1)},
+	} {
+		got, err := parseRoleOptions(in)
+		if err == nil {
+			t.Errorf("%s: parseRoleOptions(%#v) = %#v, want error", name, in, got)
+			continue
+		}
+		if !errors.Is(err, llx.ErrMalformedData) {
+			t.Errorf("%s: error %v is not MalformedData", name, err)
 		}
 	}
 }

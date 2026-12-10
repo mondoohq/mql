@@ -152,7 +152,11 @@ func roleOptions(runtime *plugin.Runtime) (map[string][]string, error) {
 			if err := rows.Scan(&name, &options); err != nil {
 				return nil, err
 			}
-			out[name] = parseRoleOptions(options)
+			parsed, err := parseRoleOptions(options)
+			if err != nil {
+				return nil, err
+			}
+			out[name] = parsed
 		}
 		return out, rows.Err()
 	})
@@ -164,24 +168,32 @@ func roleOptions(runtime *plugin.Runtime) (map[string][]string, error) {
 
 // parseRoleOptions reads the options column of SHOW USERS. CockroachDB 25.x
 // and later report a STRING[]; 24.3 reports one STRING, the options joined
-// with ", ", empty when the role has none.
-func parseRoleOptions(v any) []string {
+// with ", ", empty when the role has none. Any other shape is an error, never
+// an empty list, so a role is not reported as having no options when its
+// options could not be read.
+func parseRoleOptions(v any) ([]string, error) {
 	switch t := v.(type) {
-	case []any:
-		out := make([]string, 0, len(t))
-		for _, o := range t {
-			if s, ok := o.(string); ok {
-				out = append(out, s)
-			}
-		}
-		return out
+	case nil:
+		return []string{}, nil
 	case string:
 		if t == "" {
-			return []string{}
+			return []string{}, nil
 		}
-		return strings.Split(t, ", ")
+		return strings.Split(t, ", "), nil
+	case []string:
+		return t, nil
+	case []any:
+		out := make([]string, 0, len(t))
+		for i, o := range t {
+			s, ok := o.(string)
+			if !ok {
+				return nil, llx.MalformedData(fmt.Errorf("SHOW USERS options element %d is %T, not a string", i, o))
+			}
+			out = append(out, s)
+		}
+		return out, nil
 	default:
-		return []string{}
+		return nil, llx.MalformedData(fmt.Errorf("SHOW USERS options is %T, not a string or string array", v))
 	}
 }
 
