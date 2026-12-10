@@ -18,11 +18,14 @@ import (
 	"testing"
 	"time"
 
+	rawsftp "github.com/pkg/sftp"
+	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
 	"go.mondoo.com/mql/providers/os/connection/shared"
+	"go.mondoo.com/mql/providers/os/connection/ssh/cat"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -676,4 +679,62 @@ func TestCancelledContextIsNotTreatedAsASkippedCredential(t *testing.T) {
 			require.ErrorIs(t, err, context.Canceled)
 		})
 	}
+}
+
+// statRunner answers the stat dialect probe and every stat command with
+// fixed output, as the cat file system sees them under --sudo.
+type statRunner struct{ stat string }
+
+func (r statRunner) RunCommand(command string) (*shared.Command, error) {
+	out := r.stat
+	if strings.HasSuffix(command, "uname -s") {
+		out = "Linux\n"
+	}
+	return &shared.Command{Command: command, Stdout: bytes.NewBufferString(out), Stderr: &bytes.Buffer{}}, nil
+}
+
+// lstatFs is an empty file system whose Lstat reports one dangling symlink,
+// the way the SFTP file system does: Stat of the link finds no target.
+type lstatFs struct {
+	afero.Fs
+	link os.FileInfo
+}
+
+func (f lstatFs) Lstat(string) (os.FileInfo, error) { return f.link, nil }
+
+type sftpLinkInfo struct{ os.FileInfo }
+
+func (sftpLinkInfo) Name() string       { return "dangling-link" }
+func (sftpLinkInfo) Size() int64        { return 19 }
+func (sftpLinkInfo) Mode() os.FileMode  { return os.ModeSymlink | 0o777 }
+func (sftpLinkInfo) ModTime() time.Time { return time.Time{} }
+func (sftpLinkInfo) IsDir() bool        { return false }
+func (sftpLinkInfo) Sys() any           { return &rawsftp.FileStat{UID: 1000, GID: 1000} }
+
+// A dangling symlink is owned by whoever owns the link, as lstat reports it.
+func TestFileInfoDanglingSymlinkOwner(t *testing.T) {
+	t.Run("sudo, cat file system", func(t *testing.T) {
+		// Measured: Ubuntu 27.04 daily 20261201 (uutils stat 0.12), 2026-12-10,
+		// linuxStatScript under sudo for /srv/g05files/dangling-link ->
+		// /nonexistent/target, owned root:root (stat -c "%u %g" prints 0 0).
+		c := &Connection{Sudo: &inventory.Sudo{Active: true, Executable: "sudo"}}
+		c.fs = cat.New(statRunner{stat: "1.19.a1ff.0.0.1796934568.1796934552.66306.unsupported for this operating system\n"})
+
+		fi, err := c.FileInfo("/srv/g05files/dangling-link")
+		require.NoError(t, err)
+		assert.NotZero(t, fi.Mode.FileMode&os.ModeSymlink)
+		assert.Equal(t, int64(19), fi.Size)
+		assert.Equal(t, int64(0), fi.Uid)
+		assert.Equal(t, int64(0), fi.Gid)
+	})
+
+	t.Run("sftp file system", func(t *testing.T) {
+		// Synthetic: a link owned by uid/gid 1000 as the SFTP Lstat reports it; no target showed this.
+		c := &Connection{fs: lstatFs{Fs: afero.NewMemMapFs(), link: sftpLinkInfo{}}}
+
+		fi, err := c.FileInfo("/tmp/dangling-link")
+		require.NoError(t, err)
+		assert.Equal(t, int64(1000), fi.Uid)
+		assert.Equal(t, int64(1000), fi.Gid)
+	})
 }
