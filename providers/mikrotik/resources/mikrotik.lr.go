@@ -25,6 +25,8 @@ const (
 	ResourceMikrotikInterface                    string = "mikrotik.interface"
 	ResourceMikrotikInterfaceBridge              string = "mikrotik.interface.bridge"
 	ResourceMikrotikInterfaceVlan                string = "mikrotik.interface.vlan"
+	ResourceMikrotikInterfaceWireguard           string = "mikrotik.interface.wireguard"
+	ResourceMikrotikInterfaceWireguardPeer       string = "mikrotik.interface.wireguard.peer"
 	ResourceMikrotikInterfaceWifi                string = "mikrotik.interface.wifi"
 	ResourceMikrotikIpAddress                    string = "mikrotik.ip.address"
 	ResourceMikrotikIpv6Address                  string = "mikrotik.ipv6.address"
@@ -119,6 +121,14 @@ func init() {
 		"mikrotik.interface.vlan": {
 			// to override args, implement: initMikrotikInterfaceVlan(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createMikrotikInterfaceVlan,
+		},
+		"mikrotik.interface.wireguard": {
+			// to override args, implement: initMikrotikInterfaceWireguard(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createMikrotikInterfaceWireguard,
+		},
+		"mikrotik.interface.wireguard.peer": {
+			// to override args, implement: initMikrotikInterfaceWireguardPeer(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createMikrotikInterfaceWireguardPeer,
 		},
 		"mikrotik.interface.wifi": {
 			// to override args, implement: initMikrotikInterfaceWifi(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -429,6 +439,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"mikrotik.wifiInterfaces": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMikrotik).GetWifiInterfaces()).ToDataRes(types.Array(types.Resource("mikrotik.interface.wifi")))
+	},
+	"mikrotik.wireguardInterfaces": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMikrotik).GetWireguardInterfaces()).ToDataRes(types.Array(types.Resource("mikrotik.interface.wireguard")))
+	},
+	"mikrotik.wireguardPeers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMikrotik).GetWireguardPeers()).ToDataRes(types.Array(types.Resource("mikrotik.interface.wireguard.peer")))
 	},
 	"mikrotik.ipAddresses": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMikrotik).GetIpAddresses()).ToDataRes(types.Array(types.Resource("mikrotik.ip.address")))
@@ -897,6 +913,66 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"mikrotik.interface.vlan.interface": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMikrotikInterfaceVlan).GetInterface()).ToDataRes(types.Resource("mikrotik.interface"))
+	},
+	"mikrotik.interface.wireguard.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMikrotikInterfaceWireguard).GetName()).ToDataRes(types.String)
+	},
+	"mikrotik.interface.wireguard.listenPort": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMikrotikInterfaceWireguard).GetListenPort()).ToDataRes(types.Int)
+	},
+	"mikrotik.interface.wireguard.publicKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMikrotikInterfaceWireguard).GetPublicKey()).ToDataRes(types.String)
+	},
+	"mikrotik.interface.wireguard.mtu": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMikrotikInterfaceWireguard).GetMtu()).ToDataRes(types.Int)
+	},
+	"mikrotik.interface.wireguard.running": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMikrotikInterfaceWireguard).GetRunning()).ToDataRes(types.Bool)
+	},
+	"mikrotik.interface.wireguard.disabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMikrotikInterfaceWireguard).GetDisabled()).ToDataRes(types.Bool)
+	},
+	"mikrotik.interface.wireguard.comment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMikrotikInterfaceWireguard).GetComment()).ToDataRes(types.String)
+	},
+	"mikrotik.interface.wireguard.peers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMikrotikInterfaceWireguard).GetPeers()).ToDataRes(types.Array(types.Resource("mikrotik.interface.wireguard.peer")))
+	},
+	"mikrotik.interface.wireguard.peer.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMikrotikInterfaceWireguardPeer).GetName()).ToDataRes(types.String)
+	},
+	"mikrotik.interface.wireguard.peer.publicKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMikrotikInterfaceWireguardPeer).GetPublicKey()).ToDataRes(types.String)
+	},
+	"mikrotik.interface.wireguard.peer.hasPresharedKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMikrotikInterfaceWireguardPeer).GetHasPresharedKey()).ToDataRes(types.Bool)
+	},
+	"mikrotik.interface.wireguard.peer.hasPrivateKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMikrotikInterfaceWireguardPeer).GetHasPrivateKey()).ToDataRes(types.Bool)
+	},
+	"mikrotik.interface.wireguard.peer.endpointAddress": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMikrotikInterfaceWireguardPeer).GetEndpointAddress()).ToDataRes(types.String)
+	},
+	"mikrotik.interface.wireguard.peer.endpointPort": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMikrotikInterfaceWireguardPeer).GetEndpointPort()).ToDataRes(types.Int)
+	},
+	"mikrotik.interface.wireguard.peer.allowedAddress": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMikrotikInterfaceWireguardPeer).GetAllowedAddress()).ToDataRes(types.Array(types.String))
+	},
+	"mikrotik.interface.wireguard.peer.persistentKeepalive": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMikrotikInterfaceWireguardPeer).GetPersistentKeepalive()).ToDataRes(types.String)
+	},
+	"mikrotik.interface.wireguard.peer.disabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMikrotikInterfaceWireguardPeer).GetDisabled()).ToDataRes(types.Bool)
+	},
+	"mikrotik.interface.wireguard.peer.dynamic": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMikrotikInterfaceWireguardPeer).GetDynamic()).ToDataRes(types.Bool)
+	},
+	"mikrotik.interface.wireguard.peer.comment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMikrotikInterfaceWireguardPeer).GetComment()).ToDataRes(types.String)
+	},
+	"mikrotik.interface.wireguard.peer.interface": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMikrotikInterfaceWireguardPeer).GetInterface()).ToDataRes(types.Resource("mikrotik.interface.wireguard"))
 	},
 	"mikrotik.interface.wifi.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMikrotikInterfaceWifi).GetName()).ToDataRes(types.String)
@@ -2720,6 +2796,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlMikrotik).WifiInterfaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"mikrotik.wireguardInterfaces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotik).WireguardInterfaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"mikrotik.wireguardPeers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotik).WireguardPeers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"mikrotik.ipAddresses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMikrotik).IpAddresses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -3374,6 +3458,94 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"mikrotik.interface.vlan.interface": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMikrotikInterfaceVlan).Interface, ok = plugin.RawToTValue[*mqlMikrotikInterface](v.Value, v.Error)
+		return
+	},
+	"mikrotik.interface.wireguard.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotikInterfaceWireguard).__id, ok = v.Value.(string)
+		return
+	},
+	"mikrotik.interface.wireguard.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotikInterfaceWireguard).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mikrotik.interface.wireguard.listenPort": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotikInterfaceWireguard).ListenPort, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"mikrotik.interface.wireguard.publicKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotikInterfaceWireguard).PublicKey, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mikrotik.interface.wireguard.mtu": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotikInterfaceWireguard).Mtu, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"mikrotik.interface.wireguard.running": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotikInterfaceWireguard).Running, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"mikrotik.interface.wireguard.disabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotikInterfaceWireguard).Disabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"mikrotik.interface.wireguard.comment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotikInterfaceWireguard).Comment, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mikrotik.interface.wireguard.peers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotikInterfaceWireguard).Peers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"mikrotik.interface.wireguard.peer.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotikInterfaceWireguardPeer).__id, ok = v.Value.(string)
+		return
+	},
+	"mikrotik.interface.wireguard.peer.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotikInterfaceWireguardPeer).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mikrotik.interface.wireguard.peer.publicKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotikInterfaceWireguardPeer).PublicKey, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mikrotik.interface.wireguard.peer.hasPresharedKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotikInterfaceWireguardPeer).HasPresharedKey, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"mikrotik.interface.wireguard.peer.hasPrivateKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotikInterfaceWireguardPeer).HasPrivateKey, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"mikrotik.interface.wireguard.peer.endpointAddress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotikInterfaceWireguardPeer).EndpointAddress, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mikrotik.interface.wireguard.peer.endpointPort": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotikInterfaceWireguardPeer).EndpointPort, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"mikrotik.interface.wireguard.peer.allowedAddress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotikInterfaceWireguardPeer).AllowedAddress, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"mikrotik.interface.wireguard.peer.persistentKeepalive": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotikInterfaceWireguardPeer).PersistentKeepalive, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mikrotik.interface.wireguard.peer.disabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotikInterfaceWireguardPeer).Disabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"mikrotik.interface.wireguard.peer.dynamic": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotikInterfaceWireguardPeer).Dynamic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"mikrotik.interface.wireguard.peer.comment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotikInterfaceWireguardPeer).Comment, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mikrotik.interface.wireguard.peer.interface": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotikInterfaceWireguardPeer).Interface, ok = plugin.RawToTValue[*mqlMikrotikInterfaceWireguard](v.Value, v.Error)
 		return
 	},
 	"mikrotik.interface.wifi.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -5986,6 +6158,8 @@ type mqlMikrotik struct {
 	Bridges              plugin.TValue[[]any]
 	Vlans                plugin.TValue[[]any]
 	WifiInterfaces       plugin.TValue[[]any]
+	WireguardInterfaces  plugin.TValue[[]any]
+	WireguardPeers       plugin.TValue[[]any]
 	IpAddresses          plugin.TValue[[]any]
 	Ipv6Addresses        plugin.TValue[[]any]
 	Routes               plugin.TValue[[]any]
@@ -6219,6 +6393,38 @@ func (c *mqlMikrotik) GetWifiInterfaces() *plugin.TValue[[]any] {
 		}
 
 		return c.wifiInterfaces()
+	})
+}
+
+func (c *mqlMikrotik) GetWireguardInterfaces() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.WireguardInterfaces, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("mikrotik", c.__id, "wireguardInterfaces")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.wireguardInterfaces()
+	})
+}
+
+func (c *mqlMikrotik) GetWireguardPeers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.WireguardPeers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("mikrotik", c.__id, "wireguardPeers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.wireguardPeers()
 	})
 }
 
@@ -7926,6 +8132,208 @@ func (c *mqlMikrotikInterfaceVlan) GetInterface() *plugin.TValue[*mqlMikrotikInt
 			}
 			if d != nil {
 				return d.Value.(*mqlMikrotikInterface), nil
+			}
+		}
+
+		return c.compute_interface()
+	})
+}
+
+// mqlMikrotikInterfaceWireguard for the mikrotik.interface.wireguard resource
+type mqlMikrotikInterfaceWireguard struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlMikrotikInterfaceWireguardInternal it will be used here
+	Name       plugin.TValue[string]
+	ListenPort plugin.TValue[int64]
+	PublicKey  plugin.TValue[string]
+	Mtu        plugin.TValue[int64]
+	Running    plugin.TValue[bool]
+	Disabled   plugin.TValue[bool]
+	Comment    plugin.TValue[string]
+	Peers      plugin.TValue[[]any]
+}
+
+// createMikrotikInterfaceWireguard creates a new instance of this resource
+func createMikrotikInterfaceWireguard(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlMikrotikInterfaceWireguard{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("mikrotik.interface.wireguard", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlMikrotikInterfaceWireguard) MqlName() string {
+	return "mikrotik.interface.wireguard"
+}
+
+func (c *mqlMikrotikInterfaceWireguard) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlMikrotikInterfaceWireguard) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlMikrotikInterfaceWireguard) GetListenPort() *plugin.TValue[int64] {
+	return &c.ListenPort
+}
+
+func (c *mqlMikrotikInterfaceWireguard) GetPublicKey() *plugin.TValue[string] {
+	return &c.PublicKey
+}
+
+func (c *mqlMikrotikInterfaceWireguard) GetMtu() *plugin.TValue[int64] {
+	return &c.Mtu
+}
+
+func (c *mqlMikrotikInterfaceWireguard) GetRunning() *plugin.TValue[bool] {
+	return &c.Running
+}
+
+func (c *mqlMikrotikInterfaceWireguard) GetDisabled() *plugin.TValue[bool] {
+	return &c.Disabled
+}
+
+func (c *mqlMikrotikInterfaceWireguard) GetComment() *plugin.TValue[string] {
+	return &c.Comment
+}
+
+func (c *mqlMikrotikInterfaceWireguard) GetPeers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Peers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("mikrotik.interface.wireguard", c.__id, "peers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.peers()
+	})
+}
+
+// mqlMikrotikInterfaceWireguardPeer for the mikrotik.interface.wireguard.peer resource
+type mqlMikrotikInterfaceWireguardPeer struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlMikrotikInterfaceWireguardPeerInternal
+	Name                plugin.TValue[string]
+	PublicKey           plugin.TValue[string]
+	HasPresharedKey     plugin.TValue[bool]
+	HasPrivateKey       plugin.TValue[bool]
+	EndpointAddress     plugin.TValue[string]
+	EndpointPort        plugin.TValue[int64]
+	AllowedAddress      plugin.TValue[[]any]
+	PersistentKeepalive plugin.TValue[string]
+	Disabled            plugin.TValue[bool]
+	Dynamic             plugin.TValue[bool]
+	Comment             plugin.TValue[string]
+	Interface           plugin.TValue[*mqlMikrotikInterfaceWireguard]
+}
+
+// createMikrotikInterfaceWireguardPeer creates a new instance of this resource
+func createMikrotikInterfaceWireguardPeer(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlMikrotikInterfaceWireguardPeer{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("mikrotik.interface.wireguard.peer", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlMikrotikInterfaceWireguardPeer) MqlName() string {
+	return "mikrotik.interface.wireguard.peer"
+}
+
+func (c *mqlMikrotikInterfaceWireguardPeer) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlMikrotikInterfaceWireguardPeer) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlMikrotikInterfaceWireguardPeer) GetPublicKey() *plugin.TValue[string] {
+	return &c.PublicKey
+}
+
+func (c *mqlMikrotikInterfaceWireguardPeer) GetHasPresharedKey() *plugin.TValue[bool] {
+	return &c.HasPresharedKey
+}
+
+func (c *mqlMikrotikInterfaceWireguardPeer) GetHasPrivateKey() *plugin.TValue[bool] {
+	return &c.HasPrivateKey
+}
+
+func (c *mqlMikrotikInterfaceWireguardPeer) GetEndpointAddress() *plugin.TValue[string] {
+	return &c.EndpointAddress
+}
+
+func (c *mqlMikrotikInterfaceWireguardPeer) GetEndpointPort() *plugin.TValue[int64] {
+	return &c.EndpointPort
+}
+
+func (c *mqlMikrotikInterfaceWireguardPeer) GetAllowedAddress() *plugin.TValue[[]any] {
+	return &c.AllowedAddress
+}
+
+func (c *mqlMikrotikInterfaceWireguardPeer) GetPersistentKeepalive() *plugin.TValue[string] {
+	return &c.PersistentKeepalive
+}
+
+func (c *mqlMikrotikInterfaceWireguardPeer) GetDisabled() *plugin.TValue[bool] {
+	return &c.Disabled
+}
+
+func (c *mqlMikrotikInterfaceWireguardPeer) GetDynamic() *plugin.TValue[bool] {
+	return &c.Dynamic
+}
+
+func (c *mqlMikrotikInterfaceWireguardPeer) GetComment() *plugin.TValue[string] {
+	return &c.Comment
+}
+
+func (c *mqlMikrotikInterfaceWireguardPeer) GetInterface() *plugin.TValue[*mqlMikrotikInterfaceWireguard] {
+	return plugin.GetOrCompute[*mqlMikrotikInterfaceWireguard](&c.Interface, func() (*mqlMikrotikInterfaceWireguard, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("mikrotik.interface.wireguard.peer", c.__id, "interface")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlMikrotikInterfaceWireguard), nil
 			}
 		}
 
