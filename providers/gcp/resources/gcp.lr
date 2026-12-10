@@ -1906,6 +1906,16 @@ private gcp.project.computeService {
   projectOsLoginEnabled() bool
   // Whether project-wide SSH keys are blocked (project commonInstanceMetadata item 'block-project-ssh-keys' is TRUE)
   projectBlockProjectSshKeys() bool
+  // Project-wide SSH public keys set in metadata
+  //
+  // One entry per key in the project `commonInstanceMetadata` `ssh-keys`
+  // value and the legacy `sshKeys` value. These keys grant SSH access to every
+  // VM that does not block project keys (instance `blockProjectSshKeysEnabled`)
+  // and does not use OS Login. Each entry carries the `username`, the key
+  // `algorithm` (for example ssh-rsa, ecdsa-sha2-nistp256, ssh-ed25519), key
+  // size in `bits`, the raw `publicKey`, and any trailing `comment`. Empty when
+  // no project-wide keys are set.
+  projectSshKeys() []dict
   // Whether serial port access is enabled project-wide (project commonInstanceMetadata item 'serial-port-enable' is TRUE)
   projectSerialPortEnabled() bool
   // Whether this project is a Shared VPC host project, lending its networks to other projects
