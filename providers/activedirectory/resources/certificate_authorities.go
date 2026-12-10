@@ -212,9 +212,12 @@ func derCertificatesToResources(runtime *plugin.Runtime, ders [][]byte) ([]any, 
 	if err != nil {
 		return nil, err
 	}
+	if list.Error != nil {
+		return nil, list.Error
+	}
 	items, ok := list.Value.([]any)
 	if !ok {
-		return []any{}, nil
+		return nil, errors.New("unexpected certificate list type")
 	}
 	return items, nil
 }
