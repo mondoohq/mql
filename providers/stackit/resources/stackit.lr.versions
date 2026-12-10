@@ -278,8 +278,11 @@ stackit.image.uefi 14.3.5
 stackit.image.updatedAt 13.0.0
 stackit.images 13.0.0
 stackit.keyPair 13.0.0
+stackit.keyPair.algorithm 14.7.2
+stackit.keyPair.bits 14.7.2
 stackit.keyPair.createdAt 13.0.0
 stackit.keyPair.fingerprint 13.0.0
+stackit.keyPair.fingerprintSha256 14.7.2
 stackit.keyPair.labels 13.0.0
 stackit.keyPair.name 13.0.0
 stackit.keyPair.publicKey 13.0.0

@@ -1955,6 +1955,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"stackit.keyPair.publicKey": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitKeyPair).GetPublicKey()).ToDataRes(types.String)
 	},
+	"stackit.keyPair.algorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitKeyPair).GetAlgorithm()).ToDataRes(types.String)
+	},
+	"stackit.keyPair.bits": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitKeyPair).GetBits()).ToDataRes(types.Int)
+	},
+	"stackit.keyPair.fingerprintSha256": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitKeyPair).GetFingerprintSha256()).ToDataRes(types.String)
+	},
 	"stackit.keyPair.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitKeyPair).GetCreatedAt()).ToDataRes(types.Time)
 	},
@@ -7030,6 +7039,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"stackit.keyPair.publicKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitKeyPair).PublicKey, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.keyPair.algorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitKeyPair).Algorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.keyPair.bits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitKeyPair).Bits, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"stackit.keyPair.fingerprintSha256": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitKeyPair).FingerprintSha256, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"stackit.keyPair.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -16465,12 +16486,15 @@ type mqlStackitKeyPair struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlStackitKeyPairInternal it will be used here
-	Name        plugin.TValue[string]
-	Fingerprint plugin.TValue[string]
-	PublicKey   plugin.TValue[string]
-	CreatedAt   plugin.TValue[*time.Time]
-	UpdatedAt   plugin.TValue[*time.Time]
-	Labels      plugin.TValue[map[string]any]
+	Name              plugin.TValue[string]
+	Fingerprint       plugin.TValue[string]
+	PublicKey         plugin.TValue[string]
+	Algorithm         plugin.TValue[string]
+	Bits              plugin.TValue[int64]
+	FingerprintSha256 plugin.TValue[string]
+	CreatedAt         plugin.TValue[*time.Time]
+	UpdatedAt         plugin.TValue[*time.Time]
+	Labels            plugin.TValue[map[string]any]
 }
 
 // createStackitKeyPair creates a new instance of this resource
@@ -16520,6 +16544,18 @@ func (c *mqlStackitKeyPair) GetFingerprint() *plugin.TValue[string] {
 
 func (c *mqlStackitKeyPair) GetPublicKey() *plugin.TValue[string] {
 	return &c.PublicKey
+}
+
+func (c *mqlStackitKeyPair) GetAlgorithm() *plugin.TValue[string] {
+	return &c.Algorithm
+}
+
+func (c *mqlStackitKeyPair) GetBits() *plugin.TValue[int64] {
+	return &c.Bits
+}
+
+func (c *mqlStackitKeyPair) GetFingerprintSha256() *plugin.TValue[string] {
+	return &c.FingerprintSha256
 }
 
 func (c *mqlStackitKeyPair) GetCreatedAt() *plugin.TValue[*time.Time] {
