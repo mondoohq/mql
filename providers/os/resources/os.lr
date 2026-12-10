@@ -25556,6 +25556,62 @@ private solaris.audit.plugin @defaults("name active") {
   attributes map[string]string
 }
 
+// Solaris Image Packaging System (IPS) image
+//
+// The package image configuration as `pkg` reports it: every image
+// property (`properties`, from `pkg property`), the policy package
+// signatures are checked against (`signaturePolicy`,
+// `signatureRequiredNames`), and the package publishers with their origin
+// and mirror repositories (`publishers`, from `pkg publisher`). A publisher
+// can set a stricter signature policy of its own; the policy applied to a
+// package is at least as strict as the stricter of the two. Oracle Solaris
+// only.
+solaris.ips @defaults("signaturePolicy") {
+  // Image properties (pkg property)
+  //
+  // Each value as pkg prints it: True or False for a boolean, a list such
+  // as [] or ['solaris', 'isvpub'] for a list, the string itself otherwise.
+  properties() map[string]string
+  // Signature policy of the image (signature-policy)
+  //
+  // One of ignore, verify (the default), require-signatures, or
+  // require-names.
+  signaturePolicy() string
+  // Names a signing certificate must carry as its common name under the require-names policy (signature-required-names)
+  signatureRequiredNames() []string
+  // Publishers in search order (pkg publisher)
+  publishers() []solaris.ips.publisher
+}
+
+// Solaris IPS package publisher
+private solaris.ips.publisher @defaults("name enabled origins") {
+  // Publisher name, such as solaris
+  name string
+  // Whether the publisher is enabled
+  enabled bool
+  // Whether packages stay with this publisher on update (sticky)
+  sticky bool
+  // Whether the publisher comes from the system repository of the global zone (syspub)
+  syspub bool
+  // Origin repository URIs, including disabled ones
+  //
+  // Credentials in a URI are replaced with xxxxx.
+  origins []string
+  // Origin repository URIs that are disabled
+  //
+  // Credentials in a URI are replaced with xxxxx.
+  disabledOrigins []string
+  // Mirror repository URIs
+  //
+  // Credentials in a URI are replaced with xxxxx.
+  mirrors []string
+  // Proxy of each origin or mirror URI that has one, keyed by the URI
+  //
+  // Several proxies are joined with a comma and a space. Credentials in a
+  // URI are replaced with xxxxx.
+  proxies map[string]string
+}
+
 // Solaris core file configuration
 //
 // How the system writes core files, as `coreadm` reports it: the global

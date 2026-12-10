@@ -739,6 +739,8 @@ const (
 	ResourceSolarisIpadmInterfaceProperty                  string = "solaris.ipadm.interfaceProperty"
 	ResourceSolarisAudit                                   string = "solaris.audit"
 	ResourceSolarisAuditPlugin                             string = "solaris.audit.plugin"
+	ResourceSolarisIps                                     string = "solaris.ips"
+	ResourceSolarisIpsPublisher                            string = "solaris.ips.publisher"
 	ResourceSolarisCoreadm                                 string = "solaris.coreadm"
 	ResourceSolarisSecurityExtensions                      string = "solaris.securityExtensions"
 	ResourceSolarisSecurityExtension                       string = "solaris.securityExtension"
@@ -3805,6 +3807,14 @@ func init() {
 		"solaris.audit.plugin": {
 			// to override args, implement: initSolarisAuditPlugin(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createSolarisAuditPlugin,
+		},
+		"solaris.ips": {
+			// to override args, implement: initSolarisIps(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createSolarisIps,
+		},
+		"solaris.ips.publisher": {
+			// to override args, implement: initSolarisIpsPublisher(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createSolarisIpsPublisher,
 		},
 		"solaris.coreadm": {
 			// to override args, implement: initSolarisCoreadm(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -22276,6 +22286,42 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"solaris.audit.plugin.attributes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSolarisAuditPlugin).GetAttributes()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"solaris.ips.properties": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisIps).GetProperties()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"solaris.ips.signaturePolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisIps).GetSignaturePolicy()).ToDataRes(types.String)
+	},
+	"solaris.ips.signatureRequiredNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisIps).GetSignatureRequiredNames()).ToDataRes(types.Array(types.String))
+	},
+	"solaris.ips.publishers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisIps).GetPublishers()).ToDataRes(types.Array(types.Resource("solaris.ips.publisher")))
+	},
+	"solaris.ips.publisher.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisIpsPublisher).GetName()).ToDataRes(types.String)
+	},
+	"solaris.ips.publisher.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisIpsPublisher).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"solaris.ips.publisher.sticky": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisIpsPublisher).GetSticky()).ToDataRes(types.Bool)
+	},
+	"solaris.ips.publisher.syspub": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisIpsPublisher).GetSyspub()).ToDataRes(types.Bool)
+	},
+	"solaris.ips.publisher.origins": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisIpsPublisher).GetOrigins()).ToDataRes(types.Array(types.String))
+	},
+	"solaris.ips.publisher.disabledOrigins": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisIpsPublisher).GetDisabledOrigins()).ToDataRes(types.Array(types.String))
+	},
+	"solaris.ips.publisher.mirrors": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisIpsPublisher).GetMirrors()).ToDataRes(types.Array(types.String))
+	},
+	"solaris.ips.publisher.proxies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisIpsPublisher).GetProxies()).ToDataRes(types.Map(types.String, types.String))
 	},
 	"solaris.coreadm.globalPattern": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSolarisCoreadm).GetGlobalPattern()).ToDataRes(types.String)
@@ -53362,6 +53408,62 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"solaris.audit.plugin.attributes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlSolarisAuditPlugin).Attributes, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"solaris.ips.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisIps).__id, ok = v.Value.(string)
+		return
+	},
+	"solaris.ips.properties": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisIps).Properties, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"solaris.ips.signaturePolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisIps).SignaturePolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.ips.signatureRequiredNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisIps).SignatureRequiredNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"solaris.ips.publishers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisIps).Publishers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"solaris.ips.publisher.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisIpsPublisher).__id, ok = v.Value.(string)
+		return
+	},
+	"solaris.ips.publisher.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisIpsPublisher).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.ips.publisher.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisIpsPublisher).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"solaris.ips.publisher.sticky": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisIpsPublisher).Sticky, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"solaris.ips.publisher.syspub": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisIpsPublisher).Syspub, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"solaris.ips.publisher.origins": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisIpsPublisher).Origins, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"solaris.ips.publisher.disabledOrigins": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisIpsPublisher).DisabledOrigins, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"solaris.ips.publisher.mirrors": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisIpsPublisher).Mirrors, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"solaris.ips.publisher.proxies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisIpsPublisher).Proxies, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
 	"solaris.coreadm.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -134982,6 +135084,167 @@ func (c *mqlSolarisAuditPlugin) GetActive() *plugin.TValue[bool] {
 
 func (c *mqlSolarisAuditPlugin) GetAttributes() *plugin.TValue[map[string]any] {
 	return &c.Attributes
+}
+
+// mqlSolarisIps for the solaris.ips resource
+type mqlSolarisIps struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlSolarisIpsInternal
+	Properties             plugin.TValue[map[string]any]
+	SignaturePolicy        plugin.TValue[string]
+	SignatureRequiredNames plugin.TValue[[]any]
+	Publishers             plugin.TValue[[]any]
+}
+
+// createSolarisIps creates a new instance of this resource
+func createSolarisIps(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlSolarisIps{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("solaris.ips", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlSolarisIps) MqlName() string {
+	return "solaris.ips"
+}
+
+func (c *mqlSolarisIps) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlSolarisIps) GetProperties() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Properties, func() (map[string]any, error) {
+		return c.properties()
+	})
+}
+
+func (c *mqlSolarisIps) GetSignaturePolicy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.SignaturePolicy, func() (string, error) {
+		return c.signaturePolicy()
+	})
+}
+
+func (c *mqlSolarisIps) GetSignatureRequiredNames() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SignatureRequiredNames, func() ([]any, error) {
+		return c.signatureRequiredNames()
+	})
+}
+
+func (c *mqlSolarisIps) GetPublishers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Publishers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("solaris.ips", c.__id, "publishers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.publishers()
+	})
+}
+
+// mqlSolarisIpsPublisher for the solaris.ips.publisher resource
+type mqlSolarisIpsPublisher struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlSolarisIpsPublisherInternal it will be used here
+	Name            plugin.TValue[string]
+	Enabled         plugin.TValue[bool]
+	Sticky          plugin.TValue[bool]
+	Syspub          plugin.TValue[bool]
+	Origins         plugin.TValue[[]any]
+	DisabledOrigins plugin.TValue[[]any]
+	Mirrors         plugin.TValue[[]any]
+	Proxies         plugin.TValue[map[string]any]
+}
+
+// createSolarisIpsPublisher creates a new instance of this resource
+func createSolarisIpsPublisher(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlSolarisIpsPublisher{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("solaris.ips.publisher", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlSolarisIpsPublisher) MqlName() string {
+	return "solaris.ips.publisher"
+}
+
+func (c *mqlSolarisIpsPublisher) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlSolarisIpsPublisher) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlSolarisIpsPublisher) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlSolarisIpsPublisher) GetSticky() *plugin.TValue[bool] {
+	return &c.Sticky
+}
+
+func (c *mqlSolarisIpsPublisher) GetSyspub() *plugin.TValue[bool] {
+	return &c.Syspub
+}
+
+func (c *mqlSolarisIpsPublisher) GetOrigins() *plugin.TValue[[]any] {
+	return &c.Origins
+}
+
+func (c *mqlSolarisIpsPublisher) GetDisabledOrigins() *plugin.TValue[[]any] {
+	return &c.DisabledOrigins
+}
+
+func (c *mqlSolarisIpsPublisher) GetMirrors() *plugin.TValue[[]any] {
+	return &c.Mirrors
+}
+
+func (c *mqlSolarisIpsPublisher) GetProxies() *plugin.TValue[map[string]any] {
+	return &c.Proxies
 }
 
 // mqlSolarisCoreadm for the solaris.coreadm resource
