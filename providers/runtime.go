@@ -361,7 +361,18 @@ func (r *Runtime) crossProviderAsset() *inventory.Asset {
 	return asset
 }
 
+// providerConnector is a coordinator that starts a provider and connects it to
+// a runtime in one step, so that no other runtime's RemoveRuntime sees the
+// provider as unused in between (see coordinator.addProviderTo).
+type providerConnector interface {
+	addProviderTo(r *Runtime, id string) (*ConnectedProvider, error)
+}
+
 func (r *Runtime) addProvider(id string) (*ConnectedProvider, error) {
+	if pc, ok := r.coordinator.(providerConnector); ok {
+		return pc.addProviderTo(r, id)
+	}
+
 	// TODO: we need to detect only the shared running providers
 	running, err := r.coordinator.GetRunningProvider(id, r.AutoUpdate)
 	if err != nil {

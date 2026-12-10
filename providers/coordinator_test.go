@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"path/filepath"
 	"runtime"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/cockroachdb/errors"
 	"github.com/stretchr/testify/assert"
@@ -606,4 +608,60 @@ func TestRemoveRuntime_AnotherRuntimeOfTheSameAsset(t *testing.T) {
 	c.RemoveRuntime(first)
 	assert.Same(t, second, c.runtimes["asset"])
 	assert.Contains(t, c.runningByID, "provider1")
+}
+
+// A provider that addProvider hands to a runtime must not be shut down by
+// another runtime's RemoveRuntime, which stops every provider that no runtime
+// has connected. Before the provider was connected under the coordinator lock,
+// RemoveRuntime could run between GetRunningProvider and AddConnectedProvider
+// and stop the provider the runtime was about to use. Scans then failed with a
+// provider crash (`uptime=1ms trigger=local-kill`).
+//
+// The hook removes the only runtime that held the provider at the moment the
+// connecting runtime has picked it, and gives the removal time to finish. It
+// has to wait for the connect instead, and then finds the provider in use.
+func TestAddProvider_NotShutDownByConcurrentRemoveRuntime(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	c := &coordinator{
+		runningByID: map[string]*RunningProvider{},
+		runtimes:    map[string]*Runtime{},
+	}
+
+	var shutDown atomic.Bool
+	mockPlugin := NewMockProviderPlugin(ctrl)
+	mockPlugin.EXPECT().Shutdown(gomock.Any()).AnyTimes().DoAndReturn(
+		func(*pp.ShutdownReq) (*pp.ShutdownRes, error) {
+			shutDown.Store(true)
+			return &pp.ShutdownRes{}, nil
+		})
+	running := &RunningProvider{ID: "race", Name: "race", Plugin: mockPlugin}
+	c.runningByID[running.ID] = running
+
+	holder := c.newRuntime()
+	holder.AddConnectedProvider(&ConnectedProvider{Instance: running})
+	// Runtime.Close marks the runtime closed before it calls RemoveRuntime.
+	holder.isClosed = true
+	starting := c.newRuntime()
+
+	removed := make(chan struct{})
+	testHookProviderPicked = func() {
+		testHookProviderPicked = nil
+		go func() {
+			c.RemoveRuntime(holder)
+			close(removed)
+		}()
+		select {
+		case <-removed:
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	t.Cleanup(func() { testHookProviderPicked = nil })
+
+	_, err := starting.addProvider(running.ID)
+	require.NoError(t, err)
+	<-removed
+
+	assert.Contains(t, starting.ConnectedProviderIDs(), running.ID)
+	assert.False(t, shutDown.Load(), "the provider was shut down while a runtime held it")
+	assert.Contains(t, c.runningByID, running.ID)
 }
