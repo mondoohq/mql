@@ -5987,6 +5987,7 @@ solaris.ipadm.interfaceProperty.protocol 14.61.5
 solaris.ipadm.property 14.61.5
 solaris.ipadm.property.current 14.61.5
 solaris.ipadm.property.default 14.61.5
+solaris.ipadm.property.exists 14.63.2
 solaris.ipadm.property.name 14.61.5
 solaris.ipadm.property.persistent 14.61.5
 solaris.ipadm.property.possible 14.61.5

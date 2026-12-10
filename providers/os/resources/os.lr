@@ -25337,6 +25337,12 @@ solaris.ipadm.property @defaults("protocol name current") {
   protocol string
   // Property name
   name string
+  // Whether this Solaris release has the property
+  //
+  // False when ipadm reports the property as unknown, for example a private
+  // property a later release removed. current, persistent and default are
+  // then null and possible is empty.
+  exists bool
   // Value in effect (CURRENT)
   //
   // Null when ipadm reports no value or an unknown one.

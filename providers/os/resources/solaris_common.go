@@ -28,29 +28,45 @@ func requireSolaris(runtime *plugin.Runtime, resource string) error {
 // runSolarisCommand runs a command and returns its standard output. A
 // non-zero exit is an error carrying stderr, classified by solarisCommandError.
 func runSolarisCommand(runtime *plugin.Runtime, command string) (string, error) {
+	res, err := execSolarisCommand(runtime, command)
+	if err != nil {
+		return "", err
+	}
+	if res.exit != 0 {
+		return "", solarisCommandError(command, res.exit, res.stderr)
+	}
+	return res.stdout, nil
+}
+
+type solarisCommandResult struct {
+	stdout string
+	stderr string
+	exit   int64
+}
+
+// execSolarisCommand runs a command and returns its output and exit code,
+// for callers that read stderr before deciding whether the run failed.
+func execSolarisCommand(runtime *plugin.Runtime, command string) (solarisCommandResult, error) {
 	o, err := CreateResource(runtime, "command", map[string]*llx.RawData{
 		"command": llx.StringData(command),
 	})
 	if err != nil {
-		return "", err
+		return solarisCommandResult{}, err
 	}
 	cmd := o.(*mqlCommand)
 	exit := cmd.GetExitcode()
 	if exit.Error != nil {
-		return "", exit.Error
+		return solarisCommandResult{}, exit.Error
 	}
 	stdout := cmd.GetStdout()
 	if stdout.Error != nil {
-		return "", stdout.Error
+		return solarisCommandResult{}, stdout.Error
 	}
-	if exit.Data != 0 {
-		stderr := cmd.GetStderr()
-		if stderr.Error != nil {
-			return "", stderr.Error
-		}
-		return "", solarisCommandError(command, exit.Data, stderr.Data)
+	stderr := cmd.GetStderr()
+	if stderr.Error != nil {
+		return solarisCommandResult{}, stderr.Error
 	}
-	return stdout.Data, nil
+	return solarisCommandResult{stdout: stdout.Data, stderr: stderr.Data, exit: exit.Data}, nil
 }
 
 // solarisCommandError builds the error of a failed command. auditconfig

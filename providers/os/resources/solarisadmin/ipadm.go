@@ -29,6 +29,16 @@ type IpadmProperty struct {
 	Possible []string
 }
 
+// IpadmUnknownProperty reports whether ipadm's standard error says the
+// property name is not one this release knows. Solaris 11.4.86 prints
+// "ipadm: warning: '<name>' is not a valid property; ignoring"; SRU 97
+// prints "ipadm: warning: cannot get property '<name>' for '<protocol>':
+// Unknown property". An unknown protocol is "invalid protocol" instead.
+func IpadmUnknownProperty(stderr string) bool {
+	lower := strings.ToLower(stderr)
+	return strings.Contains(lower, "unknown property") || strings.Contains(lower, "is not a valid property")
+}
+
 // ParseShowProp reads `ipadm show-prop -c -o` ShowPropFields output.
 func ParseShowProp(out string) ([]IpadmProperty, error) {
 	return parseIpadm(out, false)

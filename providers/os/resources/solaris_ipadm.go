@@ -47,7 +47,9 @@ func (s *mqlSolarisIpadm) protocolProperties() ([]any, error) {
 	}
 	res := make([]any, 0, len(props))
 	for _, p := range props {
-		r, err := CreateResource(s.MqlRuntime, "solaris.ipadm.property", ipadmPropertyArgs(p))
+		args := ipadmPropertyArgs(p)
+		args["exists"] = llx.BoolTrue
+		r, err := CreateResource(s.MqlRuntime, "solaris.ipadm.property", args)
 		if err != nil {
 			return nil, err
 		}
@@ -102,10 +104,18 @@ func initSolarisIpadmProperty(runtime *plugin.Runtime, args map[string]*llx.RawD
 	if err := requireSolaris(runtime, "solaris.ipadm.property"); err != nil {
 		return nil, nil, err
 	}
-	out, err := runSolarisCommand(runtime, fmt.Sprintf("ipadm show-prop -c -o %s -p %s %s", solarisadmin.ShowPropFields, name, protocol))
+	command := fmt.Sprintf("ipadm show-prop -c -o %s -p %s %s", solarisadmin.ShowPropFields, name, protocol)
+	res, err := execSolarisCommand(runtime, command)
 	if err != nil {
 		return nil, nil, err
 	}
+	if solarisadmin.IpadmUnknownProperty(res.stderr) {
+		return ipadmMissingProperty(protocol, name), nil, nil
+	}
+	if res.exit != 0 {
+		return nil, nil, solarisCommandError(command, res.exit, res.stderr)
+	}
+	out := res.stdout
 	props, err := solarisadmin.ParseShowProp(out)
 	if err != nil {
 		return nil, nil, llx.MalformedData(err)
@@ -129,7 +139,22 @@ func initSolarisIpadmProperty(runtime *plugin.Runtime, args map[string]*llx.RawD
 func ipadmRequestedProperty(p solarisadmin.IpadmProperty, protocol, name string) map[string]*llx.RawData {
 	p.Protocol = protocol
 	p.Name = name
-	return ipadmPropertyArgs(p)
+	args := ipadmPropertyArgs(p)
+	args["exists"] = llx.BoolTrue
+	return args
+}
+
+// ipadmMissingProperty is a property this Solaris release does not know.
+func ipadmMissingProperty(protocol, name string) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"protocol":   llx.StringData(protocol),
+		"name":       llx.StringData(name),
+		"exists":     llx.BoolFalse,
+		"current":    llx.NilData,
+		"persistent": llx.NilData,
+		"default":    llx.NilData,
+		"possible":   llx.ArrayData([]any{}, types.String),
+	}
 }
 
 func ipadmNameArg(args map[string]*llx.RawData, key string) (string, error) {
