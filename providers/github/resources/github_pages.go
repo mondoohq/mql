@@ -67,35 +67,7 @@ func (g *mqlGithubRepository) pages() (*mqlGithubRepositoryPages, error) {
 		return nil, nil
 	}
 
-	args := map[string]*llx.RawData{
-		"__id":          llx.StringData("github.repository.pages/" + ownerLogin + "/" + repoName),
-		"url":           llx.StringDataPtr(pages.URL),
-		"htmlUrl":       llx.StringDataPtr(pages.HTMLURL),
-		"status":        llx.StringDataPtr(pages.Status),
-		"cname":         llx.StringDataPtr(pages.CNAME),
-		"custom404":     llx.BoolData(pages.GetCustom404()),
-		"buildType":     llx.StringDataPtr(pages.BuildType),
-		"public":        llx.BoolData(pages.GetPublic()),
-		"httpsEnforced": llx.BoolData(pages.GetHTTPSEnforced()),
-	}
-
-	if cert := pages.HTTPSCertificate; cert != nil {
-		args["httpsCertificateState"] = llx.StringDataPtr(cert.State)
-		args["httpsCertificateDescription"] = llx.StringDataPtr(cert.Description)
-		args["httpsCertificateDomains"] = llx.ArrayData(convert.SliceAnyToInterface[string](cert.Domains), types.String)
-		args["httpsCertificateExpiresAt"] = llx.StringDataPtr(cert.ExpiresAt)
-	}
-	// When HTTPSCertificate is nil the API has not provisioned one yet; leave
-	// the four fields unset so they read as null rather than empty strings.
-	args["httpsCertificateExpiration"] = llx.TimeDataPtr(pagesCertificateExpiration(pages.HTTPSCertificate))
-
-	if src := pages.Source; src != nil {
-		args["sourceBranch"] = llx.StringDataPtr(src.Branch)
-		args["sourcePath"] = llx.StringDataPtr(src.Path)
-	}
-	// Source is nil for workflow-built sites; leave sourceBranch/sourcePath
-	// unset so consumers can distinguish "legacy build with no branch" from
-	// "workflow build" via null rather than empty string.
+	args := pagesArgs(ownerLogin, repoName, pages)
 
 	res, err := CreateResource(g.MqlRuntime, "github.repository.pages", args)
 	if err != nil {
@@ -117,4 +89,42 @@ func pagesCertificateExpiration(cert *github.PagesHTTPSCertificate) *time.Time {
 		return nil
 	}
 	return &t
+}
+
+// pagesArgs maps a Pages site onto the resource fields. The certificate fields
+// are null while GitHub has not provisioned a certificate (a site without a
+// custom domain never gets one), and sourceBranch/sourcePath are null for
+// workflow-built sites. They are set to typed nulls, not left out: a field the
+// provider never sets is reported by the runtime as a provider bug.
+func pagesArgs(ownerLogin, repoName string, pages *github.Pages) map[string]*llx.RawData {
+	args := map[string]*llx.RawData{
+		"__id":          llx.StringData("github.repository.pages/" + ownerLogin + "/" + repoName),
+		"url":           llx.StringDataPtr(pages.URL),
+		"htmlUrl":       llx.StringDataPtr(pages.HTMLURL),
+		"status":        llx.StringDataPtr(pages.Status),
+		"cname":         llx.StringDataPtr(pages.CNAME),
+		"custom404":     llx.BoolData(pages.GetCustom404()),
+		"buildType":     llx.StringDataPtr(pages.BuildType),
+		"public":        llx.BoolData(pages.GetPublic()),
+		"httpsEnforced": llx.BoolData(pages.GetHTTPSEnforced()),
+
+		"httpsCertificateState":       llx.StringDataPtr(nil),
+		"httpsCertificateDescription": llx.StringDataPtr(nil),
+		"httpsCertificateDomains":     llx.NilData,
+		"httpsCertificateExpiresAt":   llx.StringDataPtr(nil),
+		"httpsCertificateExpiration":  llx.TimeDataPtr(pagesCertificateExpiration(pages.HTTPSCertificate)),
+		"sourceBranch":                llx.StringDataPtr(nil),
+		"sourcePath":                  llx.StringDataPtr(nil),
+	}
+	if cert := pages.HTTPSCertificate; cert != nil {
+		args["httpsCertificateState"] = llx.StringDataPtr(cert.State)
+		args["httpsCertificateDescription"] = llx.StringDataPtr(cert.Description)
+		args["httpsCertificateDomains"] = llx.ArrayData(convert.SliceAnyToInterface[string](cert.Domains), types.String)
+		args["httpsCertificateExpiresAt"] = llx.StringDataPtr(cert.ExpiresAt)
+	}
+	if src := pages.Source; src != nil {
+		args["sourceBranch"] = llx.StringDataPtr(src.Branch)
+		args["sourcePath"] = llx.StringDataPtr(src.Path)
+	}
+	return args
 }
