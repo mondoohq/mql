@@ -11,6 +11,7 @@ opensearch.cluster.name 13.0.0
 opensearch.cluster.negotiatedCipherSuite 14.0.17
 opensearch.cluster.negotiatedKeyExchangeGroup 14.0.17
 opensearch.cluster.negotiatedTlsVersion 14.0.17
+opensearch.cluster.nodeCertificates 14.0.17
 opensearch.cluster.nodeCount 13.0.0
 opensearch.cluster.roleMappings 13.0.0
 opensearch.cluster.roles 13.0.0
@@ -19,6 +20,16 @@ opensearch.cluster.serverCertificates 14.0.17
 opensearch.cluster.users 13.0.0
 opensearch.cluster.uuid 13.0.0
 opensearch.cluster.version 13.0.0
+opensearch.nodeCertificate 14.0.17
+opensearch.nodeCertificate.hasPrivateKey 14.0.17
+opensearch.nodeCertificate.issuerDn 14.0.17
+opensearch.nodeCertificate.layer 14.0.17
+opensearch.nodeCertificate.nodeId 14.0.17
+opensearch.nodeCertificate.nodeName 14.0.17
+opensearch.nodeCertificate.notAfter 14.0.17
+opensearch.nodeCertificate.serialNumber 14.0.17
+opensearch.nodeCertificate.subjectAlternativeNames 14.0.17
+opensearch.nodeCertificate.subjectDn 14.0.17
 opensearch.role 13.0.0
 opensearch.role.clusterPermissions 13.0.0
 opensearch.role.description 13.0.0

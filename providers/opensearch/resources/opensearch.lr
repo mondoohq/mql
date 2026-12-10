@@ -75,6 +75,52 @@ opensearch.cluster @defaults("name version healthStatus") {
   roles() []opensearch.role
   // Role mappings that assign roles to users and backend roles
   roleMappings() []opensearch.roleMapping
+  // TLS certificates each node loaded for its REST and transport layers
+  //
+  // One entry per certificate per node and layer, from the security plugin's
+  // certificates API: the node's own certificate and the CA certificates it
+  // trusts, with subject, issuer, and expiry. Covers the node-to-node
+  // transport certificates, which a TLS scan from outside the cluster usually
+  // cannot reach. Requires OpenSearch 2.15 or later and the
+  // restapi:admin/ssl/certs/info permission (or the admin certificate); an
+  // older cluster gets a not-applicable error.
+  nodeCertificates() []opensearch.nodeCertificate
+}
+
+// TLS certificate loaded by an OpenSearch node
+//
+// A certificate one node loaded for one TLS layer: "http" (the REST API),
+// "transport" (node-to-node traffic), or "transport_client" (the certificate
+// the node presents when it opens a transport connection). hasPrivateKey
+// tells the node's own certificate from the CA certificates it trusts, for
+// example
+// `opensearch.cluster.nodeCertificates.where(hasPrivateKey && notAfter < time.now + 90 * time.day)`.
+opensearch.nodeCertificate @defaults("nodeName layer subjectDn notAfter") {
+  // ID of the node that loaded the certificate
+  nodeId string
+  // Name of the node that loaded the certificate
+  nodeName string
+  // TLS layer the certificate serves: "http", "transport", or "transport_client"
+  layer string
+  // Subject distinguished name
+  subjectDn string
+  // Issuer distinguished name
+  issuerDn string
+  // Serial number, in decimal
+  serialNumber string
+  // Subject alternative names
+  //
+  // As the security plugin renders them: a list of [type, value] pairs, where
+  // type 2 is a DNS name and 7 an IP address, for example
+  // "[[2, localhost], [7, 127.0.0.1]]". Empty when the certificate has none.
+  subjectAlternativeNames string
+  // Whether the node holds the private key for this certificate
+  //
+  // True for the node's own certificate, false for a CA certificate it
+  // trusts.
+  hasPrivateKey bool
+  // Expiry time of the certificate
+  notAfter time
 }
 
 // OpenSearch security posture

@@ -7,6 +7,7 @@ package resources
 
 import (
 	"errors"
+	"time"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -17,6 +18,7 @@ import (
 const (
 	ResourceOpensearch                    string = "opensearch"
 	ResourceOpensearchCluster             string = "opensearch.cluster"
+	ResourceOpensearchNodeCertificate     string = "opensearch.nodeCertificate"
 	ResourceOpensearchSecurity            string = "opensearch.security"
 	ResourceOpensearchUser                string = "opensearch.user"
 	ResourceOpensearchRole                string = "opensearch.role"
@@ -35,6 +37,10 @@ func init() {
 		"opensearch.cluster": {
 			Init:   initOpensearchCluster,
 			Create: createOpensearchCluster,
+		},
+		"opensearch.nodeCertificate": {
+			// to override args, implement: initOpensearchNodeCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOpensearchNodeCertificate,
 		},
 		"opensearch.security": {
 			// to override args, implement: initOpensearchSecurity(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -174,6 +180,36 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"opensearch.cluster.roleMappings": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpensearchCluster).GetRoleMappings()).ToDataRes(types.Array(types.Resource("opensearch.roleMapping")))
+	},
+	"opensearch.cluster.nodeCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensearchCluster).GetNodeCertificates()).ToDataRes(types.Array(types.Resource("opensearch.nodeCertificate")))
+	},
+	"opensearch.nodeCertificate.nodeId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensearchNodeCertificate).GetNodeId()).ToDataRes(types.String)
+	},
+	"opensearch.nodeCertificate.nodeName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensearchNodeCertificate).GetNodeName()).ToDataRes(types.String)
+	},
+	"opensearch.nodeCertificate.layer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensearchNodeCertificate).GetLayer()).ToDataRes(types.String)
+	},
+	"opensearch.nodeCertificate.subjectDn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensearchNodeCertificate).GetSubjectDn()).ToDataRes(types.String)
+	},
+	"opensearch.nodeCertificate.issuerDn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensearchNodeCertificate).GetIssuerDn()).ToDataRes(types.String)
+	},
+	"opensearch.nodeCertificate.serialNumber": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensearchNodeCertificate).GetSerialNumber()).ToDataRes(types.String)
+	},
+	"opensearch.nodeCertificate.subjectAlternativeNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensearchNodeCertificate).GetSubjectAlternativeNames()).ToDataRes(types.String)
+	},
+	"opensearch.nodeCertificate.hasPrivateKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensearchNodeCertificate).GetHasPrivateKey()).ToDataRes(types.Bool)
+	},
+	"opensearch.nodeCertificate.notAfter": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensearchNodeCertificate).GetNotAfter()).ToDataRes(types.Time)
 	},
 	"opensearch.security.anonymousAccessEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpensearchSecurity).GetAnonymousAccessEnabled()).ToDataRes(types.Bool)
@@ -344,6 +380,50 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"opensearch.cluster.roleMappings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpensearchCluster).RoleMappings, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"opensearch.cluster.nodeCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensearchCluster).NodeCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"opensearch.nodeCertificate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensearchNodeCertificate).__id, ok = v.Value.(string)
+		return
+	},
+	"opensearch.nodeCertificate.nodeId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensearchNodeCertificate).NodeId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"opensearch.nodeCertificate.nodeName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensearchNodeCertificate).NodeName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"opensearch.nodeCertificate.layer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensearchNodeCertificate).Layer, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"opensearch.nodeCertificate.subjectDn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensearchNodeCertificate).SubjectDn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"opensearch.nodeCertificate.issuerDn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensearchNodeCertificate).IssuerDn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"opensearch.nodeCertificate.serialNumber": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensearchNodeCertificate).SerialNumber, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"opensearch.nodeCertificate.subjectAlternativeNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensearchNodeCertificate).SubjectAlternativeNames, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"opensearch.nodeCertificate.hasPrivateKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensearchNodeCertificate).HasPrivateKey, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"opensearch.nodeCertificate.notAfter": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensearchNodeCertificate).NotAfter, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"opensearch.security.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -571,6 +651,7 @@ type mqlOpensearchCluster struct {
 	Users                      plugin.TValue[[]any]
 	Roles                      plugin.TValue[[]any]
 	RoleMappings               plugin.TValue[[]any]
+	NodeCertificates           plugin.TValue[[]any]
 }
 
 // createOpensearchCluster creates a new instance of this resource
@@ -733,6 +814,106 @@ func (c *mqlOpensearchCluster) GetRoleMappings() *plugin.TValue[[]any] {
 
 		return c.roleMappings()
 	})
+}
+
+func (c *mqlOpensearchCluster) GetNodeCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.NodeCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("opensearch.cluster", c.__id, "nodeCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.nodeCertificates()
+	})
+}
+
+// mqlOpensearchNodeCertificate for the opensearch.nodeCertificate resource
+type mqlOpensearchNodeCertificate struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOpensearchNodeCertificateInternal it will be used here
+	NodeId                  plugin.TValue[string]
+	NodeName                plugin.TValue[string]
+	Layer                   plugin.TValue[string]
+	SubjectDn               plugin.TValue[string]
+	IssuerDn                plugin.TValue[string]
+	SerialNumber            plugin.TValue[string]
+	SubjectAlternativeNames plugin.TValue[string]
+	HasPrivateKey           plugin.TValue[bool]
+	NotAfter                plugin.TValue[*time.Time]
+}
+
+// createOpensearchNodeCertificate creates a new instance of this resource
+func createOpensearchNodeCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOpensearchNodeCertificate{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("opensearch.nodeCertificate", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOpensearchNodeCertificate) MqlName() string {
+	return "opensearch.nodeCertificate"
+}
+
+func (c *mqlOpensearchNodeCertificate) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOpensearchNodeCertificate) GetNodeId() *plugin.TValue[string] {
+	return &c.NodeId
+}
+
+func (c *mqlOpensearchNodeCertificate) GetNodeName() *plugin.TValue[string] {
+	return &c.NodeName
+}
+
+func (c *mqlOpensearchNodeCertificate) GetLayer() *plugin.TValue[string] {
+	return &c.Layer
+}
+
+func (c *mqlOpensearchNodeCertificate) GetSubjectDn() *plugin.TValue[string] {
+	return &c.SubjectDn
+}
+
+func (c *mqlOpensearchNodeCertificate) GetIssuerDn() *plugin.TValue[string] {
+	return &c.IssuerDn
+}
+
+func (c *mqlOpensearchNodeCertificate) GetSerialNumber() *plugin.TValue[string] {
+	return &c.SerialNumber
+}
+
+func (c *mqlOpensearchNodeCertificate) GetSubjectAlternativeNames() *plugin.TValue[string] {
+	return &c.SubjectAlternativeNames
+}
+
+func (c *mqlOpensearchNodeCertificate) GetHasPrivateKey() *plugin.TValue[bool] {
+	return &c.HasPrivateKey
+}
+
+func (c *mqlOpensearchNodeCertificate) GetNotAfter() *plugin.TValue[*time.Time] {
+	return &c.NotAfter
 }
 
 // mqlOpensearchSecurity for the opensearch.security resource
