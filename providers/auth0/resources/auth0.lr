@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/auth0"
 option go_package = "go.mondoo.com/mql/providers/auth0/resources"
@@ -47,6 +48,11 @@ auth0 @maturity("experimental") @root {
   //
   // Requires the read:groups scope and a tenant with the feature available.
   groups() []auth0.group
+  // Keys the tenant signs ID tokens and access tokens with
+  //
+  // The current, next, previous and revoked application signing keys.
+  // Requires the read:signing_keys scope.
+  signingKeys() []auth0.signingKey
 }
 
 // Auth0 tenant settings
@@ -911,4 +917,47 @@ auth0.group @defaults("name") @maturity("experimental") {
   createdAt time
   // Timestamp when the group was last updated
   updatedAt time
+}
+
+// Auth0 application signing key
+//
+// Key the tenant signs ID tokens and access tokens with, selected by its key
+// ID `kid`, the value tokens carry in their header and the tenant publishes in
+// its JWKS. `certificate` is the key's public certificate with its public key
+// algorithm and size, `current`, `next`, `previous` and `revoked` give its
+// place in the rotation, and `currentSince`, `currentUntil` and `revokedAt`
+// date it. No private key material is exposed.
+auth0.signingKey @defaults("kid current") @maturity("experimental") {
+  // Key ID
+  //
+  // The kid tokens signed with this key carry in their header.
+  kid string
+  // Public certificate of the key
+  //
+  // The certificate with its signature algorithm, public key algorithm and
+  // size, issuer and validity. Null when Auth0 returns no certificate.
+  certificate() network.certificate
+  // Whether the tenant currently signs tokens with this key
+  current bool
+  // Whether this key is the next key, used after the next rotation
+  next bool
+  // Whether this key is the key that was current before the last rotation
+  previous bool
+  // Whether this key is revoked
+  revoked bool
+  // Timestamp when the key became the current key
+  currentSince time
+  // Timestamp when the key stopped being the current key
+  currentUntil time
+  // Timestamp when the key was revoked
+  revokedAt time
+  // Certificate fingerprint
+  //
+  // SHA-1 fingerprint of the certificate as Auth0 reports it, colon-separated
+  // hex.
+  fingerprint string
+  // Certificate thumbprint
+  //
+  // SHA-1 thumbprint of the certificate as Auth0 reports it, hex.
+  thumbprint string
 }

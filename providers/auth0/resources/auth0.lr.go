@@ -34,6 +34,7 @@ const (
 	ResourceAuth0RateLimitPolicy                   string = "auth0.rateLimitPolicy"
 	ResourceAuth0Agent                             string = "auth0.agent"
 	ResourceAuth0Group                             string = "auth0.group"
+	ResourceAuth0SigningKey                        string = "auth0.signingKey"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -111,6 +112,10 @@ func init() {
 		"auth0.group": {
 			// to override args, implement: initAuth0Group(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAuth0Group,
+		},
+		"auth0.signingKey": {
+			// to override args, implement: initAuth0SigningKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAuth0SigningKey,
 		},
 	}
 }
@@ -218,6 +223,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"auth0.groups": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAuth0).GetGroups()).ToDataRes(types.Array(types.Resource("auth0.group")))
+	},
+	"auth0.signingKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0).GetSigningKeys()).ToDataRes(types.Array(types.Resource("auth0.signingKey")))
 	},
 	"auth0.tenant.friendlyName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAuth0Tenant).GetFriendlyName()).ToDataRes(types.String)
@@ -843,6 +851,39 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"auth0.group.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAuth0Group).GetUpdatedAt()).ToDataRes(types.Time)
 	},
+	"auth0.signingKey.kid": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0SigningKey).GetKid()).ToDataRes(types.String)
+	},
+	"auth0.signingKey.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0SigningKey).GetCertificate()).ToDataRes(types.Resource("certificate"))
+	},
+	"auth0.signingKey.current": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0SigningKey).GetCurrent()).ToDataRes(types.Bool)
+	},
+	"auth0.signingKey.next": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0SigningKey).GetNext()).ToDataRes(types.Bool)
+	},
+	"auth0.signingKey.previous": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0SigningKey).GetPrevious()).ToDataRes(types.Bool)
+	},
+	"auth0.signingKey.revoked": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0SigningKey).GetRevoked()).ToDataRes(types.Bool)
+	},
+	"auth0.signingKey.currentSince": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0SigningKey).GetCurrentSince()).ToDataRes(types.Time)
+	},
+	"auth0.signingKey.currentUntil": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0SigningKey).GetCurrentUntil()).ToDataRes(types.Time)
+	},
+	"auth0.signingKey.revokedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0SigningKey).GetRevokedAt()).ToDataRes(types.Time)
+	},
+	"auth0.signingKey.fingerprint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0SigningKey).GetFingerprint()).ToDataRes(types.String)
+	},
+	"auth0.signingKey.thumbprint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuth0SigningKey).GetThumbprint()).ToDataRes(types.String)
+	},
 }
 
 func GetData(resource plugin.Resource, field string, args map[string]*llx.RawData) *plugin.DataRes {
@@ -905,6 +946,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"auth0.groups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAuth0).Groups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"auth0.signingKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0).SigningKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"auth0.tenant.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1807,6 +1852,54 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAuth0Group).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"auth0.signingKey.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0SigningKey).__id, ok = v.Value.(string)
+		return
+	},
+	"auth0.signingKey.kid": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0SigningKey).Kid, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"auth0.signingKey.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0SigningKey).Certificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
+	"auth0.signingKey.current": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0SigningKey).Current, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"auth0.signingKey.next": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0SigningKey).Next, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"auth0.signingKey.previous": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0SigningKey).Previous, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"auth0.signingKey.revoked": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0SigningKey).Revoked, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"auth0.signingKey.currentSince": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0SigningKey).CurrentSince, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"auth0.signingKey.currentUntil": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0SigningKey).CurrentUntil, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"auth0.signingKey.revokedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0SigningKey).RevokedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"auth0.signingKey.fingerprint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0SigningKey).Fingerprint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"auth0.signingKey.thumbprint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuth0SigningKey).Thumbprint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 }
 
 func SetData(resource plugin.Resource, field string, val *llx.RawData) error {
@@ -1848,6 +1941,7 @@ type mqlAuth0 struct {
 	RateLimitPolicies plugin.TValue[[]any]
 	Agents            plugin.TValue[[]any]
 	Groups            plugin.TValue[[]any]
+	SigningKeys       plugin.TValue[[]any]
 }
 
 // createAuth0 creates a new instance of this resource
@@ -2076,6 +2170,22 @@ func (c *mqlAuth0) GetGroups() *plugin.TValue[[]any] {
 		}
 
 		return c.groups()
+	})
+}
+
+func (c *mqlAuth0) GetSigningKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SigningKeys, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("auth0", c.__id, "signingKeys")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.signingKeys()
 	})
 }
 
@@ -3998,4 +4108,110 @@ func (c *mqlAuth0Group) GetCreatedAt() *plugin.TValue[*time.Time] {
 
 func (c *mqlAuth0Group) GetUpdatedAt() *plugin.TValue[*time.Time] {
 	return &c.UpdatedAt
+}
+
+// mqlAuth0SigningKey for the auth0.signingKey resource
+type mqlAuth0SigningKey struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAuth0SigningKeyInternal
+	Kid          plugin.TValue[string]
+	Certificate  plugin.TValue[plugin.Resource]
+	Current      plugin.TValue[bool]
+	Next         plugin.TValue[bool]
+	Previous     plugin.TValue[bool]
+	Revoked      plugin.TValue[bool]
+	CurrentSince plugin.TValue[*time.Time]
+	CurrentUntil plugin.TValue[*time.Time]
+	RevokedAt    plugin.TValue[*time.Time]
+	Fingerprint  plugin.TValue[string]
+	Thumbprint   plugin.TValue[string]
+}
+
+// createAuth0SigningKey creates a new instance of this resource
+func createAuth0SigningKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAuth0SigningKey{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("auth0.signingKey", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAuth0SigningKey) MqlName() string {
+	return "auth0.signingKey"
+}
+
+func (c *mqlAuth0SigningKey) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAuth0SigningKey) GetKid() *plugin.TValue[string] {
+	return &c.Kid
+}
+
+func (c *mqlAuth0SigningKey) GetCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.Certificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("auth0.signingKey", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.certificate()
+	})
+}
+
+func (c *mqlAuth0SigningKey) GetCurrent() *plugin.TValue[bool] {
+	return &c.Current
+}
+
+func (c *mqlAuth0SigningKey) GetNext() *plugin.TValue[bool] {
+	return &c.Next
+}
+
+func (c *mqlAuth0SigningKey) GetPrevious() *plugin.TValue[bool] {
+	return &c.Previous
+}
+
+func (c *mqlAuth0SigningKey) GetRevoked() *plugin.TValue[bool] {
+	return &c.Revoked
+}
+
+func (c *mqlAuth0SigningKey) GetCurrentSince() *plugin.TValue[*time.Time] {
+	return &c.CurrentSince
+}
+
+func (c *mqlAuth0SigningKey) GetCurrentUntil() *plugin.TValue[*time.Time] {
+	return &c.CurrentUntil
+}
+
+func (c *mqlAuth0SigningKey) GetRevokedAt() *plugin.TValue[*time.Time] {
+	return &c.RevokedAt
+}
+
+func (c *mqlAuth0SigningKey) GetFingerprint() *plugin.TValue[string] {
+	return &c.Fingerprint
+}
+
+func (c *mqlAuth0SigningKey) GetThumbprint() *plugin.TValue[string] {
+	return &c.Thumbprint
 }
