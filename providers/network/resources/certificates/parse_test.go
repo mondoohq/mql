@@ -86,3 +86,59 @@ func TestParseCertsFromPEMPartial_AllGood(t *testing.T) {
 	assert.Equal(t, 17, len(certs))
 	assert.Equal(t, 0, skipped)
 }
+
+// badBase64Block is the block the Ubuntu 27.04 audit appended to a two
+// certificate chain: its body is not base64, so pem.Decode passes over it as
+// if it were not a block at all.
+const badBase64Block = "-----BEGIN CERTIFICATE-----\nnotbase64!!\n-----END CERTIFICATE-----\n"
+
+func TestParseCertsFromPEMPartial_CountsBlocksPemCannotDecode(t *testing.T) {
+	good, err := os.ReadFile("./testdata/ca-bundle.crt")
+	require.NoError(t, err)
+
+	t.Run("invalid base64 after good certificates", func(t *testing.T) {
+		// Measured: Ubuntu 27.04 daily 20261201, 2026-12-10; this block appended to a
+		// good chain read unparseable 0 while openssl storeutl found 2 of 3 blocks.
+		data := append(append([]byte{}, good...), badBase64Block...)
+		certs, skipped, err := ParseCertsFromPEMPartial(bytes.NewReader(data))
+		require.NoError(t, err)
+		assert.Equal(t, 17, len(certs))
+		assert.Equal(t, 1, skipped)
+	})
+
+	t.Run("invalid base64 between good certificates", func(t *testing.T) {
+		// Synthetic: the corrupt block sits in the middle of the bundle; no target showed this.
+		data := append([]byte(badBase64Block), good...)
+		certs, skipped, err := ParseCertsFromPEMPartial(bytes.NewReader(data))
+		require.NoError(t, err)
+		assert.Equal(t, 17, len(certs))
+		assert.Equal(t, 1, skipped)
+	})
+
+	t.Run("truncated block without an END line", func(t *testing.T) {
+		// Synthetic: a block cut off before its END line, followed by good
+		// certificates; pem.Decode skips the dangling BEGIN line.
+		data := append([]byte("-----BEGIN CERTIFICATE-----\nMIIDGjCCAgKgAwIBAgIU\n"), good...)
+		certs, skipped, err := ParseCertsFromPEMPartial(bytes.NewReader(data))
+		require.NoError(t, err)
+		assert.Equal(t, 17, len(certs))
+		assert.Equal(t, 1, skipped)
+	})
+
+	t.Run("only an invalid base64 block", func(t *testing.T) {
+		// Synthetic: nothing parses, so it stays an error, now naming the bad block.
+		certs, skipped, err := ParseCertsFromPEMPartial(strings.NewReader(badBase64Block))
+		require.Error(t, err)
+		assert.Empty(t, certs)
+		assert.Equal(t, 1, skipped)
+	})
+
+	t.Run("other block types are not counted", func(t *testing.T) {
+		// Synthetic: a private key next to the certificates is not a skipped certificate.
+		data := append([]byte("-----BEGIN PRIVATE KEY-----\nnotbase64!!\n-----END PRIVATE KEY-----\n"), good...)
+		certs, skipped, err := ParseCertsFromPEMPartial(bytes.NewReader(data))
+		require.NoError(t, err)
+		assert.Equal(t, 17, len(certs))
+		assert.Equal(t, 0, skipped)
+	})
+}
