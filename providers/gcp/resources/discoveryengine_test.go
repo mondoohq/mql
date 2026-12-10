@@ -187,3 +187,21 @@ func TestDiscoveryEngineNameFromAsset(t *testing.T) {
 		})
 	}
 }
+
+func TestDiscoveryEngineDataStoreKmsKeyName(t *testing.T) {
+	key := "projects/p/locations/us/keyRings/r/cryptoKeys/k"
+	tests := []struct {
+		name string
+		ds   *discoveryenginepb.DataStore
+		want string
+	}{
+		{"cmek config reports the key", &discoveryenginepb.DataStore{CmekConfig: &discoveryenginepb.CmekConfig{KmsKey: key}}, key},
+		{"no cmek config", &discoveryenginepb.DataStore{}, ""},
+		{"input-only field is ignored", &discoveryenginepb.DataStore{KmsKeyName: key}, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, discoveryEngineDataStoreKmsKeyName(tt.ds))
+		})
+	}
+}

@@ -470,3 +470,13 @@ func TestDiscoveryEngineNameInScope(t *testing.T) {
 	assert.True(t, discoveryEngineNameInScope("projects/my-project/locations/global/collections/c", "my-project", number))
 	assert.Equal(t, 0, calls)
 }
+
+func TestCommonKmsKeyName(t *testing.T) {
+	a := "projects/p/locations/us/keyRings/r/cryptoKeys/a"
+	b := "projects/p/locations/us/keyRings/r/cryptoKeys/b"
+	assert.Equal(t, a, commonKmsKeyName([]string{a, a}))
+	assert.Equal(t, "", commonKmsKeyName(nil))
+	assert.Equal(t, "", commonKmsKeyName([]string{a, ""}))
+	assert.Equal(t, "", commonKmsKeyName([]string{"", a}))
+	assert.Equal(t, "", commonKmsKeyName([]string{a, b}))
+}
