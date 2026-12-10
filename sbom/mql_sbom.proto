@@ -528,6 +528,12 @@ message Hash {
 enum EvidenceType {
   EVIDENCE_TYPE_UNSPECIFIED = 0;
   EVIDENCE_TYPE_FILE = 1;
+  // The package was observed on a network service, for example read from its
+  // banner. The value is the service as `<host>:<port>/<transport>`: the host
+  // is the name or the address the service was reached through (an IPv6
+  // address in brackets), the transport is `tcp` or `udp`. For example
+  // `www.example.com:443/tcp` or `[2001:db8::7]:161/udp`.
+  EVIDENCE_TYPE_NETWORK = 2;
 }
 
 message Evidence {

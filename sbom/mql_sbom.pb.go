@@ -242,6 +242,12 @@ type EvidenceType int32
 const (
 	EvidenceType_EVIDENCE_TYPE_UNSPECIFIED EvidenceType = 0
 	EvidenceType_EVIDENCE_TYPE_FILE        EvidenceType = 1
+	// The package was observed on a network service, for example read from its
+	// banner. The value is the service as `<host>:<port>/<transport>`: the host
+	// is the name or the address the service was reached through (an IPv6
+	// address in brackets), the transport is `tcp` or `udp`. For example
+	// `www.example.com:443/tcp` or `[2001:db8::7]:161/udp`.
+	EvidenceType_EVIDENCE_TYPE_NETWORK EvidenceType = 2
 )
 
 // Enum value maps for EvidenceType.
@@ -249,10 +255,12 @@ var (
 	EvidenceType_name = map[int32]string{
 		0: "EVIDENCE_TYPE_UNSPECIFIED",
 		1: "EVIDENCE_TYPE_FILE",
+		2: "EVIDENCE_TYPE_NETWORK",
 	}
 	EvidenceType_value = map[string]int32{
 		"EVIDENCE_TYPE_UNSPECIFIED": 0,
 		"EVIDENCE_TYPE_FILE":        1,
+		"EVIDENCE_TYPE_NETWORK":     2,
 	}
 )
 
@@ -2093,10 +2101,11 @@ const file_mql_sbom_proto_rawDesc = "" +
 	"\x12LicenseAcquisition\x12#\n" +
 	"\x1fLICENSE_ACQUISITION_UNSPECIFIED\x10\x00\x12 \n" +
 	"\x1cLICENSE_ACQUISITION_DECLARED\x10\x01\x12!\n" +
-	"\x1dLICENSE_ACQUISITION_CONCLUDED\x10\x02*E\n" +
+	"\x1dLICENSE_ACQUISITION_CONCLUDED\x10\x02*`\n" +
 	"\fEvidenceType\x12\x1d\n" +
 	"\x19EVIDENCE_TYPE_UNSPECIFIED\x10\x00\x12\x16\n" +
-	"\x12EVIDENCE_TYPE_FILE\x10\x01B\x18Z\x16go.mondoo.com/mql/sbomb\x06proto3"
+	"\x12EVIDENCE_TYPE_FILE\x10\x01\x12\x19\n" +
+	"\x15EVIDENCE_TYPE_NETWORK\x10\x02B\x18Z\x16go.mondoo.com/mql/sbomb\x06proto3"
 
 var (
 	file_mql_sbom_proto_rawDescOnce sync.Once
