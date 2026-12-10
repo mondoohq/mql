@@ -71,6 +71,13 @@ func TestWorkersListDegradesOnForbidden(t *testing.T) {
 func TestWorkersPages(t *testing.T) {
 	env := setupTestEnv(t)
 	env.Mux.HandleFunc("/accounts/"+testAccountID+"/pages/projects", func(w http.ResponseWriter, r *http.Request) {
+		// Measured: the live API answers 400 "Invalid list options provided"
+		// for per_page above 10 (2026-12-10).
+		if r.URL.Query().Get("per_page") != "10" {
+			w.WriteHeader(http.StatusBadRequest)
+			jsonResponse(w, `{"success":false,"errors":[{"code":8000024,"message":"Invalid list options provided"}],"result":null}`)
+			return
+		}
 		jsonResponse(w, `{"success":true,"errors":[],"messages":[],"result":[
 			{"id":"proj-1","name":"marketing-site","production_branch":"main",
 			 "canonical_deployment":{"id":"dep-1","short_id":"dep1","project_id":"proj-1",

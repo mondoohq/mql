@@ -19,7 +19,7 @@ import (
 // entry per platform.
 func (a *mqlAwsEmr) systemTablesConfigurations() ([]any, error) {
 	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
-	return perRegion(conn, "emr", func(ctx context.Context, region string) ([]any, error) {
+	return perRegion(conn, "emr/systemTables", func(ctx context.Context, region string) ([]any, error) {
 		out, err := conn.Emr(region).GetSystemTablesConfiguration(ctx, &emr.GetSystemTablesConfigurationInput{})
 		if err != nil {
 			return nil, err

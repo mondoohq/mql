@@ -1297,7 +1297,12 @@ func (a *mqlAzureSubscriptionComputeServiceDiskEncryptionSet) activeKey() (*mqlA
 }
 
 func (a *mqlAzureSubscriptionComputeServiceDiskEncryptionSet) activeKeyVault() (*mqlAzureSubscriptionKeyVaultServiceVault, error) {
-	return newKeyVaultVaultResource(a.MqlRuntime, a.ActiveKeySourceVaultId.Data, &a.ActiveKeyVault)
+	if a.ActiveKeySourceVaultId.Data != "" {
+		return newKeyVaultVaultResource(a.MqlRuntime, a.ActiveKeySourceVaultId.Data, &a.ActiveKeyVault)
+	}
+	// ARM leaves activeKey.sourceVault out when the vault is in the same
+	// subscription; the vault is then the one the key URL points at.
+	return keyVaultByName(a.MqlRuntime, keyVaultNameFromKeyURL(a.ActiveKeyUrl.Data), &a.ActiveKeyVault)
 }
 
 type mqlAzureSubscriptionComputeServiceDiskAccessInternal struct {

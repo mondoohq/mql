@@ -156,8 +156,17 @@ func TestOciAppCryptoArgs(t *testing.T) {
 		args := ociAppCryptoArgs(&identitydomains.App{})
 		assert.Nil(t, args["idTokenEncryptionAlgorithm"].Value)
 		assert.Nil(t, args["samlEncryptAssertion"].Value)
-		assert.Equal(t, "", args["samlEncryptionAlgorithm"].Value)
-		assert.Equal(t, "", args["samlKeyEncryptionAlgorithm"].Value)
+		assert.Nil(t, args["samlEncryptionAlgorithm"].Value)
+		assert.Nil(t, args["samlKeyEncryptionAlgorithm"].Value)
+	})
+
+	t.Run("SAML app without encryption algorithms", func(t *testing.T) {
+		// Synthetic: a SAML app that leaves both algorithms unset.
+		args := ociAppCryptoArgs(&identitydomains.App{
+			UrnIetfParamsScimSchemasOracleIdcsExtensionSamlServiceProviderApp: &identitydomains.AppExtensionSamlServiceProviderApp{},
+		})
+		assert.Nil(t, args["samlEncryptionAlgorithm"].Value)
+		assert.Nil(t, args["samlKeyEncryptionAlgorithm"].Value)
 	})
 }
 

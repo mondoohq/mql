@@ -102,6 +102,13 @@ func boolOrNil(v bool, absent bool) *llx.RawData {
 // decoding the raw payload into our own shape is simpler and preserves the MQL
 // schema. uriBase is the path without pagination query params.
 func cfGetPaged[T any](conn *connection.CloudflareConnection, uriBase string) ([]T, error) {
+	return cfGetPagedSize[T](conn, uriBase, 100)
+}
+
+// cfGetPagedSize is cfGetPaged for endpoints with a smaller page limit. The
+// Pages projects list rejects per_page above 10 with "Invalid list options
+// provided", so it can't use the default of 100.
+func cfGetPagedSize[T any](conn *connection.CloudflareConnection, uriBase string, perPage int) ([]T, error) {
 	var all []T
 	page := 1
 	for {
@@ -116,7 +123,7 @@ func cfGetPaged[T any](conn *connection.CloudflareConnection, uriBase string) ([
 		if strings.Contains(uriBase, "?") {
 			sep = "&"
 		}
-		uri := fmt.Sprintf("%s%spage=%d&per_page=100", uriBase, sep, page)
+		uri := fmt.Sprintf("%s%spage=%d&per_page=%d", uriBase, sep, page, perPage)
 		if err := conn.Cf.Get(context.TODO(), uri, nil, &env); err != nil {
 			return nil, err
 		}
@@ -259,6 +266,31 @@ var credentialScopeCodes = map[int64]struct{}{
 	10002: {},
 }
 
+// notEnabledCodes are the 400 answers Cloudflare gives for a product the zone
+// has not enabled or whose plan does not include it. Unlike the 403 plan
+// gates these come back as bad requests, so they are listed by code.
+var notEnabledCodes = map[int64]struct{}{
+	// "Plan level does not allow custom certificates with type" (custom_certificates)
+	1011: {},
+	// "product has not been enabled" (leaked-credential-checks)
+	11001: {},
+}
+
+// isNotEnabled reports a 400 that says the product is off for the zone. The
+// content scanning endpoints answer with no code at all, only the message
+// "File Upload Scan not enabled".
+func isNotEnabled(apiErr *cloudflare.Error) bool {
+	for _, e := range apiErr.Errors {
+		if _, ok := notEnabledCodes[e.Code]; ok {
+			return true
+		}
+		if e.Code == 0 && strings.HasSuffix(e.Message, " not enabled") {
+			return true
+		}
+	}
+	return false
+}
+
 // isUnavailable reports whether err may be degraded to a null/empty result
 // instead of failing the query.
 //
@@ -280,7 +312,13 @@ func isUnavailable(err error) bool {
 		if isCredentialScope(apiErr) {
 			return false
 		}
-	case http.StatusNotFound:
+	case http.StatusBadRequest:
+		if !isNotEnabled(apiErr) {
+			return false
+		}
+	// A retired endpoint (the legacy zone rate_limits API answers 410 "This
+	// API has been deprecated") can't hold anything to assess.
+	case http.StatusNotFound, http.StatusGone:
 	default:
 		return false
 	}

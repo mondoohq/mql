@@ -137,3 +137,15 @@ func TestKeyVaultKeyURIs(t *testing.T) {
 		assert.Empty(t, got)
 	})
 }
+
+func TestKeyVaultNameFromKeyURL(t *testing.T) {
+	// Measured: disk encryption set activeKey.keyUrl, eastus, 2026-12-10.
+	assert.Equal(t, "mqlv1210cmk4fw8y", keyVaultNameFromKeyURL("https://mqlv1210cmk4fw8y.vault.azure.net/keys/mqlv-cmk/02016535fffe4de995c938b5914d15eb"))
+	// Synthetic: sovereign cloud host, versionless key.
+	assert.Equal(t, "kv1", keyVaultNameFromKeyURL("https://kv1.vault.usgovcloudapi.net/keys/k"))
+	// Synthetic: not a key vault key URL.
+	assert.Equal(t, "", keyVaultNameFromKeyURL(""))
+	assert.Equal(t, "", keyVaultNameFromKeyURL("https://hsm1.managedhsm.azure.net/keys/k"))
+	assert.Equal(t, "", keyVaultNameFromKeyURL("https://kv1.vault.azure.net/secrets/s"))
+	assert.Equal(t, "", keyVaultNameFromKeyURL("http://kv1.vault.azure.net/keys/k"))
+}

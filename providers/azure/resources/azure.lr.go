@@ -139011,7 +139011,9 @@ func (c *mqlAzureSubscriptionAutomationServiceAccount) GetResourceIdentity() *pl
 }
 
 func (c *mqlAzureSubscriptionAutomationServiceAccount) GetState() *plugin.TValue[string] {
-	return &c.State
+	return plugin.GetOrCompute[string](&c.State, func() (string, error) {
+		return c.state()
+	})
 }
 
 func (c *mqlAzureSubscriptionAutomationServiceAccount) GetPublicNetworkAccess() *plugin.TValue[bool] {
@@ -139023,15 +139025,21 @@ func (c *mqlAzureSubscriptionAutomationServiceAccount) GetDisableLocalAuth() *pl
 }
 
 func (c *mqlAzureSubscriptionAutomationServiceAccount) GetCmkKeySource() *plugin.TValue[string] {
-	return &c.CmkKeySource
+	return plugin.GetOrCompute[string](&c.CmkKeySource, func() (string, error) {
+		return c.cmkKeySource()
+	})
 }
 
 func (c *mqlAzureSubscriptionAutomationServiceAccount) GetCmkKeyName() *plugin.TValue[string] {
-	return &c.CmkKeyName
+	return plugin.GetOrCompute[string](&c.CmkKeyName, func() (string, error) {
+		return c.cmkKeyName()
+	})
 }
 
 func (c *mqlAzureSubscriptionAutomationServiceAccount) GetCmkKeyVaultUri() *plugin.TValue[string] {
-	return &c.CmkKeyVaultUri
+	return plugin.GetOrCompute[string](&c.CmkKeyVaultUri, func() (string, error) {
+		return c.cmkKeyVaultUri()
+	})
 }
 
 func (c *mqlAzureSubscriptionAutomationServiceAccount) GetCmkKey() *plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceKey] {

@@ -811,18 +811,20 @@ type mqlOciIdentityDomainAppInternal struct {
 
 // ociAppCryptoArgs maps the encryption settings of an app. The SAML values
 // come from the SAML service provider extension, which only SAML apps carry;
-// the others leave those fields empty and samlEncryptAssertion null.
+// the others leave all three SAML fields null, as an app without OIDC token
+// encryption leaves idTokenEncryptionAlgorithm null.
 func ociAppCryptoArgs(app *identitydomains.App) map[string]*llx.RawData {
 	args := map[string]*llx.RawData{
 		"idTokenEncryptionAlgorithm": llx.StringDataPtr(app.IdTokenEncAlgo),
 		"samlEncryptAssertion":       llx.BoolDataPtr(nil),
-		"samlEncryptionAlgorithm":    llx.StringData(""),
-		"samlKeyEncryptionAlgorithm": llx.StringData(""),
+		"samlEncryptionAlgorithm":    llx.StringDataPtr(nil),
+		"samlKeyEncryptionAlgorithm": llx.StringDataPtr(nil),
 	}
 	if saml := app.UrnIetfParamsScimSchemasOracleIdcsExtensionSamlServiceProviderApp; saml != nil {
+		encAlg, keyAlg := string(saml.EncryptionAlgorithm), string(saml.KeyEncryptionAlgorithm)
 		args["samlEncryptAssertion"] = llx.BoolDataPtr(saml.EncryptAssertion)
-		args["samlEncryptionAlgorithm"] = llx.StringData(string(saml.EncryptionAlgorithm))
-		args["samlKeyEncryptionAlgorithm"] = llx.StringData(string(saml.KeyEncryptionAlgorithm))
+		args["samlEncryptionAlgorithm"] = llx.StringDataPtr(nonEmpty(&encAlg))
+		args["samlKeyEncryptionAlgorithm"] = llx.StringDataPtr(nonEmpty(&keyAlg))
 	}
 	return args
 }

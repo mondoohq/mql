@@ -33347,6 +33347,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.translate.parallelData": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsTranslate).GetParallelData()).ToDataRes(types.Array(types.Resource("aws.translate.parallelData")))
 	},
+	"aws.translate.parallelDataResources": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranslate).GetParallelDataResources()).ToDataRes(types.Array(types.Resource("aws.translate.parallelData")))
+	},
 	"aws.translate.terminology.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsTranslateTerminology).GetArn()).ToDataRes(types.String)
 	},
@@ -88479,6 +88482,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.translate.parallelData": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsTranslate).ParallelData, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.translate.parallelDataResources": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranslate).ParallelDataResources, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"aws.translate.terminology.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -212978,8 +212985,9 @@ type mqlAwsTranslate struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlAwsTranslateInternal it will be used here
-	Terminologies plugin.TValue[[]any]
-	ParallelData  plugin.TValue[[]any]
+	Terminologies         plugin.TValue[[]any]
+	ParallelData          plugin.TValue[[]any]
+	ParallelDataResources plugin.TValue[[]any]
 }
 
 // createAwsTranslate creates a new instance of this resource
@@ -213048,6 +213056,22 @@ func (c *mqlAwsTranslate) GetParallelData() *plugin.TValue[[]any] {
 		}
 
 		return c.parallelData()
+	})
+}
+
+func (c *mqlAwsTranslate) GetParallelDataResources() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ParallelDataResources, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.translate", c.__id, "parallelDataResources")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.parallelDataResources()
 	})
 }
 

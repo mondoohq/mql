@@ -896,9 +896,7 @@ func (g *mqlGcpProjectMemorystoreServiceInstance) serverCaCertificates() ([]any,
 			pems = append(pems, chain.GetCertificates()...)
 		}
 	} else {
-		ca, err := client.GetCertificateAuthority(ctx, &memorystorepb.GetCertificateAuthorityRequest{
-			Name: g.Name.Data + "/certificateAuthority",
-		})
+		ca, err := client.GetCertificateAuthority(ctx, memorystoreCertificateAuthorityRequest(g.Name.Data))
 		if err != nil {
 			if rerr := classifyRefusal(err, "memorystore.instances.get"); rerr != nil {
 				return nil, rerr
@@ -910,4 +908,14 @@ func (g *mqlGcpProjectMemorystoreServiceInstance) serverCaCertificates() ([]any,
 		}
 	}
 	return certificatesFromPem(g.MqlRuntime, pems...)
+}
+
+// memorystoreCertificateAuthorityRequest asks for the per-instance CA of a
+// Memorystore instance. Name is the instance itself: the REST route is
+// /v1/{name=projects/*/locations/*/instances/*}/certificateAuthority and
+// appends the suffix on its own, so a name that already ends in
+// /certificateAuthority (as the proto field comment suggests) is sent as
+// .../certificateAuthority/certificateAuthority and answered with a 404.
+func memorystoreCertificateAuthorityRequest(instanceName string) *memorystorepb.GetCertificateAuthorityRequest {
+	return &memorystorepb.GetCertificateAuthorityRequest{Name: instanceName}
 }

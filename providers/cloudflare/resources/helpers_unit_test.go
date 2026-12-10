@@ -87,6 +87,23 @@ func TestIsUnavailable(t *testing.T) {
 		assert.Falsef(t, isUnavailable(e), "credential-scope failure must surface: %+v", e.Errors)
 	}
 
+	// Measured: Free-plan zone, 2026-12-10. Products that are off for the
+	// zone answer 400, and the legacy rate limits endpoint answers 410.
+	notEnabled := []*cloudflare.Error{
+		apiErr(http.StatusBadRequest, 1011, "Plan level does not allow custom certificates with type "),
+		apiErr(http.StatusBadRequest, 11001, "product has not been enabled"),
+		apiErr(http.StatusBadRequest, 0, "File Upload Scan not enabled"),
+		apiErr(http.StatusForbidden, 1404, "No quota has been allocated for this zone or for this account."),
+		{StatusCode: http.StatusGone},
+	}
+	for _, e := range notEnabled {
+		assert.Truef(t, isUnavailable(e), "should degrade: %d %+v", e.StatusCode, e.Errors)
+	}
+
+	// Synthetic: other bad requests are real failures.
+	assert.False(t, isUnavailable(apiErr(http.StatusBadRequest, 8000024, "Invalid list options provided")))
+	assert.False(t, isUnavailable(apiErr(http.StatusBadRequest, 1004, "DNS Validation Error: name is not enabled")))
+
 	for _, code := range []int{http.StatusInternalServerError, http.StatusTooManyRequests, http.StatusBadRequest} {
 		assert.Falsef(t, isUnavailable(&cloudflare.Error{StatusCode: code}), "status %d should NOT be unavailable", code)
 	}
