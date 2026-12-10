@@ -5038,6 +5038,7 @@ os.any 13.40.10
 os.any.base 13.40.10
 os.base 9.0.0
 os.base.date 13.40.10
+os.base.elevated 14.63.2
 os.base.env 9.0.0
 os.base.groups 9.0.0
 os.base.hostname 9.0.0

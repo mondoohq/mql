@@ -898,6 +898,18 @@ os.base @root {
   // An error on macOS, which reports a pending restart only to an MDM server.
   // Scope a check with `asset.platform != "macos"` to skip it there.
   rebootpending() bool
+  // Whether the scan runs with administrative privileges
+  //
+  // True when commands and file reads on the asset run as root (effective
+  // user ID 0) on Unix, including when the scan elevates through sudo or
+  // doas, or with an elevated administrator token or as LocalSystem on
+  // Windows. A member of the Administrators group whose token User Account
+  // Control has filtered is not elevated. Checks whose data only an
+  // administrator can read filter on `os.base.elevated == true`, so a scan
+  // without those rights skips them instead of reporting an error. Null on
+  // connections that cannot run commands, such as container images and
+  // filesystem or disk snapshots.
+  elevated() bool
   // Hostname for this OS
   hostname() string
   // User groups
