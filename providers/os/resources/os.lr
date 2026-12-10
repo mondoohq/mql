@@ -115,6 +115,7 @@ alias os.unix.sudo = sudo
 alias os.unix.sudoers = sudoers
 alias os.unix.sysrc = sysrc
 alias os.unix.umask = umask
+alias os.unix.wireguard = wireguard
 alias os.unix.zfs = zfs
 alias os.linux.auditd = auditd
 alias os.linux.authselect = authselect
@@ -24941,6 +24942,57 @@ private mdadm.device @defaults("name state") {
   role int
   // Device state (e.g., active sync, spare, faulty)
   state string
+}
+
+// WireGuard tunnels
+//
+// WireGuard interfaces and their peers. `interfaces` lists the running
+// interfaces as `wg show all` reports them, which needs root;
+// `configurations` lists the wg-quick configuration files in /etc/wireguard,
+// /usr/local/etc/wireguard and /opt/homebrew/etc/wireguard. WireGuard's key
+// exchange uses X25519 only, and a preshared key per peer is the protocol's
+// post-quantum mitigation, so
+// `wireguard.interfaces.all(peers.all(hasPresharedKey))` checks that every
+// tunnel has one. Private and preshared keys are never reported.
+wireguard @defaults("interfaces") {
+  // Running WireGuard interfaces
+  interfaces() []wireguard.interface
+  // Interfaces defined in wg-quick configuration files
+  configurations() []wireguard.interface
+}
+
+// WireGuard interface
+private wireguard.interface @defaults("name listenPort") {
+  // Interface name (e.g., wg0); for a configuration file, its name without .conf
+  name string
+  // wg-quick configuration file the interface is defined in, null for a running interface
+  file() file
+  // UDP port the interface listens on, null when none is set
+  listenPort() int
+  // Public key of the interface, base64-encoded
+  //
+  // For a configuration file, derived from its PrivateKey. Null when the
+  // interface has no private key.
+  publicKey() string
+  // Peers of the interface
+  peers() []wireguard.peer
+}
+
+// Peer of a WireGuard interface
+private wireguard.peer @defaults("publicKey endpoint hasPresharedKey") {
+  // Public key of the peer, base64-encoded
+  publicKey string
+  // Whether a preshared key is set for this peer
+  //
+  // A preshared key mixed into the handshake keeps the tunnel's traffic
+  // confidential against an attacker who can later break X25519. A key of
+  // 32 zero bytes, which wg treats as none, or one that is not a valid key,
+  // reads as false.
+  hasPresharedKey bool
+  // Endpoint of the peer as host:port, null when none is set
+  endpoint() string
+  // IP ranges the peer may send from and is routed to (e.g., 10.0.0.2/32)
+  allowedIps []string
 }
 
 // ZFS storage pools and datasets
