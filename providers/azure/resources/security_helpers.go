@@ -4,11 +4,13 @@
 package resources
 
 import (
+	"net/url"
 	"strings"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
+	"go.mondoo.com/mql/providers/azure/connection"
 )
 
 // keyVaultKeyURI builds the canonical Key Vault key identifier from the parts
@@ -95,6 +97,47 @@ func newKeyVaultVaultResource(runtime *plugin.Runtime, vaultID string, field *pl
 		return nil, err
 	}
 	return res.(*mqlAzureSubscriptionKeyVaultServiceVault), nil
+}
+
+// keyVaultNameFromKeyURL returns the vault name of a Key Vault key URL such as
+// https://myvault.vault.azure.net/keys/mykey/<version>, or "" when the URL
+// does not point at a key vault.
+func keyVaultNameFromKeyURL(keyURL string) string {
+	u, err := url.Parse(keyURL)
+	if err != nil || u.Scheme != "https" {
+		return ""
+	}
+	name, rest, found := strings.Cut(u.Hostname(), ".")
+	if !found || !strings.HasPrefix(rest, "vault.") || !strings.HasPrefix(u.Path, "/keys/") {
+		return ""
+	}
+	return name
+}
+
+// keyVaultByName finds a vault of the subscription by name in the vault list.
+// A vault in another subscription is not in that list and resolves to null.
+func keyVaultByName(runtime *plugin.Runtime, name string, field *plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceVault]) (*mqlAzureSubscriptionKeyVaultServiceVault, error) {
+	if name != "" {
+		conn := runtime.Connection.(*connection.AzureConnection)
+		res, err := NewResource(runtime, "azure.subscription.keyVaultService", map[string]*llx.RawData{
+			"subscriptionId": llx.StringData(conn.SubId()),
+		})
+		if err != nil {
+			return nil, err
+		}
+		vaults := res.(*mqlAzureSubscriptionKeyVaultService).GetVaults()
+		if vaults.Error != nil {
+			return nil, vaults.Error
+		}
+		for _, v := range vaults.Data {
+			vault := v.(*mqlAzureSubscriptionKeyVaultServiceVault)
+			if strings.EqualFold(vault.VaultName.Data, name) {
+				return vault, nil
+			}
+		}
+	}
+	field.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
 }
 
 // keyVaultKeyURIs builds the key identifiers of a list of customer-managed
