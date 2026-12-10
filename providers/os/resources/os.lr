@@ -12388,6 +12388,23 @@ ufw @defaults("status rules") {
   defaultRouted() string
   // Logging level (off, low, medium, high, full)
   logging() string
+  // Whether ufw filters IPv6 traffic
+  //
+  // True when /etc/default/ufw sets IPV6=yes, which makes ufw load the rules
+  // in user6.rules and apply the default policies to IPv6 traffic. False for
+  // IPV6=no or when the file does not set IPV6, which ufw reads the same way:
+  // its IPv6 rules are then never loaded. Null when ufw is not installed or
+  // /etc/default/ufw does not exist.
+  ipv6() bool
+  // Default policy for application profiles installed later
+  //
+  // Read from DEFAULT_APPLICATION_POLICY in /etc/default/ufw and reported
+  // with UFW policy names: "allow" for ACCEPT, "deny" for DROP, "reject", or
+  // "skip". With any value but "skip", `ufw app update --add-new <profile>`
+  // adds a rule with that action for the profile, so with "allow" a profile
+  // added that way opens its ports without anyone writing a rule. Null when
+  // the file does not set it.
+  defaultApplicationPolicy() string
   // All UFW rules
   //
   // Read from user.rules and user6.rules in /etc/ufw on Debian and Ubuntu,
@@ -12413,21 +12430,59 @@ private ufw.rule @defaults("action direction port") {
   direction string
   // Protocol (tcp, udp, any)
   protocol string
-  // Port or port range (e.g., "22", "6000:6007", "any")
+  // Destination port or port range (e.g., "22", "6000:6007", "80,443", "any")
+  //
+  // For a rule that names an application profile, the ports of that profile.
   port string
   // Network interface (e.g., "eth0"), empty if not specified
   //
   // For a routed (FWD) rule that names both interfaces, such as
   // `ufw route allow in on eth0 out on eth1`, the incoming interface.
   interface string
-  // Source address or subnet (e.g., "192.168.1.0/24", "Anywhere")
+  // Source address or subnet (e.g., "192.168.1.0/24", "0.0.0.0/0", "::/0")
+  //
+  // "0.0.0.0/0" or "::/0" when the rule matches any source.
   from string
-  // Destination address or subnet
+  // Destination address or subnet (e.g., "0.0.0.0/0", "::/0")
   to string
   // Whether this is an IPv6 rule
   ipv6 bool
   // Raw rule text as reported by ufw
   raw string
+  // Source port or port range (e.g., "123", "any")
+  //
+  // Set with `from <address> port <port>`. For a rule that names a source
+  // application profile, the ports of that profile.
+  sourcePort string
+  // Interface the traffic arrives on (e.g., "lo"), empty if not specified
+  //
+  // Set with `in on <interface>`, as in `ufw allow in on lo` or
+  // `ufw route allow in on eth0 out on eth1`.
+  inInterface string
+  // Interface the traffic leaves on (e.g., "lo"), empty if not specified
+  //
+  // Set with `out on <interface>`, as in `ufw allow out on lo` or
+  // `ufw route allow in on eth0 out on eth1`.
+  outInterface string
+  // Application profile whose ports the rule opens
+  //
+  // Set by `ufw allow <profile>` or `to <address> app <profile>`. Null when
+  // the rule names no profile, or names one that no file in
+  // /etc/ufw/applications.d defines anymore.
+  application() ufw.application
+  // Application profile whose ports the traffic comes from
+  //
+  // Set by `from <address> app <profile>`. Null when the rule names no
+  // source profile, or names one that no file in /etc/ufw/applications.d
+  // defines anymore.
+  sourceApplication() ufw.application
+  // Packet logging for this rule ("log", "log-all", or empty)
+  //
+  // "log" logs new connections that match the rule and "log-all" logs every
+  // matching packet. Empty when the rule does not log.
+  logging string
+  // Comment added with `comment '<text>'`, empty if none
+  comment string
 }
 
 // UFW application profile from /etc/ufw/applications.d/

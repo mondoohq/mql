@@ -509,3 +509,146 @@ func TestUfwStatusCommandIgnoresLanguage(t *testing.T) {
 	assert.Contains(t, cmd, " LC_ALL=C ")
 	assert.True(t, strings.HasSuffix(cmd, " /usr/sbin/ufw status"), cmd)
 }
+
+// Measured: Ubuntu 27.04 ufw 0.36.2-10, 2026-12-10. user.rules and
+// user6.rules as `ufw` wrote them for the commands named next to each rule,
+// with ufw disabled. `ufw show added` lists the same rules.
+func TestReadUfwRulesUbuntu2704(t *testing.T) {
+	v4, err := os.ReadFile("testdata/ufw/ubuntu2704/user.rules")
+	require.NoError(t, err)
+	v6, err := os.ReadFile("testdata/ufw/ubuntu2704/user6.rules")
+	require.NoError(t, err)
+	afs := afero.Afero{Fs: afero.NewMemMapFs()}
+	require.NoError(t, afs.WriteFile("/etc/ufw/user.rules", v4, 0o640))
+	require.NoError(t, afs.WriteFile("/etc/ufw/user6.rules", v6, 0o640))
+
+	rules, err := readUfwRules(afs)
+	require.NoError(t, err)
+	require.Len(t, rules, 30)
+
+	type want struct {
+		cmd                          string
+		action, direction, protocol  string
+		port, sourcePort, from, to   string
+		iface, inIface, outIface     string
+		logType, comment, dapp, sapp string
+		ipv6                         bool
+	}
+	check := func(i int, w want) {
+		t.Helper()
+		r := rules[i]
+		got := want{
+			cmd: w.cmd, action: r.action, direction: r.direction, protocol: r.protocol,
+			port: r.port, sourcePort: r.sourcePort, from: r.from, to: r.to,
+			iface: r.iface, inIface: r.inIface, outIface: r.outIface,
+			logType: r.logType, comment: r.comment, dapp: r.dapp, sapp: r.sapp, ipv6: r.ipv6,
+		}
+		assert.Equal(t, w, got, w.cmd)
+	}
+
+	any4 := "0.0.0.0/0"
+	check(0, want{cmd: "ufw allow in on lo", action: "ALLOW", direction: "IN", protocol: "any",
+		port: "any", sourcePort: "any", from: any4, to: any4, iface: "lo", inIface: "lo"})
+	check(1, want{cmd: "ufw allow out on lo", action: "ALLOW", direction: "OUT", protocol: "any",
+		port: "any", sourcePort: "any", from: any4, to: any4, iface: "lo", outIface: "lo"})
+	check(2, want{cmd: "ufw deny in from 127.0.0.0/8", action: "DENY", direction: "IN", protocol: "any",
+		port: "any", sourcePort: "any", from: "127.0.0.0/8", to: any4})
+	check(3, want{cmd: "ufw route allow in on eth0 out on lo", action: "ALLOW", direction: "FWD", protocol: "any",
+		port: "any", sourcePort: "any", from: any4, to: any4, iface: "eth0", inIface: "eth0", outIface: "lo"})
+	check(4, want{cmd: "ufw route deny out on eth0 to any port 25 proto tcp", action: "DENY", direction: "FWD", protocol: "tcp",
+		port: "25", sourcePort: "any", from: any4, to: any4, iface: "eth0", outIface: "eth0"})
+	check(5, want{cmd: "ufw allow out 53/udp", action: "ALLOW", direction: "OUT", protocol: "udp",
+		port: "53", sourcePort: "any", from: any4, to: any4})
+	check(6, want{cmd: "ufw limit 22/tcp", action: "LIMIT", direction: "IN", protocol: "tcp",
+		port: "22", sourcePort: "any", from: any4, to: any4})
+	check(7, want{cmd: "ufw allow proto udp from any port 123 to any port 123", action: "ALLOW", direction: "IN", protocol: "udp",
+		port: "123", sourcePort: "123", from: any4, to: any4})
+	check(8, want{cmd: "ufw allow OpenSSH", action: "ALLOW", direction: "IN", protocol: "tcp",
+		port: "22", sourcePort: "any", from: any4, to: any4, dapp: "OpenSSH"})
+	check(9, want{cmd: "ufw allow from 10.0.0.0/8 to any app OpenSSH", action: "ALLOW", direction: "IN", protocol: "tcp",
+		port: "22", sourcePort: "any", from: "10.0.0.0/8", to: any4, dapp: "OpenSSH"})
+	check(10, want{cmd: "ufw allow log-all 443/tcp comment 'https'", action: "ALLOW", direction: "IN", protocol: "tcp",
+		port: "443", sourcePort: "any", from: any4, to: any4, logType: "log-all", comment: "https"})
+	check(11, want{cmd: "ufw allow log 80/tcp comment 'web tür'", action: "ALLOW", direction: "IN", protocol: "tcp",
+		port: "80", sourcePort: "any", from: any4, to: any4, logType: "log", comment: "web tür"})
+	check(12, want{cmd: "ufw allow from any app OpenSSH", action: "ALLOW", direction: "IN", protocol: "tcp",
+		port: "any", sourcePort: "22", from: any4, to: any4, sapp: "OpenSSH"})
+	check(13, want{cmd: "ufw allow 6000:6007/tcp", action: "ALLOW", direction: "IN", protocol: "tcp",
+		port: "6000:6007", sourcePort: "any", from: any4, to: any4})
+	check(14, want{cmd: "ufw reject in on ens5 to any port 3306 proto tcp", action: "REJECT", direction: "IN", protocol: "tcp",
+		port: "3306", sourcePort: "any", from: any4, to: any4, iface: "ens5", inIface: "ens5"})
+
+	// user6.rules follows, numbered after the IPv4 rules
+	any6 := "::/0"
+	assert.Equal(t, int64(16), rules[15].number)
+	check(15, want{cmd: "ufw allow in on lo (v6)", action: "ALLOW", direction: "IN", protocol: "any",
+		port: "any", sourcePort: "any", from: any6, to: any6, iface: "lo", inIface: "lo", ipv6: true})
+	check(17, want{cmd: "ufw deny in from ::1", action: "DENY", direction: "IN", protocol: "any",
+		port: "any", sourcePort: "any", from: "::1", to: any6, ipv6: true})
+	check(24, want{cmd: "ufw allow log-all 443/tcp comment 'https' (v6)", action: "ALLOW", direction: "IN", protocol: "tcp",
+		port: "443", sourcePort: "any", from: any6, to: any6, logType: "log-all", comment: "https", ipv6: true})
+	check(26, want{cmd: "ufw allow from 2001:db8::/32 to any port 8443 proto tcp", action: "ALLOW", direction: "IN", protocol: "tcp",
+		port: "8443", sourcePort: "any", from: "2001:db8::/32", to: any6, ipv6: true})
+}
+
+func TestReadUfwStateDefaults(t *testing.T) {
+	// Measured: Ubuntu 27.04 ufw 0.36.2-10, 2026-12-10, /etc/default/ufw as shipped
+	measured, err := os.ReadFile("testdata/ufw/ubuntu2704/default-ufw")
+	require.NoError(t, err)
+
+	read := func(defaults []byte) ufwState {
+		afs := afero.Afero{Fs: afero.NewMemMapFs()}
+		require.NoError(t, afs.WriteFile(ufwConfPath, []byte("ENABLED=no\nLOGLEVEL=low\n"), 0o644))
+		require.NoError(t, afs.WriteFile("/usr/sbin/ufw", []byte("#!/usr/bin/python3\n"), 0o755))
+		if defaults != nil {
+			require.NoError(t, afs.WriteFile(ufwDefaultsPath, defaults, 0o644))
+		}
+		st, err := readUfwState(afs)
+		require.NoError(t, err)
+		return st
+	}
+
+	st := read(measured)
+	require.NotNil(t, st.ipv6)
+	assert.True(t, *st.ipv6)
+	require.NotNil(t, st.defApplication)
+	assert.Equal(t, "skip", *st.defApplication)
+
+	// Synthetic: values set with `ufw default allow|deny|reject` and
+	// `ufw app default`; no target showed these.
+	st = read([]byte("IPV6=no\nDEFAULT_APPLICATION_POLICY=\"ACCEPT\"\n"))
+	require.NotNil(t, st.ipv6)
+	assert.False(t, *st.ipv6)
+	assert.Equal(t, "allow", *st.defApplication)
+	st = read([]byte("DEFAULT_APPLICATION_POLICY=\"DROP\"\n"))
+	assert.Equal(t, "deny", *st.defApplication)
+
+	// Synthetic: a file without IPV6, which ufw reads as no, and without
+	// DEFAULT_APPLICATION_POLICY, which is unset rather than any policy.
+	st = read([]byte("DEFAULT_INPUT_POLICY=\"DROP\"\n"))
+	require.NotNil(t, st.ipv6)
+	assert.False(t, *st.ipv6)
+	assert.Nil(t, st.defApplication)
+
+	// Synthetic: no /etc/default/ufw at all
+	st = read(nil)
+	assert.Nil(t, st.ipv6)
+	assert.Nil(t, st.defApplication)
+}
+
+func TestUfwDecodeComment(t *testing.T) {
+	// Measured: Ubuntu 27.04 ufw 0.36.2-10, 2026-12-10, `comment 'web tür'`
+	assert.Equal(t, "web tür", ufwDecodeComment("7765622074c3bc72"))
+	// Synthetic: ufw drops an odd trailing digit; no target showed this.
+	assert.Equal(t, "https", ufwDecodeComment("68747470737"))
+	// Synthetic: a value that is not hex is kept as written.
+	assert.Equal(t, "zz", ufwDecodeComment("zz"))
+	// Synthetic: invalid UTF-8 is replaced, as ufw's backslashreplace does.
+	assert.Equal(t, "a�", ufwDecodeComment("61ff"))
+}
+
+func TestUfwAppName(t *testing.T) {
+	// Synthetic: ufw writes "Nginx Full" as Nginx%20Full and no profile as "-"
+	assert.Equal(t, "Nginx Full", ufwAppName("Nginx%20Full"))
+	assert.Equal(t, "", ufwAppName("-"))
+}
