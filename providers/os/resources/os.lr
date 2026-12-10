@@ -1458,6 +1458,25 @@ privatekey {
   publicKeyAlgorithm() string
   // Key size in bits (e.g., 2048, 256, 384, 521)
   publicKeyBits() int
+  // SHA-256 fingerprint of the public key, as ssh-keygen -lf prints it
+  //
+  // `SHA256:` followed by the unpadded base64 of the SHA-256 digest of the
+  // public key in SSH wire format, for example
+  // `SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU`. It equals
+  // authorizedkeys.entry.fingerprint on every host that trusts the key. The
+  // private part is never decrypted. The public key is taken from the key
+  // file: an unencrypted key, the clear header of an OpenSSH-format key, or
+  // the public lines of a PuTTY key. Only an encrypted PEM or PKCS#8 key,
+  // which hides its public key, is answered from the `.pub` file beside it,
+  // and only when that is a regular file and not a symbolic link, so that
+  // value is what the `.pub` file states. Errors: not-found for an encrypted
+  // PEM or PKCS#8 key with no `.pub` file; forbidden when the `.pub` file
+  // cannot be read; malformed-data when the file holds no private key that
+  // decodes or the `.pub` file holds no public key; not-applicable for a key
+  // that has no SSH key type, such as P-224, or whose encoding is not
+  // supported, such as an EC key with explicit curve parameters. Null when
+  // pem is null.
+  fingerprint() string
 }
 
 // All user accounts configured on the system
@@ -1601,6 +1620,15 @@ authorizedkeys.entry @defaults("key") {
   file file
   // Key size in bits (e.g., 2048, 256, 384, 521)
   bits int
+  // SHA-256 fingerprint of the trusted key, as ssh-keygen -lf prints it
+  //
+  // Same encoding as privatekey.fingerprint. For a certificate entry, the
+  // fingerprint of the certified key, not of the certificate. For a
+  // `cert-authority` entry, the fingerprint of the CA key, so read options
+  // to tell a trusted key from a trusted CA. Errors: malformed-data when key
+  // does not decode; not-applicable for a certificate of a type whose
+  // certified key cannot be read.
+  fingerprint() string
 }
 
 // Group on the system

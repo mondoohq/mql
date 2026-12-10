@@ -493,6 +493,7 @@ authorizedkeys.content 9.0.0
 authorizedkeys.entry 9.0.0
 authorizedkeys.entry.bits 13.34.4
 authorizedkeys.entry.file 9.0.0
+authorizedkeys.entry.fingerprint 14.62.1
 authorizedkeys.entry.key 9.0.0
 authorizedkeys.entry.label 9.0.0
 authorizedkeys.entry.line 9.0.0
@@ -5557,6 +5558,7 @@ powershell.stdout 9.0.0
 privatekey 9.0.0
 privatekey.encrypted 9.0.0
 privatekey.file 9.0.0
+privatekey.fingerprint 14.62.1
 privatekey.path 9.0.0
 privatekey.pem 9.0.0
 privatekey.publicKeyAlgorithm 13.34.4
