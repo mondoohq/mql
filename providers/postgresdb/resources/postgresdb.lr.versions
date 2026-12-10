@@ -65,11 +65,15 @@ postgresdb.instance.hbaRules 13.0.0
 postgresdb.instance.inRecovery 13.0.0
 postgresdb.instance.libDir 14.0.17
 postgresdb.instance.listenAddresses 13.0.0
+postgresdb.instance.negotiatedCipherSuite 14.2.1
+postgresdb.instance.negotiatedKeyExchangeGroup 14.2.1
+postgresdb.instance.negotiatedTlsVersion 14.2.1
 postgresdb.instance.passwordEncryption 13.0.0
 postgresdb.instance.pgConfig 14.0.17
 postgresdb.instance.pkgLibDir 14.0.17
 postgresdb.instance.replicationSlots 13.0.0
 postgresdb.instance.roles 13.0.0
+postgresdb.instance.serverCertificates 14.2.1
 postgresdb.instance.settings 13.0.0
 postgresdb.instance.shareDir 14.0.17
 postgresdb.instance.ssl 13.0.0

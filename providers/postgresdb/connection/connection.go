@@ -51,6 +51,11 @@ type PostgresdbConnection struct {
 	versionOnce sync.Once
 	versionNum  int
 	versionErr  error
+
+	tlsOnce    sync.Once
+	tlsSession TLSSession
+	tlsOK      bool
+	tlsErr     error
 }
 
 func NewPostgresdbConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*PostgresdbConnection, error) {
