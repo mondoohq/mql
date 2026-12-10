@@ -517,8 +517,9 @@ func sudoValidateRuntime(t *testing.T, files []string) *plugin.Runtime {
 	}}, mock.WithData(&mock.TomlData{
 		Files: mockFiles,
 		Commands: map[string]*mock.Command{
-			cLocale + "/usr/sbin/visudo -c":   {Command: cLocale + "/usr/sbin/visudo -c", Stdout: visudoCOK},
-			cLocale + "/usr/bin/visudo-rs -c": {Command: cLocale + "/usr/bin/visudo-rs -c", Stderr: visudoRsStderr, ExitStatus: 1},
+			// visudo's stderr goes to stdout (2>&1)
+			buildVisudoCheckCommand("/usr/sbin/visudo"):   {Command: buildVisudoCheckCommand("/usr/sbin/visudo"), Stdout: visudoCOK},
+			buildVisudoCheckCommand("/usr/bin/visudo-rs"): {Command: buildVisudoCheckCommand("/usr/bin/visudo-rs"), Stdout: visudoRsStderr, ExitStatus: 1},
 		},
 	}))
 	require.NoError(t, err)
