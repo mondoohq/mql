@@ -638,6 +638,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"googleworkspace.user.sshPublicKey.expirationTimeUsec": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGoogleworkspaceUserSshPublicKey).GetExpirationTimeUsec()).ToDataRes(types.String)
 	},
+	"googleworkspace.user.sshPublicKey.expiresAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGoogleworkspaceUserSshPublicKey).GetExpiresAt()).ToDataRes(types.Time)
+	},
 	"googleworkspace.user.sshPublicKey.fingerprint": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGoogleworkspaceUserSshPublicKey).GetFingerprint()).ToDataRes(types.String)
 	},
@@ -1848,6 +1851,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"googleworkspace.user.sshPublicKey.expirationTimeUsec": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGoogleworkspaceUserSshPublicKey).ExpirationTimeUsec, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"googleworkspace.user.sshPublicKey.expiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGoogleworkspaceUserSshPublicKey).ExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"googleworkspace.user.sshPublicKey.fingerprint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -4180,6 +4187,7 @@ type mqlGoogleworkspaceUserSshPublicKey struct {
 	// optional: if you define mqlGoogleworkspaceUserSshPublicKeyInternal it will be used here
 	Key                plugin.TValue[string]
 	ExpirationTimeUsec plugin.TValue[string]
+	ExpiresAt          plugin.TValue[*time.Time]
 	Fingerprint        plugin.TValue[string]
 }
 
@@ -4221,6 +4229,10 @@ func (c *mqlGoogleworkspaceUserSshPublicKey) GetKey() *plugin.TValue[string] {
 
 func (c *mqlGoogleworkspaceUserSshPublicKey) GetExpirationTimeUsec() *plugin.TValue[string] {
 	return &c.ExpirationTimeUsec
+}
+
+func (c *mqlGoogleworkspaceUserSshPublicKey) GetExpiresAt() *plugin.TValue[*time.Time] {
+	return &c.ExpiresAt
 }
 
 func (c *mqlGoogleworkspaceUserSshPublicKey) GetFingerprint() *plugin.TValue[string] {

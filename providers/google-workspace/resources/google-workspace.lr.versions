@@ -359,6 +359,7 @@ googleworkspace.user.recoveryEmail 9.0.0
 googleworkspace.user.recoveryPhone 9.0.0
 googleworkspace.user.sshPublicKey 13.0.14
 googleworkspace.user.sshPublicKey.expirationTimeUsec 13.0.14
+googleworkspace.user.sshPublicKey.expiresAt 14.0.19
 googleworkspace.user.sshPublicKey.fingerprint 13.0.14
 googleworkspace.user.sshPublicKey.key 13.0.14
 googleworkspace.user.sshPublicKeys 13.0.14

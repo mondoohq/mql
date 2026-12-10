@@ -408,6 +408,7 @@ func buildUserSshPublicKeys(runtime *plugin.Runtime, userID string, v any) ([]an
 			"__id":               llx.StringData(fmt.Sprintf("googleworkspace.user/%s/sshPublicKey/%s", userID, keyDisc)),
 			"key":                llx.StringData(e.Key),
 			"expirationTimeUsec": llx.StringData(e.ExpirationTimeUsec),
+			"expiresAt":          llx.TimeDataPtr(usecToTime(e.ExpirationTimeUsec)),
 			"fingerprint":        llx.StringData(e.Fingerprint),
 		})
 		if err != nil {
@@ -416,6 +417,22 @@ func buildUserSshPublicKeys(runtime *plugin.Runtime, userID string, v any) ([]an
 		out = append(out, mql)
 	}
 	return out, nil
+}
+
+// usecToTime converts a timestamp in microseconds since the Unix epoch, as
+// the Directory API encodes it in a string, into a UTC time. An empty, zero,
+// negative or unparseable value returns nil, so the field reads null for a
+// key that does not expire instead of the Unix epoch.
+func usecToTime(s string) *time.Time {
+	if s == "" {
+		return nil
+	}
+	n, err := strconv.ParseInt(s, 10, 64)
+	if err != nil || n <= 0 {
+		return nil
+	}
+	t := time.UnixMicro(n).UTC()
+	return &t
 }
 
 // parseInt64 best-effort converts a numeric string (typically a uint64 the

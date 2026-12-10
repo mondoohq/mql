@@ -6,6 +6,7 @@ package resources
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	"google.golang.org/api/googleapi"
@@ -53,6 +54,35 @@ func TestCustomSchemasToDict(t *testing.T) {
 	require.Equal(t, map[string]any{"team": map[string]any{"name": "core"}}, got["nested"])
 	require.Equal(t, map[string]any{"score": float64(42)}, got["numeric"])
 	require.NotContains(t, got, "broken")
+}
+
+func TestUsecToTime(t *testing.T) {
+	// Synthetic: a key without an expiration omits the field; no target showed this.
+	require.Nil(t, usecToTime(""))
+	require.Nil(t, usecToTime("0"))
+	require.Nil(t, usecToTime("-5"))
+	require.Nil(t, usecToTime("not a number"))
+	require.Nil(t, usecToTime("99999999999999999999"))
+
+	// Synthetic: 2027-01-01T03:04:05.000006Z in microseconds; no target showed this.
+	got := usecToTime("1798772645000006")
+	require.NotNil(t, got)
+	require.Equal(t, time.Date(2027, 1, 1, 3, 4, 5, 6000, time.UTC), *got)
+}
+
+func TestUnmarshalUserSshPublicKeys(t *testing.T) {
+	// Synthetic: the users.list shape of sshPublicKeys, int64 encoded as a string.
+	payload := []any{
+		map[string]any{"key": "ssh-ed25519 AAAA", "expirationTimeUsec": "1798772645000006", "fingerprint": "fp1"},
+		map[string]any{"key": "ssh-rsa BBBB", "fingerprint": "fp2"},
+	}
+	got := unmarshalUserMultiValue[userSshPublicKey](payload)
+	require.Equal(t, []userSshPublicKey{
+		{Key: "ssh-ed25519 AAAA", ExpirationTimeUsec: "1798772645000006", Fingerprint: "fp1"},
+		{Key: "ssh-rsa BBBB", Fingerprint: "fp2"},
+	}, got)
+	require.NotNil(t, usecToTime(got[0].ExpirationTimeUsec))
+	require.Nil(t, usecToTime(got[1].ExpirationTimeUsec))
 }
 
 func TestUnmarshalUserMultiValue(t *testing.T) {

@@ -434,15 +434,21 @@ private googleworkspace.user.posixAccount @defaults("username uid systemId prima
 //
 // Single SSH public key on the workspace identity, high-signal for audits
 // asking which identities can SSH into GCE / POSIX-linked hosts. `key` is the
-// raw public key blob (OpenSSH or RFC 4716 format). `expirationTimeUsec`
-// is the key's expiration timestamp in microseconds since the Unix epoch
-// (empty for non-expiring keys). `fingerprint` is Google's SHA-256
-// fingerprint of the key.
-private googleworkspace.user.sshPublicKey @defaults("fingerprint expirationTimeUsec") {
+// raw public key blob (OpenSSH or RFC 4716 format). `expiresAt` is the
+// time the key expires (null for non-expiring keys), so
+// `sshPublicKeys.where(expiresAt != null && expiresAt < time.now)` finds
+// expired keys. `fingerprint` is Google's SHA-256 fingerprint of the key.
+private googleworkspace.user.sshPublicKey @defaults("fingerprint expiresAt") {
   // Public key material
   key string
-  // Expiration timestamp in microseconds since the Unix epoch (empty for non-expiring keys)
-  expirationTimeUsec string
+  // Expiration timestamp in microseconds since the Unix epoch
+  //
+  // Deprecated in favor of expiresAt, which carries the same value as a time.
+  expirationTimeUsec @maturity("deprecated") @replaced_by("googleworkspace.user.sshPublicKey.expiresAt") string
+  // Time the key expires
+  //
+  // Null for a key that does not expire.
+  expiresAt time
   // SHA-256 fingerprint of the key
   fingerprint string
 }
