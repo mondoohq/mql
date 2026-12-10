@@ -976,9 +976,12 @@ alicloud.ecs.instance.zoneId 13.0.0
 alicloud.ecs.instances 13.0.0
 alicloud.ecs.keyPairs 13.0.0
 alicloud.ecs.keypair 13.0.0
+alicloud.ecs.keypair.algorithm 14.11.1
+alicloud.ecs.keypair.bits 14.11.1
 alicloud.ecs.keypair.creationTime 13.0.0
 alicloud.ecs.keypair.keyPairFingerPrint 13.0.0
 alicloud.ecs.keypair.keyPairName 13.0.0
+alicloud.ecs.keypair.publicKey 14.11.1
 alicloud.ecs.keypair.regionId 13.0.0
 alicloud.ecs.keypair.resourceGroup 13.3.2
 alicloud.ecs.keypair.resourceGroupId 13.0.0

@@ -1280,13 +1280,30 @@ alicloud.ecs.snapshot @defaults("snapshotName snapshotId status encrypted") {
 // Elastic Compute Service SSH key pair
 //
 // A single SSH key pair, keyed by the composite region and keyPairName.
-// Exposes the public-key fingerprint, the creation time, and the resource
-// group the key pair belongs to.
+// Exposes the public key, its algorithm and size in bits (to find weak or
+// legacy keys such as ssh-dss or short RSA moduli), the fingerprint, the
+// creation time, and the resource group the key pair belongs to.
 alicloud.ecs.keypair @defaults("keyPairName") {
   // Key pair name
   keyPairName string
   // Fingerprint of the public key
   keyPairFingerPrint string
+  // Public key in OpenSSH format
+  //
+  // Null when Alibaba Cloud does not return the public key.
+  publicKey string
+  // Key algorithm parsed from the public key
+  //
+  // The key type as it appears in the public key, for example ssh-ed25519,
+  // ssh-rsa, ecdsa-sha2-nistp256, or ssh-dss. Null when the public key is
+  // absent or cannot be parsed.
+  algorithm string
+  // Key size in bits parsed from the public key
+  //
+  // The modulus size for RSA and DSA keys or the curve size for ECDSA keys.
+  // Ed25519 keys report 256. Null when the public key is absent, cannot be
+  // parsed, or is of a type whose size is not known.
+  bits int
   // Time when the key pair was created
   creationTime time
   // Resource group ID the key pair belongs to

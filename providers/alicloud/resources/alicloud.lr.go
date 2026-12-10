@@ -2113,6 +2113,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"alicloud.ecs.keypair.keyPairFingerPrint": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudEcsKeypair).GetKeyPairFingerPrint()).ToDataRes(types.String)
 	},
+	"alicloud.ecs.keypair.publicKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudEcsKeypair).GetPublicKey()).ToDataRes(types.String)
+	},
+	"alicloud.ecs.keypair.algorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudEcsKeypair).GetAlgorithm()).ToDataRes(types.String)
+	},
+	"alicloud.ecs.keypair.bits": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudEcsKeypair).GetBits()).ToDataRes(types.Int)
+	},
 	"alicloud.ecs.keypair.creationTime": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudEcsKeypair).GetCreationTime()).ToDataRes(types.Time)
 	},
@@ -11433,6 +11442,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"alicloud.ecs.keypair.keyPairFingerPrint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudEcsKeypair).KeyPairFingerPrint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.ecs.keypair.publicKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudEcsKeypair).PublicKey, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.ecs.keypair.algorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudEcsKeypair).Algorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.ecs.keypair.bits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudEcsKeypair).Bits, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"alicloud.ecs.keypair.creationTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -25975,6 +25996,9 @@ type mqlAlicloudEcsKeypair struct {
 	// optional: if you define mqlAlicloudEcsKeypairInternal it will be used here
 	KeyPairName        plugin.TValue[string]
 	KeyPairFingerPrint plugin.TValue[string]
+	PublicKey          plugin.TValue[string]
+	Algorithm          plugin.TValue[string]
+	Bits               plugin.TValue[int64]
 	CreationTime       plugin.TValue[*time.Time]
 	ResourceGroupId    plugin.TValue[string]
 	ResourceGroup      plugin.TValue[*mqlAlicloudResourceManagerResourceGroup]
@@ -26025,6 +26049,18 @@ func (c *mqlAlicloudEcsKeypair) GetKeyPairName() *plugin.TValue[string] {
 
 func (c *mqlAlicloudEcsKeypair) GetKeyPairFingerPrint() *plugin.TValue[string] {
 	return &c.KeyPairFingerPrint
+}
+
+func (c *mqlAlicloudEcsKeypair) GetPublicKey() *plugin.TValue[string] {
+	return &c.PublicKey
+}
+
+func (c *mqlAlicloudEcsKeypair) GetAlgorithm() *plugin.TValue[string] {
+	return &c.Algorithm
+}
+
+func (c *mqlAlicloudEcsKeypair) GetBits() *plugin.TValue[int64] {
+	return &c.Bits
 }
 
 func (c *mqlAlicloudEcsKeypair) GetCreationTime() *plugin.TValue[*time.Time] {
