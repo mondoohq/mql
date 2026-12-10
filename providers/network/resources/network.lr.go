@@ -430,6 +430,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"tls.tls12SignatureScheme": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTls).GetTls12SignatureScheme()).ToDataRes(types.String)
 	},
+	"tls.supportedSignatureSchemes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTls).GetSupportedSignatureSchemes()).ToDataRes(types.Array(types.String))
+	},
 	"tls.negotiatedVersion": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTls).GetNegotiatedVersion()).ToDataRes(types.String)
 	},
@@ -1350,6 +1353,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"tls.tls12SignatureScheme": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTls).Tls12SignatureScheme, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tls.supportedSignatureSchemes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTls).SupportedSignatureSchemes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"tls.negotiatedVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3044,23 +3051,24 @@ type mqlTls struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlTlsInternal
-	Socket                   plugin.TValue[*mqlSocket]
-	DomainName               plugin.TValue[string]
-	Params                   plugin.TValue[any]
-	Versions                 plugin.TValue[[]any]
-	Ciphers                  plugin.TValue[[]any]
-	CipherSuites             plugin.TValue[[]any]
-	Extensions               plugin.TValue[[]any]
-	NegotiatedGroup          plugin.TValue[string]
-	SupportedGroups          plugin.TValue[[]any]
-	Tls12SupportedGroups     plugin.TValue[[]any]
-	DhParameterBits          plugin.TValue[int64]
-	Tls12SignatureScheme     plugin.TValue[string]
-	NegotiatedVersion        plugin.TValue[string]
-	NegotiatedCipher         plugin.TValue[string]
-	Certificates             plugin.TValue[[]any]
-	NonSniCertificates       plugin.TValue[[]any]
-	CertificateMatchesDomain plugin.TValue[bool]
+	Socket                    plugin.TValue[*mqlSocket]
+	DomainName                plugin.TValue[string]
+	Params                    plugin.TValue[any]
+	Versions                  plugin.TValue[[]any]
+	Ciphers                   plugin.TValue[[]any]
+	CipherSuites              plugin.TValue[[]any]
+	Extensions                plugin.TValue[[]any]
+	NegotiatedGroup           plugin.TValue[string]
+	SupportedGroups           plugin.TValue[[]any]
+	Tls12SupportedGroups      plugin.TValue[[]any]
+	DhParameterBits           plugin.TValue[int64]
+	Tls12SignatureScheme      plugin.TValue[string]
+	SupportedSignatureSchemes plugin.TValue[[]any]
+	NegotiatedVersion         plugin.TValue[string]
+	NegotiatedCipher          plugin.TValue[string]
+	Certificates              plugin.TValue[[]any]
+	NonSniCertificates        plugin.TValue[[]any]
+	CertificateMatchesDomain  plugin.TValue[bool]
 }
 
 // createTls creates a new instance of this resource
@@ -3235,6 +3243,17 @@ func (c *mqlTls) GetTls12SignatureScheme() *plugin.TValue[string] {
 		}
 
 		return c.tls12SignatureScheme(vargParams.Data)
+	})
+}
+
+func (c *mqlTls) GetSupportedSignatureSchemes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SupportedSignatureSchemes, func() ([]any, error) {
+		vargParams := c.GetParams()
+		if vargParams.Error != nil {
+			return nil, vargParams.Error
+		}
+
+		return c.supportedSignatureSchemes(vargParams.Data)
 	})
 }
 

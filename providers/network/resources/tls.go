@@ -260,11 +260,12 @@ func (s *mqlTls) params(socket *mqlSocket, domainName string) (map[string]any, e
 	}
 
 	maps := map[string]map[string]bool{
-		"versions":    findings.Versions,
-		"ciphers":     findings.Ciphers,
-		"extensions":  findings.Extensions,
-		"groups":      findings.Groups,
-		"tls12Groups": findings.TLS12Groups,
+		"versions":         findings.Versions,
+		"ciphers":          findings.Ciphers,
+		"extensions":       findings.Extensions,
+		"groups":           findings.Groups,
+		"tls12Groups":      findings.TLS12Groups,
+		"signatureSchemes": findings.SignatureSchemes,
 	}
 	for field, data := range maps {
 		v := make(map[string]any, len(data))
@@ -522,6 +523,16 @@ func (s *mqlTls) tls12SupportedGroups(params any) ([]any, error) {
 		return nil, nil
 	}
 	return acceptedNames(paramsM, "tls12Groups"), nil
+}
+
+func (s *mqlTls) supportedSignatureSchemes(params any) ([]any, error) {
+	paramsM, ok := params.(map[string]any)
+	// only happens in case of unexpected errors or null
+	if !ok {
+		s.SupportedSignatureSchemes.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return acceptedNames(paramsM, "signatureSchemes"), nil
 }
 
 func (s *mqlTls) dhParameterBits(params any) (int64, error) {

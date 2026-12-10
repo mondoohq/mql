@@ -291,6 +291,7 @@ tls.nonSniCertificates 9.0.0
 tls.params 9.0.0
 tls.socket 9.0.0
 tls.supportedGroups 14.0.12
+tls.supportedSignatureSchemes 14.4.1
 tls.tls12SignatureScheme 14.4.1
 tls.tls12SupportedGroups 14.4.1
 tls.versions 9.0.0
