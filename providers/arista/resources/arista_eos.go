@@ -18,6 +18,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
+	"go.mondoo.com/mql/providers-sdk/v1/util/sshutil"
 	"go.mondoo.com/mql/providers/arista/connection"
 	"go.mondoo.com/mql/providers/arista/resources/eos"
 	"go.mondoo.com/mql/types"
@@ -236,10 +237,63 @@ func (a *mqlAristaEos) users() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		mqlUser.(*mqlAristaEosUser).cacheSecondarySSHKeys = user.SecondarySSHKeys
 		mqlUsers[i] = mqlUser
 	}
 
 	return mqlUsers, nil
+}
+
+type mqlAristaEosUserInternal struct {
+	// cacheSecondarySSHKeys holds the keys from `ssh-key secondary` lines,
+	// which the sshkey field leaves out.
+	cacheSecondarySSHKeys []string
+}
+
+// authorizedKeyArgs returns the fields of one arista.eos.user.authorizedKey.
+// A key that cannot be parsed keeps its configured text with an empty
+// algorithm and 0 bits, so it stays visible to an audit.
+func authorizedKeyArgs(userID, publicKey string, secondary bool) map[string]*llx.RawData {
+	algorithm, bits, comment, _ := sshutil.ParseAuthorizedKey(publicKey)
+	kind := "primary"
+	if secondary {
+		kind = "secondary"
+	}
+	return map[string]*llx.RawData{
+		"__id":      llx.StringData(userID + "/ssh-key/" + kind + "/" + publicKey),
+		"publicKey": llx.StringData(publicKey),
+		"algorithm": llx.StringData(algorithm),
+		"bits":      llx.IntData(bits),
+		"comment":   llx.StringData(comment),
+		"secondary": llx.BoolData(secondary),
+	}
+}
+
+func (a *mqlAristaEosUser) sshKeys() ([]any, error) {
+	if a.Sshkey.Error != nil {
+		return nil, a.Sshkey.Error
+	}
+	userID, err := a.id()
+	if err != nil {
+		return nil, err
+	}
+	var argsList []map[string]*llx.RawData
+	if a.Sshkey.Data != "" {
+		argsList = append(argsList, authorizedKeyArgs(userID, a.Sshkey.Data, false))
+	}
+	for _, key := range a.cacheSecondarySSHKeys {
+		argsList = append(argsList, authorizedKeyArgs(userID, key, true))
+	}
+
+	res := make([]any, 0, len(argsList))
+	for _, args := range argsList {
+		key, err := CreateResource(a.MqlRuntime, "arista.eos.user.authorizedKey", args)
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, key)
+	}
+	return res, nil
 }
 
 func (a *mqlAristaEosUser) locked() (bool, error) {
@@ -257,7 +311,9 @@ func (a *mqlAristaEosUser) locked() (bool, error) {
 	// The field carries the string "true" or "false", not the keyword itself.
 	hasNoPassword := a.Nopassword.Data == "true"
 	hasSecret := a.Secret.Data != ""
-	hasSSHKey := a.Sshkey.Data != ""
+	// A key from an `ssh-key secondary` line authenticates as well as the
+	// primary one.
+	hasSSHKey := a.Sshkey.Data != "" || len(a.cacheSecondarySSHKeys) > 0
 
 	// User is locked if they explicitly have nopassword and no SSH key
 	return hasNoPassword && !hasSecret && !hasSSHKey, nil

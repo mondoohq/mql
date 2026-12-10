@@ -22,6 +22,9 @@ type LocalUser struct {
 	// SSHKey is the primary key (`ssh-key <key>`). A `ssh-key secondary`
 	// line does not replace it.
 	SSHKey string
+	// SecondarySSHKeys are the keys from `ssh-key secondary <key>` lines, in
+	// config order.
+	SecondarySSHKeys []string
 }
 
 var secretFormats = map[string]bool{"0": true, "5": true, "7": true, "sha512": true}
@@ -73,6 +76,9 @@ func parseUserLine(u *LocalUser, tokens []string) {
 		// part of it and nothing after it is parsed.
 		rest := tokens[1:]
 		if len(rest) > 0 && rest[0] == "secondary" {
+			if len(rest) > 1 {
+				u.SecondarySSHKeys = append(u.SecondarySSHKeys, strings.Join(rest[1:], " "))
+			}
 			return
 		}
 		if len(rest) > 0 {

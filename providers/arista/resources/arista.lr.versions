@@ -555,6 +555,12 @@ arista.eos.telnetService.ipAccessGroup 13.1.9
 arista.eos.telnetService.perHostLimit 13.1.9
 arista.eos.telnetService.sessionLimit 13.1.9
 arista.eos.user 9.0.0
+arista.eos.user.authorizedKey 14.0.19
+arista.eos.user.authorizedKey.algorithm 14.0.19
+arista.eos.user.authorizedKey.bits 14.0.19
+arista.eos.user.authorizedKey.comment 14.0.19
+arista.eos.user.authorizedKey.publicKey 14.0.19
+arista.eos.user.authorizedKey.secondary 14.0.19
 arista.eos.user.format 9.0.0
 arista.eos.user.locked 13.0.1
 arista.eos.user.name 9.0.0
@@ -563,6 +569,7 @@ arista.eos.user.privilege 9.0.0
 arista.eos.user.role 9.0.0
 arista.eos.user.roleRef 13.3.16
 arista.eos.user.secret 9.0.0
+arista.eos.user.sshKeys 14.0.19
 arista.eos.user.sshkey 9.0.0
 arista.eos.users 9.0.0
 arista.eos.version 9.0.0

@@ -73,6 +73,18 @@ username admin ssh-key ssh-rsa PRIMARY
 username admin ssh-key secondary ssh-rsa SECONDARY
 `)
 	assert.Equal(t, "ssh-rsa PRIMARY", users["admin"].SSHKey)
+	assert.Equal(t, []string{"ssh-rsa SECONDARY"}, users["admin"].SecondarySSHKeys)
+}
+
+func TestParseUsers_SecondaryKeysKeepConfigOrder(t *testing.T) {
+	// Synthetic: two secondary keys with comments, and a bare `ssh-key
+	// secondary` with no key; no target showed this.
+	users := usersByName(`username admin ssh-key secondary ssh-ed25519 AAAA one@host
+username admin ssh-key secondary
+username admin ssh-key secondary ssh-rsa BBBB two@host
+`)
+	assert.Empty(t, users["admin"].SSHKey)
+	assert.Equal(t, []string{"ssh-ed25519 AAAA one@host", "ssh-rsa BBBB two@host"}, users["admin"].SecondarySSHKeys)
 }
 
 func TestParseUsers_IgnoresBannerAndSubmodeLines(t *testing.T) {

@@ -208,7 +208,7 @@ arista.eos.user @defaults("name privilege") {
   // Primary SSH public key of the user
   //
   // The key from `username <name> ssh-key <key>`. A key added with
-  // `ssh-key secondary` is not included.
+  // `ssh-key secondary` is not included here; sshKeys lists it.
   sshkey string
   // Whether the account can no longer authenticate
   //
@@ -227,6 +227,39 @@ arista.eos.user @defaults("name privilege") {
   // configured name in both cases, so an account pointing at a role that
   // was never created is still visible.
   roleRef() arista.eos.role
+  // SSH public keys the account can log in with
+  //
+  // The primary key from `username <name> ssh-key <key>` and every key added
+  // with `username <name> ssh-key secondary <key>`, each with its algorithm
+  // and size, for example
+  // `arista.eos.users { sshKeys.all(algorithm != "ssh-dss" && (algorithm != "ssh-rsa" || bits >= 3072)) }`.
+  // Empty when the account has no SSH key.
+  sshKeys() []arista.eos.user.authorizedKey
+}
+
+// SSH public key of an Arista EOS local user
+//
+// One key from a `username <name> ssh-key` line: the key as configured, its
+// algorithm, size and comment, and whether it was added as a secondary key.
+private arista.eos.user.authorizedKey @defaults("algorithm bits secondary") {
+  // Public key as configured, in OpenSSH authorized_keys format
+  publicKey string
+  // Key algorithm parsed from the public key
+  //
+  // The key type as it appears in the public key, for example ssh-ed25519,
+  // ssh-rsa or ecdsa-sha2-nistp256. Empty when the public key cannot be
+  // parsed.
+  algorithm string
+  // Key size in bits parsed from the public key
+  //
+  // The modulus size for RSA and DSA keys or the curve size for ECDSA keys.
+  // Ed25519 keys report 256. 0 when the public key cannot be parsed or the
+  // size cannot be determined.
+  bits int
+  // Comment that follows the key, often naming its owner or origin host
+  comment string
+  // Whether the key was added with `ssh-key secondary`
+  secondary bool
 }
 
 // Arista EOS command-authorization role
