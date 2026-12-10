@@ -14,6 +14,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/processes"
+	"go.mondoo.com/mql/providers/os/resources/runningbinaries"
 )
 
 // resolveProcessManager is processes.ResolveManager, a variable so that tests
@@ -306,4 +307,61 @@ func indexSockets(list []any, inodesByPid map[int64]plugin.TValue[[]int64]) map[
 		}
 	}
 	return res
+}
+
+// compute_package returns the installed package that owns the executable the
+// process runs, through the connection's runningBinaries, whose owners are
+// resolved once for every binary: a query over every process costs one
+// package-manager query, not one per process.
+//
+// Null is kept for the processes known to run no file of an installed
+// package. Whatever could not be read is an error, since null would say that
+// no package owns an executable nobody looked at.
+func (p *mqlProcess) compute_package() (*mqlPackage, error) {
+	rb, err := sharedRunningBinaries(p.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	pid := p.Pid.Data
+	state, err := rb.processState(pid)
+	if err != nil {
+		return nil, err
+	}
+	switch state {
+	case runningbinaries.StateKernel, runningbinaries.StateFileless, runningbinaries.StateForeignRoot:
+		// no executable file, or one of another root file system, whose
+		// own package database owns it
+		p.Package.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	case runningbinaries.StateUnreadable:
+		return nil, llx.Forbidden(fmt.Errorf("cannot read the executable of process %d", pid))
+	case runningbinaries.StateReplaced:
+		// The package that owns the path now owns the file that replaced
+		// the running one, in another version or another package.
+		return nil, llx.NotFound(fmt.Errorf("the executable of process %d was deleted or replaced since the process started, so the package it came from is not known", pid))
+	}
+
+	bin, ok, err := rb.binaryOfPid(pid)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		conn := p.MqlRuntime.Connection.(shared.Connection)
+		if asset := conn.Asset(); asset != nil && asset.Platform != nil && asset.Platform.IsFamily("linux") {
+			// every running process is in the listing or has a state
+			return nil, llx.NotFound(fmt.Errorf("process %d was not running when the process executables were read", pid))
+		}
+		// macOS and Windows do not say whether the process exited, has no
+		// executable, or refused it
+		return nil, fmt.Errorf("the executable of process %d is not known", pid)
+	}
+	pkg := bin.GetPackage()
+	if pkg.Error != nil {
+		return nil, pkg.Error
+	}
+	if pkg.Data == nil {
+		p.Package.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return pkg.Data, nil
 }

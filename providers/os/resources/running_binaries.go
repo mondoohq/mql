@@ -29,14 +29,92 @@ type mqlRunningBinariesInternal struct {
 	hashesDone bool
 	hashes     map[string]string
 	hashesErr  error
+
+	// states holds what the list found about the processes it could not
+	// account for with the file they run. Read with the list.
+	states map[int64]runningbinaries.ProcessState
+
+	// byPid indexes the listed binaries by the pids of their processes, see
+	// binaryOfPid.
+	byPidOnce sync.Once
+	byPid     map[int64]*mqlBinary
+	byPidErr  error
+}
+
+// runningBinariesCreateLock makes concurrent callers share one
+// runningBinaries resource: CreateResource checks and stores in two steps, so
+// parallel callers could each build, and each list, their own.
+var runningBinariesCreateLock sync.Mutex
+
+// sharedRunningBinaries returns the connection's runningBinaries resource, the
+// one every process and package shares, so the executables are listed and
+// their owners resolved once however many processes ask.
+func sharedRunningBinaries(runtime *plugin.Runtime) (*mqlRunningBinaries, error) {
+	runningBinariesCreateLock.Lock()
+	obj, err := CreateResource(runtime, "runningBinaries", map[string]*llx.RawData{})
+	runningBinariesCreateLock.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	return obj.(*mqlRunningBinaries), nil
+}
+
+// binaryOfPid returns the listed binary whose processes include pid, and
+// false when no listed binary runs it. The index is built once, from the
+// list, so that a lookup per process costs no more than a map read.
+func (r *mqlRunningBinaries) binaryOfPid(pid int64) (*mqlBinary, bool, error) {
+	r.byPidOnce.Do(func() {
+		list := r.GetList()
+		if list.Error != nil {
+			r.byPidErr = list.Error
+			return
+		}
+		r.byPid = map[int64]*mqlBinary{}
+		for _, x := range list.Data {
+			bin, ok := x.(*mqlBinary)
+			if !ok {
+				continue
+			}
+			procs := bin.GetProcesses()
+			if procs.Error != nil {
+				r.byPidErr = procs.Error
+				r.byPid = nil
+				return
+			}
+			for _, p := range procs.Data {
+				if proc, ok := p.(*mqlProcess); ok {
+					r.byPid[proc.Pid.Data] = bin
+				}
+			}
+		}
+	})
+	if r.byPidErr != nil {
+		return nil, false, r.byPidErr
+	}
+	bin, ok := r.byPid[pid]
+	return bin, ok, nil
+}
+
+// processState returns what the list found about pid, 0 when it is a process
+// listed under the file it runs or was not running when the list was read.
+func (r *mqlRunningBinaries) processState(pid int64) (runningbinaries.ProcessState, error) {
+	if list := r.GetList(); list.Error != nil {
+		return 0, list.Error
+	}
+	r.lock.Lock()
+	defer r.lock.Unlock()
+	return r.states[pid], nil
 }
 
 func (r *mqlRunningBinaries) list() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(shared.Connection)
-	bins, err := runningbinaries.List(conn)
+	bins, states, err := runningbinaries.ListWithProcessStates(conn)
 	if err != nil {
 		return nil, err
 	}
+	r.lock.Lock()
+	r.states = states
+	r.lock.Unlock()
 
 	res := make([]any, 0, len(bins))
 	for _, b := range bins {

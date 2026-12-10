@@ -13,6 +13,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/packages"
+	"go.mondoo.com/mql/providers/os/resources/runningbinaries"
 	"go.mondoo.com/mql/types"
 	"go.mondoo.com/mql/utils/multierr"
 )
@@ -179,6 +180,62 @@ func (x *mqlPackage) windows() (*mqlPackageWindows, error) {
 		return nil, err
 	}
 	return res.(*mqlPackageWindows), nil
+}
+
+// processes returns the running processes started from the package's
+// executables: those of every runningBinaries entry this package owns. The
+// owners of all binaries are resolved at once, so asking every package costs
+// one package-manager query.
+//
+// A process still running a file that was since deleted or replaced at its
+// path is left out: the installed package owns the file that is there now,
+// not the one the process runs.
+//
+// A binary has one owner, found by package name. Where two packages of one
+// name are installed for different architectures, the processes go to the
+// one the package inventory prefers for that name, the native one.
+func (x *mqlPackage) processes() ([]any, error) {
+	rb, err := sharedRunningBinaries(x.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	list := rb.GetList()
+	if list.Error != nil {
+		return nil, list.Error
+	}
+	res := []any{}
+	for _, b := range list.Data {
+		bin, ok := b.(*mqlBinary)
+		if !ok {
+			continue
+		}
+		owner := bin.GetPackage()
+		if owner.Error != nil {
+			return nil, owner.Error
+		}
+		if owner.Data == nil || owner.Data.MqlID() != x.MqlID() {
+			continue
+		}
+		procs := bin.GetProcesses()
+		if procs.Error != nil {
+			return nil, procs.Error
+		}
+		for _, p := range procs.Data {
+			proc, ok := p.(*mqlProcess)
+			if !ok {
+				continue
+			}
+			state, err := rb.processState(proc.Pid.Data)
+			if err != nil {
+				return nil, err
+			}
+			if state == runningbinaries.StateReplaced {
+				continue
+			}
+			res = append(res, p)
+		}
+	}
+	return res, nil
 }
 
 // installUser resolves the SID that reported this package (installScope ==

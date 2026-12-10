@@ -11,6 +11,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/mock"
@@ -158,4 +159,111 @@ func TestIndexSockets(t *testing.T) {
 		3: {Data: []int64{30}},
 	})
 	assert.Equal(t, map[int64]*mqlProcess{10: p1, 11: p1}, res)
+}
+
+// Measured (procExeUbuntu2404, dpkgListsUbuntu2404): each process reads the
+// package that owns its executable, as `dpkg -S $(readlink /proc/<pid>/exe)`
+// names it, and a binary unpacked into /opt reads null. However many
+// processes ask, the executables are listed once and dpkg is searched once.
+// Fails if the lookup goes by the process name rather than the binary, or if
+// the owners are looked up per process.
+func TestProcessPackage(t *testing.T) {
+	conn := &ownersConn{procExe: procExeUbuntu2404, dpkg: dpkgListsUbuntu2404}
+	rt := newOwnersRuntime(t, conn)
+
+	for pid, want := range map[int64]string{127: "dash", 16346: "bash", 16365: "bash", 16384: "coreutils", 16583: "coreutils"} {
+		pkg := newProcess(t, rt, pid).GetPackage()
+		require.NoError(t, pkg.Error, pid)
+		require.NotNil(t, pkg.Data, pid)
+		assert.Equal(t, want, pkg.Data.Name.Data, pid)
+		assert.Same(t, installedPackage(t, rt, want), pkg.Data, "the inventory's own package")
+	}
+
+	unowned := newProcess(t, rt, 130)
+	pkg := unowned.GetPackage()
+	require.NoError(t, pkg.Error)
+	assert.Nil(t, pkg.Data)
+	assert.True(t, unowned.Package.IsNull(), "no package owns /opt/env-runner/environment-manager")
+
+	assert.Equal(t, int64(1), conn.listings.Load())
+	assert.Equal(t, int64(1), conn.searches.Load())
+}
+
+// Measured (procExeUbuntu2404): a kernel thread runs no executable, so no
+// package owns it: null, with the field marked resolved. Fails if a kernel
+// thread reads as an error, or the null state is not set.
+func TestProcessPackageKernelThread(t *testing.T) {
+	conn := &ownersConn{procExe: procExeUbuntu2404, dpkg: dpkgListsUbuntu2404}
+	rt := newOwnersRuntime(t, conn)
+
+	for _, pid := range []int64{2, 116} {
+		p := newProcess(t, rt, pid)
+		pkg := p.GetPackage()
+		require.NoError(t, pkg.Error, pid)
+		assert.Nil(t, pkg.Data)
+		assert.True(t, p.Package.IsSet(), pid)
+		assert.True(t, p.Package.IsNull(), pid)
+	}
+}
+
+// procExeStates is a listing with a process in each state the listing tells
+// apart, in the line shapes measured for runningbinaries.TestParseProcStates.
+// The pids and paths are synthetic, chosen so that dpkgListsUbuntu2404 owns
+// the files: 500 still runs a dash that was replaced on disk, which 127 runs
+// as it is now.
+const procExeStates = "2\t\n" +
+	"1\t\tunreadable\n" +
+	"1006\t\tforeign\n" +
+	"123\t/memfd:collector (deleted)\n" +
+	"127\t/usr/bin/dash\n" +
+	"500\t/usr/bin/dash (deleted)\n"
+
+// Synthetic (procExeStates): null only where no installed package can own
+// the executable, and an error with its kind where the owner is not known.
+// Fails if a container or memfd process reads as an error, if an unreadable
+// executable or a replaced one reads as null, or if a process running a
+// replaced file reads the package that owns the file now on disk.
+func TestProcessPackageStates(t *testing.T) {
+	conn := &ownersConn{procExe: procExeStates, dpkg: dpkgListsUbuntu2404}
+	rt := newOwnersRuntime(t, conn)
+
+	for pid, why := range map[int64]string{2: "kernel thread", 1006: "container", 123: "memfd"} {
+		p := newProcess(t, rt, pid)
+		pkg := p.GetPackage()
+		require.NoError(t, pkg.Error, why)
+		assert.Nil(t, pkg.Data, why)
+		assert.True(t, p.Package.IsNull(), why)
+	}
+
+	for pid, kind := range map[int64]llx.ErrorKind{
+		// the scanning user may not read the executable
+		1: llx.ErrorKind_ERROR_KIND_FORBIDDEN,
+		// replaced on disk since it started
+		500: llx.ErrorKind_ERROR_KIND_NOT_FOUND,
+		// in no listing: exited
+		4242: llx.ErrorKind_ERROR_KIND_NOT_FOUND,
+	} {
+		pkg := newProcess(t, rt, pid).GetPackage()
+		require.Error(t, pkg.Error, pid)
+		assert.Equal(t, kind, llx.KindOf(pkg.Error), pkg.Error.Error())
+		assert.Nil(t, pkg.Data, pid)
+	}
+
+	// the process running the file as it is on disk is not affected
+	pkg := newProcess(t, rt, 127).GetPackage()
+	require.NoError(t, pkg.Error)
+	require.NotNil(t, pkg.Data)
+	assert.Equal(t, "dash", pkg.Data.Name.Data)
+}
+
+// Synthetic: dpkg's file lists cannot be read. The error reaches the
+// process, rather than every process reading as unowned. Fails if an
+// unreadable package database turns into null.
+func TestProcessPackageDatabaseUnreadable(t *testing.T) {
+	conn := &ownersConn{procExe: procExeUbuntu2404, dpkgExit: 2}
+	rt := newOwnersRuntime(t, conn)
+
+	pkg := newProcess(t, rt, 127).GetPackage()
+	require.Error(t, pkg.Error)
+	assert.Contains(t, pkg.Error.Error(), "could not read the dpkg file lists")
 }

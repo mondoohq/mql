@@ -5164,6 +5164,7 @@ package.origin 9.0.0
 package.osProvided 14.39.2
 package.outdated 9.0.0
 package.pinned 13.40.10
+package.processes 14.62.1
 package.purl 9.1.6
 package.source 14.39.2
 package.source.channel 14.39.2
@@ -5564,6 +5565,7 @@ process 9.0.1
 process.command 9.0.1
 process.executable 9.0.1
 process.flags 9.0.1
+process.package 14.62.1
 process.pid 9.0.1
 process.state 9.0.1
 processes 9.0.1
@@ -5893,6 +5895,7 @@ service.enabled 9.0.0
 service.installed 9.0.0
 service.masked 9.0.0
 service.name 9.0.0
+service.processes 14.62.1
 service.running 9.0.0
 service.static 11.8.12
 service.type 9.0.0

@@ -541,3 +541,54 @@ func TestPackageFilesShareTheListingManager(t *testing.T) {
 	assert.Equal(t, 1, conn.ran("which flatpak"), "files resolves no manager again")
 	assert.Equal(t, 1, conn.ran("rpm -E '%{_dbpath}'"), "rpm's database path is resolved once for all packages")
 }
+
+// Measured (procExeUbuntu2404, dpkgListsUbuntu2404): coreutils owns two
+// running binaries, head (two processes) and tail (one), and the package
+// lists the processes of both. A package none of whose executables runs lists
+// none. Fails if the join keeps only the first binary of a package, or
+// matches packages by anything but identity.
+func TestPackageProcesses(t *testing.T) {
+	conn := &ownersConn{procExe: procExeUbuntu2404, dpkg: dpkgListsUbuntu2404}
+	rt := newOwnersRuntime(t, conn)
+
+	pids := func(name string) []int64 {
+		procs := installedPackage(t, rt, name).GetProcesses()
+		require.NoError(t, procs.Error, name)
+		require.NotNil(t, procs.Data, name)
+		res := []int64{}
+		for _, p := range procs.Data {
+			res = append(res, p.(*mqlProcess).Pid.Data)
+		}
+		return res
+	}
+	assert.ElementsMatch(t, []int64{16384, 16583, 16739}, pids("coreutils"))
+	assert.ElementsMatch(t, []int64{16346, 16365}, pids("bash"))
+	assert.Equal(t, []int64{127}, pids("dash"))
+	assert.Empty(t, pids("openssh-server"))
+
+	assert.Equal(t, int64(1), conn.listings.Load())
+	assert.Equal(t, int64(1), conn.searches.Load())
+}
+
+// Synthetic (procExeStates): pid 500 still runs a dash that was replaced on
+// disk, and pid 127 the dash the package now installs. Fails if the package
+// lists a process that does not run the file it owns.
+func TestPackageProcessesReplacedBinary(t *testing.T) {
+	conn := &ownersConn{procExe: procExeStates, dpkg: dpkgListsUbuntu2404}
+	rt := newOwnersRuntime(t, conn)
+
+	procs := installedPackage(t, rt, "dash").GetProcesses()
+	require.NoError(t, procs.Error)
+	require.Len(t, procs.Data, 1)
+	assert.Equal(t, int64(127), procs.Data[0].(*mqlProcess).Pid.Data)
+}
+
+// Synthetic: dpkg's file lists cannot be read, so whether the package runs is
+// not known. Fails if that reads as a package running nothing.
+func TestPackageProcessesDatabaseUnreadable(t *testing.T) {
+	conn := &ownersConn{procExe: procExeUbuntu2404, dpkgExit: 2}
+	rt := newOwnersRuntime(t, conn)
+
+	procs := installedPackage(t, rt, "dash").GetProcesses()
+	require.Error(t, procs.Error)
+}

@@ -53,6 +53,12 @@ func TestParseLaunchdSystemDomain(t *testing.T) {
 	assert.True(t, byName["com.apple.runningboardd"].Running)
 	assert.False(t, byName["com.apple.uarphidd"].Running)
 
+	// the PID column is the job's process, read by service.processes
+	assert.Equal(t, int64(178), byName["com.apple.runningboardd"].Pid)
+	assert.Equal(t, int64(71166), byName["com.openssh.sshd.040792F6-2F2A-4E89-B90F-7B0BF08C43C9"].Pid)
+	assert.Equal(t, int64(0), sshd.Pid)
+	assert.Equal(t, int64(0), byName["com.apple.uarphidd"].Pid)
+
 	// jobs that exited non-zero or were killed are still listed
 	assert.Contains(t, byName, "com.mqlaudit.exit123")
 	assert.Contains(t, byName, "com.mqlaudit.sigterm")

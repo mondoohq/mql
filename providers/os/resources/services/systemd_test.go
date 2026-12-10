@@ -4,6 +4,7 @@
 package services
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers/os/connection/mock"
 	"go.mondoo.com/mql/providers/os/connection/shared"
@@ -250,7 +252,7 @@ func TestParseServiceSystemDShowNotFoundIsNotEnabled(t *testing.T) {
 }
 
 func TestSystemDServiceManagerGetUsesTargetedShow(t *testing.T) {
-	const showCmd = "systemctl show --property=Id,Names,LoadState,ActiveState,UnitFileState,Description dbus.service"
+	const showCmd = "systemctl show --property=Id,Names,LoadState,ActiveState,UnitFileState,Description,ControlGroup dbus.service"
 
 	mockConn, err := mock.New(0, &inventory.Asset{
 		Platform: &inventory.Platform{
@@ -292,7 +294,7 @@ func TestSystemDServiceManagerGetUsesTargetedShow(t *testing.T) {
 }
 
 func TestSystemDServiceManagerGetReturnsNotFound(t *testing.T) {
-	const showCmd = "systemctl show --property=Id,Names,LoadState,ActiveState,UnitFileState,Description missing.service"
+	const showCmd = "systemctl show --property=Id,Names,LoadState,ActiveState,UnitFileState,Description,ControlGroup missing.service"
 
 	mockConn, err := mock.New(0, &inventory.Asset{
 		Platform: &inventory.Platform{
@@ -415,7 +417,7 @@ func TestParseServiceSystemDShowMergedRecords(t *testing.T) {
 func TestSystemDServiceManagerListUsesListUnits(t *testing.T) {
 	const listFilesCmd = "systemctl list-unit-files --type service --all '*.service'"
 	const listUnitsCmd = "systemctl list-units --type service --all"
-	const showGammaCmd = "systemctl show --property=Id,Names,LoadState,ActiveState,UnitFileState,Description gamma.service"
+	const showGammaCmd = "systemctl show --property=Id,Names,LoadState,ActiveState,UnitFileState,Description,ControlGroup gamma.service"
 
 	mockConn, err := mock.New(0, &inventory.Asset{
 		Platform: &inventory.Platform{
@@ -574,7 +576,7 @@ func TestSystemDServiceManagerGetWithoutRunningSystemd(t *testing.T) {
 	require.NoError(t, err)
 
 	show := func(unit string) string {
-		return "systemctl show --property=Id,Names,LoadState,ActiveState,UnitFileState,Description " + unit
+		return "systemctl show --property=Id,Names,LoadState,ActiveState,UnitFileState,Description,ControlGroup " + unit
 	}
 	mockConn, err := mock.New(0, &inventory.Asset{
 		Platform: &inventory.Platform{Name: "debian", Version: "12", Family: []string{"debian", "linux"}},
@@ -679,4 +681,256 @@ func TestSystemdFSAliasIsOneService(t *testing.T) {
 		require.Len(t, rsyslog, 1)
 		assert.True(t, rsyslog[0].Enabled)
 	}
+}
+
+// Measured: Debian 13.8 container booted with systemd 257 (257.13-1~deb13u1)
+// on cgroup v2, 2026-12-09. systemdShowDebian13 is what
+// `systemctl show --property=Id,Names,LoadState,ActiveState,UnitFileState,Description,ControlGroup`
+// printed for transient units started with systemd-run and two of the
+// system's own, and procCgroupsDebian13 what procCgroupScript printed.
+//   - deleg.service has Delegate=yes, and its one process was moved into a
+//     group below the unit's own, whose cgroup.procs then read empty.
+//   - cpu.service is kept in "_cpu.service": systemd escapes a group name
+//     the kernel could take for a controller file.
+//   - a\x2db.service keeps its backslash in both outputs.
+//   - oneshot.service (Type=oneshot, RemainAfterExit=yes) is active and has
+//     no control group left.
+//   - nosuch.service is a unit systemd does not know.
+const systemdShowDebian13 = `ControlGroup=/system.slice/deleg.service
+Id=deleg.service
+Names=deleg.service
+Description=[systemd-run] /usr/bin/sleep 1000
+LoadState=loaded
+ActiveState=active
+UnitFileState=transient
+
+ControlGroup=/system.slice/a\x2db.service
+Id=a\x2db.service
+Names="a\\x2db.service"
+Description=[systemd-run] /usr/bin/sleep 1001
+LoadState=loaded
+ActiveState=active
+UnitFileState=transient
+
+ControlGroup=/system.slice/_cpu.service
+Id=cpu.service
+Names=cpu.service
+Description=[systemd-run] /usr/bin/sleep 1002
+LoadState=loaded
+ActiveState=active
+UnitFileState=transient
+
+ControlGroup=
+Id=oneshot.service
+Names=oneshot.service
+Description=[systemd-run] /usr/bin/true
+LoadState=loaded
+ActiveState=active
+UnitFileState=transient
+
+ControlGroup=
+Id=nosuch.service
+Names=nosuch.service
+Description=nosuch.service
+LoadState=not-found
+ActiveState=inactive
+UnitFileState=
+
+ControlGroup=/system.slice/systemd-journald.service
+Id=systemd-journald.service
+Names=systemd-journald.service
+Description=Journal Service
+LoadState=loaded
+ActiveState=active
+UnitFileState=static
+`
+
+const procCgroupsDebian13 = "1\t0::/init.scope\n" +
+	"107\t0::/system.slice/deleg.service/payload\n" +
+	"109\t0::/system.slice/a\\x2db.service\n" +
+	"111\t0::/system.slice/_cpu.service\n" +
+	"113\t0::/system.slice/system-tpl.slice/tpl@one\\x20two.service\n" +
+	"126\t0::/init.scope\n" +
+	"31\t0::/system.slice/systemd-journald.service\n" +
+	"74\t0::/system.slice/dbus.service\n" +
+	"75\t0::/system.slice/systemd-logind.service\n" +
+	"84\t0::/system.slice/system-getty.slice/getty@tty1.service\n"
+
+// systemdProcsConnection answers systemctl show with show and the pass over
+// /proc with procs, recording every command it runs.
+type systemdProcsConnection struct {
+	*mock.Connection
+	show     string
+	showExit int
+	procs    string
+	commands []string
+}
+
+func (c *systemdProcsConnection) RunCommand(command string) (*shared.Command, error) {
+	c.commands = append(c.commands, command)
+	out, exit := "", 0
+	switch {
+	case strings.HasPrefix(command, "systemctl show --property=Version"):
+		out = "Version=257\n"
+	case strings.HasPrefix(command, "systemctl show "):
+		out, exit = c.show, c.showExit
+	case command == procCgroupScript:
+		out = c.procs
+	default:
+		exit = 127
+	}
+	return &shared.Command{
+		Command:    command,
+		Stdout:     bytes.NewBufferString(out),
+		Stderr:     bytes.NewBufferString(""),
+		ExitStatus: exit,
+	}, nil
+}
+
+// newSystemdProcsConnection is a Linux host, with systemd as its running init
+// when booted is set.
+func newSystemdProcsConnection(t *testing.T, booted bool, show, procs string) *systemdProcsConnection {
+	t.Helper()
+	files := map[string]*mock.MockFileData{}
+	if booted {
+		files["/run/systemd/system"] = &mock.MockFileData{StatData: mock.FileInfo{Mode: os.ModeDir | 0o755}}
+	}
+	base, err := mock.New(0, &inventory.Asset{
+		Platform: &inventory.Platform{Name: "debian", Version: "13", Family: []string{"debian", "linux", "unix", "os"}},
+	}, mock.WithData(&mock.TomlData{Files: files}))
+	require.NoError(t, err)
+	return &systemdProcsConnection{Connection: base, show: show, procs: procs}
+}
+
+// Measured (systemdShowDebian13, procCgroupsDebian13): the processes of a
+// service are those of its control group and of every group below it, under
+// the group name systemd reports. Fails if only the unit's own group is read
+// (deleg reads empty), if the path is built from the unit name (cpu reads
+// empty), or if a unit systemd keeps no group for reads as an error.
+func TestSystemdProcessesPids(t *testing.T) {
+	conn := newSystemdProcsConnection(t, true, systemdShowDebian13, procCgroupsDebian13)
+	procs := NewSystemdProcesses(&SystemDServiceManager{conn: conn})
+	others := []string{"deleg", `a\x2db`, "cpu", "oneshot", "nosuch", "systemd-journald", "tpl@"}
+
+	// the first service asked about brings the others along
+	pids, err := procs.Pids("deleg", others)
+	require.NoError(t, err)
+	assert.Equal(t, []int64{107}, pids)
+
+	for name, want := range map[string][]int64{
+		"deleg.service":    {107},
+		`a\x2db`:           {109},
+		"cpu":              {111},
+		"systemd-journald": {31},
+		"oneshot":          {},
+		"nosuch":           {},
+		// a template runs nothing itself
+		"tpl@": {},
+	} {
+		pids, err := procs.Pids(name, others)
+		require.NoError(t, err, name)
+		assert.Equal(t, want, pids, name)
+	}
+
+	// one show for every service, the template left out, and one pass over /proc
+	require.Len(t, conn.commands, 2, conn.commands)
+	assert.Equal(t, `systemctl show --property=Id,Names,LoadState,ActiveState,UnitFileState,Description,ControlGroup deleg.service 'a\x2db.service' cpu.service oneshot.service nosuch.service systemd-journald.service`, conn.commands[0])
+	assert.Equal(t, procCgroupScript, conn.commands[1])
+}
+
+// Measured (systemdShowDebian13, procCgroupsDebian13): a service systemctl
+// show already answered for, as a lookup by name does, is not asked about
+// again. Fails if the control group is not read from the show record, or the
+// seeded group is ignored.
+func TestSystemdProcessesSeed(t *testing.T) {
+	shown, err := ParseServiceSystemDShow(strings.NewReader(systemdShowDebian13))
+	require.NoError(t, err)
+
+	conn := newSystemdProcsConnection(t, true, "", procCgroupsDebian13)
+	procs := NewSystemdProcesses(&SystemDServiceManager{conn: conn})
+	procs.Seed(shown["cpu"])
+	procs.Seed(nil)
+
+	pids, err := procs.Pids("cpu", nil)
+	require.NoError(t, err)
+	assert.Equal(t, []int64{111}, pids)
+	assert.Equal(t, []string{procCgroupScript}, conn.commands)
+}
+
+// Synthetic: a unit that is stopping (ActiveState=deactivating) still has a
+// control group with a process in it; no target showed this. Fails if a unit
+// that is not active reads as running nothing without its group being read.
+func TestSystemdProcessesPidsNotActive(t *testing.T) {
+	show := "ControlGroup=/app.slice/slow.service\nId=slow.service\nNames=slow.service\nLoadState=loaded\nActiveState=deactivating\nUnitFileState=enabled\n"
+	conn := newSystemdProcsConnection(t, true, show, "1\t0::/init.scope\n900\t0::/app.slice/slow.service\n901\t0::/app.slice/slow.service2\n")
+	procs := NewSystemdProcesses(&SystemDServiceManager{conn: conn})
+
+	pids, err := procs.Pids("slow", nil)
+	require.NoError(t, err)
+	// slow.service2 is another group, not one below slow.service
+	assert.Equal(t, []int64{900}, pids)
+}
+
+// Synthetic: what cannot be read is an error, never a service that runs
+// nothing; no target showed these. Fails if any of them reads as empty.
+func TestSystemdProcessesPidsUnread(t *testing.T) {
+	// systemd is running and systemctl reports no control group property
+	conn := newSystemdProcsConnection(t, true, "Id=ssh.service\nLoadState=loaded\nActiveState=active\n", procCgroupsDebian13)
+	procs := NewSystemdProcesses(&SystemDServiceManager{conn: conn})
+	_, err := procs.Pids("ssh", nil)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "could not read the control group of ssh.service")
+	// asked once, not again for every field that reads it
+	_, err = procs.Pids("ssh", nil)
+	require.Error(t, err)
+	assert.Len(t, conn.commands, 1)
+
+	// /proc shows the scanning user only its own processes (hidepid): pid 1
+	// is not among them
+	conn = newSystemdProcsConnection(t, true, systemdShowDebian13, "4100\t0::/user.slice/user-1000.slice/session-3.scope\n")
+	procs = NewSystemdProcesses(&SystemDServiceManager{conn: conn})
+	_, err = procs.Pids("systemd-journald", nil)
+	require.Error(t, err)
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.KindOf(err))
+}
+
+// Synthetic: systemd is installed but is not the running init, as in a
+// container, so systemctl answers nothing and no unit runs. Fails if that
+// reads as an error.
+func TestSystemdProcessesPidsNotBooted(t *testing.T) {
+	conn := newSystemdProcsConnection(t, false, "", "1\t0::/\n")
+	conn.showExit = 1
+	procs := NewSystemdProcesses(&SystemDServiceManager{conn: conn})
+
+	pids, err := procs.Pids("ssh", nil)
+	require.NoError(t, err)
+	assert.Equal(t, []int64{}, pids)
+}
+
+// Measured (procCgroupsDebian13) for cgroup v2. Synthetic for cgroup v1 and
+// hybrid mode, in the format cgroups(7) documents; no target showed them:
+// systemd tracks its units in the name=systemd hierarchy there, and a
+// controller hierarchy is not where they are.
+func TestParseProcCgroups(t *testing.T) {
+	procs, err := ParseProcCgroups(strings.NewReader(procCgroupsDebian13))
+	require.NoError(t, err)
+	assert.Len(t, procs, 10)
+	assert.Equal(t, "/system.slice/deleg.service/payload", procs[107])
+	assert.Equal(t, `/system.slice/system-tpl.slice/tpl@one\x20two.service`, procs[113])
+
+	procs, err = ParseProcCgroups(strings.NewReader(strings.Join([]string{
+		// cgroup v1
+		"640\t1:name=systemd:/system.slice/cron.service",
+		// hybrid: the unified hierarchy first, then name=systemd
+		"700\t0::/system.slice/ssh.service",
+		"700\t1:name=systemd:/system.slice/ssh.service",
+		// a line the script does not print, and one that is not a pid
+		"710\t4:memory:/system.slice/other.service",
+		"self\t0::/",
+	}, "\n")))
+	require.NoError(t, err)
+	assert.Equal(t, map[int64]string{
+		640: "/system.slice/cron.service",
+		700: "/system.slice/ssh.service",
+	}, procs)
 }

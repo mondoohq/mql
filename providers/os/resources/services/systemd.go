@@ -10,12 +10,15 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/afero"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 )
 
@@ -29,7 +32,8 @@ const (
 	// answers to (sshd.service and ssh.service, syslog.service and
 	// rsyslog.service). Id only ever carries the canonical one, so a record
 	// keyed by Id alone cannot be found again under the alias it was asked for.
-	systemdServiceShowProperties = "Id,Names,LoadState,ActiveState,UnitFileState,Description"
+	// ControlGroup is where systemd keeps the unit's processes.
+	systemdServiceShowProperties = "Id,Names,LoadState,ActiveState,UnitFileState,Description,ControlGroup"
 )
 
 func ResolveSystemdServiceManager(conn shared.Connection) OSServiceManager {
@@ -348,6 +352,7 @@ func parseSystemDShowRecord(record map[string]string) (*Service, error) {
 		Running:     record["ActiveState"] == "active",
 		Type:        "systemd",
 	}
+	service.ControlGroup, service.hasControlGroup = record["ControlGroup"]
 	applySystemdUnitFileState(service, record["UnitFileState"])
 	// systemd 229 and 237 report a masked unit as LoadState=masked with
 	// UnitFileState=bad, so the unit-file state alone misses it.
@@ -778,4 +783,213 @@ func (s *SystemdFSServiceManager) List() ([]*Service, error) {
 
 func (s *SystemdFSServiceManager) Get(name string) (*Service, error) {
 	return getServiceFromList(name, s.List)
+}
+
+// SystemdProcesses reads which processes the systemd services of one
+// connection run. Systemd keeps the processes of a unit in the unit's control
+// group and the groups below it, which a service that manages its own
+// (Delegate=) fills while its own group stays empty. The control groups come
+// from systemctl show, batched, and the group of every process from one pass
+// over /proc, so a query over every service costs two commands.
+type SystemdProcesses struct {
+	manager *SystemDServiceManager
+
+	lock sync.Mutex
+	// asked holds the units systemctl was asked about, and groups the
+	// control group of those it answered for, empty for a unit that has none.
+	asked  map[string]struct{}
+	groups map[string]string
+
+	bootedOnce sync.Once
+	booted     bool
+
+	procsOnce sync.Once
+	procs     map[int64]string
+	procsErr  error
+}
+
+// NewSystemdProcesses returns the reader for the services of manager.
+func NewSystemdProcesses(manager *SystemDServiceManager) *SystemdProcesses {
+	return &SystemdProcesses{manager: manager, asked: map[string]struct{}{}, groups: map[string]string{}}
+}
+
+// Seed records the control group of a service systemctl show already
+// answered for, so that it is not asked again.
+func (p *SystemdProcesses) Seed(service *Service) {
+	if p == nil || service == nil || !service.hasControlGroup {
+		return
+	}
+	p.lock.Lock()
+	defer p.lock.Unlock()
+	key := normalizeSystemdServiceName(service.Name)
+	p.asked[key] = struct{}{}
+	p.groups[key] = service.ControlGroup
+}
+
+// Pids returns the pids of the processes the service name runs, in ascending
+// order: none for a unit systemd keeps no control group for, whatever state
+// the unit is in. others are services to ask systemctl about in the same
+// call, when it has to be asked about name at all.
+//
+// A unit whose control group systemctl does not report is an error, never an
+// empty list, unless systemd is not the running init, where no unit runs.
+func (p *SystemdProcesses) Pids(name string, others []string) ([]int64, error) {
+	key := normalizeSystemdServiceName(name)
+	if isSystemdTemplateUnit(ensureSystemdServiceUnit(key)) {
+		// a template runs nothing itself, its instances do
+		return []int64{}, nil
+	}
+
+	group, known, err := p.controlGroup(key, others)
+	if !known {
+		if !p.systemdBooted() {
+			return []int64{}, nil
+		}
+		if err == nil {
+			err = errors.New("systemctl show did not report it")
+		}
+		return nil, fmt.Errorf("could not read the control group of %s: %w", ensureSystemdServiceUnit(key), err)
+	}
+	if group == "" {
+		return []int64{}, nil
+	}
+
+	procs, err := p.processGroups()
+	if err != nil {
+		return nil, err
+	}
+	return pidsInControlGroup(procs, group), nil
+}
+
+func (p *SystemdProcesses) systemdBooted() bool {
+	p.bootedOnce.Do(func() {
+		p.booted = systemdBooted(p.manager.conn)
+	})
+	return p.booted
+}
+
+// controlGroup returns the control group of the service key, asking systemctl
+// about it and about every one of others not asked about yet.
+func (p *SystemdProcesses) controlGroup(key string, others []string) (string, bool, error) {
+	p.lock.Lock()
+	defer p.lock.Unlock()
+
+	var err error
+	if _, ok := p.asked[key]; !ok {
+		names := []string{key}
+		for _, other := range others {
+			other = normalizeSystemdServiceName(other)
+			if _, ok := p.asked[other]; ok || other == key || isSystemdTemplateUnit(ensureSystemdServiceUnit(other)) {
+				continue
+			}
+			names = append(names, other)
+		}
+		units := make([]string, len(names))
+		for i, name := range names {
+			p.asked[name] = struct{}{}
+			units[i] = ensureSystemdServiceUnit(name)
+		}
+
+		var shown map[string]*Service
+		shown, err = p.manager.showRecords(units)
+		for _, name := range names {
+			if record, ok := shown[name]; ok && record.hasControlGroup {
+				p.groups[name] = record.ControlGroup
+			}
+		}
+	}
+	group, known := p.groups[key]
+	return group, known, err
+}
+
+// processGroups reads the control group of every process once.
+func (p *SystemdProcesses) processGroups() (map[int64]string, error) {
+	p.procsOnce.Do(func() {
+		p.procs, p.procsErr = systemdProcessGroups(p.manager.conn)
+	})
+	return p.procs, p.procsErr
+}
+
+// procCgroupScript prints "<pid>\t<line>" for the lines of every
+// /proc/<pid>/cgroup that name the hierarchy systemd keeps its units in: the
+// unified hierarchy ("0::<path>") of cgroup v2 and of hybrid mode, and the
+// name=systemd hierarchy of cgroup v1. One shell loop, as a file read per
+// process is a round trip each over SSH. A process that exits meanwhile has
+// no file left to read and is skipped.
+const procCgroupScript = `for d in /proc/[0-9]*; do
+  while IFS= read -r l; do
+    case "$l" in 0::*|*:name=systemd:*) printf '%s\t%s\n' "${d#/proc/}" "$l" ;; esac
+  done 2>/dev/null <"$d/cgroup"
+done; exit 0`
+
+func systemdProcessGroups(conn shared.Connection) (map[int64]string, error) {
+	cmd, err := conn.RunCommand(procCgroupScript)
+	if err != nil {
+		return nil, err
+	}
+	if cmd.ExitStatus != 0 {
+		return nil, systemctlError("reading /proc/<pid>/cgroup", cmd)
+	}
+	procs, err := ParseProcCgroups(cmd.Stdout)
+	if err != nil {
+		return nil, err
+	}
+	// Every process is visible to the scan or, where /proc is mounted with
+	// hidepid, only its own are. Pid 1 tells: without it, a service's
+	// processes would read as none.
+	if _, ok := procs[1]; !ok {
+		return nil, llx.Forbidden(errors.New("cannot read the control groups of the processes of other users from /proc"))
+	}
+	return procs, nil
+}
+
+// ParseProcCgroups reads the "<pid>\t<hierarchy>:<controllers>:<path>" lines
+// of procCgroupScript into the control group systemd tracks each process in.
+// On cgroup v1 that is the name=systemd hierarchy, which wins over the
+// unified one where both are mounted (hybrid mode, where they agree).
+func ParseProcCgroups(r io.Reader) (map[int64]string, error) {
+	res := map[int64]string{}
+	named := map[int64]struct{}{}
+	scanner := bufio.NewScanner(r)
+	for scanner.Scan() {
+		pidField, line, ok := strings.Cut(scanner.Text(), "\t")
+		if !ok {
+			continue
+		}
+		pid, err := strconv.ParseInt(pidField, 10, 64)
+		if err != nil {
+			continue
+		}
+		parts := strings.SplitN(line, ":", 3)
+		if len(parts) != 3 || !strings.HasPrefix(parts[2], "/") {
+			continue
+		}
+		switch {
+		case parts[1] == "name=systemd":
+			res[pid] = parts[2]
+			named[pid] = struct{}{}
+		case parts[0] == "0" && parts[1] == "":
+			if _, ok := named[pid]; !ok {
+				res[pid] = parts[2]
+			}
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		return nil, err
+	}
+	return res, nil
+}
+
+// pidsInControlGroup returns the pids of procs in the control group group or
+// in a group below it, in ascending order.
+func pidsInControlGroup(procs map[int64]string, group string) []int64 {
+	pids := []int64{}
+	below := strings.TrimSuffix(group, "/") + "/"
+	for pid, g := range procs {
+		if g == group || strings.HasPrefix(g, below) {
+			pids = append(pids, pid)
+		}
+	}
+	slices.Sort(pids)
+	return pids
 }

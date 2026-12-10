@@ -1729,6 +1729,17 @@ package @defaults("name version") {
 
   // Windows install identity; null for anything that is not a Windows application from the Uninstall registry
   windows() package.windows
+
+  // Running processes started from this package's executables
+  //
+  // Processes whose executable file this package owns. Empty when none of its
+  // executables is running, and on a container image or a mounted file system,
+  // where nothing runs. A process still running a file that was since deleted
+  // or replaced, as after an upgrade without a restart, is not included.
+  // Processes inside containers are not included. Where the same package name
+  // is installed for two architectures, only the native one lists processes.
+  processes() []process
+
   // Whether the operating system vendor provides this package
   //
   // True for software the OS vendor ships: an application that comes with
@@ -8266,6 +8277,13 @@ service @defaults("name running enabled type") {
   masked bool
   // Whether the service is static (unit file has no [Install] section and cannot be enabled/disabled)
   static bool
+  // Processes the service runs
+  //
+  // On systemd, every process in the control group of the service's unit,
+  // including the groups below it. On macOS, the process launchd reports for
+  // the job in the system domain. Empty when the service runs no process.
+  // Not applicable on Windows and on other service managers.
+  processes() []process
 }
 
 // All services configured on the system
@@ -13250,6 +13268,17 @@ process @defaults("executable pid state") {
   // and `-d` are different flags. On Windows, `/name` switches are flags too,
   // and flag names are lowercased. Positional arguments are not included.
   flags() map[string]string
+  // Installed package that owns the process's executable
+  //
+  // Null when no installed package owns the executable: a binary unpacked
+  // into `/opt`, a kernel thread, a process started from memory with no file
+  // behind it, and a process inside a container, whose files belong to the
+  // container image. An error when the answer is not known: the scanning user
+  // may not read the executable (forbidden), the process exited (not found),
+  // the executable was deleted or replaced since the process started, as
+  // after an upgrade without a restart (not found), or the package database
+  // cannot be read.
+  package() package
 }
 
 // All processes running on the system
