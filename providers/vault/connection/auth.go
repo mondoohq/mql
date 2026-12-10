@@ -163,10 +163,15 @@ func (c *AuthConfig) JWKSCAPEMs() []string {
 	return res
 }
 
-// AuthConfig reads the settings of an auth method mounted at path.
+// AuthConfig reads the settings of an auth method mounted at path. It is nil
+// for a method that was enabled but never configured: Vault answers 404 for
+// its config.
 func (c *Client) AuthConfig(ctx context.Context, path string) (*AuthConfig, error) {
 	var res AuthConfig
 	if err := c.readMount(ctx, authMount(path), "config", &res); err != nil {
+		if IsNotFound(err) {
+			return nil, nil
+		}
 		return nil, err
 	}
 	return &res, nil
