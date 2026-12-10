@@ -4,11 +4,13 @@
 package resources
 
 import (
+	"context"
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
 	"time"
 
+	"github.com/gophercloud/gophercloud/v2"
 	"github.com/gophercloud/gophercloud/v2/openstack/containerinfra/v1/certificates"
 	"github.com/gophercloud/gophercloud/v2/openstack/containerinfra/v1/nodegroups"
 	"go.mondoo.com/mql/llx"
@@ -129,6 +131,45 @@ func (r *mqlOpenstackContainerinfraCluster) caCertificateSubject() (string, erro
 	return cert.Subject.String(), nil
 }
 
+// caCertificate hands the authority's certificate to the network provider's
+// certificate resource. Null when the authority is not readable.
+func (r *mqlOpenstackContainerinfraCluster) caCertificate() (plugin.Resource, error) {
+	cert, err := r.certificateAuthority()
+	if err != nil {
+		return nil, err
+	}
+	if cert == nil {
+		r.CaCertificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	certs, err := r.MqlRuntime.CreateSharedResource("certificates", map[string]*llx.RawData{
+		"pem": llx.StringData(certificatePEM(cert)),
+	})
+	if err != nil {
+		return nil, err
+	}
+	list, err := r.MqlRuntime.GetSharedData("certificates", certs.MqlID(), "list")
+	if err != nil {
+		return nil, err
+	}
+	items, _ := list.Value.([]any)
+	if len(items) == 0 {
+		return nil, errors.New("cluster certificate authority did not parse as a certificate")
+	}
+	res, ok := items[0].(plugin.Resource)
+	if !ok {
+		return nil, errors.New("unexpected certificate data type")
+	}
+	return res, nil
+}
+
+// certificatePEM re-encodes a parsed certificate on its own. The bundle Magnum
+// returns can hold other blocks next to the certificate; only the certificate
+// itself goes to the certificate resource.
+func certificatePEM(cert *x509.Certificate) string {
+	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Raw}))
+}
+
 // certificateAuthority fetches and parses the cluster's CA certificate. It
 // returns nil when the authority is not readable, which is the common case for
 // a caller without the cluster's own credentials. Both certificate fields share
@@ -141,17 +182,22 @@ func (r *mqlOpenstackContainerinfraCluster) certificateAuthority() (*x509.Certif
 			r.caErr = err
 			return
 		}
-		cert, err := certificates.Get(ctx(), client, r.Id.Data).Extract()
-		if err != nil {
-			if translateOpenstackError(err) == nil {
-				return
-			}
-			r.caErr = err
-			return
-		}
-		r.caCert, r.caErr = parseCertificatePEM(cert.PEM)
+		r.caCert, r.caErr = fetchCertificateAuthority(ctx(), client, r.Id.Data)
 	})
 	return r.caCert, r.caErr
+}
+
+// fetchCertificateAuthority reads a cluster's CA certificate from Magnum. A
+// refused or missing authority yields nil, not an error.
+func fetchCertificateAuthority(ctx context.Context, client *gophercloud.ServiceClient, clusterID string) (*x509.Certificate, error) {
+	cert, err := certificates.Get(ctx, client, clusterID).Extract()
+	if err != nil {
+		if translateOpenstackError(err) == nil {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return parseCertificatePEM(cert.PEM)
 }
 
 // parseCertificatePEM reads the first certificate out of a PEM bundle. A bundle

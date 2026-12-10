@@ -319,6 +319,7 @@ openstack.computeQuotaSet 13.5.2
 openstack.computeServices 13.0.1
 openstack.containerinfra.cluster 13.1.4
 openstack.containerinfra.cluster.apiAddress 13.1.4
+openstack.containerinfra.cluster.caCertificate 14.1.3
 openstack.containerinfra.cluster.caCertificateExpiresAt 13.7.6
 openstack.containerinfra.cluster.caCertificateSubject 13.7.6
 openstack.containerinfra.cluster.clusterTemplate 13.1.4

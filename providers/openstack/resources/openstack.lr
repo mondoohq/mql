@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/openstack"
 option go_package = "go.mondoo.com/mql/providers/openstack/resources"
@@ -3143,6 +3144,13 @@ private openstack.containerinfra.cluster @defaults("id name status nodeCount mas
   caCertificateExpiresAt() time
   // Subject of the cluster's certificate authority; empty when it is not readable
   caCertificateSubject() string
+  // Parsed certificate of the cluster's certificate authority
+  //
+  // The authority's certificate with its signature algorithm, public key
+  // algorithm, curve and size, issuer, subject and validity. Null when the
+  // authority is not readable, an error when Magnum returns a certificate that
+  // does not parse.
+  caCertificate() network.certificate
 }
 
 // OpenStack Magnum cluster template
