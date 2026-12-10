@@ -360,6 +360,101 @@ func TestAptListsComplete(t *testing.T) {
 	assert.False(t, newTestAptLists(fs, openPGPKeys{}, true, aptSources{}).complete())
 }
 
+// ubuntuUpdatesRelease is the head and the Packages lines of the release file
+// of a pocket that has published nothing yet. Measured: Ubuntu 27.04 daily
+// (tenacious), the tenacious-updates InRelease of 2026-10-16, read on the host
+// with grep on 2026-12-10. Every Packages index it lists is 0 bytes with the
+// SHA512 of the empty string, so apt stores none of them.
+const ubuntuUpdatesRelease = `Origin: Ubuntu
+Label: Ubuntu
+Suite: tenacious-updates
+Version: 27.04
+Codename: tenacious
+Date: Fri, 16 Oct 2026  0:58:42 UTC
+Architectures: amd64 amd64v3 arm64 armhf i386 ppc64el riscv64 s390x
+Components: main restricted universe multiverse
+Description: Ubuntu Tenacious Updates
+SHA512:
+ cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e                0 Contents-amd64
+ cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e                0 main/binary-amd64/Packages
+ 2e5247dde5799863460d50de4380c6fc7c7d5bd46ad677030a6da236e482bfc9a616b312d9c63ec2c42d9f2942c7bd0c0f142572df973c654c4bc11ece688d37               20 main/binary-amd64/Packages.gz
+ cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e                0 main/binary-i386/Packages
+ cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e                0 universe/binary-amd64/Packages
+ cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e                0 universe/binary-i386/Packages
+Acquire-By-Hash: yes
+`
+
+func TestAptListsCompleteWithEmptyIndexes(t *testing.T) {
+	const (
+		archive = "us-west-2.ec2.archive.ubuntu.com_ubuntu_dists_"
+		uri     = "http://us-west-2.ec2.archive.ubuntu.com/ubuntu/"
+	)
+	newFS := func(updatesRelease string) afero.Fs {
+		fs := afero.NewMemMapFs()
+		write := func(name, data string) {
+			require.NoError(t, afero.WriteFile(fs, path.Join(aptListsDir, name), []byte(data), 0o644))
+		}
+		// Measured: the same host's lists directory after apt-get update. The
+		// release pocket has an index per component and architecture (cut to
+		// nothing here), tenacious-updates only its InRelease.
+		write(archive+"tenacious_InRelease", "")
+		for _, n := range []string{"main_binary-amd64", "main_binary-i386", "universe_binary-amd64", "universe_binary-i386"} {
+			write(archive+"tenacious_"+n+"_Packages", "")
+		}
+		write(archive+"tenacious-updates_InRelease", updatesRelease)
+		return fs
+	}
+	sources := aptSources{entries: []aptSourceEntry{{
+		uri: uri, suites: []string{"tenacious", "tenacious-updates"}, components: []string{"main", "universe"},
+	}}}
+	lists := func(fs afero.Fs, arches ...string) *aptLists {
+		l := newTestAptLists(fs, openPGPKeys{}, true, sources)
+		l.arches = arches
+		return l
+	}
+
+	// the release file lists the pocket's indexes as empty, so the pocket is
+	// complete with no packages in it
+	assert.True(t, lists(newFS(ubuntuUpdatesRelease), "amd64", "i386").complete())
+	assert.True(t, lists(newFS(ubuntuUpdatesRelease), "amd64").complete())
+
+	// Synthetic: the architectures of the installed packages are unknown; no
+	// target showed this.
+	assert.False(t, lists(newFS(ubuntuUpdatesRelease)).complete())
+
+	// Synthetic: the amd64 index has packages but is missing from the lists
+	// directory, an apt-get update that failed halfway; no target showed this.
+	nonEmpty := strings.Replace(ubuntuUpdatesRelease,
+		"                0 main/binary-amd64/Packages\n",
+		"            12345 main/binary-amd64/Packages\n", 1)
+	require.NotEqual(t, ubuntuUpdatesRelease, nonEmpty)
+	assert.False(t, lists(newFS(nonEmpty), "amd64", "i386").complete())
+
+	// Synthetic: the release file lists no index for the installed
+	// architecture; no target showed this.
+	assert.False(t, lists(newFS(ubuntuUpdatesRelease), "arm64").complete())
+
+	// Synthetic: no release file for the pocket at all; no target showed this.
+	fs := newFS("")
+	require.NoError(t, fs.Remove(path.Join(aptListsDir, archive+"tenacious-updates_InRelease")))
+	assert.False(t, lists(fs, "amd64").complete())
+}
+
+func TestAptReleaseIndexSizes(t *testing.T) {
+	sizes := aptReleaseIndexSizes([]byte(ubuntuUpdatesRelease))
+	assert.Equal(t, map[string]int64{
+		"Contents-amd64":                 0,
+		"main/binary-amd64/Packages":     0,
+		"main/binary-amd64/Packages.gz":  20,
+		"main/binary-i386/Packages":      0,
+		"universe/binary-amd64/Packages": 0,
+		"universe/binary-i386/Packages":  0,
+	}, sizes)
+
+	// Synthetic: a release file with no file lists; no target showed this.
+	assert.Empty(t, aptReleaseIndexSizes([]byte("Origin: Ubuntu\nLabel: Ubuntu\n")))
+}
+
 func TestAptListsParseRemote(t *testing.T) {
 	fs := debianSourcesFS(t)
 	keys, known := readDpkgOSKeys(newLocalSourceFiles(fs), "debian", map[string]string{"debian-archive-keyring": "all"})
