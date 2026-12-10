@@ -62,6 +62,9 @@ type mqlMicrosoftInternal struct {
 	spSignInActivity spSignInActivityCache
 	// per-user licenseDetails, fetched for users whose servicePlans are queried
 	userLicenseDetails userLicenseDetailsCache
+	// the tenant's delegated permission grants, fetched once and indexed by
+	// the client service principal
+	oauthGrants oauthGrantCache
 }
 
 // userBatchCaches holds one cache per per-user field that is resolved through
