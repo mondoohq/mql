@@ -64,6 +64,8 @@ const (
 	ResourceUser                                           string = "user"
 	ResourcePrivatekey                                     string = "privatekey"
 	ResourceUsers                                          string = "users"
+	ResourceSessions                                       string = "sessions"
+	ResourceSession                                        string = "session"
 	ResourceAuthorizedkeys                                 string = "authorizedkeys"
 	ResourceAuthorizedkeysEntry                            string = "authorizedkeys.entry"
 	ResourceGroup                                          string = "group"
@@ -1099,6 +1101,14 @@ func init() {
 		"users": {
 			// to override args, implement: initUsers(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createUsers,
+		},
+		"sessions": {
+			// to override args, implement: initSessions(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createSessions,
+		},
+		"session": {
+			// to override args, implement: initSession(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createSession,
 		},
 		"authorizedkeys": {
 			Init:   initAuthorizedkeys,
@@ -5254,6 +5264,42 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"users.list": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlUsers).GetList()).ToDataRes(types.Array(types.Resource("user")))
+	},
+	"sessions.list": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSessions).GetList()).ToDataRes(types.Array(types.Resource("session")))
+	},
+	"session.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSession).GetId()).ToDataRes(types.String)
+	},
+	"session.userName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSession).GetUserName()).ToDataRes(types.String)
+	},
+	"session.user": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSession).GetUser()).ToDataRes(types.Resource("user"))
+	},
+	"session.tty": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSession).GetTty()).ToDataRes(types.String)
+	},
+	"session.remoteHost": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSession).GetRemoteHost()).ToDataRes(types.String)
+	},
+	"session.loginTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSession).GetLoginTime()).ToDataRes(types.Time)
+	},
+	"session.pid": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSession).GetPid()).ToDataRes(types.Int)
+	},
+	"session.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSession).GetType()).ToDataRes(types.String)
+	},
+	"session.class": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSession).GetClass()).ToDataRes(types.String)
+	},
+	"session.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSession).GetState()).ToDataRes(types.String)
+	},
+	"session.sources": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSession).GetSources()).ToDataRes(types.Array(types.String))
 	},
 	"authorizedkeys.path": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAuthorizedkeys).GetPath()).ToDataRes(types.String)
@@ -27820,6 +27866,62 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"users.list": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlUsers).List, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"sessions.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSessions).__id, ok = v.Value.(string)
+		return
+	},
+	"sessions.list": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSessions).List, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"session.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSession).__id, ok = v.Value.(string)
+		return
+	},
+	"session.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSession).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"session.userName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSession).UserName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"session.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSession).User, ok = plugin.RawToTValue[*mqlUser](v.Value, v.Error)
+		return
+	},
+	"session.tty": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSession).Tty, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"session.remoteHost": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSession).RemoteHost, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"session.loginTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSession).LoginTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"session.pid": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSession).Pid, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"session.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSession).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"session.class": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSession).Class, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"session.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSession).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"session.sources": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSession).Sources, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"authorizedkeys.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -63875,6 +63977,168 @@ func (c *mqlUsers) GetList() *plugin.TValue[[]any] {
 
 		return c.list()
 	})
+}
+
+// mqlSessions for the sessions resource
+type mqlSessions struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlSessionsInternal
+	List plugin.TValue[[]any]
+}
+
+// createSessions creates a new instance of this resource
+func createSessions(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlSessions{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("sessions", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlSessions) MqlName() string {
+	return "sessions"
+}
+
+func (c *mqlSessions) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlSessions) GetList() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.List, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("sessions", c.__id, "list")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.list()
+	})
+}
+
+// mqlSession for the session resource
+type mqlSession struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlSessionInternal it will be used here
+	Id         plugin.TValue[string]
+	UserName   plugin.TValue[string]
+	User       plugin.TValue[*mqlUser]
+	Tty        plugin.TValue[string]
+	RemoteHost plugin.TValue[string]
+	LoginTime  plugin.TValue[*time.Time]
+	Pid        plugin.TValue[int64]
+	Type       plugin.TValue[string]
+	Class      plugin.TValue[string]
+	State      plugin.TValue[string]
+	Sources    plugin.TValue[[]any]
+}
+
+// createSession creates a new instance of this resource
+func createSession(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlSession{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("session", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlSession) MqlName() string {
+	return "session"
+}
+
+func (c *mqlSession) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlSession) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlSession) GetUserName() *plugin.TValue[string] {
+	return &c.UserName
+}
+
+func (c *mqlSession) GetUser() *plugin.TValue[*mqlUser] {
+	return plugin.GetOrCompute[*mqlUser](&c.User, func() (*mqlUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("session", c.__id, "user")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlUser), nil
+			}
+		}
+
+		return c.user()
+	})
+}
+
+func (c *mqlSession) GetTty() *plugin.TValue[string] {
+	return &c.Tty
+}
+
+func (c *mqlSession) GetRemoteHost() *plugin.TValue[string] {
+	return &c.RemoteHost
+}
+
+func (c *mqlSession) GetLoginTime() *plugin.TValue[*time.Time] {
+	return &c.LoginTime
+}
+
+func (c *mqlSession) GetPid() *plugin.TValue[int64] {
+	return &c.Pid
+}
+
+func (c *mqlSession) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlSession) GetClass() *plugin.TValue[string] {
+	return &c.Class
+}
+
+func (c *mqlSession) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlSession) GetSources() *plugin.TValue[[]any] {
+	return &c.Sources
 }
 
 // mqlAuthorizedkeys for the authorizedkeys resource
