@@ -15,23 +15,24 @@ import (
 
 // The MQL type names exposed as public consts for ease of reference.
 const (
-	ResourceYugabyte              string = "yugabyte"
-	ResourceYugabyteCluster       string = "yugabyte.cluster"
-	ResourceYugabyteMaster        string = "yugabyte.master"
-	ResourceYugabyteTserver       string = "yugabyte.tserver"
-	ResourceYugabyteFlag          string = "yugabyte.flag"
-	ResourceYugabyteYsql          string = "yugabyte.ysql"
-	ResourceYugabyteYsqlSetting   string = "yugabyte.ysql.setting"
-	ResourceYugabyteYsqlRole      string = "yugabyte.ysql.role"
-	ResourceYugabyteYsqlHbaRule   string = "yugabyte.ysql.hbaRule"
-	ResourceYugabyteYsqlDatabase  string = "yugabyte.ysql.database"
-	ResourceYugabyteYsqlExtension string = "yugabyte.ysql.extension"
-	ResourceYugabyteYsqlTable     string = "yugabyte.ysql.table"
-	ResourceYugabyteYsqlFunction  string = "yugabyte.ysql.function"
-	ResourceYugabyteYsqlGrant     string = "yugabyte.ysql.grant"
-	ResourceYugabyteYcql          string = "yugabyte.ycql"
-	ResourceYugabyteYcqlRole      string = "yugabyte.ycql.role"
-	ResourceYugabyteYcqlKeyspace  string = "yugabyte.ycql.keyspace"
+	ResourceYugabyte                  string = "yugabyte"
+	ResourceYugabyteCluster           string = "yugabyte.cluster"
+	ResourceYugabyteMaster            string = "yugabyte.master"
+	ResourceYugabyteTserver           string = "yugabyte.tserver"
+	ResourceYugabyteFlag              string = "yugabyte.flag"
+	ResourceYugabyteYsql              string = "yugabyte.ysql"
+	ResourceYugabyteYsqlSslConnection string = "yugabyte.ysql.sslConnection"
+	ResourceYugabyteYsqlSetting       string = "yugabyte.ysql.setting"
+	ResourceYugabyteYsqlRole          string = "yugabyte.ysql.role"
+	ResourceYugabyteYsqlHbaRule       string = "yugabyte.ysql.hbaRule"
+	ResourceYugabyteYsqlDatabase      string = "yugabyte.ysql.database"
+	ResourceYugabyteYsqlExtension     string = "yugabyte.ysql.extension"
+	ResourceYugabyteYsqlTable         string = "yugabyte.ysql.table"
+	ResourceYugabyteYsqlFunction      string = "yugabyte.ysql.function"
+	ResourceYugabyteYsqlGrant         string = "yugabyte.ysql.grant"
+	ResourceYugabyteYcql              string = "yugabyte.ycql"
+	ResourceYugabyteYcqlRole          string = "yugabyte.ycql.role"
+	ResourceYugabyteYcqlKeyspace      string = "yugabyte.ycql.keyspace"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -62,6 +63,10 @@ func init() {
 			// to override args, implement: initYugabyteYsql(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createYugabyteYsql,
 		},
+		"yugabyte.ysql.sslConnection": {
+			// to override args, implement: initYugabyteYsqlSslConnection(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createYugabyteYsqlSslConnection,
+		},
 		"yugabyte.ysql.setting": {
 			// to override args, implement: initYugabyteYsqlSetting(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createYugabyteYsqlSetting,
@@ -75,7 +80,7 @@ func init() {
 			Create: createYugabyteYsqlHbaRule,
 		},
 		"yugabyte.ysql.database": {
-			// to override args, implement: initYugabyteYsqlDatabase(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initYugabyteYsqlDatabase,
 			Create: createYugabyteYsqlDatabase,
 		},
 		"yugabyte.ysql.extension": {
@@ -278,6 +283,45 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"yugabyte.ysql.grants": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlYugabyteYsql).GetGrants()).ToDataRes(types.Array(types.Resource("yugabyte.ysql.grant")))
+	},
+	"yugabyte.ysql.sslConnections": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlYugabyteYsql).GetSslConnections()).ToDataRes(types.Array(types.Resource("yugabyte.ysql.sslConnection")))
+	},
+	"yugabyte.ysql.sslConnection.pid": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlYugabyteYsqlSslConnection).GetPid()).ToDataRes(types.Int)
+	},
+	"yugabyte.ysql.sslConnection.ssl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlYugabyteYsqlSslConnection).GetSsl()).ToDataRes(types.Bool)
+	},
+	"yugabyte.ysql.sslConnection.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlYugabyteYsqlSslConnection).GetVersion()).ToDataRes(types.String)
+	},
+	"yugabyte.ysql.sslConnection.cipher": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlYugabyteYsqlSslConnection).GetCipher()).ToDataRes(types.String)
+	},
+	"yugabyte.ysql.sslConnection.bits": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlYugabyteYsqlSslConnection).GetBits()).ToDataRes(types.Int)
+	},
+	"yugabyte.ysql.sslConnection.clientDn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlYugabyteYsqlSslConnection).GetClientDn()).ToDataRes(types.String)
+	},
+	"yugabyte.ysql.sslConnection.clientSerial": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlYugabyteYsqlSslConnection).GetClientSerial()).ToDataRes(types.String)
+	},
+	"yugabyte.ysql.sslConnection.issuerDn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlYugabyteYsqlSslConnection).GetIssuerDn()).ToDataRes(types.String)
+	},
+	"yugabyte.ysql.sslConnection.user": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlYugabyteYsqlSslConnection).GetUser()).ToDataRes(types.Resource("yugabyte.ysql.role"))
+	},
+	"yugabyte.ysql.sslConnection.database": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlYugabyteYsqlSslConnection).GetDatabase()).ToDataRes(types.Resource("yugabyte.ysql.database"))
+	},
+	"yugabyte.ysql.sslConnection.clientAddress": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlYugabyteYsqlSslConnection).GetClientAddress()).ToDataRes(types.String)
+	},
+	"yugabyte.ysql.sslConnection.applicationName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlYugabyteYsqlSslConnection).GetApplicationName()).ToDataRes(types.String)
 	},
 	"yugabyte.ysql.setting.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlYugabyteYsqlSetting).GetName()).ToDataRes(types.String)
@@ -644,6 +688,62 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"yugabyte.ysql.grants": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlYugabyteYsql).Grants, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"yugabyte.ysql.sslConnections": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlYugabyteYsql).SslConnections, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"yugabyte.ysql.sslConnection.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlYugabyteYsqlSslConnection).__id, ok = v.Value.(string)
+		return
+	},
+	"yugabyte.ysql.sslConnection.pid": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlYugabyteYsqlSslConnection).Pid, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"yugabyte.ysql.sslConnection.ssl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlYugabyteYsqlSslConnection).Ssl, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"yugabyte.ysql.sslConnection.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlYugabyteYsqlSslConnection).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"yugabyte.ysql.sslConnection.cipher": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlYugabyteYsqlSslConnection).Cipher, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"yugabyte.ysql.sslConnection.bits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlYugabyteYsqlSslConnection).Bits, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"yugabyte.ysql.sslConnection.clientDn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlYugabyteYsqlSslConnection).ClientDn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"yugabyte.ysql.sslConnection.clientSerial": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlYugabyteYsqlSslConnection).ClientSerial, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"yugabyte.ysql.sslConnection.issuerDn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlYugabyteYsqlSslConnection).IssuerDn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"yugabyte.ysql.sslConnection.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlYugabyteYsqlSslConnection).User, ok = plugin.RawToTValue[*mqlYugabyteYsqlRole](v.Value, v.Error)
+		return
+	},
+	"yugabyte.ysql.sslConnection.database": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlYugabyteYsqlSslConnection).Database, ok = plugin.RawToTValue[*mqlYugabyteYsqlDatabase](v.Value, v.Error)
+		return
+	},
+	"yugabyte.ysql.sslConnection.clientAddress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlYugabyteYsqlSslConnection).ClientAddress, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"yugabyte.ysql.sslConnection.applicationName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlYugabyteYsqlSslConnection).ApplicationName, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"yugabyte.ysql.setting.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1379,6 +1479,7 @@ type mqlYugabyteYsql struct {
 	Tables                plugin.TValue[[]any]
 	Functions             plugin.TValue[[]any]
 	Grants                plugin.TValue[[]any]
+	SslConnections        plugin.TValue[[]any]
 }
 
 // createYugabyteYsql creates a new instance of this resource
@@ -1562,6 +1663,145 @@ func (c *mqlYugabyteYsql) GetGrants() *plugin.TValue[[]any] {
 
 		return c.grants()
 	})
+}
+
+func (c *mqlYugabyteYsql) GetSslConnections() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SslConnections, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("yugabyte.ysql", c.__id, "sslConnections")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.sslConnections()
+	})
+}
+
+// mqlYugabyteYsqlSslConnection for the yugabyte.ysql.sslConnection resource
+type mqlYugabyteYsqlSslConnection struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlYugabyteYsqlSslConnectionInternal
+	Pid             plugin.TValue[int64]
+	Ssl             plugin.TValue[bool]
+	Version         plugin.TValue[string]
+	Cipher          plugin.TValue[string]
+	Bits            plugin.TValue[int64]
+	ClientDn        plugin.TValue[string]
+	ClientSerial    plugin.TValue[string]
+	IssuerDn        plugin.TValue[string]
+	User            plugin.TValue[*mqlYugabyteYsqlRole]
+	Database        plugin.TValue[*mqlYugabyteYsqlDatabase]
+	ClientAddress   plugin.TValue[string]
+	ApplicationName plugin.TValue[string]
+}
+
+// createYugabyteYsqlSslConnection creates a new instance of this resource
+func createYugabyteYsqlSslConnection(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlYugabyteYsqlSslConnection{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("yugabyte.ysql.sslConnection", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlYugabyteYsqlSslConnection) MqlName() string {
+	return "yugabyte.ysql.sslConnection"
+}
+
+func (c *mqlYugabyteYsqlSslConnection) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlYugabyteYsqlSslConnection) GetPid() *plugin.TValue[int64] {
+	return &c.Pid
+}
+
+func (c *mqlYugabyteYsqlSslConnection) GetSsl() *plugin.TValue[bool] {
+	return &c.Ssl
+}
+
+func (c *mqlYugabyteYsqlSslConnection) GetVersion() *plugin.TValue[string] {
+	return &c.Version
+}
+
+func (c *mqlYugabyteYsqlSslConnection) GetCipher() *plugin.TValue[string] {
+	return &c.Cipher
+}
+
+func (c *mqlYugabyteYsqlSslConnection) GetBits() *plugin.TValue[int64] {
+	return &c.Bits
+}
+
+func (c *mqlYugabyteYsqlSslConnection) GetClientDn() *plugin.TValue[string] {
+	return &c.ClientDn
+}
+
+func (c *mqlYugabyteYsqlSslConnection) GetClientSerial() *plugin.TValue[string] {
+	return &c.ClientSerial
+}
+
+func (c *mqlYugabyteYsqlSslConnection) GetIssuerDn() *plugin.TValue[string] {
+	return &c.IssuerDn
+}
+
+func (c *mqlYugabyteYsqlSslConnection) GetUser() *plugin.TValue[*mqlYugabyteYsqlRole] {
+	return plugin.GetOrCompute[*mqlYugabyteYsqlRole](&c.User, func() (*mqlYugabyteYsqlRole, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("yugabyte.ysql.sslConnection", c.__id, "user")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlYugabyteYsqlRole), nil
+			}
+		}
+
+		return c.user()
+	})
+}
+
+func (c *mqlYugabyteYsqlSslConnection) GetDatabase() *plugin.TValue[*mqlYugabyteYsqlDatabase] {
+	return plugin.GetOrCompute[*mqlYugabyteYsqlDatabase](&c.Database, func() (*mqlYugabyteYsqlDatabase, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("yugabyte.ysql.sslConnection", c.__id, "database")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlYugabyteYsqlDatabase), nil
+			}
+		}
+
+		return c.database()
+	})
+}
+
+func (c *mqlYugabyteYsqlSslConnection) GetClientAddress() *plugin.TValue[string] {
+	return &c.ClientAddress
+}
+
+func (c *mqlYugabyteYsqlSslConnection) GetApplicationName() *plugin.TValue[string] {
+	return &c.ApplicationName
 }
 
 // mqlYugabyteYsqlSetting for the yugabyte.ysql.setting resource

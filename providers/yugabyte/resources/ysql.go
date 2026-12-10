@@ -5,10 +5,12 @@ package resources
 
 import (
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/types"
 )
 
@@ -150,35 +152,115 @@ func parseHBAOptions(options []string) map[string]any {
 	return out
 }
 
-func (r *mqlYugabyteYsql) databases() ([]any, error) {
-	rows, err := ysqlQuery(r.MqlRuntime, `SELECT d.datname, pg_catalog.pg_get_userbyid(d.datdba), d.datallowconn, d.datistemplate, d.datconnlimit
-		FROM pg_catalog.pg_database d ORDER BY d.datname`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	list := []any{}
-	for rows.Next() {
-		var name, owner string
-		var allowConn, isTemplate bool
-		var connLimit int64
-		if err := rows.Scan(&name, &owner, &allowConn, &isTemplate, &connLimit); err != nil {
-			return nil, err
-		}
-		res, err := CreateResource(r.MqlRuntime, "yugabyte.ysql.database", map[string]*llx.RawData{
-			"__id":             llx.StringData("yugabyte.ysql.database/" + name),
-			"name":             llx.StringData(name),
-			"allowConnections": llx.BoolData(allowConn),
-			"isTemplate":       llx.BoolData(isTemplate),
-			"connectionLimit":  llx.IntData(connLimit),
-		})
+// ysqlDatabaseRow is one database from pg_database.
+type ysqlDatabaseRow struct {
+	name       string
+	owner      string
+	allowConn  bool
+	isTemplate bool
+	connLimit  int64
+}
+
+// ysqlDatabaseRows lists every database once per connection.
+func ysqlDatabaseRows(runtime *plugin.Runtime) ([]ysqlDatabaseRow, error) {
+	v, err := ybConnection(runtime).Memo("ysqlDatabases", func() (any, error) {
+		rows, err := ysqlQuery(runtime, `SELECT d.datname, pg_catalog.pg_get_userbyid(d.datdba), d.datallowconn, d.datistemplate, d.datconnlimit
+			FROM pg_catalog.pg_database d ORDER BY d.datname`)
 		if err != nil {
 			return nil, err
 		}
-		res.(*mqlYugabyteYsqlDatabase).ownerName = owner
+		defer rows.Close()
+		list := []ysqlDatabaseRow{}
+		for rows.Next() {
+			var row ysqlDatabaseRow
+			if err := rows.Scan(&row.name, &row.owner, &row.allowConn, &row.isTemplate, &row.connLimit); err != nil {
+				return nil, err
+			}
+			list = append(list, row)
+		}
+		return list, rows.Err()
+	})
+	if err != nil {
+		return nil, err
+	}
+	return v.([]ysqlDatabaseRow), nil
+}
+
+func ysqlDatabaseArgs(row ysqlDatabaseRow) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"__id":             llx.StringData("yugabyte.ysql.database/" + row.name),
+		"name":             llx.StringData(row.name),
+		"allowConnections": llx.BoolData(row.allowConn),
+		"isTemplate":       llx.BoolData(row.isTemplate),
+		"connectionLimit":  llx.IntData(row.connLimit),
+	}
+}
+
+// initYugabyteYsqlDatabase resolves a database by name, for typed references
+// such as the database of a connection.
+func initYugabyteYsqlDatabase(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	if len(args) > 1 {
+		return args, nil, nil
+	}
+	raw, ok := args["name"]
+	if !ok {
+		return nil, nil, errors.New("yugabyte.ysql.database needs a name")
+	}
+	name, _ := raw.Value.(string)
+	rows, err := ysqlDatabaseRows(runtime)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, row := range rows {
+		if row.name == name {
+			res, err := CreateResource(runtime, "yugabyte.ysql.database", ysqlDatabaseArgs(row))
+			if err != nil {
+				return nil, nil, err
+			}
+			res.(*mqlYugabyteYsqlDatabase).ownerName = row.owner
+			return nil, res, nil
+		}
+	}
+	return nil, nil, fmt.Errorf("yugabyte.ysql.database %q not found", name)
+}
+
+// resolveDatabase resolves a database by name. A name that is no database
+// resolves to null.
+func resolveDatabase(runtime *plugin.Runtime, name string, field *plugin.TValue[*mqlYugabyteYsqlDatabase]) (*mqlYugabyteYsqlDatabase, error) {
+	rows, err := ysqlDatabaseRows(runtime)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		if row.name == name {
+			res, err := NewResource(runtime, "yugabyte.ysql.database", map[string]*llx.RawData{
+				"name": llx.StringData(name),
+			})
+			if err != nil {
+				return nil, err
+			}
+			return res.(*mqlYugabyteYsqlDatabase), nil
+		}
+	}
+	field.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
+func (r *mqlYugabyteYsql) databases() ([]any, error) {
+	rows, err := ysqlDatabaseRows(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	list := make([]any, 0, len(rows))
+	for _, row := range rows {
+		res, err := CreateResource(r.MqlRuntime, "yugabyte.ysql.database", ysqlDatabaseArgs(row))
+		if err != nil {
+			return nil, err
+		}
+		res.(*mqlYugabyteYsqlDatabase).ownerName = row.owner
 		list = append(list, res)
 	}
-	return list, rows.Err()
+	return list, nil
 }
 
 type mqlYugabyteYsqlDatabaseInternal struct {
