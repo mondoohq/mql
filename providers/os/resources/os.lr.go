@@ -5021,6 +5021,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"file.acl": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlFile).GetAcl()).ToDataRes(types.Resource("windows.acl"))
 	},
+	"file.writableBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFile).GetWritableBy()).ToDataRes(types.Array(types.Resource("user")))
+	},
+	"file.writableByGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFile).GetWritableByGroups()).ToDataRes(types.Array(types.Resource("group")))
+	},
+	"file.writableByOthers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFile).GetWritableByOthers()).ToDataRes(types.Bool)
+	},
+	"file.readableBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFile).GetReadableBy()).ToDataRes(types.Array(types.Resource("user")))
+	},
+	"file.readableByOthers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFile).GetReadableByOthers()).ToDataRes(types.Bool)
+	},
 	"file.context.file": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlFileContext).GetFile()).ToDataRes(types.Resource("file"))
 	},
@@ -27449,6 +27464,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"file.acl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlFile).Acl, ok = plugin.RawToTValue[*mqlWindowsAcl](v.Value, v.Error)
+		return
+	},
+	"file.writableBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFile).WritableBy, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"file.writableByGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFile).WritableByGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"file.writableByOthers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFile).WritableByOthers, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"file.readableBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFile).ReadableBy, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"file.readableByOthers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFile).ReadableByOthers, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"file.context.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -62405,17 +62440,22 @@ type mqlFile struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlFileInternal
-	Path        plugin.TValue[string]
-	Basename    plugin.TValue[string]
-	Dirname     plugin.TValue[string]
-	Content     plugin.TValue[string]
-	Exists      plugin.TValue[bool]
-	Permissions plugin.TValue[*mqlFilePermissions]
-	Size        plugin.TValue[int64]
-	User        plugin.TValue[*mqlUser]
-	Group       plugin.TValue[*mqlGroup]
-	Empty       plugin.TValue[bool]
-	Acl         plugin.TValue[*mqlWindowsAcl]
+	Path             plugin.TValue[string]
+	Basename         plugin.TValue[string]
+	Dirname          plugin.TValue[string]
+	Content          plugin.TValue[string]
+	Exists           plugin.TValue[bool]
+	Permissions      plugin.TValue[*mqlFilePermissions]
+	Size             plugin.TValue[int64]
+	User             plugin.TValue[*mqlUser]
+	Group            plugin.TValue[*mqlGroup]
+	Empty            plugin.TValue[bool]
+	Acl              plugin.TValue[*mqlWindowsAcl]
+	WritableBy       plugin.TValue[[]any]
+	WritableByGroups plugin.TValue[[]any]
+	WritableByOthers plugin.TValue[bool]
+	ReadableBy       plugin.TValue[[]any]
+	ReadableByOthers plugin.TValue[bool]
 }
 
 // createFile creates a new instance of this resource
@@ -62601,6 +62641,66 @@ func (c *mqlFile) GetAcl() *plugin.TValue[*mqlWindowsAcl] {
 		}
 
 		return c.acl(vargPath.Data)
+	})
+}
+
+func (c *mqlFile) GetWritableBy() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.WritableBy, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("file", c.__id, "writableBy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.writableBy()
+	})
+}
+
+func (c *mqlFile) GetWritableByGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.WritableByGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("file", c.__id, "writableByGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.writableByGroups()
+	})
+}
+
+func (c *mqlFile) GetWritableByOthers() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.WritableByOthers, func() (bool, error) {
+		return c.writableByOthers()
+	})
+}
+
+func (c *mqlFile) GetReadableBy() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ReadableBy, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("file", c.__id, "readableBy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.readableBy()
+	})
+}
+
+func (c *mqlFile) GetReadableByOthers() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ReadableByOthers, func() (bool, error) {
+		return c.readableByOthers()
 	})
 }
 

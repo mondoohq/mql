@@ -2056,8 +2056,13 @@ file.permissions.suid 9.0.0
 file.permissions.user_executable 9.0.0
 file.permissions.user_readable 9.0.0
 file.permissions.user_writeable 9.0.0
+file.readableBy 14.62.1
+file.readableByOthers 14.62.1
 file.size 9.0.0
 file.user 9.0.0
+file.writableBy 14.62.1
+file.writableByGroups 14.62.1
+file.writableByOthers 14.62.1
 files 9.0.0
 files.find 9.0.0
 files.find.depth 11.3.5

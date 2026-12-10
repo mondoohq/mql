@@ -1092,6 +1092,59 @@ file @defaults("path size permissions.string") {
   // example `files.find(from: "C:\\inetpub", type: "directory") { acl { ... } }`.
   // On POSIX systems read `permissions` instead.
   acl(path) windows.acl
+  // Local users other than root who can change this file's content
+  //
+  // Every user of `users` who can write the file in place or replace it: by the
+  // permission bits, by ownership (an owner can change the mode), by POSIX ACL
+  // entries limited by the mask, and by write and search permission on the parent
+  // directory, subject to its sticky bit, and on every ancestor directory up to
+  // `/`, since renaming an ancestor replaces the path. Symbolic links are followed,
+  // and a user who can replace a link is counted too. For a path that does not
+  // exist, the users who can create it. Group grants count for the group's members
+  // and for users whose primary group it is. An empty list means that no listed
+  // local user can, not that nobody can: accounts known only to a directory service
+  // are not listed, so read `writableByOthers` for whether any account can and
+  // `writableByGroups` for the groups whose members can. Capabilities, immutable
+  // attributes, read-only mounts, SELinux and AppArmor are not considered; each can
+  // only remove access. Answered on Linux with `getfacl` or GNU `ls` installed and
+  // on macOS, for assets that run commands. An error where POSIX ACLs cannot be
+  // read (BusyBox without `getfacl`, the BSDs, a macOS ACL that allows access), on
+  // container images, snapshots and other assets that cannot run commands, and on
+  // Windows, where `acl` answers this.
+  writableBy() []user
+  // Groups whose membership lets an account change this file's content
+  //
+  // The groups whose member can do what writableBy counts where an account in no
+  // group of the path cannot, whether the group gives the write itself or the
+  // search permission on a directory above. Judged for a member of that group
+  // alone. Includes the owning groups and POSIX ACL group entries that `groups`
+  // does not hold, such as a directory service group: those have a `gid`, no
+  // `name`, and `members` that cannot be read. Empty when writableByOthers is
+  // true, since no membership is needed then. Computed like writableBy, with the
+  // same errors.
+  writableByGroups() []group
+  // Whether any account can change this file's content
+  //
+  // True when an account that is not the owner of, and in no group of, the file
+  // and the directories on its path can do what writableBy counts: the access is
+  // given to everyone, including accounts that `users` does not hold. Computed
+  // like writableBy, with the same errors.
+  writableByOthers() bool
+  // Local users other than root who can read this file's content
+  //
+  // Every user of `users` with read permission on the file, by permission bits,
+  // ownership or POSIX ACL entries, and search permission on every ancestor
+  // directory. Symbolic links are followed. An empty list means that no listed
+  // local user can; read `readableByOthers` for whether any account can. Null for
+  // a path that does not exist. Computed like writableBy, with the same errors.
+  readableBy() []user
+  // Whether any account can read this file's content
+  //
+  // True when an account that is not the owner of, and in no group of, the file
+  // and the directories on its path can read it, including accounts that `users`
+  // does not hold. Null for a path that does not exist. Computed like writableBy,
+  // with the same errors.
+  readableByOthers() bool
 }
 
 // File context is a range of lines/columns in a file

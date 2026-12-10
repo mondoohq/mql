@@ -11,6 +11,7 @@ import (
 	"path"
 	"sort"
 	"strings"
+	"sync"
 	"syscall"
 
 	"github.com/spf13/afero"
@@ -122,6 +123,12 @@ func fileRequiredContent(file *mqlFile) (string, error) {
 
 type mqlFileInternal struct {
 	statInfo *shared.FileInfoDetails
+
+	// access is the evaluated access shared by writableBy, writableByGroups
+	// and readableBy (file_access.go).
+	accessLock sync.Mutex
+	access     *fileAccess
+	accessErr  error
 }
 
 func (s *mqlFile) id() (string, error) {
