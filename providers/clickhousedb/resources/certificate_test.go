@@ -135,8 +135,8 @@ func TestCertificateFromRowErrors(t *testing.T) {
 }
 
 func TestCertificateID(t *testing.T) {
-	// Measured: a row of the 26.11.16.15 trust store. The id is stable for
-	// the same row and carries the server id.
+	// Measured: a row of the 26.11.16.15 trust store; the id is a hash of its
+	// columns under the server id.
 	nb := time.Date(2015, 6, 4, 11, 4, 38, 0, time.UTC)
 	na := time.Date(2035, 6, 4, 11, 4, 38, 0, time.UTC)
 	isrg := certificateRow{
@@ -146,12 +146,19 @@ func TestCertificateID(t *testing.T) {
 		serialNumber: strp("8210CFB0D240E3594463E0BB63828B00"), path: "/etc/ssl/certs/4042bcee.0",
 		notBefore: &nb, notAfter: &na, defaultLocation: true,
 	}
-	id := certificateID("s", isrg, 7)
+	// listIDs assigns ids the way trustedCertificates does for a result set.
+	listIDs := func(rows ...certificateRow) []string {
+		seen := map[string]int{}
+		out := make([]string, len(rows))
+		for i, r := range rows {
+			out[i] = dedupeID(seen, certificateID("s", r))
+		}
+		return out
+	}
+
+	id := certificateID("s", isrg)
 	if !strings.HasPrefix(id, "s/certificate/") || len(id) != len("s/certificate/")+64 {
 		t.Errorf("certificateID = %q, want s/certificate/<sha256 hex>", id)
-	}
-	if certificateID("s", isrg, 7) != id {
-		t.Error("certificateID is not stable for the same row")
 	}
 
 	// Synthetic: a second certificate in the same file with the same issuer and
@@ -160,22 +167,35 @@ func TestCertificateID(t *testing.T) {
 	other.subject = strp("/CN=Impostor")
 	na2 := na.AddDate(1, 0, 0)
 	other.notAfter = &na2
-	if certificateID("s", other, 7) == id {
+	if certificateID("s", other) == id {
 		t.Error("same issuer and serial with different subject and notAfter share an id")
+	}
+
+	// Synthetic: the same row first in one result set and second in another,
+	// after a certificate was added in front of it; its id must not move.
+	if got := listIDs(other, isrg)[1]; got != listIDs(isrg)[0] {
+		t.Errorf("id moved with the row position: %q, then %q", listIDs(isrg)[0], got)
+	}
+
+	// Synthetic: three exact duplicate rows get distinct ids, the first one
+	// keeping the plain hash.
+	dups := listIDs(isrg, isrg, isrg)
+	if dups[0] != id || dups[1] != id+"#2" || dups[2] != id+"#3" {
+		t.Errorf("duplicate rows got ids %q", dups)
 	}
 
 	// Synthetic: a "/" moved from the end of path to the start of issuer. Joined
 	// with "/" both read ".../a//b".
 	p1 := certificateRow{path: "/etc/a/", issuer: strp("b"), serialNumber: strp("01")}
 	p2 := certificateRow{path: "/etc/a", issuer: strp("/b"), serialNumber: strp("01")}
-	if certificateID("s", p1, 0) == certificateID("s", p2, 0) {
+	if certificateID("s", p1) == certificateID("s", p2) {
 		t.Error("moving a / between path and issuer gives the same id")
 	}
 
 	// Synthetic: NULL against an empty string in the same column.
 	n1 := certificateRow{path: "/etc/a", issuer: nil}
 	n2 := certificateRow{path: "/etc/a", issuer: strp("")}
-	if certificateID("s", n1, 0) == certificateID("s", n2, 0) {
+	if certificateID("s", n1) == certificateID("s", n2) {
 		t.Error("NULL and empty issuer give the same id")
 	}
 
@@ -184,13 +204,8 @@ func TestCertificateID(t *testing.T) {
 	nb1 := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
 	a := certificateRow{path: "/etc/ca-bundle.pem", subject: strp("/CN=A"), notBefore: &nb1}
 	b := certificateRow{path: "/etc/ca-bundle.pem", subject: strp("/CN=B"), notBefore: &nb1}
-	if certificateID("s", a, 0) == certificateID("s", b, 1) {
-		t.Errorf("rows with NULL issuer and serial share id %q", certificateID("s", a, 0))
-	}
-	// Synthetic: every column but path NULL; only the row position tells them apart.
-	empty := certificateRow{path: "/etc/ca-bundle.pem"}
-	if certificateID("s", empty, 0) == certificateID("s", empty, 1) {
-		t.Error("all-NULL rows at different positions share an id")
+	if certificateID("s", a) == certificateID("s", b) {
+		t.Errorf("rows with NULL issuer and serial share id %q", certificateID("s", a))
 	}
 }
 

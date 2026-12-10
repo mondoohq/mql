@@ -165,19 +165,29 @@ func timeOrNil(t *time.Time) any {
 }
 
 // certificateID builds the cache id of a system.certificates row from a
-// SHA-256 over every column and the row's position. Issuer and serial alone
-// do not identify a row: a file can hold two different certificates with the
-// same pair, and either can be NULL. The columns are JSON-encoded as a list, so
-// a "/" moving from one column to the next, or a NULL against an empty string,
-// changes the hash.
-func certificateID(serverID string, c certificateRow, row int) string {
+// SHA-256 over every column. Issuer and serial alone do not identify a row: a
+// file can hold two different certificates with the same pair, and either can
+// be NULL. The columns are JSON-encoded as a list, so a "/" moving from one
+// column to the next, or a NULL against an empty string, changes the hash. The
+// row's position is left out so the id stays the same when rows are added.
+func certificateID(serverID string, c certificateRow) string {
 	key, _ := json.Marshal([]any{
 		c.version, c.serialNumber, c.signatureAlgorithm, c.issuer, c.subject,
 		c.publicKeyAlgorithm, timeOrNil(c.notBefore), timeOrNil(c.notAfter),
-		c.path, c.defaultLocation, c.protocol, row,
+		c.path, c.defaultLocation, c.protocol,
 	})
 	sum := sha256.Sum256(key)
 	return serverID + "/certificate/" + hex.EncodeToString(sum[:])
+}
+
+// dedupeID returns id the first time it is seen and id#2, id#3, ... after
+// that, so exact duplicate rows each get their own resource.
+func dedupeID(seen map[string]int, id string) string {
+	seen[id]++
+	if n := seen[id]; n > 1 {
+		return id + "#" + strconv.Itoa(n)
+	}
+	return id
 }
 
 func (r *mqlClickhousedbInstance) trustedCertificates() ([]any, error) {
@@ -199,6 +209,7 @@ func (r *mqlClickhousedbInstance) trustedCertificates() ([]any, error) {
 
 	serverID := conn.ServerID()
 	list := []any{}
+	seen := map[string]int{}
 	for rows.Next() {
 		values := make([]any, len(columns))
 		ptrs := make([]any, len(columns))
@@ -213,7 +224,7 @@ func (r *mqlClickhousedbInstance) trustedCertificates() ([]any, error) {
 			return nil, err
 		}
 		res, err := CreateResource(r.MqlRuntime, "clickhousedb.certificate", map[string]*llx.RawData{
-			"__id":               llx.StringData(certificateID(serverID, c, len(list))),
+			"__id":               llx.StringData(dedupeID(seen, certificateID(serverID, c))),
 			"version":            llx.IntData(c.version),
 			"serialNumber":       llx.StringDataPtr(c.serialNumber),
 			"signatureAlgorithm": llx.StringDataPtr(c.signatureAlgorithm),
