@@ -8,6 +8,8 @@ ollama.account.id 13.0.13
 ollama.account.name 13.0.13
 ollama.account.plan 13.0.13
 ollama.authenticationRequired 13.0.13
+ollama.certificateTrusted 14.2.1
+ollama.certificates 14.2.1
 ollama.cloudAccount 13.0.13
 ollama.cloudDisabledSource 14.0.15
 ollama.cloudEnabled 13.0.13
@@ -91,5 +93,8 @@ ollama.runningModel.size 14.0.15
 ollama.runningModel.sizeVram 13.0.0
 ollama.runningModels 13.0.0
 ollama.tls 13.0.13
+ollama.tlsCipherSuite 14.2.1
+ollama.tlsKeyExchangeGroup 14.2.1
+ollama.tlsVersion 14.2.1
 ollama.version 13.0.13
 ollama.writeAuthenticationRequired 13.1.4

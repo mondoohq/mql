@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/ollama"
 option go_package = "go.mondoo.com/mql/providers/ollama/resources"
@@ -15,7 +16,8 @@ option root = "ollama"
 // Cloud, selected by the configured host and optional API token
 // authentication.
 //
-// The server version, transport encryption, whether the address is
+// The server version, transport encryption with the negotiated TLS
+// parameters and the certificate chain the endpoint serves, whether the address is
 // reachable beyond the local machine, whether unauthenticated callers may
 // read and whether they may write, and whether inference may be offloaded to
 // Ollama Cloud are all queryable, so an instance can be audited for exposure
@@ -33,6 +35,40 @@ ollama @defaults("host version") @root {
   // False when the API is served over plain HTTP, in which case prompts,
   // completions, and any API token sent to the instance travel in the clear.
   tls() bool
+  // TLS protocol version of the HTTPS connection
+  //
+  // Protocol version negotiated with the instance or the proxy in front of it,
+  // for example "TLS 1.2" or "TLS 1.3". Null when the host uses plain HTTP.
+  tlsVersion() string
+  // TLS cipher suite of the HTTPS connection
+  //
+  // IANA name of the cipher suite negotiated with the server, for example
+  // "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384" or "TLS_AES_128_GCM_SHA256". Null
+  // when the host uses plain HTTP.
+  tlsCipherSuite() string
+  // TLS key exchange group of the HTTPS connection
+  //
+  // IANA name of the named group negotiated with the server, for example
+  // "X25519MLKEM768", "x25519", "secp256r1", or "secp384r1". The scan offers
+  // the hybrid post-quantum group X25519MLKEM768 alongside the classical
+  // groups, so a classical group means the server did not select the hybrid
+  // one. Null when the host uses plain HTTP, or for a TLS 1.2 session with
+  // RSA key exchange, which uses no named group.
+  tlsKeyExchangeGroup() string
+  // TLS certificate chain of the server
+  //
+  // Certificates the server presented on the HTTPS connection, leaf first,
+  // with their subject, issuer, public key algorithm and size, signature
+  // algorithm, and validity. Null when the host uses plain HTTP.
+  certificates() []network.certificate
+  // Whether the server certificate is trusted
+  //
+  // True when the presented chain validates against the scanning host's
+  // system trust store for the configured host name. A scan run with
+  // `--insecure` skips this check during the handshake, so this field is how
+  // a self-signed, expired, or mismatched certificate shows up there. Null
+  // when the host uses plain HTTP.
+  certificateTrusted() bool
   // Whether the instance is served from a loopback address
   //
   // True when the configured host is a loopback address, so the API is only
