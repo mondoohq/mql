@@ -1156,6 +1156,13 @@ func (v *mqlVsphereHost) certificate() (*mqlVsphereHostCertificate, error) {
 		return nil, err
 	}
 
+	// The full PEM is part of the host's configuration, not of the
+	// certificate manager's info, so it comes from the cached host properties.
+	hostInfo, err := v.hostInfo()
+	if err != nil {
+		return nil, err
+	}
+
 	ctx := context.Background()
 	certMgr, err := host.ConfigManager().CertificateManager(ctx)
 	if err != nil {
@@ -1174,7 +1181,7 @@ func (v *mqlVsphereHost) certificate() (*mqlVsphereHostCertificate, error) {
 		return nil, err
 	}
 
-	args := hostCertificateArgs(path, info)
+	args := hostCertificateArgs(path, info, hostCertificatePEM(hostInfo))
 	mqlCert, err := CreateResource(v.MqlRuntime, "vsphere.host.certificate", args)
 	if err != nil {
 		return nil, err
@@ -1182,9 +1189,20 @@ func (v *mqlVsphereHost) certificate() (*mqlVsphereHostCertificate, error) {
 	return mqlCert.(*mqlVsphereHostCertificate), nil
 }
 
+// hostCertificatePEM returns the host certificate PEM from the host's
+// configuration, or nil when the host does not report one.
+func hostCertificatePEM(h *mo.HostSystem) *string {
+	if h == nil || h.Config == nil || len(strings.TrimSpace(string(h.Config.Certificate))) == 0 {
+		return nil
+	}
+	pem := string(h.Config.Certificate)
+	return &pem
+}
+
 // hostCertificateArgs builds the vsphere.host.certificate arguments. A host
-// that reports no certificate dates gets null validity dates, not year 1.
-func hostCertificateArgs(path string, info *object.HostCertificateInfo) map[string]*llx.RawData {
+// that reports no certificate dates gets null validity dates, not year 1, and
+// a host that reports no PEM gets a null pem.
+func hostCertificateArgs(path string, info *object.HostCertificateInfo, pem *string) map[string]*llx.RawData {
 	id := "cert/" + path
 	if info.Kind != "" {
 		id += "/" + info.Kind
@@ -1198,5 +1216,39 @@ func hostCertificateArgs(path string, info *object.HostCertificateInfo) map[stri
 		"status":    llx.StringData(info.Status),
 		"notBefore": llx.TimeDataPtr(info.NotBefore),
 		"notAfter":  llx.TimeDataPtr(info.NotAfter),
+		"pem":       llx.StringDataPtr(pem),
 	}
+}
+
+// x509Certificate parses the pem field into the network provider's
+// certificate resource. The host configuration holds the one certificate the
+// host serves, so the first parsed certificate is the answer. A null pem is a
+// null certificate. A pem with no certificate that parses fails with the
+// network provider's parse error, so a damaged certificate does not read as
+// none.
+func (c *mqlVsphereHostCertificate) x509Certificate() (plugin.Resource, error) {
+	if c.Pem.IsNull() || strings.TrimSpace(c.Pem.Data) == "" {
+		c.X509Certificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	certs, err := c.MqlRuntime.CreateSharedResource("certificates", map[string]*llx.RawData{
+		"pem": llx.StringData(c.Pem.Data),
+	})
+	if err != nil {
+		return nil, err
+	}
+	list, err := c.MqlRuntime.GetSharedData("certificates", certs.MqlID(), "list")
+	if err != nil {
+		return nil, err
+	}
+	items, _ := list.Value.([]any)
+	if len(items) == 0 {
+		c.X509Certificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, ok := items[0].(plugin.Resource)
+	if !ok {
+		return nil, errors.New("unexpected certificate data type")
+	}
+	return res, nil
 }

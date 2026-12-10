@@ -1504,6 +1504,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"vsphere.host.certificate.status": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVsphereHostCertificate).GetStatus()).ToDataRes(types.String)
 	},
+	"vsphere.host.certificate.pem": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereHostCertificate).GetPem()).ToDataRes(types.String)
+	},
+	"vsphere.host.certificate.x509Certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereHostCertificate).GetX509Certificate()).ToDataRes(types.Resource("certificate"))
+	},
 	"esxi.firewallRuleset.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlEsxiFirewallRuleset).GetId()).ToDataRes(types.String)
 	},
@@ -4307,6 +4313,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"vsphere.host.certificate.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlVsphereHostCertificate).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vsphere.host.certificate.pem": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereHostCertificate).Pem, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vsphere.host.certificate.x509Certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereHostCertificate).X509Certificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
 		return
 	},
 	"esxi.firewallRuleset.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -10382,13 +10396,15 @@ type mqlVsphereHostCertificate struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlVsphereHostCertificateInternal it will be used here
-	Id        plugin.TValue[string]
-	Kind      plugin.TValue[string]
-	Subject   plugin.TValue[string]
-	Issuer    plugin.TValue[string]
-	NotBefore plugin.TValue[*time.Time]
-	NotAfter  plugin.TValue[*time.Time]
-	Status    plugin.TValue[string]
+	Id              plugin.TValue[string]
+	Kind            plugin.TValue[string]
+	Subject         plugin.TValue[string]
+	Issuer          plugin.TValue[string]
+	NotBefore       plugin.TValue[*time.Time]
+	NotAfter        plugin.TValue[*time.Time]
+	Status          plugin.TValue[string]
+	Pem             plugin.TValue[string]
+	X509Certificate plugin.TValue[plugin.Resource]
 }
 
 // createVsphereHostCertificate creates a new instance of this resource
@@ -10454,6 +10470,26 @@ func (c *mqlVsphereHostCertificate) GetNotAfter() *plugin.TValue[*time.Time] {
 
 func (c *mqlVsphereHostCertificate) GetStatus() *plugin.TValue[string] {
 	return &c.Status
+}
+
+func (c *mqlVsphereHostCertificate) GetPem() *plugin.TValue[string] {
+	return &c.Pem
+}
+
+func (c *mqlVsphereHostCertificate) GetX509Certificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.X509Certificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vsphere.host.certificate", c.__id, "x509Certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.x509Certificate()
+	})
 }
 
 // mqlEsxiFirewallRuleset for the esxi.firewallRuleset resource

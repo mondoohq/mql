@@ -287,8 +287,10 @@ vsphere.host.certificate.issuer 13.1.1
 vsphere.host.certificate.kind 13.1.1
 vsphere.host.certificate.notAfter 13.1.1
 vsphere.host.certificate.notBefore 13.1.1
+vsphere.host.certificate.pem 14.3.1
 vsphere.host.certificate.status 13.1.1
 vsphere.host.certificate.subject 13.1.1
+vsphere.host.certificate.x509Certificate 14.3.1
 vsphere.host.cluster 13.0.12
 vsphere.host.command 13.1.1
 vsphere.host.command.command 13.1.1
