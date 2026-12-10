@@ -68,3 +68,32 @@ func TestDetectContainer(t *testing.T) {
 	require.Len(t, related, 1)
 	assert.Equal(t, "//platformid.api.mondoo.app/runtime/aws/accounts/172746783610", related[0])
 }
+
+// The EBS fallback reads /etc/machine-id. Inside a container that file
+// belongs to the image, so it must not become the cloud platform id: the
+// container would be reported as a VM, and every container started from the
+// image would share the id.
+func TestDetectContainerOnEC2WithoutMetadataService(t *testing.T) {
+	conn, err := mock.New(0, &inventory.Asset{}, mock.WithPath("./testdata/ec2-imds-unreachable-container.toml"))
+	require.NoError(t, err)
+	platform, ok := detector.DetectOS(conn)
+	require.True(t, ok)
+
+	identifier, name, related := Detect(conn, platform)
+
+	assert.Equal(t, "", identifier)
+	assert.Equal(t, "", name)
+	assert.Empty(t, related)
+}
+
+// On the instance itself the EBS fallback keeps answering with the machine id.
+func TestDetectInstanceWithoutMetadataService(t *testing.T) {
+	conn, err := mock.New(0, &inventory.Asset{}, mock.WithPath("./testdata/ec2-imds-unreachable-vm.toml"))
+	require.NoError(t, err)
+	platform, ok := detector.DetectOS(conn)
+	require.True(t, ok)
+
+	identifier, _, _ := Detect(conn, platform)
+
+	assert.Equal(t, "0123456789abcdef0123456789abcdef", identifier)
+}
