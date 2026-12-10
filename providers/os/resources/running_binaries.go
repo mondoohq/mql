@@ -34,6 +34,7 @@ type mqlRunningBinariesInternal struct {
 func (r *mqlRunningBinaries) list() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(shared.Connection)
 	bins, err := runningbinaries.List(conn)
+	gaps, err := splitPartial(err)
 	if err != nil {
 		return nil, err
 	}
@@ -60,7 +61,21 @@ func (r *mqlRunningBinaries) list() ([]any, error) {
 		r.binaries = append(r.binaries, bin)
 		res = append(res, bin)
 	}
-	return res, nil
+	return res, gaps
+}
+
+// splitPartial separates the partial error a listing returns beside the
+// entries it could read, the processes whose executable the scan was refused,
+// from a failure. Through v14 the partial error is reported only with
+// StructuredErrors; without it the list reads as before, complete.
+func splitPartial(err error) (gaps error, failure error) {
+	if _, ok := llx.CoverageGapsOf(err); !ok {
+		return nil, err
+	}
+	if plugin.StructuredErrors() {
+		return err, nil
+	}
+	return nil, nil
 }
 
 // listedProcesses creates the process resources for pids. Their state,

@@ -175,3 +175,32 @@ func TestListedProcessesListingFails(t *testing.T) {
 	assert.Equal(t, [3]string{"", "spoolsv", `C:\Windows\System32\spoolsv.exe`}, got[3972])
 	assert.Equal(t, int64(2), pm.processes.Load())
 }
+
+func TestSplitPartial(t *testing.T) {
+	partial := llx.Partial(llx.Forbidden(errors.New("permission denied reading the executable of 43 processes")))
+
+	t.Run("a refused process is reported with structured errors", func(t *testing.T) {
+		withStructuredErrors(t, true)
+		gaps, err := splitPartial(partial)
+		require.NoError(t, err)
+		got, ok := llx.CoverageGapsOf(gaps)
+		require.True(t, ok, "a partial result, got %v", gaps)
+		require.Len(t, got, 1)
+		assert.True(t, errors.Is(got[0], llx.ErrForbidden))
+	})
+
+	t.Run("without structured errors the list reads as complete", func(t *testing.T) {
+		withStructuredErrors(t, false)
+		gaps, err := splitPartial(partial)
+		assert.NoError(t, err)
+		assert.NoError(t, gaps)
+	})
+
+	t.Run("a failure stays a failure", func(t *testing.T) {
+		withStructuredErrors(t, true)
+		failed := errors.New("could not list process executables")
+		gaps, err := splitPartial(failed)
+		assert.Equal(t, failed, err)
+		assert.NoError(t, gaps)
+	})
+}
