@@ -3089,10 +3089,12 @@ private aws.iam.user.serviceSpecificCredential @defaults("serviceName status cre
 // IAM user SSH public key
 //
 // SSH public key uploaded for an IAM user to authenticate to CodeCommit over
-// SSH. Reports the key id, whether it is active, and when it was uploaded. The
-// keys carry no expiry, so an Active key remains a working credential
-// indefinitely.
-private aws.iam.user.sshPublicKey @defaults("id status uploadedAt") {
+// SSH. Reports the key id, whether it is active, when it was uploaded, the key
+// itself with its algorithm and size, and its fingerprint. The keys carry no
+// expiry, so an Active key remains a working credential indefinitely. For
+// example, `aws.iam.users { sshPublicKeys.all(algorithm != "ssh-rsa" || bits >= 3072) }`
+// finds users holding short RSA keys.
+private aws.iam.user.sshPublicKey @defaults("id status algorithm bits") {
   // ID of the SSH public key
   id string
   // Name of the user the key belongs to
@@ -3101,6 +3103,28 @@ private aws.iam.user.sshPublicKey @defaults("id status uploadedAt") {
   status string
   // Time when the key was uploaded
   uploadedAt time
+  // Public key in OpenSSH format
+  //
+  // The key as uploaded, for example `ssh-ed25519 AAAAC3...`. Null when the key
+  // was deleted after it was listed.
+  publicKey() string
+  // MD5 fingerprint of the key as IAM reports it
+  //
+  // The colon-separated MD5 digest shown in the IAM console. Null when the key
+  // was deleted after it was listed.
+  fingerprint() string
+  // Key algorithm parsed from the public key
+  //
+  // The key type as it appears in the public key, for example ssh-rsa,
+  // ssh-ed25519 or ecdsa-sha2-nistp256. Empty when the public key cannot be
+  // parsed. Null when the key was deleted after it was listed.
+  algorithm() string
+  // Key size in bits parsed from the public key
+  //
+  // The modulus size for RSA keys or the curve size for ECDSA keys. Ed25519
+  // keys report 256. 0 when the public key cannot be parsed or the size cannot
+  // be determined. Null when the key was deleted after it was listed.
+  bits() int
 }
 
 // IAM user access key

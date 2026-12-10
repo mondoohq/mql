@@ -7923,7 +7923,11 @@ aws.iam.user.serviceSpecificCredential.status 13.54.1
 aws.iam.user.serviceSpecificCredential.username 13.54.1
 aws.iam.user.serviceSpecificCredentials 13.54.1
 aws.iam.user.sshPublicKey 13.54.1
+aws.iam.user.sshPublicKey.algorithm 14.26.1
+aws.iam.user.sshPublicKey.bits 14.26.1
+aws.iam.user.sshPublicKey.fingerprint 14.26.1
 aws.iam.user.sshPublicKey.id 13.54.1
+aws.iam.user.sshPublicKey.publicKey 14.26.1
 aws.iam.user.sshPublicKey.status 13.54.1
 aws.iam.user.sshPublicKey.uploadedAt 13.54.1
 aws.iam.user.sshPublicKey.username 13.54.1

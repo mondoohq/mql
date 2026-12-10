@@ -1,7 +1,7 @@
 {
   "provider": "aws",
-  "version": "14.25.0",
-  "generated_at": "2026-12-09T13:52:19-08:00",
+  "version": "14.26.0",
+  "generated_at": "2026-12-09T20:05:01-08:00",
   "permissions": [
     "access-analyzer:GetFinding",
     "access-analyzer:ListAnalyzers",
@@ -689,6 +689,7 @@
     "iam:GetRole",
     "iam:GetRolePolicy",
     "iam:GetSAMLProvider",
+    "iam:GetSSHPublicKey",
     "iam:GetServerCertificate",
     "iam:GetServiceLastAccessedDetails",
     "iam:GetUser",
@@ -5691,6 +5692,12 @@
       "permission": "iam:GetSAMLProvider",
       "service": "iam",
       "action": "GetSAMLProvider",
+      "source_file": "aws_iam.go"
+    },
+    {
+      "permission": "iam:GetSSHPublicKey",
+      "service": "iam",
+      "action": "GetSSHPublicKey",
       "source_file": "aws_iam.go"
     },
     {

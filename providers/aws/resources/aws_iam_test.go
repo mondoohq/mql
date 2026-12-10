@@ -253,3 +253,85 @@ func TestSamlSigningCertificateData(t *testing.T) {
 		assert.Error(t, err)
 	})
 }
+
+func TestNewSSHPublicKeyDetail(t *testing.T) {
+	// Synthetic: keys made with ssh-keygen for this test (no IAM user in the
+	// test account holds an SSH key); MD5 fingerprints from `ssh-keygen -l -E md5`.
+	const (
+		ed25519Key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIE6ObmYReoIKcko10QPMKyd7iS7eJkFiLqBBZUzOqyyU"
+		rsaKey     = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQDmq8mIlX4iJQWm1iEF3ciEH5YvZ7Z66GJ5RCn79CtzeZ/4V2KSwrearosDS7kTQnCEZEzWQss0OO2m3U851DzGaLarMxjWHr+dptm/zls8UsEEMkcppvZDY48UR5GGM4br95fL6x0UCOdWL27yASCJAiu2Ooswe6K+FMrDCIF4gdlHkn0wdzfIQpDfD0uyijKv3Xt7G5UHdErpLPzlmq56uc5eJ0qXoYGi3PcQriJC2m+sHKvwP1rDNxT5OqCmxbQDjA1nFdW/cZu90Xer+vnkJDiDDfYWPXVG6RL+2+iDcLe5Pq73zUs6NihXnQkq8/jym9drjSPkVlujsSvPHtsV"
+		ecdsaKey   = "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBJDzQBGYnFCsUwXWR3KW3D+Xe2R+VJ1QBUbREjPvQvrV0c2RXk72MnA8aA7dFje2DpK4tp0DaSGHsxV41qaliuMXNnbUijnJP9IZjgjrkk+wXAykSdP4YVjFZP5I5/2P1g=="
+	)
+
+	tests := []struct {
+		name string
+		key  *iamtypes.SSHPublicKey
+		want *sshPublicKeyDetail
+	}{
+		{
+			name: "ed25519",
+			key: &iamtypes.SSHPublicKey{
+				SSHPublicKeyBody: aws.String(ed25519Key),
+				Fingerprint:      aws.String("62:69:a0:ff:d2:4b:2b:de:32:7d:4a:64:3a:22:49:0a"),
+			},
+			want: &sshPublicKeyDetail{
+				publicKey:   ed25519Key,
+				fingerprint: "62:69:a0:ff:d2:4b:2b:de:32:7d:4a:64:3a:22:49:0a",
+				algorithm:   "ssh-ed25519",
+				bits:        256,
+			},
+		},
+		{
+			// Synthetic: a trailing newline on the body is trimmed from publicKey.
+			name: "rsa 2048 with trailing newline",
+			key: &iamtypes.SSHPublicKey{
+				SSHPublicKeyBody: aws.String(rsaKey + "\n"),
+				Fingerprint:      aws.String("67:72:7c:2b:29:b8:c5:a5:d2:e5:80:27:61:e1:02:bf"),
+			},
+			want: &sshPublicKeyDetail{
+				publicKey:   rsaKey,
+				fingerprint: "67:72:7c:2b:29:b8:c5:a5:d2:e5:80:27:61:e1:02:bf",
+				algorithm:   "ssh-rsa",
+				bits:        2048,
+			},
+		},
+		{
+			name: "ecdsa p384",
+			key: &iamtypes.SSHPublicKey{
+				SSHPublicKeyBody: aws.String(ecdsaKey),
+				Fingerprint:      aws.String("85:50:95:0d:ce:0b:b5:14:51:ec:af:62:6d:b1:f5:a1"),
+			},
+			want: &sshPublicKeyDetail{
+				publicKey:   ecdsaKey,
+				fingerprint: "85:50:95:0d:ce:0b:b5:14:51:ec:af:62:6d:b1:f5:a1",
+				algorithm:   "ecdsa-sha2-nistp384",
+				bits:        384,
+			},
+		},
+		{
+			// Synthetic: a body that is not an OpenSSH key keeps its text with
+			// an empty algorithm and 0 bits.
+			name: "unparseable body",
+			key: &iamtypes.SSHPublicKey{
+				SSHPublicKeyBody: aws.String("not-a-key"),
+			},
+			want: &sshPublicKeyDetail{publicKey: "not-a-key"},
+		},
+		{
+			// Synthetic: an answer without a key body.
+			name: "no body",
+			key:  &iamtypes.SSHPublicKey{Fingerprint: aws.String("aa:bb")},
+			want: nil,
+		},
+		{
+			name: "nil key",
+			key:  nil,
+			want: nil,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, newSSHPublicKeyDetail(tt.key))
+		})
+	}
+}
