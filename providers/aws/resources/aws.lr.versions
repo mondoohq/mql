@@ -11345,6 +11345,18 @@ aws.rds.backupsetting.retentionPeriod 11.15.2
 aws.rds.backupsetting.status 11.15.2
 aws.rds.backupsetting.target 11.15.2
 aws.rds.backupsetting.timezone 11.15.2
+aws.rds.certificate 14.26.1
+aws.rds.certificate.arn 14.26.1
+aws.rds.certificate.certificateType 14.26.1
+aws.rds.certificate.customerOverride 14.26.1
+aws.rds.certificate.customerOverrideValidTill 14.26.1
+aws.rds.certificate.defaultForNewLaunches 14.26.1
+aws.rds.certificate.identifier 14.26.1
+aws.rds.certificate.region 14.26.1
+aws.rds.certificate.thumbprint 14.26.1
+aws.rds.certificate.validFrom 14.26.1
+aws.rds.certificate.validTill 14.26.1
+aws.rds.certificates 14.26.1
 aws.rds.clusterParameterGroup 11.15.2
 aws.rds.clusterParameterGroup.arn 11.15.2
 aws.rds.clusterParameterGroup.description 11.15.2
@@ -11366,6 +11378,7 @@ aws.rds.dbcluster.availabilityZones 11.15.2
 aws.rds.dbcluster.backtrackWindow 13.39.2
 aws.rds.dbcluster.backupRetentionPeriod 11.15.2
 aws.rds.dbcluster.backupSettings 11.15.2
+aws.rds.dbcluster.caCertificate 14.26.1
 aws.rds.dbcluster.certificateAuthority 11.15.2
 aws.rds.dbcluster.certificateExpiresAt 11.15.2
 aws.rds.dbcluster.cloneGroupId 13.38.2
@@ -11447,6 +11460,7 @@ aws.rds.dbinstance.automatedBackupReplicationArns 13.39.2
 aws.rds.dbinstance.availabilityZone 11.15.2
 aws.rds.dbinstance.backupRetentionPeriod 11.15.2
 aws.rds.dbinstance.backupSettings 11.15.2
+aws.rds.dbinstance.caCertificate 14.26.1
 aws.rds.dbinstance.certificateAuthority 11.15.2
 aws.rds.dbinstance.certificateExpiresAt 11.15.2
 aws.rds.dbinstance.cloudformationStack 13.39.2

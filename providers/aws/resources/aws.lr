@@ -16694,6 +16694,48 @@ aws.rds {
   optionGroups() []aws.rds.optionGroup
   // List of Aurora global clusters
   globalClusters() []aws.rds.globalCluster
+  // CA certificates available for DB server certificates in each region
+  //
+  // The certificate authorities RDS can sign a DB instance's server
+  // certificate with, such as rds-ca-rsa2048-g1, rds-ca-rsa4096-g1 and
+  // rds-ca-ecc384-g1, one entry per region. For example,
+  // `aws.rds.certificates.where(defaultForNewLaunches) { region identifier }`
+  // lists the CA each region assigns to new DB instances.
+  certificates() []aws.rds.certificate
+}
+
+// Amazon RDS CA certificate
+//
+// A certificate authority RDS offers for DB server certificates in one region.
+// Reports the identifier, key type and thumbprint, the validity period, whether
+// it is the CA new DB instances in the region receive, and the customer
+// override of that default.
+private aws.rds.certificate @defaults("identifier region validTill") {
+  // ARN of the certificate
+  arn string
+  // Identifier of the certificate, for example rds-ca-rsa4096-g1
+  identifier string
+  // Region the certificate is offered in
+  region string
+  // Type of the certificate, for example CA
+  certificateType string
+  // Thumbprint of the certificate
+  thumbprint string
+  // Start of the validity period
+  validFrom time
+  // End of the validity period
+  validTill time
+  // Whether new DB instances in the region receive this CA
+  //
+  // True for the region's default CA for new launches, whether that is the
+  // RDS default or a customer override.
+  defaultForNewLaunches bool
+  // Whether a customer override makes this the default CA for new DB instances
+  customerOverride bool
+  // Time the customer override expires
+  //
+  // Null when the certificate carries no customer override.
+  customerOverrideValidTill time
 }
 
 // Amazon RDS option group
@@ -16900,7 +16942,14 @@ aws.rds.dbcluster @defaults("id region engine engineVersion") {
   // Expiration date for the instance certificate
   certificateExpiresAt time
   // ID of the Certificate Authority
-  certificateAuthority string
+  //
+  // Deprecated in favor of caCertificate, whose identifier holds the same value.
+  certificateAuthority @maturity("deprecated") string
+  // CA certificate that signed the server certificate
+  //
+  // The RDS certificate authority behind the server certificate, with its key
+  // type and validity. Null when no CA is assigned.
+  caCertificate() aws.rds.certificate
   // Whether IAM database authentication is enabled
   iamDatabaseAuthentication bool
   // Mode of the database activity stream
@@ -17196,7 +17245,14 @@ aws.rds.dbinstance @defaults("id region engine engineVersion") {
   // Expiration date for the instance certificate
   certificateExpiresAt time
   // ID of the Certificate Authority
-  certificateAuthority string
+  //
+  // Deprecated in favor of caCertificate, whose identifier holds the same value.
+  certificateAuthority @maturity("deprecated") string
+  // CA certificate that signed the server certificate
+  //
+  // The RDS certificate authority behind the server certificate, with its key
+  // type and validity. Null when no CA is assigned.
+  caCertificate() aws.rds.certificate
   // Whether IAM database authentication is enabled
   iamDatabaseAuthentication bool
   // Assigned IAM instance profile

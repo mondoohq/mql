@@ -532,6 +532,7 @@ const (
 	ResourceAwsSqs                                                              string = "aws.sqs"
 	ResourceAwsSqsQueue                                                         string = "aws.sqs.queue"
 	ResourceAwsRds                                                              string = "aws.rds"
+	ResourceAwsRdsCertificate                                                   string = "aws.rds.certificate"
 	ResourceAwsRdsOptionGroup                                                   string = "aws.rds.optionGroup"
 	ResourceAwsRdsGlobalCluster                                                 string = "aws.rds.globalCluster"
 	ResourceAwsRdsBackupsetting                                                 string = "aws.rds.backupsetting"
@@ -3349,6 +3350,10 @@ func init() {
 		"aws.rds": {
 			// to override args, implement: initAwsRds(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsRds,
+		},
+		"aws.rds.certificate": {
+			// to override args, implement: initAwsRdsCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsRdsCertificate,
 		},
 		"aws.rds.optionGroup": {
 			// to override args, implement: initAwsRdsOptionGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -21986,6 +21991,39 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.rds.globalClusters": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsRds).GetGlobalClusters()).ToDataRes(types.Array(types.Resource("aws.rds.globalCluster")))
 	},
+	"aws.rds.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRds).GetCertificates()).ToDataRes(types.Array(types.Resource("aws.rds.certificate")))
+	},
+	"aws.rds.certificate.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRdsCertificate).GetArn()).ToDataRes(types.String)
+	},
+	"aws.rds.certificate.identifier": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRdsCertificate).GetIdentifier()).ToDataRes(types.String)
+	},
+	"aws.rds.certificate.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRdsCertificate).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.rds.certificate.certificateType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRdsCertificate).GetCertificateType()).ToDataRes(types.String)
+	},
+	"aws.rds.certificate.thumbprint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRdsCertificate).GetThumbprint()).ToDataRes(types.String)
+	},
+	"aws.rds.certificate.validFrom": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRdsCertificate).GetValidFrom()).ToDataRes(types.Time)
+	},
+	"aws.rds.certificate.validTill": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRdsCertificate).GetValidTill()).ToDataRes(types.Time)
+	},
+	"aws.rds.certificate.defaultForNewLaunches": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRdsCertificate).GetDefaultForNewLaunches()).ToDataRes(types.Bool)
+	},
+	"aws.rds.certificate.customerOverride": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRdsCertificate).GetCustomerOverride()).ToDataRes(types.Bool)
+	},
+	"aws.rds.certificate.customerOverrideValidTill": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRdsCertificate).GetCustomerOverrideValidTill()).ToDataRes(types.Time)
+	},
 	"aws.rds.optionGroup.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsRdsOptionGroup).GetArn()).ToDataRes(types.String)
 	},
@@ -22210,6 +22248,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.rds.dbcluster.certificateAuthority": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsRdsDbcluster).GetCertificateAuthority()).ToDataRes(types.String)
+	},
+	"aws.rds.dbcluster.caCertificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRdsDbcluster).GetCaCertificate()).ToDataRes(types.Resource("aws.rds.certificate"))
 	},
 	"aws.rds.dbcluster.iamDatabaseAuthentication": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsRdsDbcluster).GetIamDatabaseAuthentication()).ToDataRes(types.Bool)
@@ -22543,6 +22584,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.rds.dbinstance.certificateAuthority": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsRdsDbinstance).GetCertificateAuthority()).ToDataRes(types.String)
+	},
+	"aws.rds.dbinstance.caCertificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRdsDbinstance).GetCaCertificate()).ToDataRes(types.Resource("aws.rds.certificate"))
 	},
 	"aws.rds.dbinstance.iamDatabaseAuthentication": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsRdsDbinstance).GetIamDatabaseAuthentication()).ToDataRes(types.Bool)
@@ -72156,6 +72200,54 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsRds).GlobalClusters, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"aws.rds.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRds).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.rds.certificate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRdsCertificate).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.rds.certificate.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRdsCertificate).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.rds.certificate.identifier": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRdsCertificate).Identifier, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.rds.certificate.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRdsCertificate).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.rds.certificate.certificateType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRdsCertificate).CertificateType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.rds.certificate.thumbprint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRdsCertificate).Thumbprint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.rds.certificate.validFrom": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRdsCertificate).ValidFrom, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.rds.certificate.validTill": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRdsCertificate).ValidTill, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.rds.certificate.defaultForNewLaunches": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRdsCertificate).DefaultForNewLaunches, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.rds.certificate.customerOverride": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRdsCertificate).CustomerOverride, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.rds.certificate.customerOverrideValidTill": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRdsCertificate).CustomerOverrideValidTill, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
 	"aws.rds.optionGroup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsRdsOptionGroup).__id, ok = v.Value.(string)
 		return
@@ -72470,6 +72562,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.rds.dbcluster.certificateAuthority": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsRdsDbcluster).CertificateAuthority, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.rds.dbcluster.caCertificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRdsDbcluster).CaCertificate, ok = plugin.RawToTValue[*mqlAwsRdsCertificate](v.Value, v.Error)
 		return
 	},
 	"aws.rds.dbcluster.iamDatabaseAuthentication": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -72922,6 +73018,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.rds.dbinstance.certificateAuthority": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsRdsDbinstance).CertificateAuthority, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.rds.dbinstance.caCertificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRdsDbinstance).CaCertificate, ok = plugin.RawToTValue[*mqlAwsRdsCertificate](v.Value, v.Error)
 		return
 	},
 	"aws.rds.dbinstance.iamDatabaseAuthentication": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -173052,6 +173152,7 @@ type mqlAwsRds struct {
 	EventSubscriptions           plugin.TValue[[]any]
 	OptionGroups                 plugin.TValue[[]any]
 	GlobalClusters               plugin.TValue[[]any]
+	Certificates                 plugin.TValue[[]any]
 }
 
 // createAwsRds creates a new instance of this resource
@@ -173249,6 +173350,111 @@ func (c *mqlAwsRds) GetGlobalClusters() *plugin.TValue[[]any] {
 
 		return c.globalClusters()
 	})
+}
+
+func (c *mqlAwsRds) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.rds", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
+	})
+}
+
+// mqlAwsRdsCertificate for the aws.rds.certificate resource
+type mqlAwsRdsCertificate struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsRdsCertificateInternal it will be used here
+	Arn                       plugin.TValue[string]
+	Identifier                plugin.TValue[string]
+	Region                    plugin.TValue[string]
+	CertificateType           plugin.TValue[string]
+	Thumbprint                plugin.TValue[string]
+	ValidFrom                 plugin.TValue[*time.Time]
+	ValidTill                 plugin.TValue[*time.Time]
+	DefaultForNewLaunches     plugin.TValue[bool]
+	CustomerOverride          plugin.TValue[bool]
+	CustomerOverrideValidTill plugin.TValue[*time.Time]
+}
+
+// createAwsRdsCertificate creates a new instance of this resource
+func createAwsRdsCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsRdsCertificate{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.rds.certificate", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsRdsCertificate) MqlName() string {
+	return "aws.rds.certificate"
+}
+
+func (c *mqlAwsRdsCertificate) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsRdsCertificate) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsRdsCertificate) GetIdentifier() *plugin.TValue[string] {
+	return &c.Identifier
+}
+
+func (c *mqlAwsRdsCertificate) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsRdsCertificate) GetCertificateType() *plugin.TValue[string] {
+	return &c.CertificateType
+}
+
+func (c *mqlAwsRdsCertificate) GetThumbprint() *plugin.TValue[string] {
+	return &c.Thumbprint
+}
+
+func (c *mqlAwsRdsCertificate) GetValidFrom() *plugin.TValue[*time.Time] {
+	return &c.ValidFrom
+}
+
+func (c *mqlAwsRdsCertificate) GetValidTill() *plugin.TValue[*time.Time] {
+	return &c.ValidTill
+}
+
+func (c *mqlAwsRdsCertificate) GetDefaultForNewLaunches() *plugin.TValue[bool] {
+	return &c.DefaultForNewLaunches
+}
+
+func (c *mqlAwsRdsCertificate) GetCustomerOverride() *plugin.TValue[bool] {
+	return &c.CustomerOverride
+}
+
+func (c *mqlAwsRdsCertificate) GetCustomerOverrideValidTill() *plugin.TValue[*time.Time] {
+	return &c.CustomerOverrideValidTill
 }
 
 // mqlAwsRdsOptionGroup for the aws.rds.optionGroup resource
@@ -173637,6 +173843,7 @@ type mqlAwsRdsDbcluster struct {
 	EngineLifecycleSupport             plugin.TValue[string]
 	CertificateExpiresAt               plugin.TValue[*time.Time]
 	CertificateAuthority               plugin.TValue[string]
+	CaCertificate                      plugin.TValue[*mqlAwsRdsCertificate]
 	IamDatabaseAuthentication          plugin.TValue[bool]
 	ActivityStreamMode                 plugin.TValue[string]
 	ActivityStreamStatus               plugin.TValue[string]
@@ -173922,6 +174129,22 @@ func (c *mqlAwsRdsDbcluster) GetCertificateExpiresAt() *plugin.TValue[*time.Time
 
 func (c *mqlAwsRdsDbcluster) GetCertificateAuthority() *plugin.TValue[string] {
 	return &c.CertificateAuthority
+}
+
+func (c *mqlAwsRdsDbcluster) GetCaCertificate() *plugin.TValue[*mqlAwsRdsCertificate] {
+	return plugin.GetOrCompute[*mqlAwsRdsCertificate](&c.CaCertificate, func() (*mqlAwsRdsCertificate, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.rds.dbcluster", c.__id, "caCertificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsRdsCertificate), nil
+			}
+		}
+
+		return c.caCertificate()
+	})
 }
 
 func (c *mqlAwsRdsDbcluster) GetIamDatabaseAuthentication() *plugin.TValue[bool] {
@@ -174498,6 +174721,7 @@ type mqlAwsRdsDbinstance struct {
 	EngineLifecycleSupport             plugin.TValue[string]
 	CertificateExpiresAt               plugin.TValue[*time.Time]
 	CertificateAuthority               plugin.TValue[string]
+	CaCertificate                      plugin.TValue[*mqlAwsRdsCertificate]
 	IamDatabaseAuthentication          plugin.TValue[bool]
 	CustomIamInstanceProfile           plugin.TValue[string]
 	ParameterGroups                    plugin.TValue[[]any]
@@ -174818,6 +175042,22 @@ func (c *mqlAwsRdsDbinstance) GetCertificateExpiresAt() *plugin.TValue[*time.Tim
 
 func (c *mqlAwsRdsDbinstance) GetCertificateAuthority() *plugin.TValue[string] {
 	return &c.CertificateAuthority
+}
+
+func (c *mqlAwsRdsDbinstance) GetCaCertificate() *plugin.TValue[*mqlAwsRdsCertificate] {
+	return plugin.GetOrCompute[*mqlAwsRdsCertificate](&c.CaCertificate, func() (*mqlAwsRdsCertificate, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.rds.dbinstance", c.__id, "caCertificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsRdsCertificate), nil
+			}
+		}
+
+		return c.caCertificate()
+	})
 }
 
 func (c *mqlAwsRdsDbinstance) GetIamDatabaseAuthentication() *plugin.TValue[bool] {
