@@ -10,6 +10,8 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -21,9 +23,10 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/os/connection/local"
 	"go.mondoo.com/mql/providers/os/connection/mock"
-	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/lsof"
+	"go.mondoo.com/mql/types"
 	"go.mondoo.com/mql/utils/syncx"
 )
 
@@ -686,53 +689,72 @@ func TestMacosSocketsFor(t *testing.T) {
 	})
 }
 
-// Synthetic: covers which ports the TLS prefetch probes; no target needed.
-func TestTLSPrefetchTargets(t *testing.T) {
-	a, b, other := &mqlPort{}, &mqlPort{}, &mqlPort{}
-	listed := &mqlPorts{Listening: plugin.TValue[[]any]{Data: []any{a, b}, State: plugin.StateIsSet}}
-
-	assert.Equal(t, []*mqlPort{a, b}, tlsPrefetchTargets(listed, b))
-	assert.Nil(t, tlsPrefetchTargets(listed, other), "a port outside ports.listening starts no probes")
-	assert.Nil(t, tlsPrefetchTargets(&mqlPorts{}, a), "listening never read")
-	failed := &mqlPorts{Listening: plugin.TValue[[]any]{State: plugin.StateIsSet | plugin.StateIsNull, Error: errors.New("denied")}}
-	assert.Nil(t, tlsPrefetchTargets(failed, a))
+// tlsRequestRecorder answers every shared resource request with a resource
+// of the requested type and records what was asked for.
+type tlsRequestRecorder struct {
+	mu   sync.Mutex
+	reqs []string
 }
 
-// Synthetic: probes stay on the loopback only on a local scan.
-func TestTLSPrefetchWorkers(t *testing.T) {
-	assert.Equal(t, 64, tlsPrefetchWorkers(shared.Type_Local))
-	assert.Equal(t, 16, tlsPrefetchWorkers(shared.Type_SSH))
-	assert.Equal(t, 16, tlsPrefetchWorkers(shared.Type_Winrm))
+func (r *tlsRequestRecorder) GetData(req *plugin.DataReq) (*plugin.DataRes, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	switch {
+	case req.Field != "":
+		r.reqs = append(r.reqs, req.Resource+"."+req.Field)
+	case req.Args["port"] != nil:
+		r.reqs = append(r.reqs, req.Resource+" "+strconv.FormatInt(req.Args["port"].RawData().Value.(int64), 10))
+	default:
+		r.reqs = append(r.reqs, req.Resource)
+	}
+	return &plugin.DataRes{Data: &llx.Primitive{
+		Type:  string(types.Resource(req.Resource)),
+		Value: []byte(req.Resource + strconv.Itoa(len(r.reqs))),
+	}}, nil
 }
 
-// Synthetic: covers the worker pool; each probe stands in for a listener that
-// never answers and holds its probe for the full deadline.
-func TestPrefetchTLS(t *testing.T) {
-	ports := make([]*mqlPort, 40)
-	for i := range ports {
-		ports[i] = &mqlPort{Port: plugin.TValue[int64]{Data: int64(i)}}
-	}
+func (r *tlsRequestRecorder) GetRecording(*plugin.DataReq) (*plugin.ResourceData, error) {
+	return &plugin.ResourceData{}, nil
+}
 
-	var mu sync.Mutex
-	probed := map[int64]int{}
-	running, peak := 0, 0
-	probe := func(p *mqlPort) {
-		mu.Lock()
-		probed[p.Port.Data]++
-		running++
-		peak = max(peak, running)
-		mu.Unlock()
-		time.Sleep(20 * time.Millisecond)
-		mu.Lock()
-		running--
-		mu.Unlock()
-	}
+func (r *tlsRequestRecorder) Collect(*plugin.DataRes) error { return nil }
 
-	prefetchTLS(ports, 8, probe)
+func (r *tlsRequestRecorder) requests() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.reqs)
+}
 
-	assert.Len(t, probed, len(ports))
-	for port, n := range probed {
-		assert.Equal(t, 1, n, "port %d", port)
+// Synthetic: two listening ports, tls read on one of them. Reading tls must
+// not connect to the other port: on a live host that connection started a
+// socket-activated service that was not running.
+func TestPortTLSTouchesOnlyItsPort(t *testing.T) {
+	rec := &tlsRequestRecorder{}
+	rt := &plugin.Runtime{
+		Resources: &syncx.Map[plugin.Resource]{},
+		Connection: local.NewConnection(0, &inventory.Config{}, &inventory.Asset{
+			Platform: &inventory.Platform{Name: "ubuntu", Family: []string{"linux", "unix"}},
+		}),
+		Callback: rec,
 	}
-	assert.Equal(t, 8, peak, "probes run in parallel, at most workers at a time")
+	newPort := func(n int64) *mqlPort {
+		return &mqlPort{
+			MqlRuntime: rt,
+			Protocol:   plugin.TValue[string]{Data: "tcp", State: plugin.StateIsSet},
+			Port:       plugin.TValue[int64]{Data: n, State: plugin.StateIsSet},
+			Address:    plugin.TValue[string]{Data: "127.0.0.1", State: plugin.StateIsSet},
+		}
+	}
+	asked, other := newPort(8443), newPort(7777)
+
+	obj, err := CreateResource(rt, "ports", map[string]*llx.RawData{})
+	require.NoError(t, err)
+	obj.(*mqlPorts).Listening = plugin.TValue[[]any]{Data: []any{asked, other}, State: plugin.StateIsSet}
+
+	_, err = asked.tls(asked.Address.Data, asked.Port.Data, asked.Protocol.Data)
+	require.NoError(t, err)
+
+	// a probe of another port would run in the background
+	time.Sleep(200 * time.Millisecond)
+	assert.Equal(t, []string{"socket 8443", "tls"}, rec.requests())
 }
