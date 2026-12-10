@@ -531,8 +531,9 @@ type publicJwkRec struct {
 	N   string `json:"n"`
 }
 
-// curveSizes maps the named curves of EC and OKP keys (RFC 7518, RFC 8037) to
-// their size in bits.
+// curveSizes maps the named curves of EC keys (RFC 7518) to their size in
+// bits, and those of OKP keys (RFC 8037) to the length of the encoded public
+// key in bits, as the network provider reports certificate keys.
 var curveSizes = map[string]int64{
 	"P-256":     256,
 	"P-384":     384,
@@ -543,7 +544,8 @@ var curveSizes = map[string]int64{
 }
 
 // keySize returns the size in bits of the public key: the modulus length of
-// an RSA key, or the size of the named curve of an EC or OKP key. It returns
+// an RSA key, the size of the named curve of an EC key, or the encoded public
+// key length of an OKP key. It returns
 // nil when there is no public key or its size cannot be determined.
 func (j *publicJwkRec) keySize() *int64 {
 	if j == nil {

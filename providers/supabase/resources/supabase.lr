@@ -397,8 +397,9 @@ private supabase.project.signingKey @defaults("algorithm status") @maturity("pre
   curve string
   // Key size in bits
   //
-  // The modulus length of an RSA key, or the size of the curve of an EC or
-  // OKP key. Null for an HS256 key.
+  // The modulus length of an RSA key, the size of the curve of an EC key, or
+  // the length of the encoded public key of an OKP key (256 for Ed25519, 456
+  // for Ed448). Null for an HS256 key.
   keySize int
   // Time the key was created
   createdAt time
