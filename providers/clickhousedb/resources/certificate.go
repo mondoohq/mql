@@ -4,6 +4,9 @@
 package resources
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"strconv"
 	"time"
@@ -154,34 +157,27 @@ func parseASN1Time(s string) (time.Time, error) {
 	}
 }
 
-func strOrEmpty(s *string) string {
-	if s == nil {
-		return ""
-	}
-	return *s
-}
-
-func timeOrEmpty(t *time.Time) string {
+func timeOrNil(t *time.Time) any {
 	if t == nil {
-		return ""
+		return nil
 	}
 	return t.UTC().Format(time.RFC3339)
 }
 
-// certificateID builds the cache id of a system.certificates row. Issuer and
-// serial number identify a certificate within a file, so they key the id when
-// both are present; a second copy of the same certificate in one file is the
-// same certificate. When either is NULL the remaining columns are added, and
-// the row's position as a last resort, so two such rows never share an id and
-// the second never reads the first one's values from the cache.
+// certificateID builds the cache id of a system.certificates row from a
+// SHA-256 over every column and the row's position. Issuer and serial alone
+// do not identify a row: a file can hold two different certificates with the
+// same pair, and either can be NULL. The columns are JSON-encoded as a list, so
+// a "/" moving from one column to the next, or a NULL against an empty string,
+// changes the hash.
 func certificateID(serverID string, c certificateRow, row int) string {
-	id := serverID + "/certificate/" + c.protocol + "/" + c.path + "/" +
-		strOrEmpty(c.issuer) + "/" + strOrEmpty(c.serialNumber)
-	if c.issuer != nil && c.serialNumber != nil {
-		return id
-	}
-	return id + "/" + strOrEmpty(c.subject) + "/" + timeOrEmpty(c.notBefore) + "/" +
-		timeOrEmpty(c.notAfter) + "/row" + strconv.Itoa(row)
+	key, _ := json.Marshal([]any{
+		c.version, c.serialNumber, c.signatureAlgorithm, c.issuer, c.subject,
+		c.publicKeyAlgorithm, timeOrNil(c.notBefore), timeOrNil(c.notAfter),
+		c.path, c.defaultLocation, c.protocol, row,
+	})
+	sum := sha256.Sum256(key)
+	return serverID + "/certificate/" + hex.EncodeToString(sum[:])
 }
 
 func (r *mqlClickhousedbInstance) trustedCertificates() ([]any, error) {

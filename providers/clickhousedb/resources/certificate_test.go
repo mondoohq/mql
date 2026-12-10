@@ -5,6 +5,7 @@ package resources
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -134,15 +135,48 @@ func TestCertificateFromRowErrors(t *testing.T) {
 }
 
 func TestCertificateID(t *testing.T) {
-	// Measured: two rows of the 26.11.16.15 trust store; issuer and serial
-	// key the id, so they differ.
+	// Measured: a row of the 26.11.16.15 trust store. The id is stable for
+	// the same row and carries the server id.
+	nb := time.Date(2015, 6, 4, 11, 4, 38, 0, time.UTC)
+	na := time.Date(2035, 6, 4, 11, 4, 38, 0, time.UTC)
 	isrg := certificateRow{
+		version:      3,
 		issuer:       strp("/C=US/O=Internet Security Research Group/CN=ISRG Root X1"),
+		subject:      strp("/C=US/O=Internet Security Research Group/CN=ISRG Root X1"),
 		serialNumber: strp("8210CFB0D240E3594463E0BB63828B00"), path: "/etc/ssl/certs/4042bcee.0",
+		notBefore: &nb, notAfter: &na, defaultLocation: true,
 	}
-	if got, want := certificateID("s", isrg, 7), "s/certificate///etc/ssl/certs/4042bcee.0/"+
-		"/C=US/O=Internet Security Research Group/CN=ISRG Root X1/8210CFB0D240E3594463E0BB63828B00"; got != want {
-		t.Errorf("certificateID = %q, want %q", got, want)
+	id := certificateID("s", isrg, 7)
+	if !strings.HasPrefix(id, "s/certificate/") || len(id) != len("s/certificate/")+64 {
+		t.Errorf("certificateID = %q, want s/certificate/<sha256 hex>", id)
+	}
+	if certificateID("s", isrg, 7) != id {
+		t.Error("certificateID is not stable for the same row")
+	}
+
+	// Synthetic: a second certificate in the same file with the same issuer and
+	// serial but another subject and notAfter; issuer+serial alone collided.
+	other := isrg
+	other.subject = strp("/CN=Impostor")
+	na2 := na.AddDate(1, 0, 0)
+	other.notAfter = &na2
+	if certificateID("s", other, 7) == id {
+		t.Error("same issuer and serial with different subject and notAfter share an id")
+	}
+
+	// Synthetic: a "/" moved from the end of path to the start of issuer. Joined
+	// with "/" both read ".../a//b".
+	p1 := certificateRow{path: "/etc/a/", issuer: strp("b"), serialNumber: strp("01")}
+	p2 := certificateRow{path: "/etc/a", issuer: strp("/b"), serialNumber: strp("01")}
+	if certificateID("s", p1, 0) == certificateID("s", p2, 0) {
+		t.Error("moving a / between path and issuer gives the same id")
+	}
+
+	// Synthetic: NULL against an empty string in the same column.
+	n1 := certificateRow{path: "/etc/a", issuer: nil}
+	n2 := certificateRow{path: "/etc/a", issuer: strp("")}
+	if certificateID("s", n1, 0) == certificateID("s", n2, 0) {
+		t.Error("NULL and empty issuer give the same id")
 	}
 
 	// Synthetic: two certificates in one bundle file with NULL issuer and
