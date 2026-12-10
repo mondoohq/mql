@@ -4,11 +4,15 @@
 package resources
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"testing"
 	"time"
 
 	iaas "github.com/stackitcloud/stackit-sdk-go/services/iaas/v2api"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/types"
 )
 
 // boolPtr is the absent-vs-set distinction these tests are about: a *bool that
@@ -350,5 +354,102 @@ func TestServerBootVolumeDeleteOnTermination(t *testing.T) {
 func TestServerBootVolumeDeleteOnTerminationNilServer(t *testing.T) {
 	if got := serverBootVolumeDeleteOnTermination(nil); got != nil {
 		t.Fatalf("serverBootVolumeDeleteOnTermination(nil) = %v, want nil", *got)
+	}
+}
+
+func TestKeyPairPublicKeyArgs(t *testing.T) {
+	// A key blob of a type golang.org/x/crypto/ssh does not know: the
+	// length-prefixed type name followed by key bytes.
+	mldsaType := "ssh-mldsa44-ed25519@openssh.com"
+	mldsaBlob := append([]byte{0, 0, 0, byte(len(mldsaType))}, mldsaType...)
+	mldsaBlob = append(mldsaBlob, 0, 0, 0, 4, 1, 2, 3, 4)
+	mldsaLine := mldsaType + " " + base64.StdEncoding.EncodeToString(mldsaBlob)
+
+	cases := []struct {
+		name          string
+		publicKey     string
+		wantAlgorithm any
+		wantBits      any
+		wantSHA256    any
+	}{
+		{
+			// Synthetic: key generated with `ssh-keygen -t rsa -b 2048`; bits
+			// and fingerprint as `ssh-keygen -l -E sha256` printed them. No
+			// STACKIT project was available to read a key pair from.
+			name:          "rsa 2048 with comment",
+			publicKey:     "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQC67hu6zSRkHZsEAs2D9h3e9TMot4vY+lOF9reKoOryCTMEaywWTsqXpLl/4osJhDoG8ScVHh+PQCyNTYJ5XCTHE84R15X6fD3E11rBMk1tBvvEEHwHuX8m7eVa+OJ0sT3tzHiA39tWpCwn2vvBsyzVMOq4nUNo5WBuXsPHFB0bQ7PZQ+9OEK8P6vgUM9tyLUexXzr/QYBZJJB1xPxuxHtKnAB2FgY41OCjISiQv13Bqytkk/Ea6raGVV59PFKfVH/JEJz8uokB7tFwGYrKr8SEBQ1/jBAf4QVkIG/wWP9l36X6gUFjB4ksj+qlSFE6djZbRW1PkBofQWtcJtVJFvtv admin@example.com",
+			wantAlgorithm: "ssh-rsa",
+			wantBits:      int64(2048),
+			wantSHA256:    "SHA256:evNtdpEjhkynkxI378ksiJpDPfneBK398RVJGwpCuRw",
+		},
+		{
+			// Synthetic: `ssh-keygen -t ed25519`, no comment.
+			name:          "ed25519",
+			publicKey:     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICMh6vuA7qrFYbAVlym1YBUsL/eVboLEMlez86Kdiagi",
+			wantAlgorithm: "ssh-ed25519",
+			wantBits:      int64(256),
+			wantSHA256:    "SHA256:Fx0alFNrMfGzl3iB5HkVImNF60WxQdNMAuU+oQGKk4w",
+		},
+		{
+			// Synthetic: `ssh-keygen -t ecdsa -b 384`.
+			name:          "ecdsa p-384",
+			publicKey:     "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBHF1HlEOOWstEu8UcDBn7jpKUf/gCFaXxQBWqFaRuUYOJgHFZtuJa/2NRuJpfVdhy7YwbmlujuQgvu5Cv7be8yOE5RnRLAtuuZeTzRwdTuw4Our4+T2/c5EZkcvGZf5iwA== ops",
+			wantAlgorithm: "ecdsa-sha2-nistp384",
+			wantBits:      int64(384),
+			wantSHA256:    "SHA256:NZdF6GhajFpP3m3TevpoupM//klap5WbU+dmALR0bfI",
+		},
+		{
+			// Synthetic: a key type with no known size keeps its algorithm and
+			// fingerprint, and bits is null rather than 0.
+			name:          "unknown key type",
+			publicKey:     mldsaLine,
+			wantAlgorithm: mldsaType,
+			wantBits:      nil,
+			wantSHA256:    "SHA256:" + base64.RawStdEncoding.EncodeToString(sha256Sum(mldsaBlob)),
+		},
+		{
+			// Synthetic: the API returned no public key.
+			name:      "empty",
+			publicKey: "",
+		},
+		{
+			// Synthetic: a corrupted base64 body.
+			name:      "unparseable",
+			publicKey: "ssh-rsa not-base64!",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			args := keyPairPublicKeyArgs(tc.publicKey)
+			assertRawData(t, "algorithm", args["algorithm"], types.String, tc.wantAlgorithm)
+			assertRawData(t, "bits", args["bits"], types.Int, tc.wantBits)
+			assertRawData(t, "fingerprintSha256", args["fingerprintSha256"], types.String, tc.wantSHA256)
+		})
+	}
+}
+
+func sha256Sum(b []byte) []byte {
+	sum := sha256.Sum256(b)
+	return sum[:]
+}
+
+// assertRawData checks that a field holds want with type wantType, or is null
+// when want is nil.
+func assertRawData(t *testing.T, name string, got *llx.RawData, wantType types.Type, want any) {
+	t.Helper()
+	if got == nil {
+		t.Fatalf("%s missing", name)
+	}
+	if want == nil {
+		if got.Value != nil {
+			t.Fatalf("%s = %v, want null", name, got.Value)
+		}
+		return
+	}
+	if got.Type != wantType {
+		t.Fatalf("%s type = %s, want %s", name, got.Type.Label(), wantType.Label())
+	}
+	if got.Value != want {
+		t.Fatalf("%s = %v, want %v", name, got.Value, want)
 	}
 }

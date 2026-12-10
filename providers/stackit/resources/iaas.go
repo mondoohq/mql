@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"maps"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -11,6 +12,7 @@ import (
 	iaas "github.com/stackitcloud/stackit-sdk-go/services/iaas/v2api"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers-sdk/v1/util/sshutil"
 )
 
 // ------------------------- servers -------------------------
@@ -1259,7 +1261,27 @@ func buildKeyPair(runtime *plugin.Runtime, kp *iaas.Keypair) (plugin.Resource, e
 		"updatedAt":   llx.TimeDataPtr(timeOrNil(updatedAt, ok2)),
 		"labels":      labelData(kp.GetLabels()),
 	}
+	maps.Copy(args, keyPairPublicKeyArgs(kp.GetPublicKey()))
 	return CreateResource(runtime, "stackit.keyPair", args)
+}
+
+// keyPairPublicKeyArgs returns the algorithm, bits and fingerprintSha256
+// fields parsed from a key pair's OpenSSH public key. All three are null when
+// the key cannot be parsed, and bits is null for a key type with no known size.
+func keyPairPublicKeyArgs(publicKey string) map[string]*llx.RawData {
+	var algorithm, fingerprint *string
+	var bits *int64
+	if key, ok := sshutil.ParsePublicKeyLine(publicKey); ok {
+		algorithm, fingerprint = &key.Algorithm, &key.Fingerprint
+		if key.Bits != 0 {
+			bits = &key.Bits
+		}
+	}
+	return map[string]*llx.RawData{
+		"algorithm":         llx.StringDataPtr(algorithm),
+		"bits":              llx.IntDataPtr(bits),
+		"fingerprintSha256": llx.StringDataPtr(fingerprint),
+	}
 }
 
 func (r *mqlStackitKeyPair) id() (string, error) {

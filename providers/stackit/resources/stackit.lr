@@ -1311,10 +1311,11 @@ private stackit.server.updatePolicy @defaults("name enabled default") {
 // SSH key pair registered in the project and used to grant login
 // access when provisioning servers. The pair is keyed by `name`, for
 // example `stackit.keyPair(name: "admin-key")`, and exposes the public
-// key material, its SHA256 fingerprint, and user-defined labels.
-// Auditing key pairs helps confirm which public keys can be injected
-// into new instances.
-private stackit.keyPair @defaults("name fingerprint") {
+// key material, its MD5 and SHA256 fingerprints, the key algorithm and
+// size, and user-defined labels. Auditing key pairs helps confirm which
+// public keys can be injected into new instances, and finds RSA keys
+// below a minimum size or keys with a quantum-vulnerable algorithm.
+private stackit.keyPair @defaults("name algorithm bits fingerprint") {
   init(name? string)
   // Key pair name (primary identifier)
   name string
@@ -1322,6 +1323,25 @@ private stackit.keyPair @defaults("name fingerprint") {
   fingerprint string
   // Public key content (OpenSSH format)
   publicKey string
+  // Key algorithm parsed from the public key
+  //
+  // The key type as it appears in the public key, for example ssh-rsa,
+  // ssh-ed25519 or ecdsa-sha2-nistp256. Null when the public key cannot be
+  // parsed.
+  algorithm string
+  // Key size in bits parsed from the public key
+  //
+  // The modulus size for RSA keys or the curve size for ECDSA keys. Ed25519
+  // keys report 256. Null when the public key cannot be parsed or its type
+  // has no known size.
+  bits int
+  // SHA256 fingerprint of the public key
+  //
+  // Formatted as `ssh-keygen -l` prints it, for example
+  // `SHA256:evNtdpEjhkynkxI378ksiJpDPfneBK398RVJGwpCuRw`, so it can be
+  // matched against keys found on hosts. Null when the public key cannot be
+  // parsed.
+  fingerprintSha256 string
   // Creation timestamp
   createdAt time
   // Last update timestamp
