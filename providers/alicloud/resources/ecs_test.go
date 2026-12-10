@@ -70,13 +70,18 @@ func TestEcsKeyPairArgs(t *testing.T) {
 		ed25519Key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIATxrDDkLHMi0EMdsCES8icnsrbj+2ra3lsm2cjefUA7 alice@laptop"
 		rsa2048Key = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQCzWUJ5o5nE8AvOzLTV45xJ7b7U3vcH3idgxSQRGumbgXR0JY2O36R6Da6reu+sy1Nio3QjHNX/0prUscJli/N1F8g512wDFwhbFtIUW5J3J4Np2PuGJftxjD119w4uanp47E7kj76IX1TuS86RyZXAAlOJ3BWIrDR/TCoCEdYfCl8yydaIv8Ook5ip1qjZi7JP/RtXagiFOTtvbOmUBeTFz2hDalk6un+l0V4sOE3taULMfaFRwhBi+XeNlnfSmsl1+Bp/T3qJMxLsgRV1AEhwg6hestMGN49TB/YIogiMhAcM8ACF47HIxDMeoNxZJmuRg2tTkDLh4DAG02czba0l"
 	)
-	// A key type x/crypto/ssh does not know: the blob only has to start with
-	// the type named on the line, so its size stays unknown.
-	mldsaType := "ssh-mldsa44-ed25519@openssh.com"
-	blob := binary.BigEndian.AppendUint32(nil, uint32(len(mldsaType)))
-	blob = append(blob, mldsaType...)
-	blob = append(blob, 0, 0, 0, 4, 1, 2, 3, 4)
-	mldsaKey := mldsaType + " " + base64.StdEncoding.EncodeToString(blob)
+	// Key types x/crypto/ssh does not know: the blob only has to start with
+	// the type named on the line.
+	keyOfType := func(keyType string) string {
+		blob := binary.BigEndian.AppendUint32(nil, uint32(len(keyType)))
+		blob = append(blob, keyType...)
+		blob = append(blob, 0, 0, 0, 4, 1, 2, 3, 4)
+		return keyType + " " + base64.StdEncoding.EncodeToString(blob)
+	}
+	unknownType := "ssh-future@example.com"
+	unknownKey := keyOfType(unknownType)
+	mldsaType := "ssh-mldsa44-ed25519"
+	mldsaKey := keyOfType(mldsaType)
 
 	// decode reads one KeyPair entry the way the SDK decodes a
 	// DescribeKeyPairs response body.
@@ -135,9 +140,18 @@ func TestEcsKeyPairArgs(t *testing.T) {
 		// Synthetic: a key type whose size is not known.
 		{
 			name:          "unknown size",
+			raw:           `{"KeyPairName":"ops","PublicKey":` + quote(unknownKey) + `}`,
+			wantPublicKey: unknownKey,
+			wantAlgorithm: unknownType,
+		},
+		// Synthetic: an ML-DSA hybrid key has the size ssh-keygen -l prints
+		// for its type (OpenSSH 10.6).
+		{
+			name:          "ML-DSA hybrid",
 			raw:           `{"KeyPairName":"ops","PublicKey":` + quote(mldsaKey) + `}`,
 			wantPublicKey: mldsaKey,
 			wantAlgorithm: mldsaType,
+			wantBits:      int64(512),
 		},
 	}
 	for _, tt := range tests {

@@ -281,11 +281,20 @@ func TestSshKeyArgs(t *testing.T) {
 			wantFingerprint: "SHA256:naIXS0LLKmXhjVcpgb7njYlMkCtXM++1B2+WzeXd/Oo",
 		},
 		{
-			// Synthetic: a key type x/crypto/ssh does not know, such as an ML-DSA hybrid, has no known size.
-			name:          "hybrid type without size",
-			key:           strPtr(sshBlobLine("ssh-mldsa44-ed25519@openssh.com", []byte("opaque"))),
-			wantAlgorithm: "ssh-mldsa44-ed25519@openssh.com",
+			// Synthetic: a key type x/crypto/ssh does not know and OpenSSH
+			// does not define has no known size.
+			name:          "unknown type without size",
+			key:           strPtr(sshBlobLine("ssh-future@example.com", []byte("opaque"))),
+			wantAlgorithm: "ssh-future@example.com",
 			wantBits:      nil,
+		},
+		{
+			// Synthetic: an ML-DSA hybrid key, which x/crypto/ssh does not
+			// know, has the size ssh-keygen -l prints for its type (OpenSSH 10.6).
+			name:          "ML-DSA hybrid type",
+			key:           strPtr(sshBlobLine("ssh-mldsa44-ed25519", []byte("opaque"))),
+			wantAlgorithm: "ssh-mldsa44-ed25519",
+			wantBits:      int64(512),
 		},
 		{
 			// Synthetic: GitHub omitted the key.
