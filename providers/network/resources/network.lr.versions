@@ -281,6 +281,7 @@ tls.cipher.name 13.1.1
 tls.cipher.nullCipher 13.1.1
 tls.cipherSuites 13.1.1
 tls.ciphers 9.0.0
+tls.dhParameterBits 14.4.1
 tls.domainName 9.0.0
 tls.extensions 9.0.0
 tls.negotiatedCipher 13.0.1
@@ -290,6 +291,8 @@ tls.nonSniCertificates 9.0.0
 tls.params 9.0.0
 tls.socket 9.0.0
 tls.supportedGroups 14.0.12
+tls.tls12SignatureScheme 14.4.1
+tls.tls12SupportedGroups 14.4.1
 tls.versions 9.0.0
 url 9.0.5
 url.host 9.0.5

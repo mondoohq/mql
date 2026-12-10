@@ -181,8 +181,10 @@ func TestProbeLoop_StopsWhenOfferDoesNotShrink(t *testing.T) {
 	assert.True(t, tester.Findings.Versions["tls1.2"])
 	assert.True(t, tester.Findings.Ciphers["unknown"])
 	// 1 reachability check, the first probe, and the probe that showed no
-	// progress, then the SNI and fake-SNI follow-up probes for tls1.2
-	assert.LessOrEqual(t, srv.conns.Load(), int64(5))
+	// progress, then the SNI and fake-SNI follow-up probes for tls1.2, then
+	// the TLS 1.2 key exchange probes (the ECDHE_RSA one, one per curve and
+	// the DHE one), each stopped by the suite that was never offered
+	assert.LessOrEqual(t, srv.conns.Load(), int64(5+len(tls12Curves)+2))
 	assert.Contains(t, tester.Findings.Errors,
 		"stopped probing tls1.2 ciphers: the server negotiated a cipher suite that was not offered")
 }
