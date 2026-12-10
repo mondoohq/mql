@@ -286,6 +286,40 @@ func TestParseVisudoErrors_SudoRsPathWithColonMessage(t *testing.T) {
 	assert.Equal(t, "syntax error: unknown host a:1:2", errs[1].Message)
 }
 
+func TestParseVisudoErrors_SudoRsElevatedReportsEachErrorOnce(t *testing.T) {
+	// Measured: Ubuntu 27.04 (daily, 2026-12-10), sudo-rs 0.2.14 as the sudo
+	// alternative. As root, `env LC_ALL=C /usr/sbin/visudo -c 2>&1` prints
+	// six errors. A scan elevated with sudo runs `sudo env LC_ALL=C
+	// /usr/sbin/visudo -c 2>&1`, and sudo-rs prints the same six problems,
+	// without the "syntax error: " prefix, before visudo-rs runs.
+	root, err := os.ReadFile("testdata/ubuntu2704_root_visudo.txt")
+	require.NoError(t, err)
+	elevated, err := os.ReadFile("testdata/ubuntu2704_sudo_rs_elevated_visudo.txt")
+	require.NoError(t, err)
+
+	want := sudo.ParseVisudoErrors(string(root))
+	require.Len(t, want, 6)
+	assert.Equal(t, sudo.ValidationError{
+		File: "/etc/sudoers.d/mqltest", Line: 7,
+		Message: "syntax error: unknown setting: 'requiretty'",
+	}, want[2])
+
+	assert.Equal(t, want, sudo.ParseVisudoErrors(string(elevated)))
+}
+
+func TestParseVisudoErrors_SudoRsDuplicates(t *testing.T) {
+	// Synthetic: visudo-rs's line before sudo-rs's, and a problem only
+	// sudo-rs printed; no target showed this order.
+	out := `/etc/sudoers.d/a:7:21: syntax error: unknown setting: 'requiretty'
+/etc/sudoers.d/a:7:21: unknown setting: 'requiretty'
+/etc/sudoers.d/a:8:20: unknown setting: 'logfile'
+`
+	assert.Equal(t, []sudo.ValidationError{
+		{File: "/etc/sudoers.d/a", Line: 7, Message: "syntax error: unknown setting: 'requiretty'"},
+		{File: "/etc/sudoers.d/a", Line: 8, Message: "unknown setting: 'logfile'"},
+	}, sudo.ParseVisudoErrors(out))
+}
+
 func TestParseVisudoErrors_MixedFormats(t *testing.T) {
 	// Both formats can appear in the same run (e.g., a syntax error in
 	// one included file and an unknown defaults entry in another).
