@@ -862,6 +862,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"activedirectory.pkiObject.dangerousAclPrincipals": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlActivedirectoryPkiObject).GetDangerousAclPrincipals()).ToDataRes(types.Array(types.String))
 	},
+	"activedirectory.pkiObject.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlActivedirectoryPkiObject).GetCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
 	"activedirectory.dnsZone.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlActivedirectoryDnsZone).GetName()).ToDataRes(types.String)
 	},
@@ -1877,6 +1880,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"activedirectory.pkiObject.dangerousAclPrincipals": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlActivedirectoryPkiObject).DangerousAclPrincipals, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"activedirectory.pkiObject.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlActivedirectoryPkiObject).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"activedirectory.dnsZone.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3952,7 +3959,7 @@ func (c *mqlActivedirectoryCertificateAuthority) GetEnrollmentAgentRestrictionsC
 type mqlActivedirectoryPkiObject struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlActivedirectoryPkiObjectInternal it will be used here
+	mqlActivedirectoryPkiObjectInternal
 	Name                   plugin.TValue[string]
 	DistinguishedName      plugin.TValue[string]
 	ObjectClass            plugin.TValue[string]
@@ -3960,6 +3967,7 @@ type mqlActivedirectoryPkiObject struct {
 	WhenChanged            plugin.TValue[*time.Time]
 	IsVulnerableESC5       plugin.TValue[bool]
 	DangerousAclPrincipals plugin.TValue[[]any]
+	Certificates           plugin.TValue[[]any]
 }
 
 // createActivedirectoryPkiObject creates a new instance of this resource
@@ -4025,6 +4033,22 @@ func (c *mqlActivedirectoryPkiObject) GetIsVulnerableESC5() *plugin.TValue[bool]
 
 func (c *mqlActivedirectoryPkiObject) GetDangerousAclPrincipals() *plugin.TValue[[]any] {
 	return &c.DangerousAclPrincipals
+}
+
+func (c *mqlActivedirectoryPkiObject) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("activedirectory.pkiObject", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
+	})
 }
 
 // mqlActivedirectoryDnsZone for the activedirectory.dnsZone resource

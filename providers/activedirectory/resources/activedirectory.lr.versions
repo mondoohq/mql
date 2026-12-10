@@ -188,6 +188,7 @@ activedirectory.ou.name 13.0.1
 activedirectory.ou.whenCreated 13.0.1
 activedirectory.passwordPolicy 13.0.1
 activedirectory.pkiObject 13.0.1
+activedirectory.pkiObject.certificates 14.1.1
 activedirectory.pkiObject.dangerousAclPrincipals 13.0.1
 activedirectory.pkiObject.distinguishedName 13.0.1
 activedirectory.pkiObject.isVulnerableESC5 13.0.1
