@@ -134,6 +134,14 @@ ibm.cis.zone.certificates 14.2.1
 ibm.cis.zone.ciphers 14.2.1
 ibm.cis.zone.createdAt 14.0.3
 ibm.cis.zone.dnsRecords 14.0.3
+ibm.cis.zone.dnssecAlgorithm 14.4.1
+ibm.cis.zone.dnssecDigestAlgorithm 14.4.1
+ibm.cis.zone.dnssecDigestType 14.4.1
+ibm.cis.zone.dnssecDs 14.4.1
+ibm.cis.zone.dnssecFlags 14.4.1
+ibm.cis.zone.dnssecKeyTag 14.4.1
+ibm.cis.zone.dnssecKeyType 14.4.1
+ibm.cis.zone.dnssecPublicKey 14.4.1
 ibm.cis.zone.dnssecStatus 14.2.1
 ibm.cis.zone.globalLoadBalancers 14.0.3
 ibm.cis.zone.hstsEnabled 14.2.1
