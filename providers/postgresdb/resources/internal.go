@@ -52,6 +52,10 @@ type mqlPostgresdbSubscriptionInternal struct {
 	cacheOwner string
 }
 
+type mqlPostgresdbSslConnectionInternal struct {
+	cacheUser string
+}
+
 type mqlPostgresdbInstanceInternal struct {
 	controlLock    sync.Mutex
 	controlFetched bool
