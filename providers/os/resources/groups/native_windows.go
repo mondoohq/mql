@@ -6,21 +6,17 @@
 package groups
 
 import (
-	"errors"
-
 	"go.mondoo.com/mql/providers/os/resources/netapi"
 )
 
 // nativeWindowsLocalGroups reads what getLocalGroupsScript reads, through
 // netapi32: the local groups, their SIDs, and their members with SID and
 // DOMAIN\name. Get-LocalGroup reports PrincipalSource Local and ObjectClass
-// Group for every local group, and so does this.
+// Group for every local group, and so does this. On a domain controller
+// NetLocalGroupEnum returns the BUILTIN groups and the domain's domain-local
+// groups, never its global groups, the same set the PowerShell path lists
+// there.
 func nativeWindowsLocalGroups() ([]WindowsLocalGroup, error) {
-	if netapi.IsDomainController() {
-		// On a domain controller the local groups are the domain's; leave
-		// them to the PowerShell path, which does not enumerate the domain.
-		return nil, errors.New("domain controller")
-	}
 	groups, err := netapi.Groups()
 	if err != nil {
 		return nil, err
