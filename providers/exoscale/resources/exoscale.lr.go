@@ -291,6 +291,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"exoscale.dbaasServices": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscale).GetDbaasServices()).ToDataRes(types.Array(types.Resource("exoscale.dbaas.service")))
 	},
+	"exoscale.dbaasCaCertificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscale).GetDbaasCaCertificate()).ToDataRes(types.Resource("certificate"))
+	},
 	"exoscale.kmsKeys": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscale).GetKmsKeys()).ToDataRes(types.Array(types.Resource("exoscale.kms.key")))
 	},
@@ -1080,6 +1083,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"exoscale.dbaas.service.maintenanceTime": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscaleDbaasService).GetMaintenanceTime()).ToDataRes(types.String)
 	},
+	"exoscale.dbaas.service.caCertificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleDbaasService).GetCaCertificate()).ToDataRes(types.Resource("certificate"))
+	},
 	"exoscale.dbaas.service.publicNetworkAccess": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscaleDbaasService).GetPublicNetworkAccess()).ToDataRes(types.Bool)
 	},
@@ -1329,6 +1335,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"exoscale.dbaasServices": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlExoscale).DbaasServices, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"exoscale.dbaasCaCertificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscale).DbaasCaCertificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
 		return
 	},
 	"exoscale.kmsKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2463,6 +2473,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlExoscaleDbaasService).MaintenanceTime, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"exoscale.dbaas.service.caCertificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasService).CaCertificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
 	"exoscale.dbaas.service.publicNetworkAccess": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlExoscaleDbaasService).PublicNetworkAccess, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -2772,6 +2786,7 @@ type mqlExoscale struct {
 	BlockStorageVolumes   plugin.TValue[[]any]
 	BlockStorageSnapshots plugin.TValue[[]any]
 	DbaasServices         plugin.TValue[[]any]
+	DbaasCaCertificate    plugin.TValue[plugin.Resource]
 	KmsKeys               plugin.TValue[[]any]
 	IamRoles              plugin.TValue[[]any]
 	IamApiKeys            plugin.TValue[[]any]
@@ -3070,6 +3085,22 @@ func (c *mqlExoscale) GetDbaasServices() *plugin.TValue[[]any] {
 		}
 
 		return c.dbaasServices()
+	})
+}
+
+func (c *mqlExoscale) GetDbaasCaCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.DbaasCaCertificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("exoscale", c.__id, "dbaasCaCertificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.dbaasCaCertificate()
 	})
 }
 
@@ -5638,6 +5669,7 @@ type mqlExoscaleDbaasService struct {
 	IpFilter              plugin.TValue[[]any]
 	MaintenanceDow        plugin.TValue[string]
 	MaintenanceTime       plugin.TValue[string]
+	CaCertificate         plugin.TValue[plugin.Resource]
 	PublicNetworkAccess   plugin.TValue[bool]
 	InternetReachable     plugin.TValue[bool]
 }
@@ -5748,6 +5780,22 @@ func (c *mqlExoscaleDbaasService) GetMaintenanceDow() *plugin.TValue[string] {
 func (c *mqlExoscaleDbaasService) GetMaintenanceTime() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.MaintenanceTime, func() (string, error) {
 		return c.maintenanceTime()
+	})
+}
+
+func (c *mqlExoscaleDbaasService) GetCaCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.CaCertificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("exoscale.dbaas.service", c.__id, "caCertificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.caCertificate()
 	})
 }
 
