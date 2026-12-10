@@ -217,22 +217,12 @@ func newMqlMongodbatlasSnapshotExportBucket(runtime *plugin.Runtime, pid string,
 // cloudProviderAccessRole resolves the role Atlas assumes to write snapshots to
 // the bucket.
 func (r *mqlMongodbatlasSnapshotExportBucket) cloudProviderAccessRole() (*mqlMongodbatlasCloudProviderAccessRole, error) {
-	if r.cacheRoleID == "" {
-		r.CloudProviderAccessRole.State = plugin.StateIsSet | plugin.StateIsNull
-		return nil, nil
-	}
-	root, err := rootMongodbatlas(r.MqlRuntime)
+	role, err := resolveAccessRole(r.MqlRuntime, r.cacheRoleID)
 	if err != nil {
 		return nil, err
 	}
-	rolesByID, err := root.projectAccessRolesByID()
-	if err != nil {
-		return nil, err
-	}
-	role, ok := rolesByID[r.cacheRoleID]
-	if !ok {
+	if role == nil {
 		r.CloudProviderAccessRole.State = plugin.StateIsSet | plugin.StateIsNull
-		return nil, nil
 	}
 	return role, nil
 }

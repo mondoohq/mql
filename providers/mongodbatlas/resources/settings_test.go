@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"testing"
@@ -154,4 +155,121 @@ func TestAtlasError(t *testing.T) {
 		assert.Same(t, sdkErr, got)
 		assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNSPECIFIED, llx.KindOf(got))
 	}
+}
+
+// encryptionAtRestPayload is a GetEncryptionAtRest response with all three
+// sections configured, including the write-only credentials a caller may echo.
+// Synthetic: shaped after the EncryptionAtRest schema and examples in the
+// vendored Atlas SDK's openapi/atlas-api.yaml; no Atlas project was available.
+const encryptionAtRestPayload = `{
+  "awsKms": {
+    "enabled": true,
+    "valid": true,
+    "accessKeyID": "aws-access-key-id-must-not-leak",
+    "secretAccessKey": "aws-secret-must-not-leak",
+    "customerMasterKeyID": "1234abcd-12ab-34cd-56ef-1234567890ab",
+    "region": "US_EAST_1",
+    "requirePrivateNetworking": true
+  },
+  "azureKeyVault": {
+    "enabled": true,
+    "valid": false,
+    "azureEnvironment": "AZURE",
+    "clientID": "11111111-2222-3333-4444-555555555555",
+    "keyIdentifier": "https://atlas-vault.vault.azure.net/keys/atlas-cmk/0123456789abcdef0123456789abcdef",
+    "keyVaultName": "atlas-vault",
+    "resourceGroupName": "atlas-rg",
+    "subscriptionID": "66666666-7777-8888-9999-000000000000",
+    "tenantID": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    "secret": "azure-secret-must-not-leak",
+    "requirePrivateNetworking": false,
+    "roleId": "32b6e34b3d91647abb20e7b1"
+  },
+  "googleCloudKms": {
+    "enabled": true,
+    "valid": true,
+    "keyVersionResourceID": "projects/my-project-common-0/locations/us-east4/keyRings/my-key-ring-0/cryptoKeys/my-key-0/cryptoKeyVersions/1",
+    "serviceAccountKey": "{\"private_key\":\"gcp-key-must-not-leak\"}",
+    "roleId": "32b6e34b3d91647abb20e7b8"
+  },
+  "enabledForSearchNodes": true
+}`
+
+func TestEncryptionConfigFieldsReported(t *testing.T) {
+	var e admin.EncryptionAtRest
+	require.NoError(t, json.Unmarshal([]byte(encryptionAtRestPayload), &e))
+
+	got := encryptionConfigFields("p1", &e)
+	want := map[string]any{
+		"__id":                                  "mongodbatlas.encryptionConfig/p1",
+		"awsKmsEnabled":                         true,
+		"awsKmsValid":                           true,
+		"awsKmsCustomerMasterKeyId":             "1234abcd-12ab-34cd-56ef-1234567890ab",
+		"awsKmsRegion":                          "US_EAST_1",
+		"awsKmsRequirePrivateNetworking":        true,
+		"azureKeyVaultEnabled":                  true,
+		"azureKeyVaultValid":                    false,
+		"azureKeyVaultKeyIdentifier":            "https://atlas-vault.vault.azure.net/keys/atlas-cmk/0123456789abcdef0123456789abcdef",
+		"azureKeyVaultName":                     "atlas-vault",
+		"azureKeyVaultResourceGroupName":        "atlas-rg",
+		"azureKeyVaultSubscriptionId":           "66666666-7777-8888-9999-000000000000",
+		"azureKeyVaultTenantId":                 "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+		"azureKeyVaultEnvironment":              "AZURE",
+		"azureKeyVaultRequirePrivateNetworking": false,
+		"googleCloudKmsEnabled":                 true,
+		"googleCloudKmsValid":                   true,
+		"googleCloudKmsKeyVersionResourceId":    "projects/my-project-common-0/locations/us-east4/keyRings/my-key-ring-0/cryptoKeys/my-key-0/cryptoKeyVersions/1",
+		"enabledForSearchNodes":                 true,
+	}
+	require.Len(t, got, len(want))
+	for field, v := range want {
+		require.Contains(t, got, field)
+		assert.Equal(t, v, got[field].Value, field)
+	}
+
+	azure, gcp := encryptionRoleIDs(&e)
+	assert.Equal(t, "32b6e34b3d91647abb20e7b1", azure)
+	assert.Equal(t, "32b6e34b3d91647abb20e7b8", gcp)
+}
+
+// TestEncryptionConfigFieldsNoSecrets fails if any mapped field carries one of
+// the write-only credentials from the payload.
+func TestEncryptionConfigFieldsNoSecrets(t *testing.T) {
+	var e admin.EncryptionAtRest
+	require.NoError(t, json.Unmarshal([]byte(encryptionAtRestPayload), &e))
+
+	for field, raw := range encryptionConfigFields("p1", &e) {
+		s, ok := raw.Value.(string)
+		if !ok {
+			continue
+		}
+		for _, secret := range []string{"aws-secret-must-not-leak", "azure-secret-must-not-leak", "gcp-key-must-not-leak", "aws-access-key-id-must-not-leak", "11111111-2222-3333-4444-555555555555"} {
+			assert.NotContains(t, s, secret, field)
+		}
+	}
+}
+
+// TestEncryptionConfigFieldsUnreported pins that a project with no customer key
+// configured reports null key references and networking flags, not empty
+// strings or a fabricated false.
+// Synthetic: Atlas omits a section that was never configured; no project showed this.
+func TestEncryptionConfigFieldsUnreported(t *testing.T) {
+	var e admin.EncryptionAtRest
+	require.NoError(t, json.Unmarshal([]byte(`{"awsKms":{"enabled":false},"enabledForSearchNodes":false}`), &e))
+
+	got := encryptionConfigFields("p1", &e)
+	for _, field := range []string{
+		"awsKmsCustomerMasterKeyId", "awsKmsRegion", "awsKmsRequirePrivateNetworking",
+		"azureKeyVaultKeyIdentifier", "azureKeyVaultName", "azureKeyVaultResourceGroupName",
+		"azureKeyVaultSubscriptionId", "azureKeyVaultTenantId", "azureKeyVaultEnvironment",
+		"azureKeyVaultRequirePrivateNetworking", "googleCloudKmsKeyVersionResourceId",
+	} {
+		require.Contains(t, got, field)
+		assert.Nil(t, got[field].Value, field)
+	}
+	assert.Equal(t, false, got["awsKmsEnabled"].Value)
+
+	azure, gcp := encryptionRoleIDs(&e)
+	assert.Empty(t, azure)
+	assert.Empty(t, gcp)
 }
