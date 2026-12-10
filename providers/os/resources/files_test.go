@@ -16,7 +16,9 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/fs"
+	"go.mondoo.com/mql/providers/os/connection/mock"
 	"go.mondoo.com/mql/providers/os/connection/shared"
+	"go.mondoo.com/mql/providers/os/resources/filesfind"
 	"go.mondoo.com/mql/utils/syncx"
 )
 
@@ -273,4 +275,82 @@ func TestFilesFindLocalOnlyID(t *testing.T) {
 	assert.Equal(t, "/ -xdev", plain)
 	assert.Equal(t, "/ localOnly", local)
 	assert.Equal(t, "/ -xdev localOnly", localXdev)
+}
+
+func TestFindStartRefused(t *testing.T) {
+	tests := []struct {
+		name   string
+		from   string
+		stderr string
+		want   bool
+	}{
+		// Measured: AIX 7.3 TL4, non-root user, 2026-12-05
+		{"aix start", "/var/spool/cron/crontabs", "find: cannot chdir to </var/spool/cron/crontabs> : Permission denied\n", true},
+		// Measured: macOS 27.2, non-root user, 2026-12-05 (find is bfs)
+		{"bfs start", "/var/root", "bfs: error: /var/root: Permission denied.\n", true},
+		// Measured: Solaris 11.4.86, non-root user, 2026-12-05
+		{"solaris subdirectory", "/tmp/ffr-x", "find: cannot read dir /tmp/ffr-x/sub: Permission denied\n", false},
+		// Synthetic: GNU findutils message formats; no target showed these.
+		{"gnu start", "/root", "find: '/root': Permission denied\n", true},
+		{"gnu start, UTF-8 quotes", "/root", "find: ‘/root’: Permission denied\n", true},
+		{"gnu subdirectory", "/etc", "find: '/etc/polkit-1/rules.d': Permission denied\n", false},
+		{"bsd subdirectory of /", "/", "find: /var/root: Permission denied\n", false},
+		{"start missing", "/nope", "find: '/nope': No such file or directory\n", false},
+		{"other path named alike", "/etc", "find: '/etcetera': Permission denied\n", false},
+		{"no stderr", "/etc", "", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, findStartRefused(tt.from, tt.stderr))
+		})
+	}
+}
+
+// Measured: AIX 7.1, 7.2 and 7.3, 2026-12-05: files.find without from listed
+// the SSH user's home directory as /.profile and /.ssh, files that don't
+// exist.
+func TestFilesFindNeedsFrom(t *testing.T) {
+	rt := newAixRuntime(t, aixPlatform, nil, nil)
+	res, err := CreateResource(rt, "files.find", map[string]*llx.RawData{"name": llx.StringData(".profile")})
+	require.NoError(t, err)
+	list := res.(*mqlFilesFind).GetList()
+	require.Error(t, list.Error)
+	assert.Contains(t, list.Error.Error(), "set from")
+}
+
+// Measured: AIX 7.3 TL4, non-root user, 2026-12-05: the crontab spool is
+// drwxrwx--- bin cron and holds six crontabs; find prints nothing and exits 1.
+func TestFilesFindStartRefused(t *testing.T) {
+	from := "/var/spool/cron/crontabs"
+	findCmd := filesfind.BuildFilesFindCmd(from, false, "file", "", 0o777, "", nil, filesfind.FindFlavor{NoMaxDepth: true}, nil)
+	list := func(t *testing.T, stdout, stderr string) ([]any, error) {
+		rt := newAixRuntime(t, aixPlatform, nil, map[string]*mock.Command{
+			findCmd: {Stdout: stdout, Stderr: stderr, ExitStatus: 1},
+		})
+		res, err := CreateResource(rt, "files.find", map[string]*llx.RawData{"from": llx.StringData(from), "type": llx.StringData("file"), "permissions": llx.IntData(0o777)})
+		require.NoError(t, err)
+		l := res.(*mqlFilesFind).GetList()
+		return l.Data, l.Error
+	}
+	refused := "find: cannot chdir to </var/spool/cron/crontabs> : Permission denied\n"
+
+	t.Run("v13 behavior", func(t *testing.T) {
+		withStructuredErrors(t, false)
+		files, err := list(t, "", refused)
+		require.NoError(t, err)
+		assert.Empty(t, files)
+	})
+	t.Run("structured errors", func(t *testing.T) {
+		withStructuredErrors(t, true)
+		_, err := list(t, "", refused)
+		require.Error(t, err)
+		assert.Equal(t, llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.KindOf(err))
+	})
+	t.Run("structured errors, a subdirectory refused", func(t *testing.T) {
+		withStructuredErrors(t, true)
+		// Synthetic: a directory below the start that can't be read
+		files, err := list(t, from+"/root\n", "find: cannot chdir to <"+from+"/sub> : Permission denied\n")
+		require.NoError(t, err)
+		assert.Len(t, files, 1)
+	})
 }

@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/afero"
@@ -75,6 +76,11 @@ func (l *mqlFilesFind) list() ([]any, error) {
 	pf := conn.Asset().Platform
 	if pf == nil {
 		return nil, errors.New("missing platform information")
+	}
+	// Without a start the target's find searched its working directory, and
+	// the relative paths it printed became files under / that don't exist.
+	if l.From.Data == "" {
+		return nil, errors.New("files.find needs a directory to search: set from")
 	}
 
 	from := l.From.Data
@@ -261,6 +267,16 @@ func (l *mqlFilesFind) unixFilesFindCmd(conn shared.Connection, from string, pru
 		return l.fsFilesFind(conn, from, prune)
 	}
 
+	// find exits non-zero for every directory it could not read. One below
+	// the start leaves a partial list, which is kept, as the native walk
+	// does. When the start itself could not be read, the empty list says
+	// nothing about what the directory holds.
+	if exit := cmd.GetExitcode(); exit.Error == nil && exit.Data != 0 && plugin.StructuredErrors() {
+		if findStartRefused(l.From.Data, cmd.GetStderr().Data) {
+			return nil, llx.Forbidden(fmt.Errorf("files.find cannot read %s: permission denied", l.From.Data))
+		}
+	}
+
 	var foundFiles []string
 	lines := strings.TrimSpace(out.Data)
 	if lines == "" {
@@ -269,6 +285,39 @@ func (l *mqlFilesFind) unixFilesFindCmd(conn shared.Connection, from string, pru
 		foundFiles = strings.Split(lines, "\n")
 	}
 	return foundFiles, nil
+}
+
+// findStartRefused reports whether find's stderr says it was not permitted
+// to read the start directory itself. Each find names the path its own way:
+//
+//	GNU:     find: '/root': Permission denied (‘/root’ in a UTF-8 locale)
+//	BSD:     find: /var/root: Permission denied
+//	AIX:     find: cannot chdir to </var/spool/cron/crontabs> : Permission denied
+//	Solaris: find: cannot read dir /root: Permission denied
+//	bfs:     bfs: error: /var/root: Permission denied. (macOS 27)
+func findStartRefused(from, stderr string) bool {
+	if from == "" {
+		return false
+	}
+	for _, line := range strings.Split(stderr, "\n") {
+		if !strings.Contains(strings.ToLower(line), "permission denied") {
+			continue
+		}
+		for i := 0; ; {
+			j := strings.Index(line[i:], from)
+			if j < 0 {
+				break
+			}
+			start, end := i+j, i+j+len(from)
+			before, _ := utf8.DecodeLastRuneInString(line[:start])
+			after, _ := utf8.DecodeRuneInString(line[end:])
+			if strings.ContainsRune(" '<\u2018\"", before) && strings.ContainsRune("'>:\u2019\" ", after) {
+				return true
+			}
+			i = end
+		}
+	}
+	return false
 }
 
 // hasGNUFind reports whether the target's find is GNU findutils, which has
