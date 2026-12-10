@@ -5,6 +5,9 @@ package resources
 
 import (
 	"context"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/pem"
 	"testing"
 	"time"
 
@@ -17,6 +20,7 @@ import (
 	"github.com/vmware/govmomi/vim25/mo"
 	"github.com/vmware/govmomi/vim25/types"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/vsphere/resources/resourceclient"
 )
 
@@ -132,8 +136,11 @@ func TestHostCertificateArgs(t *testing.T) {
 		info.NotBefore = &notBefore
 		info.NotAfter = &notAfter
 
-		args := hostCertificateArgs("dc/host/esx1", info)
+		certPEM := "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
+
+		args := hostCertificateArgs("dc/host/esx1", info, &certPEM)
 		assert.Equal(t, "cert/dc/host/esx1/x509", args["__id"].Value)
+		assert.Equal(t, certPEM, args["pem"].Value)
 		assert.Equal(t, "CN=esx1", args["subject"].Value)
 		assert.Equal(t, &notBefore, args["notBefore"].Value)
 		assert.Equal(t, &notAfter, args["notAfter"].Value)
@@ -143,9 +150,70 @@ func TestHostCertificateArgs(t *testing.T) {
 	// The dates must be null, not year 1, so an expiry check does not read
 	// the certificate as expired.
 	t.Run("dates absent", func(t *testing.T) {
-		args := hostCertificateArgs("dc/host/esx1", &object.HostCertificateInfo{})
+		args := hostCertificateArgs("dc/host/esx1", &object.HostCertificateInfo{}, nil)
 		assert.Equal(t, "cert/dc/host/esx1", args["__id"].Value)
+		assert.Equal(t, llx.NilData, args["pem"], "absent pem must be null, not empty")
 		assert.Equal(t, llx.NilData, args["notBefore"])
 		assert.Equal(t, llx.NilData, args["notAfter"])
 	})
+}
+
+// Synthetic (vcsim, govmomi v0.56.2 simulator, not a real ESXi host): the
+// simulator host serves govmomi's built-in test certificate. openssl reads it
+// as RSA 2048, sha256WithRSAEncryption, serial AE9DFC9A462FBE4FDB039261CE966A51.
+// Reading the host with resourceclient.HostInfo, the call discovery makes,
+// must yield that certificate's PEM from config.certificate.
+func TestHostCertificatePEM_Simulator(t *testing.T) {
+	simulator.Test(func(ctx context.Context, c *vim25.Client) {
+		finder := find.NewFinder(c, true)
+		dc, err := finder.DefaultDatacenter(ctx)
+		require.NoError(t, err)
+		finder.SetDatacenter(dc)
+		hosts, err := finder.HostSystemList(ctx, "*")
+		require.NoError(t, err)
+		require.NotEmpty(t, hosts)
+
+		info, err := resourceclient.HostInfo(ctx, hosts[0])
+		require.NoError(t, err)
+		got := hostCertificatePEM(info)
+		require.NotNil(t, got)
+
+		block, _ := pem.Decode([]byte(*got))
+		require.NotNil(t, block)
+		assert.Equal(t, "CERTIFICATE", block.Type)
+		cert, err := x509.ParseCertificate(block.Bytes)
+		require.NoError(t, err)
+		assert.Equal(t, "ae9dfc9a462fbe4fdb039261ce966a51", cert.SerialNumber.Text(16))
+		assert.Equal(t, x509.SHA256WithRSA, cert.SignatureAlgorithm)
+		pub, ok := cert.PublicKey.(*rsa.PublicKey)
+		require.True(t, ok)
+		assert.Equal(t, 2048, pub.N.BitLen())
+	})
+}
+
+// Synthetic: hosts without a configuration or with an empty certificate;
+// no target showed this. Both must be null, not an empty PEM.
+func TestHostCertificatePEM_Absent(t *testing.T) {
+	assert.Nil(t, hostCertificatePEM(nil))
+	assert.Nil(t, hostCertificatePEM(&mo.HostSystem{}))
+	assert.Nil(t, hostCertificatePEM(&mo.HostSystem{Config: &types.HostConfigInfo{}}))
+	assert.Nil(t, hostCertificatePEM(&mo.HostSystem{Config: &types.HostConfigInfo{Certificate: []byte(" \n")}}))
+}
+
+// Synthetic: a certificate without a pem value has nothing to parse, which
+// must read as null rather than as an error or a blank certificate.
+func TestHostCertificateX509CertificateNullWithoutPem(t *testing.T) {
+	cases := []plugin.TValue[string]{
+		{State: plugin.StateIsSet | plugin.StateIsNull},
+		{Data: "", State: plugin.StateIsSet},
+		{Data: " \n", State: plugin.StateIsSet},
+	}
+	for _, pemValue := range cases {
+		r := &mqlVsphereHostCertificate{}
+		r.Pem = pemValue
+		res, err := r.x509Certificate()
+		require.NoError(t, err)
+		assert.Nil(t, res)
+		assert.True(t, r.X509Certificate.IsNull())
+	}
 }

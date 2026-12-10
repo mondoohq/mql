@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/vsphere"
 option go_package = "go.mondoo.com/mql/providers/vsphere/resources"
@@ -1091,6 +1092,18 @@ private vsphere.host.certificate @defaults("subject status notAfter") {
   notAfter time
   // Status reported by vCenter (unknown, expired, expiring, expiringShortly, expirationImminent, good)
   status string
+  // Certificate in PEM format
+  //
+  // The full host certificate as the host reports it in its configuration,
+  // without its private key. Null when the host does not report it.
+  pem string
+  // Parsed X.509 certificate
+  //
+  // The certificate in the pem field, with its signature algorithm, public
+  // key algorithm, curve and size, serial number, fingerprints, issuer and
+  // validity. Null when the host reports no certificate, an error when the pem
+  // value holds none that parses.
+  x509Certificate() network.certificate
 }
 
 // Legacy ESXi firewall ruleset
