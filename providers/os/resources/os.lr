@@ -8646,6 +8646,26 @@ systemd.unit @defaults("name user noNewPrivileges protectSystem") {
   readOnlyPaths []string
   // Paths made entirely inaccessible to the unit (InaccessiblePaths)
   inaccessiblePaths []string
+  // Files the unit executes
+  //
+  // The program of every command in the ExecStart, ExecStartPre,
+  // ExecStartPost, ExecCondition, ExecReload, ExecStop and ExecStopPost
+  // settings (and ExecStopPre on a socket unit) of the unit file and its
+  // drop-ins, in that order, after an empty assignment has reset the lines
+  // before it. Where the program is a wrapper or an interpreter, what it runs
+  // is listed too: the script of `sh /path/script`, the commands of
+  // `sh -c '...'`, the command of `env`, `nice`, `ionice`, `nohup`, `timeout`,
+  // `chronic`, `setsid`, `systemd-cat`, `flock`, `sudo` and `su -c`, the script
+  // of `python`, `perl`, `ruby`, `php` and `node`, a file read with `.` or
+  // `source`, and the directory of `run-parts`. An absolute path is listed
+  // whether or not the file exists. A bare name is listed in the first
+  // directory of ExecSearchPath, or of the default search path, that has it.
+  // The list is a lower bound: a word with a variable, a specifier, a
+  // substitution or a glob, a relative path, a shell builtin, an option that
+  // is not recognized, and a bare name found in no search directory add
+  // nothing. Empty for a unit with no such setting, such as a target, or one
+  // that is masked or not installed.
+  execFiles() []file
 }
 
 // All systemd service units on the system
@@ -24721,6 +24741,24 @@ private crontab.entry @defaults("user command") {
   command string
   // File containing this entry
   file file
+  // Files the entry executes
+  //
+  // The program of every command in `command`, in order: the commands joined
+  // by `;`, `&&`, `||` and `|`, up to an unescaped `%`. Where the program is a
+  // wrapper or an interpreter, what it runs is listed too: the script of
+  // `sh /path/script`, the commands of `sh -c '...'`, the command of `env`,
+  // `nice`, `ionice`, `nohup`, `timeout`, `chronic`, `setsid`, `systemd-cat`,
+  // `flock`, `sudo` and `su -c`, the script of `python`, `perl`, `ruby`, `php`
+  // and `node`, a file read with `.` or `source`, and the directory of
+  // `run-parts`. An absolute path is listed whether or not the file exists. A
+  // bare name is listed in the first directory that has it of the PATH the
+  // crontab sets before the entry, or of `/usr/bin:/bin` when it sets none. A
+  // path relative to a `cd` directory is listed in that directory. The list
+  // is a lower bound: a word with a variable, a substitution, a glob or a
+  // brace expansion, a relative path with no `cd` before it, a shell builtin,
+  // an option that is not recognized, and a bare name found in no PATH
+  // directory add nothing.
+  commandFiles() []file
 }
 
 // JetBrains IDE plugins

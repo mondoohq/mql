@@ -6,6 +6,7 @@ package resources
 import (
 	"errors"
 
+	"github.com/spf13/afero"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
@@ -72,7 +73,7 @@ func createSystemdUnitResource(runtime *plugin.Runtime, unit *services.SystemdUn
 		}
 		return value
 	}
-	return CreateResource(runtime, "systemd.unit", map[string]*llx.RawData{
+	res, err := CreateResource(runtime, "systemd.unit", map[string]*llx.RawData{
 		"__id":          llx.StringData("systemd.unit:" + unit.Name),
 		"name":          llx.StringData(unit.Name),
 		"description":   llx.StringData(unit.Description),
@@ -122,6 +123,13 @@ func createSystemdUnitResource(runtime *plugin.Runtime, unit *services.SystemdUn
 		"readOnlyPaths":              supported("ReadOnlyPaths", llx.ArrayData(convert.SliceAnyToInterface(unit.ReadOnlyPaths), types.String)),
 		"inaccessiblePaths":          supported("InaccessiblePaths", llx.ArrayData(convert.SliceAnyToInterface(unit.InaccessiblePaths), types.String)),
 	})
+	if err != nil {
+		return nil, err
+	}
+	if u, ok := res.(*mqlSystemdUnit); ok {
+		u.setSources(unit)
+	}
+	return res, nil
 }
 
 // restrictAddressFamiliesData is null when the setting could not be read, so
@@ -159,4 +167,93 @@ func (u *mqlSystemdUnits) list() ([]any, error) {
 	}
 
 	return res, nil
+}
+
+// mqlSystemdUnitInternal holds the files systemd loaded the unit from, which
+// execFiles reads.
+type mqlSystemdUnitInternal struct {
+	// sourcesKnown is set once dropInPaths and dropInErr hold the unit's
+	sourcesKnown bool
+	dropInPaths  []string
+	dropInErr    error
+}
+
+// systemdExecSearchPath is where systemd looks up a program given by a bare
+// name (systemd.service(5), "Command lines"): the compiled-in default PATH,
+// with /sbin and /bin for a split-/usr system.
+var systemdExecSearchPath = []string{
+	"/usr/local/sbin", "/usr/local/bin", "/usr/sbin", "/usr/bin", "/sbin", "/bin",
+}
+
+// execFiles returns the files the unit's Exec settings execute, read from
+// the unit file and the drop-ins systemd applies to it.
+func (u *mqlSystemdUnit) execFiles() ([]any, error) {
+	conn, ok := u.MqlRuntime.Connection.(shared.Connection)
+	if !ok {
+		return nil, llx.NotApplicable(errors.New("systemd.unit.execFiles is not supported on this connection"))
+	}
+	fsys := conn.FileSystem()
+	if fsys == nil {
+		return nil, llx.NotApplicable(errors.New("systemd.unit.execFiles needs a filesystem"))
+	}
+	// a masked unit is never started, and a unit that is not installed
+	// starts nothing
+	if !u.Installed.Data || u.LoadState.Data == "masked" {
+		return []any{}, nil
+	}
+
+	if !u.sourcesKnown {
+		// the resource was not built from a unit record: ask for its drop-ins
+		unit, err := services.ResolveSystemdUnitManager(conn).Get(u.Name.Data)
+		if err != nil {
+			return nil, err
+		}
+		u.setSources(unit)
+	}
+	if u.dropInErr != nil {
+		return nil, classifyFsError(u.dropInErr)
+	}
+
+	paths, err := systemdExecFiles(fsys, u.FragmentPath.Data, u.dropInPaths)
+	if err != nil {
+		return nil, err
+	}
+	return fileResources(u.MqlRuntime, paths)
+}
+
+func (u *mqlSystemdUnit) setSources(unit *services.SystemdUnit) {
+	u.dropInPaths, u.dropInErr, u.sourcesKnown = unit.DropInPaths, unit.DropInError, true
+}
+
+// systemdExecFiles returns the files the Exec settings of a unit execute,
+// from its unit file and drop-ins in the order systemd applies them.
+func systemdExecFiles(fsys afero.Fs, fragment string, dropIns []string) ([]string, error) {
+	var files []string
+	if fragment != "" && fragment != "/dev/null" {
+		files = append(files, fragment)
+	}
+	files = append(files, dropIns...)
+
+	exec, err := services.ReadSystemdExec(fsys, files)
+	if err != nil {
+		if errors.Is(err, services.ErrSystemdUnitMalformed) {
+			return nil, llx.MalformedData(err)
+		}
+		return nil, classifyFsError(err)
+	}
+
+	commands := make([][]execWord, 0, len(exec.Commands))
+	for _, c := range exec.Commands {
+		words := make([]execWord, 0, len(c))
+		for _, w := range c {
+			words = append(words, execWord{text: w.Text, literal: w.Literal})
+		}
+		commands = append(commands, words)
+	}
+	searchPath := systemdExecSearchPath
+	if exec.SearchPath != nil {
+		searchPath = exec.SearchPath
+	}
+	r := execResolver{lookup: executableLookup(fsys)}
+	return r.argvFiles(commands, execContext{path: searchPath})
 }
