@@ -5,6 +5,7 @@ activedirectory 13.0.1
 activedirectory.certificateAuthorities 13.0.1
 activedirectory.certificateAuthority 13.0.1
 activedirectory.certificateAuthority.caType 13.0.1
+activedirectory.certificateAuthority.certificate 14.1.1
 activedirectory.certificateAuthority.certificateExpiration 13.0.1
 activedirectory.certificateAuthority.certificateTemplates 13.0.1
 activedirectory.certificateAuthority.dangerousCAPermissions 13.0.1
