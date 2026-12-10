@@ -4,11 +4,24 @@
 package resources
 
 import (
+	"bytes"
+	"errors"
+	"fmt"
+	"strings"
+
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/firmware"
 	"go.mondoo.com/mql/types"
+)
+
+const (
+	fwupdDevicesCommand  = "fwupdmgr get-devices --json"
+	sysProfilerFwCommand = "system_profiler SPHardwareDataType SPNVMeDataType SPUSBDataType SPThunderboltDataType SPBluetoothDataType SPDisplaysDataType -json"
+	winBIOSCommand       = "powershell -NoProfile -Command \"Get-CimInstance Win32_BIOS | ConvertTo-Json\""
+	winDiskDriveCommand  = "powershell -NoProfile -Command \"Get-CimInstance Win32_DiskDrive | Select-Object Model, FirmwareRevision, PNPDeviceID, Manufacturer | ConvertTo-Json\""
+	winVideoCommand      = "powershell -NoProfile -Command \"Get-CimInstance Win32_VideoController | Select-Object Name, DriverVersion, AdapterCompatibility | ConvertTo-Json\""
 )
 
 func (r *mqlFirmware) id() (string, error) {
@@ -17,121 +30,145 @@ func (r *mqlFirmware) id() (string, error) {
 
 func (r *mqlFirmware) devices() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(shared.Connection)
-	pf := conn.Asset().Platform
+	pf := conn.Asset().GetPlatform()
+	if pf == nil {
+		return nil, llx.NotApplicable(errors.New("firmware inventory needs a known platform"))
+	}
 
 	var devices []firmware.Device
-
+	var err error
 	switch {
 	case pf.IsFamily("linux"):
-		devices = r.collectLinux(conn)
+		devices, err = r.collectLinux(conn)
 	case pf.IsFamily("darwin"):
-		devices = r.collectMacOS(conn)
+		devices, err = r.collectMacOS(conn)
 	case pf.IsFamily("windows"):
-		devices = r.collectWindows(conn)
+		devices, err = r.collectWindows(conn)
 	default:
-		log.Debug().Str("platform", pf.Name).Msg("mql[firmware]> unsupported platform")
-		return []any{}, nil
+		return nil, llx.NotApplicable(fmt.Errorf("firmware inventory is available on Linux, macOS and Windows, not on %s", pf.Name))
+	}
+	if err != nil {
+		return nil, err
 	}
 
 	return r.toMqlDevices(devices)
 }
 
-func (r *mqlFirmware) collectLinux(conn shared.Connection) []firmware.Device {
+// firmwareCommand runs a command through the command resource and returns its
+// output and exit code. It refuses connections that cannot run commands, such
+// as container images and disk snapshots, where firmware is not present.
+func (r *mqlFirmware) firmwareCommand(conn shared.Connection, command string) (string, string, int64, error) {
 	if !conn.Capabilities().Has(shared.Capability_RunCommand) {
-		log.Debug().Msg("mql[firmware]> no run command capability, skipping fwupd")
-		return nil
+		return "", "", 0, llx.NotApplicable(errors.New("firmware inventory needs a running system, and this connection cannot run commands"))
 	}
-
-	cmd, err := conn.RunCommand("fwupdmgr get-devices --json")
-	if err != nil || cmd.ExitStatus != 0 {
-		log.Debug().Err(err).Msg("mql[firmware]> fwupdmgr not available or failed")
-		return nil
-	}
-
-	devices, err := firmware.ParseFwupd(cmd.Stdout)
+	o, err := CreateResource(r.MqlRuntime, "command", map[string]*llx.RawData{
+		"command": llx.StringData(command),
+	})
 	if err != nil {
-		log.Debug().Err(err).Msg("mql[firmware]> failed to parse fwupd output")
-		return nil
+		return "", "", 0, err
 	}
-	return devices
+	cmd := o.(*mqlCommand)
+	exit := cmd.GetExitcode()
+	if exit.Error != nil {
+		return "", "", 0, exit.Error
+	}
+	stdout := cmd.GetStdout()
+	if stdout.Error != nil {
+		return "", "", 0, stdout.Error
+	}
+	stderr := cmd.GetStderr()
+	if stderr.Error != nil {
+		return "", "", 0, stderr.Error
+	}
+	return stdout.Data, stderr.Data, exit.Data, nil
 }
 
-func (r *mqlFirmware) collectMacOS(conn shared.Connection) []firmware.Device {
-	if !conn.Capabilities().Has(shared.Capability_RunCommand) {
-		log.Debug().Msg("mql[firmware]> no run command capability, skipping system_profiler")
-		return nil
-	}
-
-	cmd, err := conn.RunCommand("system_profiler SPHardwareDataType SPNVMeDataType SPUSBDataType SPThunderboltDataType SPBluetoothDataType SPDisplaysDataType -json")
-	if err != nil || cmd.ExitStatus != 0 {
-		log.Debug().Err(err).Msg("mql[firmware]> system_profiler failed")
-		return nil
-	}
-
-	devices, err := firmware.ParseSystemProfiler(cmd.Stdout)
+func (r *mqlFirmware) collectLinux(conn shared.Connection) ([]firmware.Device, error) {
+	stdout, stderr, exit, err := r.firmwareCommand(conn, fwupdDevicesCommand)
 	if err != nil {
-		log.Debug().Err(err).Msg("mql[firmware]> failed to parse system_profiler output")
-		return nil
+		return nil, err
 	}
-	return devices
-}
+	if exit == 127 {
+		return nil, llx.NotFound(errors.New("could not list firmware devices: fwupdmgr is not installed"))
+	}
 
-func (r *mqlFirmware) collectWindows(conn shared.Connection) []firmware.Device {
-	// Local connection: use native Win32 APIs (no PowerShell overhead)
-	if conn.Type() == shared.Type_Local {
-		devices := firmware.CollectNative()
-		if len(devices) > 0 {
-			return devices
+	// fwupdmgr prints its error object as JSON as well, with a non-zero exit.
+	out := stdout
+	if strings.TrimSpace(out) == "" {
+		out = stderr
+	}
+	devices, err := firmware.ParseFwupd(strings.NewReader(out))
+	var fwErr *firmware.FwupdError
+	switch {
+	case errors.As(err, &fwErr):
+		if fwErr.Code == firmware.FwupdErrorPermissionDenied {
+			return nil, llx.Forbidden(fwErr)
 		}
-		log.Debug().Msg("mql[firmware]> native Windows API returned no devices, falling back to PowerShell")
+		return nil, fwErr
+	case err != nil && exit != 0:
+		return nil, fmt.Errorf("could not list firmware devices: fwupdmgr exited with %d: %s", exit, strings.TrimSpace(stderr))
+	case err != nil:
+		return nil, llx.MalformedData(fmt.Errorf("could not parse fwupdmgr output: %w", err))
+	}
+	return devices, nil
+}
+
+func (r *mqlFirmware) collectMacOS(conn shared.Connection) ([]firmware.Device, error) {
+	stdout, stderr, exit, err := r.firmwareCommand(conn, sysProfilerFwCommand)
+	if err != nil {
+		return nil, err
+	}
+	if exit != 0 {
+		return nil, fmt.Errorf("could not list firmware devices: system_profiler exited with %d: %s", exit, strings.TrimSpace(stderr))
+	}
+
+	devices, err := firmware.ParseSystemProfiler(strings.NewReader(stdout))
+	if err != nil {
+		return nil, llx.MalformedData(fmt.Errorf("could not parse system_profiler output: %w", err))
+	}
+	return devices, nil
+}
+
+func (r *mqlFirmware) collectWindows(conn shared.Connection) ([]firmware.Device, error) {
+	// Local connection: use native Win32 APIs (no PowerShell overhead). A
+	// successful read with no devices is an answer, not a reason to ask
+	// PowerShell again.
+	if conn.Type() == shared.Type_Local {
+		if devices, ok := firmware.CollectNative(); ok {
+			return devices, nil
+		}
+		log.Debug().Msg("mql[firmware]> native Windows APIs could not be read, falling back to PowerShell")
 	}
 
 	// Remote (WinRM) or native fallback: use PowerShell CIM queries
-	return r.collectWindowsPowerShell(conn)
-}
-
-func (r *mqlFirmware) collectWindowsPowerShell(conn shared.Connection) []firmware.Device {
-	if !conn.Capabilities().Has(shared.Capability_RunCommand) {
-		log.Debug().Msg("mql[firmware]> no run command capability, skipping Windows firmware")
-		return nil
+	queries := []struct {
+		command string
+		class   string
+		parse   func([]byte) ([]firmware.Device, error)
+	}{
+		{winBIOSCommand, "Win32_BIOS", func(b []byte) ([]firmware.Device, error) { return firmware.ParseWindowsBIOS(bytes.NewReader(b)) }},
+		{winDiskDriveCommand, "Win32_DiskDrive", func(b []byte) ([]firmware.Device, error) { return firmware.ParseWindowsDiskDrive(bytes.NewReader(b)) }},
+		{winVideoCommand, "Win32_VideoController", func(b []byte) ([]firmware.Device, error) {
+			return firmware.ParseWindowsVideoController(bytes.NewReader(b))
+		}},
 	}
 
-	var devices []firmware.Device
-
-	// BIOS
-	cmd, err := conn.RunCommand("powershell -NoProfile -Command \"Get-CimInstance Win32_BIOS | ConvertTo-Json\"")
-	if err == nil && cmd.ExitStatus == 0 {
-		bios, err := firmware.ParseWindowsBIOS(cmd.Stdout)
-		if err == nil {
-			devices = append(devices, bios...)
-		} else {
-			log.Debug().Err(err).Msg("mql[firmware]> failed to parse Win32_BIOS")
+	devices := []firmware.Device{}
+	for _, q := range queries {
+		stdout, stderr, exit, err := r.firmwareCommand(conn, q.command)
+		if err != nil {
+			return nil, err
 		}
-	}
-
-	// Disk drives
-	cmd, err = conn.RunCommand("powershell -NoProfile -Command \"Get-CimInstance Win32_DiskDrive | Select-Object Model, FirmwareRevision, SerialNumber, Manufacturer | ConvertTo-Json\"")
-	if err == nil && cmd.ExitStatus == 0 {
-		disks, err := firmware.ParseWindowsDiskDrive(cmd.Stdout)
-		if err == nil {
-			devices = append(devices, disks...)
-		} else {
-			log.Debug().Err(err).Msg("mql[firmware]> failed to parse Win32_DiskDrive")
+		if exit != 0 {
+			return nil, fmt.Errorf("could not read %s: PowerShell exited with %d: %s", q.class, exit, strings.TrimSpace(stderr))
 		}
-	}
-
-	// Video controllers
-	cmd, err = conn.RunCommand("powershell -NoProfile -Command \"Get-CimInstance Win32_VideoController | Select-Object Name, DriverVersion, AdapterCompatibility | ConvertTo-Json\"")
-	if err == nil && cmd.ExitStatus == 0 {
-		gpus, err := firmware.ParseWindowsVideoController(cmd.Stdout)
-		if err == nil {
-			devices = append(devices, gpus...)
-		} else {
-			log.Debug().Err(err).Msg("mql[firmware]> failed to parse Win32_VideoController")
+		found, err := q.parse([]byte(stdout))
+		if err != nil {
+			return nil, llx.MalformedData(fmt.Errorf("could not parse %s: %w", q.class, err))
 		}
+		devices = append(devices, found...)
 	}
-
-	return devices
+	return devices, nil
 }
 
 func (r *mqlFirmware) toMqlDevices(devices []firmware.Device) ([]any, error) {
@@ -146,13 +183,8 @@ func (r *mqlFirmware) toMqlDevices(devices []firmware.Device) ([]any, error) {
 			flags[i] = f
 		}
 
-		id := "firmware.device/" + dev.DeviceId
-		if dev.DeviceId == "" {
-			id = "firmware.device/" + dev.Vendor + "/" + dev.Name + "@" + dev.Version
-		}
-
 		mqlDev, err := CreateResource(r.MqlRuntime, "firmware.device", map[string]*llx.RawData{
-			"__id":          llx.StringData(id),
+			"__id":          llx.StringData(firmwareDeviceID(dev.DeviceId, dev.Vendor, dev.Name, dev.Version)),
 			"name":          llx.StringData(dev.Name),
 			"deviceId":      llx.StringData(dev.DeviceId),
 			"version":       llx.StringData(dev.Version),
@@ -175,10 +207,13 @@ func (r *mqlFirmware) toMqlDevices(devices []firmware.Device) ([]any, error) {
 	return mqlDevices, nil
 }
 
-func (r *mqlFirmwareDevice) id() (string, error) {
-	id := "firmware.device/" + r.DeviceId.Data
-	if r.DeviceId.Data == "" {
-		id = "firmware.device/" + r.Vendor.Data + "/" + r.Name.Data + "@" + r.Version.Data
+func firmwareDeviceID(deviceID, vendor, name, version string) string {
+	if deviceID != "" {
+		return "firmware.device/" + deviceID
 	}
-	return id, nil
+	return "firmware.device/" + vendor + "/" + name + "@" + version
+}
+
+func (r *mqlFirmwareDevice) id() (string, error) {
+	return firmwareDeviceID(r.DeviceId.Data, r.Vendor.Data, r.Name.Data, r.Version.Data), nil
 }

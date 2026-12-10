@@ -6,6 +6,6 @@
 package firmware
 
 // CollectNative is a no-op on non-Windows platforms.
-func CollectNative() []Device {
-	return nil
+func CollectNative() ([]Device, bool) {
+	return nil, false
 }

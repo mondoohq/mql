@@ -16,7 +16,7 @@
           "_name": "APPLE SSD AP2048Z",
           "device_revision": "419.120.",
           "device_model": "APPLE SSD AP2048Z",
-          "device_serial": "SN12345678"
+          "bsd_name": "disk0"
         }
       ]
     }
@@ -49,8 +49,20 @@
   ],
   "SPBluetoothDataType": [
     {
-      "_name": "Apple Bluetooth Module",
-      "fw_version": "22.1670.2.2"
+      "controller_properties": {
+        "controller_chipset": "BCM_4387C2",
+        "controller_firmwareVersion": "22.1670.2.2",
+        "controller_vendorID": "0x004C (Apple)",
+        "controller_transport": "PCIe"
+      },
+      "device_connected": [
+        {
+          "Example Headphones": {
+            "device_vendorID": "0x004C",
+            "device_firmwareVersion": "1.0.0"
+          }
+        }
+      ]
     }
   ],
   "SPDisplaysDataType": [

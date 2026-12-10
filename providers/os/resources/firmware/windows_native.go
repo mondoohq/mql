@@ -51,24 +51,27 @@ type spDevinfoData struct {
 
 // CollectNative gathers firmware information using native Win32 APIs.
 // This avoids PowerShell overhead and works even when PowerShell execution
-// policy is restricted.
-func CollectNative() []Device {
-	var devices []Device
+// policy is restricted. ok is false when neither the SMBIOS table nor the PnP
+// device list could be read; a system where both were read and nothing
+// carries a firmware version returns an empty list and true.
+func CollectNative() (devices []Device, ok bool) {
+	devices = []Device{}
 
 	// Phase 1: SMBIOS BIOS table
-	if bios := readSMBIOSBios(); bios != nil {
+	bios, biosOK := readSMBIOSBios()
+	if bios != nil {
 		devices = append(devices, *bios)
 	}
 
 	// Phase 2: PnP device enumeration for disk/GPU firmware
-	pnp := enumeratePnPDevices()
+	pnp, pnpOK := enumeratePnPDevices()
 	devices = append(devices, pnp...)
 
-	return devices
+	return devices, biosOK || pnpOK
 }
 
 // readSMBIOSBios reads the SMBIOS Type 0 (BIOS) table via GetSystemFirmwareTable.
-func readSMBIOSBios() *Device {
+func readSMBIOSBios() (*Device, bool) {
 	// First call: get required buffer size
 	size, _, _ := procGetSystemFirmwareTable.Call(
 		uintptr(smbiosSignature),
@@ -77,7 +80,7 @@ func readSMBIOSBios() *Device {
 		0,
 	)
 	if size == 0 {
-		return nil
+		return nil, false
 	}
 
 	buf := make([]byte, size)
@@ -88,15 +91,15 @@ func readSMBIOSBios() *Device {
 		size,
 	)
 	if ret == 0 {
-		return nil
+		return nil, false
 	}
 
-	return parseSMBIOSBiosTable(buf[:ret])
+	return parseSMBIOSBiosTable(buf[:ret]), true
 }
 
 // enumeratePnPDevices uses SetupDi APIs to enumerate PnP devices and extract
 // device description, manufacturer, and hardware IDs.
-func enumeratePnPDevices() []Device {
+func enumeratePnPDevices() ([]Device, bool) {
 	// Get all present devices
 	hDevInfo, _, _ := procSetupDiGetClassDevsW.Call(
 		0,
@@ -105,9 +108,9 @@ func enumeratePnPDevices() []Device {
 		uintptr(digcfPresent|digcfAllClasses),
 	)
 	if hDevInfo == uintptr(syscall.InvalidHandle) {
-		return nil
+		return nil, false
 	}
-	defer procSetupDiDestroyDeviceInfoList.Call(hDevInfo)
+	defer func() { _, _, _ = procSetupDiDestroyDeviceInfoList.Call(hDevInfo) }()
 
 	var devices []Device
 	var devInfo spDevinfoData
@@ -172,14 +175,31 @@ func enumeratePnPDevices() []Device {
 		devices = append(devices, dev)
 	}
 
-	return devices
+	return devices, true
 }
 
-// getDeviceProperty reads a string registry property for a device.
+// getDeviceProperty reads a string registry property for a device. The first
+// call asks for the size, so a long REG_MULTI_SZ value such as a hardware ID
+// list is not cut off.
 func getDeviceProperty(hDevInfo uintptr, devInfo *spDevinfoData, prop uint32) string {
 	var dataType uint32
-	var buf [1024]byte
+	var required uint32
 
+	// Fails with ERROR_INSUFFICIENT_BUFFER by design; only required matters.
+	_, _, _ = procSetupDiGetDeviceRegistryPropertyW.Call(
+		hDevInfo,
+		uintptr(unsafe.Pointer(devInfo)),
+		uintptr(prop),
+		uintptr(unsafe.Pointer(&dataType)),
+		0,
+		0,
+		uintptr(unsafe.Pointer(&required)),
+	)
+	if required == 0 {
+		return ""
+	}
+
+	buf := make([]byte, required)
 	ret, _, _ := procSetupDiGetDeviceRegistryPropertyW.Call(
 		hDevInfo,
 		uintptr(unsafe.Pointer(devInfo)),
@@ -194,7 +214,7 @@ func getDeviceProperty(hDevInfo uintptr, devInfo *spDevinfoData, prop uint32) st
 	}
 
 	// The property is returned as a UTF-16 string
-	return utf16ToString(buf[:])
+	return utf16ToString(buf)
 }
 
 // utf16ToString converts a null-terminated UTF-16LE byte slice to a Go string.

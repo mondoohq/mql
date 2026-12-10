@@ -17,6 +17,7 @@ alias os.base.packages = packages
 alias os.base.service = service
 alias os.base.services = services
 alias os.base.sessions = sessions
+alias os.base.firmware = firmware
 alias os.unix.ssh = ssh
 alias os.unix.sshd = sshd
 alias os.base.agentinstructions = agentinstructions
@@ -616,23 +617,35 @@ memory @defaults("total available") {
   commitLimit() int
 }
 
-// Firmware inventory (Linux via fwupd, macOS via system_profiler, Windows via WMI/syscall)
+// Firmware inventory
+//
+// The devices on this system that report a firmware version: on Linux the
+// devices fwupd manages, on macOS the boot ROM and the storage, USB,
+// Thunderbolt, Bluetooth and display controllers, on Windows the system BIOS
+// and the storage and display devices. Asking on another platform, or over a
+// connection that cannot run commands, is a not-applicable error.
 firmware @defaults("devices") {
   // All firmware devices detected on the system
   devices() []firmware.device
 }
 
-// Firmware device with version and vendor metadata
+// Firmware device
+//
+// One device and the firmware version it reports.
 private firmware.device @defaults("name version vendor") {
   // Device name
   name string
-  // Device identifier (fwupd DeviceId, IORegistry path, or PnP DeviceID)
+  // Device identifier
+  //
+  // The fwupd device ID on Linux, the BSD device name of an NVMe drive on
+  // macOS, the PnP device ID of a disk on Windows. Empty where the source has
+  // none; never a serial number
   deviceId string
   // Installed firmware version
   version string
   // Device vendor name
   vendor string
-  // Vendor identifier (e.g., "PCI:0x8086")
+  // Vendor identifiers, joined by "|" when there are several (e.g., "PCI:0x8086")
   vendorId string
   // Device description
   summary string
@@ -640,7 +653,7 @@ private firmware.device @defaults("name version vendor") {
   guid []string
   // Plugin or data source name
   plugin string
-  // Firmware update protocol
+  // Firmware update protocols, joined by "," when there are several
   protocol string
   // Device capability flags
   flags []string

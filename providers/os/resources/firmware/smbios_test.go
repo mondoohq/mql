@@ -53,7 +53,9 @@ func TestParseSMBIOSBiosTable(t *testing.T) {
 	assert.Equal(t, "System BIOS", dev.Name)
 	assert.Equal(t, "1.21.0", dev.Version)
 	assert.Equal(t, "Dell Inc.", dev.Vendor)
-	assert.Equal(t, "04/19/2024", dev.DeviceId) // release date used as device ID
+	// SMBIOS gives the BIOS no identifier; the release date goes in the summary.
+	assert.Empty(t, dev.DeviceId)
+	assert.Equal(t, "System BIOS/UEFI firmware released 04/19/2024", dev.Summary)
 	assert.Equal(t, "GetSystemFirmwareTable", dev.Plugin)
 	assert.NotEmpty(t, dev.Purl)
 }

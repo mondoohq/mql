@@ -26,13 +26,13 @@ The Linux Firmware Update Daemon (fwupd) maintains a runtime inventory of all de
       "Name": "Intel Management Engine",
       "DeviceId": "5fed1486be004d67ea79838d2e83aaa11bb72645",
       "Vendor": "Intel Corporation",
-      "VendorId": "MEI:0x8086",
+      "VendorIds": ["MEI:0x8086"],
       "Version": "14.1.53.1649",
       "VersionFormat": "intel-me",
       "Guid": ["2800f812-b7b4-2d4b-aca8-46e0ff65814c"],
       "Summary": "Hardware and firmware technology for remote out-of-band management",
       "Plugin": "mei",
-      "Protocol": "org.uefi.capsule",
+      "Protocols": ["org.uefi.capsule"],
       "Flags": ["internal", "registered", "can-verify"]
     }
   ]
@@ -41,7 +41,7 @@ The Linux Firmware Update Daemon (fwupd) maintains a runtime inventory of all de
 
 Key fields for SBOM:
 - **Name + Version**: Identify the firmware component and its installed version
-- **Vendor / VendorId**: Identify the hardware manufacturer
+- **Vendor / VendorIds**: Identify the hardware manufacturer. fwupd 2.x writes the vendor IDs and protocols only as the arrays `VendorIds` and `Protocols`; fwupd 1.x also writes the first of each as `VendorId` and `Protocol`
 - **Guid**: Unique device identifiers used by fwupd for update matching
 - **DeviceId**: Stable SHA-1 hash identifying the device instance
 - **Flags**: Indicate device capabilities (`updatable`, `can-verify`, `needs-reboot`, etc.)
@@ -54,11 +54,11 @@ macOS `system_profiler` provides firmware information across multiple data types
 
 | Data Type | Coverage | Key Fields |
 |-----------|----------|------------|
-| `SPHardwareDataType` | Boot ROM, Model, Serial | `boot_rom_version`, `model_identifier` |
-| `SPNVMeDataType` | NVMe storage controller firmware | `device_revision`, `device_model`, `device_serial` |
+| `SPHardwareDataType` | Boot ROM, Model | `boot_rom_version`, `model_identifier` |
+| `SPNVMeDataType` | NVMe storage controller firmware | `device_revision`, `device_model`, `bsd_name` |
 | `SPUSBDataType` | USB device firmware | `bcd_device`, `manufacturer`, `vendor_id`, `product_id` |
 | `SPThunderboltDataType` | Thunderbolt controller firmware | `device_firmware_version`, `vendor_name` |
-| `SPBluetoothDataType` | Bluetooth firmware | `fw_version` |
+| `SPBluetoothDataType` | Bluetooth controller firmware | `controller_properties.controller_firmwareVersion`, `controller_chipset`, `controller_vendorID` |
 | `SPDisplaysDataType` | GPU firmware/ROM revision | `spdisplays_revision-id`, `sppci_vendor` |
 
 A single call can batch multiple data types:
@@ -72,23 +72,23 @@ Windows exposes firmware information through CIM/WMI classes, queried via PowerS
 
 | CIM Class | Coverage | Key Fields |
 |-----------|----------|------------|
-| `Win32_BIOS` | BIOS/UEFI firmware | `SMBIOSBIOSVersion`, `Manufacturer`, `SerialNumber` |
+| `Win32_BIOS` | BIOS/UEFI firmware | `SMBIOSBIOSVersion`, `Manufacturer` |
 | `Win32_PnPSignedDriver` | All PnP device drivers/firmware | `DriverVersion`, `DeviceName`, `Manufacturer`, `HardWareID` |
 | `Win32_VideoController` | GPU firmware | `DriverVersion`, `Name`, `AdapterCompatibility` |
 | `Win32_NetworkAdapter` | NIC firmware | `Name`, `Manufacturer`, `MACAddress` |
-| `Win32_DiskDrive` | Storage firmware | `FirmwareRevision`, `Model`, `SerialNumber` |
+| `Win32_DiskDrive` | Storage firmware | `FirmwareRevision`, `Model`, `PNPDeviceID` |
 
 Example query (remote):
 ```powershell
-Get-CimInstance Win32_BIOS | Select-Object SMBIOSBIOSVersion, Manufacturer, SerialNumber | ConvertTo-Json
-Get-CimInstance Win32_DiskDrive | Select-Object Model, FirmwareRevision, SerialNumber | ConvertTo-Json
+Get-CimInstance Win32_BIOS | ConvertTo-Json
+Get-CimInstance Win32_DiskDrive | Select-Object Model, FirmwareRevision, PNPDeviceID, Manufacturer | ConvertTo-Json
 ```
 
 ### Windows: Native syscall (local)
 
 When running locally on Windows, firmware data can be retrieved directly via Win32 API syscalls without spawning PowerShell, using:
 
-- **`GetSystemFirmwareTable`** — reads raw SMBIOS tables (Type 0: BIOS, Type 2: Baseboard, Type 3: Chassis) with version, vendor, and serial number
+- **`GetSystemFirmwareTable`** — reads raw SMBIOS tables (Type 0: BIOS, Type 2: Baseboard, Type 3: Chassis) with version, vendor, and release date
 - **`SetupDiGetDeviceRegistryProperty`** (setupapi.h) — enumerates PnP devices with hardware IDs, driver versions, and manufacturer info
 - **`DeviceIoControl`** with `IOCTL_STORAGE_QUERY_PROPERTY` — retrieves storage device firmware revision directly from the driver
 
@@ -96,10 +96,11 @@ The native approach avoids PowerShell startup overhead and works in environments
 
 ### Availability Detection
 
-The resource gracefully returns an empty list when the platform-specific tool is unavailable:
-- **Linux**: `fwupdmgr` not installed or fwupd daemon not running
-- **macOS**: `system_profiler` is always available (ships with macOS)
-- **Windows**: WMI/CIM is always available (ships with Windows)
+An empty list means the source was read and reported no firmware devices. Every case where the source could not be read is an error, so it is never mistaken for a system without firmware (ADR 046):
+- **Other platforms**, and connections that cannot run commands (container images, disk snapshots): `NotApplicable`
+- **Linux**: `fwupdmgr` not installed (exit 127): `NotFound`. fwupd's `NOTHING_TO_DO` error (code 9, "No detected devices", which a virtual machine reports) is an empty list. `PERMISSION_DENIED` (code 13) is `Forbidden`; any other fwupd error is returned with its message
+- **macOS**: `system_profiler` exiting non-zero is an error; output that does not parse is `MalformedData`
+- **Windows**: on a local connection the native APIs answer when either the SMBIOS table or the PnP device list could be read, even with no devices; otherwise PowerShell runs, and a failed or unparseable CIM query is an error. A CIM query that returns no objects prints nothing and is an empty list
 
 ## Resource Schema
 
@@ -108,14 +109,14 @@ The resource gracefully returns an empty list when the platform-specific tool is
 | Field | Type | Source (Linux / macOS / Windows) |
 |-------|------|----------------------------------|
 | `name` | string | fwupd Name / system_profiler device name / CIM DeviceName |
-| `deviceId` | string | fwupd DeviceId / IORegistry path / PnP DeviceID |
+| `deviceId` | string | fwupd DeviceId / NVMe BSD device name / disk PNPDeviceID. Never a serial number |
 | `version` | string | fwupd Version / firmware revision / DriverVersion |
 | `vendor` | string | fwupd Vendor / manufacturer / Manufacturer |
-| `vendorId` | string | fwupd VendorId / vendor_id / HardwareID prefix |
+| `vendorId` | string | fwupd VendorIds joined by `\|` / USB vendor_id, Bluetooth controller_vendorID / PnP hardware ID |
 | `summary` | string | fwupd Summary / data type description / device class |
 | `guid` | []string | fwupd Guid / IORegistry UUID / PnP HardwareIDs |
 | `plugin` | string | fwupd Plugin / data type name / CIM class name |
-| `protocol` | string | fwupd Protocol / n/a / n/a |
+| `protocol` | string | fwupd Protocols joined by `,` / n/a / n/a |
 | `flags` | []string | fwupd Flags / n/a / n/a |
 | `versionFormat` | string | fwupd VersionFormat / n/a / n/a |
 | `updatable` | bool | fwupd "updatable" flag / n/a / n/a |

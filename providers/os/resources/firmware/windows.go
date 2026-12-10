@@ -4,6 +4,7 @@
 package firmware
 
 import (
+	"bytes"
 	"encoding/json"
 	"io"
 )
@@ -15,6 +16,10 @@ func ParseWindowsBIOS(r io.Reader) ([]Device, error) {
 	raw, err := io.ReadAll(r)
 	if err != nil {
 		return nil, err
+	}
+	// ConvertTo-Json prints nothing when the query returned no objects.
+	if len(bytes.TrimSpace(raw)) == 0 {
+		return []Device{}, nil
 	}
 
 	var items []winBIOS
@@ -34,13 +39,12 @@ func ParseWindowsBIOS(r io.Reader) ([]Device, error) {
 		}
 		name := "System BIOS"
 		devices = append(devices, Device{
-			Name:     name,
-			DeviceId: b.SerialNumber,
-			Version:  b.Version,
-			Vendor:   b.Manufacturer,
-			Summary:  "System BIOS/UEFI firmware",
-			Plugin:   "Win32_BIOS",
-			Purl:     GeneratePurl(b.Manufacturer, name, b.Version),
+			Name:    name,
+			Version: b.Version,
+			Vendor:  b.Manufacturer,
+			Summary: "System BIOS/UEFI firmware",
+			Plugin:  "Win32_BIOS",
+			Purl:    GeneratePurl(b.Manufacturer, name, b.Version),
 		})
 	}
 	return devices, nil
@@ -49,15 +53,18 @@ func ParseWindowsBIOS(r io.Reader) ([]Device, error) {
 type winBIOS struct {
 	Version      string `json:"SMBIOSBIOSVersion"`
 	Manufacturer string `json:"Manufacturer"`
-	SerialNumber string `json:"SerialNumber"`
 }
 
 // ParseWindowsDiskDrive parses the JSON output of:
-// Get-CimInstance Win32_DiskDrive | Select-Object Model, FirmwareRevision, SerialNumber, Manufacturer | ConvertTo-Json
+// Get-CimInstance Win32_DiskDrive | Select-Object Model, FirmwareRevision, PNPDeviceID, Manufacturer | ConvertTo-Json
 func ParseWindowsDiskDrive(r io.Reader) ([]Device, error) {
 	raw, err := io.ReadAll(r)
 	if err != nil {
 		return nil, err
+	}
+	// ConvertTo-Json prints nothing when the query returned no objects.
+	if len(bytes.TrimSpace(raw)) == 0 {
+		return []Device{}, nil
 	}
 
 	var items []winDiskDrive
@@ -80,7 +87,7 @@ func ParseWindowsDiskDrive(r io.Reader) ([]Device, error) {
 		}
 		devices = append(devices, Device{
 			Name:     name,
-			DeviceId: d.SerialNumber,
+			DeviceId: d.PNPDeviceID,
 			Version:  d.FirmwareRevision,
 			Vendor:   d.Manufacturer,
 			Summary:  "Storage device firmware",
@@ -94,7 +101,7 @@ func ParseWindowsDiskDrive(r io.Reader) ([]Device, error) {
 type winDiskDrive struct {
 	Model            string `json:"Model"`
 	FirmwareRevision string `json:"FirmwareRevision"`
-	SerialNumber     string `json:"SerialNumber"`
+	PNPDeviceID      string `json:"PNPDeviceID"`
 	Manufacturer     string `json:"Manufacturer"`
 }
 
@@ -104,6 +111,10 @@ func ParseWindowsVideoController(r io.Reader) ([]Device, error) {
 	raw, err := io.ReadAll(r)
 	if err != nil {
 		return nil, err
+	}
+	// ConvertTo-Json prints nothing when the query returned no objects.
+	if len(bytes.TrimSpace(raw)) == 0 {
+		return []Device{}, nil
 	}
 
 	var items []winVideoController

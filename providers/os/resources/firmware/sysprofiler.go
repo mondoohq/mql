@@ -6,6 +6,7 @@ package firmware
 import (
 	"encoding/json"
 	"io"
+	"strings"
 )
 
 // ParseSystemProfiler parses the JSON output of
@@ -48,7 +49,6 @@ type spHardwareItem struct {
 	BootRomVersion string `json:"boot_rom_version"`
 	ModelID        string `json:"model_identifier"`
 	ModelName      string `json:"machine_model"`
-	SerialNumber   string `json:"serial_number"`
 }
 
 func parseHardware(data json.RawMessage) []Device {
@@ -86,14 +86,14 @@ type spNVMeItem struct {
 	// Some versions put devices directly at the top level
 	Revision string `json:"device_revision"`
 	Model    string `json:"device_model"`
-	Serial   string `json:"device_serial"`
+	BSDName  string `json:"bsd_name"`
 }
 
 type spNVMeDevice struct {
 	Name     string `json:"_name"`
 	Revision string `json:"device_revision"`
 	Model    string `json:"device_model"`
-	Serial   string `json:"device_serial"`
+	BSDName  string `json:"bsd_name"`
 }
 
 func parseNVMe(data json.RawMessage) []Device {
@@ -114,7 +114,7 @@ func parseNVMe(data json.RawMessage) []Device {
 			}
 			devices = append(devices, Device{
 				Name:     name,
-				DeviceId: dev.Serial,
+				DeviceId: dev.BSDName,
 				Version:  dev.Revision,
 				Summary:  "NVMe storage controller",
 				Plugin:   "SPNVMeDataType",
@@ -129,7 +129,7 @@ func parseNVMe(data json.RawMessage) []Device {
 			}
 			devices = append(devices, Device{
 				Name:     name,
-				DeviceId: item.Serial,
+				DeviceId: item.BSDName,
 				Version:  item.Revision,
 				Summary:  "NVMe storage controller",
 				Plugin:   "SPNVMeDataType",
@@ -236,10 +236,10 @@ func parseThunderbolt(data json.RawMessage) []Device {
 
 // --- SPBluetoothDataType ---
 
+// A Bluetooth entry carries the controller in controller_properties, next to
+// lists of paired devices. Only the controller is firmware of this system.
 type spBluetoothItem struct {
-	Name            string            `json:"_name"`
-	FirmwareVersion string            `json:"fw_version"`
-	Controller      map[string]string `json:"controller_properties"`
+	Controller map[string]any `json:"controller_properties"`
 }
 
 func parseBluetooth(data json.RawMessage) []Device {
@@ -249,27 +249,40 @@ func parseBluetooth(data json.RawMessage) []Device {
 	}
 	var devices []Device
 	for _, item := range items {
-		version := item.FirmwareVersion
-		if version == "" && item.Controller != nil {
-			version = item.Controller["fw_version"]
+		prop := func(key string) string {
+			v, _ := item.Controller[key].(string)
+			return v
 		}
+		version := prop("controller_firmwareVersion")
 		if version == "" {
 			continue
 		}
-		name := item.Name
+		name := prop("controller_chipset")
 		if name == "" {
 			name = "Bluetooth Controller"
 		}
+		vendorID, vendor := splitVendorID(prop("controller_vendorID"))
 		devices = append(devices, Device{
-			Name:    name,
-			Version: version,
-			Vendor:  "Apple",
-			Summary: "Bluetooth controller",
-			Plugin:  "SPBluetoothDataType",
-			Purl:    GeneratePurl("Apple", name, version),
+			Name:     name,
+			Version:  version,
+			Vendor:   vendor,
+			VendorId: vendorID,
+			Summary:  "Bluetooth controller",
+			Plugin:   "SPBluetoothDataType",
+			Purl:     GeneratePurl(vendor, name, version),
 		})
 	}
 	return devices
+}
+
+// splitVendorID splits system_profiler's "0x004C (Apple)" into the ID and the
+// vendor name. A value without a name in parentheses is all ID.
+func splitVendorID(v string) (string, string) {
+	id, name, ok := strings.Cut(v, " (")
+	if !ok {
+		return strings.TrimSpace(v), ""
+	}
+	return strings.TrimSpace(id), strings.TrimSuffix(name, ")")
 }
 
 // --- SPDisplaysDataType ---

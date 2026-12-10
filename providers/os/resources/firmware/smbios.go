@@ -53,13 +53,12 @@ func parseSMBIOSBiosTable(raw []byte) *Device {
 
 			name := "System BIOS"
 			return &Device{
-				Name:     name,
-				Version:  version,
-				Vendor:   vendor,
-				DeviceId: releaseDate,
-				Summary:  "System BIOS/UEFI firmware (native)",
-				Plugin:   "GetSystemFirmwareTable",
-				Purl:     GeneratePurl(vendor, name, version),
+				Name:    name,
+				Version: version,
+				Vendor:  vendor,
+				Summary: biosSummary(releaseDate),
+				Plugin:  "GetSystemFirmwareTable",
+				Purl:    GeneratePurl(vendor, name, version),
 			}
 		}
 
@@ -134,4 +133,13 @@ func classFromHWID(hwID string) string {
 		return hwID[:idx]
 	}
 	return hwID
+}
+
+// biosSummary names the release date in the summary; SMBIOS gives the BIOS
+// no identifier of its own.
+func biosSummary(releaseDate string) string {
+	if releaseDate == "" {
+		return "System BIOS/UEFI firmware"
+	}
+	return "System BIOS/UEFI firmware released " + releaseDate
 }
