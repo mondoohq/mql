@@ -43,3 +43,33 @@ func TestSettingType(t *testing.T) {
 		}
 	}
 }
+
+func TestParseSettingRow(t *testing.T) {
+	// Measured: CockroachDB v24.3.20, 2026-12-10, to_jsonb of a
+	// crdb_internal.cluster_settings row. 24.3 has no sensitive column.
+	row, err := parseSettingRow([]byte(`{"default_value": "8", "description": "the size, in bytes, of an INT type", "key": "sql.defaults.default_int_size", "origin": "default", "public": true, "type": "i", "value": "8", "variable": "sql.defaults.default_int_size"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := settingRow{Variable: "sql.defaults.default_int_size", Value: "8", DefaultValue: "8", Type: "i", Origin: "default", Public: true, Description: "the size, in bytes, of an INT type"}
+	if row != want {
+		t.Errorf("24.3 row = %+v, want %+v", row, want)
+	}
+
+	// Measured: CockroachDB v26.4.2, 2026-12-10, same query.
+	row, err = parseSettingRow([]byte(`{"default_value": "", "description": "host-based authentication configuration to use during connection authentication", "key": "server.host_based_authentication.configuration", "origin": "default", "public": true, "reportable": false, "sensitive": true, "type": "s", "value": "", "variable": "server.host_based_authentication.configuration"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if row.Sensitive == nil || !*row.Sensitive {
+		t.Errorf("26.4 sensitive = %v, want true", row.Sensitive)
+	}
+	if row.Variable != "server.host_based_authentication.configuration" || row.Type != "s" || !row.Public {
+		t.Errorf("26.4 row = %+v", row)
+	}
+
+	// Synthetic: malformed input; no target showed this.
+	if _, err := parseSettingRow([]byte(`{`)); err == nil {
+		t.Error("malformed row did not fail")
+	}
+}
