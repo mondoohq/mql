@@ -16,6 +16,7 @@ alias os.base.file = file
 alias os.base.packages = packages
 alias os.base.service = service
 alias os.base.services = services
+alias os.base.sessions = sessions
 alias os.unix.ssh = ssh
 alias os.unix.sshd = sshd
 alias os.base.agentinstructions = agentinstructions
@@ -1456,6 +1457,86 @@ privatekey {
 // outside an approved list.
 users {
   []user
+}
+
+// Current login sessions
+//
+// The logins on the system right now, one `session` per login. On Linux the
+// list combines the systemd-logind sessions in /run/systemd/sessions with the
+// utmp records that `who` prints, so it includes logins recorded in only one
+// of them, and a login recorded in both appears once. On macOS and other Unix
+// systems it lists the utmp records, and on Windows the sessions from
+// `query user`. The systemd user manager, display-manager greeters, lock
+// screens and background sessions are not logins and are not listed. For
+// example, `sessions.where(remoteHost != empty)` lists the remote logins.
+sessions {
+  []session
+}
+
+// Login session
+//
+// One current login: the user, the terminal, the remote host, the login time
+// and the leading process. The logind fields `type` and `class` are set only
+// for a session systemd-logind tracks.
+session @defaults("userName tty remoteHost loginTime") {
+  // Session ID
+  //
+  // The systemd-logind session ID (as `loginctl list-sessions` shows it) or the
+  // Windows session ID. Null for a login recorded only in utmp.
+  id string
+  // Name of the user who logged in
+  //
+  // Set even when the name has no local account, for example a domain user
+  // on Windows.
+  userName string
+  // Account of the user who logged in
+  //
+  // Null when userName has no local account.
+  user() user
+  // Terminal of the session
+  //
+  // For example `pts/0`, `tty1` or `console`; on Windows the session name,
+  // such as `console` or `rdp-tcp#0`. Null when the session has none, as for a
+  // command run over SSH without a terminal, or a disconnected Windows
+  // session.
+  tty string
+  // Host the user logged in from
+  //
+  // As the login service recorded it: an address or a hostname. Null for a
+  // local login. Not reported on Windows.
+  remoteHost string
+  // Time of login
+  //
+  // On Linux from systemd-logind, with microsecond precision, or from utmp to
+  // the minute; `who` prints no year, so a utmp login time is taken to be
+  // within the past year. Null on Windows, where `query user` prints the time
+  // in the system's locale and time zone.
+  loginTime time
+  // Process ID of the session leader
+  //
+  // The process that started the session: from systemd-logind the session
+  // leader, from utmp the login process. Null when not known, and on Windows.
+  pid int
+  // Session type, as systemd-logind records it
+  //
+  // One of `tty`, `x11`, `wayland`, `mir`, `web` or `unspecified`. Null for a
+  // session logind does not track.
+  type string
+  // Session class, as systemd-logind records it
+  //
+  // `user`, `user-early`, `user-incomplete`, `user-light` or
+  // `user-early-light`. Null for a session logind does not track.
+  class string
+  // Session state
+  //
+  // systemd-logind's `online`, `active` or `opening`, or Windows' `Active` or
+  // `Disc` (disconnected). Null for a login recorded only in utmp.
+  state string
+  // Where the session was read from
+  //
+  // `logind`, `utmp` (`who`) or `windows` (`query user`). A Linux login that
+  // both logind and utmp record lists both.
+  sources []string
 }
 
 // SSH authorized_keys file

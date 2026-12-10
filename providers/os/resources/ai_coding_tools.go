@@ -344,8 +344,7 @@ func targetHomeDir(runtime *plugin.Runtime) (string, error) {
 		return "", err
 	}
 
-	conn := runtime.Connection.(shared.Connection)
-	loggedIn, _ := loggedInUsers(runtime, conn)
+	loggedIn, _ := loggedInUsers(runtime)
 
 	var fallback string
 	for _, u := range users {

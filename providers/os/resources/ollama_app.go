@@ -43,7 +43,7 @@ func (c *mqlOllamaConfig) findOllamaApp(afs *afero.Afero) *ollamaApp {
 	if err != nil {
 		return nil
 	}
-	loggedIn, _ := loggedInUsers(c.MqlRuntime, c.MqlRuntime.Connection.(shared.Connection))
+	loggedIn, _ := loggedInUsers(c.MqlRuntime)
 
 	var app *ollamaApp
 	for _, u := range users {
