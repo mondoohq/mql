@@ -89,6 +89,37 @@ func (r *mqlFastlyTlsCertificate) id() (string, error) {
 	return r.Id.Data, nil
 }
 
+func newTLSPrivateKey(runtime *plugin.Runtime, k *fastly.PrivateKey) (*mqlFastlyTlsPrivateKey, error) {
+	res, err := CreateResource(runtime, ResourceFastlyTlsPrivateKey, map[string]*llx.RawData{
+		"__id":          llx.StringData(k.ID),
+		"id":            llx.StringData(k.ID),
+		"name":          llx.StringData(k.Name),
+		"keyType":       llx.StringData(k.KeyType),
+		"keyLength":     keyLengthData(k.KeyLength),
+		"publicKeySha1": llx.StringData(k.PublicKeySHA1),
+		"replace":       llx.BoolData(k.Replace),
+		"createdAt":     llx.TimeDataPtr(k.CreatedAt),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlFastlyTlsPrivateKey), nil
+}
+
+func (r *mqlFastlyTlsPrivateKey) id() (string, error) {
+	return r.Id.Data, nil
+}
+
+// keyLengthData returns a key length in bits as MQL data. The API leaves
+// key_length out when it does not report a length, which decodes as 0; no key
+// has a length of 0 bits, so that reads as null.
+func keyLengthData(bits int) *llx.RawData {
+	if bits <= 0 {
+		return llx.NilData
+	}
+	return llx.IntData(bits)
+}
+
 func newTLSActivation(runtime *plugin.Runtime, a *fastly.TLSActivation) (*mqlFastlyTlsActivation, error) {
 	domain := ""
 	if a.Domain != nil {
