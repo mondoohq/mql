@@ -26,6 +26,7 @@ const (
 	ResourceHttpHeaderSetCookie       string = "http.header.setCookie"
 	ResourceUrl                       string = "url"
 	ResourceTls                       string = "tls"
+	ResourceSshServer                 string = "sshServer"
 	ResourceTlsCipher                 string = "tls.cipher"
 	ResourceCertificates              string = "certificates"
 	ResourceCertificate               string = "certificate"
@@ -96,6 +97,10 @@ func init() {
 		"tls": {
 			Init:   initTls,
 			Create: createTls,
+		},
+		"sshServer": {
+			Init:   initSshServer,
+			Create: createSshServer,
 		},
 		"tls.cipher": {
 			// to override args, implement: initTlsCipher(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -447,6 +452,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"tls.certificateMatchesDomain": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTls).GetCertificateMatchesDomain()).ToDataRes(types.Bool)
+	},
+	"sshServer.socket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSshServer).GetSocket()).ToDataRes(types.Resource("socket"))
+	},
+	"sshServer.banner": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSshServer).GetBanner()).ToDataRes(types.String)
+	},
+	"sshServer.kexAlgorithms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSshServer).GetKexAlgorithms()).ToDataRes(types.Array(types.String))
+	},
+	"sshServer.hostKeyAlgorithms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSshServer).GetHostKeyAlgorithms()).ToDataRes(types.Array(types.String))
+	},
+	"sshServer.ciphers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSshServer).GetCiphers()).ToDataRes(types.Array(types.String))
+	},
+	"sshServer.macs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSshServer).GetMacs()).ToDataRes(types.Array(types.String))
 	},
 	"tls.cipher.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTlsCipher).GetName()).ToDataRes(types.String)
@@ -1087,6 +1110,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"network.host.tls": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNetworkHost).GetTls()).ToDataRes(types.Resource("tls"))
 	},
+	"network.host.sshServer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetworkHost).GetSshServer()).ToDataRes(types.Resource("sshServer"))
+	},
 }
 
 func GetData(resource plugin.Resource, field string, args map[string]*llx.RawData) *plugin.DataRes {
@@ -1377,6 +1403,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"tls.certificateMatchesDomain": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTls).CertificateMatchesDomain, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"sshServer.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSshServer).__id, ok = v.Value.(string)
+		return
+	},
+	"sshServer.socket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSshServer).Socket, ok = plugin.RawToTValue[*mqlSocket](v.Value, v.Error)
+		return
+	},
+	"sshServer.banner": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSshServer).Banner, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"sshServer.kexAlgorithms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSshServer).KexAlgorithms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"sshServer.hostKeyAlgorithms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSshServer).HostKeyAlgorithms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"sshServer.ciphers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSshServer).Ciphers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"sshServer.macs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSshServer).Macs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"tls.cipher.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2329,6 +2383,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"network.host.tls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlNetworkHost).Tls, ok = plugin.RawToTValue[*mqlTls](v.Value, v.Error)
+		return
+	},
+	"network.host.sshServer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetworkHost).SshServer, ok = plugin.RawToTValue[*mqlSshServer](v.Value, v.Error)
 		return
 	},
 }
@@ -3344,6 +3402,90 @@ func (c *mqlTls) GetNonSniCertificates() *plugin.TValue[[]any] {
 func (c *mqlTls) GetCertificateMatchesDomain() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.CertificateMatchesDomain, func() (bool, error) {
 		return c.certificateMatchesDomain()
+	})
+}
+
+// mqlSshServer for the sshServer resource
+type mqlSshServer struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlSshServerInternal
+	Socket            plugin.TValue[*mqlSocket]
+	Banner            plugin.TValue[string]
+	KexAlgorithms     plugin.TValue[[]any]
+	HostKeyAlgorithms plugin.TValue[[]any]
+	Ciphers           plugin.TValue[[]any]
+	Macs              plugin.TValue[[]any]
+}
+
+// createSshServer creates a new instance of this resource
+func createSshServer(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlSshServer{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("sshServer", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlSshServer) MqlName() string {
+	return "sshServer"
+}
+
+func (c *mqlSshServer) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlSshServer) GetSocket() *plugin.TValue[*mqlSocket] {
+	return &c.Socket
+}
+
+func (c *mqlSshServer) GetBanner() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Banner, func() (string, error) {
+		return c.banner()
+	})
+}
+
+func (c *mqlSshServer) GetKexAlgorithms() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.KexAlgorithms, func() ([]any, error) {
+		return c.kexAlgorithms()
+	})
+}
+
+func (c *mqlSshServer) GetHostKeyAlgorithms() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.HostKeyAlgorithms, func() ([]any, error) {
+		return c.hostKeyAlgorithms()
+	})
+}
+
+func (c *mqlSshServer) GetCiphers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Ciphers, func() ([]any, error) {
+		return c.ciphers()
+	})
+}
+
+func (c *mqlSshServer) GetMacs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Macs, func() ([]any, error) {
+		return c.macs()
 	})
 }
 
@@ -5775,6 +5917,7 @@ type mqlNetworkHost struct {
 	DomainName plugin.TValue[*mqlDomainName]
 	Dns        plugin.TValue[*mqlDns]
 	Tls        plugin.TValue[*mqlTls]
+	SshServer  plugin.TValue[*mqlSshServer]
 }
 
 // createNetworkHost creates a new instance of this resource
@@ -5871,5 +6014,21 @@ func (c *mqlNetworkHost) GetTls() *plugin.TValue[*mqlTls] {
 		}
 
 		return c.tls()
+	})
+}
+
+func (c *mqlNetworkHost) GetSshServer() *plugin.TValue[*mqlSshServer] {
+	return plugin.GetOrCompute[*mqlSshServer](&c.SshServer, func() (*mqlSshServer, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("network.host", c.__id, "sshServer")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlSshServer), nil
+			}
+		}
+
+		return c.sshServer()
 	})
 }

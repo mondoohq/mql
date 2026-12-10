@@ -312,6 +312,48 @@ tls @defaults("socket domainName") @global {
   certificateMatchesDomain() bool
 }
 
+// SSH server
+//
+// The algorithms an SSH server offers before authentication, read from the
+// identification string and the key exchange init message it sends in
+// plaintext (RFC 4253). No credentials are used and no key exchange starts:
+// one connection is made and closed after the server's offer arrives. Select
+// the server with `sshServer("host:port")`; the port defaults to 22, for
+// example `sshServer("github.com")`. Use it to find servers without a
+// post-quantum key exchange, such as mlkem768x25519-sha256 or
+// sntrup761x25519-sha512, and servers offering weak ciphers, MACs, or host key
+// algorithms.
+sshServer @defaults("socket banner") @global {
+  init(target string)
+  // Socket of this SSH server
+  socket socket
+  // Identification string the server sends, e.g. `SSH-2.0-OpenSSH_9.6`
+  banner() string
+  // Key exchange algorithms the server offers, in its order of preference
+  //
+  // For example mlkem768x25519-sha256, sntrup761x25519-sha512@openssh.com,
+  // curve25519-sha256, ecdh-sha2-nistp256, or diffie-hellman-group14-sha256.
+  // Also lists the markers a server announces here, such as ext-info-s and
+  // kex-strict-s-v00@openssh.com (the Terrapin countermeasure).
+  kexAlgorithms() []string
+  // Host key algorithms the server offers, in its order of preference
+  //
+  // For example ssh-ed25519, ecdsa-sha2-nistp256, rsa-sha2-512, or ssh-rsa.
+  hostKeyAlgorithms() []string
+  // Ciphers the server offers, in its order of preference
+  //
+  // The server-to-client list, followed by any cipher only the
+  // client-to-server list has. Servers almost always offer the same list in
+  // both directions.
+  ciphers() []string
+  // MAC algorithms the server offers, in its order of preference
+  //
+  // The server-to-client list, followed by any MAC only the client-to-server
+  // list has. Empty lists are common for servers that offer only AEAD
+  // ciphers, which carry their own integrity protection.
+  macs() []string
+}
+
 // TLS/SSL cipher suite
 //
 // Examine a single negotiable cipher suite broken into its key-exchange,
@@ -1286,4 +1328,6 @@ network.host @defaults("fqdn") @root {
   dns() dns
   // TLS endpoint of this host
   tls() tls
+  // SSH server on port 22 of this host
+  sshServer() sshServer
 }

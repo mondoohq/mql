@@ -55,6 +55,14 @@ func (r *mqlNetworkHost) dns() (*mqlDns, error) {
 	return o.(*mqlDns), nil
 }
 
+func (r *mqlNetworkHost) sshServer() (*mqlSshServer, error) {
+	o, err := NewResource(r.MqlRuntime, "sshServer", map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	return o.(*mqlSshServer), nil
+}
+
 func (r *mqlNetworkHost) tls() (*mqlTls, error) {
 	o, err := NewResource(r.MqlRuntime, "tls", map[string]*llx.RawData{})
 	if err != nil {

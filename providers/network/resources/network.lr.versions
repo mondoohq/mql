@@ -202,6 +202,7 @@ network.host.dns 13.3.1
 network.host.domainName 13.3.1
 network.host.fqdn 13.3.1
 network.host.scheme 13.3.1
+network.host.sshServer 14.4.1
 network.host.tls 13.3.1
 openpgp.entities 9.0.1
 openpgp.entities.content 9.0.1
@@ -264,6 +265,13 @@ socket 9.0.0
 socket.address 9.0.0
 socket.port 9.0.0
 socket.protocol 9.0.0
+sshServer 14.4.1
+sshServer.banner 14.4.1
+sshServer.ciphers 14.4.1
+sshServer.hostKeyAlgorithms 14.4.1
+sshServer.kexAlgorithms 14.4.1
+sshServer.macs 14.4.1
+sshServer.socket 14.4.1
 tls 9.0.0
 tls.certificateMatchesDomain 13.0.8
 tls.certificates 9.0.0
