@@ -691,6 +691,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"vault.pki.key.subjectKeyId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVaultPkiKey).GetSubjectKeyId()).ToDataRes(types.String)
 	},
+	"vault.pki.key.managedKeyName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultPkiKey).GetManagedKeyName()).ToDataRes(types.String)
+	},
 	"vault.pki.key.isDefault": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVaultPkiKey).GetIsDefault()).ToDataRes(types.Bool)
 	},
@@ -1683,6 +1686,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"vault.pki.key.subjectKeyId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlVaultPkiKey).SubjectKeyId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vault.pki.key.managedKeyName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultPkiKey).ManagedKeyName, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"vault.pki.key.isDefault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3679,14 +3686,15 @@ type mqlVaultPkiKey struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlVaultPkiKeyInternal
-	Id           plugin.TValue[string]
-	Name         plugin.TValue[string]
-	Pki          plugin.TValue[*mqlVaultPki]
-	Type         plugin.TValue[string]
-	ParameterSet plugin.TValue[string]
-	SubjectKeyId plugin.TValue[string]
-	IsDefault    plugin.TValue[bool]
-	Issuers      plugin.TValue[[]any]
+	Id             plugin.TValue[string]
+	Name           plugin.TValue[string]
+	Pki            plugin.TValue[*mqlVaultPki]
+	Type           plugin.TValue[string]
+	ParameterSet   plugin.TValue[string]
+	SubjectKeyId   plugin.TValue[string]
+	ManagedKeyName plugin.TValue[string]
+	IsDefault      plugin.TValue[bool]
+	Issuers        plugin.TValue[[]any]
 }
 
 // createVaultPkiKey creates a new instance of this resource
@@ -3755,6 +3763,10 @@ func (c *mqlVaultPkiKey) GetParameterSet() *plugin.TValue[string] {
 
 func (c *mqlVaultPkiKey) GetSubjectKeyId() *plugin.TValue[string] {
 	return &c.SubjectKeyId
+}
+
+func (c *mqlVaultPkiKey) GetManagedKeyName() *plugin.TValue[string] {
+	return &c.ManagedKeyName
 }
 
 func (c *mqlVaultPkiKey) GetIsDefault() *plugin.TValue[bool] {
