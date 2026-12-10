@@ -1454,7 +1454,7 @@ privatekey {
   file file
   // Whether the key material is passphrase-encrypted
   encrypted() bool
-  // Public key algorithm of the key material (e.g., RSA, ECDSA, Ed25519, DSA, ML-DSA)
+  // Public key algorithm of the key material (e.g., RSA, ECDSA, Ed25519, DSA, ML-DSA, MLDSA44-ED25519)
   publicKeyAlgorithm() string
   // Key size in bits (e.g., 2048, 256, 384, 521)
   publicKeyBits() int
@@ -1599,7 +1599,12 @@ authorizedkeys.entry @defaults("key") {
   options []string
   // Key file
   file file
-  // Key size in bits (e.g., 2048, 256, 384, 521)
+  // Key size in bits
+  //
+  // The RSA modulus or DSA prime length, the ECDSA curve size, 256 for
+  // Ed25519, or the size ssh-keygen -l prints for an OpenSSH ML-DSA hybrid
+  // key (512 for ssh-mldsa44-ed25519). Null for a key type whose size is
+  // not known, such as a security-key type.
   bits int
 }
 
@@ -2349,7 +2354,12 @@ private sshd.config.hostKey @defaults("path type bits") {
   path string
   // Key type (e.g., ssh-ed25519, ecdsa-sha2-nistp256, ssh-rsa, ssh-dss)
   type string
-  // Key size in bits (e.g., 1024, 2048, 256, 384)
+  // Key size in bits
+  //
+  // The RSA modulus or DSA prime length, the ECDSA curve size, 256 for
+  // Ed25519, or the size ssh-keygen -l prints for an OpenSSH ML-DSA hybrid
+  // key (512 for ssh-mldsa44-ed25519). Null for a key type whose size is
+  // not known.
   bits int
   // SHA-256 fingerprint as ssh-keygen -l prints it (e.g., SHA256:...)
   fingerprint string
@@ -2526,9 +2536,10 @@ private ssh.knownHosts.entry @defaults("hosts keyType") @context("file.context")
   comment string
   // Size of the key in bits
   //
-  // The RSA modulus or DSA prime length, the ECDSA curve size, or 256 for
-  // Ed25519. 0 for a key type whose size is not known, such as a post-quantum
-  // or security-key type.
+  // The RSA modulus or DSA prime length, the ECDSA curve size, 256 for
+  // Ed25519, or the size ssh-keygen -l prints for an OpenSSH ML-DSA hybrid
+  // key (512 for ssh-mldsa44-ed25519). Null for a key type whose size is
+  // not known, such as a security-key type.
   bits int
 }
 

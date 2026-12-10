@@ -18,6 +18,7 @@ import (
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers-sdk/v1/util/sshutil"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -110,15 +111,36 @@ func inspectOpenSSHKeyHeader(data []byte) (privateKeyInfo, bool) {
 	if err := ssh.Unmarshal(data[len(opensshKeyMagic):], &hdr); err != nil || hdr.NumKeys != 1 {
 		return privateKeyInfo{}, false
 	}
+	// The cipher name is in the clear whatever the key type.
+	info := privateKeyInfo{Encrypted: hdr.CipherName != "none"}
 	pub, err := ssh.ParsePublicKey(hdr.PubKey)
 	if err != nil {
-		return privateKeyInfo{}, false
+		info.Algorithm, info.Bits = openSSHKeyTypeAlgorithmBits(hdr.PubKey)
+		return info, true
 	}
-	info := privateKeyInfo{Encrypted: hdr.CipherName != "none"}
 	if cpk, ok := pub.(ssh.CryptoPublicKey); ok {
 		info.Algorithm, info.Bits = publicKeyAlgorithmBits(cpk.CryptoPublicKey())
 	}
 	return info, true
+}
+
+// openSSHKeyTypeAlgorithmBits names the algorithm and size of a public key
+// blob whose type golang.org/x/crypto/ssh does not know, such as
+// ssh-mldsa44-ed25519, as ssh-keygen -l prints them. Both are unknown ("", 0)
+// for a type sshutil does not list or a blob that does not decode.
+func openSSHKeyTypeAlgorithmBits(blob []byte) (string, int64) {
+	var hdr struct {
+		Type string
+		Rest []byte `ssh:"rest"`
+	}
+	if err := ssh.Unmarshal(blob, &hdr); err != nil || len(hdr.Rest) == 0 {
+		return "", 0
+	}
+	t, ok := sshutil.OpenSSHKeyType(hdr.Type)
+	if !ok {
+		return "", 0
+	}
+	return t.ShortName, t.Bits
 }
 
 // pemBlockAlgorithm maps legacy PEM block types, which stay readable when the

@@ -119,7 +119,7 @@ func (x *mqlAuthorizedkeys) list(file *mqlFile, content string) ([]any, error) {
 			"label":   llx.StringData(entry.Label),
 			"options": llx.ArrayData(llx.TArr2Raw[string](entry.Options), types.String),
 			"file":    llx.ResourceData(file, "file"),
-			"bits":    llx.IntData(entry.Bits()),
+			"bits":    sshKeyBitsData(entry.Bits()),
 		})
 		if err != nil {
 			return nil, err

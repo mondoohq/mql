@@ -540,7 +540,7 @@ func (s *mqlSshKnownHosts) parseLocked(file *mqlFile) error {
 			"keyType": llx.StringData(e.KeyType),
 			"key":     llx.StringData(e.Key),
 			"comment": llx.StringData(strings.TrimSpace(e.Comment)),
-			"bits":    llx.IntData(knownHostKeyBits(e.KeyType, e.Key)),
+			"bits":    sshKeyBitsData(knownHostKeyBits(e.KeyType, e.Key)),
 			"context": llx.ResourceData(ctx, "file.context"),
 		})
 		if err != nil {
@@ -568,6 +568,16 @@ func (s *mqlSshConfigBlock) context() (*mqlFileContext, error) {
 
 func (s *mqlSshKnownHostsEntry) context() (*mqlFileContext, error) {
 	return nil, errors.New("context of a known_hosts entry is set when it is read")
+}
+
+// sshKeyBitsData is the size of an SSH key as a field value: null when the
+// size is not known (0), such as for a security-key type, so that 0 is never
+// reported as a measured key size.
+func sshKeyBitsData(bits int64) *llx.RawData {
+	if bits == 0 {
+		return llx.NilData
+	}
+	return llx.IntData(bits)
 }
 
 // knownHostKeyBits returns the size of a known_hosts key, 0 when its type has

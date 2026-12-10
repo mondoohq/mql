@@ -358,11 +358,17 @@ func TestServerBootVolumeDeleteOnTerminationNilServer(t *testing.T) {
 }
 
 func TestKeyPairPublicKeyArgs(t *testing.T) {
-	// A key blob of a type golang.org/x/crypto/ssh does not know: the
+	// Key blobs of types golang.org/x/crypto/ssh does not know: the
 	// length-prefixed type name followed by key bytes.
-	mldsaType := "ssh-mldsa44-ed25519@openssh.com"
-	mldsaBlob := append([]byte{0, 0, 0, byte(len(mldsaType))}, mldsaType...)
-	mldsaBlob = append(mldsaBlob, 0, 0, 0, 4, 1, 2, 3, 4)
+	blobOfType := func(keyType string) []byte {
+		blob := append([]byte{0, 0, 0, byte(len(keyType))}, keyType...)
+		return append(blob, 0, 0, 0, 4, 1, 2, 3, 4)
+	}
+	unknownType := "ssh-future@example.com"
+	unknownBlob := blobOfType(unknownType)
+	unknownLine := unknownType + " " + base64.StdEncoding.EncodeToString(unknownBlob)
+	mldsaType := "ssh-mldsa44-ed25519"
+	mldsaBlob := blobOfType(mldsaType)
 	mldsaLine := mldsaType + " " + base64.StdEncoding.EncodeToString(mldsaBlob)
 
 	cases := []struct {
@@ -402,9 +408,18 @@ func TestKeyPairPublicKeyArgs(t *testing.T) {
 			// Synthetic: a key type with no known size keeps its algorithm and
 			// fingerprint, and bits is null rather than 0.
 			name:          "unknown key type",
+			publicKey:     unknownLine,
+			wantAlgorithm: unknownType,
+			wantBits:      nil,
+			wantSHA256:    "SHA256:" + base64.RawStdEncoding.EncodeToString(sha256Sum(unknownBlob)),
+		},
+		{
+			// Synthetic: an ML-DSA hybrid key has the size ssh-keygen -l
+			// prints for its type (OpenSSH 10.6).
+			name:          "ML-DSA hybrid key type",
 			publicKey:     mldsaLine,
 			wantAlgorithm: mldsaType,
-			wantBits:      nil,
+			wantBits:      int64(512),
 			wantSHA256:    "SHA256:" + base64.RawStdEncoding.EncodeToString(sha256Sum(mldsaBlob)),
 		},
 		{

@@ -998,7 +998,7 @@ func (s *mqlSshdConfig) hostPublicKeys(params map[string]any) ([]any, error) {
 			"__id":        llx.StringData(path),
 			"path":        llx.StringData(path),
 			"type":        llx.StringData(key.Algorithm),
-			"bits":        llx.IntData(key.Bits),
+			"bits":        sshKeyBitsData(key.Bits),
 			"fingerprint": llx.StringData(key.Fingerprint),
 		})
 		if err != nil {
