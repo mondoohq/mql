@@ -81,6 +81,46 @@ func TestUserAuthMethodsRegistrationDetailsSkipsMethodListing(t *testing.T) {
 	assert.Empty(t, emails)
 }
 
+// mfaEnabled reads isMfaRegistered from the registration report that
+// authMethods.registrationDetails also reads, so a scan fetches the report
+// once for both. The runtime here has no connection, so a second fetch (the
+// beta report mfaEnabled used to read) would fail the test.
+func TestUserMfaEnabledReadsRegistrationReport(t *testing.T) {
+	runtime, ms := licenseTestEnv(t, nil, nil, nil)
+	row := func(id string, registered *bool) userRegistrationDetail {
+		d := models.NewUserRegistrationDetails()
+		d.SetId(&id)
+		d.SetIsMfaRegistered(registered)
+		return newUserRegistrationDetail(d)
+	}
+	yes, no := true, false
+	ms.regOnce.Do(func() {
+		ms.regDetails = map[string]userRegistrationDetail{
+			"registered":     row("registered", &yes),
+			"not-registered": row("not-registered", &no),
+			"no-flag":        row("no-flag", nil),
+		}
+	})
+
+	tests := []struct {
+		id   string
+		want bool
+	}{
+		{id: "registered", want: true},
+		{id: "not-registered", want: false},
+		// the report omits users who never registered a method
+		{id: "no-row", want: false},
+		{id: "no-flag", want: false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.id, func(t *testing.T) {
+			got, err := testUser(t, runtime, tc.id).mfaEnabled()
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
 // The filter and search a count sends to Graph. Every filter string below is
 // one Graph was sent as is.
 //

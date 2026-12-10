@@ -449,20 +449,29 @@ var userJobContactFields = []string{
 	"officeLocation", "streetAddress", "city", "state", "postalCode", "country", "businessPhones", "mobilePhone", "mail", "otherMails", "faxNumber", "mailNickname",
 }
 
+// mfaEnabled reads isMfaRegistered from the tenant-wide registration report,
+// the same index authMethods.registrationDetails reads, so the report is
+// fetched once per scan for both. A user without a row in the report has never
+// registered a method, and a row without the flag is treated the same: false.
 func (a *mqlMicrosoftUser) mfaEnabled() (bool, error) {
 	mql, err := CreateResource(a.MqlRuntime, "microsoft", map[string]*llx.RawData{})
 	if err != nil {
 		return false, err
 	}
 
-	resp := mql.(*mqlMicrosoft).loadMfaResp()
-	if resp.err != nil {
-		a.MfaEnabled.Error = resp.err
+	byUser, err := mql.(*mqlMicrosoft).loadRegistrationDetails()
+	if err != nil {
+		a.MfaEnabled.Error = err
 		a.MfaEnabled.State = plugin.StateIsSet
-		return false, resp.err
+		return false, err
 	}
 
-	a.MfaEnabled.Data = resp.mfaMap[a.Id.Data]
+	details, ok := byUser[a.Id.Data]
+	if !ok || details.isMfaRegistered == nil {
+		a.MfaEnabled.Data = false
+	} else {
+		a.MfaEnabled.Data = *details.isMfaRegistered
+	}
 	a.MfaEnabled.State = plugin.StateIsSet
 	return a.MfaEnabled.Data, nil
 }
