@@ -54,7 +54,9 @@ func ReadFileFromTarStream(r io.Reader) ([]byte, error) {
 // ReadRegularFileFromTarStream returns the content and header of the tar
 // stream's only entry, which must be a regular file. A stream with another
 // kind of entry (a link, a directory, a FIFO) or with more than one entry is
-// an error, so the header always describes the content returned.
+// an error, so the header always describes the content returned. Like
+// ReadFileFromTarStream it reads the whole entry: a caller that must bound
+// the size wraps r in an io.LimitReader.
 func ReadRegularFileFromTarStream(r io.Reader) ([]byte, *tar.Header, error) {
 	tr := tar.NewReader(r)
 	hdr, err := tr.Next()
