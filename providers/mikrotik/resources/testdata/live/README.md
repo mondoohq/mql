@@ -11,7 +11,8 @@ CLI-derived fixtures would test the wrong thing.
 ## Secret-valued attributes are redacted
 
 Every attribute RouterOS gates behind the `sensitive` policy — IPsec and RADIUS
-`secret`, SNMPv3 `authentication-password` and `encryption-password` — is
+`secret`, SNMPv3 `authentication-password` and `encryption-password`,
+WireGuard `private-key` and `preshared-key` — is
 replaced with the literal `REDACTED`. Keep it that way when refreshing.
 
 The value must stay **non-empty**. `presenceField` reports whether the device

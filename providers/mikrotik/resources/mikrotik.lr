@@ -53,6 +53,16 @@ mikrotik @root {
   vlans() []mikrotik.interface.vlan
   // WiFi interfaces, from the RouterOS 7 /interface/wifi subsystem
   wifiInterfaces() []mikrotik.interface.wifi
+  // WireGuard interfaces
+  //
+  // Every interface in `/interface/wireguard`, with its listen port and
+  // public key. Empty on RouterOS 6, which has no WireGuard support.
+  wireguardInterfaces() []mikrotik.interface.wireguard
+  // WireGuard peers across all interfaces
+  //
+  // Every peer in `/interface/wireguard/peers`, for example
+  // `mikrotik.wireguardPeers.where(disabled == false).all(hasPresharedKey)`.
+  wireguardPeers() []mikrotik.interface.wireguard.peer
   // IPv4 addresses assigned to interfaces
   ipAddresses() []mikrotik.ip.address
   // IPv6 addresses assigned to interfaces
@@ -459,6 +469,89 @@ mikrotik.interface.vlan @defaults("name vlanId running") {
   comment string
   // Parent interface the VLAN runs on
   interface() mikrotik.interface
+}
+
+// MikroTik WireGuard interface
+//
+// WireGuard tunnel interface, as listed by `/interface/wireguard/print`. The
+// `name` field selects the interface and exposes the UDP port it listens on,
+// its Curve25519 public key, its MTU, and whether it is running. `peers`
+// lists the peers that may connect through it. The interface's private key
+// is never read.
+mikrotik.interface.wireguard @defaults("name listenPort running disabled") {
+  // Interface name
+  name string
+  // UDP port the interface listens on
+  listenPort int
+  // Curve25519 public key of the interface, base64-encoded
+  publicKey string
+  // Maximum transmission unit
+  mtu int
+  // Whether the interface is running
+  running bool
+  // Whether the interface is disabled
+  disabled bool
+  // Optional comment attached to the interface
+  comment string
+  // Peers configured on the interface
+  peers() []mikrotik.interface.wireguard.peer
+}
+
+// MikroTik WireGuard peer
+//
+// Remote peer of a WireGuard interface, as listed by
+// `/interface/wireguard/peers/print`. The handshake is an X25519 key exchange,
+// so the only protection against a future quantum attacker who recorded the
+// traffic is the optional preshared key mixed into it: `hasPresharedKey`
+// reports whether one is set. `hasPrivateKey` reports that the device stores
+// the peer's own private key, which RouterOS does when it generates the client
+// configuration. Neither key is ever read. `allowedAddress` lists the
+// prefixes the peer may send from, and `interface` resolves the WireGuard
+// interface the peer belongs to.
+mikrotik.interface.wireguard.peer @defaults("name publicKey hasPresharedKey disabled") {
+  // Peer name
+  //
+  // Null on RouterOS releases that do not name peers.
+  name string
+  // Curve25519 public key of the peer, base64-encoded
+  publicKey string
+  // Whether a preshared key is set for the peer
+  //
+  // The key itself is never read or exposed.
+  hasPresharedKey bool
+  // Whether the device stores the peer's private key
+  //
+  // The key itself is never read or exposed. Null on RouterOS releases that
+  // cannot generate client configurations.
+  hasPrivateKey bool
+  // Address the device sends handshakes to
+  //
+  // An IP address or host name. Empty when the device only answers the peer.
+  endpointAddress string
+  // UDP port the device sends handshakes to
+  //
+  // 0 when no endpoint is set.
+  endpointPort int
+  // Prefixes the peer may send from and that are routed to it
+  //
+  // For example 10.10.0.2/32. 0.0.0.0/0 sends all traffic through the peer.
+  allowedAddress []string
+  // Interval between keepalive packets
+  //
+  // Formatted as a RouterOS duration, for example 25s. Null when keepalives
+  // are off.
+  persistentKeepalive string
+  // Whether the peer is disabled
+  disabled bool
+  // Whether the peer was added dynamically rather than configured
+  dynamic bool
+  // Optional comment attached to the peer
+  comment string
+  // WireGuard interface the peer belongs to
+  //
+  // Null when the peer names an interface that is no longer in the interface
+  // list.
+  interface() mikrotik.interface.wireguard
 }
 
 // MikroTik WiFi interface
