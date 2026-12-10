@@ -372,19 +372,21 @@ func commandLoggedInUsers(runtime *plugin.Runtime, cmdStr string, isWindows bool
 		return nil, err
 	}
 	cmd := o.(*mqlCommand)
-	if exit := cmd.GetExitcode(); exit.Error != nil {
-		return nil, exit.Error
-	} else if exit.Data != 0 {
+	run, err := commandResult(cmd)
+	if err != nil {
+		return nil, err
+	}
+	if run.exitcode != 0 {
 		// `query user` exits 1 when there is no session at all.
 		if isWindows {
 			return map[string]bool{}, nil
 		}
 		return nil, errors.New("cannot determine logged-in users: '" + cmdStr + "' exited with " +
-			strconv.FormatInt(exit.Data, 10) + ": " + strings.TrimSpace(cmd.GetStderr().Data))
+			strconv.FormatInt(run.exitcode, 10) + ": " + strings.TrimSpace(run.stderr))
 	}
 
 	users := map[string]bool{}
-	for i, line := range strings.Split(cmd.Stdout.Data, "\n") {
+	for i, line := range strings.Split(run.stdout, "\n") {
 		// Skip header row from "query user" on Windows
 		if isWindows && i == 0 {
 			continue
