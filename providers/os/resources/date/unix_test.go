@@ -5,6 +5,7 @@ package date
 
 import (
 	"bytes"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -560,7 +561,7 @@ func (r *readlinkRunner) RunCommand(command string) (*shared.Command, error) {
 		res.ExitStatus = 1
 		return res, nil
 	}
-	res.Stdout.Write([]byte(target + "\n"))
+	fmt.Fprintln(res.Stdout, target)
 	return res, nil
 }
 
