@@ -549,6 +549,9 @@ const (
 	ResourceAzureSubscriptionApiManagementServiceServiceNamedValue                                      string = "azure.subscription.apiManagementService.service.namedValue"
 	ResourceAzureSubscriptionApiManagementServiceServiceSubscription                                    string = "azure.subscription.apiManagementService.service.subscription"
 	ResourceAzureSubscriptionApiManagementServiceServiceBackend                                         string = "azure.subscription.apiManagementService.service.backend"
+	ResourceAzureSubscriptionApiManagementServiceServiceHostnameConfiguration                           string = "azure.subscription.apiManagementService.service.hostnameConfiguration"
+	ResourceAzureSubscriptionApiManagementServiceServiceCaCertificate                                   string = "azure.subscription.apiManagementService.service.caCertificate"
+	ResourceAzureSubscriptionApiManagementServiceServiceCertificate                                     string = "azure.subscription.apiManagementService.service.certificate"
 	ResourceAzureSubscriptionPurviewService                                                             string = "azure.subscription.purviewService"
 	ResourceAzureSubscriptionPurviewServiceAccount                                                      string = "azure.subscription.purviewService.account"
 	ResourceAzureSubscriptionSearchService                                                              string = "azure.subscription.searchService"
@@ -2806,6 +2809,18 @@ func init() {
 		"azure.subscription.apiManagementService.service.backend": {
 			// to override args, implement: initAzureSubscriptionApiManagementServiceServiceBackend(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAzureSubscriptionApiManagementServiceServiceBackend,
+		},
+		"azure.subscription.apiManagementService.service.hostnameConfiguration": {
+			// to override args, implement: initAzureSubscriptionApiManagementServiceServiceHostnameConfiguration(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAzureSubscriptionApiManagementServiceServiceHostnameConfiguration,
+		},
+		"azure.subscription.apiManagementService.service.caCertificate": {
+			// to override args, implement: initAzureSubscriptionApiManagementServiceServiceCaCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAzureSubscriptionApiManagementServiceServiceCaCertificate,
+		},
+		"azure.subscription.apiManagementService.service.certificate": {
+			// to override args, implement: initAzureSubscriptionApiManagementServiceServiceCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAzureSubscriptionApiManagementServiceServiceCertificate,
 		},
 		"azure.subscription.purviewService": {
 			Init:   initAzureSubscriptionPurviewService,
@@ -22489,6 +22504,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azure.subscription.apiManagementService.service.backends": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionApiManagementServiceService).GetBackends()).ToDataRes(types.Array(types.Resource("azure.subscription.apiManagementService.service.backend")))
 	},
+	"azure.subscription.apiManagementService.service.hostnameConfigurations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionApiManagementServiceService).GetHostnameConfigurations()).ToDataRes(types.Array(types.Resource("azure.subscription.apiManagementService.service.hostnameConfiguration")))
+	},
+	"azure.subscription.apiManagementService.service.caCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionApiManagementServiceService).GetCaCertificates()).ToDataRes(types.Array(types.Resource("azure.subscription.apiManagementService.service.caCertificate")))
+	},
+	"azure.subscription.apiManagementService.service.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionApiManagementServiceService).GetCertificates()).ToDataRes(types.Array(types.Resource("azure.subscription.apiManagementService.service.certificate")))
+	},
 	"azure.subscription.apiManagementService.service.policyXml": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionApiManagementServiceService).GetPolicyXml()).ToDataRes(types.String)
 	},
@@ -22668,6 +22692,66 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"azure.subscription.apiManagementService.service.backend.proxyCredentialsConfigured": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionApiManagementServiceServiceBackend).GetProxyCredentialsConfigured()).ToDataRes(types.Bool)
+	},
+	"azure.subscription.apiManagementService.service.hostnameConfiguration.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionApiManagementServiceServiceHostnameConfiguration).GetType()).ToDataRes(types.String)
+	},
+	"azure.subscription.apiManagementService.service.hostnameConfiguration.hostName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionApiManagementServiceServiceHostnameConfiguration).GetHostName()).ToDataRes(types.String)
+	},
+	"azure.subscription.apiManagementService.service.hostnameConfiguration.certificateSource": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionApiManagementServiceServiceHostnameConfiguration).GetCertificateSource()).ToDataRes(types.String)
+	},
+	"azure.subscription.apiManagementService.service.hostnameConfiguration.certificateStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionApiManagementServiceServiceHostnameConfiguration).GetCertificateStatus()).ToDataRes(types.String)
+	},
+	"azure.subscription.apiManagementService.service.hostnameConfiguration.certificateSubject": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionApiManagementServiceServiceHostnameConfiguration).GetCertificateSubject()).ToDataRes(types.String)
+	},
+	"azure.subscription.apiManagementService.service.hostnameConfiguration.certificateThumbprint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionApiManagementServiceServiceHostnameConfiguration).GetCertificateThumbprint()).ToDataRes(types.String)
+	},
+	"azure.subscription.apiManagementService.service.hostnameConfiguration.certificateExpiry": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionApiManagementServiceServiceHostnameConfiguration).GetCertificateExpiry()).ToDataRes(types.Time)
+	},
+	"azure.subscription.apiManagementService.service.hostnameConfiguration.defaultSslBinding": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionApiManagementServiceServiceHostnameConfiguration).GetDefaultSslBinding()).ToDataRes(types.Bool)
+	},
+	"azure.subscription.apiManagementService.service.hostnameConfiguration.negotiateClientCertificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionApiManagementServiceServiceHostnameConfiguration).GetNegotiateClientCertificate()).ToDataRes(types.Bool)
+	},
+	"azure.subscription.apiManagementService.service.hostnameConfiguration.keyVaultSecret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionApiManagementServiceServiceHostnameConfiguration).GetKeyVaultSecret()).ToDataRes(types.Resource("azure.subscription.keyVaultService.secret"))
+	},
+	"azure.subscription.apiManagementService.service.caCertificate.storeName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionApiManagementServiceServiceCaCertificate).GetStoreName()).ToDataRes(types.String)
+	},
+	"azure.subscription.apiManagementService.service.caCertificate.subject": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionApiManagementServiceServiceCaCertificate).GetSubject()).ToDataRes(types.String)
+	},
+	"azure.subscription.apiManagementService.service.caCertificate.thumbprint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionApiManagementServiceServiceCaCertificate).GetThumbprint()).ToDataRes(types.String)
+	},
+	"azure.subscription.apiManagementService.service.caCertificate.expiry": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionApiManagementServiceServiceCaCertificate).GetExpiry()).ToDataRes(types.Time)
+	},
+	"azure.subscription.apiManagementService.service.certificate.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionApiManagementServiceServiceCertificate).GetId()).ToDataRes(types.String)
+	},
+	"azure.subscription.apiManagementService.service.certificate.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionApiManagementServiceServiceCertificate).GetName()).ToDataRes(types.String)
+	},
+	"azure.subscription.apiManagementService.service.certificate.subject": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionApiManagementServiceServiceCertificate).GetSubject()).ToDataRes(types.String)
+	},
+	"azure.subscription.apiManagementService.service.certificate.thumbprint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionApiManagementServiceServiceCertificate).GetThumbprint()).ToDataRes(types.String)
+	},
+	"azure.subscription.apiManagementService.service.certificate.expirationDate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionApiManagementServiceServiceCertificate).GetExpirationDate()).ToDataRes(types.Time)
+	},
+	"azure.subscription.apiManagementService.service.certificate.keyVaultSecret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionApiManagementServiceServiceCertificate).GetKeyVaultSecret()).ToDataRes(types.Resource("azure.subscription.keyVaultService.secret"))
 	},
 	"azure.subscription.purviewService.subscriptionId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionPurviewService).GetSubscriptionId()).ToDataRes(types.String)
@@ -54693,6 +54777,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAzureSubscriptionApiManagementServiceService).Backends, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"azure.subscription.apiManagementService.service.hostnameConfigurations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionApiManagementServiceService).HostnameConfigurations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.apiManagementService.service.caCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionApiManagementServiceService).CaCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.apiManagementService.service.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionApiManagementServiceService).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"azure.subscription.apiManagementService.service.policyXml": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionApiManagementServiceService).PolicyXml, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -54951,6 +55047,98 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"azure.subscription.apiManagementService.service.backend.proxyCredentialsConfigured": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionApiManagementServiceServiceBackend).ProxyCredentialsConfigured, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.apiManagementService.service.hostnameConfiguration.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionApiManagementServiceServiceHostnameConfiguration).__id, ok = v.Value.(string)
+		return
+	},
+	"azure.subscription.apiManagementService.service.hostnameConfiguration.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionApiManagementServiceServiceHostnameConfiguration).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.apiManagementService.service.hostnameConfiguration.hostName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionApiManagementServiceServiceHostnameConfiguration).HostName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.apiManagementService.service.hostnameConfiguration.certificateSource": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionApiManagementServiceServiceHostnameConfiguration).CertificateSource, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.apiManagementService.service.hostnameConfiguration.certificateStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionApiManagementServiceServiceHostnameConfiguration).CertificateStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.apiManagementService.service.hostnameConfiguration.certificateSubject": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionApiManagementServiceServiceHostnameConfiguration).CertificateSubject, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.apiManagementService.service.hostnameConfiguration.certificateThumbprint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionApiManagementServiceServiceHostnameConfiguration).CertificateThumbprint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.apiManagementService.service.hostnameConfiguration.certificateExpiry": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionApiManagementServiceServiceHostnameConfiguration).CertificateExpiry, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.apiManagementService.service.hostnameConfiguration.defaultSslBinding": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionApiManagementServiceServiceHostnameConfiguration).DefaultSslBinding, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.apiManagementService.service.hostnameConfiguration.negotiateClientCertificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionApiManagementServiceServiceHostnameConfiguration).NegotiateClientCertificate, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.apiManagementService.service.hostnameConfiguration.keyVaultSecret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionApiManagementServiceServiceHostnameConfiguration).KeyVaultSecret, ok = plugin.RawToTValue[*mqlAzureSubscriptionKeyVaultServiceSecret](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.apiManagementService.service.caCertificate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionApiManagementServiceServiceCaCertificate).__id, ok = v.Value.(string)
+		return
+	},
+	"azure.subscription.apiManagementService.service.caCertificate.storeName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionApiManagementServiceServiceCaCertificate).StoreName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.apiManagementService.service.caCertificate.subject": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionApiManagementServiceServiceCaCertificate).Subject, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.apiManagementService.service.caCertificate.thumbprint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionApiManagementServiceServiceCaCertificate).Thumbprint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.apiManagementService.service.caCertificate.expiry": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionApiManagementServiceServiceCaCertificate).Expiry, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.apiManagementService.service.certificate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionApiManagementServiceServiceCertificate).__id, ok = v.Value.(string)
+		return
+	},
+	"azure.subscription.apiManagementService.service.certificate.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionApiManagementServiceServiceCertificate).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.apiManagementService.service.certificate.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionApiManagementServiceServiceCertificate).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.apiManagementService.service.certificate.subject": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionApiManagementServiceServiceCertificate).Subject, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.apiManagementService.service.certificate.thumbprint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionApiManagementServiceServiceCertificate).Thumbprint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.apiManagementService.service.certificate.expirationDate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionApiManagementServiceServiceCertificate).ExpirationDate, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.apiManagementService.service.certificate.keyVaultSecret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionApiManagementServiceServiceCertificate).KeyVaultSecret, ok = plugin.RawToTValue[*mqlAzureSubscriptionKeyVaultServiceSecret](v.Value, v.Error)
 		return
 	},
 	"azure.subscription.purviewService.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -128266,6 +128454,9 @@ type mqlAzureSubscriptionApiManagementServiceService struct {
 	NamedValues                plugin.TValue[[]any]
 	Subscriptions              plugin.TValue[[]any]
 	Backends                   plugin.TValue[[]any]
+	HostnameConfigurations     plugin.TValue[[]any]
+	CaCertificates             plugin.TValue[[]any]
+	Certificates               plugin.TValue[[]any]
 	PolicyXml                  plugin.TValue[string]
 }
 
@@ -128631,6 +128822,54 @@ func (c *mqlAzureSubscriptionApiManagementServiceService) GetBackends() *plugin.
 		}
 
 		return c.backends()
+	})
+}
+
+func (c *mqlAzureSubscriptionApiManagementServiceService) GetHostnameConfigurations() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.HostnameConfigurations, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.apiManagementService.service", c.__id, "hostnameConfigurations")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.hostnameConfigurations()
+	})
+}
+
+func (c *mqlAzureSubscriptionApiManagementServiceService) GetCaCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CaCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.apiManagementService.service", c.__id, "caCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.caCertificates()
+	})
+}
+
+func (c *mqlAzureSubscriptionApiManagementServiceService) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.apiManagementService.service", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
 	})
 }
 
@@ -129137,6 +129376,252 @@ func (c *mqlAzureSubscriptionApiManagementServiceServiceBackend) GetProxyUrl() *
 
 func (c *mqlAzureSubscriptionApiManagementServiceServiceBackend) GetProxyCredentialsConfigured() *plugin.TValue[bool] {
 	return &c.ProxyCredentialsConfigured
+}
+
+// mqlAzureSubscriptionApiManagementServiceServiceHostnameConfiguration for the azure.subscription.apiManagementService.service.hostnameConfiguration resource
+type mqlAzureSubscriptionApiManagementServiceServiceHostnameConfiguration struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAzureSubscriptionApiManagementServiceServiceHostnameConfigurationInternal
+	Type                       plugin.TValue[string]
+	HostName                   plugin.TValue[string]
+	CertificateSource          plugin.TValue[string]
+	CertificateStatus          plugin.TValue[string]
+	CertificateSubject         plugin.TValue[string]
+	CertificateThumbprint      plugin.TValue[string]
+	CertificateExpiry          plugin.TValue[*time.Time]
+	DefaultSslBinding          plugin.TValue[bool]
+	NegotiateClientCertificate plugin.TValue[bool]
+	KeyVaultSecret             plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceSecret]
+}
+
+// createAzureSubscriptionApiManagementServiceServiceHostnameConfiguration creates a new instance of this resource
+func createAzureSubscriptionApiManagementServiceServiceHostnameConfiguration(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAzureSubscriptionApiManagementServiceServiceHostnameConfiguration{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("azure.subscription.apiManagementService.service.hostnameConfiguration", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAzureSubscriptionApiManagementServiceServiceHostnameConfiguration) MqlName() string {
+	return "azure.subscription.apiManagementService.service.hostnameConfiguration"
+}
+
+func (c *mqlAzureSubscriptionApiManagementServiceServiceHostnameConfiguration) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAzureSubscriptionApiManagementServiceServiceHostnameConfiguration) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlAzureSubscriptionApiManagementServiceServiceHostnameConfiguration) GetHostName() *plugin.TValue[string] {
+	return &c.HostName
+}
+
+func (c *mqlAzureSubscriptionApiManagementServiceServiceHostnameConfiguration) GetCertificateSource() *plugin.TValue[string] {
+	return &c.CertificateSource
+}
+
+func (c *mqlAzureSubscriptionApiManagementServiceServiceHostnameConfiguration) GetCertificateStatus() *plugin.TValue[string] {
+	return &c.CertificateStatus
+}
+
+func (c *mqlAzureSubscriptionApiManagementServiceServiceHostnameConfiguration) GetCertificateSubject() *plugin.TValue[string] {
+	return &c.CertificateSubject
+}
+
+func (c *mqlAzureSubscriptionApiManagementServiceServiceHostnameConfiguration) GetCertificateThumbprint() *plugin.TValue[string] {
+	return &c.CertificateThumbprint
+}
+
+func (c *mqlAzureSubscriptionApiManagementServiceServiceHostnameConfiguration) GetCertificateExpiry() *plugin.TValue[*time.Time] {
+	return &c.CertificateExpiry
+}
+
+func (c *mqlAzureSubscriptionApiManagementServiceServiceHostnameConfiguration) GetDefaultSslBinding() *plugin.TValue[bool] {
+	return &c.DefaultSslBinding
+}
+
+func (c *mqlAzureSubscriptionApiManagementServiceServiceHostnameConfiguration) GetNegotiateClientCertificate() *plugin.TValue[bool] {
+	return &c.NegotiateClientCertificate
+}
+
+func (c *mqlAzureSubscriptionApiManagementServiceServiceHostnameConfiguration) GetKeyVaultSecret() *plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceSecret] {
+	return plugin.GetOrCompute[*mqlAzureSubscriptionKeyVaultServiceSecret](&c.KeyVaultSecret, func() (*mqlAzureSubscriptionKeyVaultServiceSecret, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.apiManagementService.service.hostnameConfiguration", c.__id, "keyVaultSecret")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAzureSubscriptionKeyVaultServiceSecret), nil
+			}
+		}
+
+		return c.keyVaultSecret()
+	})
+}
+
+// mqlAzureSubscriptionApiManagementServiceServiceCaCertificate for the azure.subscription.apiManagementService.service.caCertificate resource
+type mqlAzureSubscriptionApiManagementServiceServiceCaCertificate struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAzureSubscriptionApiManagementServiceServiceCaCertificateInternal it will be used here
+	StoreName  plugin.TValue[string]
+	Subject    plugin.TValue[string]
+	Thumbprint plugin.TValue[string]
+	Expiry     plugin.TValue[*time.Time]
+}
+
+// createAzureSubscriptionApiManagementServiceServiceCaCertificate creates a new instance of this resource
+func createAzureSubscriptionApiManagementServiceServiceCaCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAzureSubscriptionApiManagementServiceServiceCaCertificate{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("azure.subscription.apiManagementService.service.caCertificate", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAzureSubscriptionApiManagementServiceServiceCaCertificate) MqlName() string {
+	return "azure.subscription.apiManagementService.service.caCertificate"
+}
+
+func (c *mqlAzureSubscriptionApiManagementServiceServiceCaCertificate) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAzureSubscriptionApiManagementServiceServiceCaCertificate) GetStoreName() *plugin.TValue[string] {
+	return &c.StoreName
+}
+
+func (c *mqlAzureSubscriptionApiManagementServiceServiceCaCertificate) GetSubject() *plugin.TValue[string] {
+	return &c.Subject
+}
+
+func (c *mqlAzureSubscriptionApiManagementServiceServiceCaCertificate) GetThumbprint() *plugin.TValue[string] {
+	return &c.Thumbprint
+}
+
+func (c *mqlAzureSubscriptionApiManagementServiceServiceCaCertificate) GetExpiry() *plugin.TValue[*time.Time] {
+	return &c.Expiry
+}
+
+// mqlAzureSubscriptionApiManagementServiceServiceCertificate for the azure.subscription.apiManagementService.service.certificate resource
+type mqlAzureSubscriptionApiManagementServiceServiceCertificate struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAzureSubscriptionApiManagementServiceServiceCertificateInternal
+	Id             plugin.TValue[string]
+	Name           plugin.TValue[string]
+	Subject        plugin.TValue[string]
+	Thumbprint     plugin.TValue[string]
+	ExpirationDate plugin.TValue[*time.Time]
+	KeyVaultSecret plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceSecret]
+}
+
+// createAzureSubscriptionApiManagementServiceServiceCertificate creates a new instance of this resource
+func createAzureSubscriptionApiManagementServiceServiceCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAzureSubscriptionApiManagementServiceServiceCertificate{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("azure.subscription.apiManagementService.service.certificate", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAzureSubscriptionApiManagementServiceServiceCertificate) MqlName() string {
+	return "azure.subscription.apiManagementService.service.certificate"
+}
+
+func (c *mqlAzureSubscriptionApiManagementServiceServiceCertificate) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAzureSubscriptionApiManagementServiceServiceCertificate) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAzureSubscriptionApiManagementServiceServiceCertificate) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAzureSubscriptionApiManagementServiceServiceCertificate) GetSubject() *plugin.TValue[string] {
+	return &c.Subject
+}
+
+func (c *mqlAzureSubscriptionApiManagementServiceServiceCertificate) GetThumbprint() *plugin.TValue[string] {
+	return &c.Thumbprint
+}
+
+func (c *mqlAzureSubscriptionApiManagementServiceServiceCertificate) GetExpirationDate() *plugin.TValue[*time.Time] {
+	return &c.ExpirationDate
+}
+
+func (c *mqlAzureSubscriptionApiManagementServiceServiceCertificate) GetKeyVaultSecret() *plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceSecret] {
+	return plugin.GetOrCompute[*mqlAzureSubscriptionKeyVaultServiceSecret](&c.KeyVaultSecret, func() (*mqlAzureSubscriptionKeyVaultServiceSecret, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.apiManagementService.service.certificate", c.__id, "keyVaultSecret")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAzureSubscriptionKeyVaultServiceSecret), nil
+			}
+		}
+
+		return c.keyVaultSecret()
+	})
 }
 
 // mqlAzureSubscriptionPurviewService for the azure.subscription.purviewService resource

@@ -1,12 +1,13 @@
 {
   "provider": "azure",
-  "version": "14.21.2",
-  "generated_at": "2026-12-09T19:30:10-08:00",
+  "version": "14.22.0",
+  "generated_at": "2026-12-09T20:56:03-08:00",
   "permissions": [
     "Microsoft.Advisor/recommendations/read",
     "Microsoft.ApiManagement/service/apis/policies/read",
     "Microsoft.ApiManagement/service/apis/read",
     "Microsoft.ApiManagement/service/backends/read",
+    "Microsoft.ApiManagement/service/certificates/read",
     "Microsoft.ApiManagement/service/namedValues/read",
     "Microsoft.ApiManagement/service/policies/read",
     "Microsoft.ApiManagement/service/products/policies/read",
@@ -417,6 +418,12 @@
       "service": "Microsoft.ApiManagement",
       "action": "NewListByServicePager",
       "source_file": "apimanagement_backends.go"
+    },
+    {
+      "permission": "Microsoft.ApiManagement/service/certificates/read",
+      "service": "Microsoft.ApiManagement",
+      "action": "NewListByServicePager",
+      "source_file": "apimanagement_certificates.go"
     },
     {
       "permission": "Microsoft.ApiManagement/service/namedValues/read",

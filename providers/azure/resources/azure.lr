@@ -20170,6 +20170,21 @@ azure.subscription.apiManagementService.service @defaults("name location skuName
   subscriptions() []azure.subscription.apiManagementService.service.subscription
   // Backends the gateway forwards API calls to
   backends() []azure.subscription.apiManagementService.service.backend
+  // Hostnames the service answers on and the TLS certificate each presents
+  //
+  // One entry per gateway, developer portal, management, SCM, or
+  // configuration API hostname. Each entry reports the certificate's
+  // subject, thumbprint, and expiry, where it comes from (built in,
+  // uploaded, Key Vault, or managed), and the Key Vault secret it is read
+  // from.
+  hostnameConfigurations() []azure.subscription.apiManagementService.service.hostnameConfiguration
+  // CA certificates installed on the service
+  //
+  // Root and intermediate certificates the gateway trusts when it validates
+  // client and backend certificates.
+  caCertificates() []azure.subscription.apiManagementService.service.caCertificate
+  // Certificates uploaded to the service for client authentication to backends
+  certificates() []azure.subscription.apiManagementService.service.certificate
   // Policy applied to every API on the gateway, as raw XML
   //
   // The global policy is the outermost scope in the policy chain, so
@@ -20396,6 +20411,75 @@ private azure.subscription.apiManagementService.service.backend @defaults("name 
   proxyUrl string
   // Whether the proxy requires a user name and password
   proxyCredentialsConfigured bool
+}
+
+// Hostname configured on an API Management service
+//
+// A hostname the service answers on, selected by `type` and `hostName`, with
+// the TLS certificate presented for it. `certificateSource` says where the
+// certificate comes from ("BuiltIn", "Custom", "KeyVault", or "Managed"),
+// `certificateExpiry` when it stops being valid, and `keyVaultSecret` the Key
+// Vault secret it is read from. Azure does not return the certificate itself,
+// only its subject, thumbprint, and expiry.
+private azure.subscription.apiManagementService.service.hostnameConfiguration @defaults("type hostName certificateSource certificateExpiry") {
+  // Hostname type ("Proxy", "Portal", "Management", "Scm", "DeveloperPortal", or "ConfigurationApi")
+  type string
+  // Hostname
+  hostName string
+  // Source of the certificate ("BuiltIn", "Custom", "KeyVault", or "Managed")
+  certificateSource string
+  // Status of the certificate ("Completed", "Failed", or "InProgress")
+  certificateStatus string
+  // Subject of the certificate
+  certificateSubject string
+  // Thumbprint of the certificate
+  certificateThumbprint string
+  // When the certificate expires
+  certificateExpiry time
+  // Whether this certificate is presented to clients that send no SNI header (gateway hostnames only)
+  defaultSslBinding bool
+  // Whether the gateway always asks clients for a certificate on this hostname
+  negotiateClientCertificate bool
+  // Key Vault secret the certificate is read from
+  //
+  // Null when the certificate is not read from Key Vault. A secret URL with a
+  // version pins the certificate, so it is not renewed when the secret is.
+  keyVaultSecret() azure.subscription.keyVaultService.secret
+}
+
+// CA certificate installed on an API Management service
+private azure.subscription.apiManagementService.service.caCertificate @defaults("storeName subject expiry") {
+  // Certificate store the certificate is installed in ("Root" or "CertificateAuthority")
+  storeName string
+  // Subject of the certificate
+  subject string
+  // Thumbprint of the certificate
+  thumbprint string
+  // When the certificate expires
+  expiry time
+}
+
+// Certificate uploaded to an API Management service
+//
+// A certificate that policies and backends present for client
+// authentication, selected by `name`. Reports its subject, thumbprint, and
+// expiry, and the Key Vault secret it is read from when it is not stored in
+// the service. Azure does not return the certificate itself.
+private azure.subscription.apiManagementService.service.certificate @defaults("name subject expirationDate") {
+  // Full resource ID of the certificate
+  id string
+  // Certificate identifier used in resource paths
+  name string
+  // Subject of the certificate
+  subject string
+  // Thumbprint of the certificate
+  thumbprint string
+  // When the certificate expires
+  expirationDate time
+  // Key Vault secret the certificate is read from
+  //
+  // Null when the certificate is stored in the service.
+  keyVaultSecret() azure.subscription.keyVaultService.secret
 }
 
 // Microsoft Purview
