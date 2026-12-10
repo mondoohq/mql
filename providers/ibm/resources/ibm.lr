@@ -2199,6 +2199,24 @@ private ibm.secretsManager.secret @defaults("name type state") {
   issuer string
   // Common name of a certificate; empty for other secrets
   commonName string
+  // Key algorithm of a certificate, for example RSA2048, RSA4096, ECDSA256, or ECDSA384
+  //
+  // The algorithm of the certificate's public key. Null for other secrets, and for a certificate whose metadata does not name it.
+  keyAlgorithm string
+  // Signature algorithm of a certificate, for example SHA256-RSA or ECDSA-SHA384
+  //
+  // The algorithm the issuing certificate authority signed the certificate with. Null for other secrets, and for a certificate whose metadata does not name it.
+  signingAlgorithm string
+  // Serial number of a certificate; null for other secrets
+  serialNumber string
+  // Subject alternative names of a certificate; null for other secrets
+  altNames []string
+  // Start of the validity period of a certificate; null for other secrets
+  validFrom time
+  // Whether an imported certificate includes intermediate certificates; null for other secrets
+  intermediateIncluded bool
+  // Whether an imported certificate includes its private key; null for other secrets
+  privateKeyIncluded bool
   // Number of versions of the secret
   versionsTotal int
   // Creation timestamp

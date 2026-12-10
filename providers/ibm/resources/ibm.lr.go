@@ -2899,6 +2899,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ibm.secretsManager.secret.commonName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmSecretsManagerSecret).GetCommonName()).ToDataRes(types.String)
 	},
+	"ibm.secretsManager.secret.keyAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmSecretsManagerSecret).GetKeyAlgorithm()).ToDataRes(types.String)
+	},
+	"ibm.secretsManager.secret.signingAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmSecretsManagerSecret).GetSigningAlgorithm()).ToDataRes(types.String)
+	},
+	"ibm.secretsManager.secret.serialNumber": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmSecretsManagerSecret).GetSerialNumber()).ToDataRes(types.String)
+	},
+	"ibm.secretsManager.secret.altNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmSecretsManagerSecret).GetAltNames()).ToDataRes(types.Array(types.String))
+	},
+	"ibm.secretsManager.secret.validFrom": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmSecretsManagerSecret).GetValidFrom()).ToDataRes(types.Time)
+	},
+	"ibm.secretsManager.secret.intermediateIncluded": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmSecretsManagerSecret).GetIntermediateIncluded()).ToDataRes(types.Bool)
+	},
+	"ibm.secretsManager.secret.privateKeyIncluded": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmSecretsManagerSecret).GetPrivateKeyIncluded()).ToDataRes(types.Bool)
+	},
 	"ibm.secretsManager.secret.versionsTotal": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmSecretsManagerSecret).GetVersionsTotal()).ToDataRes(types.Int)
 	},
@@ -6569,6 +6590,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ibm.secretsManager.secret.commonName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlIbmSecretsManagerSecret).CommonName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.secretsManager.secret.keyAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmSecretsManagerSecret).KeyAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.secretsManager.secret.signingAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmSecretsManagerSecret).SigningAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.secretsManager.secret.serialNumber": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmSecretsManagerSecret).SerialNumber, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ibm.secretsManager.secret.altNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmSecretsManagerSecret).AltNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ibm.secretsManager.secret.validFrom": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmSecretsManagerSecret).ValidFrom, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ibm.secretsManager.secret.intermediateIncluded": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmSecretsManagerSecret).IntermediateIncluded, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ibm.secretsManager.secret.privateKeyIncluded": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmSecretsManagerSecret).PrivateKeyIncluded, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"ibm.secretsManager.secret.versionsTotal": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -15335,27 +15384,34 @@ type mqlIbmSecretsManagerSecret struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlIbmSecretsManagerSecretInternal
-	Id                 plugin.TValue[string]
-	Crn                plugin.TValue[string]
-	Name               plugin.TValue[string]
-	Description        plugin.TValue[string]
-	Type               plugin.TValue[string]
-	SecretGroupId      plugin.TValue[string]
-	State              plugin.TValue[string]
-	AutoRotate         plugin.TValue[bool]
-	RotationInterval   plugin.TValue[int64]
-	RotationUnit       plugin.TValue[string]
-	RotateKeys         plugin.TValue[bool]
-	NextRotationDate   plugin.TValue[*time.Time]
-	LastRotationFailed plugin.TValue[bool]
-	ExpirationDate     plugin.TValue[*time.Time]
-	IssuerType         plugin.TValue[string]
-	Issuer             plugin.TValue[string]
-	CommonName         plugin.TValue[string]
-	VersionsTotal      plugin.TValue[int64]
-	CreatedAt          plugin.TValue[*time.Time]
-	UpdatedAt          plugin.TValue[*time.Time]
-	Instance           plugin.TValue[*mqlIbmSecretsManagerInstance]
+	Id                   plugin.TValue[string]
+	Crn                  plugin.TValue[string]
+	Name                 plugin.TValue[string]
+	Description          plugin.TValue[string]
+	Type                 plugin.TValue[string]
+	SecretGroupId        plugin.TValue[string]
+	State                plugin.TValue[string]
+	AutoRotate           plugin.TValue[bool]
+	RotationInterval     plugin.TValue[int64]
+	RotationUnit         plugin.TValue[string]
+	RotateKeys           plugin.TValue[bool]
+	NextRotationDate     plugin.TValue[*time.Time]
+	LastRotationFailed   plugin.TValue[bool]
+	ExpirationDate       plugin.TValue[*time.Time]
+	IssuerType           plugin.TValue[string]
+	Issuer               plugin.TValue[string]
+	CommonName           plugin.TValue[string]
+	KeyAlgorithm         plugin.TValue[string]
+	SigningAlgorithm     plugin.TValue[string]
+	SerialNumber         plugin.TValue[string]
+	AltNames             plugin.TValue[[]any]
+	ValidFrom            plugin.TValue[*time.Time]
+	IntermediateIncluded plugin.TValue[bool]
+	PrivateKeyIncluded   plugin.TValue[bool]
+	VersionsTotal        plugin.TValue[int64]
+	CreatedAt            plugin.TValue[*time.Time]
+	UpdatedAt            plugin.TValue[*time.Time]
+	Instance             plugin.TValue[*mqlIbmSecretsManagerInstance]
 }
 
 // createIbmSecretsManagerSecret creates a new instance of this resource
@@ -15456,6 +15512,34 @@ func (c *mqlIbmSecretsManagerSecret) GetIssuer() *plugin.TValue[string] {
 
 func (c *mqlIbmSecretsManagerSecret) GetCommonName() *plugin.TValue[string] {
 	return &c.CommonName
+}
+
+func (c *mqlIbmSecretsManagerSecret) GetKeyAlgorithm() *plugin.TValue[string] {
+	return &c.KeyAlgorithm
+}
+
+func (c *mqlIbmSecretsManagerSecret) GetSigningAlgorithm() *plugin.TValue[string] {
+	return &c.SigningAlgorithm
+}
+
+func (c *mqlIbmSecretsManagerSecret) GetSerialNumber() *plugin.TValue[string] {
+	return &c.SerialNumber
+}
+
+func (c *mqlIbmSecretsManagerSecret) GetAltNames() *plugin.TValue[[]any] {
+	return &c.AltNames
+}
+
+func (c *mqlIbmSecretsManagerSecret) GetValidFrom() *plugin.TValue[*time.Time] {
+	return &c.ValidFrom
+}
+
+func (c *mqlIbmSecretsManagerSecret) GetIntermediateIncluded() *plugin.TValue[bool] {
+	return &c.IntermediateIncluded
+}
+
+func (c *mqlIbmSecretsManagerSecret) GetPrivateKeyIncluded() *plugin.TValue[bool] {
+	return &c.PrivateKeyIncluded
 }
 
 func (c *mqlIbmSecretsManagerSecret) GetVersionsTotal() *plugin.TValue[int64] {

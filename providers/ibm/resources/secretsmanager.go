@@ -151,10 +151,19 @@ type secretMetadata struct {
 	LastRotationFailed *bool            `json:"last_rotation_failed"`
 	Issuer             *string          `json:"issuer"`
 	CommonName         *string          `json:"common_name"`
-	VersionsTotal      *int64           `json:"versions_total"`
-	CreatedAt          *strfmt.DateTime `json:"created_at"`
-	UpdatedAt          *strfmt.DateTime `json:"updated_at"`
-	Rotation           *struct {
+	KeyAlgorithm       *string          `json:"key_algorithm"`
+	SigningAlgorithm   *string          `json:"signing_algorithm"`
+	SerialNumber       *string          `json:"serial_number"`
+	AltNames           []string         `json:"alt_names"`
+	Validity           *struct {
+		NotBefore *strfmt.DateTime `json:"not_before"`
+	} `json:"validity"`
+	IntermediateIncluded *bool            `json:"intermediate_included"`
+	PrivateKeyIncluded   *bool            `json:"private_key_included"`
+	VersionsTotal        *int64           `json:"versions_total"`
+	CreatedAt            *strfmt.DateTime `json:"created_at"`
+	UpdatedAt            *strfmt.DateTime `json:"updated_at"`
+	Rotation             *struct {
 		AutoRotate *bool   `json:"auto_rotate"`
 		Interval   *int64  `json:"interval"`
 		Unit       *string `json:"unit"`
@@ -209,7 +218,7 @@ func secretArgs(m secretMetadata) map[string]*llx.RawData {
 		versions = *m.VersionsTotal
 	}
 	secretType := derefStr(m.SecretType)
-	return map[string]*llx.RawData{
+	args := map[string]*llx.RawData{
 		"id":                 strData(m.ID),
 		"crn":                strData(m.Crn),
 		"name":               strData(m.Name),
@@ -230,6 +239,31 @@ func secretArgs(m secretMetadata) map[string]*llx.RawData {
 		"versionsTotal":      llx.IntData(versions),
 		"createdAt":          dateTimeData(m.CreatedAt),
 		"updatedAt":          dateTimeData(m.UpdatedAt),
+	}
+	certificateArgs(args, secretType, m)
+	return args
+}
+
+// certificateArgs sets the certificate fields of a secret: null for a secret
+// that is not a certificate and for a value the metadata omits. Only an
+// imported certificate says whether it includes intermediates and its key.
+func certificateArgs(args map[string]*llx.RawData, secretType string, m secretMetadata) {
+	for _, k := range []string{"keyAlgorithm", "signingAlgorithm", "serialNumber", "altNames", "validFrom", "intermediateIncluded", "privateKeyIncluded"} {
+		args[k] = llx.NilData
+	}
+	if certificateIssuerType(secretType) == "" {
+		return
+	}
+	args["keyAlgorithm"] = llx.StringDataPtr(m.KeyAlgorithm)
+	args["signingAlgorithm"] = llx.StringDataPtr(m.SigningAlgorithm)
+	args["serialNumber"] = llx.StringDataPtr(m.SerialNumber)
+	args["altNames"] = stringsData(m.AltNames)
+	if m.Validity != nil {
+		args["validFrom"] = dateTimeData(m.Validity.NotBefore)
+	}
+	if secretType == "imported_cert" {
+		args["intermediateIncluded"] = llx.BoolDataPtr(m.IntermediateIncluded)
+		args["privateKeyIncluded"] = llx.BoolDataPtr(m.PrivateKeyIncluded)
 	}
 }
 
