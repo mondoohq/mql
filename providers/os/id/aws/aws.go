@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/afero"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers/os/connection/shared"
+	"go.mondoo.com/mql/providers/os/detector/containerenv"
 	"go.mondoo.com/mql/providers/os/id/awsebs"
 	"go.mondoo.com/mql/providers/os/id/awsec2"
 	"go.mondoo.com/mql/providers/os/id/awsecs"
@@ -107,6 +108,14 @@ func Detect(conn shared.Connection, p *inventory.Platform) (string, string, []st
 			Strs("platform", p.GetFamily()).
 			Str("method", "awsecs").
 			Msg("failed to get AWS platform id")
+
+		// The EBS fallback identifies the system by /etc/machine-id. Inside
+		// a container that file comes from the image, so it identifies
+		// neither the container nor the instance, and taking it as the cloud
+		// id reports the container as a VM.
+		if containerenv.InContainer(conn) {
+			return "", "", nil
+		}
 
 		// try ebs TODO @afiune
 		mdsvcEBS, err := awsebs.Resolve(conn, p)
