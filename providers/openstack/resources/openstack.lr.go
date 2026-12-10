@@ -3710,6 +3710,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openstack.containerinfra.cluster.caCertificateSubject": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackContainerinfraCluster).GetCaCertificateSubject()).ToDataRes(types.String)
 	},
+	"openstack.containerinfra.cluster.caCertificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackContainerinfraCluster).GetCaCertificate()).ToDataRes(types.Resource("certificate"))
+	},
 	"openstack.containerinfra.clusterTemplate.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackContainerinfraClusterTemplate).GetId()).ToDataRes(types.String)
 	},
@@ -9004,6 +9007,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"openstack.containerinfra.cluster.caCertificateSubject": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackContainerinfraCluster).CaCertificateSubject, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.containerinfra.cluster.caCertificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackContainerinfraCluster).CaCertificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
 		return
 	},
 	"openstack.containerinfra.clusterTemplate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -21963,6 +21970,7 @@ type mqlOpenstackContainerinfraCluster struct {
 	NodeGroups             plugin.TValue[[]any]
 	CaCertificateExpiresAt plugin.TValue[*time.Time]
 	CaCertificateSubject   plugin.TValue[string]
+	CaCertificate          plugin.TValue[plugin.Resource]
 }
 
 // createOpenstackContainerinfraCluster creates a new instance of this resource
@@ -22243,6 +22251,22 @@ func (c *mqlOpenstackContainerinfraCluster) GetCaCertificateExpiresAt() *plugin.
 func (c *mqlOpenstackContainerinfraCluster) GetCaCertificateSubject() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.CaCertificateSubject, func() (string, error) {
 		return c.caCertificateSubject()
+	})
+}
+
+func (c *mqlOpenstackContainerinfraCluster) GetCaCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.CaCertificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.containerinfra.cluster", c.__id, "caCertificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.caCertificate()
 	})
 }
 
