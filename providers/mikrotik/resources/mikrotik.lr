@@ -1398,8 +1398,10 @@ mikrotik.ipv6.firewall.nat @defaults("chain action disabled") {
 // RouterOS default, which leaves SHA1, CBC mode ciphers, and 1024-bit
 // Diffie-Hellman acceptable; `allowNoneCrypto` permits an entirely unencrypted
 // session on releases that still have that setting; `passwordAuthentication`
-// controls when password login is offered; `hostKeySize` and `hostKeyType` describe the key the server presents;
-// and `forwardingEnabled` controls whether the server will tunnel other traffic
+// controls when password login is offered; `publickeyAuthenticationOptions`
+// sets whether a FIDO security key login must prove a touch or a verified user;
+// `hostKeySize` and `hostKeyType` describe the key the server presents; and
+// `forwardingEnabled` controls whether the server will tunnel other traffic
 // for a logged-in client.
 mikrotik.ssh @defaults("strongCrypto passwordAuthentication hostKeyType hostKeySize") {
   // Whether only strong ciphers, MACs, and key exchange groups are accepted
@@ -1445,6 +1447,13 @@ mikrotik.ssh @defaults("strongCrypto passwordAuthentication hostKeyType hostKeyS
   // strongCrypto. `null` accepts a session with no encryption. Null on RouterOS
   // versions that do not expose cipher selection through this menu.
   ciphers []string
+  // Extra proof required with a FIDO security key login
+  //
+  // One of none, touch-required, or verify-required. touch-required accepts a
+  // security key signature only when it attests that a user touched the key,
+  // and verify-required only when it attests that the user was verified, for
+  // example with a PIN. Null on releases that predate the setting.
+  publickeyAuthenticationOptions string
 }
 
 // MikroTik certificate
@@ -1480,6 +1489,10 @@ mikrotik.certificate @defaults("name commonName invalidAfter expired") {
   // For an EC key, the size of its curve, for example 384 for secp384r1. An
   // RSA key of 1024 bits or below is too weak for TLS use.
   keySize int
+  // Elliptic curve of the public key
+  //
+  // For example prime256v1, secp384r1, or secp521r1. Null for an RSA key.
+  keyCurve string
   // Signature digest algorithm
   //
   // For example sha256, sha1, or md5.

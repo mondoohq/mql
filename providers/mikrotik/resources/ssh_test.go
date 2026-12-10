@@ -62,6 +62,16 @@ func TestSshArgsLive(t *testing.T) {
 	assert.Equal(t, "rsa", args["hostKeyType"].Value)
 	assert.Equal(t, int64(2048), args["hostKeySize"].Value)
 	assert.Equal(t, []any{"auto"}, args["ciphers"].Value)
+	assert.Equal(t, "none", args["publickeyAuthenticationOptions"].Value)
+}
+
+func TestSshArgsPublickeyAuthenticationOptions(t *testing.T) {
+	// Measured: RouterOS CHR 7.25.3 arm64, 2026-12-09, after
+	// `/ip/ssh/set publickey-authentication-options=...` with each value
+	for _, v := range []string{"touch-required", "verify-required"} {
+		args := sshArgs(map[string]string{"publickey-authentication-options": v})
+		assert.Equal(t, v, args["publickeyAuthenticationOptions"].Value)
+	}
 }
 
 func TestSshHostKeySize(t *testing.T) {
@@ -90,6 +100,8 @@ func TestSshArgsAbsentMenu(t *testing.T) {
 	assert.Nil(t, args["alwaysAllowPasswordLogin"].Value)
 	assert.Nil(t, args["hostKeySize"].Value)
 	assert.Nil(t, args["ciphers"].Value)
+	// a release without the setting must not read as "none"
+	assert.Nil(t, args["publickeyAuthenticationOptions"].Value)
 	assert.Equal(t, "", args["hostKeyType"].Value)
 }
 

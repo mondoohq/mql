@@ -1793,6 +1793,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"mikrotik.ssh.ciphers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMikrotikSsh).GetCiphers()).ToDataRes(types.Array(types.String))
 	},
+	"mikrotik.ssh.publickeyAuthenticationOptions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMikrotikSsh).GetPublickeyAuthenticationOptions()).ToDataRes(types.String)
+	},
 	"mikrotik.certificate.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMikrotikCertificate).GetName()).ToDataRes(types.String)
 	},
@@ -1816,6 +1819,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"mikrotik.certificate.keySize": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMikrotikCertificate).GetKeySize()).ToDataRes(types.Int)
+	},
+	"mikrotik.certificate.keyCurve": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMikrotikCertificate).GetKeyCurve()).ToDataRes(types.String)
 	},
 	"mikrotik.certificate.digestAlgorithm": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMikrotikCertificate).GetDigestAlgorithm()).ToDataRes(types.String)
@@ -4636,6 +4642,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlMikrotikSsh).Ciphers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"mikrotik.ssh.publickeyAuthenticationOptions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotikSsh).PublickeyAuthenticationOptions, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"mikrotik.certificate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMikrotikCertificate).__id, ok = v.Value.(string)
 		return
@@ -4670,6 +4680,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"mikrotik.certificate.keySize": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMikrotikCertificate).KeySize, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"mikrotik.certificate.keyCurve": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMikrotikCertificate).KeyCurve, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"mikrotik.certificate.digestAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -10306,14 +10320,15 @@ type mqlMikrotikSsh struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlMikrotikSshInternal it will be used here
-	StrongCrypto             plugin.TValue[bool]
-	AllowNoneCrypto          plugin.TValue[bool]
-	HostKeySize              plugin.TValue[int64]
-	HostKeyType              plugin.TValue[string]
-	ForwardingEnabled        plugin.TValue[string]
-	AlwaysAllowPasswordLogin plugin.TValue[bool]
-	PasswordAuthentication   plugin.TValue[string]
-	Ciphers                  plugin.TValue[[]any]
+	StrongCrypto                   plugin.TValue[bool]
+	AllowNoneCrypto                plugin.TValue[bool]
+	HostKeySize                    plugin.TValue[int64]
+	HostKeyType                    plugin.TValue[string]
+	ForwardingEnabled              plugin.TValue[string]
+	AlwaysAllowPasswordLogin       plugin.TValue[bool]
+	PasswordAuthentication         plugin.TValue[string]
+	Ciphers                        plugin.TValue[[]any]
+	PublickeyAuthenticationOptions plugin.TValue[string]
 }
 
 // createMikrotikSsh creates a new instance of this resource
@@ -10380,6 +10395,10 @@ func (c *mqlMikrotikSsh) GetCiphers() *plugin.TValue[[]any] {
 	return &c.Ciphers
 }
 
+func (c *mqlMikrotikSsh) GetPublickeyAuthenticationOptions() *plugin.TValue[string] {
+	return &c.PublickeyAuthenticationOptions
+}
+
 // mqlMikrotikCertificate for the mikrotik.certificate resource
 type mqlMikrotikCertificate struct {
 	MqlRuntime *plugin.Runtime
@@ -10393,6 +10412,7 @@ type mqlMikrotikCertificate struct {
 	Fingerprint     plugin.TValue[string]
 	KeyType         plugin.TValue[string]
 	KeySize         plugin.TValue[int64]
+	KeyCurve        plugin.TValue[string]
 	DigestAlgorithm plugin.TValue[string]
 	KeyUsage        plugin.TValue[[]any]
 	InvalidBefore   plugin.TValue[*time.Time]
@@ -10470,6 +10490,10 @@ func (c *mqlMikrotikCertificate) GetKeyType() *plugin.TValue[string] {
 
 func (c *mqlMikrotikCertificate) GetKeySize() *plugin.TValue[int64] {
 	return &c.KeySize
+}
+
+func (c *mqlMikrotikCertificate) GetKeyCurve() *plugin.TValue[string] {
+	return &c.KeyCurve
 }
 
 func (c *mqlMikrotikCertificate) GetDigestAlgorithm() *plugin.TValue[string] {

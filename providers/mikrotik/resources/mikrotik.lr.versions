@@ -16,6 +16,7 @@ mikrotik.certificate.hasPrivateKey 13.0.11
 mikrotik.certificate.invalidAfter 13.0.11
 mikrotik.certificate.invalidBefore 13.0.11
 mikrotik.certificate.issuer 13.0.11
+mikrotik.certificate.keyCurve 14.3.3
 mikrotik.certificate.keySize 13.0.11
 mikrotik.certificate.keyType 13.0.11
 mikrotik.certificate.keyUsage 13.0.11
@@ -637,6 +638,7 @@ mikrotik.ssh.forwardingEnabled 13.0.11
 mikrotik.ssh.hostKeySize 13.0.11
 mikrotik.ssh.hostKeyType 13.0.11
 mikrotik.ssh.passwordAuthentication 14.0.13
+mikrotik.ssh.publickeyAuthenticationOptions 14.3.3
 mikrotik.ssh.strongCrypto 13.0.11
 mikrotik.sstpServer 13.0.11
 mikrotik.system 13.0.0
