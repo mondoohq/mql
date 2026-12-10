@@ -823,6 +823,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"activedirectory.certificateAuthority.certificateExpiration": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlActivedirectoryCertificateAuthority).GetCertificateExpiration()).ToDataRes(types.Time)
 	},
+	"activedirectory.certificateAuthority.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlActivedirectoryCertificateAuthority).GetCertificate()).ToDataRes(types.Resource("certificate"))
+	},
 	"activedirectory.certificateAuthority.isVulnerableESC7": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlActivedirectoryCertificateAuthority).GetIsVulnerableESC7()).ToDataRes(types.Bool)
 	},
@@ -1818,6 +1821,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"activedirectory.certificateAuthority.certificateExpiration": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlActivedirectoryCertificateAuthority).CertificateExpiration, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"activedirectory.certificateAuthority.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlActivedirectoryCertificateAuthority).Certificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
 		return
 	},
 	"activedirectory.certificateAuthority.isVulnerableESC7": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3829,13 +3836,14 @@ func (c *mqlActivedirectoryCertificateTemplate) GetIsVulnerableESC13() *plugin.T
 type mqlActivedirectoryCertificateAuthority struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlActivedirectoryCertificateAuthorityInternal it will be used here
+	mqlActivedirectoryCertificateAuthorityInternal
 	Name                                  plugin.TValue[string]
 	DistinguishedName                     plugin.TValue[string]
 	DnsHostname                           plugin.TValue[string]
 	CaType                                plugin.TValue[string]
 	CertificateTemplates                  plugin.TValue[[]any]
 	CertificateExpiration                 plugin.TValue[*time.Time]
+	Certificate                           plugin.TValue[plugin.Resource]
 	IsVulnerableESC7                      plugin.TValue[bool]
 	DangerousCAPermissions                plugin.TValue[[]any]
 	HttpEnrollmentEndpoints               plugin.TValue[[]any]
@@ -3902,6 +3910,22 @@ func (c *mqlActivedirectoryCertificateAuthority) GetCertificateTemplates() *plug
 
 func (c *mqlActivedirectoryCertificateAuthority) GetCertificateExpiration() *plugin.TValue[*time.Time] {
 	return &c.CertificateExpiration
+}
+
+func (c *mqlActivedirectoryCertificateAuthority) GetCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.Certificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("activedirectory.certificateAuthority", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.certificate()
+	})
 }
 
 func (c *mqlActivedirectoryCertificateAuthority) GetIsVulnerableESC7() *plugin.TValue[bool] {

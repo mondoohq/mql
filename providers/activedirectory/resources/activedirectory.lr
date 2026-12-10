@@ -692,7 +692,7 @@ activedirectory.certificateTemplate @defaults("name") {
 // Single Enterprise CA enrollment-service entry: identity,
 // distinguished name, the DNS hostname of the CA server, CA type
 // (Enterprise Root, Enterprise Subordinate), the CA certificate
-// expiration, and the templates published on this CA. Surfaces the
+// and its expiration, and the templates published on this CA. Surfaces the
 // security-relevant ACLs and endpoints: whether any low-privileged
 // principal holds ManageCA or ManageCertificates rights (ESC7) along
 // with the principal list, whether the CA exposes HTTP (non-TLS)
@@ -717,6 +717,13 @@ activedirectory.certificateAuthority @defaults("name") {
   //
   // Null when the CA certificate is missing or cannot be parsed.
   certificateExpiration time
+  // CA certificate
+  //
+  // The certificate the CA publishes in the cACertificate attribute of its
+  // enrollment service object, with its subject, issuer, validity, signature
+  // algorithm, and public key algorithm and size. Null when the object holds
+  // no certificate, an error when the value does not parse as a certificate.
+  certificate() network.certificate
   // Whether the CA is exposed to ESC7
   //
   // True when a low-privileged principal holds ManageCA,

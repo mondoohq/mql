@@ -4,17 +4,88 @@
 package resources
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"math/big"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers/network/resources/certificates"
 )
+
+// newTestECDSACA issues a self-signed ECDSA P-384 CA certificate.
+func newTestECDSACA(t *testing.T, cn string) []byte {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	require.NoError(t, err)
+	tmpl := &x509.Certificate{
+		SerialNumber:          big.NewInt(time.Now().UnixNano()),
+		Subject:               pkix.Name{CommonName: cn},
+		NotBefore:             time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC),
+		NotAfter:              time.Date(2045, 1, 1, 0, 0, 0, 0, time.UTC),
+		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign,
+		BasicConstraintsValid: true,
+		IsCA:                  true,
+		SignatureAlgorithm:    x509.ECDSAWithSHA384,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	require.NoError(t, err)
+	return der
+}
+
+func TestDerCertificatesToPEM(t *testing.T) {
+	t.Run("cACertificate values in order", func(t *testing.T) {
+		// Synthetic: a multi-valued cACertificate with an RSA-2048 root and an
+		// ECDSA P-384 root, as CN=NTAuthCertificates holds one value per trusted CA.
+		rsaRoot := newTestCA(t, "Contoso Root CA", x509.SHA256WithRSA, time.Date(2035, 6, 1, 0, 0, 0, 0, time.UTC), nil)
+		ecRoot := newTestECDSACA(t, "Contoso ECC Root CA")
+
+		bundle, err := derCertificatesToPEM([][]byte{rsaRoot.der, nil, ecRoot})
+		require.NoError(t, err)
+		assert.Equal(t, 2, strings.Count(bundle, "-----BEGIN CERTIFICATE-----"))
+
+		// The bundle is what the network provider's certificates resource parses.
+		certs, skipped, err := certificates.ParseCertsFromPEMPartial(strings.NewReader(bundle))
+		require.NoError(t, err)
+		assert.Equal(t, 0, skipped)
+		require.Len(t, certs, 2)
+		assert.Equal(t, rsaRoot.der, certs[0].Raw)
+		assert.Equal(t, x509.RSA, certs[0].PublicKeyAlgorithm)
+		assert.Equal(t, ecRoot, certs[1].Raw)
+		assert.Equal(t, x509.ECDSA, certs[1].PublicKeyAlgorithm)
+		assert.Equal(t, x509.ECDSAWithSHA384, certs[1].SignatureAlgorithm)
+	})
+
+	t.Run("no values", func(t *testing.T) {
+		// Synthetic: an object without cACertificate.
+		bundle, err := derCertificatesToPEM(nil)
+		require.NoError(t, err)
+		assert.Empty(t, bundle)
+
+		bundle, err = derCertificatesToPEM([][]byte{{}})
+		require.NoError(t, err)
+		assert.Empty(t, bundle)
+	})
+
+	t.Run("unparseable value next to a valid one", func(t *testing.T) {
+		// Synthetic: one cACertificate value that is not a DER certificate.
+		ecRoot := newTestECDSACA(t, "Contoso ECC Root CA")
+		bundle, err := derCertificatesToPEM([][]byte{{0x30, 0x03, 0x01, 0x02}, ecRoot})
+		require.NoError(t, err)
+		certs, skipped, err := certificates.ParseCertsFromPEMPartial(strings.NewReader(bundle))
+		require.NoError(t, err)
+		assert.Equal(t, 1, skipped)
+		require.Len(t, certs, 1)
+		assert.Equal(t, ecRoot, certs[0].Raw)
+	})
+}
 
 type testCA struct {
 	cert *x509.Certificate
