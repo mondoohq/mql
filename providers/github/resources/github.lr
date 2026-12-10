@@ -1563,6 +1563,23 @@ private github.deployKey @defaults("id title readOnly") {
   title string
   // The public SSH key
   key string
+  // Key algorithm
+  //
+  // The key type named in the public key, for example ssh-ed25519, ssh-rsa,
+  // ecdsa-sha2-nistp256, ssh-dss or ssh-mldsa44-ed25519@openssh.com. Null
+  // when the public key cannot be parsed.
+  algorithm string
+  // Key size in bits
+  //
+  // The modulus size for RSA keys, the prime size for DSA keys, the curve size
+  // for ECDSA keys, and 256 for Ed25519 keys. Null when the public key cannot
+  // be parsed or its type has no known size.
+  bits int
+  // SHA-256 fingerprint of the public key
+  //
+  // As `ssh-keygen -l` prints it, `SHA256:` followed by unpadded base64.
+  // Null when the public key cannot be parsed.
+  fingerprint string
   // Whether the key is read-only
   readOnly bool
   // Whether the key has been verified
@@ -1598,6 +1615,23 @@ private github.publicKey @defaults("id title") {
   title string
   // The public SSH key
   key string
+  // Key algorithm
+  //
+  // The key type named in the public key, for example ssh-ed25519, ssh-rsa,
+  // ecdsa-sha2-nistp256, ssh-dss or ssh-mldsa44-ed25519@openssh.com. Null
+  // when the public key cannot be parsed.
+  algorithm string
+  // Key size in bits
+  //
+  // The modulus size for RSA keys, the prime size for DSA keys, the curve size
+  // for ECDSA keys, and 256 for Ed25519 keys. Null when the public key cannot
+  // be parsed or its type has no known size.
+  bits int
+  // SHA-256 fingerprint of the public key
+  //
+  // As `ssh-keygen -l` prints it, `SHA256:` followed by unpadded base64.
+  // Null when the public key cannot be parsed.
+  fingerprint string
   // Whether the key has been verified
   verified bool
   // Time the key was created
@@ -3474,6 +3508,23 @@ private github.sshSigningKey @defaults("title ageInDays") {
   title string
   // The public SSH key
   key string
+  // Key algorithm
+  //
+  // The key type named in the public key, for example ssh-ed25519, ssh-rsa,
+  // ecdsa-sha2-nistp256, ssh-dss or ssh-mldsa44-ed25519@openssh.com. Null
+  // when the public key cannot be parsed.
+  algorithm string
+  // Key size in bits
+  //
+  // The modulus size for RSA keys, the prime size for DSA keys, the curve size
+  // for ECDSA keys, and 256 for Ed25519 keys. Null when the public key cannot
+  // be parsed or its type has no known size.
+  bits int
+  // SHA-256 fingerprint of the public key
+  //
+  // As `ssh-keygen -l` prints it, `SHA256:` followed by unpadded base64.
+  // Null when the public key cannot be parsed.
+  fingerprint string
   // Time the key was created
   createdAt time
   // Approximate age of the key in days since createdAt (-1 if createdAt is unknown)

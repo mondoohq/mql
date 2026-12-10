@@ -17,6 +17,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
+	"go.mondoo.com/mql/providers-sdk/v1/util/sshutil"
 	"go.mondoo.com/mql/providers/github/connection"
 	"go.mondoo.com/mql/types"
 )
@@ -870,6 +871,28 @@ func keyAgeInDays(createdAt *github.Timestamp) int64 {
 	return int64(time.Since(createdAt.Time).Hours() / 24)
 }
 
+// sshKeyArgs sets the algorithm, bits and fingerprint fields parsed from an
+// OpenSSH public key line on args. All three are null when the key is absent
+// or cannot be parsed; bits is also null for a key type with no known size,
+// such as an ML-DSA hybrid.
+func sshKeyArgs(args map[string]*llx.RawData, key *string) {
+	args["algorithm"] = llx.NilData
+	args["bits"] = llx.NilData
+	args["fingerprint"] = llx.NilData
+	if key == nil {
+		return
+	}
+	pk, ok := sshutil.ParsePublicKeyLine(*key)
+	if !ok {
+		return
+	}
+	args["algorithm"] = llx.StringData(pk.Algorithm)
+	args["fingerprint"] = llx.StringData(pk.Fingerprint)
+	if pk.Bits > 0 {
+		args["bits"] = llx.IntData(pk.Bits)
+	}
+}
+
 // newMqlDeployKey builds a deploy key. repo is the repository the key was read
 // from, when the caller has it; passing it sets the key's repository field
 // outright, so repository() -- one Repositories.Get per key, for a repository
@@ -891,6 +914,7 @@ func newMqlDeployKey(runtime *plugin.Runtime, k *github.Key, repo *mqlGithubRepo
 		"ageInDays": llx.IntData(keyAgeInDays(k.CreatedAt)),
 		"enabled":   llx.BoolDataPtr(k.Enabled),
 	}
+	sshKeyArgs(args, k.Key)
 	r, err := CreateResource(runtime, "github.deployKey", args)
 	if err != nil {
 		return nil, err
@@ -1037,6 +1061,7 @@ func newMqlPublicKey(runtime *plugin.Runtime, k *github.Key, userLogin string) (
 		"createdAt": llx.TimeDataPtr(githubTimestamp(k.CreatedAt)),
 		"ageInDays": llx.IntData(keyAgeInDays(k.CreatedAt)),
 	}
+	sshKeyArgs(args, k.Key)
 	r, err := CreateResource(runtime, "github.publicKey", args)
 	if err != nil {
 		return nil, err

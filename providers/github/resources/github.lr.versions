@@ -274,8 +274,11 @@ github.dependabotSecret.visibility 13.9.1
 github.deployKey 13.0.8
 github.deployKey.addedBy 13.0.8
 github.deployKey.ageInDays 13.0.8
+github.deployKey.algorithm 14.4.1
+github.deployKey.bits 14.4.1
 github.deployKey.createdAt 13.0.8
 github.deployKey.enabled 14.2.1
+github.deployKey.fingerprint 14.4.1
 github.deployKey.id 13.0.8
 github.deployKey.key 13.0.8
 github.deployKey.lastUsed 13.0.8
@@ -796,7 +799,10 @@ github.privateRegistry.username 14.2.1
 github.privateRegistry.visibility 14.2.1
 github.publicKey 13.0.8
 github.publicKey.ageInDays 13.0.8
+github.publicKey.algorithm 14.4.1
+github.publicKey.bits 14.4.1
 github.publicKey.createdAt 13.0.8
+github.publicKey.fingerprint 14.4.1
 github.publicKey.id 13.0.8
 github.publicKey.key 13.0.8
 github.publicKey.title 13.0.8
@@ -1137,7 +1143,10 @@ github.secretScanningPatternConfiguration.slug 14.2.1
 github.secretScanningPatternConfiguration.tokenType 14.2.1
 github.sshSigningKey 13.9.1
 github.sshSigningKey.ageInDays 13.9.1
+github.sshSigningKey.algorithm 14.4.1
+github.sshSigningKey.bits 14.4.1
 github.sshSigningKey.createdAt 13.9.1
+github.sshSigningKey.fingerprint 14.4.1
 github.sshSigningKey.id 13.9.1
 github.sshSigningKey.key 13.9.1
 github.sshSigningKey.title 13.9.1
