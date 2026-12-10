@@ -26,6 +26,8 @@ type mqlAzureSubscriptionApiManagementServiceServiceInternal struct {
 	cacheSystemData                 any
 	cacheUserAssignedIdentityIds    []string
 	cachePrivateEndpointConnections []*apim.RemotePrivateEndpointConnectionWrapper
+	cacheHostnameConfigurations     []*apim.HostnameConfiguration
+	cacheCACertificates             []*apim.CertificateConfiguration
 }
 
 func (a *mqlAzureSubscriptionApiManagementServiceService) userAssignedIdentities() ([]any, error) {
@@ -319,6 +321,8 @@ func (a *mqlAzureSubscriptionApiManagementService) services() ([]any, error) {
 			svcRes.cacheUserAssignedIdentityIds = userAssignedIdentityIds
 			if p := svc.Properties; p != nil {
 				svcRes.cachePrivateEndpointConnections = p.PrivateEndpointConnections
+				svcRes.cacheHostnameConfigurations = p.HostnameConfigurations
+				svcRes.cacheCACertificates = p.Certificates
 			}
 			sysData, err := convert.JsonToDict(svc.SystemData)
 			if err != nil {
