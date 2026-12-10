@@ -752,8 +752,8 @@ activedirectory.certificateAuthority @defaults("name") {
 // Single PKI container or object below `CN=Public Key
 // Services,CN=Services,CN=Configuration` (NTAuthCertificates, AIA, the
 // Certificate Templates container, Enrollment Services, and similar):
-// name, distinguished name, primary object class, and lifecycle
-// timestamps. The `isVulnerableESC5` flag and `dangerousAclPrincipals`
+// name, distinguished name, primary object class, lifecycle timestamps,
+// and the CA certificates the object stores. The `isVulnerableESC5` flag and `dangerousAclPrincipals`
 // list highlight write-equivalent ACL grants on these objects, which
 // allow domain-wide AD CS takeover.
 activedirectory.pkiObject @defaults("name objectClass") {
@@ -788,6 +788,16 @@ activedirectory.pkiObject @defaults("name objectClass") {
   // GenericWrite on this object. A non-empty list is what sets
   // isVulnerableESC5.
   dangerousAclPrincipals []string
+  // CA certificates stored on the object
+  //
+  // The values of the object's cACertificate attribute, with their subject,
+  // issuer, validity, signature algorithm, and public key algorithm and size.
+  // On CN=NTAuthCertificates these are the CAs trusted to issue smart card and
+  // PKINIT logon certificates; under CN=Certification Authorities, the root CAs
+  // every domain member trusts; under CN=AIA, the published CA and cross
+  // certificates. Empty for objects that hold no certificate. Values that do
+  // not parse as certificates are left out; an error when none of them parses.
+  certificates() []network.certificate
 }
 
 // Active Directory-integrated DNS zone
