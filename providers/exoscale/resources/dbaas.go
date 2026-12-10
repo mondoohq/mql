@@ -361,7 +361,13 @@ func parseFirstCertificate(runtime *plugin.Runtime, certPem string) (plugin.Reso
 	if err != nil {
 		return nil, err
 	}
-	items, _ := list.Value.([]any)
+	if list.Error != nil {
+		return nil, list.Error
+	}
+	items, ok := list.Value.([]any)
+	if !ok {
+		return nil, errors.New("unexpected certificate list type")
+	}
 	if len(items) == 0 {
 		return nil, nil
 	}
