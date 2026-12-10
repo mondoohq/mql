@@ -237,6 +237,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"mssql.server.forceEncryption": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMssqlServer).GetForceEncryption()).ToDataRes(types.Bool)
 	},
+	"mssql.server.forceStrictEncryption": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMssqlServer).GetForceStrictEncryption()).ToDataRes(types.Bool)
+	},
+	"mssql.server.certificateThumbprint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMssqlServer).GetCertificateThumbprint()).ToDataRes(types.String)
+	},
+	"mssql.server.serverCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMssqlServer).GetServerCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"mssql.server.negotiatedTlsVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMssqlServer).GetNegotiatedTlsVersion()).ToDataRes(types.String)
+	},
+	"mssql.server.negotiatedCipherSuite": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMssqlServer).GetNegotiatedCipherSuite()).ToDataRes(types.String)
+	},
+	"mssql.server.negotiatedKeyExchangeGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMssqlServer).GetNegotiatedKeyExchangeGroup()).ToDataRes(types.String)
+	},
+	"mssql.server.isConnectionEncrypted": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMssqlServer).GetIsConnectionEncrypted()).ToDataRes(types.Bool)
+	},
 	"mssql.server.extendedProtection": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMssqlServer).GetExtendedProtection()).ToDataRes(types.String)
 	},
@@ -805,6 +826,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"mssql.server.forceEncryption": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMssqlServer).ForceEncryption, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"mssql.server.forceStrictEncryption": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMssqlServer).ForceStrictEncryption, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"mssql.server.certificateThumbprint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMssqlServer).CertificateThumbprint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mssql.server.serverCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMssqlServer).ServerCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"mssql.server.negotiatedTlsVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMssqlServer).NegotiatedTlsVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mssql.server.negotiatedCipherSuite": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMssqlServer).NegotiatedCipherSuite, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mssql.server.negotiatedKeyExchangeGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMssqlServer).NegotiatedKeyExchangeGroup, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mssql.server.isConnectionEncrypted": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMssqlServer).IsConnectionEncrypted, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"mssql.server.extendedProtection": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1619,37 +1668,44 @@ func (c *mqlMssql) MqlID() string {
 type mqlMssqlServer struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlMssqlServerInternal it will be used here
-	Name                      plugin.TValue[string]
-	MachineName               plugin.TValue[string]
-	InstanceName              plugin.TValue[string]
-	Port                      plugin.TValue[int64]
-	Version                   plugin.TValue[string]
-	VersionBanner             plugin.TValue[string]
-	ProductVersion            plugin.TValue[string]
-	ProductLevel              plugin.TValue[string]
-	ProductUpdateLevel        plugin.TValue[string]
-	Edition                   plugin.TValue[string]
-	IsClustered               plugin.TValue[bool]
-	IsMixedModeAuthEnabled    plugin.TValue[bool]
-	ForceEncryption           plugin.TValue[bool]
-	ExtendedProtection        plugin.TValue[string]
-	HideInstance              plugin.TValue[bool]
-	ServiceAccount            plugin.TValue[string]
-	ServiceAccountSid         plugin.TValue[string]
-	ServicePrincipalNames     plugin.TValue[[]any]
-	ErrorLogFileCount         plugin.TValue[int64]
-	LoginAuditLevel           plugin.TValue[string]
-	Configurations            plugin.TValue[[]any]
-	Logins                    plugin.TValue[[]any]
-	Roles                     plugin.TValue[[]any]
-	Permissions               plugin.TValue[[]any]
-	Databases                 plugin.TValue[[]any]
-	Credentials               plugin.TValue[[]any]
-	LinkedServers             plugin.TValue[[]any]
-	ProxyAccounts             plugin.TValue[[]any]
-	Audits                    plugin.TValue[[]any]
-	ServerAuditSpecifications plugin.TValue[[]any]
+	mqlMssqlServerInternal
+	Name                       plugin.TValue[string]
+	MachineName                plugin.TValue[string]
+	InstanceName               plugin.TValue[string]
+	Port                       plugin.TValue[int64]
+	Version                    plugin.TValue[string]
+	VersionBanner              plugin.TValue[string]
+	ProductVersion             plugin.TValue[string]
+	ProductLevel               plugin.TValue[string]
+	ProductUpdateLevel         plugin.TValue[string]
+	Edition                    plugin.TValue[string]
+	IsClustered                plugin.TValue[bool]
+	IsMixedModeAuthEnabled     plugin.TValue[bool]
+	ForceEncryption            plugin.TValue[bool]
+	ForceStrictEncryption      plugin.TValue[bool]
+	CertificateThumbprint      plugin.TValue[string]
+	ServerCertificates         plugin.TValue[[]any]
+	NegotiatedTlsVersion       plugin.TValue[string]
+	NegotiatedCipherSuite      plugin.TValue[string]
+	NegotiatedKeyExchangeGroup plugin.TValue[string]
+	IsConnectionEncrypted      plugin.TValue[bool]
+	ExtendedProtection         plugin.TValue[string]
+	HideInstance               plugin.TValue[bool]
+	ServiceAccount             plugin.TValue[string]
+	ServiceAccountSid          plugin.TValue[string]
+	ServicePrincipalNames      plugin.TValue[[]any]
+	ErrorLogFileCount          plugin.TValue[int64]
+	LoginAuditLevel            plugin.TValue[string]
+	Configurations             plugin.TValue[[]any]
+	Logins                     plugin.TValue[[]any]
+	Roles                      plugin.TValue[[]any]
+	Permissions                plugin.TValue[[]any]
+	Databases                  plugin.TValue[[]any]
+	Credentials                plugin.TValue[[]any]
+	LinkedServers              plugin.TValue[[]any]
+	ProxyAccounts              plugin.TValue[[]any]
+	Audits                     plugin.TValue[[]any]
+	ServerAuditSpecifications  plugin.TValue[[]any]
 }
 
 // createMssqlServer creates a new instance of this resource
@@ -1737,6 +1793,58 @@ func (c *mqlMssqlServer) GetIsMixedModeAuthEnabled() *plugin.TValue[bool] {
 func (c *mqlMssqlServer) GetForceEncryption() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.ForceEncryption, func() (bool, error) {
 		return c.forceEncryption()
+	})
+}
+
+func (c *mqlMssqlServer) GetForceStrictEncryption() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ForceStrictEncryption, func() (bool, error) {
+		return c.forceStrictEncryption()
+	})
+}
+
+func (c *mqlMssqlServer) GetCertificateThumbprint() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CertificateThumbprint, func() (string, error) {
+		return c.certificateThumbprint()
+	})
+}
+
+func (c *mqlMssqlServer) GetServerCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ServerCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("mssql.server", c.__id, "serverCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.serverCertificates()
+	})
+}
+
+func (c *mqlMssqlServer) GetNegotiatedTlsVersion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.NegotiatedTlsVersion, func() (string, error) {
+		return c.negotiatedTlsVersion()
+	})
+}
+
+func (c *mqlMssqlServer) GetNegotiatedCipherSuite() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.NegotiatedCipherSuite, func() (string, error) {
+		return c.negotiatedCipherSuite()
+	})
+}
+
+func (c *mqlMssqlServer) GetNegotiatedKeyExchangeGroup() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.NegotiatedKeyExchangeGroup, func() (string, error) {
+		return c.negotiatedKeyExchangeGroup()
+	})
+}
+
+func (c *mqlMssqlServer) GetIsConnectionEncrypted() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.IsConnectionEncrypted, func() (bool, error) {
+		return c.isConnectionEncrypted()
 	})
 }
 

@@ -15,6 +15,7 @@ import (
 
 	mssql "github.com/microsoft/go-mssqldb"
 	"github.com/microsoft/go-mssqldb/azuread"
+	"github.com/microsoft/go-mssqldb/msdsn"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
@@ -65,6 +66,11 @@ type MssqlConnection struct {
 	accessErr  error
 	dbAccessMu sync.Mutex
 	dbAccess   map[string]DatabaseAccess
+
+	// TLS session of the most recent handshake, recorded by the
+	// VerifyConnection hook the driver's handshake runs
+	tlsMu      sync.Mutex
+	tlsSession *TLSSession
 }
 
 func NewMssqlConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*MssqlConnection, error) {
@@ -187,9 +193,12 @@ func (c *MssqlConnection) dial() (*sql.DB, error) {
 	var connector driver.Connector
 	var err error
 	if c.auth == "azure" {
+		// azuread.NewConnector takes only a DSN and builds its own driver
+		// config, so it offers no place for the TLS session hook. The TLS
+		// session fields read null on this path.
 		connector, err = azuread.NewConnector(dsn)
 	} else {
-		connector, err = mssql.NewConnector(dsn)
+		connector, err = c.connector(dsn)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to build mssql connector: %w", err)
@@ -200,6 +209,29 @@ func (c *MssqlConnection) dial() (*sql.DB, error) {
 	db.SetMaxOpenConns(5)
 	db.SetMaxIdleConns(2)
 	return db, nil
+}
+
+// connector builds the driver connector for a DSN.
+func (c *MssqlConnection) connector(dsn string) (*mssql.Connector, error) {
+	cfg, err := c.driverConfig(dsn)
+	if err != nil {
+		return nil, err
+	}
+	return mssql.NewConnectorConfig(cfg), nil
+}
+
+// driverConfig parses a DSN and sets the TLS session hook on the driver's TLS
+// config. The config is nil when encryption is disabled; the driver then never
+// runs a handshake.
+func (c *MssqlConnection) driverConfig(dsn string) (msdsn.Config, error) {
+	cfg, err := msdsn.Parse(dsn)
+	if err != nil {
+		return cfg, err
+	}
+	if cfg.TLSConfig != nil {
+		cfg.TLSConfig.VerifyConnection = chainVerifyConnection(cfg.TLSConfig.VerifyConnection, c.recordTLSSession)
+	}
+	return cfg, nil
 }
 
 // dsn builds a sqlserver:// DSN from the resolved connection settings.
