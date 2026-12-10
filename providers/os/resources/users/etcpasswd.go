@@ -115,7 +115,7 @@ func (s *UnixUserManager) setEnabledFromShadow(users []*User, now time.Time) {
 	if err != nil {
 		log.Debug().Err(err).Msg("cannot read /etc/shadow, user enabled state is unknown")
 	}
-	ApplyShadowEnabled(users, entries, now, s.zeroExpiryIsExpired())
+	ApplyShadowEnabled(users, entries, err, now, s.zeroExpiryIsExpired())
 }
 
 // zeroExpiryIsExpired reports whether an expire field of 0 in /etc/shadow
@@ -138,9 +138,9 @@ func (s *UnixUserManager) readShadow() ([]shadow.ShadowEntry, error) {
 
 // ApplyShadowEnabled sets Enabled on every user that has a shadow entry and
 // marks every other user's state as unknown. A nil entries slice (shadow not
-// readable) marks all users unknown. zeroExpiryIsExpired is passed on to
-// ShadowAccountEnabled.
-func ApplyShadowEnabled(users []*User, entries []shadow.ShadowEntry, now time.Time, zeroExpiryIsExpired bool) {
+// readable) marks all users unknown, and readErr, why the read failed, is kept
+// on each of them. zeroExpiryIsExpired is passed on to ShadowAccountEnabled.
+func ApplyShadowEnabled(users []*User, entries []shadow.ShadowEntry, readErr error, now time.Time, zeroExpiryIsExpired bool) {
 	byName := make(map[string]shadow.ShadowEntry, len(entries))
 	for _, e := range entries {
 		if _, ok := byName[e.User]; !ok {
@@ -152,10 +152,12 @@ func ApplyShadowEnabled(users []*User, entries []shadow.ShadowEntry, now time.Ti
 		if !ok {
 			u.Enabled = false
 			u.EnabledUnknown = true
+			u.EnabledErr = readErr
 			continue
 		}
 		u.Enabled = ShadowAccountEnabled(e, now, zeroExpiryIsExpired)
 		u.EnabledUnknown = false
+		u.EnabledErr = nil
 	}
 }
 

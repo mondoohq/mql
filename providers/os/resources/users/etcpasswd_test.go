@@ -6,6 +6,7 @@ package users_test
 import (
 	"errors"
 	"io"
+	"io/fs"
 	"strings"
 	"testing"
 	"testing/iotest"
@@ -215,11 +216,15 @@ func TestUnixUserManagerZeroExpiryByPlatform(t *testing.T) {
 }
 
 func TestApplyShadowEnabledUnreadableShadow(t *testing.T) {
+	// Measured: Ubuntu 27.04 (daily, 2026-12-10), /etc/shadow 0640
+	// root:shadow, opened by a user outside the shadow group.
+	readErr := &fs.PathError{Op: "open", Path: "/etc/shadow", Err: fs.ErrPermission}
 	list := []*users.User{{Name: "root"}, {Name: "alice"}}
-	users.ApplyShadowEnabled(list, nil, shadowNow, true)
+	users.ApplyShadowEnabled(list, nil, readErr, shadowNow, true)
 	for _, u := range list {
 		assert.True(t, u.EnabledUnknown, u.Name)
 		assert.False(t, u.Enabled, u.Name)
+		assert.ErrorIs(t, u.EnabledErr, fs.ErrPermission, u.Name)
 	}
 }
 
@@ -252,8 +257,10 @@ func TestUnixUserManagerEnabledFromShadow(t *testing.T) {
 		assert.Equal(t, want, got[name].Enabled, name)
 	}
 
-	// An account with no shadow entry (directory service) is unknown.
+	// An account with no shadow entry (directory service) is unknown, and
+	// not a failed read.
 	assert.True(t, got["ldapuser"].EnabledUnknown)
+	assert.NoError(t, got["ldapuser"].EnabledErr)
 }
 
 func TestUnixUserManagerNoShadowIsUnknown(t *testing.T) {

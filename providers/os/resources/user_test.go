@@ -4,6 +4,9 @@
 package resources
 
 import (
+	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -11,10 +14,12 @@ import (
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/local"
 	"go.mondoo.com/mql/providers/os/connection/mock"
+	"go.mondoo.com/mql/providers/os/resources/users"
 	"go.mondoo.com/mql/utils/syncx"
 )
 
@@ -258,5 +263,53 @@ func TestLoggedInUsers(t *testing.T) {
 		users, err := loggedInUsers(rt)
 		require.NoError(t, err)
 		assert.Empty(t, users)
+	})
+}
+
+// A shadow file the scan may not read is a refusal with structured errors on,
+// and null in v13. A user the readable file has no entry for, and a platform
+// without /etc/shadow, stay null in both.
+func TestUserEnabledData(t *testing.T) {
+	// Measured: Ubuntu 27.04 (daily, 2026-12-10), /etc/shadow 0640
+	// root:shadow, opened by a user outside the shadow group.
+	denied := &fs.PathError{Op: "open", Path: "/etc/shadow", Err: fs.ErrPermission}
+	// Synthetic: a platform with no /etc/shadow.
+	missing := &fs.PathError{Op: "open", Path: "/etc/shadow", Err: fs.ErrNotExist}
+	// Synthetic: a read that failed for another reason.
+	other := fmt.Errorf("cannot read /etc/shadow: %w", errors.New("connection reset"))
+
+	known := &users.User{Name: "mqlt_bash", Enabled: true}
+	noEntry := &users.User{Name: "ldapuser", EnabledUnknown: true}
+	unreadable := &users.User{Name: "mqlt_bash", EnabledUnknown: true, EnabledErr: denied}
+	absent := &users.User{Name: "mqlt_bash", EnabledUnknown: true, EnabledErr: missing}
+	failed := &users.User{Name: "mqlt_bash", EnabledUnknown: true, EnabledErr: other}
+
+	t.Run("v13 behavior keeps null", func(t *testing.T) {
+		require.False(t, plugin.StructuredErrors())
+		assert.Equal(t, true, userEnabledData(known).Value)
+		for _, u := range []*users.User{noEntry, unreadable, absent, failed} {
+			d := userEnabledData(u)
+			assert.NoError(t, d.Error)
+			assert.Nil(t, d.Value)
+		}
+	})
+
+	t.Run("structured errors", func(t *testing.T) {
+		enableStructuredErrorsForTest(t)
+		assert.Equal(t, true, userEnabledData(known).Value)
+
+		d := userEnabledData(unreadable)
+		require.Error(t, d.Error)
+		assert.True(t, errors.Is(d.Error, llx.ErrForbidden), "permission denied is Forbidden")
+		assert.ErrorIs(t, d.Error, fs.ErrPermission)
+
+		for _, u := range []*users.User{noEntry, absent} {
+			d := userEnabledData(u)
+			assert.NoError(t, d.Error)
+			assert.Nil(t, d.Value)
+		}
+
+		d = userEnabledData(failed)
+		assert.Equal(t, other, d.Error, "other failures pass through unclassified")
 	})
 }
