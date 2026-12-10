@@ -7,6 +7,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
+	"net/http"
+	"strings"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -678,6 +681,69 @@ func (a *mqlAzureSubscriptionPostgreSqlServiceServer) configuration() ([]any, er
 	}
 
 	return res, nil
+}
+
+// serverParameter reads one server parameter of the flexible server. It returns
+// nil when the server does not know the parameter (404); any other failure,
+// a refusal included, is an error, so a setting that could not be read is
+// never reported with a value.
+func (a *mqlAzureSubscriptionPostgreSqlServiceFlexibleServer) serverParameter(name string) (*string, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
+	resourceID, err := ParseResourceID(a.Id.Data)
+	if err != nil {
+		return nil, err
+	}
+	server, err := resourceID.Component("flexibleServers")
+	if err != nil {
+		return nil, err
+	}
+	client, err := flexible.NewConfigurationsClient(resourceID.SubscriptionID, conn.Token(), &arm.ClientOptions{
+		ClientOptions: conn.ClientOptions(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	resp, err := client.Get(context.Background(), resourceID.ResourceGroup, server, name, nil)
+	if err != nil {
+		var rerr *azcore.ResponseError
+		if errors.As(err, &rerr) && rerr.StatusCode == http.StatusNotFound {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return orZero(resp.Properties).Value, nil
+}
+
+// sslEnforcement reports the require_secure_transport server parameter.
+// PostgreSQL flexible servers require TLS unless the parameter is turned off,
+// so a server that does not report it enforces TLS.
+func (a *mqlAzureSubscriptionPostgreSqlServiceFlexibleServer) sslEnforcement() (bool, error) {
+	value, err := a.serverParameter("require_secure_transport")
+	if err != nil {
+		return false, err
+	}
+	return secureTransportRequired(value), nil
+}
+
+// secureTransportRequired maps the require_secure_transport value to a bool.
+// Only an explicit off turns enforcement off; a missing value is the default.
+func secureTransportRequired(value *string) bool {
+	if value == nil {
+		return true
+	}
+	return !strings.EqualFold(strings.TrimSpace(*value), "off")
+}
+
+func (a *mqlAzureSubscriptionPostgreSqlServiceFlexibleServer) sslMinProtocolVersion() (string, error) {
+	value, err := a.serverParameter("ssl_min_protocol_version")
+	if err != nil {
+		return "", err
+	}
+	if value == nil || *value == "" {
+		a.SslMinProtocolVersion.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *value, nil
 }
 
 func (a *mqlAzureSubscriptionPostgreSqlServiceFlexibleServer) configuration() ([]any, error) {

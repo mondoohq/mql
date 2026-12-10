@@ -13258,6 +13258,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azure.subscription.postgreSqlService.flexibleServer.configuration": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionPostgreSqlServiceFlexibleServer).GetConfiguration()).ToDataRes(types.Array(types.Resource("azure.subscription.sqlService.configuration")))
 	},
+	"azure.subscription.postgreSqlService.flexibleServer.sslEnforcement": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionPostgreSqlServiceFlexibleServer).GetSslEnforcement()).ToDataRes(types.Bool)
+	},
+	"azure.subscription.postgreSqlService.flexibleServer.sslMinProtocolVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionPostgreSqlServiceFlexibleServer).GetSslMinProtocolVersion()).ToDataRes(types.String)
+	},
 	"azure.subscription.postgreSqlService.flexibleServer.databases": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionPostgreSqlServiceFlexibleServer).GetDatabases()).ToDataRes(types.Array(types.Resource("azure.subscription.postgreSqlService.database")))
 	},
@@ -15096,6 +15102,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"azure.subscription.keyVaultService.secret.previousVersion": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionKeyVaultServiceSecret).GetPreviousVersion()).ToDataRes(types.Resource("azure.subscription.keyVaultService.secret"))
+	},
+	"azure.subscription.keyVaultService.secret.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionKeyVaultServiceSecret).GetCertificate()).ToDataRes(types.Resource("azure.subscription.keyVaultService.certificate"))
 	},
 	"azure.subscription.monitorService.subscriptionId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionMonitorService).GetSubscriptionId()).ToDataRes(types.String)
@@ -21723,6 +21732,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"azure.subscription.containerAppService.managedEnvironment.certificate.subjectAlternativeNames": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionContainerAppServiceManagedEnvironmentCertificate).GetSubjectAlternativeNames()).ToDataRes(types.Array(types.String))
+	},
+	"azure.subscription.containerAppService.managedEnvironment.certificate.keyVaultSecret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionContainerAppServiceManagedEnvironmentCertificate).GetKeyVaultSecret()).ToDataRes(types.Resource("azure.subscription.keyVaultService.secret"))
 	},
 	"azure.subscription.containerAppService.managedEnvironment.certificate.systemMetadata": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionContainerAppServiceManagedEnvironmentCertificate).GetSystemMetadata()).ToDataRes(types.Resource("azure.subscription.systemData"))
@@ -41329,6 +41341,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAzureSubscriptionPostgreSqlServiceFlexibleServer).Configuration, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"azure.subscription.postgreSqlService.flexibleServer.sslEnforcement": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionPostgreSqlServiceFlexibleServer).SslEnforcement, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.postgreSqlService.flexibleServer.sslMinProtocolVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionPostgreSqlServiceFlexibleServer).SslMinProtocolVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"azure.subscription.postgreSqlService.flexibleServer.databases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionPostgreSqlServiceFlexibleServer).Databases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -43975,6 +43995,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"azure.subscription.keyVaultService.secret.previousVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionKeyVaultServiceSecret).PreviousVersion, ok = plugin.RawToTValue[*mqlAzureSubscriptionKeyVaultServiceSecret](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.keyVaultService.secret.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionKeyVaultServiceSecret).Certificate, ok = plugin.RawToTValue[*mqlAzureSubscriptionKeyVaultServiceCertificate](v.Value, v.Error)
 		return
 	},
 	"azure.subscription.monitorService.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -53667,6 +53691,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"azure.subscription.containerAppService.managedEnvironment.certificate.subjectAlternativeNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionContainerAppServiceManagedEnvironmentCertificate).SubjectAlternativeNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.containerAppService.managedEnvironment.certificate.keyVaultSecret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionContainerAppServiceManagedEnvironmentCertificate).KeyVaultSecret, ok = plugin.RawToTValue[*mqlAzureSubscriptionKeyVaultServiceSecret](v.Value, v.Error)
 		return
 	},
 	"azure.subscription.containerAppService.managedEnvironment.certificate.systemMetadata": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -95120,6 +95148,8 @@ type mqlAzureSubscriptionPostgreSqlServiceFlexibleServer struct {
 	MaintenanceWindow            plugin.TValue[any]
 	MaintenanceSchedule          plugin.TValue[*mqlAzureSubscriptionMaintenanceWindow]
 	Configuration                plugin.TValue[[]any]
+	SslEnforcement               plugin.TValue[bool]
+	SslMinProtocolVersion        plugin.TValue[string]
 	Databases                    plugin.TValue[[]any]
 	FirewallRules                plugin.TValue[[]any]
 	ActiveDirectoryAuth          plugin.TValue[string]
@@ -95345,6 +95375,18 @@ func (c *mqlAzureSubscriptionPostgreSqlServiceFlexibleServer) GetConfiguration()
 		}
 
 		return c.configuration()
+	})
+}
+
+func (c *mqlAzureSubscriptionPostgreSqlServiceFlexibleServer) GetSslEnforcement() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.SslEnforcement, func() (bool, error) {
+		return c.sslEnforcement()
+	})
+}
+
+func (c *mqlAzureSubscriptionPostgreSqlServiceFlexibleServer) GetSslMinProtocolVersion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.SslMinProtocolVersion, func() (string, error) {
+		return c.sslMinProtocolVersion()
 	})
 }
 
@@ -101712,6 +101754,7 @@ type mqlAzureSubscriptionKeyVaultServiceSecret struct {
 	Version         plugin.TValue[string]
 	Versions        plugin.TValue[[]any]
 	PreviousVersion plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceSecret]
+	Certificate     plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceCertificate]
 }
 
 // createAzureSubscriptionKeyVaultServiceSecret creates a new instance of this resource
@@ -101828,6 +101871,22 @@ func (c *mqlAzureSubscriptionKeyVaultServiceSecret) GetPreviousVersion() *plugin
 		}
 
 		return c.previousVersion()
+	})
+}
+
+func (c *mqlAzureSubscriptionKeyVaultServiceSecret) GetCertificate() *plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceCertificate] {
+	return plugin.GetOrCompute[*mqlAzureSubscriptionKeyVaultServiceCertificate](&c.Certificate, func() (*mqlAzureSubscriptionKeyVaultServiceCertificate, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.keyVaultService.secret", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAzureSubscriptionKeyVaultServiceCertificate), nil
+			}
+		}
+
+		return c.certificate()
 	})
 }
 
@@ -126257,6 +126316,7 @@ type mqlAzureSubscriptionContainerAppServiceManagedEnvironmentCertificate struct
 	Issuer                  plugin.TValue[string]
 	PublicKeyHash           plugin.TValue[string]
 	SubjectAlternativeNames plugin.TValue[[]any]
+	KeyVaultSecret          plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceSecret]
 	SystemMetadata          plugin.TValue[*mqlAzureSubscriptionSystemData]
 }
 
@@ -126343,6 +126403,22 @@ func (c *mqlAzureSubscriptionContainerAppServiceManagedEnvironmentCertificate) G
 
 func (c *mqlAzureSubscriptionContainerAppServiceManagedEnvironmentCertificate) GetSubjectAlternativeNames() *plugin.TValue[[]any] {
 	return &c.SubjectAlternativeNames
+}
+
+func (c *mqlAzureSubscriptionContainerAppServiceManagedEnvironmentCertificate) GetKeyVaultSecret() *plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceSecret] {
+	return plugin.GetOrCompute[*mqlAzureSubscriptionKeyVaultServiceSecret](&c.KeyVaultSecret, func() (*mqlAzureSubscriptionKeyVaultServiceSecret, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.containerAppService.managedEnvironment.certificate", c.__id, "keyVaultSecret")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAzureSubscriptionKeyVaultServiceSecret), nil
+			}
+		}
+
+		return c.keyVaultSecret()
+	})
 }
 
 func (c *mqlAzureSubscriptionContainerAppServiceManagedEnvironmentCertificate) GetSystemMetadata() *plugin.TValue[*mqlAzureSubscriptionSystemData] {

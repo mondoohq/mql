@@ -4122,6 +4122,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"microsoft.serviceprincipal.preferredSingleSignOnMode": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftServiceprincipal).GetPreferredSingleSignOnMode()).ToDataRes(types.String)
 	},
+	"microsoft.serviceprincipal.preferredTokenSigningKeyThumbprint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftServiceprincipal).GetPreferredTokenSigningKeyThumbprint()).ToDataRes(types.String)
+	},
+	"microsoft.serviceprincipal.tokenSigningKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftServiceprincipal).GetTokenSigningKey()).ToDataRes(types.Resource("microsoft.keyCredential"))
+	},
 	"microsoft.serviceprincipal.notificationEmailAddresses": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftServiceprincipal).GetNotificationEmailAddresses()).ToDataRes(types.Array(types.String))
 	},
@@ -12377,6 +12383,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"microsoft.serviceprincipal.preferredSingleSignOnMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMicrosoftServiceprincipal).PreferredSingleSignOnMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.serviceprincipal.preferredTokenSigningKeyThumbprint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftServiceprincipal).PreferredTokenSigningKeyThumbprint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.serviceprincipal.tokenSigningKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftServiceprincipal).TokenSigningKey, ok = plugin.RawToTValue[*mqlMicrosoftKeyCredential](v.Value, v.Error)
 		return
 	},
 	"microsoft.serviceprincipal.notificationEmailAddresses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -29201,6 +29215,8 @@ type mqlMicrosoftServiceprincipal struct {
 	ServicePrincipalNames               plugin.TValue[[]any]
 	SignInAudience                      plugin.TValue[string]
 	PreferredSingleSignOnMode           plugin.TValue[string]
+	PreferredTokenSigningKeyThumbprint  plugin.TValue[string]
+	TokenSigningKey                     plugin.TValue[*mqlMicrosoftKeyCredential]
 	NotificationEmailAddresses          plugin.TValue[[]any]
 	AppRoleAssignmentRequired           plugin.TValue[bool]
 	IsFirstParty                        plugin.TValue[bool]
@@ -29365,6 +29381,26 @@ func (c *mqlMicrosoftServiceprincipal) GetSignInAudience() *plugin.TValue[string
 
 func (c *mqlMicrosoftServiceprincipal) GetPreferredSingleSignOnMode() *plugin.TValue[string] {
 	return &c.PreferredSingleSignOnMode
+}
+
+func (c *mqlMicrosoftServiceprincipal) GetPreferredTokenSigningKeyThumbprint() *plugin.TValue[string] {
+	return &c.PreferredTokenSigningKeyThumbprint
+}
+
+func (c *mqlMicrosoftServiceprincipal) GetTokenSigningKey() *plugin.TValue[*mqlMicrosoftKeyCredential] {
+	return plugin.GetOrCompute[*mqlMicrosoftKeyCredential](&c.TokenSigningKey, func() (*mqlMicrosoftKeyCredential, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("microsoft.serviceprincipal", c.__id, "tokenSigningKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlMicrosoftKeyCredential), nil
+			}
+		}
+
+		return c.tokenSigningKey()
+	})
 }
 
 func (c *mqlMicrosoftServiceprincipal) GetNotificationEmailAddresses() *plugin.TValue[[]any] {

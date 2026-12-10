@@ -260,3 +260,20 @@ func TestKeyVaultCertificatePolicyArgs(t *testing.T) {
 		assert.Nil(t, issuerArgs)
 	})
 }
+
+func TestKeyVaultCertificateIDForSecret(t *testing.T) {
+	// Synthetic: Key Vault object IDs follow https://<vault>/<type>/<name>[/<version>];
+	// a certificate keeps its PFX in a managed secret of the same name and
+	// version. No vault with readable certificates was available to measure.
+	assert.Equal(t, "https://example.vault.azure.net/certificates/tls-ca/0123456789abcdef0123456789abcdef",
+		keyVaultCertificateIDForSecret("https://example.vault.azure.net/secrets/tls-ca/0123456789abcdef0123456789abcdef", true))
+	assert.Equal(t, "https://example.vault.azure.net/certificates/tls-ca",
+		keyVaultCertificateIDForSecret("https://example.vault.azure.net/secrets/tls-ca", true), "a versionless reference stays versionless")
+
+	// Synthetic: a plain secret has no certificate, whatever its name.
+	assert.Empty(t, keyVaultCertificateIDForSecret("https://example.vault.azure.net/secrets/tls-ca/0123456789abcdef0123456789abcdef", false))
+	// Synthetic: only secret IDs are translated.
+	assert.Empty(t, keyVaultCertificateIDForSecret("https://example.vault.azure.net/keys/tls-ca", true))
+	assert.Empty(t, keyVaultCertificateIDForSecret("not a key vault id", true))
+	assert.Empty(t, keyVaultCertificateIDForSecret("", true))
+}

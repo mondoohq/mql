@@ -1789,12 +1789,14 @@ microsoft.serviceprincipal.owners 14.0.2
 microsoft.serviceprincipal.passwordCredentials 13.0.12
 microsoft.serviceprincipal.permissions 9.0.0
 microsoft.serviceprincipal.preferredSingleSignOnMode 9.0.0
+microsoft.serviceprincipal.preferredTokenSigningKeyThumbprint 14.7.2
 microsoft.serviceprincipal.replyUrls 9.0.0
 microsoft.serviceprincipal.servicePrincipalNames 9.0.0
 microsoft.serviceprincipal.signInAudience 9.0.0
 microsoft.serviceprincipal.tags 9.0.0
 microsoft.serviceprincipal.termsOfServiceUrl 9.0.0
 microsoft.serviceprincipal.tokenLifetimePolicies 14.0.2
+microsoft.serviceprincipal.tokenSigningKey 14.7.2
 microsoft.serviceprincipal.transitiveMemberOf 14.3.1
 microsoft.serviceprincipal.type 9.0.0
 microsoft.serviceprincipal.verifiedPublisher 9.0.0

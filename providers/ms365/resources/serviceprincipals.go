@@ -201,6 +201,7 @@ var servicePrincipalFields = []string{
 	// sources termsOfServiceUrl; omitting it leaves that field unset, not null
 	"info",
 	"preferredSingleSignOnMode",
+	"preferredTokenSigningKeyThumbprint",
 	"notificationEmailAddresses",
 	"verifiedPublisher",
 	"appRoles",
@@ -399,35 +400,36 @@ func newMqlMicrosoftServicePrincipal(runtime *plugin.Runtime, sp models.ServiceP
 	}
 
 	args := map[string]*llx.RawData{
-		"id":                         llx.StringDataPtr(sp.GetId()),
-		"type":                       llx.StringDataPtr(sp.GetServicePrincipalType()),
-		"name":                       llx.StringDataPtr(sp.GetDisplayName()),
-		"appId":                      llx.StringDataPtr(sp.GetAppId()),
-		"appOwnerOrganizationId":     llx.StringData(appVerifiedOrganizationID),
-		"description":                llx.StringDataPtr(sp.GetDescription()),
-		"tags":                       llx.ArrayData(convert.SliceAnyToInterface(sp.GetTags()), types.String),
-		"enabled":                    llx.BoolDataPtr(sp.GetAccountEnabled()),
-		"homepageUrl":                llx.StringDataPtr(sp.GetHomepage()),
-		"replyUrls":                  llx.ArrayData(convert.SliceAnyToInterface(sp.GetReplyUrls()), types.String),
-		"assignmentRequired":         llx.BoolDataPtr(sp.GetAppRoleAssignmentRequired()),
-		"visibleToUsers":             llx.BoolData(!hideApp),
-		"notes":                      llx.StringDataPtr(sp.GetNotes()),
-		"applicationTemplateId":      llx.StringDataPtr(sp.GetApplicationTemplateId()),
-		"loginUrl":                   llx.StringDataPtr(sp.GetLoginUrl()),
-		"logoutUrl":                  llx.StringDataPtr(sp.GetLogoutUrl()),
-		"servicePrincipalNames":      llx.ArrayData(convert.SliceAnyToInterface(sp.GetServicePrincipalNames()), types.String),
-		"signInAudience":             llx.StringDataPtr(sp.GetSignInAudience()),
-		"preferredSingleSignOnMode":  llx.StringDataPtr(sp.GetPreferredSingleSignOnMode()),
-		"notificationEmailAddresses": llx.ArrayData(convert.SliceAnyToInterface(sp.GetNotificationEmailAddresses()), types.String),
-		"appRoleAssignmentRequired":  llx.BoolDataPtr(sp.GetAppRoleAssignmentRequired()),
-		"verifiedPublisher":          llx.DictData(verifiedPublisher),
-		"appRoles":                   llx.ArrayData(mqlAppRoleList, types.Resource("microsoft.application.role")),
-		"alternativeNames":           llx.ArrayData(convert.SliceAnyToInterface(sp.GetAlternativeNames()), types.String),
-		"appDescription":             llx.StringDataPtr(sp.GetAppDescription()),
-		"disabledByMicrosoftStatus":  llx.StringDataPtr(sp.GetDisabledByMicrosoftStatus()),
-		"keyCredentials":             llx.ArrayData(certificates, types.Resource("microsoft.keyCredential")),
-		"passwordCredentials":        llx.ArrayData(secrets, types.Resource("microsoft.passwordCredential")),
-		"oauth2PermissionScopes":     llx.ArrayData(oauth2PermissionScopes, types.Dict),
+		"id":                                 llx.StringDataPtr(sp.GetId()),
+		"type":                               llx.StringDataPtr(sp.GetServicePrincipalType()),
+		"name":                               llx.StringDataPtr(sp.GetDisplayName()),
+		"appId":                              llx.StringDataPtr(sp.GetAppId()),
+		"appOwnerOrganizationId":             llx.StringData(appVerifiedOrganizationID),
+		"description":                        llx.StringDataPtr(sp.GetDescription()),
+		"tags":                               llx.ArrayData(convert.SliceAnyToInterface(sp.GetTags()), types.String),
+		"enabled":                            llx.BoolDataPtr(sp.GetAccountEnabled()),
+		"homepageUrl":                        llx.StringDataPtr(sp.GetHomepage()),
+		"replyUrls":                          llx.ArrayData(convert.SliceAnyToInterface(sp.GetReplyUrls()), types.String),
+		"assignmentRequired":                 llx.BoolDataPtr(sp.GetAppRoleAssignmentRequired()),
+		"visibleToUsers":                     llx.BoolData(!hideApp),
+		"notes":                              llx.StringDataPtr(sp.GetNotes()),
+		"applicationTemplateId":              llx.StringDataPtr(sp.GetApplicationTemplateId()),
+		"loginUrl":                           llx.StringDataPtr(sp.GetLoginUrl()),
+		"logoutUrl":                          llx.StringDataPtr(sp.GetLogoutUrl()),
+		"servicePrincipalNames":              llx.ArrayData(convert.SliceAnyToInterface(sp.GetServicePrincipalNames()), types.String),
+		"signInAudience":                     llx.StringDataPtr(sp.GetSignInAudience()),
+		"preferredSingleSignOnMode":          llx.StringDataPtr(sp.GetPreferredSingleSignOnMode()),
+		"preferredTokenSigningKeyThumbprint": llx.StringDataPtr(sp.GetPreferredTokenSigningKeyThumbprint()),
+		"notificationEmailAddresses":         llx.ArrayData(convert.SliceAnyToInterface(sp.GetNotificationEmailAddresses()), types.String),
+		"appRoleAssignmentRequired":          llx.BoolDataPtr(sp.GetAppRoleAssignmentRequired()),
+		"verifiedPublisher":                  llx.DictData(verifiedPublisher),
+		"appRoles":                           llx.ArrayData(mqlAppRoleList, types.Resource("microsoft.application.role")),
+		"alternativeNames":                   llx.ArrayData(convert.SliceAnyToInterface(sp.GetAlternativeNames()), types.String),
+		"appDescription":                     llx.StringDataPtr(sp.GetAppDescription()),
+		"disabledByMicrosoftStatus":          llx.StringDataPtr(sp.GetDisabledByMicrosoftStatus()),
+		"keyCredentials":                     llx.ArrayData(certificates, types.Resource("microsoft.keyCredential")),
+		"passwordCredentials":                llx.ArrayData(secrets, types.Resource("microsoft.passwordCredential")),
+		"oauth2PermissionScopes":             llx.ArrayData(oauth2PermissionScopes, types.Dict),
 	}
 	// Set unconditionally. A CreateResource arg map must never omit a declared
 	// field: an omitted key leaves the field UNSET rather than null, and an
@@ -450,6 +452,67 @@ func newMqlMicrosoftServicePrincipal(runtime *plugin.Runtime, sp models.ServiceP
 	}
 	attachKeyCredentialKeys(res.certKeys, certificates)
 	return res, nil
+}
+
+// tokenSigningKey resolves the SAML token signing thumbprint to the key
+// credential that holds the certificate with that thumbprint.
+//
+// The thumbprint is the SHA-1 fingerprint of the certificate, while a key
+// credential's customKeyIdentifier is a different digest, so the two cannot
+// be compared directly: the certificate of each credential is read and its
+// fingerprint compared instead. A signing certificate is registered twice,
+// once for Sign and once for Verify; the Verify entry is the public half and
+// is preferred.
+func (a *mqlMicrosoftServiceprincipal) tokenSigningKey() (*mqlMicrosoftKeyCredential, error) {
+	thumbprint := a.PreferredTokenSigningKeyThumbprint.Data
+	if thumbprint == "" || a.certKeys == nil {
+		a.TokenSigningKey.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	var candidates []*mqlMicrosoftKeyCredential
+	keys := map[string][]byte{}
+	for _, c := range a.KeyCredentials.Data {
+		cred, ok := c.(*mqlMicrosoftKeyCredential)
+		if !ok || cred.Type.Data != keyCredentialTypeX509 {
+			continue
+		}
+		key, err := a.certKeys.key(cred.KeyId.Data)
+		if err != nil {
+			return nil, err
+		}
+		candidates = append(candidates, cred)
+		keys[cred.KeyId.Data] = key
+	}
+	idx := signingKeyIndex(candidates, keys, thumbprint)
+	if idx < 0 {
+		a.TokenSigningKey.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return candidates[idx], nil
+}
+
+// signingKeyIndex returns the index of the credential whose certificate has
+// this SHA-1 thumbprint, preferring a Verify credential over any other, or -1
+// when none matches. keys maps a credential's key ID to its certificate data.
+func signingKeyIndex(creds []*mqlMicrosoftKeyCredential, keys map[string][]byte, thumbprint string) int {
+	match := -1
+	if thumbprint == "" {
+		return match
+	}
+	for i, cred := range creds {
+		// a credential without certificate data has no thumbprint to compare
+		got := certificateSHA1Thumbprint(keys[cred.KeyId.Data])
+		if got == "" || !strings.EqualFold(got, thumbprint) {
+			continue
+		}
+		if strings.EqualFold(cred.Usage.Data, "Verify") {
+			return i
+		}
+		if match < 0 {
+			match = i
+		}
+	}
+	return match
 }
 
 func (a *mqlMicrosoftServiceprincipal) isFirstParty() (bool, error) {
