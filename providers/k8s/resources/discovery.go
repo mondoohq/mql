@@ -232,6 +232,7 @@ func discoverLegacy(runtime *plugin.Runtime, conn shared.Connection, invConfig *
 				Platform:    conn.Platform(),
 				Connections: []*inventory.Config{invConfig.Clone(inventory.WithoutDiscovery())}, // pass-in the parent connection config
 			}
+			addHostRelationship(root, clusterHostRelationship(conn.Distro()))
 			if stringx.ContainsAnyOf(invConfig.Discover.Targets, DiscoveryAuto, DiscoveryAll, DiscoveryClusters) && resFilters.IsEmpty() {
 				in.Spec.Assets = append(in.Spec.Assets, root)
 				cluster = root
@@ -340,6 +341,7 @@ func discoverClusterStage(runtime *plugin.Runtime, conn shared.Connection, invCo
 				Platform:    conn.Platform(),
 				Connections: []*inventory.Config{invConfig.Clone(inventory.WithoutDiscovery())}, // pass-in the parent connection config
 			}
+			addHostRelationship(root, clusterHostRelationship(conn.Distro()))
 			if stringx.ContainsAnyOf(invConfig.Discover.Targets, DiscoveryAuto, DiscoveryAll, DiscoveryClusters) && resFilters.IsEmpty() {
 				in.Spec.Assets = append(in.Spec.Assets, root)
 				cluster = root
@@ -647,6 +649,18 @@ func discoverPods(
 		return []*inventory.Asset{}, nil
 	}
 
+	// A pod is related to the node it runs on when the scan discovers the
+	// nodes, so the relationship never makes a node asset of its own. A
+	// node's platform id builds on the cluster's (discoverNodes); clusterId
+	// is the namespace's in a namespace stage.
+	var nodeClusterId string
+	if stringx.ContainsAnyOf(invConfig.GetDiscover().GetTargets(), DiscoveryNodes, DiscoveryAll) {
+		if nodeClusterId, err = conn.AssetId(); err != nil {
+			log.Debug().Err(err).Msg("cannot identify the cluster, relating no pod to its node")
+			nodeClusterId = ""
+		}
+	}
+
 	assetList := make([]*inventory.Asset, 0, len(pods.Data))
 	for _, p := range pods.Data {
 		pod := p.(*mqlK8sPod)
@@ -677,7 +691,7 @@ func discoverPods(
 		if err != nil {
 			return nil, err
 		}
-		assetList = append(assetList, &inventory.Asset{
+		asset := &inventory.Asset{
 			PlatformIds: []string{
 				shared.NewWorkloadPlatformId(basePlatformId, clusterId, "pod", pod.Namespace.Data, pod.Name.Data, pod.Uid.Data),
 			},
@@ -686,7 +700,13 @@ func discoverPods(
 			Labels:      labels,
 			Connections: []*inventory.Config{invConfig.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(invConfig.Id))}, // pass-in the parent connection config
 			Category:    conn.Asset().Category,
-		})
+		}
+		if nodeClusterId != "" {
+			if spec, err := pod.podSpecTyped(); err == nil {
+				relateToNode(asset, spec.NodeName, basePlatformId, nodeClusterId, conn.Runtime())
+			}
+		}
+		assetList = append(assetList, asset)
 		od.Add(basePlatformId, pod.obj)
 	}
 	return assetList, nil
@@ -897,6 +917,12 @@ func discoverNodes(
 		return nil, nodes.Error
 	}
 
+	// An EC2 node's providerID names no account: it is the cluster's.
+	var account string
+	if d := conn.Distro(); d != nil {
+		account = d.Identity.Account
+	}
+
 	assetList := make([]*inventory.Asset, 0, len(nodes.Data))
 	for _, n := range nodes.Data {
 		node := n.(*mqlK8sNode)
@@ -916,7 +942,7 @@ func discoverNodes(
 		if err != nil {
 			return nil, err
 		}
-		assetList = append(assetList, &inventory.Asset{
+		asset := &inventory.Asset{
 			PlatformIds: []string{
 				shared.NewWorkloadPlatformId(basePlatformId, clusterId, "node", "", node.Name.Data, node.Uid.Data),
 			},
@@ -925,7 +951,9 @@ func discoverNodes(
 			Labels:      labels,
 			Connections: []*inventory.Config{invConfig.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(invConfig.Id))}, // pass-in the parent connection config
 			Category:    conn.Asset().Category,
-		})
+		}
+		addHostRelationship(asset, nodeHostRelationship(node.cloud(), account))
+		assetList = append(assetList, asset)
 	}
 	return assetList, nil
 }
@@ -1900,6 +1928,25 @@ func relateToNamespace(ns *inventory.Asset, assets []*inventory.Asset) {
 	for _, a := range assets {
 		a.RelatedAssets = append(a.RelatedAssets, ns)
 	}
+}
+
+// relateToNode relates a pod to the node it is scheduled on, named by the
+// platform id discoverNodes gives the node's asset; nothing when the pod is
+// not scheduled yet. Like relateToNamespace, the node is a reference that
+// holds no related assets of its own.
+func relateToNode(a *inventory.Asset, nodeName, basePlatformId, clusterId, runtime string) {
+	if nodeName == "" {
+		return
+	}
+	platform, err := createPlatformData("Node", runtime)
+	if err != nil {
+		return
+	}
+	a.RelatedAssets = append(a.RelatedAssets, &inventory.Asset{
+		PlatformIds: []string{shared.NewWorkloadPlatformId(basePlatformId, clusterId, "node", "", nodeName, "")},
+		Name:        nodeName,
+		Platform:    platform,
+	})
 }
 
 // relateToOwners relates each asset to the objects that own it (a pod to
