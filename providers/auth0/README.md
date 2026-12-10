@@ -32,7 +32,7 @@ mql shell auth0 --domain your-tenant.us.auth0.com --client-id CLIENT_ID --client
 > `read:log_streams`, `read:resource_servers`, `read:client_grants`, `read:organizations`,
 > `read:organization_members`, `read:organization_connections`, `read:attack_protection`,
 > `read:guardian_factors`, `read:mfa_policies`, `read:rate_limit_policies`, `read:agents`,
-> and `read:groups`. A missing scope fails only the fields that need it.
+> `read:groups`, and `read:signing_keys`. A missing scope fails only the fields that need it.
 
 ## Usage
 
