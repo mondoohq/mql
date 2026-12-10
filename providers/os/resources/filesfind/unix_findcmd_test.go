@@ -32,9 +32,10 @@ func TestUnixFilesCmdGeneration(t *testing.T) {
 		{
 			// files.find passes the one-letter type; firefox and chrome use
 			// it directly, and it used to add no -type at all
-			From:        "/Users/john/.aws",
-			FileType:    "f",
-			ExpectedCmd: "find -L \"/Users/john/.aws\" -xdev -type f -perm -0",
+			From:     "/Users/john/.aws",
+			FileType: "f",
+			ExpectedCmd: "find -H \"/Users/john/.aws\" -xdev ! -type l -type f -perm -0 -print; " +
+				"find -H \"/Users/john/.aws\" -xdev -type l -exec sh -c 'find -L \"$@\" -prune -type f -perm -0 -print' sh {} +",
 		},
 		{
 			// -maxdepth must be decimal: depth 12 stays 12, not octal 14.
