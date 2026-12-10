@@ -25464,6 +25464,78 @@ solaris.coreadm @defaults("globalEnabled globalSetidEnabled processSetidEnabled"
   settings() map[string]string
 }
 
+// Solaris security extensions
+//
+// Every security extension `sxadm status` reports, such as aslr, nxstack,
+// nxheap, ssbd, kpti, and the speculative execution mitigations, with its
+// current status, configuration, and flags. Reading them requires no
+// privileges. The set depends
+// on the Solaris release and the hardware. Read one extension with
+// `solaris.securityExtension`, for example
+// `solaris.securityExtension(name: "aslr")`. Oracle Solaris only.
+solaris.securityExtensions {
+  []solaris.securityExtension
+}
+
+// Solaris security extension
+//
+// One security extension as `sxadm status` reports it: whether it is
+// enabled now and for which processes (`model`), what is configured, and
+// whether a configured change waits for a reboot (`pending`). The `name`
+// field selects the extension, for example
+// `solaris.securityExtension(name: "aslr").status == "enabled.all"`.
+// Oracle Solaris only.
+solaris.securityExtension @defaults("name status configuration") {
+  init(name string)
+  // Extension name, such as aslr, nxstack, or nxheap
+  name string
+  // Current status as `sxadm status -p` prints it
+  //
+  // The state, followed by a dot and the model when the extension has one,
+  // such as enabled.all, enabled.tagged-files, enabled, disabled, or not
+  // supported.
+  status string
+  // Whether the extension is enabled now
+  //
+  // False when it is disabled or not supported on this hardware.
+  enabled bool
+  // Whether the hardware and release support the extension
+  //
+  // False when sxadm reports the status not supported.
+  supported bool
+  // Processes the extension applies to now
+  //
+  // One of all (every process), tagged-files (binaries tagged with the
+  // `-z sx` linker option), or default. Null when the extension has no model.
+  model string
+  // Configuration as `sxadm status -p` prints it
+  //
+  // The configured state, followed by a dot and the configured model when
+  // there is one: default.default or default when the extension follows
+  // the system default, enabled.all or disabled when it is set with sxadm,
+  // and not supported for an extension that cannot be configured. Null
+  // when sxadm prints none.
+  configuration string
+  // Whether the configuration enables the extension
+  //
+  // Null when the configuration is the system default or not supported.
+  configuredEnabled bool
+  // Configured model, such as all, tagged-files, or default
+  //
+  // Null when the configuration has no model.
+  configuredModel string
+  // Whether the extension protects user processes (flag u)
+  userland bool
+  // Whether the extension is a kernel extension (flag k)
+  kernel bool
+  // Whether the extension can be configured with sxadm (flag c)
+  configurable bool
+  // Whether a configuration change takes effect only after a reboot (flag r)
+  rebootRequired bool
+  // Whether a configuration change waits for a reboot (flag p)
+  pending bool
+}
+
 // Solaris password policy defaults
 //
 // Settings of /etc/default/passwd that passwd(1) applies when a password

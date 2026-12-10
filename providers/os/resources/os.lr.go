@@ -738,6 +738,8 @@ const (
 	ResourceSolarisAudit                                   string = "solaris.audit"
 	ResourceSolarisAuditPlugin                             string = "solaris.audit.plugin"
 	ResourceSolarisCoreadm                                 string = "solaris.coreadm"
+	ResourceSolarisSecurityExtensions                      string = "solaris.securityExtensions"
+	ResourceSolarisSecurityExtension                       string = "solaris.securityExtension"
 	ResourceSolarisSecurityDefaultPasswd                   string = "solaris.security.defaultPasswd"
 	ResourceSolarisSecurityDefaultLogin                    string = "solaris.security.defaultLogin"
 	ResourceSolarisSecurityPolicyConf                      string = "solaris.security.policyConf"
@@ -3795,6 +3797,14 @@ func init() {
 		"solaris.coreadm": {
 			// to override args, implement: initSolarisCoreadm(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createSolarisCoreadm,
+		},
+		"solaris.securityExtensions": {
+			// to override args, implement: initSolarisSecurityExtensions(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createSolarisSecurityExtensions,
+		},
+		"solaris.securityExtension": {
+			Init:   initSolarisSecurityExtension,
+			Create: createSolarisSecurityExtension,
 		},
 		"solaris.security.defaultPasswd": {
 			// to override args, implement: initSolarisSecurityDefaultPasswd(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -22219,6 +22229,48 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"solaris.coreadm.settings": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSolarisCoreadm).GetSettings()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"solaris.securityExtensions.list": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityExtensions).GetList()).ToDataRes(types.Array(types.Resource("solaris.securityExtension")))
+	},
+	"solaris.securityExtension.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityExtension).GetName()).ToDataRes(types.String)
+	},
+	"solaris.securityExtension.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityExtension).GetStatus()).ToDataRes(types.String)
+	},
+	"solaris.securityExtension.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityExtension).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"solaris.securityExtension.supported": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityExtension).GetSupported()).ToDataRes(types.Bool)
+	},
+	"solaris.securityExtension.model": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityExtension).GetModel()).ToDataRes(types.String)
+	},
+	"solaris.securityExtension.configuration": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityExtension).GetConfiguration()).ToDataRes(types.String)
+	},
+	"solaris.securityExtension.configuredEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityExtension).GetConfiguredEnabled()).ToDataRes(types.Bool)
+	},
+	"solaris.securityExtension.configuredModel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityExtension).GetConfiguredModel()).ToDataRes(types.String)
+	},
+	"solaris.securityExtension.userland": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityExtension).GetUserland()).ToDataRes(types.Bool)
+	},
+	"solaris.securityExtension.kernel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityExtension).GetKernel()).ToDataRes(types.Bool)
+	},
+	"solaris.securityExtension.configurable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityExtension).GetConfigurable()).ToDataRes(types.Bool)
+	},
+	"solaris.securityExtension.rebootRequired": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityExtension).GetRebootRequired()).ToDataRes(types.Bool)
+	},
+	"solaris.securityExtension.pending": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSolarisSecurityExtension).GetPending()).ToDataRes(types.Bool)
 	},
 	"solaris.security.defaultPasswd.file": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSolarisSecurityDefaultPasswd).GetFile()).ToDataRes(types.Resource("file"))
@@ -53133,6 +53185,70 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"solaris.coreadm.settings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlSolarisCoreadm).Settings, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"solaris.securityExtensions.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityExtensions).__id, ok = v.Value.(string)
+		return
+	},
+	"solaris.securityExtensions.list": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityExtensions).List, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"solaris.securityExtension.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityExtension).__id, ok = v.Value.(string)
+		return
+	},
+	"solaris.securityExtension.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityExtension).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.securityExtension.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityExtension).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.securityExtension.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityExtension).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"solaris.securityExtension.supported": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityExtension).Supported, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"solaris.securityExtension.model": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityExtension).Model, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.securityExtension.configuration": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityExtension).Configuration, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.securityExtension.configuredEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityExtension).ConfiguredEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"solaris.securityExtension.configuredModel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityExtension).ConfiguredModel, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"solaris.securityExtension.userland": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityExtension).Userland, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"solaris.securityExtension.kernel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityExtension).Kernel, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"solaris.securityExtension.configurable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityExtension).Configurable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"solaris.securityExtension.rebootRequired": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityExtension).RebootRequired, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"solaris.securityExtension.pending": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSolarisSecurityExtension).Pending, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"solaris.security.defaultPasswd.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -134462,6 +134578,176 @@ func (c *mqlSolarisCoreadm) GetSettings() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Settings, func() (map[string]any, error) {
 		return c.settings()
 	})
+}
+
+// mqlSolarisSecurityExtensions for the solaris.securityExtensions resource
+type mqlSolarisSecurityExtensions struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlSolarisSecurityExtensionsInternal it will be used here
+	List plugin.TValue[[]any]
+}
+
+// createSolarisSecurityExtensions creates a new instance of this resource
+func createSolarisSecurityExtensions(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlSolarisSecurityExtensions{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("solaris.securityExtensions", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlSolarisSecurityExtensions) MqlName() string {
+	return "solaris.securityExtensions"
+}
+
+func (c *mqlSolarisSecurityExtensions) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlSolarisSecurityExtensions) GetList() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.List, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("solaris.securityExtensions", c.__id, "list")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.list()
+	})
+}
+
+// mqlSolarisSecurityExtension for the solaris.securityExtension resource
+type mqlSolarisSecurityExtension struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlSolarisSecurityExtensionInternal it will be used here
+	Name              plugin.TValue[string]
+	Status            plugin.TValue[string]
+	Enabled           plugin.TValue[bool]
+	Supported         plugin.TValue[bool]
+	Model             plugin.TValue[string]
+	Configuration     plugin.TValue[string]
+	ConfiguredEnabled plugin.TValue[bool]
+	ConfiguredModel   plugin.TValue[string]
+	Userland          plugin.TValue[bool]
+	Kernel            plugin.TValue[bool]
+	Configurable      plugin.TValue[bool]
+	RebootRequired    plugin.TValue[bool]
+	Pending           plugin.TValue[bool]
+}
+
+// createSolarisSecurityExtension creates a new instance of this resource
+func createSolarisSecurityExtension(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlSolarisSecurityExtension{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("solaris.securityExtension", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlSolarisSecurityExtension) MqlName() string {
+	return "solaris.securityExtension"
+}
+
+func (c *mqlSolarisSecurityExtension) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlSolarisSecurityExtension) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlSolarisSecurityExtension) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlSolarisSecurityExtension) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlSolarisSecurityExtension) GetSupported() *plugin.TValue[bool] {
+	return &c.Supported
+}
+
+func (c *mqlSolarisSecurityExtension) GetModel() *plugin.TValue[string] {
+	return &c.Model
+}
+
+func (c *mqlSolarisSecurityExtension) GetConfiguration() *plugin.TValue[string] {
+	return &c.Configuration
+}
+
+func (c *mqlSolarisSecurityExtension) GetConfiguredEnabled() *plugin.TValue[bool] {
+	return &c.ConfiguredEnabled
+}
+
+func (c *mqlSolarisSecurityExtension) GetConfiguredModel() *plugin.TValue[string] {
+	return &c.ConfiguredModel
+}
+
+func (c *mqlSolarisSecurityExtension) GetUserland() *plugin.TValue[bool] {
+	return &c.Userland
+}
+
+func (c *mqlSolarisSecurityExtension) GetKernel() *plugin.TValue[bool] {
+	return &c.Kernel
+}
+
+func (c *mqlSolarisSecurityExtension) GetConfigurable() *plugin.TValue[bool] {
+	return &c.Configurable
+}
+
+func (c *mqlSolarisSecurityExtension) GetRebootRequired() *plugin.TValue[bool] {
+	return &c.RebootRequired
+}
+
+func (c *mqlSolarisSecurityExtension) GetPending() *plugin.TValue[bool] {
+	return &c.Pending
 }
 
 // mqlSolarisSecurityDefaultPasswd for the solaris.security.defaultPasswd resource

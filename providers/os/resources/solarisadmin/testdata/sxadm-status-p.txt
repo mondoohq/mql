@@ -1,0 +1,33 @@
+aslr:enabled.tagged-files:default.default:u.c
+btc_no:enabled:not supported:
+fb_clear:not supported:not supported:
+fbsdp_no:enabled:not supported:
+gds:not supported:not supported:
+gds_no:enabled:not supported:
+ibpb:enabled:default:k.c.r
+ibrs:enabled:default:k.c.r
+if_pschange_mc_no:enabled:not supported:
+kpti:enabled:default:k.c.r
+l1df:not supported:not supported:
+md_clear:not supported:not supported:
+mds_no:enabled:not supported:
+nxheap:enabled.tagged-files:default.default:u.c
+nxstack:enabled.all:default.default:u.c
+psdp_no:enabled:not supported:
+rdcl_no:enabled:not supported:
+rfds_clear:not supported:not supported:
+rfds_no:enabled:not supported:
+rsbs:enabled:default:k.c.r
+sbpb:not supported:not supported:
+smap:enabled:default:k.c.r
+smep:enabled:not supported:
+srso_no:not supported:not supported:
+srso_user_kernel_no:not supported:not supported:
+ssbd:enabled.tagged-files:default.default:u.c
+sbdr_ssdp_no:enabled:not supported:
+taa_no:enabled:not supported:
+tsa:not supported:not supported:
+tsa_l1_no:not supported:not supported:
+tsa_sq_no:not supported:not supported:
+tsx_disable:not supported:not supported:
+umip:enabled:default:k.c.r
