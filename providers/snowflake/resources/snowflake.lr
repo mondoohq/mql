@@ -493,6 +493,22 @@ snowflake.securityIntegration @defaults("name") {
   saml2SignRequest() bool
   // SAML2_FORCE_AUTHN property (only set for SAML2 integrations)
   saml2ForceAuthn() bool
+  // XML signature algorithms used in the SAML exchange
+  //
+  // The SAML2_SIGNATURE_METHODS_USED property: the XML-DSig signature
+  // algorithm URIs that protect SAML messages, for example
+  // `http://www.w3.org/2001/04/xmldsig-more#rsa-sha256`. An `rsa-sha1` entry
+  // means messages are signed with SHA-1. Null when the integration does not
+  // report the property, which is the case for integrations that are not SAML2.
+  saml2SignatureMethodsUsed() []string
+  // XML digest algorithms used in the SAML exchange
+  //
+  // The SAML2_DIGEST_METHODS_USED property: the digest algorithm URIs used in
+  // SAML message signatures, for example
+  // `http://www.w3.org/2001/04/xmlenc#sha256`. A `sha1` entry means signed
+  // content is hashed with SHA-1. Null when the integration does not report
+  // the property, which is the case for integrations that are not SAML2.
+  saml2DigestMethodsUsed() []string
   // Identity provider certificate that verifies SAML assertion signatures
   //
   // The SAML2_X509_CERT certificate parsed, with its key algorithm, key size,

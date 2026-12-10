@@ -155,6 +155,22 @@ func (r *mqlSnowflakeSecurityIntegration) saml2ForceAuthn() (bool, error) {
 	return parseSnowflakeBool(props["SAML2_FORCE_AUTHN"]), nil
 }
 
+func (r *mqlSnowflakeSecurityIntegration) saml2SignatureMethodsUsed() ([]any, error) {
+	props, err := r.describeProperties()
+	if err != nil {
+		return nil, err
+	}
+	return listProperty(props, "SAML2_SIGNATURE_METHODS_USED", &r.Saml2SignatureMethodsUsed)
+}
+
+func (r *mqlSnowflakeSecurityIntegration) saml2DigestMethodsUsed() ([]any, error) {
+	props, err := r.describeProperties()
+	if err != nil {
+		return nil, err
+	}
+	return listProperty(props, "SAML2_DIGEST_METHODS_USED", &r.Saml2DigestMethodsUsed)
+}
+
 // parseSnowflakeBool handles the common rendering of bool properties from
 // DESCRIBE results. Snowflake returns "true"/"false" (lowercase) for most
 // booleans but parseBool tolerates uppercase variants.
