@@ -75,6 +75,9 @@ clickhousecloud.privateEndpoint.region 14.1.4
 clickhousecloud.service 13.0.0
 clickhousecloud.service.clickPipes 14.1.4
 clickhousecloud.service.cloudProvider 13.0.0
+clickhousecloud.service.encryptionAssumedRoleIdentifier 14.2.1
+clickhousecloud.service.encryptionKey 14.2.1
+clickhousecloud.service.encryptionRoleId 14.2.1
 clickhousecloud.service.endpoint 13.0.0
 clickhousecloud.service.endpoint.host 13.0.0
 clickhousecloud.service.endpoint.port 13.0.0
@@ -101,3 +104,7 @@ clickhousecloud.service.region 13.0.0
 clickhousecloud.service.releaseChannel 13.0.0
 clickhousecloud.service.state 13.0.0
 clickhousecloud.service.tier 13.0.0
+clickhousecloud.service.transparentDataEncryptionAzureKeyName 14.2.1
+clickhousecloud.service.transparentDataEncryptionAzureKeyTenantId 14.2.1
+clickhousecloud.service.transparentDataEncryptionAzureKeyVaultUri 14.2.1
+clickhousecloud.service.transparentDataEncryptionKeyId 14.2.1

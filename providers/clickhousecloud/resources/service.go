@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"maps"
 	"strconv"
 
 	"go.mondoo.com/mql/llx"
@@ -41,6 +42,47 @@ type apiService struct {
 	IdleScaling                  bool          `json:"idleScaling"`
 	IdleTimeoutMinutes           int           `json:"idleTimeoutMinutes"`
 	ReleaseChannel               string        `json:"releaseChannel"`
+
+	TransparentDataEncryptionKeyID    string                                `json:"transparentDataEncryptionKeyId"`
+	EncryptionRoleID                  string                                `json:"encryptionRoleId"`
+	EncryptionKey                     string                                `json:"encryptionKey"`
+	EncryptionAssumedRoleIdentifier   string                                `json:"encryptionAssumedRoleIdentifier"`
+	TransparentDataEncryptionAzureKey *apiTransparentDataEncryptionAzureKey `json:"transparentDataEncryptionAzureKey"`
+}
+
+// apiTransparentDataEncryptionAzureKey is the customer key in Azure Key Vault
+// that a service on Azure encrypts its data at rest with.
+type apiTransparentDataEncryptionAzureKey struct {
+	KeyVaultURI string `json:"keyVaultUri"`
+	KeyName     string `json:"keyName"`
+	KeyTenantID string `json:"keyTenantId"`
+}
+
+// encryptionAtRestData returns the service's encryption key references as MQL
+// values. The API omits a reference that is not configured, and may send it as
+// an empty string, so both read as null.
+func encryptionAtRestData(svc apiService) map[string]*llx.RawData {
+	var azure apiTransparentDataEncryptionAzureKey
+	if svc.TransparentDataEncryptionAzureKey != nil {
+		azure = *svc.TransparentDataEncryptionAzureKey
+	}
+	return map[string]*llx.RawData{
+		"transparentDataEncryptionKeyId":            optionalString(svc.TransparentDataEncryptionKeyID),
+		"encryptionRoleId":                          optionalString(svc.EncryptionRoleID),
+		"encryptionKey":                             optionalString(svc.EncryptionKey),
+		"encryptionAssumedRoleIdentifier":           optionalString(svc.EncryptionAssumedRoleIdentifier),
+		"transparentDataEncryptionAzureKeyVaultUri": optionalString(azure.KeyVaultURI),
+		"transparentDataEncryptionAzureKeyName":     optionalString(azure.KeyName),
+		"transparentDataEncryptionAzureKeyTenantId": optionalString(azure.KeyTenantID),
+	}
+}
+
+// optionalString is null for an empty string.
+func optionalString(s string) *llx.RawData {
+	if s == "" {
+		return llx.NilData
+	}
+	return llx.StringData(s)
 }
 
 func (r *mqlClickhousecloudOrganization) services() ([]any, error) {
@@ -70,7 +112,7 @@ func (r *mqlClickhousecloudOrganization) services() ([]any, error) {
 			return nil, err
 		}
 
-		res, err := CreateResource(r.MqlRuntime, "clickhousecloud.service", map[string]*llx.RawData{
+		args := map[string]*llx.RawData{
 			"__id":                         llx.StringData(orgID + "/service/" + svc.ID),
 			"id":                           llx.StringData(svc.ID),
 			"name":                         llx.StringData(svc.Name),
@@ -91,7 +133,9 @@ func (r *mqlClickhousecloudOrganization) services() ([]any, error) {
 			"idleScaling":                  llx.BoolData(svc.IdleScaling),
 			"idleTimeoutMinutes":           llx.IntData(int64(svc.IdleTimeoutMinutes)),
 			"releaseChannel":               llx.StringData(svc.ReleaseChannel),
-		})
+		}
+		maps.Copy(args, encryptionAtRestData(svc))
+		res, err := CreateResource(r.MqlRuntime, "clickhousecloud.service", args)
 		if err != nil {
 			return nil, err
 		}
