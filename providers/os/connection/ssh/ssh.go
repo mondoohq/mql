@@ -453,12 +453,13 @@ func (c *Connection) FileInfo(path string) (shared.FileInfoDetails, error) {
 				if !os.IsNotExist(err) {
 					return shared.FileInfoDetails{}, err
 				}
-				// Dangling symlink: target doesn't exist.
+				// Dangling symlink: target doesn't exist, use lstat info.
+				uid, gid := c.extractOwnership(linfo)
 				return shared.FileInfoDetails{
 					Mode: shared.FileModeDetails{FileMode: linfo.Mode()},
 					Size: linfo.Size(),
-					Uid:  -1,
-					Gid:  -1,
+					Uid:  uid,
+					Gid:  gid,
 				}, nil
 			}
 			uid, gid := c.extractOwnership(stat)
