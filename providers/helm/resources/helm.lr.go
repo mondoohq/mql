@@ -428,6 +428,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"helm.chart.provenanceRecord.keyId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHelmChartProvenanceRecord).GetKeyId()).ToDataRes(types.String)
 	},
+	"helm.chart.provenanceRecord.keyAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHelmChartProvenanceRecord).GetKeyAlgorithm()).ToDataRes(types.String)
+	},
+	"helm.chart.provenanceRecord.hashAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHelmChartProvenanceRecord).GetHashAlgorithm()).ToDataRes(types.String)
+	},
+	"helm.chart.provenanceRecord.signatureVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHelmChartProvenanceRecord).GetSignatureVersion()).ToDataRes(types.Int)
+	},
+	"helm.chart.provenanceRecord.issuerFingerprint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHelmChartProvenanceRecord).GetIssuerFingerprint()).ToDataRes(types.String)
+	},
+	"helm.chart.provenanceRecord.signedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHelmChartProvenanceRecord).GetSignedAt()).ToDataRes(types.Time)
+	},
 }
 
 func GetData(resource plugin.Resource, field string, args map[string]*llx.RawData) *plugin.DataRes {
@@ -850,6 +865,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"helm.chart.provenanceRecord.keyId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlHelmChartProvenanceRecord).KeyId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"helm.chart.provenanceRecord.keyAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHelmChartProvenanceRecord).KeyAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"helm.chart.provenanceRecord.hashAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHelmChartProvenanceRecord).HashAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"helm.chart.provenanceRecord.signatureVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHelmChartProvenanceRecord).SignatureVersion, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"helm.chart.provenanceRecord.issuerFingerprint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHelmChartProvenanceRecord).IssuerFingerprint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"helm.chart.provenanceRecord.signedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHelmChartProvenanceRecord).SignedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 }
@@ -2055,10 +2090,15 @@ type mqlHelmChartProvenanceRecord struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlHelmChartProvenanceRecordInternal it will be used here
-	Signed        plugin.TValue[bool]
-	Digest        plugin.TValue[string]
-	DigestMatches plugin.TValue[bool]
-	KeyId         plugin.TValue[string]
+	Signed            plugin.TValue[bool]
+	Digest            plugin.TValue[string]
+	DigestMatches     plugin.TValue[bool]
+	KeyId             plugin.TValue[string]
+	KeyAlgorithm      plugin.TValue[string]
+	HashAlgorithm     plugin.TValue[string]
+	SignatureVersion  plugin.TValue[int64]
+	IssuerFingerprint plugin.TValue[string]
+	SignedAt          plugin.TValue[*time.Time]
 }
 
 // createHelmChartProvenanceRecord creates a new instance of this resource
@@ -2107,4 +2147,24 @@ func (c *mqlHelmChartProvenanceRecord) GetDigestMatches() *plugin.TValue[bool] {
 
 func (c *mqlHelmChartProvenanceRecord) GetKeyId() *plugin.TValue[string] {
 	return &c.KeyId
+}
+
+func (c *mqlHelmChartProvenanceRecord) GetKeyAlgorithm() *plugin.TValue[string] {
+	return &c.KeyAlgorithm
+}
+
+func (c *mqlHelmChartProvenanceRecord) GetHashAlgorithm() *plugin.TValue[string] {
+	return &c.HashAlgorithm
+}
+
+func (c *mqlHelmChartProvenanceRecord) GetSignatureVersion() *plugin.TValue[int64] {
+	return &c.SignatureVersion
+}
+
+func (c *mqlHelmChartProvenanceRecord) GetIssuerFingerprint() *plugin.TValue[string] {
+	return &c.IssuerFingerprint
+}
+
+func (c *mqlHelmChartProvenanceRecord) GetSignedAt() *plugin.TValue[*time.Time] {
+	return &c.SignedAt
 }

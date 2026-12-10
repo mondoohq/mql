@@ -449,8 +449,11 @@ private helm.chart.lintMessage @defaults("severity message") {
 // PGP provenance attached to a fetched chart (the .prov file Helm writes
 // with `helm package --sign`). Reports whether the chart is signed, the
 // sha256 digest the signature attests for the chart archive, whether the
-// archive actually fetched matches that digest, and the key ID that
-// produced the signature. Verification is offline: the digest is recomputed
+// archive actually fetched matches that digest, and the signer's key ID and
+// fingerprint. The signature's public-key algorithm, hash algorithm, packet
+// version and creation time inventory the chart signing key, for example
+// to find charts signed with RSA or with SHA-1 that need re-signing with a
+// post-quantum algorithm. Verification is offline: the digest is recomputed
 // locally and the issuer is read from the signature packet, so no keyring
 // and no registry round-trip are involved. Selected from a chart via
 // `helm.chart.provenance`.
@@ -476,4 +479,34 @@ private helm.chart.provenanceRecord @defaults("signed digestMatches keyId") {
   // public key. Empty when unsigned or the issuer can't be read. Full
   // cryptographic verification against a keyring is out of scope.
   keyId string
+  // Public-key algorithm that produced the signature
+  //
+  // One of rsa, rsa_sign_only, dsa, ecdsa, eddsa (the legacy EdDSA
+  // algorithm), ed25519, ed448, mldsa65_ed25519, mldsa87_ed448,
+  // slhdsa_shake128s, slhdsa_shake128f, or slhdsa_shake256s. The last five
+  // are post-quantum (ML-DSA composites and SLH-DSA, OpenPGP version 6
+  // signatures). Null when unsigned or the signature can't be read.
+  keyAlgorithm string
+  // Hash algorithm of the signature
+  //
+  // For example SHA-256, SHA-512, or SHA-1 for a weak legacy signature.
+  // Null when unsigned or the signature can't be read.
+  hashAlgorithm string
+  // OpenPGP signature packet version
+  //
+  // 4 for RFC 4880 signatures, 6 for RFC 9580 signatures (required for the
+  // post-quantum algorithms). Null when unsigned or the signature can't be
+  // read.
+  signatureVersion int
+  // Fingerprint of the signing key
+  //
+  // Uppercase hexadecimal fingerprint from the signature's issuer
+  // fingerprint subpacket (40 characters for a version 4 key, 64 for a
+  // version 6 key). Null when the signature carries no issuer fingerprint,
+  // as older signers omit it.
+  issuerFingerprint string
+  // Time the signature was created
+  //
+  // Null when unsigned or the signature can't be read.
+  signedAt time
 }
