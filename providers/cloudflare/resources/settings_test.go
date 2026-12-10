@@ -10,7 +10,108 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
+
+// settingsWithOriginTls returns the zone's settings resource with the bulk
+// settings endpoint stubbed and the two per-setting origin TLS endpoints
+// answering with the given status and body.
+func settingsWithOriginTls(t *testing.T, path string, status int, body string) *mqlCloudflareZoneSettings {
+	t.Helper()
+	env := setupTestEnv(t)
+	zone := createTestZone(t, env)
+	env.Mux.HandleFunc(fmt.Sprintf("/zones/%s/settings", testZoneID), func(w http.ResponseWriter, r *http.Request) {
+		jsonResponse(w, `{"success":true,"result":[{"id":"ssl","value":"full"}]}`)
+	})
+	env.Mux.HandleFunc(fmt.Sprintf("/zones/%s/settings/%s", testZoneID, path), func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, http.MethodGet, r.Method)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		fmt.Fprint(w, body)
+	})
+	s, err := zone.settings()
+	require.NoError(t, err)
+	require.NotNil(t, s)
+	return s
+}
+
+func TestOriginTlsComplianceModes(t *testing.T) {
+	nullState := plugin.StateIsSet | plugin.StateIsNull
+	for _, tc := range []struct {
+		name     string
+		status   int
+		body     string
+		want     []any
+		wantNull bool
+		wantErr  bool
+	}{
+		// Measured: Free-plan zone, Cloudflare API, 2026-12-09.
+		{name: "no constraint", status: 200, body: `{"success":true,"errors":[],"messages":[],"result":{"editable":true,"id":"origin_tls_cmpl","value":[]}}`, want: []any{}},
+		// Synthetic: both documented modes set; no live zone had them.
+		{name: "pqh and fips", status: 200, body: `{"success":true,"result":{"editable":true,"id":"origin_tls_cmpl","value":["pqh","fips"]}}`, want: []any{"pqh", "fips"}},
+		// Synthetic: a response without value is not reported as no constraint.
+		{name: "value absent", status: 200, body: `{"success":true,"result":{"editable":true,"id":"origin_tls_cmpl"}}`, wantNull: true},
+		// Synthetic: a zone without the setting.
+		{name: "not found", status: 404, body: `{"success":false,"errors":[{"code":10000,"message":"Not Found"}]}`, wantNull: true},
+		// Synthetic: a token without Zone Settings Read must not read as no constraint.
+		{name: "forbidden", status: 403, body: `{"success":false,"errors":[{"code":10000,"message":"Authentication error"}]}`, wantErr: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := settingsWithOriginTls(t, "origin_tls_compliance_modes", tc.status, tc.body)
+			got, err := s.originTlsComplianceModes()
+			if tc.wantErr {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			if tc.wantNull {
+				assert.Nil(t, got)
+				assert.Equal(t, nullState, s.OriginTlsComplianceModes.State)
+				return
+			}
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
+func TestAutoOriginTlsKexEnabled(t *testing.T) {
+	nullState := plugin.StateIsSet | plugin.StateIsNull
+	for _, tc := range []struct {
+		name     string
+		status   int
+		body     string
+		want     bool
+		wantNull bool
+		wantErr  bool
+	}{
+		// Measured: Free-plan zone, Cloudflare API, 2026-12-09 (no modified_on in the answer).
+		{name: "disabled", status: 200, body: `{"success":true,"errors":[],"messages":[],"result":{"id":"auto_origin_tls_kex","enabled":false}}`, want: false},
+		// Measured: Free-plan zone, Cloudflare API, 2026-12-09.
+		{name: "enabled", status: 200, body: `{"success":true,"errors":[],"messages":[],"result":{"id":"auto_origin_tls_kex","enabled":true,"modified_on":"2026-11-04T05:10:43.563Z"}}`, want: true},
+		// Synthetic: a response without enabled is not reported as off.
+		{name: "enabled absent", status: 200, body: `{"success":true,"result":{"id":"auto_origin_tls_kex"}}`, wantNull: true},
+		// Synthetic: a zone without the setting.
+		{name: "not found", status: 404, body: `{"success":false,"errors":[{"code":10000,"message":"Not Found"}]}`, wantNull: true},
+		// Synthetic: a token without Zone Settings Read must not read as off.
+		{name: "forbidden", status: 403, body: `{"success":false,"errors":[{"code":10000,"message":"Authentication error"}]}`, wantErr: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := settingsWithOriginTls(t, "auto_origin_tls_kex", tc.status, tc.body)
+			got, err := s.autoOriginTlsKexEnabled()
+			if tc.wantErr {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			if tc.wantNull {
+				assert.Equal(t, nullState, s.AutoOriginTlsKexEnabled.State)
+				return
+			}
+			assert.Equal(t, tc.want, got)
+			assert.NotEqual(t, nullState, s.AutoOriginTlsKexEnabled.State)
+		})
+	}
+}
 
 func TestZoneSettings(t *testing.T) {
 	env := setupTestEnv(t)

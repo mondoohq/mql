@@ -1037,6 +1037,7 @@ cloudflare.zone.securityTxt.policy 13.6.8
 cloudflare.zone.securityTxt.preferredLanguages 13.6.8
 cloudflare.zone.settings 11.1.0
 cloudflare.zone.settings.alwaysUseHttps 11.1.0
+cloudflare.zone.settings.autoOriginTlsKexEnabled 14.8.1
 cloudflare.zone.settings.automaticHttpsRewrites 11.1.0
 cloudflare.zone.settings.browserCheck 11.1.0
 cloudflare.zone.settings.challengeTtl 13.3.6
@@ -1054,6 +1055,7 @@ cloudflare.zone.settings.ipGeolocation 13.3.6
 cloudflare.zone.settings.minTlsVersion 11.1.0
 cloudflare.zone.settings.nelEnabled 13.8.1
 cloudflare.zone.settings.opportunisticEncryption 11.1.0
+cloudflare.zone.settings.originTlsComplianceModes 14.8.1
 cloudflare.zone.settings.replaceInsecureJs 13.8.1
 cloudflare.zone.settings.securityLevel 11.1.0
 cloudflare.zone.settings.serverSideExcludes 11.1.0
