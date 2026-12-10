@@ -1,0 +1,37 @@
+/etc/sudoers:57:2: Is a directory (os error 21)
+@includedir /etc/sudoers.d
+ ^~~~~~~~~~~~~~~~~~~~~~~~~
+/etc/sudoers.d/mqltest:4:34: hosts cannot be specified using an IPv4 address
+Host_Alias MQLHOSTS = localhost, 10.0.0.0/8
+                                 ^~~~~~~~
+/etc/sudoers.d/mqltest:7:21: unknown setting: 'requiretty'
+Defaults:mqlt_bash !requiretty
+                    ^~~~~~~~~~
+/etc/sudoers.d/mqltest:8:20: unknown setting: 'logfile'
+Defaults@localhost logfile=/var/log/sudo-mql.log
+                   ^~~~~~~
+/etc/sudoers.d/mqltest:9:16: unknown setting: 'set_logname'
+Defaults>root !set_logname
+               ^~~~~~~~~~~
+/etc/sudoers.d/mqltest:10:23: unknown setting: 'syslog'
+Defaults!/usr/bin/id !syslog
+                      ^~~~~~
+/etc/sudoers:57:2: syntax error: Is a directory (os error 21)
+@includedir /etc/sudoers.d
+ ^~~~~~~~~~~~~~~~~~~~~~~~~
+/etc/sudoers.d/mqltest:4:34: syntax error: hosts cannot be specified using an IPv4 address
+Host_Alias MQLHOSTS = localhost, 10.0.0.0/8
+                                 ^~~~~~~~
+/etc/sudoers.d/mqltest:7:21: syntax error: unknown setting: 'requiretty'
+Defaults:mqlt_bash !requiretty
+                    ^~~~~~~~~~
+/etc/sudoers.d/mqltest:8:20: syntax error: unknown setting: 'logfile'
+Defaults@localhost logfile=/var/log/sudo-mql.log
+                   ^~~~~~~
+/etc/sudoers.d/mqltest:9:16: syntax error: unknown setting: 'set_logname'
+Defaults>root !set_logname
+               ^~~~~~~~~~~
+/etc/sudoers.d/mqltest:10:23: syntax error: unknown setting: 'syslog'
+Defaults!/usr/bin/id !syslog
+                      ^~~~~~
+visudo: invalid sudoers file

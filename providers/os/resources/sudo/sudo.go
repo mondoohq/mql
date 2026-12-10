@@ -96,6 +96,10 @@ var (
 	reVisudoOK = regexp.MustCompile(`:\s+parsed OK\s*$`)
 )
 
+// visudoRsSyntaxPrefix starts every message of visudo-rs; sudo-rs prints the
+// same problems without it.
+const visudoRsSyntaxPrefix = "syntax error: "
+
 // ParseVersionOutput parses the textual output of `sudo -V` (or `sudo -VV`).
 // Empty output returns an empty VersionInfo without error so callers can
 // distinguish "sudo not found" (returned earlier by the resolver) from
@@ -200,9 +204,16 @@ func FirstPluginByType(plugins []Plugin, pluginType string) *Plugin {
 // command's exit status should construct a fallback error from the
 // raw output when this returns nil but visudo exited non-zero.
 //
+// sudo-rs prints each sudoers problem on every invocation, without visudo's
+// "syntax error: " prefix. When visudo-rs runs under sudo-rs (a scan elevated
+// with sudo), the output holds both forms of each error; they are reported
+// once, with visudo's message.
+//
 // Returns nil when there are no recognized error lines.
 func ParseVisudoErrors(output string) []ValidationError {
 	var errs []ValidationError
+	// index of each sudo-rs error by file, line and unprefixed message
+	rsSeen := map[ValidationError]int{}
 	for raw := range strings.SplitSeq(output, "\n") {
 		line := strings.TrimSpace(raw)
 		if line == "" {
@@ -222,11 +233,17 @@ func ParseVisudoErrors(output string) []ValidationError {
 		}
 		if m := reVisudoErrorRs.FindStringSubmatch(line); m != nil {
 			lineNum, _ := strconv.Atoi(m[2])
-			errs = append(errs, ValidationError{
-				File:    m[1],
-				Line:    lineNum,
-				Message: m[3],
-			})
+			e := ValidationError{File: m[1], Line: lineNum, Message: m[3]}
+			key := e
+			key.Message = strings.TrimPrefix(e.Message, visudoRsSyntaxPrefix)
+			if i, ok := rsSeen[key]; ok {
+				if strings.HasPrefix(e.Message, visudoRsSyntaxPrefix) {
+					errs[i].Message = e.Message
+				}
+				continue
+			}
+			rsSeen[key] = len(errs)
+			errs = append(errs, e)
 			continue
 		}
 		if m := reVisudoErrorColon.FindStringSubmatch(line); m != nil {
