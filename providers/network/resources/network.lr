@@ -223,11 +223,14 @@ tls @defaults("socket domainName") @global {
   domainName string
   // Raw TLS/SSL handshake findings for this connection
   //
-  // Dict with the keys `versions`, `ciphers`, `extensions`, and `groups`.
-  // Each maps a protocol version, cipher suite, extension, or TLS 1.3 key
-  // exchange group name to a bool recording whether the endpoint accepts it.
-  // The versions, ciphers, extensions, and supportedGroups fields expose the
-  // accepted entries drawn from this bag.
+  // Dict with the keys `versions`, `ciphers`, `extensions`, `groups`, and
+  // `tls12Groups`. Each maps a protocol version, cipher suite, extension, TLS
+  // 1.3 key exchange group, or TLS 1.2 ECDHE curve name to a bool recording
+  // whether the endpoint accepts it. `dhParameterBits` and
+  // `tls12SignatureScheme` are present when the endpoint sent a TLS 1.2
+  // ServerKeyExchange that carries them. The versions, ciphers, extensions,
+  // supportedGroups, tls12SupportedGroups, dhParameterBits, and
+  // tls12SignatureScheme fields expose the entries drawn from this bag.
   params(socket, domainName) dict
   // Version of TLS/SSL that is being used
   versions(params) []string
@@ -248,6 +251,31 @@ tls @defaults("socket domainName") @global {
   // secp256r1, secp384r1, secp521r1, and ffdhe2048 through ffdhe8192. Empty
   // when the endpoint does not accept TLS 1.3.
   supportedGroups(params) []string
+  // Elliptic curves the endpoint accepts for a TLS 1.2 ECDHE key exchange
+  //
+  // Each of x25519, secp256r1, secp384r1, secp521r1, and x448 is offered on
+  // its own with only ECDHE cipher suites, and the curve counts when the
+  // server's ServerKeyExchange names it. TLS 1.2 has no post-quantum key
+  // exchange, so an endpoint that stops at TLS 1.2 lists only classical
+  // curves here and nothing in supportedGroups. Empty when the endpoint does
+  // not accept TLS 1.2 or no ECDHE cipher suite.
+  tls12SupportedGroups(params) []string
+  // Size in bits of the prime the endpoint sends for a TLS 1.2 DHE key exchange
+  //
+  // Read from the ServerKeyExchange of a handshake offering only DHE cipher
+  // suites. Values below 2048 are weak (Logjam). Null when the endpoint does
+  // not accept TLS 1.2 or no DHE cipher suite.
+  dhParameterBits(params) int
+  // Signature scheme of the endpoint's TLS 1.2 ServerKeyExchange
+  //
+  // The scheme the server signs its key exchange parameters with, for example
+  // `rsa_pss_rsae_sha256`, `rsa_pkcs1_sha256`, or `ecdsa_secp256r1_sha256`.
+  // In TLS 1.2 the ECDSA schemes name only the hash, so `ecdsa_secp521r1_sha512`
+  // can sign with a P-256 key.
+  // Taken from the handshake of the first accepted curve, trying x25519,
+  // secp256r1, secp384r1, secp521r1, then x448, else from the DHE handshake.
+  // Null when no handshake reached a TLS 1.2 ServerKeyExchange.
+  tls12SignatureScheme(params) string
   // TLS version negotiated by a modern client (e.g., "TLS 1.3")
   negotiatedVersion(socket, domainName) string
   // Cipher suite negotiated by a modern client (e.g., "TLS_AES_128_GCM_SHA256")

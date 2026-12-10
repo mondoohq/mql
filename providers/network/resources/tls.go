@@ -260,10 +260,11 @@ func (s *mqlTls) params(socket *mqlSocket, domainName string) (map[string]any, e
 	}
 
 	maps := map[string]map[string]bool{
-		"versions":   findings.Versions,
-		"ciphers":    findings.Ciphers,
-		"extensions": findings.Extensions,
-		"groups":     findings.Groups,
+		"versions":    findings.Versions,
+		"ciphers":     findings.Ciphers,
+		"extensions":  findings.Extensions,
+		"groups":      findings.Groups,
+		"tls12Groups": findings.TLS12Groups,
 	}
 	for field, data := range maps {
 		v := make(map[string]any, len(data))
@@ -275,6 +276,12 @@ func (s *mqlTls) params(socket *mqlSocket, domainName string) (map[string]any, e
 
 	if findings.NegotiatedGroup != "" {
 		res["negotiatedGroup"] = findings.NegotiatedGroup
+	}
+	if findings.DHParameterBits > 0 {
+		res["dhParameterBits"] = int64(findings.DHParameterBits)
+	}
+	if findings.TLS12SignatureScheme != "" {
+		res["tls12SignatureScheme"] = findings.TLS12SignatureScheme
 	}
 
 	return res, nil
@@ -507,10 +514,56 @@ func (s *mqlTls) supportedGroups(params any) ([]any, error) {
 	return acceptedGroups(paramsM), nil
 }
 
+func (s *mqlTls) tls12SupportedGroups(params any) ([]any, error) {
+	paramsM, ok := params.(map[string]any)
+	// only happens in case of unexpected errors or null
+	if !ok {
+		s.Tls12SupportedGroups.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return acceptedNames(paramsM, "tls12Groups"), nil
+}
+
+func (s *mqlTls) dhParameterBits(params any) (int64, error) {
+	bits, ok := tlsParam[int64](params, "dhParameterBits")
+	if !ok {
+		s.DhParameterBits.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return bits, nil
+}
+
+func (s *mqlTls) tls12SignatureScheme(params any) (string, error) {
+	scheme, ok := tlsParam[string](params, "tls12SignatureScheme")
+	if !ok {
+		s.Tls12SignatureScheme.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return scheme, nil
+}
+
+// tlsParam reads a scalar from the params dict; false when it is absent.
+func tlsParam[T any](params any, key string) (T, bool) {
+	var zero T
+	paramsM, ok := params.(map[string]any)
+	if !ok {
+		return zero, false
+	}
+	v, ok := paramsM[key].(T)
+	if !ok {
+		return zero, false
+	}
+	return v, true
+}
+
 // acceptedGroups lists, sorted by name, the key exchange groups the params
 // record as accepted.
 func acceptedGroups(params map[string]any) []any {
-	data, _ := params["groups"].(map[string]any)
+	return acceptedNames(params, "groups")
+}
+
+// acceptedNames lists, sorted, the names the params map under key records as
+// accepted.
+func acceptedNames(params map[string]any, key string) []any {
+	data, _ := params[key].(map[string]any)
 	names := make([]string, 0, len(data))
 	for name, accepted := range data {
 		if b, ok := accepted.(bool); ok && b {

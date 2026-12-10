@@ -110,6 +110,15 @@ type Findings struct {
 	// Groups maps a TLS 1.3 key exchange group name to whether the server
 	// accepts it.
 	Groups map[string]bool
+	// TLS12Groups maps an elliptic curve name to whether the server accepts
+	// it for a TLS 1.2 ECDHE key exchange.
+	TLS12Groups map[string]bool
+	// DHParameterBits is the size of the prime the server sends for a TLS 1.2
+	// DHE key exchange, 0 when it negotiates no DHE suite.
+	DHParameterBits int
+	// TLS12SignatureScheme is the scheme the server signs its TLS 1.2
+	// ServerKeyExchange with.
+	TLS12SignatureScheme string
 }
 
 type Revocation struct {
@@ -131,6 +140,7 @@ func New(proto string, domainName string, host string, port int) *Tester {
 			Extensions:  map[string]bool{},
 			Revocations: map[string]*Revocation{},
 			Groups:      map[string]bool{},
+			TLS12Groups: map[string]bool{},
 		},
 		proto:      proto,
 		target:     target,
@@ -262,10 +272,14 @@ func (s *Tester) Test(conf ScanConfig) error {
 	workers.Wait()
 
 	s.sync.Lock()
+	tls12 := s.Findings.Versions["tls1.2"]
 	tls13 := s.Findings.Versions["tls1.3"]
 	s.sync.Unlock()
 	if tls13 {
 		s.probeGroups()
+	}
+	if tls12 {
+		s.probeKeyExchange12()
 	}
 
 	resErr := errs.Deduplicate()

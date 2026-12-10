@@ -38,6 +38,34 @@ func TestAcceptedGroups(t *testing.T) {
 	})
 }
 
+func TestTlsParam(t *testing.T) {
+	// Measured: tls-v1-2.badssl.com:1012 on 2026-12-09. Its DHE handshake
+	// sent a 1024-bit prime signed with rsa_pkcs1_sha512 (openssl s_client
+	// 4.1.1 -tls1_2 -cipher DHE-RSA-AES256-SHA showed the same), and of the
+	// probed curves it accepts only secp256r1.
+	params := map[string]any{
+		"dhParameterBits":      int64(1024),
+		"tls12SignatureScheme": "rsa_pkcs1_sha512",
+		"tls12Groups":          map[string]any{"secp256r1": true, "x25519": false},
+	}
+	bits, ok := tlsParam[int64](params, "dhParameterBits")
+	assert.True(t, ok)
+	assert.Equal(t, int64(1024), bits)
+	scheme, ok := tlsParam[string](params, "tls12SignatureScheme")
+	assert.True(t, ok)
+	assert.Equal(t, "rsa_pkcs1_sha512", scheme)
+	assert.Equal(t, []any{"secp256r1"}, acceptedNames(params, "tls12Groups"))
+
+	// Synthetic: an endpoint without DHE has no dhParameterBits key, and a
+	// value of another type is absent too.
+	_, ok = tlsParam[int64](map[string]any{}, "dhParameterBits")
+	assert.False(t, ok)
+	_, ok = tlsParam[int64](map[string]any{"dhParameterBits": "2048"}, "dhParameterBits")
+	assert.False(t, ok)
+	_, ok = tlsParam[string](nil, "tls12SignatureScheme")
+	assert.False(t, ok)
+}
+
 // alertServer answers each ClientHello with a fatal TLS alert of the given
 // description, as an OpenSSL s_server does when it has no certificate chain it
 // may present.
