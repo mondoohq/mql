@@ -326,6 +326,17 @@ func GenerateBom(r *reporter.Report) []*sbom.Sbom {
 
 			bom.Packages = append(bom.Packages, languagePackages(rb.LuaPackages, "luarocks")...)
 
+			for _, pkg := range rb.FirmwareDevices {
+				bomPkg := &sbom.Package{
+					Name:    pkg.Name,
+					Version: pkg.Version,
+					Purl:    pkg.Purl,
+					Type:    "firmware",
+				}
+
+				bom.Packages = append(bom.Packages, bomPkg)
+			}
+
 			runningBinaries = append(runningBinaries, rb.RunningBinaries...)
 		}
 

@@ -116,6 +116,7 @@ type BomFields struct {
 	CondaPackages         []BomPackage      `json:"conda.packages.list,omitempty"`
 	RPackages             []BomPackage      `json:"r.packages.list,omitempty"`
 	LuaPackages           []BomPackage      `json:"lua.packages.list,omitempty"`
+	FirmwareDevices       []BomPackage      `json:"firmware.devices,omitempty"`
 	KernelInstalled       []KernelInstalled `json:"kernel.installed,omitempty"`
 	// PrinterDrivers are read from the Windows print spooler rather than from
 	// installed software: a driver delivered as an INF/CAB package lands in the
