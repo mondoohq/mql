@@ -456,12 +456,12 @@ enabled = true
 
 func TestOpenaiCodexChildrenPerUser(t *testing.T) {
 	files := perUserFiles(map[string]string{
-		"/home/{u}/.codex/config.toml":                           "[mcp_servers.fs]\ncommand = \"{u}-cmd\"\n",
-		"/home/{u}/.codex/.tmp/plugins/plugins/github/.mcp.json": `{"mcpServers":{"gh":{"command":"{u}-plugin-cmd"}}}`,
-		"/home/{u}/.codex/.tmp/plugins/plugins/github/.app.json": `{"apps":{"github":{"id":"{u}-connector"}}}`,
+		"/home/{u}/.codex/config.toml":                                         "[mcp_servers.fs]\ncommand = \"{u}-cmd\"\n\n[plugins.\"github@openai-curated\"]\nenabled = true\n",
+		"/home/{u}/.codex/plugins/cache/openai-curated/github/1.0.0/.mcp.json": `{"mcpServers":{"gh":{"command":"{u}-plugin-cmd"}}}`,
+		"/home/{u}/.codex/plugins/cache/openai-curated/github/1.0.0/.app.json": `{"apps":{"github":{"id":"{u}-connector"}}}`,
 	})
 	// Only alice's plugin ships hooks.
-	files["/home/alice/.codex/.tmp/plugins/plugins/github/hooks/hooks.json"] = "{}"
+	files["/home/alice/.codex/plugins/cache/openai-curated/github/1.0.0/hooks/hooks.json"] = "{}"
 	rt := newAIToolsTestRuntime(t, files)
 
 	assertPerUser(t, childValues(t, rt, "openai.codex", ".codex", func(p plugin.Resource) (string, string, error) {
