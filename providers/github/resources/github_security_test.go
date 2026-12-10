@@ -4,6 +4,8 @@
 package resources
 
 import (
+	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -13,6 +15,7 @@ import (
 	"github.com/google/go-github/v93/github"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 )
 
 func ghErrorResponse(status int) error {
@@ -238,4 +241,77 @@ func TestAuditLogStreamDecodeOmittedFields(t *testing.T) {
 	assert.Nil(t, stream.PausedAt)
 	assert.Nil(t, stream.CreatedAt)
 	assert.Nil(t, stream.UpdatedAt)
+}
+
+// sshBlobLine builds an OpenSSH key line whose blob is the given type string
+// followed by one opaque string field.
+func sshBlobLine(keyType string, payload []byte) string {
+	blob := binary.BigEndian.AppendUint32(nil, uint32(len(keyType)))
+	blob = append(blob, keyType...)
+	blob = binary.BigEndian.AppendUint32(blob, uint32(len(payload)))
+	blob = append(blob, payload...)
+	return keyType + " " + base64.StdEncoding.EncodeToString(blob)
+}
+
+func TestSshKeyArgs(t *testing.T) {
+	strPtr := func(s string) *string { return &s }
+	tests := []struct {
+		name            string
+		key             *string
+		wantAlgorithm   any
+		wantBits        any
+		wantFingerprint any
+	}{
+		{
+			// Measured: deploy key on a mondoohq repository, GET /repos/{owner}/{repo}/keys, 2026-12-09.
+			// Expected values from ssh-keygen -lf on the same key text.
+			name:            "ed25519 deploy key",
+			key:             strPtr("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK7a8XunSboWrSMR34zG2j+ODZTBWjJnaejoOFfvUII5"),
+			wantAlgorithm:   "ssh-ed25519",
+			wantBits:        int64(256),
+			wantFingerprint: "SHA256:koSBOWXH69515JQfjtBSViHvRvujk1Ca65t8FNVzVh4",
+		},
+		{
+			// Synthetic: RSA key made with ssh-keygen -t rsa -b 3072; expected values from ssh-keygen -lf.
+			// No GitHub key read live was RSA.
+			name:            "rsa 3072",
+			key:             strPtr("ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQCvNyf6vyOwOvdsxlqCuviaAElakEjXlF/hLViiTALnvP3bDGeKE0AWypZSLaFYGhNONAV+NRiF8PliAE1Dh4hVi3lTAlsDICzCJ+bXDs0EeBRh8RrqpvmCgpuotIcYfDwXGbxLV3LlnaoV4g9Sj4MKItoUUSENeNnNkaDPKUneMi63U8Bj64yemmPaN+xxyMX/v9XFJg1Ezd7F4l0y66EairIPLWXjr1STPAYVjFyI/O/56zUiQ5YoMKkkasjHv8Ez+Ed7VepnNtqTCqxl8fEhba+hOaZvTNlXuAHEjdDLdBkXL6LcVqNovS/i/NdRKs884AgKtx6/kcGIr4908A0pUidPreHukPtNLoRTj+gZT7Y1q/Q+8L7uO2vb6ekvR2nBmkMbGEpC1kC/HHfzJSji0qAg03Se9eoGL5Yx0puuYOlJaL1SQ/jaWNXq7w6OGq/gS+LiYbs5d1WF0sqRorZIiDhBM7E1OfiFdXvpCQEnCe6YjBWUM6K++SJgIGBYi0c="),
+			wantAlgorithm:   "ssh-rsa",
+			wantBits:        int64(3072),
+			wantFingerprint: "SHA256:naIXS0LLKmXhjVcpgb7njYlMkCtXM++1B2+WzeXd/Oo",
+		},
+		{
+			// Synthetic: a key type x/crypto/ssh does not know, such as an ML-DSA hybrid, has no known size.
+			name:          "hybrid type without size",
+			key:           strPtr(sshBlobLine("ssh-mldsa44-ed25519@openssh.com", []byte("opaque"))),
+			wantAlgorithm: "ssh-mldsa44-ed25519@openssh.com",
+			wantBits:      nil,
+		},
+		{
+			// Synthetic: GitHub omitted the key.
+			name: "absent key",
+			key:  nil,
+		},
+		{
+			// Synthetic: key text that is not an OpenSSH public key.
+			name: "unparseable key",
+			key:  strPtr("not-a-key"),
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			args := map[string]*llx.RawData{}
+			sshKeyArgs(args, tt.key)
+			require.Contains(t, args, "algorithm")
+			require.Contains(t, args, "bits")
+			require.Contains(t, args, "fingerprint")
+			assert.Equal(t, tt.wantAlgorithm, args["algorithm"].Value)
+			assert.Equal(t, tt.wantBits, args["bits"].Value)
+			if tt.wantFingerprint != nil || tt.wantAlgorithm == nil {
+				assert.Equal(t, tt.wantFingerprint, args["fingerprint"].Value)
+			} else {
+				assert.NotNil(t, args["fingerprint"].Value)
+			}
+		})
+	}
 }

@@ -1895,6 +1895,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"github.deployKey.key": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubDeployKey).GetKey()).ToDataRes(types.String)
 	},
+	"github.deployKey.algorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubDeployKey).GetAlgorithm()).ToDataRes(types.String)
+	},
+	"github.deployKey.bits": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubDeployKey).GetBits()).ToDataRes(types.Int)
+	},
+	"github.deployKey.fingerprint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubDeployKey).GetFingerprint()).ToDataRes(types.String)
+	},
 	"github.deployKey.readOnly": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubDeployKey).GetReadOnly()).ToDataRes(types.Bool)
 	},
@@ -1927,6 +1936,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"github.publicKey.key": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubPublicKey).GetKey()).ToDataRes(types.String)
+	},
+	"github.publicKey.algorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubPublicKey).GetAlgorithm()).ToDataRes(types.String)
+	},
+	"github.publicKey.bits": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubPublicKey).GetBits()).ToDataRes(types.Int)
+	},
+	"github.publicKey.fingerprint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubPublicKey).GetFingerprint()).ToDataRes(types.String)
 	},
 	"github.publicKey.verified": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubPublicKey).GetVerified()).ToDataRes(types.Bool)
@@ -3442,6 +3460,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"github.sshSigningKey.key": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubSshSigningKey).GetKey()).ToDataRes(types.String)
+	},
+	"github.sshSigningKey.algorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubSshSigningKey).GetAlgorithm()).ToDataRes(types.String)
+	},
+	"github.sshSigningKey.bits": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubSshSigningKey).GetBits()).ToDataRes(types.Int)
+	},
+	"github.sshSigningKey.fingerprint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubSshSigningKey).GetFingerprint()).ToDataRes(types.String)
 	},
 	"github.sshSigningKey.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubSshSigningKey).GetCreatedAt()).ToDataRes(types.Time)
@@ -5875,6 +5902,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGithubDeployKey).Key, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"github.deployKey.algorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubDeployKey).Algorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.deployKey.bits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubDeployKey).Bits, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"github.deployKey.fingerprint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubDeployKey).Fingerprint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"github.deployKey.readOnly": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGithubDeployKey).ReadOnly, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -5921,6 +5960,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"github.publicKey.key": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGithubPublicKey).Key, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.publicKey.algorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubPublicKey).Algorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.publicKey.bits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubPublicKey).Bits, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"github.publicKey.fingerprint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubPublicKey).Fingerprint, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"github.publicKey.verified": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -8129,6 +8180,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"github.sshSigningKey.key": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGithubSshSigningKey).Key, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.sshSigningKey.algorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubSshSigningKey).Algorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.sshSigningKey.bits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubSshSigningKey).Bits, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"github.sshSigningKey.fingerprint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubSshSigningKey).Fingerprint, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"github.sshSigningKey.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -13932,17 +13995,20 @@ type mqlGithubDeployKey struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlGithubDeployKeyInternal
-	Id         plugin.TValue[int64]
-	Title      plugin.TValue[string]
-	Key        plugin.TValue[string]
-	ReadOnly   plugin.TValue[bool]
-	Verified   plugin.TValue[bool]
-	CreatedAt  plugin.TValue[*time.Time]
-	LastUsed   plugin.TValue[*time.Time]
-	AddedBy    plugin.TValue[*mqlGithubUser]
-	AgeInDays  plugin.TValue[int64]
-	Repository plugin.TValue[*mqlGithubRepository]
-	Enabled    plugin.TValue[bool]
+	Id          plugin.TValue[int64]
+	Title       plugin.TValue[string]
+	Key         plugin.TValue[string]
+	Algorithm   plugin.TValue[string]
+	Bits        plugin.TValue[int64]
+	Fingerprint plugin.TValue[string]
+	ReadOnly    plugin.TValue[bool]
+	Verified    plugin.TValue[bool]
+	CreatedAt   plugin.TValue[*time.Time]
+	LastUsed    plugin.TValue[*time.Time]
+	AddedBy     plugin.TValue[*mqlGithubUser]
+	AgeInDays   plugin.TValue[int64]
+	Repository  plugin.TValue[*mqlGithubRepository]
+	Enabled     plugin.TValue[bool]
 }
 
 // createGithubDeployKey creates a new instance of this resource
@@ -13992,6 +14058,18 @@ func (c *mqlGithubDeployKey) GetTitle() *plugin.TValue[string] {
 
 func (c *mqlGithubDeployKey) GetKey() *plugin.TValue[string] {
 	return &c.Key
+}
+
+func (c *mqlGithubDeployKey) GetAlgorithm() *plugin.TValue[string] {
+	return &c.Algorithm
+}
+
+func (c *mqlGithubDeployKey) GetBits() *plugin.TValue[int64] {
+	return &c.Bits
+}
+
+func (c *mqlGithubDeployKey) GetFingerprint() *plugin.TValue[string] {
+	return &c.Fingerprint
 }
 
 func (c *mqlGithubDeployKey) GetReadOnly() *plugin.TValue[bool] {
@@ -14055,13 +14133,16 @@ type mqlGithubPublicKey struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlGithubPublicKeyInternal
-	Id        plugin.TValue[int64]
-	Title     plugin.TValue[string]
-	Key       plugin.TValue[string]
-	Verified  plugin.TValue[bool]
-	CreatedAt plugin.TValue[*time.Time]
-	AgeInDays plugin.TValue[int64]
-	User      plugin.TValue[*mqlGithubUser]
+	Id          plugin.TValue[int64]
+	Title       plugin.TValue[string]
+	Key         plugin.TValue[string]
+	Algorithm   plugin.TValue[string]
+	Bits        plugin.TValue[int64]
+	Fingerprint plugin.TValue[string]
+	Verified    plugin.TValue[bool]
+	CreatedAt   plugin.TValue[*time.Time]
+	AgeInDays   plugin.TValue[int64]
+	User        plugin.TValue[*mqlGithubUser]
 }
 
 // createGithubPublicKey creates a new instance of this resource
@@ -14111,6 +14192,18 @@ func (c *mqlGithubPublicKey) GetTitle() *plugin.TValue[string] {
 
 func (c *mqlGithubPublicKey) GetKey() *plugin.TValue[string] {
 	return &c.Key
+}
+
+func (c *mqlGithubPublicKey) GetAlgorithm() *plugin.TValue[string] {
+	return &c.Algorithm
+}
+
+func (c *mqlGithubPublicKey) GetBits() *plugin.TValue[int64] {
+	return &c.Bits
+}
+
+func (c *mqlGithubPublicKey) GetFingerprint() *plugin.TValue[string] {
+	return &c.Fingerprint
 }
 
 func (c *mqlGithubPublicKey) GetVerified() *plugin.TValue[bool] {
@@ -18973,12 +19066,15 @@ type mqlGithubSshSigningKey struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlGithubSshSigningKeyInternal
-	Id        plugin.TValue[int64]
-	Title     plugin.TValue[string]
-	Key       plugin.TValue[string]
-	CreatedAt plugin.TValue[*time.Time]
-	AgeInDays plugin.TValue[int64]
-	User      plugin.TValue[*mqlGithubUser]
+	Id          plugin.TValue[int64]
+	Title       plugin.TValue[string]
+	Key         plugin.TValue[string]
+	Algorithm   plugin.TValue[string]
+	Bits        plugin.TValue[int64]
+	Fingerprint plugin.TValue[string]
+	CreatedAt   plugin.TValue[*time.Time]
+	AgeInDays   plugin.TValue[int64]
+	User        plugin.TValue[*mqlGithubUser]
 }
 
 // createGithubSshSigningKey creates a new instance of this resource
@@ -19028,6 +19124,18 @@ func (c *mqlGithubSshSigningKey) GetTitle() *plugin.TValue[string] {
 
 func (c *mqlGithubSshSigningKey) GetKey() *plugin.TValue[string] {
 	return &c.Key
+}
+
+func (c *mqlGithubSshSigningKey) GetAlgorithm() *plugin.TValue[string] {
+	return &c.Algorithm
+}
+
+func (c *mqlGithubSshSigningKey) GetBits() *plugin.TValue[int64] {
+	return &c.Bits
+}
+
+func (c *mqlGithubSshSigningKey) GetFingerprint() *plugin.TValue[string] {
+	return &c.Fingerprint
 }
 
 func (c *mqlGithubSshSigningKey) GetCreatedAt() *plugin.TValue[*time.Time] {
