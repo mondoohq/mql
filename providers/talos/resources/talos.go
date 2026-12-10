@@ -12,8 +12,10 @@ import (
 	"strings"
 
 	"github.com/cosi-project/runtime/pkg/resource"
-	"github.com/siderolabs/talos/pkg/machinery/config/configloader"
+	"github.com/cosi-project/runtime/pkg/resource/protobuf"
+	"github.com/siderolabs/talos/pkg/machinery/config"
 	"github.com/siderolabs/talos/pkg/machinery/config/encoder"
+	talosconfig "github.com/siderolabs/talos/pkg/machinery/resources/config"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/talos/connection"
@@ -23,9 +25,11 @@ import (
 const (
 	kernelParamStatusType      = "KernelParamStatuses.runtime.talos.dev"
 	kernelParamStatusNamespace = "runtime"
-	// machineConfigPath is where Talos keeps the machine configuration it
-	// applied, as `talosctl read` reads it.
-	machineConfigPath = "/system/state/config.yaml"
+	machineConfigType          = "MachineConfigs.config.talos.dev"
+	machineConfigNamespace     = "config"
+	// machineConfigID is the machine configuration applied to the running
+	// node, as `talosctl get machineconfig v1alpha1` shows it.
+	machineConfigID = "v1alpha1"
 )
 
 func talosConnection(runtime *plugin.Runtime) *connection.TalosConnection {
@@ -163,21 +167,47 @@ func initTalosKernelParameter(runtime *plugin.Runtime, args map[string]*llx.RawD
 	return args, nil, nil
 }
 
+// machineConfig reads the applied configuration from the MachineConfig
+// resource, not from /system/state/config.yaml: that file is on the STATE
+// partition, and the file read returns nothing when STATE is encrypted.
 func (r *mqlTalos) machineConfig() ([]any, error) {
-	data, err := talosConnection(r.MqlRuntime).ReadFile(machineConfigPath)
+	item, err := talosConnection(r.MqlRuntime).Get(machineConfigNamespace, machineConfigType, machineConfigID)
 	if err != nil {
+		if connection.IsNotFound(err) {
+			// No configuration is applied yet, as in maintenance mode.
+			return nil, nil
+		}
 		return nil, refused(err)
 	}
-	return machineConfigDocs(data)
+	cfg, err := machineConfigProvider(item)
+	if err != nil {
+		return nil, err
+	}
+	return redactedDocs(cfg)
 }
 
-// machineConfigDocs parses a machine configuration and returns its documents
-// with the secrets removed.
-func machineConfigDocs(data []byte) ([]any, error) {
-	cfg, err := configloader.NewFromBytes(data)
-	if err != nil {
-		return nil, fmt.Errorf("talos: parse the machine configuration: %w", err)
+// machineConfigProvider decodes the configuration a MachineConfig resource
+// holds. It reads the protobuf spec, which carries every document as Talos
+// stored it; the YAML spec the API sends next to it is not the configuration
+// as written and can't be parsed back.
+func machineConfigProvider(item resource.Resource) (config.Provider, error) {
+	switch r := item.(type) {
+	case *talosconfig.MachineConfig:
+		return r.Provider(), nil
+	case *protobuf.Resource:
+		var mc talosconfig.MachineConfig
+		if err := r.Unmarshal(&mc); err != nil {
+			return nil, fmt.Errorf("talos: decode the %s resource %s: %w", machineConfigType, item.Metadata().ID(), err)
+		}
+		return mc.Provider(), nil
+	default:
+		return nil, fmt.Errorf("talos: unexpected %T for the %s resource", item, machineConfigType)
 	}
+}
+
+// redactedDocs returns the documents of a machine configuration with the
+// secrets removed.
+func redactedDocs(cfg config.Provider) ([]any, error) {
 	// Talos's own redaction: every key, certificate and token is emptied.
 	redacted, err := cfg.RedactSecrets("").EncodeBytes(encoder.WithComments(encoder.CommentsDisabled))
 	if err != nil {
