@@ -477,13 +477,96 @@ func TestShellSourcesFile(t *testing.T) {
 }
 
 func TestUmaskPamOptions(t *testing.T) {
-	value, usergroups := umaskPamOptions([]string{"debug", "umask=0022", "UserGroups", "umask=0077"})
+	value, usergroups := umaskPamOptions([]string{"debug", "umask=0022", "UserGroups", "umask=0077"}, false)
 	assert.Equal(t, "0077", value, "the last umask= wins")
 	assert.True(t, usergroups, "options are case-insensitive")
 
-	value, usergroups = umaskPamOptions([]string{"silent"})
+	value, usergroups = umaskPamOptions([]string{"silent"}, false)
 	assert.Equal(t, "", value)
 	assert.False(t, usergroups)
+
+	_, usergroups = umaskPamOptions([]string{"silent"}, true)
+	assert.True(t, usergroups, "the default the module was built with")
+
+	_, usergroups = umaskPamOptions([]string{"NoUserGroups"}, true)
+	assert.False(t, usergroups, "nousergroups turns the built-in default off")
+}
+
+// ubuntuPamUmaskSystem writes the pam_umask.so and libpam-modules package of
+// Ubuntu 27.04 into mem.
+// Measured: Ubuntu 27.04 daily, 2026-12-10, Linux-PAM 1.7.0-8ubuntu1 (the
+// DT_NEEDED and .rodata strings of pam_umask.so, the Version of the
+// libpam-modules stanza of /var/lib/dpkg/status).
+func ubuntuPamUmaskSystem(t *testing.T, mem afero.Fs, version string) {
+	t.Helper()
+	writeMemFSFile(t, mem, "/lib/x86_64-linux-gnu/security/pam_umask.so", elftest.BuildFile(t, elftest.File{
+		Needed: []string{"libpam.so.0", "libc.so.6"},
+		Rodata: []string{"UMASK", "/etc/login.defs", "/etc/default/login", "USERGROUPS_ENAB"},
+	}))
+	writeMemFSFile(t, mem, "/lib/x86_64-linux-gnu/libpam.so.0", elftest.Build(t, "libaudit.so.1", "libc.so.6"))
+	writeMemFSFile(t, mem, "/var/lib/dpkg/status", []byte("Package: libpam-modules\nStatus: install ok installed\nSource: pam\nVersion: "+version+"\n\n"))
+}
+
+func umaskPamUsergroups(t *testing.T, u *mqlUmask) []bool {
+	t.Helper()
+	pam := u.GetPam()
+	require.NoError(t, pam.Error)
+	var res []bool
+	for _, raw := range pam.Data {
+		res = append(res, raw.(*mqlUmaskPamModule).Usergroups.Data)
+	}
+	return res
+}
+
+func TestUmaskPamUsergroups(t *testing.T) {
+	// one service with a pam_umask line per argument list
+	service := []byte("session optional pam_umask.so\n" +
+		"session optional pam_umask.so nousergroups\n" +
+		"session optional pam_umask.so umask=0027\n" +
+		"session optional pam_umask.so umask=0027 nousergroups\n" +
+		"session optional pam_umask.so usergroups\n")
+
+	t.Run("Ubuntu 27.04: built with usergroups on, no UMASK in login.defs", func(t *testing.T) {
+		// Measured: Ubuntu 27.04 daily, 2026-12-10. /etc/login.defs sets
+		// USERGROUPS_ENAB yes and no UMASK. pamtester open_session from
+		// umask 0022, for a user whose primary group has its name: 0002,
+		// 0022, 0007, 0027 (the last line was not run)
+		mem := afero.NewMemMapFs()
+		ubuntuPamUmaskSystem(t, mem, "1.7.0-8ubuntu1")
+		writeMemFSFile(t, mem, "/etc/login.defs", []byte("USERGROUPS_ENAB yes\n"))
+		writeMemFSFile(t, mem, "/etc/pam.d/mqlumask", service)
+		assert.Equal(t, []bool{true, false, true, false, true}, umaskPamUsergroups(t, newTestUmask(t, mem)))
+	})
+
+	t.Run("Ubuntu: USERGROUPS_ENAB decides when login.defs sets UMASK", func(t *testing.T) {
+		// Synthetic: Ubuntu's pam_umask_usergroups_from_login.defs.patch sets
+		// usergroups from USERGROUPS_ENAB after the arguments are parsed,
+		// when there is no umask= argument and login.defs sets UMASK (Ubuntu
+		// 24.04's login.defs sets UMASK 022 and USERGROUPS_ENAB yes)
+		mem := afero.NewMemMapFs()
+		ubuntuPamUmaskSystem(t, mem, "1.5.3-5ubuntu5.7")
+		writeMemFSFile(t, mem, "/etc/login.defs", []byte("UMASK 022\nUSERGROUPS_ENAB yes\n"))
+		writeMemFSFile(t, mem, "/etc/pam.d/mqlumask", service)
+		assert.Equal(t, []bool{true, true, true, false, true}, umaskPamUsergroups(t, newTestUmask(t, mem)),
+			"nousergroups without umask= is overridden")
+
+		mem = afero.NewMemMapFs()
+		ubuntuPamUmaskSystem(t, mem, "1.5.3-5ubuntu5.7")
+		writeMemFSFile(t, mem, "/etc/login.defs", []byte("UMASK 022\nUSERGROUPS_ENAB no\n"))
+		writeMemFSFile(t, mem, "/etc/pam.d/mqlumask", service)
+		assert.Equal(t, []bool{false, false, true, false, false}, umaskPamUsergroups(t, newTestUmask(t, mem)),
+			"usergroups without umask= is overridden")
+	})
+
+	t.Run("Ubuntu 22.04: built with usergroups off", func(t *testing.T) {
+		// Synthetic: Linux-PAM 1.4.0-11ubuntu2.8 has the patch and is built
+		// without --enable-usergroups (its debian/rules)
+		mem := afero.NewMemMapFs()
+		ubuntuPamUmaskSystem(t, mem, "1.4.0-11ubuntu2.8")
+		writeMemFSFile(t, mem, "/etc/login.defs", []byte("UMASK 022\nUSERGROUPS_ENAB yes\n"))
+		writeMemFSFile(t, mem, "/etc/pam.d/mqlumask", service)
+		assert.Equal(t, []bool{true, true, false, false, true}, umaskPamUsergroups(t, newTestUmask(t, mem)))
+	})
 }
 
 func TestIsUmaskModule(t *testing.T) {

@@ -211,6 +211,110 @@ func TestProbePamUmask(t *testing.T) {
 	})
 }
 
+// ubuntu2704DpkgStatus is the libpam-modules stanza of /var/lib/dpkg/status
+// between two other stanzas.
+// Measured: Ubuntu 27.04 daily, 2026-12-10 (Description and Depends left out).
+const ubuntu2704DpkgStatus = `Package: libpam-cap
+Status: install ok installed
+Version: 1:2.75-10ubuntu1
+
+Package: libpam-modules
+Status: install ok installed
+Priority: optional
+Section: admin
+Installed-Size: 1030
+Maintainer: Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>
+Architecture: amd64
+Multi-Arch: same
+Source: pam
+Version: 1.7.0-8ubuntu1
+Replaces: libpam-umask, libpam0g-util
+Provides: libpam-mkhomedir, libpam-motd, libpam-umask
+
+Package: libpam-modules-bin
+Status: install ok installed
+Version: 1.7.0-9
+`
+
+func TestProbePamUmaskUsergroups(t *testing.T) {
+	// Measured: Ubuntu 27.04 daily, 2026-12-10, Linux-PAM 1.7.0-8ubuntu1:
+	// DT_NEEDED and .rodata strings of pam_umask.so and libpam.so.0
+	ubuntuPamUmask := elftest.BuildFile(t, elftest.File{
+		Needed: []string{"libpam.so.0", "libc.so.6"},
+		Rodata: []string{"UMASK", "/etc/login.defs", "/etc/default/login", "USERGROUPS_ENAB"},
+	})
+	ubuntuLibpam := elftest.BuildFile(t, elftest.File{
+		Needed: []string{"libaudit.so.1", "libc.so.6"},
+		Rodata: []string{"/etc/pam.d/%s", "/usr/lib/pam.d/%s"},
+	})
+	// Synthetic: upstream pam_umask, which has no USERGROUPS_ENAB string
+	upstreamPamUmask := elftest.BuildFile(t, elftest.File{
+		Needed: []string{"libpam.so.0", "libc.so.6"},
+		Rodata: []string{"UMASK", "/etc/login.defs", "/etc/default/login"},
+	})
+	system := func(t *testing.T, pamUmask []byte, status string) afero.Fs {
+		t.Helper()
+		fs := afero.NewMemMapFs()
+		require.NoError(t, afero.WriteFile(fs, "/lib/x86_64-linux-gnu/security/pam_umask.so", pamUmask, 0o644))
+		require.NoError(t, afero.WriteFile(fs, "/lib/x86_64-linux-gnu/libpam.so.0", ubuntuLibpam, 0o644))
+		if status != "" {
+			require.NoError(t, afero.WriteFile(fs, "/var/lib/dpkg/status", []byte(status), 0o644))
+		}
+		return fs
+	}
+
+	t.Run("Ubuntu 27.04", func(t *testing.T) {
+		// Measured: pamtester with a bare pam_umask.so gives a user of a
+		// group of the same name 0002 from 0022
+		assert.Equal(t, PamUmask{Found: true, UsergroupsDefault: true, UsergroupsEnab: true},
+			ProbePamUmask(system(t, ubuntuPamUmask, ubuntu2704DpkgStatus)))
+	})
+
+	t.Run("Ubuntu 22.04 package", func(t *testing.T) {
+		// Synthetic: Linux-PAM 1.4.0-11ubuntu2.8 is built without
+		// --enable-usergroups (its debian/rules)
+		status := strings.Replace(ubuntu2704DpkgStatus, "Version: 1.7.0-8ubuntu1", "Version: 1.4.0-11ubuntu2.8", 1)
+		assert.Equal(t, PamUmask{Found: true, UsergroupsEnab: true},
+			ProbePamUmask(system(t, ubuntuPamUmask, status)))
+	})
+
+	t.Run("no dpkg database", func(t *testing.T) {
+		// Synthetic: not a Debian system, the upstream default
+		assert.Equal(t, PamUmask{Found: true}, ProbePamUmask(system(t, upstreamPamUmask, "")))
+	})
+}
+
+func TestDpkgPackageVersion(t *testing.T) {
+	assert.Equal(t, "1.7.0-8ubuntu1", dpkgPackageVersion(strings.NewReader(ubuntu2704DpkgStatus), "libpam-modules"))
+	assert.Equal(t, "1.7.0-9", dpkgPackageVersion(strings.NewReader(ubuntu2704DpkgStatus), "libpam-modules-bin"), "a name that prefixes another is matched whole")
+	assert.Equal(t, "", dpkgPackageVersion(strings.NewReader(ubuntu2704DpkgStatus), "libpam0g"))
+	assert.Equal(t, "", dpkgPackageVersion(strings.NewReader("Package: libpam-modules\nStatus: install ok installed\n\nVersion: 1.7.0-8\n"), "libpam-modules"),
+		"a Version of the next stanza does not count")
+}
+
+func TestDebianPamBuildsUsergroups(t *testing.T) {
+	for version, want := range map[string]bool{
+		// Source: debian/rules of each package, --enable-usergroups or
+		// -Dusergroups=true
+		"1.7.0-8ubuntu1":    true,  // Ubuntu 27.04
+		"1.7.0-5":           true,  // Debian 13
+		"1.5.3-5ubuntu5.7":  true,  // Ubuntu 24.04
+		"1.5.3-1":           true,  // the Debian upload that turned it on
+		"1.5.2-6+deb12u2":   false, // Debian 12
+		"1.4.0-11ubuntu2.8": false, // Ubuntu 22.04
+		"1.3.1-5ubuntu4.7":  false, // Ubuntu 20.04
+		// Synthetic
+		"1:1.5.2-1": false,
+		"1.10.0-1":  true,
+		"2.0-1":     true,
+		"1.5":       false,
+		"":          false,
+		"garbage-1": false,
+	} {
+		assert.Equal(t, want, debianPamBuildsUsergroups(version), version)
+	}
+}
+
 func TestPamVendorDir(t *testing.T) {
 	// Measured: the */pam.d/%s formats in .rodata of libpam.so.0
 	// (`strings libpam.so.0 | grep pam.d`), 2026-12-05

@@ -4,10 +4,14 @@
 package logindefs
 
 import (
+	"bufio"
 	"bytes"
 	"debug/elf"
 	"io"
+	"math"
 	"path"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/afero"
@@ -96,6 +100,15 @@ type PamUmask struct {
 	// VendorDir is the vendor directory libpam was built with
 	// (--enable-vendordir), empty without one.
 	VendorDir string
+	// UsergroupsDefault is set when pam_umask was built with usergroups on
+	// by default (--enable-usergroups, -Dusergroups=true): Debian and
+	// Ubuntu from Linux-PAM 1.5.3. Upstream it is off.
+	UsergroupsDefault bool
+	// UsergroupsEnab is set when pam_umask reads USERGROUPS_ENAB of
+	// login.defs, a patch Ubuntu carries: without a umask= argument and
+	// with UMASK set in login.defs, USERGROUPS_ENAB decides usergroups,
+	// over the usergroups and nousergroups arguments.
+	UsergroupsEnab bool
 }
 
 // ProbePamUmask reads from the pam_umask.so, libpam.so.0 and libeconf.so.0
@@ -137,6 +150,10 @@ func ProbePamUmask(fs afero.Fs) PamUmask {
 			continue
 		}
 		res := PamUmask{Found: true}
+		if mod != nil {
+			res.UsergroupsEnab = elfRodataHas(mod.File, "USERGROUPS_ENAB")
+		}
+		res.UsergroupsDefault = dpkgPamUsergroupsDefault(fs)
 		// pam_umask finds UMASK through libpam, unless it links libeconf
 		// itself
 		econfUser := mod
@@ -228,6 +245,92 @@ func elfVendorDir(f *elf.File) string {
 		return dir
 	}
 	return ""
+}
+
+// elfRodataHas reports whether s is one of the NUL-terminated strings of the
+// .rodata section of f.
+func elfRodataHas(f *elf.File, s string) bool {
+	sec := f.Section(".rodata")
+	if sec == nil {
+		return false
+	}
+	data, err := sec.Data()
+	if err != nil {
+		return false
+	}
+	return slices.ContainsFunc(bytes.Split(data, []byte{0}), func(b []byte) bool { return string(b) == s })
+}
+
+// dpkgStatusFile is dpkg's database of installed packages.
+const dpkgStatusFile = "/var/lib/dpkg/status"
+
+// dpkgPamUsergroupsDefault reports whether the installed libpam-modules
+// package builds pam_umask with usergroups on by default. The binary does not
+// tell: DEFAULT_USERGROUPS_SETTING is a constant in its code.
+func dpkgPamUsergroupsDefault(fs afero.Fs) bool {
+	f, err := fs.Open(dpkgStatusFile)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	return debianPamBuildsUsergroups(dpkgPackageVersion(f, "libpam-modules"))
+}
+
+// dpkgPackageVersion returns the Version of the first stanza of package name
+// in a dpkg status file, empty when it has none.
+func dpkgPackageVersion(r io.Reader, name string) string {
+	scanner := bufio.NewScanner(r)
+	scanner.Buffer(make([]byte, 0, 64*1024), math.MaxInt)
+	inPkg := false
+	for scanner.Scan() {
+		line := scanner.Text()
+		if line == "" {
+			inPkg = false
+			continue
+		}
+		if v, ok := strings.CutPrefix(line, "Package:"); ok {
+			inPkg = strings.TrimSpace(v) == name
+			continue
+		}
+		if !inPkg {
+			continue
+		}
+		if v, ok := strings.CutPrefix(line, "Version:"); ok {
+			return strings.TrimSpace(v)
+		}
+	}
+	return ""
+}
+
+// debianPamBuildsUsergroups reports whether the Debian or Ubuntu Linux-PAM
+// package of version builds pam_umask with usergroups on by default. Debian
+// configures it with --enable-usergroups from 1.5.3-1 (-Dusergroups=true
+// since the switch to meson), Ubuntu from its 1.5.3 merge (24.04).
+func debianPamBuildsUsergroups(version string) bool {
+	if _, rest, ok := strings.Cut(version, ":"); ok {
+		version = rest
+	}
+	if i := strings.LastIndexByte(version, '-'); i >= 0 {
+		version = version[:i]
+	}
+	want := []int{1, 5, 3}
+	parts := strings.FieldsFunc(version, func(r rune) bool { return r < '0' || r > '9' })
+	if len(parts) == 0 {
+		return false
+	}
+	for i, w := range want {
+		n := 0
+		if i < len(parts) {
+			var err error
+			if n, err = strconv.Atoi(parts[i]); err != nil {
+				return false
+			}
+		}
+		if n != w {
+			return n > w
+		}
+	}
+	return true
 }
 
 // PamVendorDir returns the vendor directory the system's libpam was built

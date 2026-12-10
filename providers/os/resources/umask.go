@@ -169,20 +169,59 @@ func (u *mqlUmask) pamUmaskProbe(fs afero.Fs) logindefs.PamUmask {
 }
 
 // pamLoginDefsSetting returns the login.defs UMASK that pam_umask falls back
-// to without a umask= argument. A Linux-PAM built with libeconf reads
-// login.defs, and the drop-ins listed in pamDropIns, through libeconf.
-// Otherwise (Linux-PAM 1.1.8 on SLES 12, 1.3.0 on SLES 15, 1.3.1 on RHEL 8)
-// it reads /etc/login.defs alone, which is also assumed when pam_umask.so
-// cannot be found.
+// to without a umask= argument.
 func (u *mqlUmask) pamLoginDefsSetting() *mqlUmaskSetting {
-	var fs afero.Fs
+	mainPath, dropIns := u.pamLoginDefsFiles()
+	return u.loginDefsSetting(mainPath, dropIns)
+}
+
+// pamLoginDefsFiles returns the login.defs pam_umask reads and the drop-ins
+// it applies after it. A Linux-PAM built with libeconf reads login.defs, and
+// the drop-ins listed in pamDropIns, through libeconf. Otherwise (Linux-PAM
+// 1.1.8 on SLES 12, 1.3.0 on SLES 15, 1.3.1 on RHEL 8) it reads
+// /etc/login.defs alone, which is also assumed when pam_umask.so cannot be
+// found.
+func (u *mqlUmask) pamLoginDefsFiles() (string, []string) {
+	if !u.pamUmaskProbe(u.connFs()).Econf {
+		return defaultLoginDefsConfig, nil
+	}
+	return u.loginDefsPath, u.pamDropIns
+}
+
+// connFs returns the file system of the connection, nil without one.
+func (u *mqlUmask) connFs() afero.Fs {
 	if conn, ok := u.MqlRuntime.Connection.(shared.Connection); ok {
-		fs = conn.FileSystem()
+		return conn.FileSystem()
 	}
-	if !u.pamUmaskProbe(fs).Econf {
-		return u.loginDefsSetting(defaultLoginDefsConfig, nil)
+	return nil
+}
+
+// pamUsergroupsEnab returns the USERGROUPS_ENAB of the login.defs files
+// pam_umask reads: the last one of the last file that sets it. ok is false
+// when none sets it.
+func (u *mqlUmask) pamUsergroupsEnab() (value string, ok bool, err error) {
+	existing := map[string]bool{}
+	for _, src := range u.cachedSources {
+		if src.source == umaskSourceLoginDefs {
+			existing[src.path] = true
+		}
 	}
-	return u.loginDefsSetting(u.loginDefsPath, u.pamDropIns)
+	mainPath, dropIns := u.pamLoginDefsFiles()
+	for _, p := range append([]string{mainPath}, dropIns...) {
+		if !existing[p] {
+			continue
+		}
+		content, err := umaskReadFile(u.MqlRuntime, p)
+		if err != nil {
+			return "", false, err
+		}
+		for _, e := range logindefs.Entries(strings.NewReader(content)) {
+			if e.Key == "USERGROUPS_ENAB" {
+				value, ok = e.Value, true
+			}
+		}
+	}
+	return value, ok, nil
 }
 
 // pamLoginDefsDropIns lists the login.defs drop-ins pam_umask applies after
@@ -218,9 +257,14 @@ func (u *mqlUmask) pam() ([]any, error) {
 	}
 
 	var loginDefs *mqlUmaskSetting
+	var probe logindefs.PamUmask
 	if len(entries) > 0 {
 		loginDefs = u.pamLoginDefsSetting()
+		probe = u.pamUmaskProbe(u.connFs())
 	}
+	// USERGROUPS_ENAB is read once, for the first line that needs it
+	var enabRead, enabSet bool
+	var enab string
 
 	res := []any{}
 	for _, entry := range entries {
@@ -230,7 +274,21 @@ func (u *mqlUmask) pam() ([]any, error) {
 				args = append(args, str)
 			}
 		}
-		_, usergroups := umaskPamOptions(args)
+		value, usergroups := umaskPamOptions(args, probe.UsergroupsDefault)
+		// Ubuntu's pam_umask: without umask= and with UMASK from login.defs,
+		// USERGROUPS_ENAB of login.defs decides, over the arguments
+		if value == "" && loginDefs != nil && probe.UsergroupsEnab {
+			if !enabRead {
+				enab, enabSet, err = u.pamUsergroupsEnab()
+				if err != nil {
+					return nil, err
+				}
+				enabRead = true
+			}
+			if enabSet {
+				usergroups = strings.EqualFold(enab, "yes")
+			}
+		}
 
 		// the umask= argument, else UMASK of login.defs, else UMASK of
 		// /etc/default/login, as pam_umask looks them up
@@ -268,9 +326,10 @@ func umaskPamKey(service string, line int64) string {
 }
 
 // umaskPamOptions reads the umask= argument and the usergroups switch of a
-// pam_umask line. A later argument replaces an earlier one, as pam_umask
-// parses them in order.
-func umaskPamOptions(args []string) (value string, usergroups bool) {
+// pam_umask line, starting from usergroups, the default pam_umask was built
+// with. A later argument replaces an earlier one, as pam_umask parses them in
+// order.
+func umaskPamOptions(args []string, usergroups bool) (value string, _ bool) {
 	for _, a := range args {
 		if v, ok := strings.CutPrefix(a, "umask="); ok {
 			value = v
@@ -424,7 +483,7 @@ func (u *mqlUmask) read() error {
 				args = append(args, str)
 			}
 		}
-		value, _ := umaskPamOptions(args)
+		value, _ := umaskPamOptions(args, false)
 		if value == "" {
 			continue
 		}
