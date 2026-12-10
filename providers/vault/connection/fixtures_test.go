@@ -26,6 +26,8 @@ var fixtureStatus = map[string]int{
 	"pki_empty-certs.json":   http.StatusNotFound,
 	"pki_empty-keys.json":    http.StatusNotFound,
 
+	"ssh-noca-config-ca.json": http.StatusBadRequest,
+
 	"auth-jwt_new-config.json":        http.StatusNotFound,
 	"auth-oidc-config.json":           http.StatusNotFound,
 	"auth-kubernetes_new-config.json": http.StatusNotFound,

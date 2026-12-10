@@ -279,30 +279,33 @@ type mqlVaultPkiIssuerInternal struct {
 // there. Built on its own, one would answer every field with an error or, for
 // an issuer, dereference a nil record, so the init refuses it.
 func initVaultPkiIssuer(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
-	return nil, nil, errNotStandalone("vault.pki.issuer", "issuers")
+	return nil, nil, errNotStandalone("vault.pki.issuer", "pkiEngines { issuers }")
 }
 
 func initVaultPkiRole(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
-	return nil, nil, errNotStandalone("vault.pki.role", "roles")
+	return nil, nil, errNotStandalone("vault.pki.role", "pkiEngines { roles }")
 }
 
 func initVaultPkiKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
-	return nil, nil, errNotStandalone("vault.pki.key", "keys")
+	return nil, nil, errNotStandalone("vault.pki.key", "pkiEngines { keys }")
 }
 
 func initVaultPkiCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
-	return nil, nil, errNotStandalone("vault.pki.certificate", "certificates")
+	return nil, nil, errNotStandalone("vault.pki.certificate", "pkiEngines { certificates }")
 }
 
-func errNotStandalone(resource, field string) error {
-	return fmt.Errorf("%s cannot be created on its own, use vault.pkiEngines { %s }", resource, field)
+// errNotStandalone is the error of a resource that is only built from the
+// list of its parent. query is the path to that list below vault, for
+// example "pkiEngines { issuers }".
+func errNotStandalone(resource, query string) error {
+	return fmt.Errorf("%s cannot be created on its own, use vault.%s", resource, query)
 }
 
 // issuerRecord is the API record of an issuer, an error for an issuer that
 // was not built from the list of its engine.
 func (r *mqlVaultPkiIssuer) issuerRecord() (*connection.PKIIssuer, error) {
 	if r.record == nil {
-		return nil, errNotStandalone("vault.pki.issuer", "issuers")
+		return nil, errNotStandalone("vault.pki.issuer", "pkiEngines { issuers }")
 	}
 	return r.record, nil
 }
@@ -350,7 +353,7 @@ func (r *mqlVaultPki) issuers() ([]any, error) {
 // only this field reports the refusal.
 func (r *mqlVaultPkiIssuer) isDefault() (bool, error) {
 	if r.mount == "" {
-		return false, errNotStandalone("vault.pki.issuer", "issuers")
+		return false, errNotStandalone("vault.pki.issuer", "pkiEngines { issuers }")
 	}
 	pki, err := newPki(r.MqlRuntime, r.mount)
 	if err != nil {
@@ -417,7 +420,7 @@ func (r *mqlVaultPkiIssuer) pki() (*mqlVaultPki, error) {
 // issuer without a key, or whose key is not in the list, has none.
 func (r *mqlVaultPkiIssuer) key() (*mqlVaultPkiKey, error) {
 	if r.mount == "" {
-		return nil, errNotStandalone("vault.pki.issuer", "issuers")
+		return nil, errNotStandalone("vault.pki.issuer", "pkiEngines { issuers }")
 	}
 	if r.KeyId.Data != "" {
 		pki, err := newPki(r.MqlRuntime, r.mount)

@@ -33,6 +33,8 @@ const (
 	ResourceVaultTransitKey        string = "vault.transit.key"
 	ResourceVaultTransitKeyVersion string = "vault.transit.key.version"
 	ResourceVaultKv                string = "vault.kv"
+	ResourceVaultSsh               string = "vault.ssh"
+	ResourceVaultSshRole           string = "vault.ssh.role"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -106,6 +108,14 @@ func init() {
 		"vault.kv": {
 			// to override args, implement: initVaultKv(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createVaultKv,
+		},
+		"vault.ssh": {
+			// to override args, implement: initVaultSsh(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createVaultSsh,
+		},
+		"vault.ssh.role": {
+			Init:   initVaultSshRole,
+			Create: createVaultSshRole,
 		},
 	}
 }
@@ -249,6 +259,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"vault.kvEngines": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVault).GetKvEngines()).ToDataRes(types.Array(types.Resource("vault.kv")))
+	},
+	"vault.sshEngines": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVault).GetSshEngines()).ToDataRes(types.Array(types.Resource("vault.ssh")))
 	},
 	"vault.listeners": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVault).GetListeners()).ToDataRes(types.Array(types.Resource("vault.listener")))
@@ -952,6 +965,96 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"vault.kv.deleteVersionAfterSeconds": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVaultKv).GetDeleteVersionAfterSeconds()).ToDataRes(types.Int)
 	},
+	"vault.ssh.path": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultSsh).GetPath()).ToDataRes(types.String)
+	},
+	"vault.ssh.secretsEngine": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultSsh).GetSecretsEngine()).ToDataRes(types.Resource("vault.secretsEngine"))
+	},
+	"vault.ssh.caPublicKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultSsh).GetCaPublicKey()).ToDataRes(types.String)
+	},
+	"vault.ssh.caKeyAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultSsh).GetCaKeyAlgorithm()).ToDataRes(types.String)
+	},
+	"vault.ssh.caKeyBits": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultSsh).GetCaKeyBits()).ToDataRes(types.Int)
+	},
+	"vault.ssh.caKeyFingerprint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultSsh).GetCaKeyFingerprint()).ToDataRes(types.String)
+	},
+	"vault.ssh.roles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultSsh).GetRoles()).ToDataRes(types.Array(types.Resource("vault.ssh.role")))
+	},
+	"vault.ssh.role.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultSshRole).GetName()).ToDataRes(types.String)
+	},
+	"vault.ssh.role.ssh": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultSshRole).GetSsh()).ToDataRes(types.Resource("vault.ssh"))
+	},
+	"vault.ssh.role.keyType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultSshRole).GetKeyType()).ToDataRes(types.String)
+	},
+	"vault.ssh.role.algorithmSigner": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultSshRole).GetAlgorithmSigner()).ToDataRes(types.String)
+	},
+	"vault.ssh.role.allowedUserKeyLengths": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultSshRole).GetAllowedUserKeyLengths()).ToDataRes(types.Map(types.String, types.Array(types.Int)))
+	},
+	"vault.ssh.role.allowUserCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultSshRole).GetAllowUserCertificates()).ToDataRes(types.Bool)
+	},
+	"vault.ssh.role.allowHostCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultSshRole).GetAllowHostCertificates()).ToDataRes(types.Bool)
+	},
+	"vault.ssh.role.allowedUsers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultSshRole).GetAllowedUsers()).ToDataRes(types.Array(types.String))
+	},
+	"vault.ssh.role.defaultUser": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultSshRole).GetDefaultUser()).ToDataRes(types.String)
+	},
+	"vault.ssh.role.allowedDomains": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultSshRole).GetAllowedDomains()).ToDataRes(types.Array(types.String))
+	},
+	"vault.ssh.role.allowSubdomains": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultSshRole).GetAllowSubdomains()).ToDataRes(types.Bool)
+	},
+	"vault.ssh.role.allowBareDomains": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultSshRole).GetAllowBareDomains()).ToDataRes(types.Bool)
+	},
+	"vault.ssh.role.allowEmptyPrincipals": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultSshRole).GetAllowEmptyPrincipals()).ToDataRes(types.Bool)
+	},
+	"vault.ssh.role.allowedExtensions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultSshRole).GetAllowedExtensions()).ToDataRes(types.Array(types.String))
+	},
+	"vault.ssh.role.defaultExtensions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultSshRole).GetDefaultExtensions()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"vault.ssh.role.allowedCriticalOptions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultSshRole).GetAllowedCriticalOptions()).ToDataRes(types.Array(types.String))
+	},
+	"vault.ssh.role.defaultCriticalOptions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultSshRole).GetDefaultCriticalOptions()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"vault.ssh.role.ttlSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultSshRole).GetTtlSeconds()).ToDataRes(types.Int)
+	},
+	"vault.ssh.role.maxTtlSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultSshRole).GetMaxTtlSeconds()).ToDataRes(types.Int)
+	},
+	"vault.ssh.role.notBeforeSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultSshRole).GetNotBeforeSeconds()).ToDataRes(types.Int)
+	},
+	"vault.ssh.role.cidrList": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultSshRole).GetCidrList()).ToDataRes(types.Array(types.String))
+	},
+	"vault.ssh.role.excludeCidrList": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultSshRole).GetExcludeCidrList()).ToDataRes(types.Array(types.String))
+	},
+	"vault.ssh.role.port": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultSshRole).GetPort()).ToDataRes(types.Int)
+	},
 }
 
 func GetData(resource plugin.Resource, field string, args map[string]*llx.RawData) *plugin.DataRes {
@@ -1062,6 +1165,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"vault.kvEngines": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlVault).KvEngines, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vault.sshEngines": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVault).SshEngines, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"vault.listeners": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2064,6 +2171,134 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlVaultKv).DeleteVersionAfterSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
+	"vault.ssh.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultSsh).__id, ok = v.Value.(string)
+		return
+	},
+	"vault.ssh.path": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultSsh).Path, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vault.ssh.secretsEngine": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultSsh).SecretsEngine, ok = plugin.RawToTValue[*mqlVaultSecretsEngine](v.Value, v.Error)
+		return
+	},
+	"vault.ssh.caPublicKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultSsh).CaPublicKey, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vault.ssh.caKeyAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultSsh).CaKeyAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vault.ssh.caKeyBits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultSsh).CaKeyBits, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vault.ssh.caKeyFingerprint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultSsh).CaKeyFingerprint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vault.ssh.roles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultSsh).Roles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vault.ssh.role.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultSshRole).__id, ok = v.Value.(string)
+		return
+	},
+	"vault.ssh.role.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultSshRole).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vault.ssh.role.ssh": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultSshRole).Ssh, ok = plugin.RawToTValue[*mqlVaultSsh](v.Value, v.Error)
+		return
+	},
+	"vault.ssh.role.keyType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultSshRole).KeyType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vault.ssh.role.algorithmSigner": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultSshRole).AlgorithmSigner, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vault.ssh.role.allowedUserKeyLengths": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultSshRole).AllowedUserKeyLengths, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"vault.ssh.role.allowUserCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultSshRole).AllowUserCertificates, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vault.ssh.role.allowHostCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultSshRole).AllowHostCertificates, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vault.ssh.role.allowedUsers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultSshRole).AllowedUsers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vault.ssh.role.defaultUser": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultSshRole).DefaultUser, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vault.ssh.role.allowedDomains": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultSshRole).AllowedDomains, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vault.ssh.role.allowSubdomains": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultSshRole).AllowSubdomains, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vault.ssh.role.allowBareDomains": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultSshRole).AllowBareDomains, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vault.ssh.role.allowEmptyPrincipals": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultSshRole).AllowEmptyPrincipals, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vault.ssh.role.allowedExtensions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultSshRole).AllowedExtensions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vault.ssh.role.defaultExtensions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultSshRole).DefaultExtensions, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"vault.ssh.role.allowedCriticalOptions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultSshRole).AllowedCriticalOptions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vault.ssh.role.defaultCriticalOptions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultSshRole).DefaultCriticalOptions, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"vault.ssh.role.ttlSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultSshRole).TtlSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vault.ssh.role.maxTtlSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultSshRole).MaxTtlSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vault.ssh.role.notBeforeSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultSshRole).NotBeforeSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vault.ssh.role.cidrList": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultSshRole).CidrList, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vault.ssh.role.excludeCidrList": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultSshRole).ExcludeCidrList, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vault.ssh.role.port": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultSshRole).Port, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
 }
 
 func SetData(resource plugin.Resource, field string, val *llx.RawData) error {
@@ -2117,6 +2352,7 @@ type mqlVault struct {
 	PkiEngines                           plugin.TValue[[]any]
 	TransitEngines                       plugin.TValue[[]any]
 	KvEngines                            plugin.TValue[[]any]
+	SshEngines                           plugin.TValue[[]any]
 	Listeners                            plugin.TValue[[]any]
 	RawStorageEndpoint                   plugin.TValue[bool]
 	UiEnabled                            plugin.TValue[bool]
@@ -2359,6 +2595,22 @@ func (c *mqlVault) GetKvEngines() *plugin.TValue[[]any] {
 		}
 
 		return c.kvEngines()
+	})
+}
+
+func (c *mqlVault) GetSshEngines() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SshEngines, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vault", c.__id, "sshEngines")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.sshEngines()
 	})
 }
 
@@ -4610,4 +4862,276 @@ func (c *mqlVaultKv) GetDeleteVersionAfterSeconds() *plugin.TValue[int64] {
 	return plugin.GetOrCompute[int64](&c.DeleteVersionAfterSeconds, func() (int64, error) {
 		return c.deleteVersionAfterSeconds()
 	})
+}
+
+// mqlVaultSsh for the vault.ssh resource
+type mqlVaultSsh struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlVaultSshInternal
+	Path             plugin.TValue[string]
+	SecretsEngine    plugin.TValue[*mqlVaultSecretsEngine]
+	CaPublicKey      plugin.TValue[string]
+	CaKeyAlgorithm   plugin.TValue[string]
+	CaKeyBits        plugin.TValue[int64]
+	CaKeyFingerprint plugin.TValue[string]
+	Roles            plugin.TValue[[]any]
+}
+
+// createVaultSsh creates a new instance of this resource
+func createVaultSsh(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlVaultSsh{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("vault.ssh", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlVaultSsh) MqlName() string {
+	return "vault.ssh"
+}
+
+func (c *mqlVaultSsh) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlVaultSsh) GetPath() *plugin.TValue[string] {
+	return &c.Path
+}
+
+func (c *mqlVaultSsh) GetSecretsEngine() *plugin.TValue[*mqlVaultSecretsEngine] {
+	return plugin.GetOrCompute[*mqlVaultSecretsEngine](&c.SecretsEngine, func() (*mqlVaultSecretsEngine, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vault.ssh", c.__id, "secretsEngine")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlVaultSecretsEngine), nil
+			}
+		}
+
+		return c.secretsEngine()
+	})
+}
+
+func (c *mqlVaultSsh) GetCaPublicKey() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CaPublicKey, func() (string, error) {
+		return c.caPublicKey()
+	})
+}
+
+func (c *mqlVaultSsh) GetCaKeyAlgorithm() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CaKeyAlgorithm, func() (string, error) {
+		return c.caKeyAlgorithm()
+	})
+}
+
+func (c *mqlVaultSsh) GetCaKeyBits() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.CaKeyBits, func() (int64, error) {
+		return c.caKeyBits()
+	})
+}
+
+func (c *mqlVaultSsh) GetCaKeyFingerprint() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CaKeyFingerprint, func() (string, error) {
+		return c.caKeyFingerprint()
+	})
+}
+
+func (c *mqlVaultSsh) GetRoles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Roles, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vault.ssh", c.__id, "roles")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.roles()
+	})
+}
+
+// mqlVaultSshRole for the vault.ssh.role resource
+type mqlVaultSshRole struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlVaultSshRoleInternal
+	Name                   plugin.TValue[string]
+	Ssh                    plugin.TValue[*mqlVaultSsh]
+	KeyType                plugin.TValue[string]
+	AlgorithmSigner        plugin.TValue[string]
+	AllowedUserKeyLengths  plugin.TValue[map[string]any]
+	AllowUserCertificates  plugin.TValue[bool]
+	AllowHostCertificates  plugin.TValue[bool]
+	AllowedUsers           plugin.TValue[[]any]
+	DefaultUser            plugin.TValue[string]
+	AllowedDomains         plugin.TValue[[]any]
+	AllowSubdomains        plugin.TValue[bool]
+	AllowBareDomains       plugin.TValue[bool]
+	AllowEmptyPrincipals   plugin.TValue[bool]
+	AllowedExtensions      plugin.TValue[[]any]
+	DefaultExtensions      plugin.TValue[map[string]any]
+	AllowedCriticalOptions plugin.TValue[[]any]
+	DefaultCriticalOptions plugin.TValue[map[string]any]
+	TtlSeconds             plugin.TValue[int64]
+	MaxTtlSeconds          plugin.TValue[int64]
+	NotBeforeSeconds       plugin.TValue[int64]
+	CidrList               plugin.TValue[[]any]
+	ExcludeCidrList        plugin.TValue[[]any]
+	Port                   plugin.TValue[int64]
+}
+
+// createVaultSshRole creates a new instance of this resource
+func createVaultSshRole(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlVaultSshRole{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("vault.ssh.role", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlVaultSshRole) MqlName() string {
+	return "vault.ssh.role"
+}
+
+func (c *mqlVaultSshRole) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlVaultSshRole) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlVaultSshRole) GetSsh() *plugin.TValue[*mqlVaultSsh] {
+	return plugin.GetOrCompute[*mqlVaultSsh](&c.Ssh, func() (*mqlVaultSsh, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vault.ssh.role", c.__id, "ssh")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlVaultSsh), nil
+			}
+		}
+
+		return c.ssh()
+	})
+}
+
+func (c *mqlVaultSshRole) GetKeyType() *plugin.TValue[string] {
+	return &c.KeyType
+}
+
+func (c *mqlVaultSshRole) GetAlgorithmSigner() *plugin.TValue[string] {
+	return &c.AlgorithmSigner
+}
+
+func (c *mqlVaultSshRole) GetAllowedUserKeyLengths() *plugin.TValue[map[string]any] {
+	return &c.AllowedUserKeyLengths
+}
+
+func (c *mqlVaultSshRole) GetAllowUserCertificates() *plugin.TValue[bool] {
+	return &c.AllowUserCertificates
+}
+
+func (c *mqlVaultSshRole) GetAllowHostCertificates() *plugin.TValue[bool] {
+	return &c.AllowHostCertificates
+}
+
+func (c *mqlVaultSshRole) GetAllowedUsers() *plugin.TValue[[]any] {
+	return &c.AllowedUsers
+}
+
+func (c *mqlVaultSshRole) GetDefaultUser() *plugin.TValue[string] {
+	return &c.DefaultUser
+}
+
+func (c *mqlVaultSshRole) GetAllowedDomains() *plugin.TValue[[]any] {
+	return &c.AllowedDomains
+}
+
+func (c *mqlVaultSshRole) GetAllowSubdomains() *plugin.TValue[bool] {
+	return &c.AllowSubdomains
+}
+
+func (c *mqlVaultSshRole) GetAllowBareDomains() *plugin.TValue[bool] {
+	return &c.AllowBareDomains
+}
+
+func (c *mqlVaultSshRole) GetAllowEmptyPrincipals() *plugin.TValue[bool] {
+	return &c.AllowEmptyPrincipals
+}
+
+func (c *mqlVaultSshRole) GetAllowedExtensions() *plugin.TValue[[]any] {
+	return &c.AllowedExtensions
+}
+
+func (c *mqlVaultSshRole) GetDefaultExtensions() *plugin.TValue[map[string]any] {
+	return &c.DefaultExtensions
+}
+
+func (c *mqlVaultSshRole) GetAllowedCriticalOptions() *plugin.TValue[[]any] {
+	return &c.AllowedCriticalOptions
+}
+
+func (c *mqlVaultSshRole) GetDefaultCriticalOptions() *plugin.TValue[map[string]any] {
+	return &c.DefaultCriticalOptions
+}
+
+func (c *mqlVaultSshRole) GetTtlSeconds() *plugin.TValue[int64] {
+	return &c.TtlSeconds
+}
+
+func (c *mqlVaultSshRole) GetMaxTtlSeconds() *plugin.TValue[int64] {
+	return &c.MaxTtlSeconds
+}
+
+func (c *mqlVaultSshRole) GetNotBeforeSeconds() *plugin.TValue[int64] {
+	return &c.NotBeforeSeconds
+}
+
+func (c *mqlVaultSshRole) GetCidrList() *plugin.TValue[[]any] {
+	return &c.CidrList
+}
+
+func (c *mqlVaultSshRole) GetExcludeCidrList() *plugin.TValue[[]any] {
+	return &c.ExcludeCidrList
+}
+
+func (c *mqlVaultSshRole) GetPort() *plugin.TValue[int64] {
+	return &c.Port
 }

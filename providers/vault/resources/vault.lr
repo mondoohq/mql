@@ -14,7 +14,8 @@ option root = "vault"
 // cluster state come from the health endpoints, `secretsEngines`,
 // `authMethods`, `auditDevices` and `policies` list what is configured, and
 // `pkiEngines` gives the certificate authorities, issuing roles and stored
-// certificates of every PKI secrets engine. No field returns a secret value.
+// certificates of every PKI secrets engine, `sshEngines` the SSH certificate
+// authorities and their signing roles. No field returns a secret value.
 vault @root {
   // Address of the server the connection was made to
   address string
@@ -88,6 +89,8 @@ vault @root {
   transitEngines() []vault.transit
   // KV secrets engines mounted on the server, of both versions
   kvEngines() []vault.kv
+  // SSH secrets engines mounted on the server
+  sshEngines() []vault.ssh
   // Listeners the server accepts requests on
   //
   // From the configuration the server runs with. Vault and OpenBao report
@@ -922,4 +925,137 @@ vault.kv @defaults("path version") {
   //
   // Zero means versions are kept until they are replaced. Null for version 1.
   deleteVersionAfterSeconds() int
+}
+
+// Vault SSH secrets engine
+//
+// An SSH secrets engine: the certificate authority that signs SSH user and
+// host certificates, with the algorithm, size and fingerprint of its key, and
+// the `roles` that decide what is signed. Every host and user that trusts the
+// CA public key accepts the certificates it signs.
+vault.ssh @defaults("path caKeyAlgorithm caKeyBits") {
+  // Path the engine is mounted at, with a trailing slash
+  path string
+  // Secrets engine mount of this SSH engine
+  secretsEngine() vault.secretsEngine
+  // Public key of the CA in OpenSSH format
+  //
+  // Null when no CA key is configured on the engine.
+  caPublicKey() string
+  // Key type of the CA, for example ssh-ed25519, ssh-rsa or ecdsa-sha2-nistp256
+  //
+  // Null when no CA key is configured or the key cannot be read.
+  caKeyAlgorithm() string
+  // Size of the CA key in bits
+  //
+  // The RSA modulus length, the ECDSA curve size, or 256 for Ed25519. Null
+  // when no CA key is configured or its size is not known.
+  caKeyBits() int
+  // SHA-256 fingerprint of the CA key as ssh-keygen prints it
+  //
+  // Null when no CA key is configured or the key cannot be read.
+  caKeyFingerprint() string
+  // Roles of the engine
+  roles() []vault.ssh.role
+}
+
+// Vault SSH role
+//
+// A role of an SSH secrets engine. A role of key type ca signs SSH
+// certificates with the CA of the engine: `algorithmSigner` is the signature
+// algorithm, `allowedUserKeyLengths` the client key types and sizes it
+// signs, and the principals, extensions and TTLs what the certificates may
+// carry. A role of key type otp issues one-time passwords for the Vault SSH
+// helper. The fields of one key type are null in the roles of the other.
+vault.ssh.role @defaults("name keyType algorithmSigner") {
+  // Name of the role
+  name string
+  // SSH secrets engine the role belongs to
+  ssh() vault.ssh
+  // Key type of the role, ca or otp
+  keyType string
+  // Signature algorithm of the certificates the role signs
+  //
+  // One of ssh-rsa, rsa-sha2-256, rsa-sha2-512 or default. ssh-rsa signs with
+  // SHA-1. default signs with rsa-sha2-256 when the CA key is RSA, and with
+  // the only algorithm of the CA key otherwise. Null for otp roles.
+  algorithmSigner string
+  // Key types the role signs, each with the key sizes in bits it accepts
+  //
+  // A key type that is not listed is refused. Empty means that every key
+  // type and size is signed, RSA keys of 1024 bits included. Null for otp
+  // roles.
+  allowedUserKeyLengths map[string][]int
+  // Whether the role signs user certificates
+  //
+  // Null for otp roles.
+  allowUserCertificates bool
+  // Whether the role signs host certificates
+  //
+  // Null for otp roles.
+  allowHostCertificates bool
+  // Users the role signs certificates or issues passwords for
+  //
+  // `*` allows any user.
+  allowedUsers []string
+  // User the role uses when a request names none
+  defaultUser string
+  // Domains the host certificates of the role may name
+  //
+  // Null for otp roles.
+  allowedDomains []string
+  // Whether host certificates may name subdomains of the allowed domains
+  //
+  // Null for otp roles.
+  allowSubdomains bool
+  // Whether host certificates may name the allowed domains themselves
+  //
+  // Null for otp roles.
+  allowBareDomains bool
+  // Whether the role signs certificates without principals
+  //
+  // A certificate without principals is valid for every user or host. Null
+  // for otp roles.
+  allowEmptyPrincipals bool
+  // Extensions a request may ask for
+  //
+  // `*` allows any extension. Empty means a request may ask for none, and the
+  // certificates carry the default extensions only. Null for otp roles.
+  allowedExtensions []string
+  // Extensions the certificates carry when a request asks for none
+  //
+  // Null for otp roles.
+  defaultExtensions map[string]string
+  // Critical options a request may ask for
+  //
+  // Null for otp roles.
+  allowedCriticalOptions []string
+  // Critical options the certificates carry when a request asks for none
+  //
+  // For example force-command or source-address. Null for otp roles.
+  defaultCriticalOptions map[string]string
+  // Default lifetime of a certificate in seconds
+  //
+  // Zero means the default of the mount. Null for otp roles.
+  ttlSeconds int
+  // Maximum lifetime of a certificate in seconds
+  //
+  // Zero means the maximum of the mount. Null for otp roles.
+  maxTtlSeconds int
+  // Seconds the start of validity is set back to tolerate clock skew
+  //
+  // Null for otp roles.
+  notBeforeSeconds int
+  // Networks of the hosts an otp role issues passwords for
+  //
+  // Null for ca roles.
+  cidrList []string
+  // Networks left out of cidrList
+  //
+  // Null for ca roles.
+  excludeCidrList []string
+  // SSH port of the hosts an otp role issues passwords for
+  //
+  // Null for ca roles.
+  port int
 }
