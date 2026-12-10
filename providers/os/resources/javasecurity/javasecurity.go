@@ -125,10 +125,12 @@ func regular(fi fs.FileInfo) bool {
 // after it, which must also be the same kind of file with the same owner. It
 // returns the handle's FileInfo.
 //
-// Where the handle reports no owner but the path did (an open file of a
-// running container is described by the Docker archive API, without one),
-// the handle carries the owner the path reported, which was vetted before
-// the open.
+// Some handles know the owner only once the content is read: an open file of
+// a running container is described by the Docker archive API, which has no
+// owner, until the copied archive's header names it. Such a handle is
+// stat'ed again after the read, and the content is kept only if it then
+// names the owner the path reported and passes allow; a handle that never
+// names an owner where the path did is refused.
 func readFile(fsys afero.Fs, p string, allow func(fs.FileInfo) bool) ([]byte, fs.FileInfo, error) {
 	pre, err := fsys.Stat(p)
 	if err != nil {
@@ -150,13 +152,9 @@ func readFile(fsys afero.Fs, p string, allow func(fs.FileInfo) bool) ([]byte, fs
 		return nil, nil, err
 	}
 	preOwner, preKnown := fileOwner(pre)
-	owner, known := fileOwner(fi)
-	if preKnown && !known {
-		fi = ownedAs{FileInfo: fi, sys: pre.Sys()}
-		owner, known = preOwner, true
-	}
-	if !regular(fi) || fi.Size() > maxFileSize || !allow(fi) ||
-		preKnown != known || preOwner != owner {
+	_, known := fileOwner(fi)
+	ownerAfterRead := preKnown && !known
+	if !sameFile(fi, preOwner, preKnown, allow, ownerAfterRead) {
 		return nil, nil, fs.ErrPermission
 	}
 	data, err := io.ReadAll(io.LimitReader(f, maxFileSize+1))
@@ -166,17 +164,30 @@ func readFile(fsys afero.Fs, p string, allow func(fs.FileInfo) bool) ([]byte, fs
 	if len(data) > maxFileSize {
 		return nil, nil, fs.ErrInvalid
 	}
+	if ownerAfterRead {
+		if fi, err = f.Stat(); err != nil {
+			return nil, nil, err
+		}
+		if !sameFile(fi, preOwner, preKnown, allow, false) {
+			return nil, nil, fs.ErrPermission
+		}
+	}
 	return data, fi, nil
 }
 
-// ownedAs describes an open file that reports no owner with the owner its
-// path reported, in sys.
-type ownedAs struct {
-	fs.FileInfo
-	sys any
+// sameFile reports whether the handle described by fi is a regular file that
+// allow accepts, with the owner the path reported. With ownerLater, the
+// handle does not know its owner yet, and only its kind and size are vetted.
+func sameFile(fi fs.FileInfo, preOwner int64, preKnown bool, allow func(fs.FileInfo) bool, ownerLater bool) bool {
+	if !regular(fi) || fi.Size() > maxFileSize {
+		return false
+	}
+	if ownerLater {
+		return true
+	}
+	owner, known := fileOwner(fi)
+	return allow(fi) && preKnown == known && preOwner == owner
 }
-
-func (o ownedAs) Sys() any { return o.sys }
 
 func anyFile(fs.FileInfo) bool { return true }
 
