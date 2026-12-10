@@ -670,9 +670,10 @@ func TestSshdConfigHostPublicKeys(t *testing.T) {
 	t.Run("OpenSSH 10.6 defaults include the ML-DSA hybrid key", func(t *testing.T) {
 		// Measured: alpine:3.25 (OpenSSH_10.6p2), 2026-12-05. The default
 		// configuration sets no HostKey, sshd -T lists rsa, ecdsa, ed25519
-		// and mldsa44_ed25519, and ssh-keygen -lf printed this fingerprint for
-		// the ML-DSA key. Only the ed25519 and ML-DSA .pub files are given.
-		mldsa := hostKeyRow{"/etc/ssh/ssh_host_mldsa44_ed25519_key", "ssh-mldsa44-ed25519", "SHA256:8dKCt/UjXiQeVRHX5aLRfYc9rGJhSA3zCEmI7+Hb0+Y", 0}
+		// and mldsa44_ed25519, and ssh-keygen -lf printed this fingerprint and
+		// 512 bits for the ML-DSA key. Only the ed25519 and ML-DSA .pub files
+		// are given.
+		mldsa := hostKeyRow{"/etc/ssh/ssh_host_mldsa44_ed25519_key", "ssh-mldsa44-ed25519", "SHA256:8dKCt/UjXiQeVRHX5aLRfYc9rGJhSA3zCEmI7+Hb0+Y", 512}
 		conn, err := mock.New(0, &inventory.Asset{Platform: linuxPlatform}, mock.WithData(&mock.TomlData{
 			Files: pubFiles(map[string]string{
 				"/etc/ssh/sshd_config":                      "PermitRootLogin no\n",

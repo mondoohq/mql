@@ -129,7 +129,8 @@ func TestParseKeepsKeysOfTypesXCryptoCannotRead(t *testing.T) {
 	assert.Equal(t, "ssh-mldsa44-ed25519", mldsa.Type)
 	assert.Equal(t, "mldsa@test", mldsa.Label)
 	assert.Equal(t, []string{`from="192.0.2.0/24"`, `command="echo hi"`}, mldsa.Options)
-	assert.Equal(t, int64(0), mldsa.Bits())
+	// ssh-keygen -lf printed 512 bits for it.
+	assert.Equal(t, int64(512), mldsa.Bits())
 	assert.Equal(t, "SHA256:zD8V7Av6Y8DMslW8EJl8lT1St1wp/0B+XjjB0kKlT+w", fingerprint(mldsa.Blob))
 	assert.Equal(t, strings.Fields(measuredUserMLDSA)[1], mldsa.Base64Key())
 }

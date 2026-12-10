@@ -14,6 +14,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/mock"
+	"go.mondoo.com/mql/types"
 )
 
 // sles161SshFiles are the ssh client files of a SLES 16.1 host, read from
@@ -111,8 +112,25 @@ func TestKnownHostKeyBits(t *testing.T) {
 	assert.Equal(t, int64(256), knownHostKeyBits("ssh-ed25519", "AAAAC3NzaC1lZDI1NTE5AAAAIKOLPz04qAoWL7bi5jxBc9P8mnTvGI7XoEqkNu3bgj/e"))
 	assert.Equal(t, int64(384), knownHostKeyBits("ecdsa-sha2-nistp384", "AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBF43uIf2DWnNAki9MnrXmLfeKLz8UraOgrUbtBe6LsRfztiHNGHvUwX6qI3dyxO+H+H0nhVjFQwPXKsQeHB9CwDQ17NwPKQpeS3bTmNVu4i2u8cgdsPdbxIj1QrKU0ZNmg=="))
 
+	// Measured: ubuntu 27.04 (OpenSSH_10.6p2), 2026-12-10, a key from
+	// ssh-keygen -t mldsa44-ed25519, for which ssh-keygen -lf printed 512 bits.
+	assert.Equal(t, int64(512), knownHostKeyBits("ssh-mldsa44-ed25519", measuredMLDSA44Ed25519Key))
+
 	// Synthetic: a key that does not decode has no size; no target showed this.
 	assert.Equal(t, int64(0), knownHostKeyBits("ssh-rsa", "not-base64"))
+}
+
+// measuredMLDSA44Ed25519Key is the base64 key of an ssh-keygen -t
+// mldsa44-ed25519 key on ubuntu 27.04 (OpenSSH_10.6p2), 2026-12-10.
+const measuredMLDSA44Ed25519Key = "AAAAE3NzaC1tbGRzYTQ0LWVkMjU1MTkAAAVAaM4Xc31Fkwv1iLSJ/MkTGu9zmGNaGD61ooexNBbFhzUEToXOvOivqTYqJa1wJWHqij+KrRWEB1iJvOpJg0D1AeTZCZvWKqcVok+Lh4ElFIf3WPZmB6RquS1Y0DVaAH7hjEVlZei9cLiufpMoWVAMxDAIBbK7GO+KDri1oERD1eT0QzghqVNpwCbuxDYaYslsPdskG9xRg+aexMFGOrC/c9dNJqVV1SD/6OPiSujqgLIWbLYD2THC4DhcPJjgSCCkR6RsxRAwq90mkMX2j/3yQQiIF4eaAjEl9pldyVkkQPSiBDCQSqTXbzTWGa8dEsmO0Cd5DGoPSXHWt22XbXpuomCnkjmtzVefyj/kFXy4HvmVRmUmmucf3YHDY4Bwp5yYi4NPFb49Gb6ECoo+glYlEZo5UZLASvoERyG1HboLrm2CNVKFnMf9ACpYHZ0q+dIBTRjFp1K8OeSt6dMgIElUMYO/EmIT4bJDvMJMtIqtd/BTZQiiToTcSeokEjA8jILNu6L7FuDx67GuFJxAdFOZMRWjMwAIRSLRruBEHvXd/ZE/AUhcdQwFCXUeoKMa9hp31xSxZfFaZGWDphHmEhuLoPuThfwVYBxtslmVFUkwi4oxL3cBfI5A4Vmoi9ZnbXQW+VhFBqu23o3GqIHyqLgiYCmlEmIk0DFKhAk/3iSBFUEtEPwCMlRRZDxOVFVVMaZDWUq37MYrtDwpuDqc1bI4Fe7bMWPNyeoP4rx84IuwjyNg1I8GPi0iZzQ+e28uRfkArWeZTFsQ3l2zJ+VKh7E0AUWS+A3pyDHWECHCUgv0vlt0WHLvk4AJ4kwMf0Gy20UTeNPkLkehARDS+LbLNJ7D68VuADatuMGD4Yt+bXmF+PyhzkhOB0jDhGyC9LVO4V3eHMxaEKwtRK5Md4+WzjrJTlZ9IuSQeNUmGy6rcBnbGvwUbB3MbwkW8MANZclxX/DRZudpy+r2mVKbWYG1vhNfrdX7MUO7u4UAH3vdoIqC0JYieBuaAFv3BzQzswTTOeGW6gsyBedFkgf4gMuNoVsY8e9SH+tHYoNLISLZpreEYZvT1ZOo3U/R7r20uHcvfpmqcMzLbQMd4ub7c0IVOwIGtcn+vf5O/nPULMVJAz5Pf2Wus1L6xvGcY0Ljd3iIjjwZc2+j2iDWK7zFVRFwuTpJ4OrOnQw5miHaT0rhlkRWTRgxn7f+e6lYTL+DlRfHU+SX1HQJQiuMnlSwglHGJu0bpsqJQEqQRuuU5E38QXH+2eonSZkJxGMvmSXT9hm97hL83KpUVTnixXQS0gcO/55EtUg+Vt1dgxiCvY/5Vbqw7pTqx7pVmssV6tQ4SvadUPAV4uzvumLKalTU+fGaql9mjo+ArXJgW6L8/4crA5v1OI+FAHgISYHpaKp9bpnxJq9Jf/XqfSDECougj/s6lEE7Pd0eLpbRSf6vOeYwJOWgqywFhesWyhZDsfK4tcNTQs1ZDBXdxkgqtZpHh7vQY3XalbgCggEd5qwRQQuMQCX2SXCfPncYDvo0MYsYnFzbK1A2MxDvxzElPBoJv+mMJ7Ql5tbVk0TouRVaPraxQ01YncCe1xo5ktJOwfEkt0MBJZdxFqHO7VVQl4/KmtItsDZ2kj3w1uyJLmXZBv3b9veARUjK4XXs5jGmvhHoe4JTBQJbSbBrOcLX+2T4RP8kg2uhlbp1S56IZlbifOtDzbkonu1HFnR3yb8eANCRN97Vgs9Xch+Raj0YQYgoMGv6NpQY0fkTQmoI2QEyWGH9rO8WqULRQDujHRimWw/SAo2D+yu3"
+
+func TestSshKeyBitsData(t *testing.T) {
+	// Synthetic: a size that is not known (0, as for a security-key type) is
+	// null; no target showed this.
+	unknown := sshKeyBitsData(0)
+	assert.Equal(t, types.Nil, unknown.Type)
+	assert.Nil(t, unknown.Value)
+	assert.Equal(t, llx.IntData(512), sshKeyBitsData(512))
 }
 
 // Measured: macOS 27.2, OpenSSH 10.5p1, 2026-12-09. The system configuration

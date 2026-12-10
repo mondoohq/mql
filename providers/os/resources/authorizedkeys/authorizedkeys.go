@@ -39,9 +39,11 @@ func (e Entry) Base64Key() string {
 }
 
 // Bits returns the key size in bits of the entry's public key. It unwraps SSH
-// certificates to inspect the underlying key and returns 0 when the key type is
-// unknown or does not expose an underlying crypto public key (e.g., security-key
-// backed keys that do not implement ssh.CryptoPublicKey).
+// certificates to inspect the underlying key. For a key type
+// golang.org/x/crypto/ssh does not know it is the size ssh-keygen -l prints
+// (512 for ssh-mldsa44-ed25519). It returns 0 when the size is not known,
+// such as for a security-key backed key, which does not implement
+// ssh.CryptoPublicKey.
 func (e Entry) Bits() int64 {
 	if e.Key == nil {
 		return e.bits

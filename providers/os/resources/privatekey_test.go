@@ -12,6 +12,7 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/asn1"
+	"encoding/base64"
 	"encoding/pem"
 	"errors"
 	"math/big"
@@ -500,4 +501,92 @@ func TestPrivatekeyPresetPemIsKept(t *testing.T) {
 	assert.Equal(t, "preset", pk.GetPem().Data)
 	require.NoError(t, pk.GetEncrypted().Error)
 	assert.True(t, pk.GetEncrypted().Data)
+}
+
+// measuredMLDSAEncryptedPublicKey is the public key of a key from
+// `ssh-keygen -t mldsa44-ed25519 -N <passphrase>` on ubuntu 27.04
+// (OpenSSH_10.6p2), 2026-12-10. The key file's header named the cipher
+// aes256-ctr and the KDF bcrypt; `ssh-keygen -y -P ""` refused it and
+// `ssh-keygen -lf` printed
+// 512 SHA256:1BjApZto+2jifoLY0XPxGW7dIft5dm9gJCXcn2IWbvk (MLDSA44-ED25519).
+const measuredMLDSAEncryptedPublicKey = "AAAAE3NzaC1tbGRzYTQ0LWVkMjU1MTkAAAVA9aDrwy6U03m0EP9RM8NuzdohBGffdkLjJ+ZI0JwJIFSXPiLfpK++c2m1OS3h9EeqWvegAKcuG7ypCKb56JOrPqS4usJATmpwtxB+V+JncHMU1aWdKGxjz1I89WoKXGrCKwZz5A6pv0V1HtYPytpEqefx5GGeqs0i2CS+pb/2zqbflA58wbJh7+84P8DEWZ863NbBQSLQ4S4B8QfR38d6Juo4orajGe/zfOsAE2CNYWk7BnWOZW7tDzw7yd/DtKHwdZflsOu5s0VJmBcs5C6Q0DuRvgwAs+iyKEEuE/e62IE0Ef/UNN7yKSkDkfj5//0gjrI+aYgEj5GEMJAHXfykkrIDnSKrcvU4w4Yw9lTjVikgEM/uxEaOboT0V8RnqozwXJwKyNB348ZEOd+V+mpi4zsDBG09da8WwTvm2VM/k3+eZBlOv7R7F79FNrSlBwcEqOVu9w/R5WozCkV4svHY6dhNd/CmvZTSc1zF71ixBdG8cKijEp3O69IHMRuRGBOfaJhFxF/NzYcbzLHfxHkxFQ+SFfmkOquF3sbGVPmdFbTOobpIXO/8EB2onVTyUGC6f6exiDSvha988mAQ19Ex/g5McjArZmh9wbTB+szYnuMAah3VukEj80nmIR+4zdZKqffAsFLrs7Qva3A1/JQIgruTQTlAQ17h0Vj7uUzPX51hOFFpeljiSehoxxgv7aUfnJ7vO6N9F8qaPHbLG6jdPr8qqOWXR4Gdyp3L0IICpD+UGYrO7PdZGc0kYjClt2KkXRXbmr6I8SrF+u9nN6lreWdn1kMry9NWZr94UFflJm4TH7CWHO+eNbz0RsbtIixmFEGkxHtX9wxuV0SjFI411xjJTvw+e8H6kcLYKvRaqSsumotWdcAdM6Nu7CJQqeHCVO8ucT2Q2Bl+p+UmeLC9jyWlG7TNCTo0tLLR9CO5+8qJW/GU2JTam+r5/otCl6XbBI73b218LZtBuDHropQi3TBpsAvQMuPfz5T+XWaAE0SubskadQ+Ru+1A+YzZZVxpsy3/LewrOZm+IBqbOmZOu5AcJrUKB+WGYOMZ/rmwu9b+jO4rxyluIHb5JtT8gCWlcuwjTI/JhylOOY2wy9LdlPZRZhS8lEdgFq5ammGNbIxJBV1GNtANAcqhMq21mhnPkE8uQCfzZfByLnKXp1Evp39xYd2ag8/OneihmaPnHxZDp1Z3AXr6Wh4/C123eRHUfoGH9jqmCA88DLquKyS9H9pHYbR55o5Fv+OdV4WSUD1HUe+niRlWmYddoC1ew8xiMRpVQHOeEKGZJVQW79R/D/CTS8tX7YqTsoDwCumPsE2WPEX2KLoElNmPaCFeLuFn4cJ19mzmCu9dbhkHMcHf/vzEtj8qABoBY6NN7EtGxvvPvzrnYeMcQPYFOhrFlx+iYwGpLCQwvUTCCUQmK853VuwiWluOD8KzLIFxgb9YariZg+20x82qNHS510Ry032kxvJ0LQhmUH7L2kIpBHGnHIj3L81sttPohaMsSDNx62f9WG4SCBeBBQe04Y7ilSDIpe1c5CooHN6B6qHp1L5ZDN9mjb8mH39zHagXJQSk3Bw8IAd89LwlmXj6K8lsUFTDknJrArpLEEtl6l+r+ow2VaytKA1vU+II1xK0BunamXWYVP3Zgcb7TN7jtSv/eqwjN2cfXr7G5vpisLqI1z8iXDG+4qpkmPPo5GPgLQqplIynMdcQnyWzaSsZ5vxizx95JY+1M5K2lMuFLpCTtWyi0r1n7oXFgBGC3MdqXxvJsk5vsGI0T7mctd0XWd5AoLM+"
+
+// measuredMLDSAPublicKey is the public key of another `ssh-keygen -t
+// mldsa44-ed25519` key on ubuntu 27.04 (OpenSSH_10.6p2), 2026-12-10, for
+// which `ssh-keygen -lf` printed 512 bits.
+const measuredMLDSAPublicKey = "AAAAE3NzaC1tbGRzYTQ0LWVkMjU1MTkAAAVAaM4Xc31Fkwv1iLSJ/MkTGu9zmGNaGD61ooexNBbFhzUEToXOvOivqTYqJa1wJWHqij+KrRWEB1iJvOpJg0D1AeTZCZvWKqcVok+Lh4ElFIf3WPZmB6RquS1Y0DVaAH7hjEVlZei9cLiufpMoWVAMxDAIBbK7GO+KDri1oERD1eT0QzghqVNpwCbuxDYaYslsPdskG9xRg+aexMFGOrC/c9dNJqVV1SD/6OPiSujqgLIWbLYD2THC4DhcPJjgSCCkR6RsxRAwq90mkMX2j/3yQQiIF4eaAjEl9pldyVkkQPSiBDCQSqTXbzTWGa8dEsmO0Cd5DGoPSXHWt22XbXpuomCnkjmtzVefyj/kFXy4HvmVRmUmmucf3YHDY4Bwp5yYi4NPFb49Gb6ECoo+glYlEZo5UZLASvoERyG1HboLrm2CNVKFnMf9ACpYHZ0q+dIBTRjFp1K8OeSt6dMgIElUMYO/EmIT4bJDvMJMtIqtd/BTZQiiToTcSeokEjA8jILNu6L7FuDx67GuFJxAdFOZMRWjMwAIRSLRruBEHvXd/ZE/AUhcdQwFCXUeoKMa9hp31xSxZfFaZGWDphHmEhuLoPuThfwVYBxtslmVFUkwi4oxL3cBfI5A4Vmoi9ZnbXQW+VhFBqu23o3GqIHyqLgiYCmlEmIk0DFKhAk/3iSBFUEtEPwCMlRRZDxOVFVVMaZDWUq37MYrtDwpuDqc1bI4Fe7bMWPNyeoP4rx84IuwjyNg1I8GPi0iZzQ+e28uRfkArWeZTFsQ3l2zJ+VKh7E0AUWS+A3pyDHWECHCUgv0vlt0WHLvk4AJ4kwMf0Gy20UTeNPkLkehARDS+LbLNJ7D68VuADatuMGD4Yt+bXmF+PyhzkhOB0jDhGyC9LVO4V3eHMxaEKwtRK5Md4+WzjrJTlZ9IuSQeNUmGy6rcBnbGvwUbB3MbwkW8MANZclxX/DRZudpy+r2mVKbWYG1vhNfrdX7MUO7u4UAH3vdoIqC0JYieBuaAFv3BzQzswTTOeGW6gsyBedFkgf4gMuNoVsY8e9SH+tHYoNLISLZpreEYZvT1ZOo3U/R7r20uHcvfpmqcMzLbQMd4ub7c0IVOwIGtcn+vf5O/nPULMVJAz5Pf2Wus1L6xvGcY0Ljd3iIjjwZc2+j2iDWK7zFVRFwuTpJ4OrOnQw5miHaT0rhlkRWTRgxn7f+e6lYTL+DlRfHU+SX1HQJQiuMnlSwglHGJu0bpsqJQEqQRuuU5E38QXH+2eonSZkJxGMvmSXT9hm97hL83KpUVTnixXQS0gcO/55EtUg+Vt1dgxiCvY/5Vbqw7pTqx7pVmssV6tQ4SvadUPAV4uzvumLKalTU+fGaql9mjo+ArXJgW6L8/4crA5v1OI+FAHgISYHpaKp9bpnxJq9Jf/XqfSDECougj/s6lEE7Pd0eLpbRSf6vOeYwJOWgqywFhesWyhZDsfK4tcNTQs1ZDBXdxkgqtZpHh7vQY3XalbgCggEd5qwRQQuMQCX2SXCfPncYDvo0MYsYnFzbK1A2MxDvxzElPBoJv+mMJ7Ql5tbVk0TouRVaPraxQ01YncCe1xo5ktJOwfEkt0MBJZdxFqHO7VVQl4/KmtItsDZ2kj3w1uyJLmXZBv3b9veARUjK4XXs5jGmvhHoe4JTBQJbSbBrOcLX+2T4RP8kg2uhlbp1S56IZlbifOtDzbkonu1HFnR3yb8eANCRN97Vgs9Xch+Raj0YQYgoMGv6NpQY0fkTQmoI2QEyWGH9rO8WqULRQDujHRimWw/SAo2D+yu3"
+
+// opensshKeyFile builds an openssh-key-v1 file with the given cipher and
+// public key blob, followed by a private section of random bytes, which
+// inspectPrivateKey never reads.
+func opensshKeyFile(t *testing.T, cipher string, pubBlob []byte) []byte {
+	t.Helper()
+	priv := make([]byte, 64)
+	_, err := rand.Read(priv)
+	require.NoError(t, err)
+	kdf := "none"
+	if cipher != "none" {
+		kdf = "bcrypt"
+	}
+	body := append([]byte(opensshKeyMagic), ssh.Marshal(struct {
+		CipherName string
+		KdfName    string
+		KdfOpts    string
+		NumKeys    uint32
+		PubKey     []byte
+		PrivKey    []byte
+	}{cipher, kdf, "", 1, pubBlob, priv})...)
+	return pem.EncodeToMemory(&pem.Block{Type: "OPENSSH PRIVATE KEY", Bytes: body})
+}
+
+func TestPrivatekeyOpenSSHKeyTypeUnknownToXCrypto(t *testing.T) {
+	mldsaBlob, err := base64.StdEncoding.DecodeString(measuredMLDSAPublicKey)
+	require.NoError(t, err)
+	encryptedBlob, err := base64.StdEncoding.DecodeString(measuredMLDSAEncryptedPublicKey)
+	require.NoError(t, err)
+	unknownBlob := ssh.Marshal(struct {
+		Type string
+		Key  []byte
+	}{"ssh-future@example.com", []byte("key")})
+
+	tests := []struct {
+		name string
+		data []byte
+		want privateKeyInfo
+	}{
+		// Synthetic: the measured header of an encrypted key (cipher, KDF and
+		// public key, ubuntu 27.04, OpenSSH_10.6p2, 2026-12-10) followed by
+		// random bytes in place of the private section, so no private key is
+		// committed.
+		{"encrypted ML-DSA hybrid key", opensshKeyFile(t, "aes256-ctr", encryptedBlob), privateKeyInfo{Encrypted: true, Algorithm: "MLDSA44-ED25519", Bits: 512}},
+		// Synthetic: an unencrypted key built around a measured ML-DSA
+		// public key; no unencrypted private key is committed.
+		{"unencrypted ML-DSA hybrid key", opensshKeyFile(t, "none", mldsaBlob), privateKeyInfo{Algorithm: "MLDSA44-ED25519", Bits: 512}},
+		// Synthetic: a key type no OpenSSH release defines; no target showed this.
+		{"encrypted key of an unknown type", opensshKeyFile(t, "aes256-ctr", unknownBlob), privateKeyInfo{Encrypted: true}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			info, err := inspectPrivateKey(tc.data)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, info)
+
+			// as privatekey(path: ...) and user.sshkeys report it
+			pk := newPrivatekey(string(tc.data))
+			encrypted, err := pk.encrypted()
+			require.NoError(t, err)
+			assert.Equal(t, tc.want.Encrypted, encrypted)
+			algo, err := pk.publicKeyAlgorithm()
+			require.NoError(t, err)
+			bits, err := pk.publicKeyBits()
+			require.NoError(t, err)
+			if tc.want.Algorithm == "" {
+				assert.True(t, pk.PublicKeyAlgorithm.IsNull())
+				assert.True(t, pk.PublicKeyBits.IsNull())
+				return
+			}
+			assert.Equal(t, tc.want.Algorithm, algo)
+			assert.Equal(t, tc.want.Bits, bits)
+		})
+	}
 }

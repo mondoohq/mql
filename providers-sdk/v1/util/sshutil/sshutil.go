@@ -49,7 +49,9 @@ type PublicKey struct {
 	// Algorithm is the key type, for example ssh-ed25519 or ssh-dss.
 	Algorithm string
 	// Bits is the key size: the RSA modulus or DSA prime length, the ECDSA
-	// curve size, 256 for Ed25519. 0 when the type has no known size.
+	// curve size, 256 for Ed25519, and for a type golang.org/x/crypto/ssh
+	// does not know, the size ssh-keygen -l prints (see OpenSSHKeyType). 0
+	// when the type has no known size.
 	Bits int64
 	// Comment is the text after the key, often user@host.
 	Comment string
@@ -63,8 +65,8 @@ type PublicKey struct {
 // read. ssh-dss keys are read without golang.org/x/crypto/ssh, whose newer
 // versions refuse DSA, since a DSA key is what a weak-key audit looks for.
 // Key types that golang.org/x/crypto/ssh does not know, such as OpenSSH's
-// ssh-mldsa44-ed25519@openssh.com, are returned with their algorithm and
-// fingerprint and 0 bits.
+// ssh-mldsa44-ed25519, are returned with their algorithm and fingerprint,
+// and with the size OpenSSHKeyType knows for them, or 0 bits.
 func ParsePublicKeyLine(line string) (PublicKey, bool) {
 	pub, comment, _, _, err := ssh.ParseAuthorizedKey([]byte(line))
 	if err != nil || pub == nil {
@@ -125,7 +127,39 @@ func parseRawKeyLine(line string) (PublicKey, bool) {
 	if _, err := ssh.ParsePublicKey(blob); err == nil || !strings.Contains(err.Error(), errUnknownKeyAlgorithm) {
 		return PublicKey{}, false
 	}
+	if t, ok := OpenSSHKeyType(algorithm); ok {
+		key.Bits = t.Bits
+	}
 	return key, true
+}
+
+// KeyType is an OpenSSH key type that golang.org/x/crypto/ssh does not know.
+type KeyType struct {
+	// ShortName is the name ssh-keygen -l prints in parentheses, for
+	// example MLDSA44-ED25519.
+	ShortName string
+	// Bits is the size ssh-keygen -l prints. OpenSSH fixes it per type (the
+	// keybits of its sshkey_impl), not per key.
+	Bits int64
+}
+
+// openSSHKeyTypes are the key types golang.org/x/crypto/ssh does not know,
+// with the keybits OpenSSH gives them in ssh-mldsa-eddsa.c. OpenSSH 10.5
+// named the ML-DSA-44 + Ed25519 composite key with an @openssh.com suffix
+// and gave it 256 bits; OpenSSH 10.6 replaced it with the IANA-registered
+// name and 512 bits, the size of the private key.
+var openSSHKeyTypes = map[string]KeyType{
+	"ssh-mldsa44-ed25519":                      {"MLDSA44-ED25519", 512},
+	"ssh-mldsa44-ed25519-cert":                 {"MLDSA44-ED25519-CERT", 512},
+	"ssh-mldsa44-ed25519@openssh.com":          {"MLDSA44-ED25519", 256},
+	"ssh-mldsa44-ed25519-cert-v01@openssh.com": {"MLDSA44-ED25519-CERT", 256},
+}
+
+// OpenSSHKeyType returns what OpenSSH reports for a key type that
+// golang.org/x/crypto/ssh does not know. ok is false for any other type.
+func OpenSSHKeyType(name string) (KeyType, bool) {
+	t, ok := openSSHKeyTypes[name]
+	return t, ok
 }
 
 // blobKeyType returns the key type string a public key blob starts with, or
