@@ -998,17 +998,56 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"mongodbatlas.encryptionConfig.awsKmsValid": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMongodbatlasEncryptionConfig).GetAwsKmsValid()).ToDataRes(types.Bool)
 	},
+	"mongodbatlas.encryptionConfig.awsKmsCustomerMasterKeyId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongodbatlasEncryptionConfig).GetAwsKmsCustomerMasterKeyId()).ToDataRes(types.String)
+	},
+	"mongodbatlas.encryptionConfig.awsKmsRegion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongodbatlasEncryptionConfig).GetAwsKmsRegion()).ToDataRes(types.String)
+	},
+	"mongodbatlas.encryptionConfig.awsKmsRequirePrivateNetworking": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongodbatlasEncryptionConfig).GetAwsKmsRequirePrivateNetworking()).ToDataRes(types.Bool)
+	},
 	"mongodbatlas.encryptionConfig.azureKeyVaultEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMongodbatlasEncryptionConfig).GetAzureKeyVaultEnabled()).ToDataRes(types.Bool)
 	},
 	"mongodbatlas.encryptionConfig.azureKeyVaultValid": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMongodbatlasEncryptionConfig).GetAzureKeyVaultValid()).ToDataRes(types.Bool)
 	},
+	"mongodbatlas.encryptionConfig.azureKeyVaultKeyIdentifier": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongodbatlasEncryptionConfig).GetAzureKeyVaultKeyIdentifier()).ToDataRes(types.String)
+	},
+	"mongodbatlas.encryptionConfig.azureKeyVaultName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongodbatlasEncryptionConfig).GetAzureKeyVaultName()).ToDataRes(types.String)
+	},
+	"mongodbatlas.encryptionConfig.azureKeyVaultResourceGroupName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongodbatlasEncryptionConfig).GetAzureKeyVaultResourceGroupName()).ToDataRes(types.String)
+	},
+	"mongodbatlas.encryptionConfig.azureKeyVaultSubscriptionId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongodbatlasEncryptionConfig).GetAzureKeyVaultSubscriptionId()).ToDataRes(types.String)
+	},
+	"mongodbatlas.encryptionConfig.azureKeyVaultTenantId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongodbatlasEncryptionConfig).GetAzureKeyVaultTenantId()).ToDataRes(types.String)
+	},
+	"mongodbatlas.encryptionConfig.azureKeyVaultEnvironment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongodbatlasEncryptionConfig).GetAzureKeyVaultEnvironment()).ToDataRes(types.String)
+	},
+	"mongodbatlas.encryptionConfig.azureKeyVaultRequirePrivateNetworking": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongodbatlasEncryptionConfig).GetAzureKeyVaultRequirePrivateNetworking()).ToDataRes(types.Bool)
+	},
+	"mongodbatlas.encryptionConfig.azureKeyVaultAccessRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongodbatlasEncryptionConfig).GetAzureKeyVaultAccessRole()).ToDataRes(types.Resource("mongodbatlas.cloudProviderAccessRole"))
+	},
 	"mongodbatlas.encryptionConfig.googleCloudKmsEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMongodbatlasEncryptionConfig).GetGoogleCloudKmsEnabled()).ToDataRes(types.Bool)
 	},
 	"mongodbatlas.encryptionConfig.googleCloudKmsValid": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMongodbatlasEncryptionConfig).GetGoogleCloudKmsValid()).ToDataRes(types.Bool)
+	},
+	"mongodbatlas.encryptionConfig.googleCloudKmsKeyVersionResourceId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongodbatlasEncryptionConfig).GetGoogleCloudKmsKeyVersionResourceId()).ToDataRes(types.String)
+	},
+	"mongodbatlas.encryptionConfig.googleCloudKmsAccessRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongodbatlasEncryptionConfig).GetGoogleCloudKmsAccessRole()).ToDataRes(types.Resource("mongodbatlas.cloudProviderAccessRole"))
 	},
 	"mongodbatlas.encryptionConfig.enabledForSearchNodes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMongodbatlasEncryptionConfig).GetEnabledForSearchNodes()).ToDataRes(types.Bool)
@@ -2792,6 +2831,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlMongodbatlasEncryptionConfig).AwsKmsValid, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"mongodbatlas.encryptionConfig.awsKmsCustomerMasterKeyId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongodbatlasEncryptionConfig).AwsKmsCustomerMasterKeyId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongodbatlas.encryptionConfig.awsKmsRegion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongodbatlasEncryptionConfig).AwsKmsRegion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongodbatlas.encryptionConfig.awsKmsRequirePrivateNetworking": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongodbatlasEncryptionConfig).AwsKmsRequirePrivateNetworking, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"mongodbatlas.encryptionConfig.azureKeyVaultEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMongodbatlasEncryptionConfig).AzureKeyVaultEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -2800,12 +2851,52 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlMongodbatlasEncryptionConfig).AzureKeyVaultValid, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"mongodbatlas.encryptionConfig.azureKeyVaultKeyIdentifier": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongodbatlasEncryptionConfig).AzureKeyVaultKeyIdentifier, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongodbatlas.encryptionConfig.azureKeyVaultName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongodbatlasEncryptionConfig).AzureKeyVaultName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongodbatlas.encryptionConfig.azureKeyVaultResourceGroupName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongodbatlasEncryptionConfig).AzureKeyVaultResourceGroupName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongodbatlas.encryptionConfig.azureKeyVaultSubscriptionId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongodbatlasEncryptionConfig).AzureKeyVaultSubscriptionId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongodbatlas.encryptionConfig.azureKeyVaultTenantId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongodbatlasEncryptionConfig).AzureKeyVaultTenantId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongodbatlas.encryptionConfig.azureKeyVaultEnvironment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongodbatlasEncryptionConfig).AzureKeyVaultEnvironment, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongodbatlas.encryptionConfig.azureKeyVaultRequirePrivateNetworking": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongodbatlasEncryptionConfig).AzureKeyVaultRequirePrivateNetworking, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"mongodbatlas.encryptionConfig.azureKeyVaultAccessRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongodbatlasEncryptionConfig).AzureKeyVaultAccessRole, ok = plugin.RawToTValue[*mqlMongodbatlasCloudProviderAccessRole](v.Value, v.Error)
+		return
+	},
 	"mongodbatlas.encryptionConfig.googleCloudKmsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMongodbatlasEncryptionConfig).GoogleCloudKmsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"mongodbatlas.encryptionConfig.googleCloudKmsValid": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMongodbatlasEncryptionConfig).GoogleCloudKmsValid, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"mongodbatlas.encryptionConfig.googleCloudKmsKeyVersionResourceId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongodbatlasEncryptionConfig).GoogleCloudKmsKeyVersionResourceId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongodbatlas.encryptionConfig.googleCloudKmsAccessRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongodbatlasEncryptionConfig).GoogleCloudKmsAccessRole, ok = plugin.RawToTValue[*mqlMongodbatlasCloudProviderAccessRole](v.Value, v.Error)
 		return
 	},
 	"mongodbatlas.encryptionConfig.enabledForSearchNodes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -6518,14 +6609,27 @@ func (c *mqlMongodbatlasAuditConfig) GetConfigurationType() *plugin.TValue[strin
 type mqlMongodbatlasEncryptionConfig struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlMongodbatlasEncryptionConfigInternal it will be used here
-	AwsKmsEnabled         plugin.TValue[bool]
-	AwsKmsValid           plugin.TValue[bool]
-	AzureKeyVaultEnabled  plugin.TValue[bool]
-	AzureKeyVaultValid    plugin.TValue[bool]
-	GoogleCloudKmsEnabled plugin.TValue[bool]
-	GoogleCloudKmsValid   plugin.TValue[bool]
-	EnabledForSearchNodes plugin.TValue[bool]
+	mqlMongodbatlasEncryptionConfigInternal
+	AwsKmsEnabled                         plugin.TValue[bool]
+	AwsKmsValid                           plugin.TValue[bool]
+	AwsKmsCustomerMasterKeyId             plugin.TValue[string]
+	AwsKmsRegion                          plugin.TValue[string]
+	AwsKmsRequirePrivateNetworking        plugin.TValue[bool]
+	AzureKeyVaultEnabled                  plugin.TValue[bool]
+	AzureKeyVaultValid                    plugin.TValue[bool]
+	AzureKeyVaultKeyIdentifier            plugin.TValue[string]
+	AzureKeyVaultName                     plugin.TValue[string]
+	AzureKeyVaultResourceGroupName        plugin.TValue[string]
+	AzureKeyVaultSubscriptionId           plugin.TValue[string]
+	AzureKeyVaultTenantId                 plugin.TValue[string]
+	AzureKeyVaultEnvironment              plugin.TValue[string]
+	AzureKeyVaultRequirePrivateNetworking plugin.TValue[bool]
+	AzureKeyVaultAccessRole               plugin.TValue[*mqlMongodbatlasCloudProviderAccessRole]
+	GoogleCloudKmsEnabled                 plugin.TValue[bool]
+	GoogleCloudKmsValid                   plugin.TValue[bool]
+	GoogleCloudKmsKeyVersionResourceId    plugin.TValue[string]
+	GoogleCloudKmsAccessRole              plugin.TValue[*mqlMongodbatlasCloudProviderAccessRole]
+	EnabledForSearchNodes                 plugin.TValue[bool]
 }
 
 // createMongodbatlasEncryptionConfig creates a new instance of this resource
@@ -6568,6 +6672,18 @@ func (c *mqlMongodbatlasEncryptionConfig) GetAwsKmsValid() *plugin.TValue[bool] 
 	return &c.AwsKmsValid
 }
 
+func (c *mqlMongodbatlasEncryptionConfig) GetAwsKmsCustomerMasterKeyId() *plugin.TValue[string] {
+	return &c.AwsKmsCustomerMasterKeyId
+}
+
+func (c *mqlMongodbatlasEncryptionConfig) GetAwsKmsRegion() *plugin.TValue[string] {
+	return &c.AwsKmsRegion
+}
+
+func (c *mqlMongodbatlasEncryptionConfig) GetAwsKmsRequirePrivateNetworking() *plugin.TValue[bool] {
+	return &c.AwsKmsRequirePrivateNetworking
+}
+
 func (c *mqlMongodbatlasEncryptionConfig) GetAzureKeyVaultEnabled() *plugin.TValue[bool] {
 	return &c.AzureKeyVaultEnabled
 }
@@ -6576,12 +6692,76 @@ func (c *mqlMongodbatlasEncryptionConfig) GetAzureKeyVaultValid() *plugin.TValue
 	return &c.AzureKeyVaultValid
 }
 
+func (c *mqlMongodbatlasEncryptionConfig) GetAzureKeyVaultKeyIdentifier() *plugin.TValue[string] {
+	return &c.AzureKeyVaultKeyIdentifier
+}
+
+func (c *mqlMongodbatlasEncryptionConfig) GetAzureKeyVaultName() *plugin.TValue[string] {
+	return &c.AzureKeyVaultName
+}
+
+func (c *mqlMongodbatlasEncryptionConfig) GetAzureKeyVaultResourceGroupName() *plugin.TValue[string] {
+	return &c.AzureKeyVaultResourceGroupName
+}
+
+func (c *mqlMongodbatlasEncryptionConfig) GetAzureKeyVaultSubscriptionId() *plugin.TValue[string] {
+	return &c.AzureKeyVaultSubscriptionId
+}
+
+func (c *mqlMongodbatlasEncryptionConfig) GetAzureKeyVaultTenantId() *plugin.TValue[string] {
+	return &c.AzureKeyVaultTenantId
+}
+
+func (c *mqlMongodbatlasEncryptionConfig) GetAzureKeyVaultEnvironment() *plugin.TValue[string] {
+	return &c.AzureKeyVaultEnvironment
+}
+
+func (c *mqlMongodbatlasEncryptionConfig) GetAzureKeyVaultRequirePrivateNetworking() *plugin.TValue[bool] {
+	return &c.AzureKeyVaultRequirePrivateNetworking
+}
+
+func (c *mqlMongodbatlasEncryptionConfig) GetAzureKeyVaultAccessRole() *plugin.TValue[*mqlMongodbatlasCloudProviderAccessRole] {
+	return plugin.GetOrCompute[*mqlMongodbatlasCloudProviderAccessRole](&c.AzureKeyVaultAccessRole, func() (*mqlMongodbatlasCloudProviderAccessRole, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("mongodbatlas.encryptionConfig", c.__id, "azureKeyVaultAccessRole")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlMongodbatlasCloudProviderAccessRole), nil
+			}
+		}
+
+		return c.azureKeyVaultAccessRole()
+	})
+}
+
 func (c *mqlMongodbatlasEncryptionConfig) GetGoogleCloudKmsEnabled() *plugin.TValue[bool] {
 	return &c.GoogleCloudKmsEnabled
 }
 
 func (c *mqlMongodbatlasEncryptionConfig) GetGoogleCloudKmsValid() *plugin.TValue[bool] {
 	return &c.GoogleCloudKmsValid
+}
+
+func (c *mqlMongodbatlasEncryptionConfig) GetGoogleCloudKmsKeyVersionResourceId() *plugin.TValue[string] {
+	return &c.GoogleCloudKmsKeyVersionResourceId
+}
+
+func (c *mqlMongodbatlasEncryptionConfig) GetGoogleCloudKmsAccessRole() *plugin.TValue[*mqlMongodbatlasCloudProviderAccessRole] {
+	return plugin.GetOrCompute[*mqlMongodbatlasCloudProviderAccessRole](&c.GoogleCloudKmsAccessRole, func() (*mqlMongodbatlasCloudProviderAccessRole, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("mongodbatlas.encryptionConfig", c.__id, "googleCloudKmsAccessRole")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlMongodbatlasCloudProviderAccessRole), nil
+			}
+		}
+
+		return c.googleCloudKmsAccessRole()
+	})
 }
 
 func (c *mqlMongodbatlasEncryptionConfig) GetEnabledForSearchNodes() *plugin.TValue[bool] {

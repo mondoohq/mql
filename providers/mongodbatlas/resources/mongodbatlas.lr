@@ -842,21 +842,61 @@ mongodbatlas.auditConfig @defaults("enabled auditAuthorizationSuccess") {
 //
 // The customer-managed encryption-at-rest settings for the project. Covers
 // whether encryption at rest with a customer key is enabled for each cloud
-// provider (AWS KMS, Azure Key Vault, Google Cloud KMS) and for search nodes.
-// Key material is never exposed.
+// provider (AWS KMS, Azure Key Vault, Google Cloud KMS) and for search nodes,
+// which key in the customer's cloud account protects the data, whether Atlas
+// reaches the key service over private networking, and the cloud provider
+// access role Atlas assumes to use an Azure or Google Cloud key. Key material,
+// access keys, client secrets, and service account keys are never exposed.
 mongodbatlas.encryptionConfig @defaults("awsKmsEnabled azureKeyVaultEnabled googleCloudKmsEnabled") {
   // Whether AWS KMS customer-key encryption at rest is enabled
   awsKmsEnabled bool
   // Whether the AWS KMS configuration is valid
   awsKmsValid bool
+  // AWS KMS customer master key
+  //
+  // The AWS KMS key that encrypts the project's MongoDB master keys, as
+  // configured in Atlas (a key id or ARN). Matches the `id` or `arn` of an
+  // `aws.kms.key` in the customer's AWS account.
+  awsKmsCustomerMasterKeyId string
+  // AWS region of the KMS key
+  awsKmsRegion string
+  // Whether Atlas reaches AWS KMS over private networking
+  awsKmsRequirePrivateNetworking bool
   // Whether Azure Key Vault customer-key encryption at rest is enabled
   azureKeyVaultEnabled bool
   // Whether the Azure Key Vault configuration is valid
   azureKeyVaultValid bool
+  // Azure Key Vault key identifier
+  //
+  // The URL of the Key Vault key that encrypts the project's MongoDB master
+  // keys, for example `https://myvault.vault.azure.net/keys/atlas/0123abcd`.
+  azureKeyVaultKeyIdentifier string
+  // Name of the Azure Key Vault that holds the key
+  azureKeyVaultName string
+  // Azure resource group of the Key Vault
+  azureKeyVaultResourceGroupName string
+  // Azure subscription id of the Key Vault
+  azureKeyVaultSubscriptionId string
+  // Azure tenant id of the Key Vault
+  azureKeyVaultTenantId string
+  // Azure environment of the Key Vault (AZURE, AZURE_CHINA, or AZURE_US_GOVERNMENT)
+  azureKeyVaultEnvironment string
+  // Whether Atlas reaches Azure Key Vault over private networking
+  azureKeyVaultRequirePrivateNetworking bool
+  // Cloud provider access role Atlas assumes to use the Azure Key Vault key
+  azureKeyVaultAccessRole() mongodbatlas.cloudProviderAccessRole
   // Whether Google Cloud KMS customer-key encryption at rest is enabled
   googleCloudKmsEnabled bool
   // Whether the Google Cloud KMS configuration is valid
   googleCloudKmsValid bool
+  // Google Cloud KMS key version resource name
+  //
+  // The full resource name of the Cloud KMS key version that encrypts the
+  // project's MongoDB master keys, for example
+  // `projects/p/locations/us-east4/keyRings/r/cryptoKeys/k/cryptoKeyVersions/1`.
+  googleCloudKmsKeyVersionResourceId string
+  // Cloud provider access role Atlas assumes to use the Google Cloud KMS key
+  googleCloudKmsAccessRole() mongodbatlas.cloudProviderAccessRole
   // Whether encryption at rest is enabled for search nodes
   enabledForSearchNodes bool
 }
