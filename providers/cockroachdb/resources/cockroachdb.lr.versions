@@ -23,9 +23,13 @@ cockroachdb.cluster.databases 14.0.0
 cockroachdb.cluster.hbaRules 14.0.0
 cockroachdb.cluster.id 14.0.0
 cockroachdb.cluster.insecure 14.0.0
+cockroachdb.cluster.negotiatedCipherSuite 14.0.13
+cockroachdb.cluster.negotiatedKeyExchangeGroup 14.0.13
+cockroachdb.cluster.negotiatedTlsVersion 14.0.13
 cockroachdb.cluster.nodes 14.0.0
 cockroachdb.cluster.organization 14.0.0
 cockroachdb.cluster.roles 14.0.0
+cockroachdb.cluster.serverCertificates 14.0.13
 cockroachdb.cluster.settings 14.0.0
 cockroachdb.cluster.version 14.0.0
 cockroachdb.database 14.0.0

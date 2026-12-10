@@ -73,6 +73,11 @@ type CockroachdbConnection struct {
 	cluster     ClusterInfo
 	clusterErr  error
 
+	tlsOnce    sync.Once
+	tlsSession TLSSession
+	tlsOK      bool
+	tlsErr     error
+
 	memoMu sync.Mutex
 	memo   map[string]*memoEntry
 }
