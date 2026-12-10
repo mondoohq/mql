@@ -4,6 +4,7 @@
 package date
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers/os/connection/shared"
 )
 
 func TestParseUTCTime(t *testing.T) {
@@ -540,4 +542,63 @@ func TestFallbackTimezone(t *testing.T) {
 	assert.Equal(t, "UTC", fallbackTimezone(&zero))
 	assert.Equal(t, "", fallbackTimezone(&east), "a non-zero offset is not UTC")
 	assert.Equal(t, "", fallbackTimezone(&west), "a non-zero offset is not UTC")
+}
+
+// readlinkRunner answers readlink commands from a map of link targets, as
+// readlink on the scanned system does: exit 1 for a path that is not a link.
+type readlinkRunner struct {
+	links    map[string]string
+	commands []string
+}
+
+func (r *readlinkRunner) RunCommand(command string) (*shared.Command, error) {
+	r.commands = append(r.commands, command)
+	res := &shared.Command{Command: command, Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}}
+	name, ok := strings.CutPrefix(command, "readlink ")
+	target, isLink := r.links[name]
+	if !ok || !isLink {
+		res.ExitStatus = 1
+		return res, nil
+	}
+	res.Stdout.Write([]byte(target + "\n"))
+	return res, nil
+}
+
+func TestTimezoneFromFS_CommandReadlink(t *testing.T) {
+	// Measured: Ubuntu 27.04 daily 2026-12-01, 2026-12-10. /etc/localtime is
+	// the relative link ../usr/share/zoneinfo/Etc/UTC, Etc/UTC ends in the
+	// footer "UTC0", /usr/share/zoneinfo/UTC links to it and there is no
+	// /etc/timezone. timedatectl says "Time zone: Etc/UTC". Over SSH the
+	// filesystem reads the link's target content but not the link.
+	fs := afero.NewMemMapFs()
+	utc := buildTZifV2("UTC0")
+	require.NoError(t, afero.WriteFile(fs, "/etc/localtime", utc, 0o644))
+	require.NoError(t, afero.WriteFile(fs, "/usr/share/zoneinfo/Etc/UTC", utc, 0o644))
+	require.NoError(t, afero.WriteFile(fs, "/usr/share/zoneinfo/UTC", utc, 0o644))
+	runner := &readlinkRunner{links: map[string]string{"/etc/localtime": "../usr/share/zoneinfo/Etc/UTC"}}
+
+	tz, err := timezoneFromFS(withCommandReadlink(fs, runner))
+	require.NoError(t, err)
+	assert.Equal(t, "Etc/UTC", tz)
+	assert.Equal(t, []string{"readlink /etc/localtime"}, runner.commands)
+}
+
+func TestTimezoneFromFS_CommandReadlinkNotALink(t *testing.T) {
+	// Synthetic: /etc/localtime copied rather than linked, so readlink exits 1
+	// and the zone is named from the file's content.
+	fs := afero.NewMemMapFs()
+	require.NoError(t, afero.WriteFile(fs, "/etc/localtime", buildTZifV2("EST5EDT,M3.2.0,M11.1.0"), 0o644))
+	require.NoError(t, afero.WriteFile(fs, "/usr/share/zoneinfo/America/New_York", buildTZifV2("EST5EDT,M3.2.0,M11.1.0"), 0o644))
+	runner := &readlinkRunner{}
+
+	tz, err := timezoneFromFS(withCommandReadlink(fs, runner))
+	require.NoError(t, err)
+	assert.Equal(t, "America/New_York", tz)
+}
+
+func TestWithCommandReadlinkKeepsLinkReader(t *testing.T) {
+	// Synthetic: a filesystem that reads links itself (local, docker, tar)
+	// needs no command.
+	fs := afero.NewOsFs()
+	assert.Equal(t, fs, withCommandReadlink(fs, &readlinkRunner{}))
 }
