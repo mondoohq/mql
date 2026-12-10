@@ -156,8 +156,8 @@ func (r *mqlClaudeAgentSkill) skill() (*mqlClaudeSkill, error) {
 }
 
 // agentTools splits the agent's tool entries into toolsets, which carry a
-// permission policy and the tools configured under it, and custom tools, which
-// are declared inline on the agent and have no policy of their own.
+// default permission policy and the tools configured under it, and custom
+// tools, which are declared inline on the agent with a policy of their own.
 func agentTools(runtime *plugin.Runtime, agentID string, entries []anthropic.BetaManagedAgentsAgentToolUnion) ([]any, []any, error) {
 	toolsets := []any{}
 	customTools := []any{}
@@ -212,10 +212,11 @@ func agentTools(runtime *plugin.Runtime, agentID string, entries []anthropic.Bet
 			}
 
 			mqlTool, err := CreateResource(runtime, "claude.agent.customTool", map[string]*llx.RawData{
-				"__id":        llx.StringData(agentID + "/customTool/" + tool.Name),
-				"name":        llx.StringData(tool.Name),
-				"description": llx.StringData(tool.Description),
-				"inputSchema": llx.DictData(inputSchema),
+				"__id":             llx.StringData(agentID + "/customTool/" + tool.Name),
+				"name":             llx.StringData(tool.Name),
+				"description":      llx.StringData(tool.Description),
+				"inputSchema":      llx.DictData(inputSchema),
+				"permissionPolicy": llx.StringDataPtr(nullableString(tool.PermissionPolicy.Type)),
 			})
 			if err != nil {
 				return nil, nil, err
@@ -397,6 +398,7 @@ func sessionArgs(s anthropic.BetaManagedAgentsSession) (map[string]*llx.RawData,
 		"agentVersion":             llx.IntData(s.Agent.Version),
 		"executionIdentityType":    llx.StringDataPtr(nullableString(s.Agent.ExecutionIdentity.Type)),
 		"executionRoleArn":         executionRoleArn(s.Agent.ExecutionIdentity.Type, s.Agent.ExecutionIdentity.RoleARN),
+		"asyncTools":               asyncToolsEnabled(s.AsyncTools),
 		"metadata":                 llx.MapData(toInterfaceMap(s.Metadata), types.String),
 		"budgetAmount":             llx.NilData,
 		"budgetCurrency":           llx.NilData,
@@ -438,6 +440,20 @@ func sessionArgs(s anthropic.BetaManagedAgentsSession) (map[string]*llx.RawData,
 	}
 
 	return args, nil
+}
+
+// asyncToolsEnabled reads the async tools setting of a session or deployment.
+// It is null when the API returns no setting or a value it did not have when
+// this was written, rather than reading an unknown mode as disabled.
+func asyncToolsEnabled(u anthropic.BetaManagedAgentsSessionAsyncToolsUnion) *llx.RawData {
+	switch u.Type {
+	case "enabled":
+		return llx.BoolData(true)
+	case "disabled":
+		return llx.BoolData(false)
+	default:
+		return llx.NilData
+	}
 }
 
 // claude.session.resource

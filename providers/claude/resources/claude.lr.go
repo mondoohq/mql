@@ -714,6 +714,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"claude.agent.customTool.inputSchema": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeAgentCustomTool).GetInputSchema()).ToDataRes(types.Dict)
 	},
+	"claude.agent.customTool.permissionPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeAgentCustomTool).GetPermissionPolicy()).ToDataRes(types.String)
+	},
 	"claude.environment.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeEnvironment).GetId()).ToDataRes(types.String)
 	},
@@ -806,6 +809,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"claude.session.resources": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeSession).GetResources()).ToDataRes(types.Array(types.Resource("claude.session.resource")))
+	},
+	"claude.session.asyncTools": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeSession).GetAsyncTools()).ToDataRes(types.Bool)
 	},
 	"claude.session.metadata": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeSession).GetMetadata()).ToDataRes(types.Map(types.String, types.String))
@@ -932,6 +938,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"claude.deployment.pausedErrorType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeDeployment).GetPausedErrorType()).ToDataRes(types.String)
+	},
+	"claude.deployment.asyncTools": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeDeployment).GetAsyncTools()).ToDataRes(types.Bool)
 	},
 	"claude.deployment.budgetAmount": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeDeployment).GetBudgetAmount()).ToDataRes(types.Int)
@@ -3224,6 +3233,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlClaudeAgentCustomTool).InputSchema, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
 	},
+	"claude.agent.customTool.permissionPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeAgentCustomTool).PermissionPolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"claude.environment.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeEnvironment).__id, ok = v.Value.(string)
 		return
@@ -3354,6 +3367,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"claude.session.resources": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeSession).Resources, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.session.asyncTools": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeSession).AsyncTools, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"claude.session.metadata": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3530,6 +3547,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"claude.deployment.pausedErrorType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeDeployment).PausedErrorType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.deployment.asyncTools": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeDeployment).AsyncTools, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"claude.deployment.budgetAmount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -7213,9 +7234,10 @@ type mqlClaudeAgentCustomTool struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlClaudeAgentCustomToolInternal it will be used here
-	Name        plugin.TValue[string]
-	Description plugin.TValue[string]
-	InputSchema plugin.TValue[any]
+	Name             plugin.TValue[string]
+	Description      plugin.TValue[string]
+	InputSchema      plugin.TValue[any]
+	PermissionPolicy plugin.TValue[string]
 }
 
 // createClaudeAgentCustomTool creates a new instance of this resource
@@ -7260,6 +7282,10 @@ func (c *mqlClaudeAgentCustomTool) GetDescription() *plugin.TValue[string] {
 
 func (c *mqlClaudeAgentCustomTool) GetInputSchema() *plugin.TValue[any] {
 	return &c.InputSchema
+}
+
+func (c *mqlClaudeAgentCustomTool) GetPermissionPolicy() *plugin.TValue[string] {
+	return &c.PermissionPolicy
 }
 
 // mqlClaudeEnvironment for the claude.environment resource
@@ -7417,6 +7443,7 @@ type mqlClaudeSession struct {
 	ExecutionRoleArn         plugin.TValue[string]
 	Vaults                   plugin.TValue[[]any]
 	Resources                plugin.TValue[[]any]
+	AsyncTools               plugin.TValue[bool]
 	Metadata                 plugin.TValue[map[string]any]
 	BudgetAmount             plugin.TValue[int64]
 	BudgetCurrency           plugin.TValue[string]
@@ -7558,6 +7585,10 @@ func (c *mqlClaudeSession) GetVaults() *plugin.TValue[[]any] {
 
 func (c *mqlClaudeSession) GetResources() *plugin.TValue[[]any] {
 	return &c.Resources
+}
+
+func (c *mqlClaudeSession) GetAsyncTools() *plugin.TValue[bool] {
+	return &c.AsyncTools
 }
 
 func (c *mqlClaudeSession) GetMetadata() *plugin.TValue[map[string]any] {
@@ -7765,6 +7796,7 @@ type mqlClaudeDeployment struct {
 	Status          plugin.TValue[string]
 	PausedReason    plugin.TValue[string]
 	PausedErrorType plugin.TValue[string]
+	AsyncTools      plugin.TValue[bool]
 	BudgetAmount    plugin.TValue[int64]
 	BudgetCurrency  plugin.TValue[string]
 	Metadata        plugin.TValue[map[string]any]
@@ -7896,6 +7928,10 @@ func (c *mqlClaudeDeployment) GetPausedReason() *plugin.TValue[string] {
 
 func (c *mqlClaudeDeployment) GetPausedErrorType() *plugin.TValue[string] {
 	return &c.PausedErrorType
+}
+
+func (c *mqlClaudeDeployment) GetAsyncTools() *plugin.TValue[bool] {
+	return &c.AsyncTools
 }
 
 func (c *mqlClaudeDeployment) GetBudgetAmount() *plugin.TValue[int64] {

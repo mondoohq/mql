@@ -11,6 +11,8 @@ import (
 	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/utils/syncx"
 )
 
 func decodeUserProfile(t *testing.T, payload string) anthropic.UserProfile {
@@ -186,6 +188,7 @@ func TestSessionArgs(t *testing.T) {
 			"execution_identity": {"type": "aws_role", "role_arn": "arn:aws:iam::111122223333:role/Triage"}
 		},
 		"budget": {"type": "limit", "max_list_cost": {"amount": "2500", "currency": "USD"}},
+		"async_tools": {"type": "enabled"},
 		"stats": {"active_seconds": 120.5, "duration_seconds": 3600},
 		"usage": {
 			"active_seconds": 100,
@@ -201,6 +204,7 @@ func TestSessionArgs(t *testing.T) {
 	args, err := sessionArgs(s)
 	require.NoError(t, err)
 	assert.Equal(t, int64(3), args["agentVersion"].Value)
+	assert.Equal(t, true, args["asyncTools"].Value)
 	assert.Equal(t, "aws_role", args["executionIdentityType"].Value)
 	assert.Equal(t, "arn:aws:iam::111122223333:role/Triage", args["executionRoleArn"].Value)
 	assert.Equal(t, int64(2500), args["budgetAmount"].Value)
@@ -240,6 +244,9 @@ func TestSessionArgs(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "service_account", args["executionIdentityType"].Value)
 	assert.Nil(t, args["executionRoleArn"].Value)
+	// Synthetic: a session that does not report async_tools reads null, not
+	// false.
+	assert.Nil(t, args["asyncTools"].Value)
 	assert.Nil(t, args["budgetAmount"].Value)
 	assert.Nil(t, args["budgetCurrency"].Value)
 	assert.Nil(t, args["listCost"].Value)
@@ -417,4 +424,48 @@ func TestBoundToUserProfile(t *testing.T) {
 	assert.Empty(t, none)
 
 	assert.Empty(t, boundToUserProfile(workspaces, ""))
+}
+
+// Synthetic: the two documented modes, an absent setting, and a mode the API
+// may add later; no live session was read.
+func TestAsyncToolsEnabled(t *testing.T) {
+	assert.Equal(t, true, asyncToolsEnabled(anthropic.BetaManagedAgentsSessionAsyncToolsUnion{Type: "enabled"}).Value)
+	assert.Equal(t, false, asyncToolsEnabled(anthropic.BetaManagedAgentsSessionAsyncToolsUnion{Type: "disabled"}).Value)
+	assert.Nil(t, asyncToolsEnabled(anthropic.BetaManagedAgentsSessionAsyncToolsUnion{}).Value)
+	assert.Nil(t, asyncToolsEnabled(anthropic.BetaManagedAgentsSessionAsyncToolsUnion{Type: "deferred"}).Value)
+}
+
+// Synthetic: custom tools shaped after the agent object in the Managed Agents
+// API reference, one with a permission policy and one without; no live agent
+// was read.
+func TestAgentToolsCustomToolPermissionPolicy(t *testing.T) {
+	entries := decodeAPI[[]anthropic.BetaManagedAgentsAgentToolUnion](t, `[
+		{
+			"type": "custom",
+			"name": "deploy",
+			"description": "deploys the service",
+			"input_schema": {"type": "object", "properties": {}},
+			"permission_policy": {"type": "always_allow"}
+		},
+		{
+			"type": "custom",
+			"name": "lookup",
+			"description": "looks up a ticket",
+			"input_schema": {"type": "object"}
+		}
+	]`)
+	runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}}
+
+	toolsets, customTools, err := agentTools(runtime, "agent_01", entries)
+	require.NoError(t, err)
+	assert.Empty(t, toolsets)
+	require.Len(t, customTools, 2)
+
+	deploy := customTools[0].(*mqlClaudeAgentCustomTool)
+	assert.Equal(t, "deploy", deploy.Name.Data)
+	assert.Equal(t, "always_allow", deploy.PermissionPolicy.Data)
+
+	lookup := customTools[1].(*mqlClaudeAgentCustomTool)
+	assert.Equal(t, "lookup", lookup.Name.Data)
+	assert.True(t, lookup.PermissionPolicy.IsNull())
 }

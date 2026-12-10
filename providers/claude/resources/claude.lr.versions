@@ -10,6 +10,7 @@ claude.agent.customTool 13.0.13
 claude.agent.customTool.description 13.0.13
 claude.agent.customTool.inputSchema 13.0.13
 claude.agent.customTool.name 13.0.13
+claude.agent.customTool.permissionPolicy 14.8.1
 claude.agent.customTools 13.0.13
 claude.agent.description 13.0.0
 claude.agent.executionIdentityType 14.4.1
@@ -75,6 +76,7 @@ claude.deployment 14.5.1
 claude.deployment.agent 14.5.1
 claude.deployment.agentVersion 14.5.1
 claude.deployment.archivedAt 14.5.1
+claude.deployment.asyncTools 14.8.1
 claude.deployment.budgetAmount 14.5.1
 claude.deployment.budgetCurrency 14.5.1
 claude.deployment.createdAt 14.5.1
@@ -734,6 +736,7 @@ claude.session.activeSeconds 14.4.1
 claude.session.agent 14.4.1
 claude.session.agentVersion 14.4.1
 claude.session.archivedAt 13.0.0
+claude.session.asyncTools 14.8.1
 claude.session.budgetAmount 14.4.1
 claude.session.budgetCurrency 14.4.1
 claude.session.cacheCreationInputTokens 14.4.1
