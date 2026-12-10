@@ -8359,6 +8359,16 @@ service @defaults("name running enabled type") {
   masked bool
   // Whether the service is static (unit file has no [Install] section and cannot be enabled/disabled)
   static bool
+  // SMF properties of the service instance
+  //
+  // The effective properties as `svcprop <FMRI>` prints them, keyed by
+  // property group and property name, for example
+  // `service("svc:/network/rpc/bind:default").properties["config/local_only"]`.
+  // A property with several values holds them joined by single spaces, and a
+  // property with no values holds an empty string. Null for a service of any
+  // other service manager, for a legacy rc script, and for a service that is
+  // not installed.
+  properties() map[string]string
 }
 
 // All services configured on the system

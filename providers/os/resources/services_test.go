@@ -21,6 +21,7 @@ import (
 	"go.mondoo.com/mql/providers/os/connection/mock"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/mountedfs"
+	"go.mondoo.com/mql/providers/os/resources/services"
 	"go.mondoo.com/mql/utils/syncx"
 )
 
@@ -308,4 +309,99 @@ func TestInitServiceListsOnceWithoutRunningSystemd(t *testing.T) {
 		}
 	}
 	assert.Equal(t, 1, listings, rec.commands)
+}
+
+// Measured: Oracle Solaris 11.4.86 (OCI), 2026-12-10. The svcprop lines of
+// rpc/bind are copied from `svcprop svc:/network/rpc/bind:default`, and the
+// sendmail stderr and exit code from svcprop on that image, where sendmail is
+// not installed. Synthetic: sendmail listed by `svcs -a` all the same, as an
+// instance deleted after the listing; no target showed this.
+func newSmfPropertiesRuntime(t *testing.T) (*plugin.Runtime, *serviceRecordingConnection) {
+	t.Helper()
+	mockConn, err := mock.New(0, &inventory.Asset{
+		Platform: &inventory.Platform{
+			Name:    "solaris",
+			Version: "11.4",
+			Family:  []string{"unix"},
+		},
+	}, mock.WithData(&mock.TomlData{
+		Commands: map[string]*mock.Command{
+			"svcs -a": {Stdout: "STATE          STIME           FMRI\n" +
+				"legacy_run     22:02:03        lrc:/etc/rc2_d/S89PRESERVE\n" +
+				"online         22:01:55        svc:/network/rpc/bind:default\n" +
+				"online         22:01:55        svc:/network/smtp:sendmail\n"},
+			"svcprop -p general/enabled '*'": {Stdout: "svc:/network/rpc/bind:default/:properties/general/enabled boolean true\n" +
+				"svc:/network/smtp:sendmail/:properties/general/enabled boolean true\n"},
+			"svcprop 'svc:/network/rpc/bind:default'": {Stdout: "general/complete astring \n" +
+				"config/enable_tcpwrappers boolean false\n" +
+				"config/local_only boolean true\n" +
+				"start/exec astring /lib/svc/method/rpc-bind\\ %m\n"},
+			"svcprop 'svc:/network/smtp:sendmail'": {
+				Stderr:     "svcprop: Pattern 'svc:/network/smtp:sendmail' doesn't match any entities\n",
+				ExitStatus: 1,
+			},
+		},
+	}))
+	require.NoError(t, err)
+	conn := &serviceRecordingConnection{Connection: mockConn}
+	return &plugin.Runtime{
+		Connection: conn,
+		Resources:  &syncx.Map[plugin.Resource]{},
+	}, conn
+}
+
+func TestServicePropertiesSmf(t *testing.T) {
+	runtime, conn := newSmfPropertiesRuntime(t)
+
+	bind := lookupService(t, runtime, "svc:/network/rpc/bind:default")
+	props := bind.GetProperties()
+	require.NoError(t, props.Error)
+	assert.Equal(t, map[string]any{
+		"general/complete":          "",
+		"config/local_only":         "true",
+		"config/enable_tcpwrappers": "false",
+		"start/exec":                "/lib/svc/method/rpc-bind %m",
+	}, props.Data)
+
+	// svcprop runs only for the service whose properties are read
+	assert.Equal(t, []string{
+		"svcs -a",
+		"svcprop -p general/enabled '*'",
+		"svcprop 'svc:/network/rpc/bind:default'",
+	}, conn.commands)
+
+	// an abbreviation resolves to the same instance
+	abbrev := lookupService(t, runtime, "rpc/bind")
+	assert.Equal(t, "svc:/network/rpc/bind:default", abbrev.Name.Data)
+	assert.Equal(t, "true", abbrev.GetProperties().Data["config/local_only"])
+}
+
+func TestServicePropertiesSmfDeleted(t *testing.T) {
+	runtime, _ := newSmfPropertiesRuntime(t)
+
+	props := lookupService(t, runtime, "smtp:sendmail").GetProperties()
+	require.Error(t, props.Error)
+	assert.True(t, errors.Is(props.Error, llx.ErrNotFound))
+}
+
+func TestServicePropertiesNull(t *testing.T) {
+	runtime, conn := newSmfPropertiesRuntime(t)
+
+	legacy := lookupService(t, runtime, "lrc:/etc/rc2_d/S89PRESERVE").GetProperties()
+	require.NoError(t, legacy.Error)
+	assert.True(t, legacy.IsNull())
+
+	missing := lookupService(t, runtime, "svc:/network/telnet:default").GetProperties()
+	require.NoError(t, missing.Error)
+	assert.True(t, missing.IsNull())
+
+	res, err := createServiceResource(runtime, &services.Service{Name: "sshd", Type: "systemd", Installed: true})
+	require.NoError(t, err)
+	systemd := res.(*mqlService).GetProperties()
+	require.NoError(t, systemd.Error)
+	assert.True(t, systemd.IsNull())
+
+	for _, c := range conn.commands {
+		assert.NotContains(t, c, "svcprop '")
+	}
 }

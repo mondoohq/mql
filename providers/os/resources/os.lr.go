@@ -10529,6 +10529,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"service.static": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlService).GetStatic()).ToDataRes(types.Bool)
 	},
+	"service.properties": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlService).GetProperties()).ToDataRes(types.Map(types.String, types.String))
+	},
 	"services.list": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlServices).GetList()).ToDataRes(types.Array(types.Resource("service")))
 	},
@@ -35703,6 +35706,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"service.static": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlService).Static, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"service.properties": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlService).Properties, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
 	"services.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -85643,6 +85650,7 @@ type mqlService struct {
 	Type        plugin.TValue[string]
 	Masked      plugin.TValue[bool]
 	Static      plugin.TValue[bool]
+	Properties  plugin.TValue[map[string]any]
 }
 
 // createService creates a new instance of this resource
@@ -85712,6 +85720,12 @@ func (c *mqlService) GetMasked() *plugin.TValue[bool] {
 
 func (c *mqlService) GetStatic() *plugin.TValue[bool] {
 	return &c.Static
+}
+
+func (c *mqlService) GetProperties() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Properties, func() (map[string]any, error) {
+		return c.properties()
+	})
 }
 
 // mqlServices for the services resource
