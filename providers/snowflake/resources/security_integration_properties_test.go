@@ -177,3 +177,77 @@ func TestListPropertyAbsentIsNull(t *testing.T) {
 		t.Error("an absent list property was reported as an empty list rather than null")
 	}
 }
+
+func TestSaml2SignatureAndDigestMethodsUsed(t *testing.T) {
+	cases := []struct {
+		name       string
+		props      map[string]string
+		wantSig    []any
+		wantDigest []any
+		wantNull   bool
+	}{
+		{
+			// Synthetic: values copied from the DESCRIBE SECURITY INTEGRATION
+			// assertions in the Snowflake SDK's integration test
+			// (security_integrations_gen_integration_test.go); no Snowflake
+			// account was queried for this change.
+			name: "single sha256 methods",
+			props: map[string]string{
+				"SAML2_SIGNATURE_METHODS_USED": "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256",
+				"SAML2_DIGEST_METHODS_USED":    "http://www.w3.org/2001/04/xmlenc#sha256",
+			},
+			wantSig:    []any{"http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"},
+			wantDigest: []any{"http://www.w3.org/2001/04/xmlenc#sha256"},
+		},
+		{
+			// Synthetic: an identity provider that has signed with both SHA-1
+			// and SHA-256; no target showed this.
+			name: "sha1 alongside sha256",
+			props: map[string]string{
+				"SAML2_SIGNATURE_METHODS_USED": "http://www.w3.org/2000/09/xmldsig#rsa-sha1,http://www.w3.org/2001/04/xmldsig-more#rsa-sha256",
+				"SAML2_DIGEST_METHODS_USED":    "http://www.w3.org/2000/09/xmldsig#sha1, http://www.w3.org/2001/04/xmlenc#sha256",
+			},
+			wantSig:    []any{"http://www.w3.org/2000/09/xmldsig#rsa-sha1", "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"},
+			wantDigest: []any{"http://www.w3.org/2000/09/xmldsig#sha1", "http://www.w3.org/2001/04/xmlenc#sha256"},
+		},
+		{
+			// Synthetic: a non-SAML2 integration reports neither property.
+			name:     "not reported",
+			props:    map[string]string{"OAUTH_CLIENT_TYPE": "CONFIDENTIAL"},
+			wantNull: true,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := &mqlSnowflakeSecurityIntegration{}
+			r.descLoaded = true
+			r.descProps = tc.props
+
+			sig, err := r.saml2SignatureMethodsUsed()
+			if err != nil {
+				t.Fatalf("saml2SignatureMethodsUsed: %v", err)
+			}
+			digest, err := r.saml2DigestMethodsUsed()
+			if err != nil {
+				t.Fatalf("saml2DigestMethodsUsed: %v", err)
+			}
+
+			if tc.wantNull {
+				if r.Saml2SignatureMethodsUsed.State&plugin.StateIsNull == 0 {
+					t.Error("absent SAML2_SIGNATURE_METHODS_USED was not reported as null")
+				}
+				if r.Saml2DigestMethodsUsed.State&plugin.StateIsNull == 0 {
+					t.Error("absent SAML2_DIGEST_METHODS_USED was not reported as null")
+				}
+				return
+			}
+			if !reflect.DeepEqual(sig, tc.wantSig) {
+				t.Errorf("saml2SignatureMethodsUsed = %#v, want %#v", sig, tc.wantSig)
+			}
+			if !reflect.DeepEqual(digest, tc.wantDigest) {
+				t.Errorf("saml2DigestMethodsUsed = %#v, want %#v", digest, tc.wantDigest)
+			}
+		})
+	}
+}

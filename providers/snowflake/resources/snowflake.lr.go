@@ -791,6 +791,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"snowflake.securityIntegration.saml2ForceAuthn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSnowflakeSecurityIntegration).GetSaml2ForceAuthn()).ToDataRes(types.Bool)
 	},
+	"snowflake.securityIntegration.saml2SignatureMethodsUsed": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSnowflakeSecurityIntegration).GetSaml2SignatureMethodsUsed()).ToDataRes(types.Array(types.String))
+	},
+	"snowflake.securityIntegration.saml2DigestMethodsUsed": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSnowflakeSecurityIntegration).GetSaml2DigestMethodsUsed()).ToDataRes(types.Array(types.String))
+	},
 	"snowflake.securityIntegration.saml2Certificate": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSnowflakeSecurityIntegration).GetSaml2Certificate()).ToDataRes(types.Resource("certificate"))
 	},
@@ -3543,6 +3549,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"snowflake.securityIntegration.saml2ForceAuthn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlSnowflakeSecurityIntegration).Saml2ForceAuthn, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"snowflake.securityIntegration.saml2SignatureMethodsUsed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSnowflakeSecurityIntegration).Saml2SignatureMethodsUsed, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"snowflake.securityIntegration.saml2DigestMethodsUsed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSnowflakeSecurityIntegration).Saml2DigestMethodsUsed, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"snowflake.securityIntegration.saml2Certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -8438,6 +8452,8 @@ type mqlSnowflakeSecurityIntegration struct {
 	Saml2SsoUrl                                plugin.TValue[string]
 	Saml2SignRequest                           plugin.TValue[bool]
 	Saml2ForceAuthn                            plugin.TValue[bool]
+	Saml2SignatureMethodsUsed                  plugin.TValue[[]any]
+	Saml2DigestMethodsUsed                     plugin.TValue[[]any]
 	Saml2Certificate                           plugin.TValue[plugin.Resource]
 	Saml2SnowflakeCertificate                  plugin.TValue[plugin.Resource]
 	ExternalOauthAnyRoleMode                   plugin.TValue[string]
@@ -8555,6 +8571,18 @@ func (c *mqlSnowflakeSecurityIntegration) GetSaml2SignRequest() *plugin.TValue[b
 func (c *mqlSnowflakeSecurityIntegration) GetSaml2ForceAuthn() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.Saml2ForceAuthn, func() (bool, error) {
 		return c.saml2ForceAuthn()
+	})
+}
+
+func (c *mqlSnowflakeSecurityIntegration) GetSaml2SignatureMethodsUsed() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Saml2SignatureMethodsUsed, func() ([]any, error) {
+		return c.saml2SignatureMethodsUsed()
+	})
+}
+
+func (c *mqlSnowflakeSecurityIntegration) GetSaml2DigestMethodsUsed() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Saml2DigestMethodsUsed, func() ([]any, error) {
+		return c.saml2DigestMethodsUsed()
 	})
 }
 

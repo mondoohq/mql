@@ -661,10 +661,12 @@ snowflake.securityIntegration.oauthUseSecondaryRoles 13.6.1
 snowflake.securityIntegration.properties 13.0.7
 snowflake.securityIntegration.runAsRole 13.6.1
 snowflake.securityIntegration.saml2Certificate 14.2.1
+snowflake.securityIntegration.saml2DigestMethodsUsed 14.3.1
 snowflake.securityIntegration.saml2ForceAuthn 13.0.7
 snowflake.securityIntegration.saml2Issuer 13.0.7
 snowflake.securityIntegration.saml2Provider 13.0.7
 snowflake.securityIntegration.saml2SignRequest 13.0.7
+snowflake.securityIntegration.saml2SignatureMethodsUsed 14.3.1
 snowflake.securityIntegration.saml2SnowflakeCertificate 14.2.1
 snowflake.securityIntegration.saml2SsoUrl 13.0.7
 snowflake.securityIntegration.saml2X509Cert 13.0.7
