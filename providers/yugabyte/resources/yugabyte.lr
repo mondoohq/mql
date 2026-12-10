@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/yugabyte"
 option go_package = "go.mondoo.com/mql/providers/yugabyte/resources"
@@ -69,6 +70,13 @@ yugabyte.master @defaults("uuid address isLeader") {
   // Read from the master's own /api/v1/varz. Values of sensitive flags read
   // "***".
   flags() []yugabyte.flag
+  // Certificate chain the master's web server presented to the scan
+  //
+  // Certificates from the TLS handshake of the scan's HTTPS requests to the
+  // master, leaf first, with their key algorithm and size, signature
+  // algorithm, issuer, and validity. Null when the scan reads the HTTP APIs
+  // without TLS (the https option is off).
+  webserverCertificates() []network.certificate
 }
 
 // YugabyteDB tablet server
@@ -89,6 +97,13 @@ yugabyte.tserver @defaults("uuid address status") {
   // Read from the tablet server's own /api/v1/varz. Values of sensitive
   // flags, such as ysql_hba_conf_csv, read "***".
   flags() []yugabyte.flag
+  // Certificate chain the tablet server's web server presented to the scan
+  //
+  // Certificates from the TLS handshake of the scan's HTTPS requests to the
+  // tablet server, leaf first, with their key algorithm and size, signature
+  // algorithm, issuer, and validity. Null when the scan reads the HTTP APIs
+  // without TLS (the https option is off).
+  webserverCertificates() []network.certificate
 }
 
 // YugabyteDB flag
@@ -164,6 +179,34 @@ yugabyte.ysql @defaults("version authenticationEnabled") {
   // its own connections, so it gets a permission error instead of a partial
   // list.
   sslConnections() []yugabyte.ysql.sslConnection
+  // Certificate chain the YSQL server of the connected tablet server presented to the scan
+  //
+  // Certificates from the TLS handshake of the scan's own YSQL connection,
+  // leaf first, with their key algorithm and size, signature algorithm,
+  // issuer, and validity. Null when the connection is not encrypted (sslmode
+  // disable, or sslmode prefer against a server that does not offer TLS).
+  serverCertificates() []network.certificate
+  // TLS protocol version of the scan's YSQL connection
+  //
+  // Version negotiated with the YSQL server, for example "TLS 1.2" or
+  // "TLS 1.3". Null when the connection is not encrypted.
+  negotiatedTlsVersion() string
+  // TLS cipher suite of the scan's YSQL connection
+  //
+  // IANA name of the cipher suite negotiated with the YSQL server, for
+  // example "TLS_AES_128_GCM_SHA256" or
+  // "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384". Null when the connection is not
+  // encrypted.
+  negotiatedCipherSuite() string
+  // TLS key exchange group of the scan's YSQL connection
+  //
+  // IANA name of the named group negotiated with the YSQL server, for example
+  // "X25519MLKEM768", "x25519", "secp256r1", or "secp384r1". The scan offers
+  // the hybrid post-quantum group X25519MLKEM768 alongside the classical
+  // groups, so a classical group means the server did not select the hybrid
+  // one. Null when the connection is not encrypted, and for a TLS 1.2 session
+  // with RSA key exchange, which uses no named group.
+  negotiatedKeyExchangeGroup() string
 }
 
 // TLS state of a YSQL client connection
@@ -417,6 +460,13 @@ yugabyte.ycql @defaults("authenticationEnabled tlsEnabled") {
   roles() []yugabyte.ycql.role
   // Keyspaces, from system_schema.keyspaces
   keyspaces() []yugabyte.ycql.keyspace
+  // Certificate chain the YCQL server of the connected tablet server presented to the scan
+  //
+  // Certificates from the TLS handshake of the scan's own YCQL connection,
+  // leaf first, with their key algorithm and size, signature algorithm,
+  // issuer, and validity. Null when the YCQL connection does not use TLS
+  // (neither the ycql-tls nor the sslrootcert option is given).
+  serverCertificates() []network.certificate
 }
 
 // YugabyteDB YCQL role

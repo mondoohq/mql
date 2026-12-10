@@ -40,6 +40,7 @@ func (c *YugabyteConnection) get(ctx context.Context, addr, path string) ([]byte
 		return nil, transportError(err)
 	}
 	defer resp.Body.Close()
+	c.recordWebserverCertificates(addr, resp)
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
 	if err != nil {
 		return nil, llx.Unavailable(err)
