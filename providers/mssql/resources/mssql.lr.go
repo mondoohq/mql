@@ -36,6 +36,7 @@ const (
 	ResourceMssqlSymmetricKey             string = "mssql.symmetricKey"
 	ResourceMssqlAsymmetricKey            string = "mssql.asymmetricKey"
 	ResourceMssqlCertificate              string = "mssql.certificate"
+	ResourceMssqlDatabaseEncryptionKey    string = "mssql.databaseEncryptionKey"
 	ResourceMssqlBackup                   string = "mssql.backup"
 	ResourceMssqlClrAssembly              string = "mssql.clrAssembly"
 )
@@ -123,6 +124,10 @@ func init() {
 		"mssql.certificate": {
 			// to override args, implement: initMssqlCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createMssqlCertificate,
+		},
+		"mssql.databaseEncryptionKey": {
+			// to override args, implement: initMssqlDatabaseEncryptionKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createMssqlDatabaseEncryptionKey,
 		},
 		"mssql.backup": {
 			// to override args, implement: initMssqlBackup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -506,6 +511,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"mssql.database.certificates": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMssqlDatabase).GetCertificates()).ToDataRes(types.Array(types.Resource("mssql.certificate")))
 	},
+	"mssql.database.encryptionKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMssqlDatabase).GetEncryptionKey()).ToDataRes(types.Resource("mssql.databaseEncryptionKey"))
+	},
 	"mssql.database.clrAssemblies": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMssqlDatabase).GetClrAssemblies()).ToDataRes(types.Array(types.Resource("mssql.clrAssembly")))
 	},
@@ -769,6 +777,36 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"mssql.certificate.certificate": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMssqlCertificate).GetCertificate()).ToDataRes(types.Resource("certificate"))
+	},
+	"mssql.databaseEncryptionKey.encryptionState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMssqlDatabaseEncryptionKey).GetEncryptionState()).ToDataRes(types.String)
+	},
+	"mssql.databaseEncryptionKey.keyAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMssqlDatabaseEncryptionKey).GetKeyAlgorithm()).ToDataRes(types.String)
+	},
+	"mssql.databaseEncryptionKey.keyLength": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMssqlDatabaseEncryptionKey).GetKeyLength()).ToDataRes(types.Int)
+	},
+	"mssql.databaseEncryptionKey.encryptorType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMssqlDatabaseEncryptionKey).GetEncryptorType()).ToDataRes(types.String)
+	},
+	"mssql.databaseEncryptionKey.encryptorCertificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMssqlDatabaseEncryptionKey).GetEncryptorCertificate()).ToDataRes(types.Resource("mssql.certificate"))
+	},
+	"mssql.databaseEncryptionKey.encryptorAsymmetricKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMssqlDatabaseEncryptionKey).GetEncryptorAsymmetricKey()).ToDataRes(types.Resource("mssql.asymmetricKey"))
+	},
+	"mssql.databaseEncryptionKey.createDate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMssqlDatabaseEncryptionKey).GetCreateDate()).ToDataRes(types.Time)
+	},
+	"mssql.databaseEncryptionKey.regenerateDate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMssqlDatabaseEncryptionKey).GetRegenerateDate()).ToDataRes(types.Time)
+	},
+	"mssql.databaseEncryptionKey.setDate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMssqlDatabaseEncryptionKey).GetSetDate()).ToDataRes(types.Time)
+	},
+	"mssql.databaseEncryptionKey.openedDate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMssqlDatabaseEncryptionKey).GetOpenedDate()).ToDataRes(types.Time)
 	},
 	"mssql.backup.backupSetUuid": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMssqlBackup).GetBackupSetUuid()).ToDataRes(types.String)
@@ -1247,6 +1285,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlMssqlDatabase).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"mssql.database.encryptionKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMssqlDatabase).EncryptionKey, ok = plugin.RawToTValue[*mqlMssqlDatabaseEncryptionKey](v.Value, v.Error)
+		return
+	},
 	"mssql.database.clrAssemblies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMssqlDatabase).ClrAssemblies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -1649,6 +1691,50 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"mssql.certificate.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMssqlCertificate).Certificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
+	"mssql.databaseEncryptionKey.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMssqlDatabaseEncryptionKey).__id, ok = v.Value.(string)
+		return
+	},
+	"mssql.databaseEncryptionKey.encryptionState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMssqlDatabaseEncryptionKey).EncryptionState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mssql.databaseEncryptionKey.keyAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMssqlDatabaseEncryptionKey).KeyAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mssql.databaseEncryptionKey.keyLength": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMssqlDatabaseEncryptionKey).KeyLength, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"mssql.databaseEncryptionKey.encryptorType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMssqlDatabaseEncryptionKey).EncryptorType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mssql.databaseEncryptionKey.encryptorCertificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMssqlDatabaseEncryptionKey).EncryptorCertificate, ok = plugin.RawToTValue[*mqlMssqlCertificate](v.Value, v.Error)
+		return
+	},
+	"mssql.databaseEncryptionKey.encryptorAsymmetricKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMssqlDatabaseEncryptionKey).EncryptorAsymmetricKey, ok = plugin.RawToTValue[*mqlMssqlAsymmetricKey](v.Value, v.Error)
+		return
+	},
+	"mssql.databaseEncryptionKey.createDate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMssqlDatabaseEncryptionKey).CreateDate, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"mssql.databaseEncryptionKey.regenerateDate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMssqlDatabaseEncryptionKey).RegenerateDate, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"mssql.databaseEncryptionKey.setDate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMssqlDatabaseEncryptionKey).SetDate, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"mssql.databaseEncryptionKey.openedDate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMssqlDatabaseEncryptionKey).OpenedDate, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"mssql.backup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2618,6 +2704,7 @@ type mqlMssqlDatabase struct {
 	SymmetricKeys       plugin.TValue[[]any]
 	AsymmetricKeys      plugin.TValue[[]any]
 	Certificates        plugin.TValue[[]any]
+	EncryptionKey       plugin.TValue[*mqlMssqlDatabaseEncryptionKey]
 	ClrAssemblies       plugin.TValue[[]any]
 	AuditSpecifications plugin.TValue[[]any]
 	Backups             plugin.TValue[[]any]
@@ -2840,6 +2927,22 @@ func (c *mqlMssqlDatabase) GetCertificates() *plugin.TValue[[]any] {
 		}
 
 		return c.certificates()
+	})
+}
+
+func (c *mqlMssqlDatabase) GetEncryptionKey() *plugin.TValue[*mqlMssqlDatabaseEncryptionKey] {
+	return plugin.GetOrCompute[*mqlMssqlDatabaseEncryptionKey](&c.EncryptionKey, func() (*mqlMssqlDatabaseEncryptionKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("mssql.database", c.__id, "encryptionKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlMssqlDatabaseEncryptionKey), nil
+			}
+		}
+
+		return c.encryptionKey()
 	})
 }
 
@@ -3965,6 +4068,119 @@ func (c *mqlMssqlCertificate) GetCertificate() *plugin.TValue[plugin.Resource] {
 
 		return c.certificate()
 	})
+}
+
+// mqlMssqlDatabaseEncryptionKey for the mssql.databaseEncryptionKey resource
+type mqlMssqlDatabaseEncryptionKey struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlMssqlDatabaseEncryptionKeyInternal
+	EncryptionState        plugin.TValue[string]
+	KeyAlgorithm           plugin.TValue[string]
+	KeyLength              plugin.TValue[int64]
+	EncryptorType          plugin.TValue[string]
+	EncryptorCertificate   plugin.TValue[*mqlMssqlCertificate]
+	EncryptorAsymmetricKey plugin.TValue[*mqlMssqlAsymmetricKey]
+	CreateDate             plugin.TValue[*time.Time]
+	RegenerateDate         plugin.TValue[*time.Time]
+	SetDate                plugin.TValue[*time.Time]
+	OpenedDate             plugin.TValue[*time.Time]
+}
+
+// createMssqlDatabaseEncryptionKey creates a new instance of this resource
+func createMssqlDatabaseEncryptionKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlMssqlDatabaseEncryptionKey{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("mssql.databaseEncryptionKey", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlMssqlDatabaseEncryptionKey) MqlName() string {
+	return "mssql.databaseEncryptionKey"
+}
+
+func (c *mqlMssqlDatabaseEncryptionKey) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlMssqlDatabaseEncryptionKey) GetEncryptionState() *plugin.TValue[string] {
+	return &c.EncryptionState
+}
+
+func (c *mqlMssqlDatabaseEncryptionKey) GetKeyAlgorithm() *plugin.TValue[string] {
+	return &c.KeyAlgorithm
+}
+
+func (c *mqlMssqlDatabaseEncryptionKey) GetKeyLength() *plugin.TValue[int64] {
+	return &c.KeyLength
+}
+
+func (c *mqlMssqlDatabaseEncryptionKey) GetEncryptorType() *plugin.TValue[string] {
+	return &c.EncryptorType
+}
+
+func (c *mqlMssqlDatabaseEncryptionKey) GetEncryptorCertificate() *plugin.TValue[*mqlMssqlCertificate] {
+	return plugin.GetOrCompute[*mqlMssqlCertificate](&c.EncryptorCertificate, func() (*mqlMssqlCertificate, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("mssql.databaseEncryptionKey", c.__id, "encryptorCertificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlMssqlCertificate), nil
+			}
+		}
+
+		return c.encryptorCertificate()
+	})
+}
+
+func (c *mqlMssqlDatabaseEncryptionKey) GetEncryptorAsymmetricKey() *plugin.TValue[*mqlMssqlAsymmetricKey] {
+	return plugin.GetOrCompute[*mqlMssqlAsymmetricKey](&c.EncryptorAsymmetricKey, func() (*mqlMssqlAsymmetricKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("mssql.databaseEncryptionKey", c.__id, "encryptorAsymmetricKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlMssqlAsymmetricKey), nil
+			}
+		}
+
+		return c.encryptorAsymmetricKey()
+	})
+}
+
+func (c *mqlMssqlDatabaseEncryptionKey) GetCreateDate() *plugin.TValue[*time.Time] {
+	return &c.CreateDate
+}
+
+func (c *mqlMssqlDatabaseEncryptionKey) GetRegenerateDate() *plugin.TValue[*time.Time] {
+	return &c.RegenerateDate
+}
+
+func (c *mqlMssqlDatabaseEncryptionKey) GetSetDate() *plugin.TValue[*time.Time] {
+	return &c.SetDate
+}
+
+func (c *mqlMssqlDatabaseEncryptionKey) GetOpenedDate() *plugin.TValue[*time.Time] {
+	return &c.OpenedDate
 }
 
 // mqlMssqlBackup for the mssql.backup resource

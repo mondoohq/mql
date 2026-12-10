@@ -71,6 +71,7 @@ mssql.database.compatibilityLevel 13.0.0
 mssql.database.containment 13.0.0
 mssql.database.createDate 13.0.0
 mssql.database.databaseId 13.0.0
+mssql.database.encryptionKey 14.0.18
 mssql.database.isAutoCloseOn 13.0.0
 mssql.database.isBrokerEnabled 13.0.0
 mssql.database.isEncrypted 13.0.0
@@ -86,6 +87,17 @@ mssql.database.scopedCredentials 13.0.0
 mssql.database.stateDesc 13.0.0
 mssql.database.symmetricKeys 13.0.0
 mssql.database.users 13.0.0
+mssql.databaseEncryptionKey 14.0.18
+mssql.databaseEncryptionKey.createDate 14.0.18
+mssql.databaseEncryptionKey.encryptionState 14.0.18
+mssql.databaseEncryptionKey.encryptorAsymmetricKey 14.0.18
+mssql.databaseEncryptionKey.encryptorCertificate 14.0.18
+mssql.databaseEncryptionKey.encryptorType 14.0.18
+mssql.databaseEncryptionKey.keyAlgorithm 14.0.18
+mssql.databaseEncryptionKey.keyLength 14.0.18
+mssql.databaseEncryptionKey.openedDate 14.0.18
+mssql.databaseEncryptionKey.regenerateDate 14.0.18
+mssql.databaseEncryptionKey.setDate 14.0.18
 mssql.databaseRole 13.0.0
 mssql.databaseRole.createDate 13.0.0
 mssql.databaseRole.explicitPermissions 13.0.0

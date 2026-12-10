@@ -365,6 +365,9 @@ mssql.database @defaults("name") {
   // if the owner is highly privileged.
   isTrustworthy bool
   // Whether Transparent Data Encryption (TDE) is enabled
+  //
+  // encryptionKey has the key TDE encrypts the database with, its algorithm,
+  // and what protects it.
   isEncrypted bool
   // Whether AUTO_CLOSE is on
   isAutoCloseOn bool
@@ -398,6 +401,10 @@ mssql.database @defaults("name") {
   // (TDE) and backup encryption; those of a user database sign modules or
   // map to users.
   certificates() []mssql.certificate
+  // Database encryption key (TDE)
+  //
+  // Null when the database has no database encryption key.
+  encryptionKey() mssql.databaseEncryptionKey
   // CLR assemblies registered in the database
   clrAssemblies() []mssql.clrAssembly
   // Database-level audit specifications
@@ -722,6 +729,51 @@ mssql.certificate @defaults("name subject expiryDate") {
   // The certificate parsed from the DER that CERTENCODED returns. Null when
   // SQL Server returns no encoded certificate for it.
   certificate() network.certificate
+}
+
+// SQL Server database encryption key
+//
+// The key (sys.dm_database_encryption_keys) that Transparent Data Encryption
+// (TDE) encrypts a database with. Reports the encryption state, the key's
+// algorithm and length, and what protects the key: `encryptorType`, with the
+// protecting certificate in master as `encryptorCertificate` or the
+// protecting asymmetric key in master as `encryptorAsymmetricKey`. The dates
+// show when the key was created, regenerated, and last protected, for example
+// `mssql.server.databases.where(isEncrypted).all(encryptionKey.keyAlgorithm == "AES" && encryptionKey.keyLength >= 256)`.
+mssql.databaseEncryptionKey @defaults("encryptionState keyAlgorithm keyLength") {
+  // Encryption state of the database
+  //
+  // One of NONE, UNENCRYPTED, ENCRYPTION_IN_PROGRESS, ENCRYPTED,
+  // KEY_CHANGE_IN_PROGRESS, DECRYPTION_IN_PROGRESS, or
+  // PROTECTION_CHANGE_IN_PROGRESS.
+  encryptionState string
+  // Encryption algorithm of the key: AES or TRIPLE_DES_3KEY
+  keyAlgorithm string
+  // Length of the key in bits
+  keyLength int
+  // Type of the key's encryptor: CERTIFICATE or ASYMMETRIC KEY
+  encryptorType string
+  // Certificate in master that protects the key
+  //
+  // Null when an asymmetric key protects the key, or when no certificate in
+  // master has the encryptor thumbprint.
+  encryptorCertificate() mssql.certificate
+  // Asymmetric key in master that protects the key
+  //
+  // Null when a certificate protects the key, or when no asymmetric key in
+  // master has the encryptor thumbprint, as for the key SQL Server manages
+  // for tempdb.
+  encryptorAsymmetricKey() mssql.asymmetricKey
+  // When the key was created
+  createDate time
+  // When the key was last regenerated
+  regenerateDate time
+  // When the key's encryptor was last set
+  //
+  // Null when SQL Server reports no date.
+  setDate time
+  // When the key was last opened
+  openedDate time
 }
 
 // SQL Server backup record
