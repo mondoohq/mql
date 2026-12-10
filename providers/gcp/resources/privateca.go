@@ -146,6 +146,17 @@ func (g *mqlGcpProjectCertificateAuthorityService) caPools() ([]any, error) {
 			return nil, err
 		}
 
+		allowedKeyTypes := []any{}
+		for i, kt := range pool.GetIssuancePolicy().GetAllowedKeyTypes() {
+			args := caPoolAllowedKeyTypeArgs(kt)
+			args["__id"] = llx.StringData(fmt.Sprintf("%s/allowedKeyTypes/%d", pool.Name, i))
+			mqlKeyType, err := CreateResource(g.MqlRuntime, "gcp.project.certificateAuthorityService.caPool.allowedKeyType", args)
+			if err != nil {
+				return nil, err
+			}
+			allowedKeyTypes = append(allowedKeyTypes, mqlKeyType)
+		}
+
 		var publishCaCert, publishCrl bool
 		if pool.PublishingOptions != nil {
 			publishCaCert = pool.PublishingOptions.PublishCaCert
@@ -159,6 +170,7 @@ func (g *mqlGcpProjectCertificateAuthorityService) caPools() ([]any, error) {
 			"location":          llx.StringData(parseLocationFromPath(pool.Name)),
 			"tier":              llx.StringData(pool.Tier.String()),
 			"issuancePolicy":    llx.DictData(issuancePolicy),
+			"allowedKeyTypes":   llx.ArrayData(allowedKeyTypes, types.Resource("gcp.project.certificateAuthorityService.caPool.allowedKeyType")),
 			"publishingOptions": llx.DictData(publishingOptions),
 			"publishCaCert":     llx.BoolData(publishCaCert),
 			"publishCrl":        llx.BoolData(publishCrl),
@@ -689,6 +701,35 @@ func caKeySpecFields(spec *privatecapb.CertificateAuthority_KeyVersionSpec) (alg
 		return "", k.CloudKmsKeyVersion
 	}
 	return "", ""
+}
+
+// caPoolAllowedKeyTypeArgs maps one allowed key type of a CA pool's issuance
+// policy to the fields of gcp.project.certificateAuthorityService.caPool.allowedKeyType.
+// A zero RSA modulus bound means the pool sets none, so it reads null.
+func caPoolAllowedKeyTypeArgs(kt *privatecapb.CaPool_IssuancePolicy_AllowedKeyType) map[string]*llx.RawData {
+	var keyType string
+	var minSize, maxSize *int64
+	var ecAlgorithm *string
+	switch k := kt.GetKeyType().(type) {
+	case *privatecapb.CaPool_IssuancePolicy_AllowedKeyType_Rsa:
+		keyType = "RSA"
+		if v := k.Rsa.GetMinModulusSize(); v != 0 {
+			minSize = &v
+		}
+		if v := k.Rsa.GetMaxModulusSize(); v != 0 {
+			maxSize = &v
+		}
+	case *privatecapb.CaPool_IssuancePolicy_AllowedKeyType_EllipticCurve:
+		keyType = "ELLIPTIC_CURVE"
+		alg := k.EllipticCurve.GetSignatureAlgorithm().String()
+		ecAlgorithm = &alg
+	}
+	return map[string]*llx.RawData{
+		"keyType":                         llx.StringData(keyType),
+		"rsaMinModulusSize":               llx.IntDataPtr(minSize),
+		"rsaMaxModulusSize":               llx.IntDataPtr(maxSize),
+		"ellipticCurveSignatureAlgorithm": llx.StringDataPtr(ecAlgorithm),
+	}
 }
 
 // caPoolPathOf trims a resource name under a CA pool, such as a certificate

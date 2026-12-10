@@ -90,3 +90,53 @@ func TestSameNameIgnoringProject(t *testing.T) {
 	assert.False(t, sameNameIgnoringProject("", ""))
 	assert.False(t, sameNameIgnoringProject("folders/1/x", "folders/1/x"))
 }
+
+func TestCaPoolAllowedKeyTypeArgs(t *testing.T) {
+	// Synthetic: RSA bounds and EC algorithms in the shapes the API documents;
+	// no live CA pool was available.
+	t.Run("RSA with both bounds", func(t *testing.T) {
+		got := caPoolAllowedKeyTypeArgs(&privatecapb.CaPool_IssuancePolicy_AllowedKeyType{
+			KeyType: &privatecapb.CaPool_IssuancePolicy_AllowedKeyType_Rsa{
+				Rsa: &privatecapb.CaPool_IssuancePolicy_AllowedKeyType_RsaKeyType{MinModulusSize: 3072, MaxModulusSize: 4096},
+			},
+		})
+		assert.Equal(t, "RSA", got["keyType"].Value)
+		assert.Equal(t, int64(3072), got["rsaMinModulusSize"].Value)
+		assert.Equal(t, int64(4096), got["rsaMaxModulusSize"].Value)
+		assert.Nil(t, got["ellipticCurveSignatureAlgorithm"].Value)
+	})
+
+	t.Run("RSA without bounds reads null, not zero", func(t *testing.T) {
+		got := caPoolAllowedKeyTypeArgs(&privatecapb.CaPool_IssuancePolicy_AllowedKeyType{
+			KeyType: &privatecapb.CaPool_IssuancePolicy_AllowedKeyType_Rsa{
+				Rsa: &privatecapb.CaPool_IssuancePolicy_AllowedKeyType_RsaKeyType{},
+			},
+		})
+		assert.Equal(t, "RSA", got["keyType"].Value)
+		assert.Nil(t, got["rsaMinModulusSize"].Value)
+		assert.Nil(t, got["rsaMaxModulusSize"].Value)
+	})
+
+	t.Run("elliptic curve", func(t *testing.T) {
+		got := caPoolAllowedKeyTypeArgs(&privatecapb.CaPool_IssuancePolicy_AllowedKeyType{
+			KeyType: &privatecapb.CaPool_IssuancePolicy_AllowedKeyType_EllipticCurve{
+				EllipticCurve: &privatecapb.CaPool_IssuancePolicy_AllowedKeyType_EcKeyType{
+					SignatureAlgorithm: privatecapb.CaPool_IssuancePolicy_AllowedKeyType_EcKeyType_ECDSA_P384,
+				},
+			},
+		})
+		assert.Equal(t, "ELLIPTIC_CURVE", got["keyType"].Value)
+		assert.Equal(t, "ECDSA_P384", got["ellipticCurveSignatureAlgorithm"].Value)
+		assert.Nil(t, got["rsaMinModulusSize"].Value)
+		assert.Nil(t, got["rsaMaxModulusSize"].Value)
+	})
+
+	t.Run("elliptic curve with any algorithm", func(t *testing.T) {
+		got := caPoolAllowedKeyTypeArgs(&privatecapb.CaPool_IssuancePolicy_AllowedKeyType{
+			KeyType: &privatecapb.CaPool_IssuancePolicy_AllowedKeyType_EllipticCurve{
+				EllipticCurve: &privatecapb.CaPool_IssuancePolicy_AllowedKeyType_EcKeyType{},
+			},
+		})
+		assert.Equal(t, "EC_SIGNATURE_ALGORITHM_UNSPECIFIED", got["ellipticCurveSignatureAlgorithm"].Value)
+	})
+}

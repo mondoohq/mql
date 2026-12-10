@@ -13148,6 +13148,12 @@ private gcp.project.certificateAuthorityService.caPool @defaults("name tier") {
   // `baselineValues`, `identityConstraints`, `passthroughExtensions`,
   // `backdateDuration`, and `allowRequesterSpecifiedNotBeforeTime`.
   issuancePolicy dict
+  // Key types allowed in certificate requests
+  //
+  // One entry per allowed key type in the issuance policy, read from its
+  // `allowedKeyTypes` list. Empty when the pool sets no restriction, so any
+  // key type the service supports is accepted.
+  allowedKeyTypes []gcp.project.certificateAuthorityService.caPool.allowedKeyType
   // Publishing options
   //
   // CRL and CA-certificate publishing settings. Keys: `publishCaCert`
@@ -13170,6 +13176,28 @@ private gcp.project.certificateAuthorityService.caPool @defaults("name tier") {
   certificates() []gcp.project.certificateAuthorityService.certificate
   // IAM policy bindings on the CA pool, governing who may request certificates from it
   iamPolicy() []gcp.resourcemanager.binding
+}
+
+// Key type a Certificate Authority Service CA pool allows in certificate requests
+private gcp.project.certificateAuthorityService.caPool.allowedKeyType @defaults("keyType") {
+  // Key family (RSA, ELLIPTIC_CURVE)
+  keyType string
+  // Minimum RSA modulus size in bits
+  //
+  // Null for an elliptic curve entry, or when the pool sets no minimum and the
+  // service-level minimum applies.
+  rsaMinModulusSize int
+  // Maximum RSA modulus size in bits
+  //
+  // Null for an elliptic curve entry, or when the pool sets no maximum and the
+  // service-level maximum applies.
+  rsaMaxModulusSize int
+  // Elliptic curve signature algorithm
+  //
+  // One of ECDSA_P256, ECDSA_P384, EDDSA_25519, or
+  // EC_SIGNATURE_ALGORITHM_UNSPECIFIED (any elliptic curve algorithm the
+  // service supports). Null for an RSA entry.
+  ellipticCurveSignatureAlgorithm string
 }
 
 // Google Cloud (GCP) Certificate Authority

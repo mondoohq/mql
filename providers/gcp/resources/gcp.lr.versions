@@ -1322,6 +1322,12 @@ gcp.project.binaryAuthorizationControl.policy.updated 11.0.15
 gcp.project.certificateAuthority 11.5.1
 gcp.project.certificateAuthorityService 11.5.1
 gcp.project.certificateAuthorityService.caPool 11.5.1
+gcp.project.certificateAuthorityService.caPool.allowedKeyType 14.19.1
+gcp.project.certificateAuthorityService.caPool.allowedKeyType.ellipticCurveSignatureAlgorithm 14.19.1
+gcp.project.certificateAuthorityService.caPool.allowedKeyType.keyType 14.19.1
+gcp.project.certificateAuthorityService.caPool.allowedKeyType.rsaMaxModulusSize 14.19.1
+gcp.project.certificateAuthorityService.caPool.allowedKeyType.rsaMinModulusSize 14.19.1
+gcp.project.certificateAuthorityService.caPool.allowedKeyTypes 14.19.1
 gcp.project.certificateAuthorityService.caPool.certificateAuthorities 11.5.1
 gcp.project.certificateAuthorityService.caPool.certificates 11.5.1
 gcp.project.certificateAuthorityService.caPool.iamPolicy 13.32.1
