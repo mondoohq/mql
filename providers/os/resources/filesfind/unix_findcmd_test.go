@@ -26,24 +26,24 @@ func TestUnixFilesCmdGeneration(t *testing.T) {
 		{
 			From:     "/Users/john/.aws",
 			FileType: "file",
-			ExpectedCmd: "find -H \"/Users/john/.aws\" -xdev ! -type l -type f -perm -0 -print; " +
-				"find -H \"/Users/john/.aws\" -xdev -type l -exec sh -c 'find -L \"$@\" -prune -type f -perm -0 -print' sh {} +",
+			ExpectedCmd: "find -H '/Users/john/.aws' -xdev ! -type l -type f -perm -0 -print; " +
+				"find -H '/Users/john/.aws' -xdev -type l -exec sh -c 'find -L \"$@\" -prune -type f -perm -0 -print' sh {} +",
 		},
 		{
 			// -maxdepth must be decimal: depth 12 stays 12, not octal 14.
 			From:     "/etc",
 			FileType: "file",
 			Depth:    new(int64(12)),
-			ExpectedCmd: "find -H \"/etc\" -xdev -maxdepth 12 ! -type l -type f -perm -0 -print; " +
-				"find -H \"/etc\" -xdev -maxdepth 12 -type l -exec sh -c 'find -L \"$@\" -prune -type f -perm -0 -print' sh {} +",
+			ExpectedCmd: "find -H '/etc' -xdev -maxdepth 12 ! -type l -type f -perm -0 -print; " +
+				"find -H '/etc' -xdev -maxdepth 12 -type l -exec sh -c 'find -L \"$@\" -prune -type f -perm -0 -print' sh {} +",
 		},
 		{
 			// -name is single-quoted so glob characters reach find instead of being expanded by the shell.
 			From:     "/etc",
 			FileType: "file",
 			Search:   "*.conf",
-			ExpectedCmd: "find -H \"/etc\" -xdev -name '*.conf' ! -type l -type f -perm -0 -print; " +
-				"find -H \"/etc\" -xdev -name '*.conf' -type l -exec sh -c 'find -L \"$@\" -prune -type f -perm -0 -print' sh {} +",
+			ExpectedCmd: "find -H '/etc' -xdev -name '*.conf' ! -type l -type f -perm -0 -print; " +
+				"find -H '/etc' -xdev -name '*.conf' -type l -exec sh -c 'find -L \"$@\" -prune -type f -perm -0 -print' sh {} +",
 		},
 		{
 			// dotfile glob plus depth: the leading-dot pattern must reach find intact alongside -maxdepth.
@@ -51,40 +51,40 @@ func TestUnixFilesCmdGeneration(t *testing.T) {
 			FileType: "file",
 			Search:   ".*",
 			Depth:    new(int64(1)),
-			ExpectedCmd: "find -H \"/home/user\" -xdev -name '.*' -maxdepth 1 ! -type l -type f -perm -0 -print; " +
-				"find -H \"/home/user\" -xdev -name '.*' -maxdepth 1 -type l -exec sh -c 'find -L \"$@\" -prune -type f -perm -0 -print' sh {} +",
+			ExpectedCmd: "find -H '/home/user' -xdev -name '.*' -maxdepth 1 ! -type l -type f -perm -0 -print; " +
+				"find -H '/home/user' -xdev -name '.*' -maxdepth 1 -type l -exec sh -c 'find -L \"$@\" -prune -type f -perm -0 -print' sh {} +",
 		},
 		{
 			// single quotes prevent shell variable/command expansion of the name pattern.
 			From:     "/etc",
 			FileType: "file",
 			Search:   "$HOME*",
-			ExpectedCmd: "find -H \"/etc\" -xdev -name '$HOME*' ! -type l -type f -perm -0 -print; " +
-				"find -H \"/etc\" -xdev -name '$HOME*' -type l -exec sh -c 'find -L \"$@\" -prune -type f -perm -0 -print' sh {} +",
+			ExpectedCmd: "find -H '/etc' -xdev -name '$HOME*' ! -type l -type f -perm -0 -print; " +
+				"find -H '/etc' -xdev -name '$HOME*' -type l -exec sh -c 'find -L \"$@\" -prune -type f -perm -0 -print' sh {} +",
 		},
 		{
 			// an embedded single quote is escaped with the '\'' idiom.
 			From:     "/etc",
 			FileType: "file",
 			Search:   "a'b",
-			ExpectedCmd: "find -H \"/etc\" -xdev -name 'a'\\''b' ! -type l -type f -perm -0 -print; " +
-				"find -H \"/etc\" -xdev -name 'a'\\''b' -type l -exec sh -c 'find -L \"$@\" -prune -type f -perm -0 -print' sh {} +",
+			ExpectedCmd: "find -H '/etc' -xdev -name 'a'\\''b' ! -type l -type f -perm -0 -print; " +
+				"find -H '/etc' -xdev -name 'a'\\''b' -type l -exec sh -c 'find -L \"$@\" -prune -type f -perm -0 -print' sh {} +",
 		},
 		{
 			// regex is single-quoted as well (previously an unaddressed TODO).
 			From:     "/etc",
 			FileType: "file",
 			Regex:    ".*\\.conf$",
-			ExpectedCmd: "find -H \"/etc\" -xdev -regex '.*\\.conf$' ! -type l -type f -perm -0 -print; " +
-				"find -H \"/etc\" -xdev -regex '.*\\.conf$' -type l -exec sh -c 'find -L \"$@\" -prune -type f -perm -0 -print' sh {} +",
+			ExpectedCmd: "find -H '/etc' -xdev -regex '.*\\.conf$' ! -type l -type f -perm -0 -print; " +
+				"find -H '/etc' -xdev -regex '.*\\.conf$' -type l -exec sh -c 'find -L \"$@\" -prune -type f -perm -0 -print' sh {} +",
 		},
 		{
 			// a symlink to a world-writable directory is tested by its target
 			From:       "/",
 			FileType:   "directory",
 			Permission: 0o002,
-			ExpectedCmd: "find -H \"/\" -xdev ! -type l -type d -perm -2 -print; " +
-				"find -H \"/\" -xdev -type l -exec sh -c 'find -L \"$@\" -prune -type d -perm -2 -print' sh {} +",
+			ExpectedCmd: "find -H '/' -xdev ! -type l -type d -perm -2 -print; " +
+				"find -H '/' -xdev -type l -exec sh -c 'find -L \"$@\" -prune -type d -perm -2 -print' sh {} +",
 		},
 		{
 			// BSD/macOS: -H follows only command-line symlinks so -type l
@@ -92,7 +92,7 @@ func TestUnixFilesCmdGeneration(t *testing.T) {
 			From:        "/home/user",
 			FileType:    "link",
 			HasGNUFind:  false,
-			ExpectedCmd: "find -H \"/home/user\" -xdev -type l -perm -0 -print",
+			ExpectedCmd: "find -H '/home/user' -xdev -type l -perm -0 -print",
 		},
 		{
 			// GNU/Linux: under -L, -xtype l finds the links, and the prune
@@ -100,7 +100,7 @@ func TestUnixFilesCmdGeneration(t *testing.T) {
 			From:        "/home/user",
 			FileType:    "link",
 			HasGNUFind:  true,
-			ExpectedCmd: "find -L \"/home/user\" -xdev \\( -path '/home/user' -o -xtype l -prune -o -true \\) -xtype l -perm -0 -print",
+			ExpectedCmd: "find -L '/home/user' -xdev \\( -path '/home/user' -o -xtype l -prune -o -true \\) -xtype l -perm -0 -print",
 		},
 		{
 			// GNU find resolves symlinks with -L so authselect's symlinked
@@ -109,7 +109,7 @@ func TestUnixFilesCmdGeneration(t *testing.T) {
 			From:        "/etc/pam.d",
 			FileType:    "file",
 			HasGNUFind:  true,
-			ExpectedCmd: "find -L \"/etc/pam.d\" -xdev \\( -path '/etc/pam.d' -o -xtype l -prune -o -true \\) -type f -perm -0 -print",
+			ExpectedCmd: "find -L '/etc/pam.d' -xdev \\( -path '/etc/pam.d' -o -xtype l -prune -o -true \\) -type f -perm -0 -print",
 		},
 		{
 			// -perm tests the target under -L. Without it, every symlinked
@@ -119,14 +119,14 @@ func TestUnixFilesCmdGeneration(t *testing.T) {
 			FileType:    "directory",
 			Permission:  0o002,
 			HasGNUFind:  true,
-			ExpectedCmd: "find -L \"/\" -xdev \\( -path '/' -o -xtype l -prune -o -true \\) -type d -perm -2 -print",
+			ExpectedCmd: "find -L '/' -xdev \\( -path '/' -o -xtype l -prune -o -true \\) -type d -perm -2 -print",
 		},
 		{
 			From:        "/etc",
 			HasGNUFind:  true,
 			Search:      "*.conf",
 			Depth:       new(int64(1)),
-			ExpectedCmd: "find -L \"/etc\" -xdev \\( -path '/etc' -o -xtype l -prune -o -true \\) -perm -0 -name '*.conf' -maxdepth 1 -print",
+			ExpectedCmd: "find -L '/etc' -xdev \\( -path '/etc' -o -xtype l -prune -o -true \\) -perm -0 -name '*.conf' -maxdepth 1 -print",
 		},
 		{
 			// AIX find has no -maxdepth ("find: bad option -maxdepth") and
@@ -135,22 +135,22 @@ func TestUnixFilesCmdGeneration(t *testing.T) {
 			Search:      "passwd",
 			Depth:       new(int64(1)),
 			NoMaxDepth:  true,
-			ExpectedCmd: "find -H \"/etc\" -xdev -path '/etc/?*/?*' -prune -o -name 'passwd' -perm -0 -print",
+			ExpectedCmd: "find -H '/etc' -xdev -path '/etc/?*/?*' -prune -o -name 'passwd' -perm -0 -print",
 		},
 		{
 			From:       "/",
 			FileType:   "directory",
 			Depth:      new(int64(0)),
 			NoMaxDepth: true,
-			ExpectedCmd: "find -H \"/\" -xdev -path '/?*' -prune -o ! -type l -type d -perm -0 -print; " +
-				"find -H \"/\" -xdev -path '/?*' -prune -o -type l -exec sh -c 'find -L \"$@\" -prune -type d -perm -0 -print' sh {} +",
+			ExpectedCmd: "find -H '/' -xdev -path '/?*' -prune -o ! -type l -type d -perm -0 -print; " +
+				"find -H '/' -xdev -path '/?*' -prune -o -type l -exec sh -c 'find -L \"$@\" -prune -type d -perm -0 -print' sh {} +",
 		},
 		{
 			// glob characters in the start path match themselves
 			From:        "/opt/a*b/",
 			Depth:       new(int64(2)),
 			NoMaxDepth:  true,
-			ExpectedCmd: "find -H \"/opt/a*b/\" -xdev -path '/opt/a\\*b/?*/?*/?*' -prune -o -perm -0 -print",
+			ExpectedCmd: "find -H '/opt/a*b/' -xdev -path '/opt/a\\*b/?*/?*/?*' -prune -o -perm -0 -print",
 		},
 		{
 			// localOnly: mount points are pruned before every test, glob
@@ -161,7 +161,7 @@ func TestUnixFilesCmdGeneration(t *testing.T) {
 			Permission: 0o4000,
 			HasGNUFind: true,
 			Prune:      []string{"/mnt/a*b", "/mnt/it's", "/proc"},
-			ExpectedCmd: "find -L \"/\" \\( -path '/' -o -xtype l -prune -o -true \\)" +
+			ExpectedCmd: "find -L '/' \\( -path '/' -o -xtype l -prune -o -true \\)" +
 				" \\( -path '/mnt/a\\*b' -o -path '/mnt/it'\\''s' -o -path '/proc' \\) -prune -o -type f -perm -4000 -print",
 		},
 		{
@@ -173,14 +173,32 @@ func TestUnixFilesCmdGeneration(t *testing.T) {
 			Depth:      new(int64(3)),
 			NoMaxDepth: true,
 			Prune:      []string{"/proc"},
-			ExpectedCmd: "find -H \"/\" \\( -path '/proc' \\) -prune -o -path '/?*/?*/?*/?*' -prune -o ! -type l -type f -perm -4000 -print; " +
-				"find -H \"/\" \\( -path '/proc' \\) -prune -o -path '/?*/?*/?*/?*' -prune -o -type l -exec sh -c 'find -L \"$@\" -prune -type f -perm -4000 -print' sh {} +",
+			ExpectedCmd: "find -H '/' \\( -path '/proc' \\) -prune -o -path '/?*/?*/?*/?*' -prune -o ! -type l -type f -perm -4000 -print; " +
+				"find -H '/' \\( -path '/proc' \\) -prune -o -path '/?*/?*/?*/?*' -prune -o -type l -exec sh -c 'find -L \"$@\" -prune -type f -perm -4000 -print' sh {} +",
 		},
 		{
 			// with xdev false the prune still applies on the start filesystem
 			From:        "/srv",
 			Prune:       []string{"/srv/share"},
-			ExpectedCmd: "find -H \"/srv\" -xdev \\( -path '/srv/share' \\) -prune -o -perm -0 -print",
+			ExpectedCmd: "find -H '/srv' -xdev \\( -path '/srv/share' \\) -prune -o -perm -0 -print",
+		},
+		{
+			// Synthetic: a start path from the mount table (localOnly walks
+			// local mounts below pruned ones) can carry a disk label chosen
+			// by whoever made the disk; command substitution stays literal
+			From:        "/media/u/$(touch x)",
+			HasGNUFind:  true,
+			ExpectedCmd: "find -L '/media/u/$(touch x)' -xdev \\( -path '/media/u/$(touch x)' -o -xtype l -prune -o -true \\) -perm -0 -print",
+		},
+		{
+			// Synthetic: a single quote, a backtick and a space in the start path
+			From:        "/media/u/it's `id` x",
+			ExpectedCmd: "find -H '/media/u/it'\\''s `id` x' -xdev -perm -0 -print",
+		},
+		{
+			// Synthetic: a relative start with a leading dash is not an option
+			From:        "-delete",
+			ExpectedCmd: "find -H './-delete' -xdev -perm -0 -print",
 		},
 	}
 

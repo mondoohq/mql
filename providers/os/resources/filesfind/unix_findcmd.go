@@ -60,6 +60,11 @@ type FindFlavor struct {
 func BuildFilesFindCmd(from string, xdev bool, fileType string, regex string, permission int64, search string, depth *int64, flavor FindFlavor, prune []string) string {
 	hasGNUFind, noMaxDepth := flavor.GNU, flavor.NoMaxDepth
 	var call strings.Builder
+	// find has no "--": a start path with a leading dash would be read as an
+	// option. Absolute paths never have one; a relative one is anchored.
+	if strings.HasPrefix(from, "-") {
+		from = "./" + from
+	}
 
 	// Symlinks are matched by their target, like the native walk in fsutil and
 	// like `find -L`: a symlink to a regular file is a "file", and -type and
@@ -85,7 +90,7 @@ func BuildFilesFindCmd(from string, xdev bool, fileType string, regex string, pe
 	}
 
 	call.WriteString("find -L ")
-	call.WriteString(strconv.Quote(from))
+	call.WriteString(shellSingleQuote(from))
 
 	if !xdev {
 		call.WriteString(" -xdev")
@@ -162,7 +167,7 @@ func buildPOSIXFindCmd(from string, xdev bool, fileType string, regex string, pe
 	// the tests on the path, which are the same for a link and its target
 	var walk strings.Builder
 	walk.WriteString("find -H ")
-	walk.WriteString(strconv.Quote(from))
+	walk.WriteString(shellSingleQuote(from))
 	if !xdev {
 		walk.WriteString(" -xdev")
 	}
