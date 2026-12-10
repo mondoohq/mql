@@ -38,8 +38,13 @@ helm.chart.provenance 13.2.1
 helm.chart.provenanceRecord 13.2.1
 helm.chart.provenanceRecord.digest 13.2.1
 helm.chart.provenanceRecord.digestMatches 13.2.1
+helm.chart.provenanceRecord.hashAlgorithm 14.1.1
+helm.chart.provenanceRecord.issuerFingerprint 14.1.1
+helm.chart.provenanceRecord.keyAlgorithm 14.1.1
 helm.chart.provenanceRecord.keyId 13.2.1
+helm.chart.provenanceRecord.signatureVersion 14.1.1
 helm.chart.provenanceRecord.signed 13.2.1
+helm.chart.provenanceRecord.signedAt 14.1.1
 helm.chart.renderedValues 13.1.1
 helm.chart.resources 13.0.0
 helm.chart.sources 13.0.0
