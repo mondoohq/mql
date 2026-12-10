@@ -119,7 +119,12 @@ type mqlAwsTranslateParallelDataInternal struct {
 	cacheKmsKeyId *string
 }
 
+// parallelData is the deprecated name of parallelDataResources.
 func (a *mqlAwsTranslate) parallelData() ([]any, error) {
+	return a.parallelDataResources()
+}
+
+func (a *mqlAwsTranslate) parallelDataResources() ([]any, error) {
 	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
 	return perRegion(conn, "translate/parallelData", func(ctx context.Context, region string) ([]any, error) {
 		svc := conn.Translate(region)

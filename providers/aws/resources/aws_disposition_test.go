@@ -241,3 +241,26 @@ func TestClassifyTranscribeLanguageModelRegionMiss(t *testing.T) {
 	denied := apiErr("AccessDeniedException", "User is not authorized to perform transcribe:ListLanguageModels")
 	require.Equal(t, dispositionUnreadable, classifyError("transcribe/languageModels", denied))
 }
+
+func TestClassifyGuardDutyNoDetectorIsEmpty(t *testing.T) {
+	// Measured: us-west-2, an account without a GuardDuty detector, 2026-12-10
+	// (ListCustomDetectionRules and ListCustomDetectionRuleOrgConfigurations).
+	err := apiErr("BadRequestException", "The request is rejected because no detector was found for your account.")
+	require.Equal(t, dispositionEmpty, classifyError("guardduty", err))
+
+	// Synthetic: any other bad request stays a failure.
+	require.Equal(t, dispositionFail, classifyError("guardduty", apiErr("BadRequestException", "The request is rejected because the input detectorId is not owned by the current account.")))
+}
+
+func TestClassifyEmrSystemTablesNotAvailableIsEmpty(t *testing.T) {
+	// Measured: us-west-2, 2026-12-10, GetSystemTablesConfiguration on an
+	// account the feature is not offered to.
+	err := apiErr("ValidationException", "GetSystemTablesConfiguration is not available for this account")
+	require.Equal(t, dispositionEmpty, classifyError("emr/systemTables", err))
+
+	// Synthetic: the rule is scoped to the system tables read, so the same
+	// wording on another EMR call, and other validation errors on this one,
+	// still fail.
+	require.Equal(t, dispositionFail, classifyError("emr", err))
+	require.Equal(t, dispositionFail, classifyError("emr/systemTables", apiErr("ValidationException", "1 validation error detected")))
+}

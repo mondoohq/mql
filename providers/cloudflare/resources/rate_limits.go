@@ -65,7 +65,7 @@ func (c *mqlCloudflareZone) rateLimitRules() ([]any, error) {
 		}
 		uri := fmt.Sprintf("zones/%s/rate_limits?page=%d&per_page=100", c.Id.Data, page)
 		if err := conn.Cf.Get(context.TODO(), uri, nil, &env); err != nil {
-			return nil, err
+			return degradedList(err)
 		}
 
 		for i := range env.Result {

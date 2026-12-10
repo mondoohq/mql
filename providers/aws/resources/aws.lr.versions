@@ -14575,6 +14575,7 @@ aws.translate.parallelData.status 14.23.5
 aws.translate.parallelData.tags 14.23.5
 aws.translate.parallelData.targetLanguageCodes 14.23.5
 aws.translate.parallelData.updatedAt 14.23.5
+aws.translate.parallelDataResources 14.25.1
 aws.translate.terminologies 14.23.5
 aws.translate.terminology 14.23.5
 aws.translate.terminology.arn 14.23.5

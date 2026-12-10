@@ -28422,14 +28422,20 @@ private aws.directoryservice.connectSettings @defaults("customerUserName") {
 //
 // Translate customizations stored in the account across every enabled
 // region: custom `terminologies` that force how terms are translated, and
-// `parallelData` resources of example translations that steer the style of
+// `parallelDataResources` of example translations that steer the style of
 // output. `kmsKey` on each reports the key encrypting it. Translation jobs
 // are not listed. The terminology and parallel data content is not exposed.
-aws.translate @defaults("terminologies parallelData") {
+aws.translate @defaults("terminologies parallelDataResources") {
   // Custom terminologies across all enabled regions
   terminologies() []aws.translate.terminology
   // Parallel data resources across all enabled regions
-  parallelData() []aws.translate.parallelData
+  //
+  // Deprecated in favor of `parallelDataResources`. The path
+  // `aws.translate.parallelData` names the element resource, so it does not
+  // compile as a list outside a block.
+  parallelData() @maturity("deprecated") @replaced_by("aws.translate.parallelDataResources") []aws.translate.parallelData
+  // Parallel data resources across all enabled regions
+  parallelDataResources() []aws.translate.parallelData
 }
 
 // Amazon Translate custom terminology

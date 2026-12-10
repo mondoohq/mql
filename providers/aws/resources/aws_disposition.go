@@ -160,10 +160,24 @@ var serviceRules = map[string][]dispositionRule{
 			disposition: dispositionEmpty,
 		},
 	},
+	// A region without a GuardDuty detector answers the detector-scoped list
+	// calls (custom detection rules and their org configuration) with
+	// BadRequestException "no detector was found for your account".
 	"guardduty": {
 		{
 			code:        "BadRequestException",
-			messageAny:  []string{"is not enabled", "isn't enabled"},
+			messageAny:  []string{"is not enabled", "isn't enabled", "no detector was found"},
+			disposition: dispositionEmpty,
+		},
+	},
+	// EMR system tables are not offered to every account; the read answers
+	// ValidationException "GetSystemTablesConfiguration is not available for
+	// this account". Scoped to that read because EMR uses ValidationException
+	// for ordinary request errors everywhere else.
+	"emr/systemTables": {
+		{
+			code:        "ValidationException",
+			messageAny:  []string{"is not available for this account"},
 			disposition: dispositionEmpty,
 		},
 	},

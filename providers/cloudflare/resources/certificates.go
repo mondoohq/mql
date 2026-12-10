@@ -65,7 +65,7 @@ func (c *mqlCloudflareZone) customCertificates() ([]any, error) {
 		result = append(result, res)
 	}
 	if err := iter.Err(); err != nil {
-		return nil, err
+		return degradedList(err)
 	}
 
 	return result, nil

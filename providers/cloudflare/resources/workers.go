@@ -160,7 +160,7 @@ func (c *mqlCloudflareWorkers) pages() ([]any, error) {
 
 	conn := c.MqlRuntime.Connection.(*connection.CloudflareConnection)
 
-	projects, err := cfGetPaged[pagesProject](conn, fmt.Sprintf("accounts/%s/pages/projects", c.AccountID))
+	projects, err := cfGetPagedSize[pagesProject](conn, fmt.Sprintf("accounts/%s/pages/projects", c.AccountID), 10)
 	if err != nil {
 		if isUnavailable(err) {
 			return []any{}, nil
@@ -330,7 +330,7 @@ func (c *mqlCloudflareWorkers) pageEnvVars() ([]any, error) {
 
 	conn := c.MqlRuntime.Connection.(*connection.CloudflareConnection)
 
-	projects, err := cfGetPaged[pagesProject](conn, fmt.Sprintf("accounts/%s/pages/projects", c.mqlCloudflareWorkersInternal.AccountID))
+	projects, err := cfGetPagedSize[pagesProject](conn, fmt.Sprintf("accounts/%s/pages/projects", c.mqlCloudflareWorkersInternal.AccountID), 10)
 	if err != nil {
 		if isUnavailable(err) {
 			return nil, nil
