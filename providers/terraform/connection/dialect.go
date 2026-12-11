@@ -373,8 +373,8 @@ func (lf *LockFile) dialect() Dialect {
 }
 
 var (
-	terraformBlockSchema = &hcl.BodySchema{Blocks: []hcl.BlockHeaderSchema{{Type: "terraform"}}}
-	encryptionSchema     = &hcl.BodySchema{Blocks: []hcl.BlockHeaderSchema{{Type: "encryption"}}}
+	terraformBlockSchema  = &hcl.BodySchema{Blocks: []hcl.BlockHeaderSchema{{Type: "terraform"}}}
+	encryptionBlockSchema = &hcl.BodySchema{Blocks: []hcl.BlockHeaderSchema{{Type: "encryption"}}}
 )
 
 // hasEncryptionBlock reports whether any of the parsed files declares an
@@ -390,7 +390,7 @@ func hasEncryptionBlock(files map[string]*hcl.File) bool {
 			continue
 		}
 		for _, tb := range content.Blocks {
-			inner, _, _ := tb.Body.PartialContent(encryptionSchema)
+			inner, _, _ := tb.Body.PartialContent(encryptionBlockSchema)
 			if inner != nil && len(inner.Blocks) > 0 {
 				return true
 			}
