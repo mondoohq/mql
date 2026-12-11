@@ -49,6 +49,8 @@ const (
 	ResourceClaudeGoogleDataControlsRetiredBucket           string = "claude.googleDataControls.retiredBucket"
 	ResourceClaudeOrganization                              string = "claude.organization"
 	ResourceClaudeOrganizationTelemetryDestination          string = "claude.organization.telemetryDestination"
+	ResourceClaudeOrganizationProjectTagKey                 string = "claude.organization.projectTagKey"
+	ResourceClaudeOrganizationProjectTagValue               string = "claude.organization.projectTagValue"
 	ResourceClaudeOrganizationAnalyticsUsageEntry           string = "claude.organization.analyticsUsageEntry"
 	ResourceClaudeOrganizationAnalyticsCostEntry            string = "claude.organization.analyticsCostEntry"
 	ResourceClaudeOrganizationAnalyticsProjectEntry         string = "claude.organization.analyticsProjectEntry"
@@ -225,6 +227,14 @@ func init() {
 		"claude.organization.telemetryDestination": {
 			// to override args, implement: initClaudeOrganizationTelemetryDestination(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createClaudeOrganizationTelemetryDestination,
+		},
+		"claude.organization.projectTagKey": {
+			// to override args, implement: initClaudeOrganizationProjectTagKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createClaudeOrganizationProjectTagKey,
+		},
+		"claude.organization.projectTagValue": {
+			// to override args, implement: initClaudeOrganizationProjectTagValue(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createClaudeOrganizationProjectTagValue,
 		},
 		"claude.organization.analyticsUsageEntry": {
 			// to override args, implement: initClaudeOrganizationAnalyticsUsageEntry(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -1515,6 +1525,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"claude.organization.telemetryDestinations": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganization).GetTelemetryDestinations()).ToDataRes(types.Array(types.Resource("claude.organization.telemetryDestination")))
 	},
+	"claude.organization.projectTagKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganization).GetProjectTagKeys()).ToDataRes(types.Array(types.Resource("claude.organization.projectTagKey")))
+	},
 	"claude.organization.analyticsUsage": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganization).GetAnalyticsUsage()).ToDataRes(types.Array(types.Resource("claude.organization.analyticsUsageEntry")))
 	},
@@ -1581,11 +1594,53 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"claude.organization.telemetryDestination.lastSuccessAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationTelemetryDestination).GetLastSuccessAt()).ToDataRes(types.Time)
 	},
+	"claude.organization.telemetryDestination.tracesLastError": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationTelemetryDestination).GetTracesLastError()).ToDataRes(types.String)
+	},
+	"claude.organization.telemetryDestination.tracesLastErrorAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationTelemetryDestination).GetTracesLastErrorAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.telemetryDestination.tracesLastSuccessAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationTelemetryDestination).GetTracesLastSuccessAt()).ToDataRes(types.Time)
+	},
 	"claude.organization.telemetryDestination.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationTelemetryDestination).GetCreatedAt()).ToDataRes(types.Time)
 	},
 	"claude.organization.telemetryDestination.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationTelemetryDestination).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.projectTagKey.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationProjectTagKey).GetId()).ToDataRes(types.String)
+	},
+	"claude.organization.projectTagKey.key": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationProjectTagKey).GetKey()).ToDataRes(types.String)
+	},
+	"claude.organization.projectTagKey.allowAnyValue": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationProjectTagKey).GetAllowAnyValue()).ToDataRes(types.Bool)
+	},
+	"claude.organization.projectTagKey.archived": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationProjectTagKey).GetArchived()).ToDataRes(types.Bool)
+	},
+	"claude.organization.projectTagKey.archivedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationProjectTagKey).GetArchivedAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.projectTagKey.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationProjectTagKey).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.projectTagKey.values": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationProjectTagKey).GetValues()).ToDataRes(types.Array(types.Resource("claude.organization.projectTagValue")))
+	},
+	"claude.organization.projectTagValue.value": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationProjectTagValue).GetValue()).ToDataRes(types.String)
+	},
+	"claude.organization.projectTagValue.archived": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationProjectTagValue).GetArchived()).ToDataRes(types.Bool)
+	},
+	"claude.organization.projectTagValue.archivedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationProjectTagValue).GetArchivedAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.projectTagValue.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationProjectTagValue).GetCreatedAt()).ToDataRes(types.Time)
 	},
 	"claude.organization.analyticsUsageEntry.startingAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationAnalyticsUsageEntry).GetStartingAt()).ToDataRes(types.Time)
@@ -4397,6 +4452,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlClaudeOrganization).TelemetryDestinations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"claude.organization.projectTagKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganization).ProjectTagKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"claude.organization.analyticsUsage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeOrganization).AnalyticsUsage, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -4489,12 +4548,76 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlClaudeOrganizationTelemetryDestination).LastSuccessAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"claude.organization.telemetryDestination.tracesLastError": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationTelemetryDestination).TracesLastError, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.telemetryDestination.tracesLastErrorAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationTelemetryDestination).TracesLastErrorAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.telemetryDestination.tracesLastSuccessAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationTelemetryDestination).TracesLastSuccessAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
 	"claude.organization.telemetryDestination.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeOrganizationTelemetryDestination).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"claude.organization.telemetryDestination.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeOrganizationTelemetryDestination).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.projectTagKey.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationProjectTagKey).__id, ok = v.Value.(string)
+		return
+	},
+	"claude.organization.projectTagKey.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationProjectTagKey).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.projectTagKey.key": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationProjectTagKey).Key, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.projectTagKey.allowAnyValue": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationProjectTagKey).AllowAnyValue, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"claude.organization.projectTagKey.archived": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationProjectTagKey).Archived, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"claude.organization.projectTagKey.archivedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationProjectTagKey).ArchivedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.projectTagKey.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationProjectTagKey).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.projectTagKey.values": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationProjectTagKey).Values, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.organization.projectTagValue.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationProjectTagValue).__id, ok = v.Value.(string)
+		return
+	},
+	"claude.organization.projectTagValue.value": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationProjectTagValue).Value, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.projectTagValue.archived": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationProjectTagValue).Archived, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"claude.organization.projectTagValue.archivedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationProjectTagValue).ArchivedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.projectTagValue.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationProjectTagValue).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"claude.organization.analyticsUsageEntry.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -9712,6 +9835,7 @@ type mqlClaudeOrganization struct {
 	PluginMarketplaces         plugin.TValue[[]any]
 	Webhooks                   plugin.TValue[[]any]
 	TelemetryDestinations      plugin.TValue[[]any]
+	ProjectTagKeys             plugin.TValue[[]any]
 	AnalyticsUsage             plugin.TValue[[]any]
 	AnalyticsCost              plugin.TValue[[]any]
 	AnalyticsProjects          plugin.TValue[[]any]
@@ -10125,6 +10249,22 @@ func (c *mqlClaudeOrganization) GetTelemetryDestinations() *plugin.TValue[[]any]
 	})
 }
 
+func (c *mqlClaudeOrganization) GetProjectTagKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ProjectTagKeys, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization", c.__id, "projectTagKeys")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.projectTagKeys()
+	})
+}
+
 func (c *mqlClaudeOrganization) GetAnalyticsUsage() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.AnalyticsUsage, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -10242,23 +10382,26 @@ type mqlClaudeOrganizationTelemetryDestination struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlClaudeOrganizationTelemetryDestinationInternal
-	Id                plugin.TValue[string]
-	DisplayName       plugin.TValue[string]
-	EndpointUrl       plugin.TValue[string]
-	HeaderNames       plugin.TValue[[]any]
-	State             plugin.TValue[string]
-	DisabledReason    plugin.TValue[string]
-	TracesEnabled     plugin.TValue[bool]
-	TracesContentMode plugin.TValue[string]
-	TracesEndpointUrl plugin.TValue[string]
-	MaxContentBytes   plugin.TValue[int64]
-	WorkspaceScope    plugin.TValue[string]
-	Workspaces        plugin.TValue[[]any]
-	LastError         plugin.TValue[string]
-	LastErrorAt       plugin.TValue[*time.Time]
-	LastSuccessAt     plugin.TValue[*time.Time]
-	CreatedAt         plugin.TValue[*time.Time]
-	UpdatedAt         plugin.TValue[*time.Time]
+	Id                  plugin.TValue[string]
+	DisplayName         plugin.TValue[string]
+	EndpointUrl         plugin.TValue[string]
+	HeaderNames         plugin.TValue[[]any]
+	State               plugin.TValue[string]
+	DisabledReason      plugin.TValue[string]
+	TracesEnabled       plugin.TValue[bool]
+	TracesContentMode   plugin.TValue[string]
+	TracesEndpointUrl   plugin.TValue[string]
+	MaxContentBytes     plugin.TValue[int64]
+	WorkspaceScope      plugin.TValue[string]
+	Workspaces          plugin.TValue[[]any]
+	LastError           plugin.TValue[string]
+	LastErrorAt         plugin.TValue[*time.Time]
+	LastSuccessAt       plugin.TValue[*time.Time]
+	TracesLastError     plugin.TValue[string]
+	TracesLastErrorAt   plugin.TValue[*time.Time]
+	TracesLastSuccessAt plugin.TValue[*time.Time]
+	CreatedAt           plugin.TValue[*time.Time]
+	UpdatedAt           plugin.TValue[*time.Time]
 }
 
 // createClaudeOrganizationTelemetryDestination creates a new instance of this resource
@@ -10365,12 +10508,169 @@ func (c *mqlClaudeOrganizationTelemetryDestination) GetLastSuccessAt() *plugin.T
 	return &c.LastSuccessAt
 }
 
+func (c *mqlClaudeOrganizationTelemetryDestination) GetTracesLastError() *plugin.TValue[string] {
+	return &c.TracesLastError
+}
+
+func (c *mqlClaudeOrganizationTelemetryDestination) GetTracesLastErrorAt() *plugin.TValue[*time.Time] {
+	return &c.TracesLastErrorAt
+}
+
+func (c *mqlClaudeOrganizationTelemetryDestination) GetTracesLastSuccessAt() *plugin.TValue[*time.Time] {
+	return &c.TracesLastSuccessAt
+}
+
 func (c *mqlClaudeOrganizationTelemetryDestination) GetCreatedAt() *plugin.TValue[*time.Time] {
 	return &c.CreatedAt
 }
 
 func (c *mqlClaudeOrganizationTelemetryDestination) GetUpdatedAt() *plugin.TValue[*time.Time] {
 	return &c.UpdatedAt
+}
+
+// mqlClaudeOrganizationProjectTagKey for the claude.organization.projectTagKey resource
+type mqlClaudeOrganizationProjectTagKey struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlClaudeOrganizationProjectTagKeyInternal it will be used here
+	Id            plugin.TValue[string]
+	Key           plugin.TValue[string]
+	AllowAnyValue plugin.TValue[bool]
+	Archived      plugin.TValue[bool]
+	ArchivedAt    plugin.TValue[*time.Time]
+	CreatedAt     plugin.TValue[*time.Time]
+	Values        plugin.TValue[[]any]
+}
+
+// createClaudeOrganizationProjectTagKey creates a new instance of this resource
+func createClaudeOrganizationProjectTagKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClaudeOrganizationProjectTagKey{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("claude.organization.projectTagKey", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClaudeOrganizationProjectTagKey) MqlName() string {
+	return "claude.organization.projectTagKey"
+}
+
+func (c *mqlClaudeOrganizationProjectTagKey) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClaudeOrganizationProjectTagKey) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlClaudeOrganizationProjectTagKey) GetKey() *plugin.TValue[string] {
+	return &c.Key
+}
+
+func (c *mqlClaudeOrganizationProjectTagKey) GetAllowAnyValue() *plugin.TValue[bool] {
+	return &c.AllowAnyValue
+}
+
+func (c *mqlClaudeOrganizationProjectTagKey) GetArchived() *plugin.TValue[bool] {
+	return &c.Archived
+}
+
+func (c *mqlClaudeOrganizationProjectTagKey) GetArchivedAt() *plugin.TValue[*time.Time] {
+	return &c.ArchivedAt
+}
+
+func (c *mqlClaudeOrganizationProjectTagKey) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlClaudeOrganizationProjectTagKey) GetValues() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Values, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.projectTagKey", c.__id, "values")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.values()
+	})
+}
+
+// mqlClaudeOrganizationProjectTagValue for the claude.organization.projectTagValue resource
+type mqlClaudeOrganizationProjectTagValue struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlClaudeOrganizationProjectTagValueInternal it will be used here
+	Value      plugin.TValue[string]
+	Archived   plugin.TValue[bool]
+	ArchivedAt plugin.TValue[*time.Time]
+	CreatedAt  plugin.TValue[*time.Time]
+}
+
+// createClaudeOrganizationProjectTagValue creates a new instance of this resource
+func createClaudeOrganizationProjectTagValue(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClaudeOrganizationProjectTagValue{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("claude.organization.projectTagValue", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClaudeOrganizationProjectTagValue) MqlName() string {
+	return "claude.organization.projectTagValue"
+}
+
+func (c *mqlClaudeOrganizationProjectTagValue) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClaudeOrganizationProjectTagValue) GetValue() *plugin.TValue[string] {
+	return &c.Value
+}
+
+func (c *mqlClaudeOrganizationProjectTagValue) GetArchived() *plugin.TValue[bool] {
+	return &c.Archived
+}
+
+func (c *mqlClaudeOrganizationProjectTagValue) GetArchivedAt() *plugin.TValue[*time.Time] {
+	return &c.ArchivedAt
+}
+
+func (c *mqlClaudeOrganizationProjectTagValue) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
 }
 
 // mqlClaudeOrganizationAnalyticsUsageEntry for the claude.organization.analyticsUsageEntry resource

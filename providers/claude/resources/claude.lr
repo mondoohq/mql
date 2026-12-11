@@ -1422,6 +1422,11 @@ claude.organization @defaults("id name") {
   webhooks() []claude.organization.webhook
   // OpenTelemetry destinations the organization exports telemetry to
   telemetryDestinations() []claude.organization.telemetryDestination
+  // Tag keys defined for the organization's Claude projects
+  //
+  // Includes archived keys. Requires an admin API key with the
+  // read:project_tags scope.
+  projectTagKeys() []claude.organization.projectTagKey
   // Token usage across every Claude product
   //
   // One entry per product, model, workspace, and managed agent with usage
@@ -1518,17 +1523,73 @@ claude.organization.telemetryDestination @defaults("id displayName state") {
   workspaces() []claude.organization.workspace
   // Message describing the most recent failed delivery
   //
+  // Deprecated in favor of tracesLastError.
+  lastError @maturity("deprecated") @replaced_by("claude.organization.telemetryDestination.tracesLastError") string
+  // Timestamp of the most recent failed delivery
+  //
+  // Deprecated in favor of tracesLastErrorAt.
+  lastErrorAt @maturity("deprecated") @replaced_by("claude.organization.telemetryDestination.tracesLastErrorAt") time
+  // Timestamp of the most recent successful delivery
+  //
+  // Deprecated in favor of tracesLastSuccessAt.
+  lastSuccessAt @maturity("deprecated") @replaced_by("claude.organization.telemetryDestination.tracesLastSuccessAt") time
+  // Message describing the most recent failed delivery of traces
+  //
   // For example timeout, TLS failure, or HTTP error (status 503). Null if
   // no delivery has failed. A later successful delivery does not clear it.
-  lastError string
-  // Timestamp of the most recent failed delivery
-  lastErrorAt time
-  // Timestamp of the most recent successful delivery
-  lastSuccessAt time
+  tracesLastError string
+  // Timestamp of the most recent failed delivery of traces
+  tracesLastErrorAt time
+  // Timestamp of the most recent successful delivery of traces
+  tracesLastSuccessAt time
   // Creation timestamp
   createdAt time
   // Timestamp of the last change to the configuration or state
   updatedAt time
+}
+
+// Claude organization project tag key
+//
+// A tag key the organization defined for labeling its Claude projects: the
+// `key` text, whether a project may use any value for it (`allowAnyValue`)
+// or only one of its listed `values`, and when it was created and archived.
+claude.organization.projectTagKey @defaults("key allowAnyValue archived") {
+  // Tag key identifier
+  id string
+  // Text of the key
+  key string
+  // Whether a project may set any value for this key
+  //
+  // When false, a project's value must be one of `values`.
+  allowAnyValue bool
+  // Whether the key is archived
+  archived bool
+  // Timestamp the key was archived
+  //
+  // Null while the key is active.
+  archivedAt time
+  // Creation timestamp
+  createdAt time
+  // Values a project may set for this key
+  //
+  // Includes archived values. Empty when `allowAnyValue` is true.
+  values() []claude.organization.projectTagValue
+}
+
+// Claude organization project tag value
+claude.organization.projectTagValue @defaults("value archived") {
+  // Text of the value
+  //
+  // Unique within its key and matched exactly, including letter case.
+  value string
+  // Whether the value is archived
+  archived bool
+  // Timestamp the value was archived
+  //
+  // Null while the value is active.
+  archivedAt time
+  // Timestamp the key first had this value
+  createdAt time
 }
 
 // Claude organization token usage by product
