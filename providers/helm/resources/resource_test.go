@@ -42,7 +42,7 @@ spec:
   replicas: 3`
 
 		runtime := newTestRuntime()
-		resources, err := parseK8sResources(runtime, "mychart/templates/deployment.yaml", yaml, false)
+		resources, err := parseK8sResources(runtime, "", "mychart/templates/deployment.yaml", yaml, false)
 		require.NoError(t, err)
 		require.Len(t, resources, 1)
 
@@ -71,7 +71,7 @@ metadata:
   name: config-a`
 
 		runtime := newTestRuntime()
-		resources, err := parseK8sResources(runtime, "mychart/templates/all.yaml", yaml, false)
+		resources, err := parseK8sResources(runtime, "", "mychart/templates/all.yaml", yaml, false)
 		require.NoError(t, err)
 		require.Len(t, resources, 3)
 
@@ -95,7 +95,7 @@ metadata:
 ---`
 
 		runtime := newTestRuntime()
-		resources, err := parseK8sResources(runtime, "mychart/templates/sparse.yaml", yaml, false)
+		resources, err := parseK8sResources(runtime, "", "mychart/templates/sparse.yaml", yaml, false)
 		require.NoError(t, err)
 		require.Len(t, resources, 1)
 	})
@@ -106,7 +106,7 @@ key: value
 another: thing`
 
 		runtime := newTestRuntime()
-		resources, err := parseK8sResources(runtime, "mychart/templates/notes.yaml", yaml, false)
+		resources, err := parseK8sResources(runtime, "", "mychart/templates/notes.yaml", yaml, false)
 		require.NoError(t, err)
 		assert.Empty(t, resources)
 	})
@@ -125,7 +125,7 @@ metadata:
   name: valid-cm`
 
 		runtime := newTestRuntime()
-		resources, err := parseK8sResources(runtime, "mychart/templates/mixed.yaml", yaml, false)
+		resources, err := parseK8sResources(runtime, "", "mychart/templates/mixed.yaml", yaml, false)
 		require.NoError(t, err)
 		assert.Len(t, resources, 2, "should skip invalid YAML but parse valid docs")
 	})
@@ -135,7 +135,7 @@ metadata:
 kind: Namespace`
 
 		runtime := newTestRuntime()
-		resources, err := parseK8sResources(runtime, "mychart/templates/ns.yaml", yaml, false)
+		resources, err := parseK8sResources(runtime, "", "mychart/templates/ns.yaml", yaml, false)
 		require.NoError(t, err)
 		require.Len(t, resources, 1)
 
@@ -152,7 +152,7 @@ metadata:
   name: test`
 
 		runtime := newTestRuntime()
-		resources, err := parseK8sResources(runtime, "my-chart/templates/cm.yaml", yaml, false)
+		resources, err := parseK8sResources(runtime, "", "my-chart/templates/cm.yaml", yaml, false)
 		require.NoError(t, err)
 		require.Len(t, resources, 1)
 
@@ -163,7 +163,7 @@ metadata:
 
 	t.Run("empty content", func(t *testing.T) {
 		runtime := newTestRuntime()
-		resources, err := parseK8sResources(runtime, "mychart/templates/empty.yaml", "", false)
+		resources, err := parseK8sResources(runtime, "", "mychart/templates/empty.yaml", "", false)
 		require.NoError(t, err)
 		assert.Empty(t, resources)
 	})
@@ -178,7 +178,7 @@ metadata:
   namespace: default`
 
 		runtime := newTestRuntime()
-		resources, err := parseK8sResources(runtime, "mychart/templates/svc.yaml", yaml, false)
+		resources, err := parseK8sResources(runtime, "", "mychart/templates/svc.yaml", yaml, false)
 		require.NoError(t, err)
 		require.Len(t, resources, 1)
 
@@ -199,7 +199,7 @@ kind: Namespace
 metadata: {}`
 
 		runtime := newTestRuntime()
-		resources, err := parseK8sResources(runtime, "mychart/templates/ns.yaml", yaml, false)
+		resources, err := parseK8sResources(runtime, "", "mychart/templates/ns.yaml", yaml, false)
 		require.NoError(t, err)
 		require.Len(t, resources, 1)
 
@@ -222,7 +222,7 @@ metadata:
 ---`
 
 		runtime := newTestRuntime()
-		resources, err := parseK8sResources(runtime, "mychart/templates/comments.yaml", yaml, false)
+		resources, err := parseK8sResources(runtime, "", "mychart/templates/comments.yaml", yaml, false)
 		require.NoError(t, err)
 		require.Len(t, resources, 1)
 
@@ -244,7 +244,7 @@ metadata:
 ---`
 
 		runtime := newTestRuntime()
-		resources, err := parseK8sResources(runtime, "mychart/templates/ws.yaml", yaml, false)
+		resources, err := parseK8sResources(runtime, "", "mychart/templates/ws.yaml", yaml, false)
 		require.NoError(t, err)
 		require.Len(t, resources, 1)
 
@@ -285,7 +285,7 @@ metadata:
     commit: abc123`
 
 		runtime := newTestRuntime()
-		resources, err := parseK8sResources(runtime, "mychart/templates/large.yaml", yaml, false)
+		resources, err := parseK8sResources(runtime, "", "mychart/templates/large.yaml", yaml, false)
 		require.NoError(t, err)
 		assert.Len(t, resources, 4, "should parse 4 valid K8s resources, skipping invalid YAML and non-K8s docs")
 
@@ -317,7 +317,7 @@ metadata:
     bool_val: true`
 
 		runtime := newTestRuntime()
-		resources, err := parseK8sResources(runtime, "mychart/templates/labels.yaml", yaml, false)
+		resources, err := parseK8sResources(runtime, "", "mychart/templates/labels.yaml", yaml, false)
 		require.NoError(t, err)
 		require.Len(t, resources, 1)
 
@@ -332,7 +332,7 @@ metadata:
   name: no-kind`
 
 		runtime := newTestRuntime()
-		resources, err := parseK8sResources(runtime, "mychart/templates/nokind.yaml", yaml, false)
+		resources, err := parseK8sResources(runtime, "", "mychart/templates/nokind.yaml", yaml, false)
 		require.NoError(t, err)
 		assert.Empty(t, resources, "should skip docs without a kind field")
 	})
@@ -344,9 +344,9 @@ metadata:
   name: shared-name`
 
 		runtime := newTestRuntime()
-		res1, err := parseK8sResources(runtime, "chartA/templates/cm.yaml", yaml, false)
+		res1, err := parseK8sResources(runtime, "", "chartA/templates/cm.yaml", yaml, false)
 		require.NoError(t, err)
-		res2, err := parseK8sResources(runtime, "chartB/templates/cm.yaml", yaml, false)
+		res2, err := parseK8sResources(runtime, "", "chartB/templates/cm.yaml", yaml, false)
 		require.NoError(t, err)
 
 		id1 := res1[0].(*mqlHelmResource).__id
@@ -370,7 +370,7 @@ metadata:
   namespace: production`
 
 		runtime := newTestRuntime()
-		resources, err := parseK8sResources(runtime, "mychart/templates/cm.yaml", yaml, false)
+		resources, err := parseK8sResources(runtime, "", "mychart/templates/cm.yaml", yaml, false)
 		require.NoError(t, err)
 		require.Len(t, resources, 2)
 
@@ -391,7 +391,7 @@ metadata:
   name: duplicate`
 
 		runtime := newTestRuntime()
-		resources, err := parseK8sResources(runtime, "mychart/templates/dup.yaml", yaml, false)
+		resources, err := parseK8sResources(runtime, "", "mychart/templates/dup.yaml", yaml, false)
 		require.NoError(t, err)
 		require.Len(t, resources, 2)
 
@@ -409,7 +409,7 @@ func TestParseK8sResourcesDocumentSeparatorInValue(t *testing.T) {
 		yaml := "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: inline-sep\ndata:\n  note: \"a --- b\"\n"
 
 		runtime := newTestRuntime()
-		resources, err := parseK8sResources(runtime, "mychart/templates/cm.yaml", yaml, false)
+		resources, err := parseK8sResources(runtime, "", "mychart/templates/cm.yaml", yaml, false)
 		require.NoError(t, err)
 		require.Len(t, resources, 1, "a `---` inside a quoted value must not split (or drop) the document")
 		assert.Equal(t, "inline-sep", resources[0].(*mqlHelmResource).Name.Data)
@@ -421,7 +421,7 @@ func TestParseK8sResourcesDocumentSeparatorInValue(t *testing.T) {
 		yaml := "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: block-sep\ndata:\n  readme: |\n    intro\n    ---\n    outro\n"
 
 		runtime := newTestRuntime()
-		resources, err := parseK8sResources(runtime, "mychart/templates/cm.yaml", yaml, false)
+		resources, err := parseK8sResources(runtime, "", "mychart/templates/cm.yaml", yaml, false)
 		require.NoError(t, err)
 		require.Len(t, resources, 1)
 		assert.Equal(t, "block-sep", resources[0].(*mqlHelmResource).Name.Data)
@@ -430,7 +430,7 @@ func TestParseK8sResourcesDocumentSeparatorInValue(t *testing.T) {
 	t.Run("genuine separators still split", func(t *testing.T) {
 		yaml := "kind: ConfigMap\nmetadata:\n  name: a\n---\nkind: ConfigMap\nmetadata:\n  name: b\n"
 		runtime := newTestRuntime()
-		resources, err := parseK8sResources(runtime, "mychart/templates/cm.yaml", yaml, false)
+		resources, err := parseK8sResources(runtime, "", "mychart/templates/cm.yaml", yaml, false)
 		require.NoError(t, err)
 		require.Len(t, resources, 2)
 	})
@@ -452,7 +452,7 @@ kind: Service
 metadata:
   name: also-good`
 
-	resources, err := parseK8sResources(newTestRuntime(), "mychart/templates/mixed.yaml", yaml, false)
+	resources, err := parseK8sResources(newTestRuntime(), "", "mychart/templates/mixed.yaml", yaml, false)
 	require.NoError(t, err)
 	require.Len(t, resources, 2, "the malformed document is skipped; the two valid resources remain")
 

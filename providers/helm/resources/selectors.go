@@ -63,7 +63,10 @@ func initHelmFile(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[st
 			if f == nil || f.Name != path {
 				continue
 			}
-			mqlFile, err := newMqlHelmFile(runtime, loaded.Chart.Name(), f)
+			if loaded.Chart.Metadata == nil {
+				continue
+			}
+			mqlFile, err := newMqlHelmFile(runtime, topLevelChartID(loaded.Chart.Metadata, loaded.Path), f)
 			if err != nil {
 				return nil, nil, err
 			}
@@ -97,7 +100,10 @@ func initHelmTemplate(runtime *plugin.Runtime, args map[string]*llx.RawData) (ma
 			if t == nil || t.Name != name {
 				continue
 			}
-			mqlTemplate, err := newMqlHelmTemplate(runtime, loaded.Chart.Name(), t, "", nil)
+			if loaded.Chart.Metadata == nil {
+				continue
+			}
+			mqlTemplate, err := newMqlHelmTemplate(runtime, topLevelChartID(loaded.Chart.Metadata, loaded.Path), loaded.Chart.Name(), t, "", nil)
 			if err != nil {
 				return nil, nil, err
 			}

@@ -66,6 +66,16 @@ type mqlHelmChartInternal struct {
 	cachedResources []any
 	provData        []byte // raw .prov contents; nil unless fetched with provenance
 	archiveSHA256   string // hex sha256 of the fetched archive; "" for local charts
+
+	// Dependency processing (condition, tags, import-values) runs on a copy
+	// of chartObj, because Helm's processing removes disabled subcharts and
+	// rewrites aliased dependency names in place. chartObj stays the chart
+	// as loaded, so subcharts and dependencies still list disabled entries.
+	depsOnce    sync.Once
+	depChart    *chart.Chart               // processed copy that gets rendered
+	depUserVals map[string]any             // -f/--set overrides
+	depEnabled  map[*chart.Dependency]bool // keyed by the loaded (unprocessed) entry
+	depErr      error
 }
 
 // newMqlHelmChart materializes a *chart.Chart as a helm.chart resource.
@@ -86,22 +96,13 @@ func newMqlHelmChart(runtime *plugin.Runtime, c *chart.Chart, chartPath string, 
 	keywords := convert.SliceAnyToInterface(meta.Keywords)
 	sources := convert.SliceAnyToInterface(meta.Sources)
 
-	// Include the chart's filesystem path in the cache key so two
-	// distinct charts that happen to share name + version (common for
-	// feature-branch forks in a multi-chart directory) don't collide
-	// on CreateResource's cache.
-	chartKey := meta.Name + ":" + meta.Version
-	if chartPath != "" {
-		chartKey += ":" + chartPath
-	}
-
 	// Parent-qualify the cache key for subcharts. Sibling subcharts can
 	// share name+version across different parents (and a vendored subchart
 	// carries no filesystem path of its own), so without the parent chain
 	// in the id distinct subcharts would collapse onto one cached instance.
-	idKey := "helm.chart:" + chartKey
+	idKey := topLevelChartID(meta, chartPath)
 	if parent != nil {
-		idKey = parent.idKey + "/" + chartKey
+		idKey = parent.idKey + "/" + chartKey(meta, chartPath)
 	}
 
 	args := map[string]*llx.RawData{
@@ -142,6 +143,24 @@ func newMqlHelmChart(runtime *plugin.Runtime, c *chart.Chart, chartPath string, 
 	return mqlChart, nil
 }
 
+// chartKey includes the chart's filesystem path so two distinct charts that
+// happen to share name + version (common for feature-branch forks in a
+// multi-chart directory) don't collide on CreateResource's cache.
+func chartKey(meta *chart.Metadata, chartPath string) string {
+	key := meta.Name + ":" + meta.Version
+	if chartPath != "" {
+		key += ":" + chartPath
+	}
+	return key
+}
+
+// topLevelChartID is the __id of a chart loaded directly from the
+// connection path. Resources owned by a chart (templates, files,
+// maintainers, dependencies, rendered resources) are prefixed with it.
+func topLevelChartID(meta *chart.Metadata, chartPath string) string {
+	return "helm.chart:" + chartKey(meta, chartPath)
+}
+
 func (c *mqlHelmChart) id() (string, error) {
 	if c.idKey != "" {
 		return c.idKey, nil
@@ -153,13 +172,123 @@ func (c *mqlHelmChart) id() (string, error) {
 	return "helm.chart:" + key, nil
 }
 
+// processDependencies evaluates the chart's dependency conditions, tags and
+// import-values against the values the render uses, the way `helm install`
+// and `helm template` do before rendering. It works on a deep copy of the
+// chart tree and records, for every dependency entry in the loaded tree,
+// whether Helm enabled it.
+func (c *mqlHelmChart) processDependencies() (*chart.Chart, map[string]any, error) {
+	c.depsOnce.Do(func() {
+		// Merge -f/--set overrides on top of the chart's bundled values,
+		// exactly as `helm install` does.
+		userVals, err := mergeRenderValues(c.renderOptions())
+		if err != nil {
+			c.depErr = err
+			return
+		}
+		c.depUserVals = userVals
+
+		copies := map[*chart.Dependency]*chart.Dependency{}
+		processed := copyChartTree(c.chartObj, copies)
+		if err := chartutil.ProcessDependenciesWithMerge(processed, userVals); err != nil {
+			c.depErr = err
+			return
+		}
+		c.depChart = processed
+		c.depEnabled = make(map[*chart.Dependency]bool, len(copies))
+		for loaded, cp := range copies {
+			c.depEnabled[loaded] = cp.Enabled
+		}
+	})
+	return c.depChart, c.depUserVals, c.depErr
+}
+
+// rootChart returns the top-level chart this chart was reached from.
+func (c *mqlHelmChart) rootChart() *mqlHelmChart {
+	root := c
+	for root.parentChart != nil {
+		root = root.parentChart
+	}
+	return root
+}
+
+// copyChartTree deep-copies the parts of a chart tree that Helm's dependency
+// processing mutates: metadata, dependency entries, values and the subchart
+// list. Templates and files are shared, since rendering only reads them.
+// copies maps every dependency entry of the original tree to its copy. The
+// copy is a root chart: a subchart copied on its own renders under its own
+// name rather than its parent's charts/ path.
+func copyChartTree(c *chart.Chart, copies map[*chart.Dependency]*chart.Dependency) *chart.Chart {
+	out := &chart.Chart{
+		Raw:       c.Raw,
+		Lock:      c.Lock,
+		Templates: c.Templates,
+		Values:    copyValueMap(c.Values),
+		Schema:    c.Schema,
+		Files:     c.Files,
+	}
+	if c.Metadata != nil {
+		md := *c.Metadata
+		if c.Metadata.Dependencies != nil {
+			md.Dependencies = make([]*chart.Dependency, 0, len(c.Metadata.Dependencies))
+			for _, dep := range c.Metadata.Dependencies {
+				if dep == nil {
+					continue
+				}
+				cp := *dep
+				copies[dep] = &cp
+				md.Dependencies = append(md.Dependencies, &cp)
+			}
+		}
+		out.Metadata = &md
+	}
+	subs := c.Dependencies()
+	subCopies := make([]*chart.Chart, 0, len(subs))
+	for _, sub := range subs {
+		if sub == nil {
+			continue
+		}
+		subCopies = append(subCopies, copyChartTree(sub, copies))
+	}
+	out.SetDependencies(subCopies...)
+	return out
+}
+
+func copyValueMap(m map[string]any) map[string]any {
+	if m == nil {
+		return nil
+	}
+	out := make(map[string]any, len(m))
+	for k, v := range m {
+		out[k] = copyValue(v)
+	}
+	return out
+}
+
+func copyValue(v any) any {
+	switch t := v.(type) {
+	case map[string]any:
+		return copyValueMap(t)
+	case chartutil.Values:
+		return chartutil.Values(copyValueMap(t))
+	case []any:
+		out := make([]any, len(t))
+		for i, e := range t {
+			out[i] = copyValue(e)
+		}
+		return out
+	default:
+		return v
+	}
+}
+
 func (c *mqlHelmChart) fetchRendered() (map[string]string, error) {
 	c.renderedOnce.Do(func() {
 		ro := c.renderOptions()
 
-		// Merge -f/--set overrides on top of the chart's bundled values,
-		// exactly as `helm install` does.
-		userVals, err := mergeRenderValues(ro)
+		// Disabled subcharts are dropped and import-values applied before
+		// rendering, as `helm template` does.
+		processed, userVals, err := c.processDependencies()
 		if err != nil {
 			c.renderedErr = err
 			return
@@ -182,7 +311,7 @@ func (c *mqlHelmChart) fetchRendered() (map[string]string, error) {
 			return
 		}
 
-		vals, err := chartutil.ToRenderValues(c.chartObj, userVals, options, caps)
+		vals, err := chartutil.ToRenderValues(processed, userVals, options, caps)
 		if err != nil {
 			c.renderedErr = err
 			return
@@ -194,7 +323,7 @@ func (c *mqlHelmChart) fetchRendered() (map[string]string, error) {
 		}
 
 		e := engine.Engine{Strict: false}
-		c.rendered, c.renderedErr = e.Render(c.chartObj, vals)
+		c.rendered, c.renderedErr = e.Render(processed, vals)
 	})
 	return c.rendered, c.renderedErr
 }
@@ -317,8 +446,11 @@ func renderCapabilities(ro connection.RenderOptions) (*chartutil.Capabilities, e
 func (c *mqlHelmChart) dependencies() ([]any, error) {
 	deps := c.chartObj.Metadata.Dependencies
 	var mqlDeps []any
-	for _, dep := range deps {
-		mqlDep, err := newMqlHelmDependency(c, dep, "dep")
+	for i, dep := range deps {
+		if dep == nil {
+			continue
+		}
+		mqlDep, err := newMqlHelmDependency(c, dep, "dep", i)
 		if err != nil {
 			return nil, err
 		}
@@ -359,7 +491,7 @@ func (c *mqlHelmChart) maintainers() ([]any, error) {
 	maintainers := c.chartObj.Metadata.Maintainers
 	var mqlMaintainers []any
 	for i, m := range maintainers {
-		mqlM, err := newMqlHelmMaintainer(c.MqlRuntime, c.chartObj.Name(), i, m)
+		mqlM, err := newMqlHelmMaintainer(c.MqlRuntime, c.idKey, i, m)
 		if err != nil {
 			return nil, err
 		}
@@ -385,7 +517,7 @@ func (c *mqlHelmChart) templates() ([]any, error) {
 		// can surface it instead of silently returning "" — that lets
 		// policy authors distinguish "rendered to empty output" from
 		// "rendering failed."
-		mqlT, err := newMqlHelmTemplate(c.MqlRuntime, c.chartObj.Name(), t, renderedContent, renderErr)
+		mqlT, err := newMqlHelmTemplate(c.MqlRuntime, c.idKey, c.chartObj.Name(), t, renderedContent, renderErr)
 		if err != nil {
 			return nil, err
 		}
@@ -430,7 +562,7 @@ func (c *mqlHelmChart) fetchResources() ([]any, error) {
 			return
 		}
 		for templateKey, content := range rendered {
-			resources, err := parseK8sResources(c.MqlRuntime, templateKey, content, false)
+			resources, err := parseK8sResources(c.MqlRuntime, c.idKey, templateKey, content, false)
 			if err != nil {
 				continue
 			}
@@ -450,7 +582,7 @@ func (c *mqlHelmChart) fetchResources() ([]any, error) {
 func (c *mqlHelmChart) files() ([]any, error) {
 	var mqlFiles []any
 	for _, f := range c.chartObj.Files {
-		mqlF, err := newMqlHelmFile(c.MqlRuntime, c.chartObj.Name(), f)
+		mqlF, err := newMqlHelmFile(c.MqlRuntime, c.idKey, f)
 		if err != nil {
 			return nil, err
 		}
@@ -497,7 +629,7 @@ func (c *mqlHelmChart) crds() ([]any, error) {
 		if crd.File == nil {
 			continue
 		}
-		resources, err := parseK8sResources(c.MqlRuntime, c.chartObj.Name()+"/"+crd.Name, string(crd.File.Data), true)
+		resources, err := parseK8sResources(c.MqlRuntime, c.idKey, c.chartObj.Name()+"/"+crd.Name, string(crd.File.Data), true)
 		if err != nil {
 			continue
 		}
@@ -565,8 +697,11 @@ func (l *mqlHelmChartDependencyLock) dependencies() ([]any, error) {
 	if l.lockObj == nil || l.parentChart == nil {
 		return out, nil
 	}
-	for _, dep := range l.lockObj.Dependencies {
-		mqlDep, err := newMqlHelmDependency(l.parentChart, dep, "lock")
+	for i, dep := range l.lockObj.Dependencies {
+		if dep == nil {
+			continue
+		}
+		mqlDep, err := newMqlHelmDependency(l.parentChart, dep, "lock", i)
 		if err != nil {
 			return nil, err
 		}
@@ -580,8 +715,11 @@ func (l *mqlHelmChartDependencyLock) dependencies() ([]any, error) {
 // chart() to reach the parent's lock file and vendored subcharts.
 // idScope ("dep" for declared dependencies, "lock" for Chart.lock
 // entries) keeps a declared dependency and its locked counterpart from
-// colliding on the resource cache.
-func newMqlHelmDependency(parent *mqlHelmChart, dep *chart.Dependency, idScope string) (*mqlHelmDependency, error) {
+// colliding on the resource cache. The id is qualified by the parent
+// chart's id (which carries its path) and the entry's position, so two
+// aliases of one chart, or same-named parents at different paths, stay
+// distinct.
+func newMqlHelmDependency(parent *mqlHelmChart, dep *chart.Dependency, idScope string, idx int) (*mqlHelmDependency, error) {
 	tags := convert.SliceAnyToInterface(dep.Tags)
 
 	importValues := make([]any, 0, len(dep.ImportValues))
@@ -594,13 +732,13 @@ func newMqlHelmDependency(parent *mqlHelmChart, dep *chart.Dependency, idScope s
 	}
 
 	res, err := CreateResource(parent.MqlRuntime, "helm.dependency", map[string]*llx.RawData{
-		"__id":         llx.StringData("helm.dependency:" + idScope + ":" + parent.chartObj.Name() + ":" + dep.Name),
+		"__id":         llx.StringData(parent.idKey + "/" + idScope + "/" + strconv.Itoa(idx) + ":" + dep.Name + ":" + dep.Alias),
 		"name":         llx.StringData(dep.Name),
 		"version":      llx.StringData(dep.Version),
 		"repository":   llx.StringData(dep.Repository),
 		"condition":    llx.StringData(dep.Condition),
 		"tags":         llx.ArrayData(tags, types.String),
-		"enabled":      llx.BoolData(dep.Enabled),
+		"enabled":      dependencyEnabled(parent, dep, idScope),
 		"alias":        llx.StringData(dep.Alias),
 		"sourceType":   llx.StringData(classifyHelmSource(dep.Repository, dep.Alias)),
 		"importValues": llx.ArrayData(importValues, types.Dict),
@@ -611,6 +749,44 @@ func newMqlHelmDependency(parent *mqlHelmChart, dep *chart.Dependency, idScope s
 	mqlDep := res.(*mqlHelmDependency)
 	mqlDep.parentChart = parent
 	return mqlDep, nil
+}
+
+// dependencyEnabled reports whether Helm renders a dependency, evaluated
+// against the values the render uses (condition, then tags). A Chart.lock
+// entry carries no condition of its own; it's enabled when a declared
+// dependency it locks is. Null when the values could not be evaluated or
+// no declared dependency matches the lock entry.
+func dependencyEnabled(parent *mqlHelmChart, dep *chart.Dependency, idScope string) *llx.RawData {
+	root := parent.rootChart()
+	if _, _, err := root.processDependencies(); err != nil {
+		log.Warn().Err(err).Str("chart", parent.chartObj.Name()).Str("dependency", dep.Name).Msg("helm: could not evaluate dependency conditions")
+		return llx.NilData
+	}
+	if idScope != "lock" {
+		enabled, ok := root.depEnabled[dep]
+		if !ok {
+			return llx.NilData
+		}
+		return llx.BoolData(enabled)
+	}
+	matched := false
+	for _, declared := range parent.chartObj.Metadata.Dependencies {
+		if declared == nil || declared.Name != dep.Name || declared.Repository != dep.Repository {
+			continue
+		}
+		enabled, ok := root.depEnabled[declared]
+		if !ok {
+			continue
+		}
+		if enabled {
+			return llx.BoolData(true)
+		}
+		matched = true
+	}
+	if !matched {
+		return llx.NilData
+	}
+	return llx.BoolData(false)
 }
 
 // resolvedVersion returns the concrete version Helm locked for this
@@ -677,7 +853,7 @@ func (d *mqlHelmDependency) registryRef() (*mqlHelmOciRef, error) {
 	parsed := parseOciRef(d.Repository.Data, d.Version.Data)
 
 	res, err := CreateResource(d.MqlRuntime, "helm.ociRef", map[string]*llx.RawData{
-		"__id":       llx.StringData("helm.dependency:" + d.Name.Data + "/ociRef"),
+		"__id":       llx.StringData(d.__id + "/ociRef"),
 		"reference":  llx.StringData(parsed.reference),
 		"registry":   llx.StringData(parsed.registry),
 		"repository": llx.StringData(parsed.repository),
@@ -761,11 +937,13 @@ func isConcreteVersion(v string) bool {
 	return !strings.ContainsAny(v, "^~*><= |,x")
 }
 
-func newMqlHelmMaintainer(runtime *plugin.Runtime, chartName string, idx int, m *chart.Maintainer) (*mqlHelmMaintainer, error) {
+func newMqlHelmMaintainer(runtime *plugin.Runtime, chartID string, idx int, m *chart.Maintainer) (*mqlHelmMaintainer, error) {
 	// Include the loop index so a chart that declares two maintainers
 	// with the same name doesn't silently dedupe through the resource
-	// cache. (The Helm spec permits duplicate maintainer names.)
-	id := "helm.maintainer:" + chartName + ":" + strconv.Itoa(idx) + ":" + m.Name
+	// cache. (The Helm spec permits duplicate maintainer names.) chartID
+	// is the owning chart's id, so same-named charts at different paths
+	// keep their own maintainers.
+	id := chartID + "/maintainer/" + strconv.Itoa(idx) + ":" + m.Name
 	res, err := CreateResource(runtime, "helm.maintainer", map[string]*llx.RawData{
 		"__id":  llx.StringData(id),
 		"name":  llx.StringData(m.Name),
@@ -778,9 +956,11 @@ func newMqlHelmMaintainer(runtime *plugin.Runtime, chartName string, idx int, m 
 	return res.(*mqlHelmMaintainer), nil
 }
 
-func newMqlHelmFile(runtime *plugin.Runtime, chartName string, f *chart.File) (*mqlHelmFile, error) {
+// newMqlHelmFile materializes a chart file. chartID is the owning chart's
+// id, so same-named charts at different paths keep their own files.
+func newMqlHelmFile(runtime *plugin.Runtime, chartID string, f *chart.File) (*mqlHelmFile, error) {
 	res, err := CreateResource(runtime, "helm.file", map[string]*llx.RawData{
-		"__id":     llx.StringData("helm.file:" + chartName + ":" + f.Name),
+		"__id":     llx.StringData(chartID + "/file:" + f.Name),
 		"path":     llx.StringData(f.Name),
 		"size":     llx.IntData(int64(len(f.Data))),
 		"isBinary": llx.BoolData(!utf8.Valid(f.Data)),

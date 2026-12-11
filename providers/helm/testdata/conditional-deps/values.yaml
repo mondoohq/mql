@@ -1,0 +1,8 @@
+postgresql:
+  enabled: false
+tags:
+  monitoring: false
+primary:
+  role: primary
+replica:
+  role: replica

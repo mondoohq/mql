@@ -50,7 +50,11 @@ type mqlHelmResourceInternal struct {
 // parseK8sResources parses rendered YAML content into Kubernetes resource
 // objects. isCRD marks resources that came from the chart's crds/ directory
 // (helm installs those ahead of templating) rather than from a template.
-func parseK8sResources(runtime *plugin.Runtime, templateKey string, content string, isCRD bool) ([]any, error) {
+//
+// chartID is the owning chart's __id. templateKey alone ("chartName/path")
+// is shared by same-named charts at different paths, which would otherwise
+// collapse onto one cached resource.
+func parseK8sResources(runtime *plugin.Runtime, chartID string, templateKey string, content string, isCRD bool) ([]any, error) {
 	var mqlResources []any
 
 	// Split on YAML document separators only (not on `---` inside values)
@@ -105,8 +109,8 @@ func parseK8sResources(runtime *plugin.Runtime, templateKey string, content stri
 		isHook, hookTypes, hookWeight, hookDeletePolicies := parseHookAnnotations(annotations)
 
 		// Use templateKey (chartName/templateName), namespace, kind, name, and docIndex for uniqueness
-		id := "helm.resource:" + templateKey + ":" + kind + ":" + namespace + ":" + name + ":" + strconv.Itoa(docIndex)
-		// Store the template ID using ":" separator to match the template __id format (helm.template:chartName:templateName)
+		id := "helm.resource:" + chartID + ":" + templateKey + ":" + kind + ":" + namespace + ":" + name + ":" + strconv.Itoa(docIndex)
+		// Store the template key as "chartName:templateName", matched by template()
 		templateID := strings.Replace(templateKey, "/", ":", 1)
 		res, err := CreateResource(runtime, "helm.resource", map[string]*llx.RawData{
 			"__id":               llx.StringData(id),
@@ -234,10 +238,8 @@ func (r *mqlHelmResource) template() (*mqlHelmTemplate, error) {
 			r.Template.State = plugin.StateIsNull | plugin.StateIsSet
 			return nil, nil
 		}
-		// cacheTemplateKey already uses the ":" separator of the template __id.
-		want := "helm.template:" + r.cacheTemplateKey
 		for _, t := range templates {
-			if mqlT, ok := t.(*mqlHelmTemplate); ok && mqlT.__id == want {
+			if mqlT, ok := t.(*mqlHelmTemplate); ok && mqlT.chartName+":"+mqlT.Name.Data == r.cacheTemplateKey {
 				return mqlT, nil
 			}
 		}

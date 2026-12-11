@@ -177,7 +177,13 @@ private helm.dependency @defaults("name version") {
   condition string
   // Tags for grouping
   tags []string
-  // Whether dependency is enabled
+  // Whether Helm renders the dependency
+  //
+  // Evaluated against the values the chart renders with (the bundled values
+  // plus any -f/--set overrides): `condition` first, then `tags`, as
+  // `helm template` does. A disabled dependency contributes no rendered
+  // resources. For a Chart.lock entry, true when a declared dependency it
+  // locks is enabled.
   enabled bool
   // Alias for the dependency
   alias string
