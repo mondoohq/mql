@@ -1,7 +1,7 @@
 {
   "provider": "azure",
   "version": "14.23.0",
-  "generated_at": "2026-12-11T07:44:14-08:00",
+  "generated_at": "2026-12-11T11:10:37-08:00",
   "permissions": [
     "Microsoft.Advisor/recommendations/read",
     "Microsoft.ApiManagement/service/apis/policies/read",
@@ -58,16 +58,22 @@
     "Microsoft.CognitiveServices/accounts/defenderForAISettings/read",
     "Microsoft.CognitiveServices/accounts/deployments/read",
     "Microsoft.CognitiveServices/accounts/encryptionScopes/read",
+    "Microsoft.CognitiveServices/accounts/managedNetworks/outboundRules/read",
+    "Microsoft.CognitiveServices/accounts/managedNetworks/read",
     "Microsoft.CognitiveServices/accounts/models/read",
     "Microsoft.CognitiveServices/accounts/networkSecurityPerimeterConfigurations/read",
+    "Microsoft.CognitiveServices/accounts/projects/applications/agentDeployments/read",
+    "Microsoft.CognitiveServices/accounts/projects/applications/read",
     "Microsoft.CognitiveServices/accounts/projects/capabilityHosts/read",
     "Microsoft.CognitiveServices/accounts/projects/connections/read",
     "Microsoft.CognitiveServices/accounts/projects/read",
     "Microsoft.CognitiveServices/accounts/raiBlocklists/raiBlocklistItems/read",
     "Microsoft.CognitiveServices/accounts/raiBlocklists/read",
     "Microsoft.CognitiveServices/accounts/raiPolicies/read",
+    "Microsoft.CognitiveServices/accounts/raiToolLabels/read",
     "Microsoft.CognitiveServices/accounts/raitopics/read",
     "Microsoft.CognitiveServices/accounts/read",
+    "Microsoft.CognitiveServices/raiExternalSafetyProviders/read",
     "Microsoft.Compute/diskAccesses/read",
     "Microsoft.Compute/diskEncryptionSets/read",
     "Microsoft.Compute/disks/read",
@@ -732,6 +738,18 @@
       "source_file": "cognitiveservices_catalog.go"
     },
     {
+      "permission": "Microsoft.CognitiveServices/accounts/managedNetworks/outboundRules/read",
+      "service": "Microsoft.CognitiveServices",
+      "action": "NewListPager",
+      "source_file": "cognitiveservices_foundry.go"
+    },
+    {
+      "permission": "Microsoft.CognitiveServices/accounts/managedNetworks/read",
+      "service": "Microsoft.CognitiveServices",
+      "action": "NewListPager",
+      "source_file": "cognitiveservices_foundry.go"
+    },
+    {
       "permission": "Microsoft.CognitiveServices/accounts/models/read",
       "service": "Microsoft.CognitiveServices",
       "action": "NewListModelsPager",
@@ -742,6 +760,18 @@
       "service": "Microsoft.CognitiveServices",
       "action": "NewListPager",
       "source_file": "cognitiveservices.go"
+    },
+    {
+      "permission": "Microsoft.CognitiveServices/accounts/projects/applications/agentDeployments/read",
+      "service": "Microsoft.CognitiveServices",
+      "action": "NewListPager",
+      "source_file": "cognitiveservices_foundry.go"
+    },
+    {
+      "permission": "Microsoft.CognitiveServices/accounts/projects/applications/read",
+      "service": "Microsoft.CognitiveServices",
+      "action": "NewListPager",
+      "source_file": "cognitiveservices_foundry.go"
     },
     {
       "permission": "Microsoft.CognitiveServices/accounts/projects/capabilityHosts/read",
@@ -780,6 +810,12 @@
       "source_file": "cognitiveservices.go"
     },
     {
+      "permission": "Microsoft.CognitiveServices/accounts/raiToolLabels/read",
+      "service": "Microsoft.CognitiveServices",
+      "action": "NewListPager",
+      "source_file": "cognitiveservices_foundry.go"
+    },
+    {
       "permission": "Microsoft.CognitiveServices/accounts/raitopics/read",
       "service": "Microsoft.CognitiveServices",
       "action": "Get",
@@ -790,6 +826,12 @@
       "service": "Microsoft.CognitiveServices",
       "action": "NewListPager",
       "source_file": "cognitiveservices.go"
+    },
+    {
+      "permission": "Microsoft.CognitiveServices/raiExternalSafetyProviders/read",
+      "service": "Microsoft.CognitiveServices",
+      "action": "NewListPager",
+      "source_file": "cognitiveservices_foundry.go"
     },
     {
       "permission": "Microsoft.Compute/diskAccesses/read",
