@@ -30,8 +30,20 @@ type BicepConnection struct {
 	bicepFiles      []*BicepFile
 	bicepParamFiles []*BicepParamFile
 	armTemplates    []*ARMTemplateFile
+	bicepConfig     *BicepConfigFile
 	closer          func()
 }
+
+// BicepConfigFile holds a `bicepconfig.json` path and its raw content. Bicep
+// reads the file as JSON with comments, so the content is kept as written and
+// parsed by the consumer.
+type BicepConfigFile struct {
+	Path    string
+	Content string
+}
+
+// bicepConfigName is the file name Bicep looks up for its configuration.
+const bicepConfigName = "bicepconfig.json"
 
 // BicepFile holds a Bicep source file path and its raw content.
 type BicepFile struct {
@@ -66,6 +78,13 @@ type ARMTemplate struct {
 	Variables       map[string]json.RawMessage `json:"variables"`
 	Resources       json.RawMessage            `json:"resources"`
 	Outputs         map[string]json.RawMessage `json:"outputs"`
+	// Metadata carries the template's top-level `metadata` object, where the
+	// Bicep compiler records itself under `_generator`.
+	Metadata json.RawMessage `json:"metadata"`
+	// Definitions holds the user-defined types, keyed by type name.
+	Definitions map[string]json.RawMessage `json:"definitions"`
+	// Functions is the array of user-defined function namespaces.
+	Functions json.RawMessage `json:"functions"`
 }
 
 // ARMResource is one entry of a template's `resources`. SymbolicName is the
@@ -159,6 +178,12 @@ func NewBicepConnection(id uint32, asset *inventory.Asset, conf *inventory.Confi
 		return nil, err
 	}
 
+	configDir := filepath.Dir(bicepPath)
+	if fi.IsDir() {
+		configDir = bicepPath
+	}
+	conn.bicepConfig = loadBicepConfig(configDir)
+
 	if fi.IsDir() {
 		files, paramFiles, templates := walkDir(bicepPath)
 		conn.bicepFiles = files
@@ -247,6 +272,30 @@ func (c *BicepConnection) ARMTemplates() []*ARMTemplateFile {
 
 func (c *BicepConnection) Path() string {
 	return c.path
+}
+
+// BicepConfig returns the `bicepconfig.json` of the scanned project, or nil
+// when there is none.
+func (c *BicepConnection) BicepConfig() *BicepConfigFile {
+	return c.bicepConfig
+}
+
+// loadBicepConfig reads `bicepconfig.json` from dir, the scanned directory or
+// the directory of a scanned file. Only a regular file is read: a symlink can
+// point outside the scanned tree. Parent directories are not searched, so the
+// scan never reads above what it was pointed at.
+func loadBicepConfig(dir string) *BicepConfigFile {
+	path := filepath.Join(dir, bicepConfigName)
+	fi, err := os.Lstat(path)
+	if err != nil || !fi.Mode().IsRegular() {
+		return nil
+	}
+	content, err := os.ReadFile(path)
+	if err != nil {
+		log.Warn().Err(err).Str("path", path).Msg("failed to read bicepconfig.json")
+		return nil
+	}
+	return &BicepConfigFile{Path: bicepConfigName, Content: string(content)}
 }
 
 // skippedDirs are directories the walk never descends into: version control

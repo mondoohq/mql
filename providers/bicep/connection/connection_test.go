@@ -355,3 +355,43 @@ func TestDiscoverSubscriptionScopeTemplate(t *testing.T) {
 	require.Len(t, conn.ARMTemplates(), 1)
 	assert.Equal(t, "sub.json", conn.ARMTemplates()[0].Path)
 }
+
+func TestLoadBicepConfigFromScanRoot(t *testing.T) {
+	// Synthetic: a project with a bicepconfig.json at its root.
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "main.bicep"), []byte("param p string\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "bicepconfig.json"), []byte("{ // c\n}"), 0o644))
+
+	conn, err := newTestConnection(t, dir)
+	require.NoError(t, err)
+	require.NotNil(t, conn.BicepConfig())
+	assert.Equal(t, "bicepconfig.json", conn.BicepConfig().Path)
+	assert.Equal(t, "{ // c\n}", conn.BicepConfig().Content)
+	// The config is not mistaken for an ARM template.
+	assert.Empty(t, conn.ARMTemplates())
+
+	// A single-file scan reads the config next to the file.
+	conn, err = newTestConnection(t, filepath.Join(dir, "main.bicep"))
+	require.NoError(t, err)
+	require.NotNil(t, conn.BicepConfig())
+}
+
+func TestLoadBicepConfigAbsentOrNotRegular(t *testing.T) {
+	// Synthetic: no config, a config in a subdirectory only, and a config
+	// that is a symlink to a file outside the scanned tree.
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "main.bicep"), []byte("param p string\n"), 0o644))
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "sub"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "sub", "bicepconfig.json"), []byte("{}"), 0o644))
+
+	conn, err := newTestConnection(t, dir)
+	require.NoError(t, err)
+	assert.Nil(t, conn.BicepConfig())
+
+	outside := filepath.Join(t.TempDir(), "secret.json")
+	require.NoError(t, os.WriteFile(outside, []byte("{}"), 0o644))
+	require.NoError(t, os.Symlink(outside, filepath.Join(dir, "bicepconfig.json")))
+	conn, err = newTestConnection(t, dir)
+	require.NoError(t, err)
+	assert.Nil(t, conn.BicepConfig())
+}

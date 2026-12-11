@@ -2,6 +2,13 @@
 # SPDX-License-Identifier: BUSL-1.1
 
 bicep 13.0.0
+bicep.config 14.0.16
+bicep.config.analyzerRules 14.0.16
+bicep.config.experimentalFeatures 14.0.16
+bicep.config.extensions 14.0.16
+bicep.config.linterEnabled 14.0.16
+bicep.config.moduleAliases 14.0.16
+bicep.config.path 14.0.16
 bicep.context 13.3.6
 bicep.context.content 13.3.6
 bicep.context.path 13.3.6
@@ -22,6 +29,13 @@ bicep.expression.segments 13.1.2
 bicep.expression.target 13.1.2
 bicep.file 13.0.0
 bicep.file.content 13.0.0
+bicep.file.extension 14.0.16
+bicep.file.extension.alias 14.0.16
+bicep.file.extension.legacySyntax 14.0.16
+bicep.file.extension.name 14.0.16
+bicep.file.extension.source 14.0.16
+bicep.file.extension.version 14.0.16
+bicep.file.extensions 14.0.16
 bicep.file.functions 13.1.2
 bicep.file.imports 13.1.2
 bicep.file.metadata 13.1.2
@@ -131,6 +145,13 @@ bicep.resource.type 13.0.0
 bicep.resources 13.2.2
 bicep.template 13.0.0
 bicep.template.contentVersion 13.0.0
+bicep.template.definitionNames 14.0.16
+bicep.template.functionNamespaces 14.0.16
+bicep.template.generator 14.0.16
+bicep.template.generator.name 14.0.16
+bicep.template.generator.templateHash 14.0.16
+bicep.template.generator.version 14.0.16
+bicep.template.languageVersion 14.0.16
 bicep.template.output 13.1.2
 bicep.template.output.name 13.1.2
 bicep.template.output.type 13.1.2

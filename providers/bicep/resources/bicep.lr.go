@@ -30,10 +30,13 @@ const (
 	ResourceBicepFunction           string = "bicep.function"
 	ResourceBicepImport             string = "bicep.import"
 	ResourceBicepTemplate           string = "bicep.template"
+	ResourceBicepTemplateGenerator  string = "bicep.template.generator"
 	ResourceBicepTemplateParameter  string = "bicep.template.parameter"
 	ResourceBicepTemplateVariable   string = "bicep.template.variable"
 	ResourceBicepTemplateOutput     string = "bicep.template.output"
 	ResourceBicepTemplateResource   string = "bicep.template.resource"
+	ResourceBicepFileExtension      string = "bicep.file.extension"
+	ResourceBicepConfig             string = "bicep.config"
 	ResourceBicepContext            string = "bicep.context"
 )
 
@@ -101,6 +104,10 @@ func init() {
 			// to override args, implement: initBicepTemplate(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createBicepTemplate,
 		},
+		"bicep.template.generator": {
+			// to override args, implement: initBicepTemplateGenerator(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createBicepTemplateGenerator,
+		},
 		"bicep.template.parameter": {
 			// to override args, implement: initBicepTemplateParameter(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createBicepTemplateParameter,
@@ -116,6 +123,14 @@ func init() {
 		"bicep.template.resource": {
 			// to override args, implement: initBicepTemplateResource(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createBicepTemplateResource,
+		},
+		"bicep.file.extension": {
+			// to override args, implement: initBicepFileExtension(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createBicepFileExtension,
+		},
+		"bicep.config": {
+			// to override args, implement: initBicepConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createBicepConfig,
 		},
 		"bicep.context": {
 			// to override args, implement: initBicepContext(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -207,6 +222,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"bicep.templates": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlBicep).GetTemplates()).ToDataRes(types.Array(types.Resource("bicep.template")))
 	},
+	"bicep.config": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBicep).GetConfig()).ToDataRes(types.Resource("bicep.config"))
+	},
 	"bicep.file.path": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlBicepFile).GetPath()).ToDataRes(types.String)
 	},
@@ -236,6 +254,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"bicep.file.imports": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlBicepFile).GetImports()).ToDataRes(types.Array(types.Resource("bicep.import")))
+	},
+	"bicep.file.extensions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBicepFile).GetExtensions()).ToDataRes(types.Array(types.Resource("bicep.file.extension")))
 	},
 	"bicep.file.metadata": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlBicepFile).GetMetadata()).ToDataRes(types.Map(types.String, types.String))
@@ -603,6 +624,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"bicep.template.contentVersion": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlBicepTemplate).GetContentVersion()).ToDataRes(types.String)
 	},
+	"bicep.template.languageVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBicepTemplate).GetLanguageVersion()).ToDataRes(types.String)
+	},
+	"bicep.template.generator": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBicepTemplate).GetGenerator()).ToDataRes(types.Resource("bicep.template.generator"))
+	},
+	"bicep.template.definitionNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBicepTemplate).GetDefinitionNames()).ToDataRes(types.Array(types.String))
+	},
+	"bicep.template.functionNamespaces": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBicepTemplate).GetFunctionNamespaces()).ToDataRes(types.Array(types.String))
+	},
 	"bicep.template.parameters": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlBicepTemplate).GetParameters()).ToDataRes(types.Array(types.Resource("bicep.template.parameter")))
 	},
@@ -614,6 +647,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"bicep.template.outputs": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlBicepTemplate).GetOutputs()).ToDataRes(types.Array(types.Resource("bicep.template.output")))
+	},
+	"bicep.template.generator.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBicepTemplateGenerator).GetName()).ToDataRes(types.String)
+	},
+	"bicep.template.generator.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBicepTemplateGenerator).GetVersion()).ToDataRes(types.String)
+	},
+	"bicep.template.generator.templateHash": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBicepTemplateGenerator).GetTemplateHash()).ToDataRes(types.String)
 	},
 	"bicep.template.parameter.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlBicepTemplateParameter).GetName()).ToDataRes(types.String)
@@ -693,6 +735,39 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"bicep.template.resource.manifest": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlBicepTemplateResource).GetManifest()).ToDataRes(types.Dict)
 	},
+	"bicep.file.extension.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBicepFileExtension).GetName()).ToDataRes(types.String)
+	},
+	"bicep.file.extension.alias": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBicepFileExtension).GetAlias()).ToDataRes(types.String)
+	},
+	"bicep.file.extension.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBicepFileExtension).GetVersion()).ToDataRes(types.String)
+	},
+	"bicep.file.extension.source": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBicepFileExtension).GetSource()).ToDataRes(types.String)
+	},
+	"bicep.file.extension.legacySyntax": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBicepFileExtension).GetLegacySyntax()).ToDataRes(types.Bool)
+	},
+	"bicep.config.path": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBicepConfig).GetPath()).ToDataRes(types.String)
+	},
+	"bicep.config.moduleAliases": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBicepConfig).GetModuleAliases()).ToDataRes(types.Dict)
+	},
+	"bicep.config.linterEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBicepConfig).GetLinterEnabled()).ToDataRes(types.Bool)
+	},
+	"bicep.config.analyzerRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBicepConfig).GetAnalyzerRules()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"bicep.config.experimentalFeatures": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBicepConfig).GetExperimentalFeatures()).ToDataRes(types.Map(types.String, types.Bool))
+	},
+	"bicep.config.extensions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlBicepConfig).GetExtensions()).ToDataRes(types.Map(types.String, types.String))
+	},
 	"bicep.context.path": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlBicepContext).GetPath()).ToDataRes(types.String)
 	},
@@ -738,6 +813,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlBicep).Templates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"bicep.config": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBicep).Config, ok = plugin.RawToTValue[*mqlBicepConfig](v.Value, v.Error)
+		return
+	},
 	"bicep.file.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlBicepFile).__id, ok = v.Value.(string)
 		return
@@ -780,6 +859,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"bicep.file.imports": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlBicepFile).Imports, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"bicep.file.extensions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBicepFile).Extensions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"bicep.file.metadata": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1322,6 +1405,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlBicepTemplate).ContentVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"bicep.template.languageVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBicepTemplate).LanguageVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"bicep.template.generator": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBicepTemplate).Generator, ok = plugin.RawToTValue[*mqlBicepTemplateGenerator](v.Value, v.Error)
+		return
+	},
+	"bicep.template.definitionNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBicepTemplate).DefinitionNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"bicep.template.functionNamespaces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBicepTemplate).FunctionNamespaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"bicep.template.parameters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlBicepTemplate).Parameters, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -1336,6 +1435,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"bicep.template.outputs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlBicepTemplate).Outputs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"bicep.template.generator.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBicepTemplateGenerator).__id, ok = v.Value.(string)
+		return
+	},
+	"bicep.template.generator.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBicepTemplateGenerator).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"bicep.template.generator.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBicepTemplateGenerator).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"bicep.template.generator.templateHash": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBicepTemplateGenerator).TemplateHash, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"bicep.template.parameter.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1458,6 +1573,58 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlBicepTemplateResource).Manifest, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
 	},
+	"bicep.file.extension.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBicepFileExtension).__id, ok = v.Value.(string)
+		return
+	},
+	"bicep.file.extension.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBicepFileExtension).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"bicep.file.extension.alias": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBicepFileExtension).Alias, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"bicep.file.extension.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBicepFileExtension).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"bicep.file.extension.source": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBicepFileExtension).Source, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"bicep.file.extension.legacySyntax": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBicepFileExtension).LegacySyntax, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"bicep.config.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBicepConfig).__id, ok = v.Value.(string)
+		return
+	},
+	"bicep.config.path": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBicepConfig).Path, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"bicep.config.moduleAliases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBicepConfig).ModuleAliases, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"bicep.config.linterEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBicepConfig).LinterEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"bicep.config.analyzerRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBicepConfig).AnalyzerRules, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"bicep.config.experimentalFeatures": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBicepConfig).ExperimentalFeatures, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"bicep.config.extensions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlBicepConfig).Extensions, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
 	"bicep.context.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlBicepContext).__id, ok = v.Value.(string)
 		return
@@ -1508,6 +1675,7 @@ type mqlBicep struct {
 	ParamFiles plugin.TValue[[]any]
 	Template   plugin.TValue[*mqlBicepTemplate]
 	Templates  plugin.TValue[[]any]
+	Config     plugin.TValue[*mqlBicepConfig]
 }
 
 // createBicep creates a new instance of this resource
@@ -1627,6 +1795,22 @@ func (c *mqlBicep) GetTemplates() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlBicep) GetConfig() *plugin.TValue[*mqlBicepConfig] {
+	return plugin.GetOrCompute[*mqlBicepConfig](&c.Config, func() (*mqlBicepConfig, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("bicep", c.__id, "config")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlBicepConfig), nil
+			}
+		}
+
+		return c.config()
+	})
+}
+
 // mqlBicepFile for the bicep.file resource
 type mqlBicepFile struct {
 	MqlRuntime *plugin.Runtime
@@ -1642,6 +1826,7 @@ type mqlBicepFile struct {
 	Types       plugin.TValue[[]any]
 	Functions   plugin.TValue[[]any]
 	Imports     plugin.TValue[[]any]
+	Extensions  plugin.TValue[[]any]
 	Metadata    plugin.TValue[map[string]any]
 	Content     plugin.TValue[string]
 }
@@ -1816,6 +2001,22 @@ func (c *mqlBicepFile) GetImports() *plugin.TValue[[]any] {
 		}
 
 		return c.imports()
+	})
+}
+
+func (c *mqlBicepFile) GetExtensions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Extensions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("bicep.file", c.__id, "extensions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.extensions()
 	})
 }
 
@@ -3252,12 +3453,16 @@ type mqlBicepTemplate struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlBicepTemplateInternal
-	Schema         plugin.TValue[string]
-	ContentVersion plugin.TValue[string]
-	Parameters     plugin.TValue[[]any]
-	Variables      plugin.TValue[[]any]
-	Resources      plugin.TValue[[]any]
-	Outputs        plugin.TValue[[]any]
+	Schema             plugin.TValue[string]
+	ContentVersion     plugin.TValue[string]
+	LanguageVersion    plugin.TValue[string]
+	Generator          plugin.TValue[*mqlBicepTemplateGenerator]
+	DefinitionNames    plugin.TValue[[]any]
+	FunctionNamespaces plugin.TValue[[]any]
+	Parameters         plugin.TValue[[]any]
+	Variables          plugin.TValue[[]any]
+	Resources          plugin.TValue[[]any]
+	Outputs            plugin.TValue[[]any]
 }
 
 // createBicepTemplate creates a new instance of this resource
@@ -3306,6 +3511,40 @@ func (c *mqlBicepTemplate) GetSchema() *plugin.TValue[string] {
 func (c *mqlBicepTemplate) GetContentVersion() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.ContentVersion, func() (string, error) {
 		return c.contentVersion()
+	})
+}
+
+func (c *mqlBicepTemplate) GetLanguageVersion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.LanguageVersion, func() (string, error) {
+		return c.languageVersion()
+	})
+}
+
+func (c *mqlBicepTemplate) GetGenerator() *plugin.TValue[*mqlBicepTemplateGenerator] {
+	return plugin.GetOrCompute[*mqlBicepTemplateGenerator](&c.Generator, func() (*mqlBicepTemplateGenerator, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("bicep.template", c.__id, "generator")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlBicepTemplateGenerator), nil
+			}
+		}
+
+		return c.generator()
+	})
+}
+
+func (c *mqlBicepTemplate) GetDefinitionNames() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DefinitionNames, func() ([]any, error) {
+		return c.definitionNames()
+	})
+}
+
+func (c *mqlBicepTemplate) GetFunctionNamespaces() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.FunctionNamespaces, func() ([]any, error) {
+		return c.functionNamespaces()
 	})
 }
 
@@ -3371,6 +3610,60 @@ func (c *mqlBicepTemplate) GetOutputs() *plugin.TValue[[]any] {
 
 		return c.outputs()
 	})
+}
+
+// mqlBicepTemplateGenerator for the bicep.template.generator resource
+type mqlBicepTemplateGenerator struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlBicepTemplateGeneratorInternal it will be used here
+	Name         plugin.TValue[string]
+	Version      plugin.TValue[string]
+	TemplateHash plugin.TValue[string]
+}
+
+// createBicepTemplateGenerator creates a new instance of this resource
+func createBicepTemplateGenerator(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlBicepTemplateGenerator{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("bicep.template.generator", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlBicepTemplateGenerator) MqlName() string {
+	return "bicep.template.generator"
+}
+
+func (c *mqlBicepTemplateGenerator) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlBicepTemplateGenerator) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlBicepTemplateGenerator) GetVersion() *plugin.TValue[string] {
+	return &c.Version
+}
+
+func (c *mqlBicepTemplateGenerator) GetTemplateHash() *plugin.TValue[string] {
+	return &c.TemplateHash
 }
 
 // mqlBicepTemplateParameter for the bicep.template.parameter resource
@@ -3681,6 +3974,139 @@ func (c *mqlBicepTemplateResource) GetResources() *plugin.TValue[[]any] {
 
 func (c *mqlBicepTemplateResource) GetManifest() *plugin.TValue[any] {
 	return &c.Manifest
+}
+
+// mqlBicepFileExtension for the bicep.file.extension resource
+type mqlBicepFileExtension struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlBicepFileExtensionInternal it will be used here
+	Name         plugin.TValue[string]
+	Alias        plugin.TValue[string]
+	Version      plugin.TValue[string]
+	Source       plugin.TValue[string]
+	LegacySyntax plugin.TValue[bool]
+}
+
+// createBicepFileExtension creates a new instance of this resource
+func createBicepFileExtension(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlBicepFileExtension{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("bicep.file.extension", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlBicepFileExtension) MqlName() string {
+	return "bicep.file.extension"
+}
+
+func (c *mqlBicepFileExtension) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlBicepFileExtension) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlBicepFileExtension) GetAlias() *plugin.TValue[string] {
+	return &c.Alias
+}
+
+func (c *mqlBicepFileExtension) GetVersion() *plugin.TValue[string] {
+	return &c.Version
+}
+
+func (c *mqlBicepFileExtension) GetSource() *plugin.TValue[string] {
+	return &c.Source
+}
+
+func (c *mqlBicepFileExtension) GetLegacySyntax() *plugin.TValue[bool] {
+	return &c.LegacySyntax
+}
+
+// mqlBicepConfig for the bicep.config resource
+type mqlBicepConfig struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlBicepConfigInternal it will be used here
+	Path                 plugin.TValue[string]
+	ModuleAliases        plugin.TValue[any]
+	LinterEnabled        plugin.TValue[bool]
+	AnalyzerRules        plugin.TValue[map[string]any]
+	ExperimentalFeatures plugin.TValue[map[string]any]
+	Extensions           plugin.TValue[map[string]any]
+}
+
+// createBicepConfig creates a new instance of this resource
+func createBicepConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlBicepConfig{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("bicep.config", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlBicepConfig) MqlName() string {
+	return "bicep.config"
+}
+
+func (c *mqlBicepConfig) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlBicepConfig) GetPath() *plugin.TValue[string] {
+	return &c.Path
+}
+
+func (c *mqlBicepConfig) GetModuleAliases() *plugin.TValue[any] {
+	return &c.ModuleAliases
+}
+
+func (c *mqlBicepConfig) GetLinterEnabled() *plugin.TValue[bool] {
+	return &c.LinterEnabled
+}
+
+func (c *mqlBicepConfig) GetAnalyzerRules() *plugin.TValue[map[string]any] {
+	return &c.AnalyzerRules
+}
+
+func (c *mqlBicepConfig) GetExperimentalFeatures() *plugin.TValue[map[string]any] {
+	return &c.ExperimentalFeatures
+}
+
+func (c *mqlBicepConfig) GetExtensions() *plugin.TValue[map[string]any] {
+	return &c.Extensions
 }
 
 // mqlBicepContext for the bicep.context resource

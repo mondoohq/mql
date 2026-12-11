@@ -4,6 +4,8 @@
 package resources
 
 import (
+	"fmt"
+	"strconv"
 	"sync"
 
 	"go.mondoo.com/mql/llx"
@@ -197,4 +199,53 @@ func (f *mqlBicepFile) functions() ([]any, error) {
 
 func (f *mqlBicepFile) imports() ([]any, error) {
 	return createMqlImports(f.MqlRuntime, f.Path.Data, f.getParsed().imports)
+}
+
+func (f *mqlBicepFile) extensions() ([]any, error) {
+	exts := f.getParsed().extensions
+	out := make([]any, 0, len(exts))
+	for i, ext := range exts {
+		res, err := CreateResource(f.MqlRuntime, "bicep.file.extension", map[string]*llx.RawData{
+			"__id":         llx.StringData("bicep.file.extension:" + f.Path.Data + ":" + strconv.Itoa(i)),
+			"name":         llx.StringData(ext.name),
+			"alias":        llx.StringData(ext.alias),
+			"version":      llx.StringData(ext.version),
+			"source":       llx.StringData(ext.source),
+			"legacySyntax": llx.BoolData(ext.legacy),
+		})
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, res)
+	}
+	return out, nil
+}
+
+// config returns the project's bicepconfig.json, or null when the scan found
+// none. A file that does not parse is an error, not a null: the project has a
+// configuration, it just can't be read.
+func (r *mqlBicep) config() (*mqlBicepConfig, error) {
+	conn := r.MqlRuntime.Connection.(*connection.BicepConnection)
+	cfgFile := conn.BicepConfig()
+	if cfgFile == nil {
+		r.Config.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	cfg, err := parseBicepConfig([]byte(cfgFile.Content))
+	if err != nil {
+		return nil, llx.MalformedData(fmt.Errorf("%s: %w", cfgFile.Path, err))
+	}
+	res, err := CreateResource(r.MqlRuntime, "bicep.config", map[string]*llx.RawData{
+		"__id":                 llx.StringData("bicep.config:" + cfgFile.Path),
+		"path":                 llx.StringData(cfgFile.Path),
+		"moduleAliases":        llx.DictData(cfg.moduleAliases),
+		"linterEnabled":        llx.BoolData(cfg.linterEnabled),
+		"analyzerRules":        llx.MapData(stringMapToAny(cfg.analyzerRules), types.String),
+		"experimentalFeatures": llx.MapData(boolMapToAny(cfg.experimentalFeatures), types.Bool),
+		"extensions":           llx.MapData(stringMapToAny(cfg.extensions), types.String),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlBicepConfig), nil
 }

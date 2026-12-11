@@ -20,6 +20,7 @@ type parsedBicepFile struct {
 	types       []parsedType
 	functions   []parsedFunction
 	imports     []parsedImport
+	extensions  []parsedExtension
 	metadata    map[string]string
 }
 
@@ -364,6 +365,15 @@ func parseBicep(content string) *parsedBicepFile {
 		case "import":
 			if imp, ok := parseImportDecl(stmt.text); ok {
 				result.imports = append(result.imports, imp)
+			}
+			// `import '<name>@<version>'` is also how extensions were declared
+			// before the `extension` keyword; it stays an import as well.
+			if ext, ok := parseExtensionDecl(stmt.text); ok {
+				result.extensions = append(result.extensions, ext)
+			}
+		case "extension", "provider":
+			if ext, ok := parseExtensionDecl(stmt.text); ok {
+				result.extensions = append(result.extensions, ext)
 			}
 		case "metadata":
 			if name, value, ok := parseMetadataDecl(stmt.text); ok {
@@ -1285,6 +1295,118 @@ func parseImportDecl(text string) (parsedImport, bool) {
 	}
 
 	return parsedImport{}, false
+}
+
+// parsedExtension is one extension statement: `extension`, the older
+// `provider`, or an `import '<name>@<version>'` provider import.
+type parsedExtension struct {
+	name    string
+	alias   string
+	version string
+	source  string
+	legacy  bool
+}
+
+// extensionDeclRe matches the skeleton of an extension statement, where the
+// `with { ... }` configuration object has been reduced to `{}` by
+// topLevelSkeleton. Group 1 is the keyword, group 2 a quoted reference,
+// group 3 an identifier reference, group 4 the alias.
+var extensionDeclRe = regexp.MustCompile(`^(extension|provider|import)\s+(?:'([^']*)'|([A-Za-z_]\w*))(?:\s+with\s*\{\})?(?:\s+as\s+([A-Za-z_]\w*))?$`)
+
+// parseExtensionDecl handles the statement forms that declare a Bicep
+// extension:
+//
+//	extension microsoftGraphV1
+//	extension kubernetes with { namespace: 'default', kubeConfig: '' } as k8s
+//	extension 'br:mcr.microsoft.com/bicep/extensions/microsoftgraph/v1.0:0.1.8-preview' as graph
+//	provider kubernetes with { ... } as k8s          (older syntax)
+//	import 'kubernetes@1.0.0' with { ... } as k8s     (older syntax)
+//
+// An `import` statement only declares an extension in its bare quoted form;
+// `import { a } from '...'` and `import * as ns from '...'` return ok=false.
+func parseExtensionDecl(text string) (parsedExtension, bool) {
+	m := extensionDeclRe.FindStringSubmatch(topLevelSkeleton(text))
+	if m == nil {
+		return parsedExtension{}, false
+	}
+	keyword, quoted, ident, alias := m[1], m[2], m[3], m[4]
+	if keyword == "import" && quoted == "" {
+		return parsedExtension{}, false
+	}
+	source := ident
+	if quoted != "" {
+		source = quoted
+	}
+	if source == "" {
+		return parsedExtension{}, false
+	}
+	name, version := splitExtensionRef(source)
+	return parsedExtension{
+		name:    name,
+		alias:   alias,
+		version: version,
+		source:  source,
+		legacy:  keyword != "extension",
+	}, true
+}
+
+// splitExtensionRef splits an extension reference into its name and version.
+//
+//	kubernetes                          -> kubernetes, ""
+//	kubernetes@1.0.0                    -> kubernetes, 1.0.0
+//	br:registry.io/path/ext:1.2.3       -> registry.io/path/ext, 1.2.3
+//	br/public:path/ext:1.2.3            -> path/ext, 1.2.3
+//	br:registry.io/path/ext@sha256:abc  -> registry.io/path/ext, sha256:abc
+func splitExtensionRef(ref string) (string, string) {
+	if strings.HasPrefix(ref, "br:") || strings.HasPrefix(ref, "br/") {
+		_, rest, ok := strings.Cut(ref, ":")
+		if !ok {
+			return ref, ""
+		}
+		if at := strings.LastIndex(rest, "@"); at >= 0 {
+			return rest[:at], rest[at+1:]
+		}
+		if colon := strings.LastIndex(rest, ":"); colon > strings.LastIndex(rest, "/") {
+			return rest[:colon], rest[colon+1:]
+		}
+		return rest, ""
+	}
+	if at := strings.LastIndex(ref, "@"); at > 0 {
+		return ref[:at], ref[at+1:]
+	}
+	return ref, ""
+}
+
+// topLevelSkeleton reduces a statement to its depth-0 tokens: every
+// bracketed group is replaced by its empty delimiters (`{ a: 'x' }` becomes
+// `{}`), `//` comments are dropped, and runs of whitespace collapse to one
+// space. Strings at depth 0 are kept as written, so a quoted reference
+// survives while an `as` inside a configuration object cannot be mistaken for
+// the statement's alias clause.
+func topLevelSkeleton(text string) string {
+	var b strings.Builder
+	st := scanState{}
+	for i := 0; i < len(text); {
+		before := st
+		next := st.stepAt(text, i)
+		if next <= i {
+			next = i + 1
+		}
+		switch {
+		case before.inStr == 0 && !before.inMulti && !before.inCmt && strings.HasPrefix(text[i:], "//"):
+			if before.totalDepth() == 0 {
+				b.WriteByte(' ')
+			}
+		case before.totalDepth() == 0 && st.totalDepth() > 0:
+			b.WriteString(text[i:next])
+		case before.totalDepth() > 0 && st.totalDepth() == 0:
+			b.WriteString(text[i:next])
+		case before.totalDepth() == 0 && !before.inCmt && !st.inCmt:
+			b.WriteString(text[i:next])
+		}
+		i = next
+	}
+	return strings.Join(strings.Fields(b.String()), " ")
 }
 
 // parseMetadataDecl handles a `metadata <name> = '<literal>'` entry. Only
