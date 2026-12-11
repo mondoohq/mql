@@ -53,6 +53,10 @@ type Connection struct {
 	varCtx     *hcl.EvalContext
 	varCtxOnce sync.Once
 
+	// moduleFiles memoizes ModuleFiles. Guarded by moduleFilesOnce.
+	moduleFiles     map[string]*hcl.File
+	moduleFilesOnce sync.Once
+
 	// lockFileDir is the root module directory whose .terraform.lock.hcl is
 	// read. Empty for state and plan connections, which have no lock file.
 	lockFileDir  string
@@ -151,6 +155,22 @@ func (c *Connection) Name() string {
 
 func (c *Connection) Parser() *hclparse.Parser {
 	return c.parsed
+}
+
+// ModuleFiles returns the parsed configuration files with override files
+// merged in, the configuration Terraform and OpenTofu apply. It has the same
+// keys as Parser().Files(): a normal file holds its blocks with every
+// override applied, an override file only the blocks that had nothing to
+// merge into. See mergeOverrideFiles. It returns nil for assets without an
+// HCL parser (plan/state).
+func (c *Connection) ModuleFiles() map[string]*hcl.File {
+	if c.parsed == nil {
+		return nil
+	}
+	c.moduleFilesOnce.Do(func() {
+		c.moduleFiles = mergeOverrideFiles(c.parsed.Files())
+	})
+	return c.moduleFiles
 }
 
 func (c *Connection) TfVars() map[string]*hcl.Attribute {
