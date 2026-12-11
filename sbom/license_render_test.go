@@ -401,10 +401,11 @@ func TestSPDXConcludedIsNotAnEchoOfDeclared(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &doc); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
-	if len(doc.Packages) != 1 {
-		t.Fatalf("packages = %d, want 1", len(doc.Packages))
+	// packages[0] is the root the document DESCRIBES; the scanned package follows it.
+	if len(doc.Packages) != 2 {
+		t.Fatalf("packages = %d, want 2", len(doc.Packages))
 	}
-	p := doc.Packages[0]
+	p := doc.Packages[1]
 	if p.LicenseDeclared != "MIT" {
 		t.Errorf("licenseDeclared = %q, want MIT", p.LicenseDeclared)
 	}
@@ -687,9 +688,10 @@ func TestSPDXRecordsWhatAConclusionWasBasedOn(t *testing.T) {
 		} `json:"packages"`
 	}
 	require.NoError(t, json.Unmarshal([]byte(renderBom(t, FormatSpdxJSON, splitLicenseBom())), &doc))
-	require.Len(t, doc.Packages, 1)
+	// packages[0] is the root the document DESCRIBES; the scanned package follows it.
+	require.Len(t, doc.Packages, 2)
 
-	got := doc.Packages[0].LicenseComments
+	got := doc.Packages[1].LicenseComments
 	assert.Contains(t, got, "AGPL-3.0-only")
 	assert.Contains(t, got, "node_modules/disagrees/LICENSE")
 	assert.Contains(t, got, "0.98")
@@ -772,8 +774,9 @@ func TestFullConfidenceIsNotReportedByEitherRenderer(t *testing.T) {
 			} `json:"packages"`
 		}
 		require.NoError(t, json.Unmarshal([]byte(renderBom(t, FormatSpdxJSON, bom)), &doc))
-		require.Len(t, doc.Packages, 1)
-		assert.Equal(t, "Concluded MIT: read from LICENSE.", doc.Packages[0].LicenseComments)
-		assert.NotContains(t, doc.Packages[0].LicenseComments, "confidence")
+		// packages[0] is the root the document DESCRIBES; the scanned package follows it.
+		require.Len(t, doc.Packages, 2)
+		assert.Equal(t, "Concluded MIT: read from LICENSE.", doc.Packages[1].LicenseComments)
+		assert.NotContains(t, doc.Packages[1].LicenseComments, "confidence")
 	})
 }

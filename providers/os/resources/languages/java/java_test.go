@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/package-url/packageurl-go"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -26,6 +27,12 @@ func TestNewPackageUrl(t *testing.T) {
 		t.Run(tt.artifactId, func(t *testing.T) {
 			result := NewPackageUrl(tt.groupId, tt.artifactId, tt.version)
 			assert.Equal(t, tt.expected, result)
+			// The output parses back to the same coordinates, with the
+			// namespace a maven purl requires.
+			p, err := packageurl.FromString(result)
+			assert.NoError(t, err)
+			assert.Equal(t, tt.groupId, p.Namespace)
+			assert.Equal(t, tt.artifactId, p.Name)
 		})
 	}
 }

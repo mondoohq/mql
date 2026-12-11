@@ -420,6 +420,17 @@ message Package {
   // because it is in the scanned head; a version that only appears in history
   // is not listed as a package.
   repeated PresenceInterval presence_intervals = 38;
+
+  // 'version_range' is the declared range a package was listed from when its
+  // source states no installed version: "^4.3.4" in a package.json with no
+  // lockfile. It is never written as the version, which consumers match
+  // advisories against.
+  string version_range = 39;
+
+  // 'version_is_floor' is true when 'version' is the lower bound of
+  // 'version_range' rather than an installed version. A floor is matched as if
+  // it were installed, which reports what was fixed after it.
+  optional bool version_is_floor = 40;
 }
 
 // IdentityEvidence is how one field of a package's identity was concluded,

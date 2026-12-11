@@ -5,6 +5,7 @@ package sbom_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"testing"
 
@@ -225,4 +226,117 @@ func TestSpdxJsonDecoder_YoctoCpeOnly(t *testing.T) {
 	require.NotNil(t, sbomReport.Asset)
 	require.NotNil(t, sbomReport.Asset.Platform)
 	assert.Equal(t, "yocto", sbomReport.Asset.Platform.Name)
+}
+
+// TestSpdxDescribesItsSubject: every document this
+// writer produced had no DESCRIBES relationship, and packages without a
+// download location had an empty downloadLocation; SPDX 2.3 requires both
+// (§6.1, §7.7).
+func TestSpdxDescribesItsSubject(t *testing.T) {
+	in := &sbom.Sbom{
+		Asset: &sbom.Asset{Name: "app", Platform: &sbom.Platform{Name: "filesystem"}},
+		Packages: []*sbom.Package{
+			{Name: "app", Version: "1.0.0", Purl: "pkg:npm/app@1.0.0", Type: "npm"},
+			{Name: "left-pad", Version: "1.3.0", Purl: "pkg:npm/left-pad@1.3.0", Type: "npm"},
+			{Name: "jest", Version: "29.0.0", Purl: "pkg:npm/jest@29.0.0", Type: "npm"},
+		},
+		Dependencies: []*sbom.Dependency{{Ref: "pkg:npm/app@1.0.0", DependencyRefs: []string{"pkg:npm/left-pad@1.3.0"}}},
+	}
+	var buf bytes.Buffer
+	require.NoError(t, sbom.NewSPDX(sbom.FormatSpdxJSON).Render(&buf, in))
+	var doc struct {
+		Packages []struct {
+			ID       string `json:"SPDXID"`
+			Name     string `json:"name"`
+			Download string `json:"downloadLocation"`
+			Purpose  string `json:"primaryPackagePurpose"`
+		} `json:"packages"`
+		Relationships []struct {
+			A    string `json:"spdxElementId"`
+			B    string `json:"relatedSpdxElement"`
+			Type string `json:"relationshipType"`
+		} `json:"relationships"`
+	}
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &doc))
+
+	ids := map[string]string{}
+	for _, p := range doc.Packages {
+		ids[p.Name+"/"+p.Purpose] = p.ID
+		assert.Equal(t, "NOASSERTION", p.Download, "downloadLocation of %s", p.Name)
+	}
+	root, ok := ids["app/APPLICATION"]
+	require.True(t, ok, "the subject is a package with purpose APPLICATION")
+
+	describes, fromRoot := 0, map[string]bool{}
+	for _, r := range doc.Relationships {
+		switch {
+		case r.Type == "DESCRIBES":
+			describes++
+			assert.Equal(t, "SPDXRef-DOCUMENT", r.A)
+			assert.Equal(t, root, r.B)
+		case r.Type == "DEPENDS_ON" && r.A == root:
+			fromRoot[r.B] = true
+		}
+	}
+	assert.Equal(t, 1, describes)
+	// app and jest have no inbound edge, left-pad has one from app.
+	assert.True(t, fromRoot[ids["app/"]])
+	assert.True(t, fromRoot[ids["jest/"]])
+	assert.False(t, fromRoot[ids["left-pad/"]])
+
+	// Reading it back does not turn the subject into a package.
+	out, err := sbom.NewSPDX(sbom.FormatSpdxJSON).Parse(bytes.NewReader(buf.Bytes()))
+	require.NoError(t, err)
+	assert.Len(t, out.Packages, 3)
+}
+
+// TestSpdxDecoderSkipsTheDescribedSubject reads trivy's description of a
+// source tree. The described element is the directory itself, named ".", with
+// no purl; importing it added a package called "." to every such document.
+func TestSpdxDecoderSkipsTheDescribedSubject(t *testing.T) {
+	// Measured: trivy 0.77.0 `fs --format spdx-json` of gohugoio/hugo,
+	// 2026-12-10, reduced to the described root, the go.mod application, the
+	// hugo module and one of its dependencies.
+	for _, parser := range []sbom.Decoder{sbom.NewSPDX(sbom.FormatSpdxJSON), sbom.NewProtobom()} {
+		f, err := os.Open("testdata/hugo-trivy.spdx.json")
+		require.NoError(t, err)
+		out, err := parser.Parse(f)
+		f.Close()
+		require.NoError(t, err)
+
+		names := []string{}
+		for _, p := range out.Packages {
+			names = append(names, p.Name)
+		}
+		assert.NotContains(t, names, ".")
+		assert.Contains(t, names, "github.com/gohugoio/hugo")
+		assert.Contains(t, names, "golang.org/x/xerrors")
+	}
+}
+
+// TestSpdxCarriesAVersionRange is the SPDX half of
+// TestCycloneDXCarriesAVersionRange: SPDX 2.3 has no field for a range, so it
+// travels in the package comment.
+func TestSpdxCarriesAVersionRange(t *testing.T) {
+	floor := true
+	in := &sbom.Sbom{
+		Asset: &sbom.Asset{Name: "app"},
+		Packages: []*sbom.Package{
+			// Synthetic: a manifest declaration with no lockfile.
+			{Name: "debug", Version: "4.3.4", Purl: "pkg:npm/debug@4.3.4", Type: "npm",
+				VersionRange: "^4.3.4", VersionIsFloor: &floor},
+		},
+	}
+	var buf bytes.Buffer
+	require.NoError(t, sbom.NewSPDX(sbom.FormatSpdxJSON).Render(&buf, in))
+	assert.Contains(t, buf.String(), "mondoo:package:version-range: ^4.3.4")
+
+	for _, parser := range []sbom.Decoder{sbom.NewSPDX(sbom.FormatSpdxJSON), sbom.NewProtobom()} {
+		out, err := parser.Parse(bytes.NewReader(buf.Bytes()))
+		require.NoError(t, err)
+		require.Len(t, out.Packages, 1)
+		assert.Equal(t, "^4.3.4", out.Packages[0].VersionRange)
+		require.NotNil(t, out.Packages[0].VersionIsFloor)
+		assert.True(t, *out.Packages[0].VersionIsFloor)
+	}
 }

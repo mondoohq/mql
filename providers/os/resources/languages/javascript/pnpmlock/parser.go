@@ -4,9 +4,10 @@
 package pnpmlock
 
 import (
-	"fmt"
 	"sort"
 	"strings"
+
+	"github.com/package-url/packageurl-go"
 
 	"go.mondoo.com/mql/providers/os/resources/languages"
 	"go.mondoo.com/mql/providers/os/resources/languages/javascript"
@@ -17,7 +18,7 @@ import (
 // carry the flag per entry. So a flag-less entry means "production" only when the
 // lockfile version actually distinguishes dev (v5/v6); on v9 it means "unknown",
 // and we return "" rather than mislabel a dev-only package as production.
-func scopeOf(entry pnpmPackageEntry, lockfileVersion float64) string {
+func scopeOf(entry Package, lockfileVersion float64) string {
 	if entry.Dev {
 		return languages.PackageScopeDev
 	}
@@ -53,65 +54,52 @@ func dependsOnRefs(deps map[string]string) []string {
 	return refs
 }
 
-// pnpmLock represents a parsed pnpm-lock.yaml file.
+// pnpmLock is what the extractor read out of a pnpm-lock.yaml: the lockfile
+// documents merged, plus the configuration dependencies of an environment
+// document.
 type pnpmLock struct {
-	LockfileVersion any                         `yaml:"lockfileVersion"`
-	Packages        map[string]pnpmPackageEntry `yaml:"packages"`
+	*Lockfile
+	// configDeps are an environment document's configDependencies, name to
+	// resolved version, with their resolution read from that document.
+	configDeps map[string]pnpmConfigDep
 
 	// evidence is a list of file paths where the pnpm-lock.yaml was found.
-	evidence []string `yaml:"-"`
+	evidence []string
 }
 
-// pnpmPackageEntry represents a single entry in the packages map.
-type pnpmPackageEntry struct {
-	Resolution   pnpmResolution    `yaml:"resolution"`
-	Dependencies map[string]string `yaml:"dependencies"`
-	Dev          bool              `yaml:"dev"`
-	Name         string            `yaml:"name"`
-	Version      string            `yaml:"version"`
+type pnpmConfigDep struct {
+	version   string
+	integrity string
 }
 
-// pnpmResolution describes package resolution details.
-type pnpmResolution struct {
-	Integrity string `yaml:"integrity"`
-	Tarball   string `yaml:"tarball"`
-}
-
-// lockfileVersionFloat returns the lockfile version as a float64.
-func (l *pnpmLock) lockfileVersionFloat() float64 {
-	switch v := l.LockfileVersion.(type) {
-	case float64:
-		return v
-	case int:
-		return float64(v)
-	case string:
-		var f float64
-		if _, err := fmt.Sscanf(v, "%f", &f); err == nil {
-			return f
-		}
-	}
-	return 0
-}
-
-// parsePnpmPackageKey extracts the package name and version from a pnpm
-// packages map key. The format depends on the lockfile version:
+// ParsePackageKey extracts the package name and version from a key of a pnpm
+// lockfile's packages or snapshots map. lockfileVersion is Lockfile.Version(). The format depends on the lockfile version:
 //
 //	v5:  /name/version or /@scope/name/version
 //	v6:  /name@version or /@scope/name@version
 //	v9:  name@version or @scope/name@version
-func parsePnpmPackageKey(key string, version float64) (name, ver string, ok bool) {
+func ParsePackageKey(key string, lockfileVersion float64) (name, ver string, ok bool) {
 	switch {
-	case version >= 9:
+	case lockfileVersion >= 9:
 		return parseAtSeparatedKey(key)
-	case version >= 6:
+	case lockfileVersion >= 6:
 		return parsePnpmV6Key(key)
 	default:
 		return parsePnpmV5Key(key)
 	}
 }
 
-// parseAtSeparatedKey parses keys in the format: name@version or @scope/name@version.
-// Used for both v6 (after stripping leading /) and v9 directly.
+// parseAtSeparatedKey parses keys in the format name@version or
+// @scope/name@version. Used for both v6 (after stripping leading /) and v9.
+//
+// The name ends at the first "@" after position 0: a scoped name starts with
+// "@" and contains no other. Splitting at the last "@" instead broke every key
+// whose resolution holds one, such as
+// a@git+ssh://git@example.com:2222/org/a.git#<commit>, and turned the URL's
+// user name and token into part of the package name.
+//
+// The version returned for a URL resolution is the URL itself; isURLResolution
+// tells the caller to take the version from the entry instead.
 func parseAtSeparatedKey(key string) (name, ver string, ok bool) {
 	// Strip parenthesized peer-dep suffixes before splitting, since they
 	// can contain @ characters (e.g. "react-dom@18.2.0(react@18.2.0)").
@@ -119,19 +107,66 @@ func parseAtSeparatedKey(key string) (name, ver string, ok bool) {
 		key = key[:idx]
 	}
 
-	// For scoped packages like @scope/name@1.0.0, we need to find the
-	// last @ that separates name from version (not the leading @).
-	before, after, found := strings.CutLast(key, "@")
-	if !found || before == "" {
+	idx := strings.IndexByte(key[min(1, len(key)):], '@')
+	if idx < 0 {
 		return "", "", false
 	}
-
-	name = before
-	ver = cleanVersionSuffix(after)
+	idx++ // account for the skipped first byte
+	name, ver = key[:idx], key[idx+1:]
+	if !isURLResolution(ver) {
+		ver = cleanVersionSuffix(ver)
+	}
 	if name == "" || ver == "" {
 		return "", "", false
 	}
 	return name, ver, true
+}
+
+// isURLResolution reports whether what follows a key's name is a location
+// rather than a version: a git or tarball URL, or a local path.
+func isURLResolution(s string) bool {
+	if strings.Contains(s, "://") {
+		return true
+	}
+	for _, prefix := range []string{"file:", "link:", "git+", "github:", "https:", "http:"} {
+		if strings.HasPrefix(s, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// sourceQualifiers says where a package that is not from the registry came
+// from: vcs_url for a git resolution, download_url for a tarball. Every URL is
+// scrubbed of credentials first, and one that cannot be scrubbed is left out.
+// keyResolution is what followed the name in the package's key, used when the
+// entry's resolution does not name the repository.
+func sourceQualifiers(res Resolution, keyResolution string) packageurl.Qualifiers {
+	if res.Type == "git" || res.Repo != "" || strings.HasPrefix(keyResolution, "git+") {
+		repo, commit := res.Repo, res.Commit
+		if repo == "" {
+			repo, commit, _ = strings.Cut(keyResolution, "#")
+		}
+		repo = languages.ScrubURL(repo)
+		if repo == "" {
+			return nil
+		}
+		if !strings.HasPrefix(repo, "git+") {
+			repo = "git+" + repo
+		}
+		if commit != "" {
+			repo += "@" + commit
+		}
+		return packageurl.QualifiersFromMap(map[string]string{"vcs_url": repo})
+	}
+	tarball := res.Tarball
+	if tarball == "" {
+		tarball = keyResolution
+	}
+	if u := languages.ScrubURL(tarball); u != "" && !strings.HasPrefix(u, "file:") && !strings.HasPrefix(u, "link:") {
+		return packageurl.QualifiersFromMap(map[string]string{"download_url": u})
+	}
+	return nil
 }
 
 // parsePnpmV6Key parses v6 keys: /name@version or /@scope/name@version.

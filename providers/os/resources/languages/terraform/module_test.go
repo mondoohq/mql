@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestClassifyModuleSource(t *testing.T) {
@@ -85,4 +86,16 @@ func TestClassifyModuleSourceSubdir(t *testing.T) {
 	assert.Equal(t, ModuleSourceHTTP, h.Kind)
 	assert.Empty(t, h.Subdir)
 	assert.Equal(t, "artifacts.example.com/modules/vpc-1.2.0.zip", ModuleName(h))
+}
+
+func TestModuleDownloadURLIsScrubbed(t *testing.T) {
+	// Synthetic: an HTTP module source with credentials and a signed query;
+	// no target showed one.
+	m := ClassifyModuleSource("https://deploy:hunter2@artifacts.example.com/modules/vpc-1.2.0.zip?X-Amz-Signature=abc")
+	require.Equal(t, ModuleSourceHTTP, m.Kind)
+	purl := NewModulePackageUrl(m, "")
+	assert.NotContains(t, purl, "hunter2")
+	assert.NotContains(t, purl, "deploy")
+	assert.NotContains(t, purl, "X-Amz-Signature")
+	assert.Contains(t, purl, "download_url=https:%2F%2Fartifacts.example.com%2Fmodules%2Fvpc-1.2.0.zip")
 }

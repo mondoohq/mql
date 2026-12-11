@@ -14,12 +14,14 @@ type manifest struct {
 
 // Common MANIFEST.MF header names.
 const (
-	headerImplementationTitle   = "Implementation-Title"
-	headerImplementationVersion = "Implementation-Version"
-	headerImplementationVendor  = "Implementation-Vendor"
-	headerBundleSymbolicName    = "Bundle-SymbolicName"
-	headerBundleVersion         = "Bundle-Version"
-	headerBundleName            = "Bundle-Name"
-	headerBundleVendor          = "Bundle-Vendor"
-	headerBundleLicense         = "Bundle-License"
+	headerImplementationTitle    = "Implementation-Title"
+	headerImplementationVersion  = "Implementation-Version"
+	headerImplementationVendor   = "Implementation-Vendor"
+	headerBundleSymbolicName     = "Bundle-SymbolicName"
+	headerBundleVersion          = "Bundle-Version"
+	headerBundleName             = "Bundle-Name"
+	headerBundleVendor           = "Bundle-Vendor"
+	headerBundleLicense          = "Bundle-License"
+	headerImplementationVendorID = "Implementation-Vendor-Id"
+	headerAutomaticModuleName    = "Automatic-Module-Name"
 )

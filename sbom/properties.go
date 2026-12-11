@@ -34,6 +34,13 @@ const (
 	propPackageSourceChannel = "mondoo:package:source:channel"
 	propPackageSourceName    = "mondoo:package:source:name"
 	propPackageSourceURL     = "mondoo:package:source:url"
+
+	// A declaration that names a range rather than one version.
+	// version-range keeps the range as written;
+	// version-is-floor says the version field holds its lower bound rather
+	// than a resolved version. Absent means the version was resolved.
+	propPackageVersionRange   = "mondoo:package:version-range"
+	propPackageVersionIsFloor = "mondoo:package:version-is-floor"
 )
 
 // A binary's code signature has no home in CycloneDX: component.signature
@@ -79,6 +86,10 @@ func packageProperties(pkg *Package) *[]cyclonedx.Property {
 		props = appendProp(props, propPackageSourceChannel, src.GetChannel())
 		props = appendProp(props, propPackageSourceName, src.GetName())
 		props = appendProp(props, propPackageSourceURL, src.GetUrl())
+	}
+	props = appendProp(props, propPackageVersionRange, pkg.VersionRange)
+	if pkg.VersionIsFloor != nil {
+		props = appendProp(props, propPackageVersionIsFloor, strconv.FormatBool(pkg.GetVersionIsFloor()))
 	}
 	if len(props) == 0 {
 		return nil
@@ -141,6 +152,12 @@ func applyPackageProperties(pkg *Package, props *[]cyclonedx.Property) {
 			packageSource(pkg).Name = prop.Value
 		case propPackageSourceURL:
 			packageSource(pkg).Url = prop.Value
+		case propPackageVersionRange:
+			pkg.VersionRange = prop.Value
+		case propPackageVersionIsFloor:
+			if v, err := strconv.ParseBool(prop.Value); err == nil {
+				pkg.VersionIsFloor = &v
+			}
 		}
 	}
 }

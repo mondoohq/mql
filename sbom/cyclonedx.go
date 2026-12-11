@@ -54,9 +54,9 @@ func (ccx *CycloneDX) convertToCycloneDx(bom *Sbom) (*cyclonedx.BOM, error) {
 			// Deterministic (was a per-render UUID) so the document's root
 			// component id is stable across renders.
 			BOMRef: "root:" + subject,
-			// TODO: understand the device type
-			// Type: cyclonedx.ComponentTypeContainer,
-			Type: cyclonedx.ComponentTypeDevice,
+			// What the BOM describes. Never `device`,
+			// which CycloneDX defines as a piece of hardware.
+			Type: subjectOf(bom).cycloneDXType(),
 			Name: subject,
 		},
 	}
@@ -184,12 +184,13 @@ func (ccx *CycloneDX) convertToCycloneDx(bom *Sbom) (*cyclonedx.BOM, error) {
 			componentType = cyclonedx.ComponentTypeApplication
 		}
 
+		purl := emittablePurl(pkg)
 		bomPkg := cyclonedx.Component{
 			BOMRef:      ref,
 			Type:        componentType,
 			Name:        pkg.Name,
-			Version:     pkg.Version,
-			PackageURL:  pkg.Purl,
+			Version:     emittedVersion(pkg, purl),
+			PackageURL:  purl,
 			CPE:         cpe,
 			Evidence:    evidence,
 			Description: pkg.Description,

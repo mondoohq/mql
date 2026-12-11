@@ -161,8 +161,9 @@ func TestSpdxHashes(t *testing.T) {
 func TestSpdxParseKeepsPackagesWithoutAPurpose(t *testing.T) {
 	out := bytes.Buffer{}
 	require.NoError(t, sbom.NewSPDX(sbom.FormatSpdxJSON).Render(&out, graphBom()))
-	// The fixture states no purpose for any package, which is the ordinary case.
-	assert.NotContains(t, out.String(), "primaryPackagePurpose")
+	// The fixture states no purpose for any package, which is the ordinary
+	// case. Only the described root carries one.
+	assert.Equal(t, 1, strings.Count(out.String(), "primaryPackagePurpose"))
 
 	got, err := sbom.NewProtobom().Parse(bytes.NewReader(out.Bytes()))
 	require.NoError(t, err)
