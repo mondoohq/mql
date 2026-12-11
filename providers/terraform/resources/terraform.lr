@@ -212,6 +212,56 @@ private terraform.settings.requiredProvider @defaults("name source version") {
   source string
   // Version constraint (e.g., "~> 3.74", ">= 4.0")
   version string
+  // Lock file entry for this provider
+  //
+  // The entry of the root module's `.terraform.lock.hcl` that records the
+  // version `init` selected for this requirement and the checksums it
+  // accepts. A `source` without a registry host matches an entry under either
+  // the Terraform or the OpenTofu registry. Null when there is no lock file or
+  // it has no entry for this provider.
+  locked() terraform.lockFile.provider
+}
+
+// Terraform dependency lock file
+//
+// The `.terraform.lock.hcl` file that `terraform init` or `tofu init` writes
+// into the root module directory. `providers` lists every provider the lock
+// file pins, with the selected version, the version constraints that applied
+// when it was selected, and the checksums `init` accepts for its packages.
+// Use it to check that every provider is pinned and carries checksums for
+// each platform the configuration runs on. `path` and `providers` are null
+// when the scanned directory has no lock file.
+terraform.lockFile @defaults("path") {
+  // Path of the lock file, relative to the repository when scanning a git repository
+  path string
+  // Providers pinned by the lock file
+  providers []terraform.lockFile.provider
+}
+
+// Terraform lock file provider entry
+//
+// One `provider` block of `.terraform.lock.hcl`, selected by `source`, the
+// fully qualified provider address such as
+// `registry.terraform.io/hashicorp/aws`.
+private terraform.lockFile.provider @defaults("source version") {
+  // Fully qualified provider address (e.g., "registry.terraform.io/hashicorp/aws")
+  source string
+  // Provider version selected by init (e.g., "5.31.0")
+  version string
+  // Version constraints that applied when the version was selected
+  //
+  // The combined constraints of every module that requires the provider, as
+  // `init` recorded them (for example `>= 4.0.0, < 6.0.0`). Null when the
+  // entry records none.
+  constraints string
+  // Checksums init accepts for the provider packages
+  //
+  // `zh:` entries are SHA-256 sums of the release archives, one per platform,
+  // copied from the registry. `h1:` entries hash the unpacked package
+  // contents; a lock file built from a local mirror often holds only the
+  // `h1:` hash of the platform `init` ran on, so `init` on another platform
+  // cannot verify the package.
+  hashes []string
 }
 
 // Terraform state file
@@ -319,6 +369,41 @@ terraform.plan {
   applyable bool
   // Whether the plan errored
   errored bool
+  // Whether applying the plan converges the infrastructure
+  //
+  // True when the tool expects the infrastructure to match the configuration
+  // once this plan is applied; false when another plan and apply round is
+  // needed, for example because some changes were deferred. Null when the
+  // plan does not record it (OpenTofu does not write it).
+  complete bool
+  // Time the plan was created
+  //
+  // Null when the plan does not record it.
+  timestamp time
+  // Resources changed outside Terraform since the last apply
+  //
+  // Each entry is a difference found when the prior state was refreshed
+  // against the real infrastructure, in the same shape as `resourceChanges`:
+  // `change.before` is the value recorded at the last apply and
+  // `change.after` is the value read back. An empty list means the refresh
+  // found no drift, or the plan was created with `-refresh=false`.
+  resourceDrift() []terraform.plan.resourceChange
+  // Planned changes to the root module output values
+  outputChanges() []terraform.plan.outputChange
+  // Results of the custom conditions in the configuration
+  //
+  // One entry per object that declares conditions: `check` blocks, resource
+  // and data source preconditions and postconditions, output preconditions,
+  // and input variable validations. A `fail` status means a condition was
+  // false; `unknown` means it depends on values known only after apply.
+  checks() []terraform.plan.check
+  // Resource changes deferred to a later plan
+  //
+  // Changes the plan postponed because they depend on values not yet known,
+  // such as an unknown `count` or provider configuration. Each entry carries
+  // the reason and the deferred resource change. A plan with deferred changes
+  // is not `complete`.
+  deferredChanges() []terraform.plan.deferredChange
 }
 
 // Terraform plan configuration
@@ -342,6 +427,79 @@ terraform.plan.variable @defaults("name value") {
   name string
   // Variable value
   value dict
+}
+
+// Terraform plan output change
+//
+// Planned change to one root module output value, selected by `name`.
+// `actions` lists what the plan does to the output. `before` and `after`
+// carry the values only when the output is not sensitive; for a sensitive
+// output they are null and `sensitive` is true.
+private terraform.plan.outputChange @defaults("name actions") {
+  // Output name
+  name string
+  // Actions the plan takes on the output (e.g., "create", "update", "delete", "no-op")
+  actions []string
+  // Whether any part of the output value is sensitive
+  sensitive bool
+  // Output value before the change, null when sensitive
+  before dict
+  // Output value after the change, null when sensitive or not known until apply
+  after dict
+  // Whether the value after the change is known only after apply
+  //
+  // True, or for a structured value the same structure as `after` with true
+  // at each unknown leaf.
+  afterUnknown dict
+}
+
+// Terraform plan check result
+//
+// Result of the custom conditions of one object, selected by `address`, such
+// as `check.health`, `aws_instance.web`, `output.endpoint`, or `var.env`.
+// `status` is the aggregate over all instances: `pass`, `fail`, `error` (the
+// condition could not be evaluated), or `unknown`.
+private terraform.plan.check @defaults("address status") {
+  // Address of the object (e.g., "check.health", "module.net.aws_vpc.main")
+  address string
+  // Kind of object (e.g., "check", "resource", "output_value", "var")
+  kind string
+  // Module address, empty for the root module
+  module string
+  // Resource mode ("managed" or "data"), empty for other kinds
+  mode string
+  // Resource type, empty for other kinds
+  type string
+  // Object name
+  name string
+  // Aggregate status: "pass", "fail", "error", or "unknown"
+  status string
+  // Results per instance of the object
+  instances []terraform.plan.check.instance
+}
+
+// Terraform plan check result for one instance
+private terraform.plan.check.instance @defaults("address status") {
+  // Address of the instance (e.g., "aws_instance.web[0]")
+  address string
+  // Instance key: a number for `count`, a string for `for_each`, null otherwise
+  instanceKey dict
+  // Status: "pass", "fail", "error", or "unknown"
+  status string
+  // Messages of the conditions that failed or errored
+  problems []string
+}
+
+// Terraform plan deferred change
+//
+// A resource change the plan postponed to a later plan. `reason` says why,
+// for example `instance_count_unknown`, `resource_config_unknown`,
+// `provider_config_unknown`, `absent_prereq`, or `deferred_prereq`.
+private terraform.plan.deferredChange @defaults("reason") {
+  // Reason the change was deferred
+  reason string
+  // The deferred resource change
+  resourceChange terraform.plan.resourceChange
 }
 
 // Terraform plan resource change
@@ -414,4 +572,16 @@ terraform.plan.proposedChange @defaults("actions after") {
   // identifying an attribute whose modification requires destroying and
   // recreating the resource rather than updating it in place.
   replacePaths dict
+  // Import of an existing object
+  //
+  // Set when the change imports an existing object into the state, as an
+  // `import` block asks. The `id` key holds the import ID; an identity-based
+  // import has an `identity` key instead, and `unknown` is true when the ID is
+  // known only after apply. Null when the change is not an import.
+  importing dict
+  // Configuration generated for an imported object
+  //
+  // The `resource` block that `plan -generate-config-out` wrote for an
+  // imported object that had no configuration. Null when none was generated.
+  generatedConfig string
 }

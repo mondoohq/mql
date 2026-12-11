@@ -381,6 +381,13 @@ func newHclConnection(id uint32, path string, asset *inventory.Asset) (*Connecti
 		return nil, fmt.Errorf("no Terraform or OpenTofu configuration files found at %s: %w", path, plugin.ErrNoMatch)
 	}
 
+	// The lock file sits in the root module directory: the scanned directory,
+	// or the directory of a single scanned file.
+	lockFileDir := path
+	if !stat.IsDir() {
+		lockFileDir = filepath.Dir(path)
+	}
+
 	var modulesManifest *ModuleManifest
 	if len(manifestRecords) > 0 {
 		modulesManifest = &ModuleManifest{Records: manifestRecords}
@@ -395,6 +402,7 @@ func newHclConnection(id uint32, path string, asset *inventory.Asset) (*Connecti
 		tfVars:          tfVars,
 		modulesManifest: modulesManifest,
 		dialect:         resolved.Dialect,
+		lockFileDir:     lockFileDir,
 	}, nil
 }
 
