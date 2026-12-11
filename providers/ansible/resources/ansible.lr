@@ -299,6 +299,29 @@ ansible.project @defaults("path") {
   vault() ansible.vault
   // Path of the project's ansible-lint configuration, when present
   lintConfig() string
+  // Settings from the project's ansible-lint configuration
+  //
+  // Read from the first of .ansible-lint, .ansible-lint.yml,
+  // .ansible-lint.yaml, .config/ansible-lint.yml, or .config/ansible-lint.yaml
+  // found at the project root, the order in which ansible-lint looks for them.
+  // Null when the project has none.
+  lint() ansible.project.lint
+  // ansible-core versions the collection supports
+  //
+  // The `requires_ansible` version range from meta/runtime.yml, for example
+  // `>=2.15.0`. Null when the file or the key is absent.
+  requiresAnsible() string
+  // Execution environment definition the project builds with ansible-builder
+  //
+  // Read from execution-environment.yml (or .yaml) at the project root. Null
+  // when the project has none.
+  executionEnvironment() ansible.project.executionEnvironment
+  // Execution environment settings from the project's ansible-navigator settings file
+  //
+  // Read from ansible-navigator.yml, ansible-navigator.yaml, or
+  // ansible-navigator.json at the project root. Null when the project has
+  // none.
+  navigator() ansible.project.navigator
   // Names of Molecule test scenarios defined under the project's molecule/ directory
   //
   // Each scenario is a subdirectory holding a molecule.yml. Scenarios kept
@@ -617,7 +640,9 @@ ansible.plugin @defaults("name type") {
 // Ansible collection manifest
 //
 // Project's own galaxy.yml, present when the project is itself an Ansible
-// collection. Reports the collection's namespace, name, and version.
+// collection. Reports the collection's namespace, name, version, authors,
+// license, project links, Galaxy tags, the collections it depends on with
+// their version ranges, and the files left out of the built artifact.
 ansible.galaxy.manifest @defaults("name") {
   // Absolute path of the galaxy.yml file
   path string
@@ -627,4 +652,141 @@ ansible.galaxy.manifest @defaults("name") {
   name string
   // Collection version
   version string
+  // Short summary of the collection
+  description string
+  // Collection authors
+  //
+  // As written in `authors`, often in the form `Full Name <email>`.
+  authors []string
+  // SPDX license identifiers of the collection
+  //
+  // From `license`, which galaxy.yml accepts as one identifier or a list, for
+  // example `["GPL-3.0-or-later"]`. Empty when the collection names a license
+  // file in `licenseFile` instead.
+  license []string
+  // Path of the license file, relative to the collection root
+  licenseFile string
+  // URL of the collection's source code repository
+  repository string
+  // URL of the collection's home page
+  homepage string
+  // URL of the collection's issue tracker
+  issues string
+  // URL of the collection's documentation
+  documentation string
+  // Tags that categorize the collection on Galaxy
+  tags []string
+  // Collections this collection depends on
+  //
+  // Maps each fully qualified collection name to its version range, for
+  // example `{"community.general": ">=8.0.0"}`. A range of `*` accepts any
+  // version.
+  dependencies map[string]string
+  // File and directory patterns left out of the built collection artifact
+  buildIgnore []string
+}
+
+// Ansible execution environment definition
+//
+// Project's execution-environment.yml, the ansible-builder definition of the
+// container image its automation runs in: the schema version, the base image,
+// the ansible-core and ansible-runner packages, and the Python, system, and
+// Galaxy dependencies installed into the image. Reads schema versions 1, 2,
+// and 3.
+private ansible.project.executionEnvironment @defaults("baseImage") {
+  // Absolute path of the definition file
+  path string
+  // Schema version of the definition
+  //
+  // 1 when the file sets none, as ansible-builder assumes.
+  version int
+  // Base image the execution environment builds on
+  //
+  // From `images.base_image.name` (schema versions 2 and 3) or
+  // `build_arg_defaults.EE_BASE_IMAGE` (schema version 1). Empty when the file
+  // sets neither, in which case ansible-builder uses its default image.
+  baseImage string
+  // pip requirement for ansible-core, for example `ansible-core==2.16.3`
+  //
+  // From `dependencies.ansible_core.package_pip` (schema version 3).
+  ansibleCore string
+  // pip requirement for ansible-runner
+  //
+  // From `dependencies.ansible_runner.package_pip` (schema version 3).
+  ansibleRunner string
+  // File listing the Python requirements, relative to the definition's directory
+  //
+  // Set when `dependencies.python` names a file. Empty when the requirements
+  // are written inline in `pythonRequirements`.
+  pythonRequirementsFile string
+  // Python requirements written inline in the definition
+  pythonRequirements []string
+  // bindep file listing the system packages, relative to the definition's directory
+  //
+  // Set when `dependencies.system` names a file. Empty when the packages are
+  // written inline in `systemRequirements`.
+  systemRequirementsFile string
+  // System packages written inline in the definition, in bindep format
+  systemRequirements []string
+  // Galaxy requirements file, relative to the definition's directory
+  //
+  // Set when `dependencies.galaxy` names a file. Empty when the requirements
+  // are written inline in `galaxyRequirements`.
+  galaxyRequirementsFile string
+  // Galaxy requirements written inline in the definition
+  //
+  // The requirements.yml content, usually a mapping with `collections` and
+  // `roles` lists.
+  galaxyRequirements dict
+}
+
+// ansible-navigator execution environment settings
+//
+// Execution environment section of the project's ansible-navigator settings
+// file: the image ansible-navigator runs playbooks in, whether it runs them in
+// an execution environment at all, and when it pulls the image.
+private ansible.project.navigator @defaults("executionEnvironmentImage") {
+  // Absolute path of the settings file
+  path string
+  // Image ansible-navigator runs playbooks in
+  //
+  // From `ansible-navigator.execution-environment.image`. Empty when the file
+  // sets none.
+  executionEnvironmentImage string
+  // Whether ansible-navigator runs playbooks in an execution environment
+  //
+  // From `ansible-navigator.execution-environment.enabled`. Null when the file
+  // does not set it, in which case ansible-navigator defaults to true.
+  executionEnvironmentEnabled bool
+  // When ansible-navigator pulls the image
+  //
+  // From `ansible-navigator.execution-environment.pull.policy` (or the older
+  // `pull-policy`): one of always, missing, never, or tag. Empty when the file
+  // sets none, in which case ansible-navigator uses tag.
+  pullPolicy string
+}
+
+// ansible-lint configuration
+//
+// Project's ansible-lint configuration: the rule profile it enforces, the
+// rules it skips or only warns about, the paths it excludes from linting, and
+// whether it runs offline.
+private ansible.project.lint @defaults("profile") {
+  // Absolute path of the configuration file
+  path string
+  // Rule profile ansible-lint enforces
+  //
+  // One of min, basic, moderate, safety, shared, or production. Null when the
+  // file selects none.
+  profile string
+  // Rules and tags ansible-lint skips
+  skipList []string
+  // Rules and tags ansible-lint reports as warnings instead of failures
+  warnList []string
+  // Paths ansible-lint does not lint
+  excludePaths []string
+  // Whether ansible-lint runs without installing requirements or checking for updates
+  //
+  // Null when the file does not set it.
+  offline bool
 }

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 
 	"go.mondoo.com/mql/providers/ansible/play"
@@ -31,6 +32,22 @@ type Project struct {
 	Manifest          *Manifest
 	LintConfig        string
 	MoleculeScenarios []string
+
+	// RequiresAnsible is requires_ansible from meta/runtime.yml, nil when
+	// the file or the key is absent.
+	RequiresAnsible      *string
+	ExecutionEnvironment *ExecutionEnvironment
+	Navigator            *Navigator
+	Lint                 *LintConfig
+
+	// Errors from metadata files that exist but do not parse. They are
+	// reported on the field the file feeds, so one malformed file does not
+	// fail the whole project.
+	ManifestErr             error
+	RequiresAnsibleErr      error
+	ExecutionEnvironmentErr error
+	NavigatorErr            error
+	LintErr                 error
 }
 
 // PlaybookFile pairs a playbook file path with its parsed plays.
@@ -102,8 +119,12 @@ func Load(root string) (*Project, error) {
 	}
 	p.Collections = collections
 
-	p.Manifest = loadManifest(abs)
-	p.LintConfig = firstExisting(filepath.Join(abs, ".ansible-lint"), filepath.Join(abs, ".config", "ansible-lint.yml"))
+	p.Manifest, p.ManifestErr = loadManifest(abs)
+	p.RequiresAnsible, p.RequiresAnsibleErr = loadRequiresAnsible(abs)
+	p.ExecutionEnvironment, p.ExecutionEnvironmentErr = loadExecutionEnvironment(abs)
+	p.Navigator, p.NavigatorErr = loadNavigator(abs)
+	p.Lint, p.LintErr = loadLintConfig(abs)
+	p.LintConfig = firstExisting(lintConfigPaths(abs)...)
 	p.MoleculeScenarios = loadMoleculeScenarios(abs)
 
 	return p, nil
@@ -245,4 +266,61 @@ func withinRoot(root, path string) bool {
 		return false
 	}
 	return rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(os.PathSeparator)))
+}
+
+// readProjectFile reads a regular file that stays inside root once symlinks
+// are resolved. The second result is false when the file is absent, is not a
+// regular file, escapes the project, or cannot be read.
+func readProjectFile(root, path string) ([]byte, bool) {
+	fi, err := os.Stat(path)
+	if err != nil || !fi.Mode().IsRegular() || !withinRoot(root, path) {
+		return nil, false
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, false
+	}
+	return data, true
+}
+
+// scalarText renders a decoded YAML scalar as text. The second result is
+// false for null, mappings and lists.
+func scalarText(v any) (string, bool) {
+	switch x := v.(type) {
+	case string:
+		return x, true
+	case int:
+		return strconv.Itoa(x), true
+	case int64:
+		return strconv.FormatInt(x, 10), true
+	case uint64:
+		return strconv.FormatUint(x, 10), true
+	case float64:
+		return strconv.FormatFloat(x, 'f', -1, 64), true
+	case bool:
+		return strconv.FormatBool(x), true
+	}
+	return "", false
+}
+
+// stringList normalizes a value written either as one scalar or as a list of
+// scalars into a list of strings. Entries that are not scalars are skipped.
+func stringList(v any) []string {
+	switch x := v.(type) {
+	case nil:
+		return nil
+	case []any:
+		out := make([]string, 0, len(x))
+		for _, e := range x {
+			if s, ok := scalarText(e); ok {
+				out = append(out, s)
+			}
+		}
+		return out
+	default:
+		if s, ok := scalarText(x); ok {
+			return []string{s}
+		}
+	}
+	return nil
 }

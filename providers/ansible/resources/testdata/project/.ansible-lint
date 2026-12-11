@@ -1,2 +1,8 @@
+profile: production
 skip_list:
   - yaml[line-length]
+warn_list:
+  - experimental
+exclude_paths:
+  - molecule/
+offline: true
