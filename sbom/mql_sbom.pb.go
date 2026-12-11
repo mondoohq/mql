@@ -245,7 +245,7 @@ const (
 	// The package was observed on a network service, for example read from its
 	// banner. The value is the service as `<host>:<port>/<transport>`: the host
 	// is the name or the address the service was reached through (an IPv6
-	// address in brackets), the transport is `tcp` or `udp`. For example
+	// address in brackets), the transport is `tcp`, `udp` or `sctp`. For example
 	// `www.example.com:443/tcp` or `[2001:db8::7]:161/udp`.
 	EvidenceType_EVIDENCE_TYPE_NETWORK EvidenceType = 2
 )

@@ -27,7 +27,8 @@ type NetworkService struct {
 }
 
 // String formats the service as an EVIDENCE_TYPE_NETWORK value:
-// `<host>:<port>/<transport>`, with an IPv6 address in brackets.
+// `<host>:<port>/<transport>`, with an IPv6 address in brackets. Only tcp, udp
+// and sctp parse back, the transports a port scan reports.
 func (s NetworkService) String() string {
 	transport := strings.ToLower(s.Transport)
 	if transport == "" {
@@ -55,7 +56,9 @@ func ParseNetworkEvidence(value string) (NetworkService, error) {
 		transport = "tcp"
 	}
 	transport = strings.ToLower(transport)
-	if transport != "tcp" && transport != "udp" {
+	switch transport {
+	case "tcp", "udp", "sctp":
+	default:
 		return NetworkService{}, errNetworkEvidence
 	}
 	host, portStr, err := net.SplitHostPort(hostPort)

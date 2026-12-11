@@ -22,6 +22,7 @@ func TestNetworkEvidenceRoundTrip(t *testing.T) {
 		{"www.example.com", 443, "tcp", "www.example.com:443/tcp"},
 		{"203.0.113.7", 22, "", "203.0.113.7:22/tcp"},
 		{"2001:db8::7", 161, "UDP", "[2001:db8::7]:161/udp"},
+		{"203.0.113.7", 3868, "sctp", "203.0.113.7:3868/sctp"},
 	}
 	for _, c := range cases {
 		e := NewNetworkEvidence(c.host, c.port, c.transport)
@@ -42,7 +43,7 @@ func TestParseNetworkEvidence(t *testing.T) {
 	assert.Equal(t, NetworkService{Host: "example.com", Port: 8443, Transport: "tcp"}, s)
 
 	for _, bad := range []string{"", "example.com", "example.com:0/tcp", "example.com:65536/tcp",
-		"example.com:443/sctp", ":443/tcp", "2001:db8::7:443/tcp"} {
+		"example.com:443/quic", ":443/tcp", "2001:db8::7:443/tcp"} {
 		_, err := ParseNetworkEvidence(bad)
 		assert.Error(t, err, bad)
 	}
