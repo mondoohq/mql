@@ -10,8 +10,9 @@ option root = "elasticsearch"
 // Elasticsearch cluster
 //
 // Root of the Elasticsearch provider. The connected cluster and everything
-// queryable through it (security posture, users, roles, role mappings, and API
-// keys) is reached from elasticsearch.cluster.
+// queryable through it (security posture, users, roles, role mappings, API
+// keys, service accounts, and snapshot repositories) is reached from
+// elasticsearch.cluster.
 elasticsearch @root {
 }
 
