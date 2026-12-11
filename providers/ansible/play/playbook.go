@@ -562,6 +562,42 @@ func splitTags(s string) []string {
 	return out
 }
 
+// The keyword decoders below never walk yaml.Node trees themselves. Anything
+// that is not a plain scalar goes through node.Decode into a Go value, so
+// yaml.v3's alias handling applies: its alias-expansion ratio limit stops a
+// billion-laughs document, and the parser rejects self-referential anchors.
+// The decoded value is then normalized; it is bounded by what yaml.v3 agreed
+// to build, and maxValueDepth bounds the recursion over it.
+const maxValueDepth = 32
+
+// decodeValue decodes a node into a plain Go value through yaml.v3.
+func decodeValue(node *yaml.Node) (any, error) {
+	var v any
+	if err := node.Decode(&v); err != nil {
+		return nil, err
+	}
+	return v, nil
+}
+
+// flattenScalars appends the scalars of a decoded value, flattening nested
+// lists. Mappings are not lists of strings and are skipped.
+func flattenScalars(out []string, v any, depth int) []string {
+	if depth > maxValueDepth {
+		return out
+	}
+	switch x := v.(type) {
+	case []any:
+		for _, item := range x {
+			out = flattenScalars(out, item, depth+1)
+		}
+	default:
+		if s, ok := scalarString(x); ok {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
 // StringList is a playbook keyword that takes a list of strings but that
 // Ansible also accepts as a single scalar, for example `notify: restart nginx`
 // or `vars_files: vars/main.yml`. Nested lists are flattened, which covers the
@@ -569,27 +605,19 @@ func splitTags(s string) []string {
 type StringList []string
 
 func (l *StringList) UnmarshalYAML(node *yaml.Node) error {
-	*l = appendScalars(nil, node)
-	return nil
-}
-
-func appendScalars(out []string, node *yaml.Node) []string {
-	switch node.Kind {
-	case yaml.ScalarNode:
-		if node.Tag == "!!null" {
-			return out
+	*l = nil
+	if node.Kind == yaml.ScalarNode {
+		if node.Tag != "!!null" {
+			*l = StringList{node.Value}
 		}
-		return append(out, node.Value)
-	case yaml.SequenceNode:
-		for _, item := range node.Content {
-			out = appendScalars(out, item)
-		}
-	case yaml.AliasNode:
-		if node.Alias != nil {
-			return appendScalars(out, node.Alias)
-		}
+		return nil
 	}
-	return out
+	v, err := decodeValue(node)
+	if err != nil {
+		return err
+	}
+	*l = flattenScalars(nil, v, 0)
+	return nil
 }
 
 // TagList is the `tags:` keyword. A list keeps its entries; a scalar is split
@@ -597,15 +625,22 @@ func appendScalars(out []string, node *yaml.Node) []string {
 type TagList []string
 
 func (l *TagList) UnmarshalYAML(node *yaml.Node) error {
+	*l = nil
 	if node.Kind == yaml.ScalarNode {
-		if node.Tag == "!!null" {
-			*l = nil
-			return nil
+		if node.Tag != "!!null" {
+			*l = splitTags(node.Value)
 		}
-		*l = splitTags(node.Value)
 		return nil
 	}
-	*l = appendScalars(nil, node)
+	v, err := decodeValue(node)
+	if err != nil {
+		return err
+	}
+	if s, ok := v.(string); ok {
+		*l = splitTags(s)
+		return nil
+	}
+	*l = flattenScalars(nil, v, 0)
 	return nil
 }
 
@@ -615,13 +650,18 @@ func (l *TagList) UnmarshalYAML(node *yaml.Node) error {
 type Condition string
 
 func (c *Condition) UnmarshalYAML(node *yaml.Node) error {
+	*c = ""
 	if node.Kind == yaml.ScalarNode {
 		if node.Tag != "!!null" {
 			*c = Condition(node.Value)
 		}
 		return nil
 	}
-	*c = Condition(joinConditions(appendScalars(nil, node)))
+	v, err := decodeValue(node)
+	if err != nil {
+		return err
+	}
+	*c = Condition(joinConditions(flattenScalars(nil, v, 0)))
 	return nil
 }
 
@@ -631,23 +671,25 @@ func (c *Condition) UnmarshalYAML(node *yaml.Node) error {
 type TaskFile string
 
 func (f *TaskFile) UnmarshalYAML(node *yaml.Node) error {
-	switch node.Kind {
-	case yaml.ScalarNode:
+	*f = ""
+	if node.Kind == yaml.ScalarNode {
 		if node.Tag != "!!null" {
 			*f = TaskFile(node.Value)
 		}
-	case yaml.MappingNode:
-		var m struct {
-			File      string `yaml:"file"`
-			RawParams string `yaml:"_raw_params"`
-		}
-		if err := node.Decode(&m); err != nil {
-			return nil
-		}
-		if m.File != "" {
-			*f = TaskFile(m.File)
-		} else {
-			*f = TaskFile(m.RawParams)
+		return nil
+	}
+	v, err := decodeValue(node)
+	if err != nil {
+		return err
+	}
+	switch x := v.(type) {
+	case string:
+		*f = TaskFile(x)
+	case map[string]any:
+		if file, ok := x["file"].(string); ok && file != "" {
+			*f = TaskFile(file)
+		} else if raw, ok := x["_raw_params"].(string); ok {
+			*f = TaskFile(raw)
 		}
 	}
 	return nil
@@ -670,31 +712,42 @@ func (f Flag) Known() bool { return f.Expr == "" }
 
 func (f *Flag) UnmarshalYAML(node *yaml.Node) error {
 	*f = Flag{}
+	raw := node.Value
 	if node.Kind != yaml.ScalarNode {
-		// Not a value Ansible accepts for a boolean keyword. Keep the play
-		// instead of failing the whole file over it.
-		f.Expr = "<" + nodeKindName(node.Kind) + ">"
+		v, err := decodeValue(node)
+		if err != nil {
+			return err
+		}
+		s, ok := scalarString(v)
+		if !ok {
+			if v == nil {
+				return nil
+			}
+			// A list or mapping is not a value Ansible accepts for a boolean
+			// keyword. Keep the play instead of failing the whole file.
+			f.Expr = "<" + valueKindName(v) + ">"
+			return nil
+		}
+		raw = s
+	} else if node.Tag == "!!null" {
 		return nil
 	}
-	if node.Tag == "!!null" {
-		return nil
-	}
-	switch strings.ToLower(strings.TrimSpace(node.Value)) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
 	case "y", "yes", "on", "1", "1.0", "true", "t":
 		f.Value = true
 	case "n", "no", "off", "0", "0.0", "false", "f":
 		f.Value = false
 	default:
-		f.Expr = node.Value
+		f.Expr = raw
 	}
 	return nil
 }
 
-func nodeKindName(k yaml.Kind) string {
-	switch k {
-	case yaml.SequenceNode:
+func valueKindName(v any) string {
+	switch v.(type) {
+	case []any:
 		return "list"
-	case yaml.MappingNode:
+	case map[string]any, map[any]any:
 		return "mapping"
 	}
 	return "value"
@@ -705,27 +758,26 @@ func nodeKindName(k yaml.Kind) string {
 type Mapping map[string]any
 
 func (m *Mapping) UnmarshalYAML(node *yaml.Node) error {
-	*m = decodeMapping(node)
+	*m = nil
+	v, err := decodeValue(node)
+	if err != nil {
+		return err
+	}
+	*m = toMapping(v)
 	return nil
 }
 
-func decodeMapping(node *yaml.Node) map[string]any {
-	switch node.Kind {
-	case yaml.AliasNode:
-		if node.Alias != nil {
-			return decodeMapping(node.Alias)
-		}
-	case yaml.MappingNode:
+// toMapping normalizes a decoded vars-style value: a mapping is returned as is,
+// a list of mappings is merged in order, anything else is nil.
+func toMapping(v any) map[string]any {
+	switch x := v.(type) {
+	case map[string]any:
+		return x
+	case []any:
 		var out map[string]any
-		if err := node.Decode(&out); err != nil {
-			return nil
-		}
-		return out
-	case yaml.SequenceNode:
-		var out map[string]any
-		for _, item := range node.Content {
-			sub := decodeMapping(item)
-			if sub == nil {
+		for _, item := range x {
+			sub, ok := item.(map[string]any)
+			if !ok {
 				continue
 			}
 			if out == nil {
@@ -755,6 +807,14 @@ func (e *Environment) UnmarshalYAML(node *yaml.Node) error {
 		}
 		return nil
 	}
-	e.Values = decodeMapping(node)
+	v, err := decodeValue(node)
+	if err != nil {
+		return err
+	}
+	if s, ok := v.(string); ok {
+		e.Expr = s
+		return nil
+	}
+	e.Values = toMapping(v)
 	return nil
 }

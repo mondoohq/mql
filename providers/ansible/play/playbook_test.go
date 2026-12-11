@@ -4,10 +4,13 @@
 package play
 
 import (
+	"os"
+	"strings"
+	"testing"
+	"time"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"os"
-	"testing"
 )
 
 func TestPlaybookDecoding(t *testing.T) {
@@ -397,4 +400,91 @@ func TestDecodePlaybookMixedShapes(t *testing.T) {
 
 	assert.Equal(t, StringList{"vars/{{ os }}.yml", "vars/default.yml", "vars/common.yml"}, pb[1].VarsFiles)
 	assert.Equal(t, TaskFile("extra.yml"), pb[1].Tasks[0].IncludeTasks)
+}
+
+// billionLaughs returns YAML anchors under an ignored play key whose last
+// anchor, &l8, expands to 10^9 scalars.
+func billionLaughs() string {
+	var b strings.Builder
+	b.WriteString("  x-anchors:\n")
+	b.WriteString("    - &l0 [lol, lol, lol, lol, lol, lol, lol, lol, lol, lol]\n")
+	for i := 1; i <= 8; i++ {
+		prev := "*l" + string(rune('0'+i-1))
+		b.WriteString("    - &l" + string(rune('0'+i)) + " [")
+		for j := 0; j < 10; j++ {
+			if j > 0 {
+				b.WriteString(", ")
+			}
+			b.WriteString(prev)
+		}
+		b.WriteString("]\n")
+	}
+	return b.String()
+}
+
+// decodeWithin runs DecodePlaybook and fails the test if it does not return
+// within the deadline, so an unbounded alias expansion shows as a failure
+// instead of a hung test run.
+func decodeWithin(t *testing.T, doc string, d time.Duration) error {
+	t.Helper()
+	done := make(chan error, 1)
+	go func() {
+		_, err := DecodePlaybook([]byte(doc))
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(d):
+		t.Fatal("DecodePlaybook did not return; alias expansion is unbounded")
+		return nil
+	}
+}
+
+// Nested aliases referenced from the tolerant keywords must hit yaml.v3's
+// alias-expansion limit instead of being expanded by hand. Synthetic.
+func TestTolerantKeywordsBoundAliasExpansion(t *testing.T) {
+	for _, tc := range []struct{ name, use string }{
+		{"notify", "  tasks:\n    - command: x\n      notify: *l8\n"},
+		{"tags", "  tags: *l8\n"},
+		{"when", "  tasks:\n    - command: x\n      when: *l8\n"},
+		{"vars", "  vars: [*l8]\n"},
+		{"environment", "  environment: [*l8]\n"},
+		{"become", "  become: *l8\n"},
+		{"include_tasks", "  tasks:\n    - include_tasks: *l8\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := "- hosts: all\n" + billionLaughs() + tc.use
+			err := decodeWithin(t, doc, 10*time.Second)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "excessive aliasing")
+		})
+	}
+}
+
+// Ordinary anchor reuse still decodes. Synthetic.
+func TestTolerantKeywordsFollowAliases(t *testing.T) {
+	pb, err := DecodePlaybook([]byte(`
+- hosts: all
+  x-common:
+    - &common {ntp_server: pool.ntp.org, http_port: 80}
+    - &handlers [restart nginx, reload firewall]
+    - &env {HTTP_PROXY: http://proxy}
+    - &cond [a, b]
+  vars: *common
+  environment: *env
+  tasks:
+    - command: x
+      notify: *handlers
+      tags: *handlers
+      when: *cond
+`))
+	require.NoError(t, err)
+	require.Len(t, pb, 1)
+	p := pb[0]
+	assert.Equal(t, Mapping{"ntp_server": "pool.ntp.org", "http_port": 80}, p.Vars)
+	assert.Equal(t, map[string]any{"HTTP_PROXY": "http://proxy"}, p.Environment.Values)
+	assert.Equal(t, StringList{"restart nginx", "reload firewall"}, p.Tasks[0].Notify)
+	assert.Equal(t, TagList{"restart nginx", "reload firewall"}, p.Tasks[0].Tags)
+	assert.Equal(t, Condition("(a) and (b)"), p.Tasks[0].When)
 }
