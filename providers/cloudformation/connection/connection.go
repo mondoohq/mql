@@ -31,6 +31,9 @@ type CloudformationConnection struct {
 	content     string
 	cftTemplate cft.Template
 	closer      func()
+	// cloneRoot is the directory a git connection cloned into, "" for a
+	// path the user gave.
+	cloneRoot string
 }
 
 func NewCloudformationConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*CloudformationConnection, error) {
@@ -68,6 +71,7 @@ func NewCloudformationConnection(id uint32, asset *inventory.Asset, conf *invent
 			return nil, err
 		}
 		conn.closer = closer
+		conn.cloneRoot = clonePath
 		path = filepath.Join(clonePath, path)
 	}
 	conn.path = path
@@ -189,6 +193,12 @@ func hasSection(template *cft.Template, section cft.Section) bool {
 		}
 	}
 	return false
+}
+
+// CloneRoot is the directory a git connection cloned into, or "" when the
+// connection reads a path the user gave.
+func (c *CloudformationConnection) CloneRoot() string {
+	return c.cloneRoot
 }
 
 // Close cleans up any temporary directory created by a git clone.

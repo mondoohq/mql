@@ -7,10 +7,15 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
+	"github.com/go-git/go-git/v5"
+	"github.com/go-git/go-git/v5/config"
+	"github.com/go-git/go-git/v5/plumbing/object"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/bicep/connection"
 )
 
@@ -87,4 +92,67 @@ func TestDetectNamesARMOnlyAsset(t *testing.T) {
 	// A directory with Bicep source next to the template is a Bicep asset.
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "main.bicep"), []byte("param x string\n"), 0o644))
 	assert.Equal(t, "Bicep file directory "+filepath.Base(dir), detectFor(t, dir, "").Name)
+}
+
+// gitCheckout turns dir into a git checkout with the given origin remote and
+// commits everything in it on master. It returns the commit hash.
+func gitCheckout(t *testing.T, dir, origin string) string {
+	t.Helper()
+	repo, err := git.PlainInit(dir, false)
+	require.NoError(t, err)
+	_, err = repo.CreateRemote(&config.RemoteConfig{Name: git.DefaultRemoteName, URLs: []string{origin}})
+	require.NoError(t, err)
+	wt, err := repo.Worktree()
+	require.NoError(t, err)
+	require.NoError(t, wt.AddWithOptions(&git.AddOptions{All: true}))
+	hash, err := wt.Commit("seed", &git.CommitOptions{Author: &object.Signature{Name: "test", Email: "test@example.com", When: time.Unix(0, 0)}})
+	require.NoError(t, err)
+	return hash.String()
+}
+
+// Synthetic: a Bicep folder inside a git checkout is identified by the
+// repository and its path in it, and labelled with the repository URL, branch
+// and commit.
+func TestDetectGitCheckout(t *testing.T) {
+	repo := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(repo, "infra", "prod"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(repo, "infra", "prod", "main.bicep"), []byte("param location string\n"), 0o644))
+	commit := gitCheckout(t, repo, "git@ssh.dev.azure.com:v3/exampleorg/platform/infra")
+
+	asset := detectFor(t, filepath.Join(repo, "infra", "prod"), "")
+	assert.Equal(t, []string{"//platformid.api.mondoo.app/runtime/bicep/domain/ssh.dev.azure.com/org/v3/repo/infra/path/infra/prod"}, asset.PlatformIds)
+	assert.Equal(t, asset.PlatformIds[0], asset.Connections[0].PlatformId)
+	assert.Equal(t, "Bicep file v3/infra/infra/prod", asset.Name)
+	assert.Equal(t, map[string]string{
+		plugin.GitUrlOptionKey:   "https://dev.azure.com/exampleorg/platform/_git/infra",
+		plugin.GitBranchLabelKey: "master",
+		plugin.GitCommitLabelKey: commit,
+	}, asset.Labels)
+
+	// Outside a checkout the path hash stays.
+	outside := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(outside, "main.bicep"), []byte("param location string\n"), 0o644))
+	plain := detectFor(t, outside, "")
+	assert.Contains(t, plain.PlatformIds[0], "//platformid.api.mondoo.app/runtime/bicep/hash/")
+	assert.Empty(t, plain.Labels)
+}
+
+// Synthetic: a repository a git integration discovered is cloned; the clone's
+// branch and commit label the asset.
+func TestDetectGitCloneLabels(t *testing.T) {
+	repo := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(repo, "main.bicep"), []byte("param location string\n"), 0o644))
+	commit := gitCheckout(t, repo, "https://github.com/exampleorg/infra.git")
+
+	asset := &inventory.Asset{Connections: []*inventory.Config{{Type: "bicep", Options: map[string]string{
+		"ssh-url":  "git@github.com:exampleorg/infra.git",
+		"http-url": "file://" + repo,
+	}}}}
+	conn, err := connection.NewBicepConnection(0, asset, asset.Connections[0])
+	require.NoError(t, err)
+	defer conn.Close()
+	require.NoError(t, (&Service{}).detect(asset, conn))
+	assert.Equal(t, []string{"//platformid.api.mondoo.app/runtime/bicep/domain/github.com/org/exampleorg/repo/infra"}, asset.PlatformIds)
+	assert.Equal(t, "master", asset.Labels[plugin.GitBranchLabelKey])
+	assert.Equal(t, commit, asset.Labels[plugin.GitCommitLabelKey])
 }

@@ -119,7 +119,7 @@ func TestConnect(t *testing.T) {
 }
 
 func TestDetect(t *testing.T) {
-	_, resp := newTestService("../testdata/basic")
+	_, resp := newTestService(copyOutOfCheckout(t, "../testdata/basic"))
 	assert.Equal(t, "kustomize", resp.Asset.Platform.Name)
 	assert.Equal(t, []string{"kustomize"}, resp.Asset.Platform.Family)
 	assert.Equal(t, "Kustomize", resp.Asset.Platform.Title)

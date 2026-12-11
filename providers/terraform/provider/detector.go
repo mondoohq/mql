@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/terraform/connection"
 	"go.mondoo.com/mql/utils/urlx"
 )
@@ -48,6 +49,7 @@ func (s *Service) detect(asset *inventory.Asset, conn *connection.Connection) er
 
 	p := &inventory.Platform{TechnologyUrlSegments: techSegments}
 	PlatformByName(name).Apply(p)
+	p.Version = writerVersion(conn, kind)
 	asset.MergePlatform(p)
 
 	// we always prefer the git url since it is more reliable
@@ -66,6 +68,11 @@ func (s *Service) detect(asset *inventory.Asset, conn *connection.Connection) er
 			asset.PlatformIds = []string{platformID}
 		}
 		asset.Connections[0].PlatformId = asset.PlatformIds[0]
+		if conn != nil && conn.CloneRoot() != "" {
+			if gc, found := plugin.ReadGitCheckout(conn.CloneRoot()); found {
+				gc.SetLabels(asset)
+			}
+		}
 		// Only name an asset that has no name. A caller who passed --asset-name
 		// has already named this asset, and detection running afterwards must
 		// not take that back; the platform ID above guards for the same reason.
@@ -88,8 +95,11 @@ func (s *Service) detect(asset *inventory.Asset, conn *connection.Connection) er
 		// path hash alone made every repository a CI job checks out into the
 		// same workspace folder the same asset, each run overwriting the
 		// last project's findings.
-		if gi, found := detectGitIdentity(absPath); found {
-			platformID, name = gi.platformID(), gi.name()
+		if gc, found := plugin.ReadGitCheckout(absPath); found {
+			if gc.HasRepository() {
+				platformID, name = gc.PlatformID("terraform"), gc.Name()
+			}
+			gc.SetLabels(asset)
 		}
 		if len(asset.PlatformIds) == 0 {
 			asset.PlatformIds = []string{platformID}
@@ -102,6 +112,25 @@ func (s *Service) detect(asset *inventory.Asset, conn *connection.Connection) er
 	}
 
 	return errors.New("could not determine platform id for Terraform asset")
+}
+
+// writerVersion is the version of Terraform or OpenTofu that wrote a plan or
+// state file, as the file records it. HCL has no such version.
+func writerVersion(conn *connection.Connection, kind string) string {
+	if conn == nil {
+		return ""
+	}
+	switch kind {
+	case "plan":
+		if plan, _ := conn.Plan(); plan != nil {
+			return plan.TerraformVersion
+		}
+	case "state":
+		if state, _ := conn.State(); state != nil {
+			return state.TerraformVersion
+		}
+	}
+	return ""
 }
 
 func parseNameFromPath(file string) string {

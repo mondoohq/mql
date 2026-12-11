@@ -32,6 +32,9 @@ type BicepConnection struct {
 	armTemplates    []*ARMTemplateFile
 	bicepConfig     *BicepConfigFile
 	closer          func()
+	// cloneRoot is the directory a git connection cloned into, "" for a
+	// path the user gave.
+	cloneRoot string
 }
 
 // BicepConfigFile holds a `bicepconfig.json` path and its raw content. Bicep
@@ -163,6 +166,7 @@ func NewBicepConnection(id uint32, asset *inventory.Asset, conf *inventory.Confi
 				return nil, err
 			}
 			conn.closer = closer
+			conn.cloneRoot = clonePath
 			bicepPath = clonePath
 			// Intentionally do NOT overwrite cc.Options["path"]: the detector
 			// reads it to derive a platform ID, and a non-deterministic temp
@@ -220,6 +224,12 @@ func NewBicepConnection(id uint32, asset *inventory.Asset, conf *inventory.Confi
 
 	cleanup = false
 	return conn, nil
+}
+
+// CloneRoot is the directory a git connection cloned into, or "" when the
+// connection reads a path the user gave.
+func (c *BicepConnection) CloneRoot() string {
+	return c.cloneRoot
 }
 
 // Close cleans up any temporary directory created by a git clone.

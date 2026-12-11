@@ -152,6 +152,13 @@ func (s *Service) detect(asset *inventory.Asset, conn *connection.AnsibleConnect
 		return nil
 	}
 
+	// A collection's version is the version of the project.
+	if conn.IsProject() {
+		if proj := conn.Project(); proj != nil && proj.Manifest != nil {
+			asset.Platform.Version = proj.Manifest.Version
+		}
+	}
+
 	absPath, err := filepath.Abs(projectPath)
 	if err != nil {
 		absPath = projectPath
@@ -159,13 +166,23 @@ func (s *Service) detect(asset *inventory.Asset, conn *connection.AnsibleConnect
 	h := sha256.New()
 	h.Write([]byte(absPath))
 	platformID := "//platformid.api.mondoo.app/runtime/ansible/hash/" + hex.EncodeToString(h.Sum(nil))
+	name := parseNameFromPath(projectPath)
+	// A path inside a git checkout is identified by the repository it belongs
+	// to, not by where the checkout sits on disk, so the same repository
+	// checked out on two CI runners stays one asset.
+	if gc, found := plugin.ReadGitCheckout(absPath); found {
+		if gc.HasRepository() {
+			platformID, name = gc.PlatformID("ansible"), gc.Name()
+		}
+		gc.SetLabels(asset)
+	}
 	asset.Connections[0].PlatformId = platformID
 	asset.PlatformIds = []string{platformID}
 	// Only name an asset that has no name. A caller who passed --asset-name has
 	// already named this asset, and detection running afterwards must not take
 	// that back; identity still comes from the platform ID above.
 	if asset.Name == "" {
-		asset.Name = nameKind + parseNameFromPath(projectPath)
+		asset.Name = nameKind + name
 	}
 	return nil
 }

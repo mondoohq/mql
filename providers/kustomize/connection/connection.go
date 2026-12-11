@@ -35,6 +35,9 @@ type KustomizeConnection struct {
 	path           string
 	kustomizations []*KustomizationEntry
 	closer         func()
+	// cloneRoot is the directory a git connection cloned into, "" for a
+	// path the user gave.
+	cloneRoot string
 }
 
 // KustomizationEntry holds a parsed kustomization and its directory.
@@ -86,6 +89,7 @@ func NewKustomizeConnection(id uint32, asset *inventory.Asset, conf *inventory.C
 			return nil, err
 		}
 		conn.closer = closer
+		conn.cloneRoot = clonePath
 		kustomizePath = filepath.Join(clonePath, kustomizePath)
 	}
 	if kustomizePath == "" {
@@ -126,6 +130,12 @@ func relativizePaths(entries []*KustomizationEntry, root string) error {
 		e.Path = filepath.ToSlash(rel)
 	}
 	return nil
+}
+
+// CloneRoot is the directory a git connection cloned into, or "" when the
+// connection reads a path the user gave.
+func (c *KustomizeConnection) CloneRoot() string {
+	return c.cloneRoot
 }
 
 // Close cleans up any temporary directory created by a git clone.

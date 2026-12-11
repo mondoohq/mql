@@ -7,10 +7,16 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
+	"github.com/go-git/go-git/v5"
+	"github.com/go-git/go-git/v5/config"
+	"github.com/go-git/go-git/v5/plumbing/object"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/terraform/connection"
 	"go.mondoo.com/mql/utils/urlx"
 )
 
@@ -48,7 +54,8 @@ func TestDetectNameFromSsh_GitlabSubgroups(t *testing.T) {
 func TestDetect_AssetName(t *testing.T) {
 	// The plan file is copied out of this repository's checkout: inside it,
 	// detect() would name the asset after the repository (see
-	// gitidentity_test.go), and these cases are about the path-based name.
+	// TestDetect_GitIdentityForEveryPathConnection), and these cases are about
+	// the path-based name.
 	pathConn := func() *inventory.Config {
 		plan, err := os.ReadFile("./testdata/tfplan/plan_gcp_simple.json")
 		require.NoError(t, err)
@@ -131,4 +138,190 @@ func TestDetect_KeepsAPresetChildIdentity(t *testing.T) {
 		ids = append(ids, child.PlatformIds[0])
 	}
 	assert.NotEqual(t, ids[0], ids[1], "same-named repositories in two organizations stay distinct")
+}
+
+// initCheckout creates a git repository at dir with the given origin URL, the
+// sub-folders a scan would target, and one commit. It returns the commit hash.
+func initCheckout(t *testing.T, dir, origin string, subdirs ...string) string {
+	t.Helper()
+	repo, err := git.PlainInit(dir, false)
+	require.NoError(t, err)
+	if origin != "" {
+		_, err = repo.CreateRemote(&config.RemoteConfig{Name: git.DefaultRemoteName, URLs: []string{origin}})
+		require.NoError(t, err)
+	}
+	for _, sub := range subdirs {
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, sub), 0o755))
+	}
+	require.NoError(t, os.WriteFile(filepath.Join(dir, ".gitignore"), []byte(".terraform\n"), 0o644))
+	wt, err := repo.Worktree()
+	require.NoError(t, err)
+	_, err = wt.Add(".gitignore")
+	require.NoError(t, err)
+	hash, err := wt.Commit("seed", &git.CommitOptions{Author: &object.Signature{Name: "test", Email: "test@example.com", When: time.Unix(0, 0)}})
+	require.NoError(t, err)
+	return hash.String()
+}
+
+// The bug this guards against: a CI template that checks every repository out
+// into the same folder and scans its prod/ directory. With the path hash
+// alone, both repositories below were one asset.
+func TestDetect_TwoRepositoriesInOneWorkspace(t *testing.T) {
+	workspace := t.TempDir()
+	var ids, names []string
+	for _, remote := range []string{"https://github.com/exampleorg/repo-a.git", "https://github.com/exampleorg/repo-b.git"} {
+		require.NoError(t, os.RemoveAll(workspace))
+		initCheckout(t, workspace, remote, "prod")
+
+		asset := &inventory.Asset{Connections: []*inventory.Config{{
+			Type:    HclConnectionType,
+			Options: map[string]string{"path": filepath.Join(workspace, "prod")},
+		}}}
+		require.NoError(t, (&Service{}).detect(asset, nil))
+		require.Len(t, asset.PlatformIds, 1)
+		ids = append(ids, asset.PlatformIds[0])
+		names = append(names, asset.Name)
+		assert.Equal(t, asset.PlatformIds[0], asset.Connections[0].PlatformId)
+	}
+	assert.NotEqual(t, ids[0], ids[1], "the same workspace path holding two repositories is two assets")
+	assert.Equal(t, "//platformid.api.mondoo.app/runtime/terraform/domain/github.com/org/exampleorg/repo/repo-a/path/prod", ids[0])
+	assert.Equal(t, "//platformid.api.mondoo.app/runtime/terraform/domain/github.com/org/exampleorg/repo/repo-b/path/prod", ids[1])
+	assert.Equal(t, []string{"Terraform HCL exampleorg/repo-a/prod", "Terraform HCL exampleorg/repo-b/prod"}, names)
+}
+
+// Every connection that scans by path, an HCL directory, a plan file or a
+// state file, goes through the same branch of detect(), so all of them carry
+// the repository identity and the commit inside a checkout.
+func TestDetect_GitIdentityForEveryPathConnection(t *testing.T) {
+	dir := t.TempDir()
+	commit := initCheckout(t, dir, "git@github.com:exampleorg/example-repo.git", "prod", "plans", "state")
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "plans", "prod.json"), []byte("{}"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "state", "prod.tfstate"), []byte("{}"), 0o644))
+
+	tests := []struct {
+		connType, path, id, name string
+	}{
+		{HclConnectionType, "prod", "/path/prod", "Terraform HCL exampleorg/example-repo/prod"},
+		{PlanConnectionType, "plans/prod.json", "/path/plans/prod.json", "Terraform Plan exampleorg/example-repo/plans/prod.json"},
+		{StateConnectionType, "state/prod.tfstate", "/path/state/prod.tfstate", "Terraform State exampleorg/example-repo/state/prod.tfstate"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.connType, func(t *testing.T) {
+			asset := &inventory.Asset{Connections: []*inventory.Config{{
+				Type:    tc.connType,
+				Options: map[string]string{"path": filepath.Join(dir, filepath.FromSlash(tc.path))},
+			}}}
+			require.NoError(t, (&Service{}).detect(asset, nil))
+			require.Len(t, asset.PlatformIds, 1)
+			assert.Equal(t, "//platformid.api.mondoo.app/runtime/terraform/domain/github.com/org/exampleorg/repo/example-repo"+tc.id, asset.PlatformIds[0])
+			assert.Equal(t, tc.name, asset.Name)
+			assert.Equal(t, map[string]string{
+				plugin.GitUrlOptionKey:   "https://github.com/exampleorg/example-repo",
+				plugin.GitBranchLabelKey: "master",
+				plugin.GitCommitLabelKey: commit,
+			}, asset.Labels)
+		})
+	}
+}
+
+// A checkout without a remote names no repository, so the asset keeps the
+// path hash, but the commit is still known.
+func TestDetect_CheckoutWithoutRemoteKeepsHash(t *testing.T) {
+	dir := t.TempDir()
+	initCheckout(t, dir, "", "prod")
+	asset := &inventory.Asset{
+		Labels: map[string]string{plugin.GitCommitLabelKey: "set-by-ci"},
+		Connections: []*inventory.Config{{
+			Type:    HclConnectionType,
+			Options: map[string]string{"path": filepath.Join(dir, "prod")},
+		}},
+	}
+	require.NoError(t, (&Service{}).detect(asset, nil))
+	require.Len(t, asset.PlatformIds, 1)
+	assert.Contains(t, asset.PlatformIds[0], "//platformid.api.mondoo.app/runtime/terraform/hash/")
+	assert.Equal(t, "Terraform HCL directory prod", asset.Name)
+	assert.Equal(t, map[string]string{plugin.GitBranchLabelKey: "master", plugin.GitCommitLabelKey: "set-by-ci"}, asset.Labels, "a label the caller set is kept")
+}
+
+func TestDetect_PathOutsideGitKeepsHash(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "prod"), 0o755))
+	asset := &inventory.Asset{Connections: []*inventory.Config{{
+		Type:    HclConnectionType,
+		Options: map[string]string{"path": filepath.Join(dir, "prod")},
+	}}}
+	require.NoError(t, (&Service{}).detect(asset, nil))
+	require.Len(t, asset.PlatformIds, 1)
+	assert.Contains(t, asset.PlatformIds[0], "//platformid.api.mondoo.app/runtime/terraform/hash/")
+	assert.Equal(t, "Terraform HCL directory prod", asset.Name)
+	assert.Empty(t, asset.Labels)
+}
+
+// A repository a git integration discovered is cloned; the clone's branch and
+// commit label the asset.
+func TestDetect_GitCloneLabels(t *testing.T) {
+	url := gitRepo(t, map[string]string{"main.tf": "resource \"aws_s3_bucket\" \"b\" {}\n"})
+	srv := &Service{Service: plugin.NewService()}
+	res, err := srv.Connect(&plugin.ConnectReq{Asset: &inventory.Asset{
+		Connections: []*inventory.Config{{
+			Type: HclGitConnectionType,
+			Options: map[string]string{
+				"ssh-url":  "git@github.com:exampleorg/example-repo.git",
+				"http-url": url,
+			},
+		}},
+	}}, nil)
+	require.NoError(t, err)
+	assert.Equal(t, "//platformid.api.mondoo.app/runtime/terraform/domain/github.com/org/exampleorg/repo/example-repo", res.Asset.PlatformIds[0])
+	assert.Equal(t, url, res.Asset.Labels[plugin.GitUrlOptionKey])
+	assert.Equal(t, "master", res.Asset.Labels[plugin.GitBranchLabelKey])
+	assert.Len(t, res.Asset.Labels[plugin.GitCommitLabelKey], 40)
+}
+
+// The platform version of a plan or state asset is the Terraform or OpenTofu
+// version that wrote the file.
+func TestDetect_PlatformVersion(t *testing.T) {
+	tests := []struct {
+		name, connType, dialect, fixture, platform, version string
+	}{
+		// Measured: terraform plan, apply, show -json, Terraform v1.17.3, 2026-12-10.
+		{"terraform plan", PlanConnectionType, "terraform", "terraform-plan.json", "terraform-plan", "1.17.3"},
+		{"terraform state", StateConnectionType, "terraform", "terraform-state.json", "terraform-state", "1.17.3"},
+		// Measured: tofu plan, apply, show -json, OpenTofu v1.13.11, 2026-12-10.
+		{"opentofu plan", PlanConnectionType, "opentofu", "opentofu-plan.json", "opentofu-plan", "1.13.11"},
+		{"opentofu state", StateConnectionType, "opentofu", "opentofu-state.json", "opentofu-state", "1.13.11"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			asset := &inventory.Asset{Connections: []*inventory.Config{{
+				Type: tc.connType,
+				Options: map[string]string{
+					"path":                   filepath.Join("testdata", "writer-version", tc.fixture),
+					connection.OptionDialect: tc.dialect,
+				},
+			}}}
+			var conn *connection.Connection
+			var err error
+			if tc.connType == PlanConnectionType {
+				conn, err = connection.NewPlanConnection(1, asset)
+			} else {
+				conn, err = connection.NewStateConnection(1, asset)
+			}
+			require.NoError(t, err)
+			require.NoError(t, (&Service{}).detect(asset, conn))
+			assert.Equal(t, tc.platform, asset.Platform.Name)
+			assert.Equal(t, tc.version, asset.Platform.Version)
+		})
+	}
+
+	t.Run("HCL has no version", func(t *testing.T) {
+		asset := &inventory.Asset{Connections: []*inventory.Config{{
+			Type:    HclConnectionType,
+			Options: map[string]string{"path": "testdata/terraform"},
+		}}}
+		conn, err := connection.NewHclConnection(1, asset)
+		require.NoError(t, err)
+		require.NoError(t, (&Service{}).detect(asset, conn))
+		assert.Equal(t, "", asset.Platform.Version)
+	})
 }
