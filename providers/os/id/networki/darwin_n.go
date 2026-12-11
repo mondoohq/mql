@@ -40,11 +40,25 @@ func (n *neti) detectDarwinInterfaces() ([]Interface, error) {
 	//
 	// Nothing is lost on a live scan: the plist contributes a name and Active,
 	// and ifconfig's own `status:` line already carries the latter. The display
-	// names it holds are added afterwards by labelDarwinInterfaces, which only
-	// labels the interfaces found here.
+	// names it holds are added afterwards by labelInterfaces, which only labels
+	// the interfaces found here.
+	//
+	// The plist is read at most once: by the fallback detector, and for the
+	// display names.
+	var plistInterfaces []Interface
+	var plistErr error
+	plistRead := false
+	readPlist := func() ([]Interface, error) {
+		if !plistRead {
+			plistInterfaces, plistErr = n.getMacSystemConfigInterfaces()
+			plistRead = true
+		}
+		return plistInterfaces, plistErr
+	}
+
 	detectors := []func() ([]Interface, error){
 		n.getMacIfconfigInterfaces,
-		n.getMacSystemConfigInterfaces,
+		readPlist,
 		// Detector via: `networksetup -listallhardwareports`
 		// Detector via: `netstat -I <interface_name>`
 	}
@@ -78,8 +92,10 @@ func (n *neti) detectDarwinInterfaces() ([]Interface, error) {
 		return interfaces, errors.Join(errs...)
 	}
 
-	if err := n.labelDarwinInterfaces(interfaces); err != nil {
+	if known, err := readPlist(); err != nil {
 		log.Debug().Err(err).Msg("os.network.interface> unable to read interface display names")
+	} else {
+		labelInterfaces(interfaces, known)
 	}
 
 	for i := range interfaces {
@@ -144,34 +160,20 @@ func (n *neti) getMacSystemConfigInterfaces() ([]Interface, error) {
 // machine has seen, with the name System Settings shows for each.
 const darwinNetworkInterfacesPlist = "/Library/Preferences/SystemConfiguration/NetworkInterfaces.plist"
 
-// labelDarwinInterfaces sets the display name of each detected interface from
-// NetworkInterfaces.plist. It only labels interfaces that are already in the
-// list: the plist also remembers adapters that are not attached, and those
-// must not be reported.
-func (n *neti) labelDarwinInterfaces(interfaces []Interface) error {
-	content, err := afero.ReadFile(n.connection.FileSystem(), darwinNetworkInterfacesPlist)
-	if err != nil {
-		return err
-	}
-	known, err := parseDarwinNetworkInterfacesPlist(content)
-	if err != nil {
-		return err
-	}
-	labelInterfaces(interfaces, known)
-	return nil
-}
-
 // labelInterfaces copies the display name of each entry in known onto the
-// interface of the same name in interfaces, without adding any interface.
+// interface of the same name in interfaces. It only labels interfaces that
+// are already in the list: NetworkInterfaces.plist also remembers adapters
+// that are not attached, and those must not be reported.
 func labelInterfaces(interfaces []Interface, known []Interface) {
+	names := make(map[string]string, len(known))
 	for _, k := range known {
-		if k.DisplayName == "" {
-			continue
+		if k.DisplayName != "" {
+			names[k.Name] = k.DisplayName
 		}
-		for i := range interfaces {
-			if interfaces[i].Name == k.Name && interfaces[i].DisplayName == "" {
-				interfaces[i].DisplayName = k.DisplayName
-			}
+	}
+	for i := range interfaces {
+		if name, ok := names[interfaces[i].Name]; ok && interfaces[i].DisplayName == "" {
+			interfaces[i].DisplayName = name
 		}
 	}
 }
