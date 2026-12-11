@@ -509,7 +509,7 @@ private hetzner.network @defaults("id name ipRange") {
   // Deprecated in favor of subnetworks, which carries the same values as
   // fields. Each entry is a dict with `type` (cloud, server, or vswitch),
   // `ipRange`, `networkZone`, `gateway`, and `vswitchId`.
-  subnets @maturity("deprecated") []dict
+  subnets @maturity("deprecated") @replaced_by("hetzner.network.subnetworks") []dict
   // Subnets carved out of the network's IP range
   //
   // Each subnet reports its `type`, `ipRange`, `networkZone`, `gateway`, and
@@ -744,7 +744,7 @@ hetzner.loadBalancer @defaults("id name") {
   //
   // Deprecated in favor of publicNetwork, which carries the same values as
   // fields. Dict with keys enabled, ipv4, and ipv6.
-  publicNet @maturity("deprecated") dict
+  publicNet @maturity("deprecated") @replaced_by("hetzner.loadBalancer.publicNetwork") dict
   // Public network interface
   //
   // Whether the public interface is `enabled` and the public `ipv4` and
@@ -855,13 +855,13 @@ private hetzner.loadBalancer.service @defaults("protocol listenPort") {
   // fields. Dict with keys protocol, port, interval, timeout, retries, and
   // for http checks an http key holding {domain, path, response,
   // statusCodes, tls}.
-  healthCheck @maturity("deprecated") dict
+  healthCheck @maturity("deprecated") @replaced_by("hetzner.loadBalancer.service.healthProbe") dict
   // Session persistence and HTTP redirect options
   //
   // Deprecated in favor of httpSettings, which carries the same values as
   // fields. Dict with keys cookieName, cookieLifetime, redirectHttp,
   // stickySessions, and timeoutIdle.
-  http @maturity("deprecated") dict
+  http @maturity("deprecated") @replaced_by("hetzner.loadBalancer.service.httpSettings") dict
   // Health check the load balancer runs against each target
   //
   // The `protocol`, `port`, `interval`, `timeout`, and `retries` of the
@@ -1164,7 +1164,7 @@ private hetzner.certificate @defaults("id name type") {
   //
   // Deprecated in favor of managedStatus, which carries the same values as
   // fields. Dict with keys `issuance`, `renewal`, and `error`.
-  status @maturity("deprecated") dict
+  status @maturity("deprecated") @replaced_by("hetzner.certificate.managedStatus") dict
   // Issuance and renewal state of a managed certificate
   //
   // Null for uploaded certificates. A `renewal` of failed means Hetzner could
@@ -1386,7 +1386,7 @@ hetzner.storageBox @defaults("id name status") {
   // Deprecated in favor of automaticSnapshotPlan, which carries the same
   // values as fields. Dict with keys maxSnapshots, minute, hour, dayOfWeek,
   // and dayOfMonth; empty if no plan is configured.
-  snapshotPlan @maturity("deprecated") dict
+  snapshotPlan @maturity("deprecated") @replaced_by("hetzner.storageBox.automaticSnapshotPlan") dict
   // Plan Hetzner follows to take snapshots automatically
   //
   // How many automatic snapshots are kept (`maxSnapshots`) and when they are
