@@ -112,13 +112,13 @@ type dockerfileStageEval struct {
 	shell shellSyntax
 }
 
-func newDockerfileEval(escapeToken rune, metaArgs []instructions.ArgCommand) *dockerfileEval {
-	keep := shell.NewLex(escapeToken)
+func newDockerfileEval(escapeChar rune, metaArgs []instructions.ArgCommand) *dockerfileEval {
+	keep := shell.NewLex(escapeChar)
 	keep.SkipUnsetEnv = true
 	e := &dockerfileEval{
 		keep:           keep,
-		backtickEscape: escapeToken == '`',
-		build:          shell.NewLex(escapeToken),
+		backtickEscape: escapeChar == '`',
+		build:          shell.NewLex(escapeChar),
 		meta:           newDockerfileVars(),
 		stages:         map[string]*dockerfileStageEval{},
 	}
