@@ -401,7 +401,10 @@ func rawDataJSON(typ types.Type, data any, codeID string, bundle *CodeBundle, bu
 			return nil
 		}
 
-		if time.Unix() > 0 {
+		// Durations are stored as offsets from year 0 (DurationToTime), so they
+		// fall before the Unix epoch. The epoch itself is a time: images built
+		// with SOURCE_DATE_EPOCH=0 record it as their creation date.
+		if time.Unix() >= 0 {
 			b, err := time.MarshalJSON()
 			if err != nil {
 				return err

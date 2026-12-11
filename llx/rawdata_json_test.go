@@ -9,6 +9,7 @@ import (
 	"errors"
 	"math"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -67,6 +68,16 @@ func TestRawDataJson_duration(t *testing.T) {
 	require.NoError(t, rawDataJSON(types.Time, &dur, "", &CodeBundle{}, &res))
 	require.Equal(t, res.String(), "\"4 days 13 hours 42 minutes\"")
 	require.True(t, json.Valid(res.Bytes()))
+}
+
+func TestRawDataJson_epochTime(t *testing.T) {
+	// Measured: ubuntu:tenacious (Ubuntu 27.04 daily, 2026-12-10) records its
+	// image config "created" as 1970-01-01T00:00:00Z, and docker.image
+	// createdAt exported "719528 days".
+	epoch := time.Unix(0, 0).UTC()
+	var res bytes.Buffer
+	require.NoError(t, rawDataJSON(types.Time, &epoch, "", &CodeBundle{}, &res))
+	require.Equal(t, "\"1970-01-01T00:00:00Z\"", res.String())
 }
 
 func TestRawDataJson_Umlauts(t *testing.T) {
