@@ -494,3 +494,35 @@ func TestRdsSSLDecode(t *testing.T) {
 		assert.Nil(t, rdsOptionalString(body.CAType))
 	})
 }
+
+func TestRdsBackupPolicySparseRetentionDecode(t *testing.T) {
+	t.Run("reported", func(t *testing.T) {
+		// Synthetic: field names and example values from the
+		// DescribeBackupPolicy API reference; no target showed this.
+		body := `{"BackupRetentionPeriod":7,"HighFrequencyBackupRetentionPeriod":3,"IncrementBackupRetentionPeriod":10,"DisablePublicAccess":true}`
+		var resp rdsclient.DescribeBackupPolicyResponseBody
+		require.NoError(t, json.Unmarshal([]byte(body), &resp))
+		p := rdsBackupPolicyFrom(&resp)
+		assert.Equal(t, new(int64(3)), p.highFrequencyBackupRetentionDays)
+		assert.Equal(t, new(int64(10)), p.incrementalBackupRetentionDays)
+		assert.Equal(t, new(true), p.publicDownloadDisabled)
+	})
+
+	t.Run("public download allowed", func(t *testing.T) {
+		// Synthetic: false is a stated value and must not read as null; no
+		// target showed this.
+		var resp rdsclient.DescribeBackupPolicyResponseBody
+		require.NoError(t, json.Unmarshal([]byte(`{"DisablePublicAccess":false}`), &resp))
+		assert.Equal(t, new(false), rdsBackupPolicyFrom(&resp).publicDownloadDisabled)
+	})
+
+	t.Run("not reported", func(t *testing.T) {
+		// Synthetic: no target showed this.
+		var resp rdsclient.DescribeBackupPolicyResponseBody
+		require.NoError(t, json.Unmarshal([]byte(`{"BackupRetentionPeriod":7}`), &resp))
+		p := rdsBackupPolicyFrom(&resp)
+		assert.Nil(t, p.highFrequencyBackupRetentionDays)
+		assert.Nil(t, p.incrementalBackupRetentionDays)
+		assert.Nil(t, p.publicDownloadDisabled)
+	})
+}

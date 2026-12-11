@@ -9,12 +9,13 @@ import (
 	"sync"
 	"time"
 
-	sasclient "github.com/alibabacloud-go/sas-20181203/v11/client"
+	sasclient "github.com/alibabacloud-go/sas-20181203/v12/client"
 	"github.com/alibabacloud-go/tea/tea"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/alicloud/connection"
+	"go.mondoo.com/mql/types"
 )
 
 // sasPageSize is the per-request item count for the page-numbered Security
@@ -231,6 +232,95 @@ func (r *mqlAlicloudSas) logDeliveries() ([]any, error) {
 
 func (r *mqlAlicloudSasLogDelivery) id() (string, error) {
 	return r.Topic.Data, nil
+}
+
+// sasCheckPolicyPageSize is the page size used for ListCheckConfigs.
+const sasCheckPolicyPageSize = 50
+
+// checkPolicies walks every page of ListCheckConfigs, the configuration
+// assessment policies of the account.
+func (r *mqlAlicloudSas) checkPolicies() ([]any, error) {
+	client, ok, err := r.sasClient()
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return []any{}, nil
+	}
+
+	res := []any{}
+	seen := 0
+	for page := int32(1); ; page++ {
+		resp, err := client.ListCheckConfigs(&sasclient.ListCheckConfigsRequest{
+			PageNumber: tea.Int32(page),
+			PageSize:   tea.Int32(sasCheckPolicyPageSize),
+		})
+		if err != nil {
+			return nil, classifyAlicloudError(err, "yundun-sas:ListCheckConfigs")
+		}
+		if resp == nil || resp.Body == nil || len(resp.Body.CheckConfigs) == 0 {
+			break
+		}
+		for _, c := range resp.Body.CheckConfigs {
+			seen++
+			if c == nil || tea.StringValue(c.ConfigId) == "" {
+				continue
+			}
+			policy, err := CreateResource(r.MqlRuntime, "alicloud.sas.checkPolicy", sasCheckPolicyArgs(c))
+			if err != nil {
+				return nil, err
+			}
+			res = append(res, policy)
+		}
+		if sasPagesDone(seen, len(resp.Body.CheckConfigs), sasCheckPolicyPageSize, resp.Body.TotalCount) {
+			break
+		}
+	}
+	return res, nil
+}
+
+// sasPagesDone reports whether a page-numbered listing is complete: every
+// entry the total promised has been seen, or the last page came back short.
+// Without a total, only a short page ends the walk.
+func sasPagesDone(seen, pageLen, pageSize int, total *int64) bool {
+	if total != nil && int64(seen) >= *total {
+		return true
+	}
+	return pageLen < pageSize
+}
+
+// sasCheckPolicyArgs maps a ListCheckConfigs entry onto the resource fields.
+func sasCheckPolicyArgs(c *sasclient.ListCheckConfigsResponseBodyCheckConfigs) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"__id":              llx.StringData("alicloud.sas.checkPolicy/" + tea.StringValue(c.ConfigId)),
+		"configId":          llx.StringDataPtr(c.ConfigId),
+		"name":              llx.StringDataPtr(c.StrategyName),
+		"isDefault":         llx.BoolDataPtr(c.IsDefault),
+		"autoCheckEnabled":  llx.BoolDataPtr(c.EnableAutoCheck),
+		"frequency":         llx.StringDataPtr(c.Frequency),
+		"daysOfWeek":        llx.ArrayData(int32PtrsToInts(c.DaysOfWeek), types.Int),
+		"daysOfMonth":       llx.ArrayData(int32PtrsToInts(c.DaysOfMonth), types.Int),
+		"startHour":         llx.IntDataPtr(c.StartTime),
+		"endHour":           llx.IntDataPtr(c.EndTime),
+		"checkItemCount":    llx.IntDataPtr(c.CheckItemCount),
+		"cloudProductCount": llx.IntDataPtr(c.CloudProductCount),
+		"createTime":        llx.TimeDataPtr(sasEpochString(c.GmtCreateTime)),
+		"modifiedTime":      llx.TimeDataPtr(sasEpochString(c.GmtModifiedTime)),
+	}
+}
+
+// sasEpochString parses a timestamp the API returns as a string of epoch
+// milliseconds, for example "1794559186000". An absent, empty, or non-numeric
+// value is nil.
+func sasEpochString(v *string) *time.Time {
+	if v == nil {
+		return nil
+	}
+	n, err := strconv.ParseInt(strings.TrimSpace(*v), 10, 64)
+	if err != nil {
+		return nil
+	}
+	return epochAuto(&n)
 }
 
 // logProject resolves the project the logs are delivered to. A project that

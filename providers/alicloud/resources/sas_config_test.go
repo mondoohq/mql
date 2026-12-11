@@ -6,7 +6,7 @@ package resources
 import (
 	"testing"
 
-	sasclient "github.com/alibabacloud-go/sas-20181203/v11/client"
+	sasclient "github.com/alibabacloud-go/sas-20181203/v12/client"
 	tea "github.com/alibabacloud-go/tea/tea"
 	"github.com/stretchr/testify/assert"
 )

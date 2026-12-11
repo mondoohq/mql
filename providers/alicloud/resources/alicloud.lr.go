@@ -27,6 +27,8 @@ const (
 	ResourceAlicloudRamPasswordPolicy             string = "alicloud.ram.passwordPolicy"
 	ResourceAlicloudRamSamlProvider               string = "alicloud.ram.samlProvider"
 	ResourceAlicloudRamOidcProvider               string = "alicloud.ram.oidcProvider"
+	ResourceAlicloudRamApplication                string = "alicloud.ram.application"
+	ResourceAlicloudRamApplicationAssignment      string = "alicloud.ram.application.assignment"
 	ResourceAlicloudEcs                           string = "alicloud.ecs"
 	ResourceAlicloudEcsLaunchTemplate             string = "alicloud.ecs.launchTemplate"
 	ResourceAlicloudEcsLaunchTemplateVersion      string = "alicloud.ecs.launchTemplate.version"
@@ -167,6 +169,7 @@ const (
 	ResourceAlicloudCloudssoPermissionPolicy      string = "alicloud.cloudsso.permissionPolicy"
 	ResourceAlicloudCloudssoAccessAssignment      string = "alicloud.cloudsso.accessAssignment"
 	ResourceAlicloudSas                           string = "alicloud.sas"
+	ResourceAlicloudSasCheckPolicy                string = "alicloud.sas.checkPolicy"
 	ResourceAlicloudSasConfig                     string = "alicloud.sas.config"
 	ResourceAlicloudSasWebPath                    string = "alicloud.sas.webPath"
 	ResourceAlicloudSasNoticeConfig               string = "alicloud.sas.noticeConfig"
@@ -262,6 +265,14 @@ func init() {
 		"alicloud.ram.oidcProvider": {
 			// to override args, implement: initAlicloudRamOidcProvider(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAlicloudRamOidcProvider,
+		},
+		"alicloud.ram.application": {
+			// to override args, implement: initAlicloudRamApplication(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAlicloudRamApplication,
+		},
+		"alicloud.ram.application.assignment": {
+			// to override args, implement: initAlicloudRamApplicationAssignment(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAlicloudRamApplicationAssignment,
 		},
 		"alicloud.ecs": {
 			// to override args, implement: initAlicloudEcs(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -823,6 +834,10 @@ func init() {
 			// to override args, implement: initAlicloudSas(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAlicloudSas,
 		},
+		"alicloud.sas.checkPolicy": {
+			// to override args, implement: initAlicloudSasCheckPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAlicloudSasCheckPolicy,
+		},
 		"alicloud.sas.config": {
 			// to override args, implement: initAlicloudSasConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAlicloudSasConfig,
@@ -1147,6 +1162,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"alicloud.ram.ssoAuthnSignAlgorithm": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudRam).GetSsoAuthnSignAlgorithm()).ToDataRes(types.String)
 	},
+	"alicloud.ram.applications": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRam).GetApplications()).ToDataRes(types.Array(types.Resource("alicloud.ram.application")))
+	},
 	"alicloud.ram.user.userId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudRamUser).GetUserId()).ToDataRes(types.String)
 	},
@@ -1444,11 +1462,77 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"alicloud.ram.oidcProvider.issuanceLimitTime": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudRamOidcProvider).GetIssuanceLimitTime()).ToDataRes(types.Int)
 	},
+	"alicloud.ram.oidcProvider.customConditionClaims": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRamOidcProvider).GetCustomConditionClaims()).ToDataRes(types.Map(types.String, types.String))
+	},
 	"alicloud.ram.oidcProvider.createDate": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudRamOidcProvider).GetCreateDate()).ToDataRes(types.Time)
 	},
 	"alicloud.ram.oidcProvider.updateDate": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudRamOidcProvider).GetUpdateDate()).ToDataRes(types.Time)
+	},
+	"alicloud.ram.application.appId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRamApplication).GetAppId()).ToDataRes(types.String)
+	},
+	"alicloud.ram.application.appName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRamApplication).GetAppName()).ToDataRes(types.String)
+	},
+	"alicloud.ram.application.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRamApplication).GetDisplayName()).ToDataRes(types.String)
+	},
+	"alicloud.ram.application.appType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRamApplication).GetAppType()).ToDataRes(types.String)
+	},
+	"alicloud.ram.application.assignmentType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRamApplication).GetAssignmentType()).ToDataRes(types.String)
+	},
+	"alicloud.ram.application.needPrincipalConsent": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRamApplication).GetNeedPrincipalConsent()).ToDataRes(types.Bool)
+	},
+	"alicloud.ram.application.multiTenant": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRamApplication).GetMultiTenant()).ToDataRes(types.Bool)
+	},
+	"alicloud.ram.application.protocolVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRamApplication).GetProtocolVersion()).ToDataRes(types.String)
+	},
+	"alicloud.ram.application.redirectUris": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRamApplication).GetRedirectUris()).ToDataRes(types.Array(types.String))
+	},
+	"alicloud.ram.application.secretRequired": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRamApplication).GetSecretRequired()).ToDataRes(types.Bool)
+	},
+	"alicloud.ram.application.delegatedScopes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRamApplication).GetDelegatedScopes()).ToDataRes(types.Array(types.String))
+	},
+	"alicloud.ram.application.accessTokenValidity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRamApplication).GetAccessTokenValidity()).ToDataRes(types.Int)
+	},
+	"alicloud.ram.application.refreshTokenValidity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRamApplication).GetRefreshTokenValidity()).ToDataRes(types.Int)
+	},
+	"alicloud.ram.application.createDate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRamApplication).GetCreateDate()).ToDataRes(types.Time)
+	},
+	"alicloud.ram.application.updateDate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRamApplication).GetUpdateDate()).ToDataRes(types.Time)
+	},
+	"alicloud.ram.application.assignments": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRamApplication).GetAssignments()).ToDataRes(types.Array(types.Resource("alicloud.ram.application.assignment")))
+	},
+	"alicloud.ram.application.assignment.principalType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRamApplicationAssignment).GetPrincipalType()).ToDataRes(types.String)
+	},
+	"alicloud.ram.application.assignment.principalName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRamApplicationAssignment).GetPrincipalName()).ToDataRes(types.String)
+	},
+	"alicloud.ram.application.assignment.user": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRamApplicationAssignment).GetUser()).ToDataRes(types.Resource("alicloud.ram.user"))
+	},
+	"alicloud.ram.application.assignment.role": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRamApplicationAssignment).GetRole()).ToDataRes(types.Resource("alicloud.ram.role"))
+	},
+	"alicloud.ram.application.assignment.createTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRamApplicationAssignment).GetCreateTime()).ToDataRes(types.Time)
 	},
 	"alicloud.ecs.instances": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudEcs).GetInstances()).ToDataRes(types.Array(types.Resource("alicloud.ecs.instance")))
@@ -4140,6 +4224,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"alicloud.rds.instance.archiveBackupRetentionDays": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudRdsInstance).GetArchiveBackupRetentionDays()).ToDataRes(types.Int)
+	},
+	"alicloud.rds.instance.highFrequencyBackupRetentionDays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRdsInstance).GetHighFrequencyBackupRetentionDays()).ToDataRes(types.Int)
+	},
+	"alicloud.rds.instance.incrementalBackupRetentionDays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRdsInstance).GetIncrementalBackupRetentionDays()).ToDataRes(types.Int)
+	},
+	"alicloud.rds.instance.backupPublicDownloadDisabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRdsInstance).GetBackupPublicDownloadDisabled()).ToDataRes(types.Bool)
 	},
 	"alicloud.rds.instance.releasedBackupKeepPolicy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudRdsInstance).GetReleasedBackupKeepPolicy()).ToDataRes(types.String)
@@ -8089,6 +8182,48 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"alicloud.sas.logDeliveries": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudSas).GetLogDeliveries()).ToDataRes(types.Array(types.Resource("alicloud.sas.logDelivery")))
 	},
+	"alicloud.sas.checkPolicies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSas).GetCheckPolicies()).ToDataRes(types.Array(types.Resource("alicloud.sas.checkPolicy")))
+	},
+	"alicloud.sas.checkPolicy.configId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSasCheckPolicy).GetConfigId()).ToDataRes(types.String)
+	},
+	"alicloud.sas.checkPolicy.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSasCheckPolicy).GetName()).ToDataRes(types.String)
+	},
+	"alicloud.sas.checkPolicy.isDefault": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSasCheckPolicy).GetIsDefault()).ToDataRes(types.Bool)
+	},
+	"alicloud.sas.checkPolicy.autoCheckEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSasCheckPolicy).GetAutoCheckEnabled()).ToDataRes(types.Bool)
+	},
+	"alicloud.sas.checkPolicy.frequency": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSasCheckPolicy).GetFrequency()).ToDataRes(types.String)
+	},
+	"alicloud.sas.checkPolicy.daysOfWeek": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSasCheckPolicy).GetDaysOfWeek()).ToDataRes(types.Array(types.Int))
+	},
+	"alicloud.sas.checkPolicy.daysOfMonth": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSasCheckPolicy).GetDaysOfMonth()).ToDataRes(types.Array(types.Int))
+	},
+	"alicloud.sas.checkPolicy.startHour": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSasCheckPolicy).GetStartHour()).ToDataRes(types.Int)
+	},
+	"alicloud.sas.checkPolicy.endHour": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSasCheckPolicy).GetEndHour()).ToDataRes(types.Int)
+	},
+	"alicloud.sas.checkPolicy.checkItemCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSasCheckPolicy).GetCheckItemCount()).ToDataRes(types.Int)
+	},
+	"alicloud.sas.checkPolicy.cloudProductCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSasCheckPolicy).GetCloudProductCount()).ToDataRes(types.Int)
+	},
+	"alicloud.sas.checkPolicy.createTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSasCheckPolicy).GetCreateTime()).ToDataRes(types.Time)
+	},
+	"alicloud.sas.checkPolicy.modifiedTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSasCheckPolicy).GetModifiedTime()).ToDataRes(types.Time)
+	},
 	"alicloud.sas.config.virusScanEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudSasConfig).GetVirusScanEnabled()).ToDataRes(types.Bool)
 	},
@@ -8653,6 +8788,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"alicloud.vpc.vpnConnection.createTime": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudVpcVpnConnection).GetCreateTime()).ToDataRes(types.Time)
 	},
+	"alicloud.vpc.vpnConnection.adminStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudVpcVpnConnection).GetAdminStatus()).ToDataRes(types.String)
+	},
+	"alicloud.vpc.vpnConnection.autoRecoverTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudVpcVpnConnection).GetAutoRecoverTime()).ToDataRes(types.Time)
+	},
+	"alicloud.vpc.vpnConnection.tunnelInsideIpVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudVpcVpnConnection).GetTunnelInsideIpVersion()).ToDataRes(types.String)
+	},
+	"alicloud.vpc.vpnConnection.localIpv6Subnet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudVpcVpnConnection).GetLocalIpv6Subnet()).ToDataRes(types.String)
+	},
+	"alicloud.vpc.vpnConnection.remoteIpv6Subnet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudVpcVpnConnection).GetRemoteIpv6Subnet()).ToDataRes(types.String)
+	},
 	"alicloud.vpc.vpnConnection.tunnels": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudVpcVpnConnection).GetTunnels()).ToDataRes(types.Array(types.Resource("alicloud.vpc.vpnConnection.tunnel")))
 	},
@@ -8733,6 +8883,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"alicloud.vpc.vpnConnection.tunnel.ipsecLifetime": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudVpcVpnConnectionTunnel).GetIpsecLifetime()).ToDataRes(types.Int)
+	},
+	"alicloud.vpc.vpnConnection.tunnel.adminStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudVpcVpnConnectionTunnel).GetAdminStatus()).ToDataRes(types.String)
+	},
+	"alicloud.vpc.vpnConnection.tunnel.autoRecoverTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudVpcVpnConnectionTunnel).GetAutoRecoverTime()).ToDataRes(types.Time)
+	},
+	"alicloud.vpc.vpnConnection.tunnel.localBgpIpv6": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudVpcVpnConnectionTunnel).GetLocalBgpIpv6()).ToDataRes(types.String)
+	},
+	"alicloud.vpc.vpnConnection.tunnel.peerBgpIpv6": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudVpcVpnConnectionTunnel).GetPeerBgpIpv6()).ToDataRes(types.String)
+	},
+	"alicloud.vpc.vpnConnection.tunnel.tunnelIpv6Cidr": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudVpcVpnConnectionTunnel).GetTunnelIpv6Cidr()).ToDataRes(types.String)
 	},
 	"alicloud.acr.instances": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudAcr).GetInstances()).ToDataRes(types.Array(types.Resource("alicloud.acr.instance")))
@@ -9388,6 +9553,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"alicloud.cas.certificate.hasPrivateKey": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudCasCertificate).GetHasPrivateKey()).ToDataRes(types.Bool)
 	},
+	"alicloud.cas.certificate.ownerUserId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudCasCertificate).GetOwnerUserId()).ToDataRes(types.Int)
+	},
 	"alicloud.privatelink.endpointServices": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudPrivatelink).GetEndpointServices()).ToDataRes(types.Array(types.Resource("alicloud.privatelink.endpointService")))
 	},
@@ -9528,6 +9696,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"alicloud.privatelink.endpoint.addressIpVersion": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudPrivatelinkEndpoint).GetAddressIpVersion()).ToDataRes(types.String)
+	},
+	"alicloud.privatelink.endpoint.linkType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPrivatelinkEndpoint).GetLinkType()).ToDataRes(types.String)
+	},
+	"alicloud.privatelink.endpoint.resourceConfigurationId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPrivatelinkEndpoint).GetResourceConfigurationId()).ToDataRes(types.String)
 	},
 	"alicloud.privatelink.endpoint.createTime": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudPrivatelinkEndpoint).GetCreateTime()).ToDataRes(types.Time)
@@ -10076,6 +10250,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAlicloudRam).SsoAuthnSignAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"alicloud.ram.applications": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRam).Applications, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"alicloud.ram.user.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudRamUser).__id, ok = v.Value.(string)
 		return
@@ -10508,12 +10686,108 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAlicloudRamOidcProvider).IssuanceLimitTime, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
+	"alicloud.ram.oidcProvider.customConditionClaims": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRamOidcProvider).CustomConditionClaims, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
 	"alicloud.ram.oidcProvider.createDate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudRamOidcProvider).CreateDate, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"alicloud.ram.oidcProvider.updateDate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudRamOidcProvider).UpdateDate, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"alicloud.ram.application.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRamApplication).__id, ok = v.Value.(string)
+		return
+	},
+	"alicloud.ram.application.appId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRamApplication).AppId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.ram.application.appName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRamApplication).AppName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.ram.application.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRamApplication).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.ram.application.appType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRamApplication).AppType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.ram.application.assignmentType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRamApplication).AssignmentType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.ram.application.needPrincipalConsent": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRamApplication).NeedPrincipalConsent, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"alicloud.ram.application.multiTenant": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRamApplication).MultiTenant, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"alicloud.ram.application.protocolVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRamApplication).ProtocolVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.ram.application.redirectUris": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRamApplication).RedirectUris, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"alicloud.ram.application.secretRequired": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRamApplication).SecretRequired, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"alicloud.ram.application.delegatedScopes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRamApplication).DelegatedScopes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"alicloud.ram.application.accessTokenValidity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRamApplication).AccessTokenValidity, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"alicloud.ram.application.refreshTokenValidity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRamApplication).RefreshTokenValidity, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"alicloud.ram.application.createDate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRamApplication).CreateDate, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"alicloud.ram.application.updateDate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRamApplication).UpdateDate, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"alicloud.ram.application.assignments": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRamApplication).Assignments, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"alicloud.ram.application.assignment.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRamApplicationAssignment).__id, ok = v.Value.(string)
+		return
+	},
+	"alicloud.ram.application.assignment.principalType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRamApplicationAssignment).PrincipalType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.ram.application.assignment.principalName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRamApplicationAssignment).PrincipalName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.ram.application.assignment.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRamApplicationAssignment).User, ok = plugin.RawToTValue[*mqlAlicloudRamUser](v.Value, v.Error)
+		return
+	},
+	"alicloud.ram.application.assignment.role": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRamApplicationAssignment).Role, ok = plugin.RawToTValue[*mqlAlicloudRamRole](v.Value, v.Error)
+		return
+	},
+	"alicloud.ram.application.assignment.createTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRamApplicationAssignment).CreateTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"alicloud.ecs.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -14294,6 +14568,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"alicloud.rds.instance.archiveBackupRetentionDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudRdsInstance).ArchiveBackupRetentionDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"alicloud.rds.instance.highFrequencyBackupRetentionDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRdsInstance).HighFrequencyBackupRetentionDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"alicloud.rds.instance.incrementalBackupRetentionDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRdsInstance).IncrementalBackupRetentionDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"alicloud.rds.instance.backupPublicDownloadDisabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRdsInstance).BackupPublicDownloadDisabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"alicloud.rds.instance.releasedBackupKeepPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -19928,6 +20214,66 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAlicloudSas).LogDeliveries, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"alicloud.sas.checkPolicies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSas).CheckPolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"alicloud.sas.checkPolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSasCheckPolicy).__id, ok = v.Value.(string)
+		return
+	},
+	"alicloud.sas.checkPolicy.configId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSasCheckPolicy).ConfigId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.sas.checkPolicy.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSasCheckPolicy).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.sas.checkPolicy.isDefault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSasCheckPolicy).IsDefault, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"alicloud.sas.checkPolicy.autoCheckEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSasCheckPolicy).AutoCheckEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"alicloud.sas.checkPolicy.frequency": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSasCheckPolicy).Frequency, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.sas.checkPolicy.daysOfWeek": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSasCheckPolicy).DaysOfWeek, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"alicloud.sas.checkPolicy.daysOfMonth": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSasCheckPolicy).DaysOfMonth, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"alicloud.sas.checkPolicy.startHour": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSasCheckPolicy).StartHour, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"alicloud.sas.checkPolicy.endHour": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSasCheckPolicy).EndHour, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"alicloud.sas.checkPolicy.checkItemCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSasCheckPolicy).CheckItemCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"alicloud.sas.checkPolicy.cloudProductCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSasCheckPolicy).CloudProductCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"alicloud.sas.checkPolicy.createTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSasCheckPolicy).CreateTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"alicloud.sas.checkPolicy.modifiedTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSasCheckPolicy).ModifiedTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
 	"alicloud.sas.config.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudSasConfig).__id, ok = v.Value.(string)
 		return
@@ -20740,6 +21086,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAlicloudVpcVpnConnection).CreateTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"alicloud.vpc.vpnConnection.adminStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudVpcVpnConnection).AdminStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.vpc.vpnConnection.autoRecoverTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudVpcVpnConnection).AutoRecoverTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"alicloud.vpc.vpnConnection.tunnelInsideIpVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudVpcVpnConnection).TunnelInsideIpVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.vpc.vpnConnection.localIpv6Subnet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudVpcVpnConnection).LocalIpv6Subnet, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.vpc.vpnConnection.remoteIpv6Subnet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudVpcVpnConnection).RemoteIpv6Subnet, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"alicloud.vpc.vpnConnection.tunnels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudVpcVpnConnection).Tunnels, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -20850,6 +21216,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"alicloud.vpc.vpnConnection.tunnel.ipsecLifetime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudVpcVpnConnectionTunnel).IpsecLifetime, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"alicloud.vpc.vpnConnection.tunnel.adminStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudVpcVpnConnectionTunnel).AdminStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.vpc.vpnConnection.tunnel.autoRecoverTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudVpcVpnConnectionTunnel).AutoRecoverTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"alicloud.vpc.vpnConnection.tunnel.localBgpIpv6": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudVpcVpnConnectionTunnel).LocalBgpIpv6, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.vpc.vpnConnection.tunnel.peerBgpIpv6": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudVpcVpnConnectionTunnel).PeerBgpIpv6, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.vpc.vpnConnection.tunnel.tunnelIpv6Cidr": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudVpcVpnConnectionTunnel).TunnelIpv6Cidr, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"alicloud.acr.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -21788,6 +22174,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAlicloudCasCertificate).HasPrivateKey, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"alicloud.cas.certificate.ownerUserId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudCasCertificate).OwnerUserId, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
 	"alicloud.privatelink.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudPrivatelink).__id, ok = v.Value.(string)
 		return
@@ -21990,6 +22380,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"alicloud.privatelink.endpoint.addressIpVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudPrivatelinkEndpoint).AddressIpVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.privatelink.endpoint.linkType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPrivatelinkEndpoint).LinkType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.privatelink.endpoint.resourceConfigurationId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPrivatelinkEndpoint).ResourceConfigurationId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"alicloud.privatelink.endpoint.createTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -22720,6 +23118,7 @@ type mqlAlicloudRam struct {
 	SsoLoginWithDomain          plugin.TValue[bool]
 	SsoAuxiliaryDomain          plugin.TValue[string]
 	SsoAuthnSignAlgorithm       plugin.TValue[string]
+	Applications                plugin.TValue[[]any]
 }
 
 // createAlicloudRam creates a new instance of this resource
@@ -22952,6 +23351,22 @@ func (c *mqlAlicloudRam) GetSsoAuxiliaryDomain() *plugin.TValue[string] {
 func (c *mqlAlicloudRam) GetSsoAuthnSignAlgorithm() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.SsoAuthnSignAlgorithm, func() (string, error) {
 		return c.ssoAuthnSignAlgorithm()
+	})
+}
+
+func (c *mqlAlicloudRam) GetApplications() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Applications, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("alicloud.ram", c.__id, "applications")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.applications()
 	})
 }
 
@@ -23946,15 +24361,16 @@ type mqlAlicloudRamOidcProvider struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlAlicloudRamOidcProviderInternal it will be used here
-	OidcProviderName  plugin.TValue[string]
-	Arn               plugin.TValue[string]
-	Description       plugin.TValue[string]
-	IssuerUrl         plugin.TValue[string]
-	ClientIds         plugin.TValue[[]any]
-	Fingerprints      plugin.TValue[[]any]
-	IssuanceLimitTime plugin.TValue[int64]
-	CreateDate        plugin.TValue[*time.Time]
-	UpdateDate        plugin.TValue[*time.Time]
+	OidcProviderName      plugin.TValue[string]
+	Arn                   plugin.TValue[string]
+	Description           plugin.TValue[string]
+	IssuerUrl             plugin.TValue[string]
+	ClientIds             plugin.TValue[[]any]
+	Fingerprints          plugin.TValue[[]any]
+	IssuanceLimitTime     plugin.TValue[int64]
+	CustomConditionClaims plugin.TValue[map[string]any]
+	CreateDate            plugin.TValue[*time.Time]
+	UpdateDate            plugin.TValue[*time.Time]
 }
 
 // createAlicloudRamOidcProvider creates a new instance of this resource
@@ -24017,12 +24433,240 @@ func (c *mqlAlicloudRamOidcProvider) GetIssuanceLimitTime() *plugin.TValue[int64
 	return &c.IssuanceLimitTime
 }
 
+func (c *mqlAlicloudRamOidcProvider) GetCustomConditionClaims() *plugin.TValue[map[string]any] {
+	return &c.CustomConditionClaims
+}
+
 func (c *mqlAlicloudRamOidcProvider) GetCreateDate() *plugin.TValue[*time.Time] {
 	return &c.CreateDate
 }
 
 func (c *mqlAlicloudRamOidcProvider) GetUpdateDate() *plugin.TValue[*time.Time] {
 	return &c.UpdateDate
+}
+
+// mqlAlicloudRamApplication for the alicloud.ram.application resource
+type mqlAlicloudRamApplication struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAlicloudRamApplicationInternal it will be used here
+	AppId                plugin.TValue[string]
+	AppName              plugin.TValue[string]
+	DisplayName          plugin.TValue[string]
+	AppType              plugin.TValue[string]
+	AssignmentType       plugin.TValue[string]
+	NeedPrincipalConsent plugin.TValue[bool]
+	MultiTenant          plugin.TValue[bool]
+	ProtocolVersion      plugin.TValue[string]
+	RedirectUris         plugin.TValue[[]any]
+	SecretRequired       plugin.TValue[bool]
+	DelegatedScopes      plugin.TValue[[]any]
+	AccessTokenValidity  plugin.TValue[int64]
+	RefreshTokenValidity plugin.TValue[int64]
+	CreateDate           plugin.TValue[*time.Time]
+	UpdateDate           plugin.TValue[*time.Time]
+	Assignments          plugin.TValue[[]any]
+}
+
+// createAlicloudRamApplication creates a new instance of this resource
+func createAlicloudRamApplication(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAlicloudRamApplication{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("alicloud.ram.application", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAlicloudRamApplication) MqlName() string {
+	return "alicloud.ram.application"
+}
+
+func (c *mqlAlicloudRamApplication) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAlicloudRamApplication) GetAppId() *plugin.TValue[string] {
+	return &c.AppId
+}
+
+func (c *mqlAlicloudRamApplication) GetAppName() *plugin.TValue[string] {
+	return &c.AppName
+}
+
+func (c *mqlAlicloudRamApplication) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlAlicloudRamApplication) GetAppType() *plugin.TValue[string] {
+	return &c.AppType
+}
+
+func (c *mqlAlicloudRamApplication) GetAssignmentType() *plugin.TValue[string] {
+	return &c.AssignmentType
+}
+
+func (c *mqlAlicloudRamApplication) GetNeedPrincipalConsent() *plugin.TValue[bool] {
+	return &c.NeedPrincipalConsent
+}
+
+func (c *mqlAlicloudRamApplication) GetMultiTenant() *plugin.TValue[bool] {
+	return &c.MultiTenant
+}
+
+func (c *mqlAlicloudRamApplication) GetProtocolVersion() *plugin.TValue[string] {
+	return &c.ProtocolVersion
+}
+
+func (c *mqlAlicloudRamApplication) GetRedirectUris() *plugin.TValue[[]any] {
+	return &c.RedirectUris
+}
+
+func (c *mqlAlicloudRamApplication) GetSecretRequired() *plugin.TValue[bool] {
+	return &c.SecretRequired
+}
+
+func (c *mqlAlicloudRamApplication) GetDelegatedScopes() *plugin.TValue[[]any] {
+	return &c.DelegatedScopes
+}
+
+func (c *mqlAlicloudRamApplication) GetAccessTokenValidity() *plugin.TValue[int64] {
+	return &c.AccessTokenValidity
+}
+
+func (c *mqlAlicloudRamApplication) GetRefreshTokenValidity() *plugin.TValue[int64] {
+	return &c.RefreshTokenValidity
+}
+
+func (c *mqlAlicloudRamApplication) GetCreateDate() *plugin.TValue[*time.Time] {
+	return &c.CreateDate
+}
+
+func (c *mqlAlicloudRamApplication) GetUpdateDate() *plugin.TValue[*time.Time] {
+	return &c.UpdateDate
+}
+
+func (c *mqlAlicloudRamApplication) GetAssignments() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Assignments, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("alicloud.ram.application", c.__id, "assignments")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.assignments()
+	})
+}
+
+// mqlAlicloudRamApplicationAssignment for the alicloud.ram.application.assignment resource
+type mqlAlicloudRamApplicationAssignment struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAlicloudRamApplicationAssignmentInternal it will be used here
+	PrincipalType plugin.TValue[string]
+	PrincipalName plugin.TValue[string]
+	User          plugin.TValue[*mqlAlicloudRamUser]
+	Role          plugin.TValue[*mqlAlicloudRamRole]
+	CreateTime    plugin.TValue[*time.Time]
+}
+
+// createAlicloudRamApplicationAssignment creates a new instance of this resource
+func createAlicloudRamApplicationAssignment(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAlicloudRamApplicationAssignment{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("alicloud.ram.application.assignment", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAlicloudRamApplicationAssignment) MqlName() string {
+	return "alicloud.ram.application.assignment"
+}
+
+func (c *mqlAlicloudRamApplicationAssignment) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAlicloudRamApplicationAssignment) GetPrincipalType() *plugin.TValue[string] {
+	return &c.PrincipalType
+}
+
+func (c *mqlAlicloudRamApplicationAssignment) GetPrincipalName() *plugin.TValue[string] {
+	return &c.PrincipalName
+}
+
+func (c *mqlAlicloudRamApplicationAssignment) GetUser() *plugin.TValue[*mqlAlicloudRamUser] {
+	return plugin.GetOrCompute[*mqlAlicloudRamUser](&c.User, func() (*mqlAlicloudRamUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("alicloud.ram.application.assignment", c.__id, "user")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAlicloudRamUser), nil
+			}
+		}
+
+		return c.user()
+	})
+}
+
+func (c *mqlAlicloudRamApplicationAssignment) GetRole() *plugin.TValue[*mqlAlicloudRamRole] {
+	return plugin.GetOrCompute[*mqlAlicloudRamRole](&c.Role, func() (*mqlAlicloudRamRole, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("alicloud.ram.application.assignment", c.__id, "role")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAlicloudRamRole), nil
+			}
+		}
+
+		return c.role()
+	})
+}
+
+func (c *mqlAlicloudRamApplicationAssignment) GetCreateTime() *plugin.TValue[*time.Time] {
+	return &c.CreateTime
 }
 
 // mqlAlicloudEcs for the alicloud.ecs resource
@@ -31869,81 +32513,84 @@ type mqlAlicloudRdsInstance struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAlicloudRdsInstanceInternal
-	DbInstanceId                 plugin.TValue[string]
-	DbInstanceDescription        plugin.TValue[string]
-	Engine                       plugin.TValue[string]
-	EngineVersion                plugin.TValue[string]
-	DbInstanceStatus             plugin.TValue[string]
-	DbInstanceType               plugin.TValue[string]
-	DbInstanceClass              plugin.TValue[string]
-	DbInstanceStorageType        plugin.TValue[string]
-	DbInstanceNetType            plugin.TValue[string]
-	ConnectionMode               plugin.TValue[string]
-	ConnectionString             plugin.TValue[string]
-	RegionId                     plugin.TValue[string]
-	ZoneId                       plugin.TValue[string]
-	Vpc                          plugin.TValue[*mqlAlicloudVpcNetwork]
-	Vswitch                      plugin.TValue[*mqlAlicloudVpcVswitch]
-	InstanceNetworkType          plugin.TValue[string]
-	PayType                      plugin.TValue[string]
-	CreateTime                   plugin.TValue[*time.Time]
-	ExpireTime                   plugin.TValue[*time.Time]
-	LockMode                     plugin.TValue[string]
-	LockReason                   plugin.TValue[string]
-	Category                     plugin.TValue[string]
-	DeletionProtection           plugin.TValue[bool]
-	MasterInstance               plugin.TValue[*mqlAlicloudRdsInstance]
-	DrReplicaInstance            plugin.TValue[*mqlAlicloudRdsInstance]
-	WarmStandbyInstance          plugin.TValue[*mqlAlicloudRdsInstance]
-	ResourceGroupId              plugin.TValue[string]
-	ResourceGroup                plugin.TValue[*mqlAlicloudResourceManagerResourceGroup]
-	DbInstanceStorage            plugin.TValue[int64]
-	Port                         plugin.TValue[int64]
-	Tags                         plugin.TValue[map[string]any]
-	SslEnabled                   plugin.TValue[bool]
-	SslExpireTime                plugin.TValue[*time.Time]
-	TlsVersion                   plugin.TValue[string]
-	ForceEncryption              plugin.TValue[bool]
-	CaType                       plugin.TValue[string]
-	ClientCaEnabled              plugin.TValue[bool]
-	ServerCertificate            plugin.TValue[plugin.Resource]
-	ClientCaCertificates         plugin.TValue[[]any]
-	SslRequiresUpdate            plugin.TValue[bool]
-	TdeEnabled                   plugin.TValue[bool]
-	TdeMode                      plugin.TValue[string]
-	TdeEncryptionKey             plugin.TValue[*mqlAlicloudKmsKey]
-	SqlAuditEnabled              plugin.TValue[bool]
-	SqlAuditRetentionDays        plugin.TValue[int64]
-	Parameters                   plugin.TValue[map[string]any]
-	SecurityIPList               plugin.TValue[[]any]
-	WhitelistAllowsAllAddresses  plugin.TValue[bool]
-	PublicNetworkAccess          plugin.TValue[bool]
-	InternetReachable            plugin.TValue[bool]
-	SecurityGroups               plugin.TValue[[]any]
-	BlueGreenDeploymentName      plugin.TValue[string]
-	BlueInstanceName             plugin.TValue[string]
-	GreenInstanceName            plugin.TValue[string]
-	ComputeBurstEnabled          plugin.TValue[bool]
-	VectorSupportStatus          plugin.TValue[string]
-	ReadOnlyStatus               plugin.TValue[string]
-	OperatorPrivileges           plugin.TValue[[]any]
-	OperatorPrivilegesCreateTime plugin.TValue[*time.Time]
-	OperatorPrivilegesExpireTime plugin.TValue[*time.Time]
-	OperatorAccessActive         plugin.TValue[bool]
-	ImmutableBackupEnabled       plugin.TValue[bool]
-	BackupRetentionDays          plugin.TValue[int64]
-	PreferredBackupPeriod        plugin.TValue[[]any]
-	PreferredBackupTime          plugin.TValue[string]
-	LogBackupEnabled             plugin.TValue[bool]
-	LogBackupRetentionDays       plugin.TValue[int64]
-	LocalLogRetentionHours       plugin.TValue[int64]
-	HighSpaceUsageProtection     plugin.TValue[bool]
-	PitrEnabled                  plugin.TValue[bool]
-	PitrRetentionDays            plugin.TValue[int64]
-	BackupMethod                 plugin.TValue[string]
-	BackupCompressed             plugin.TValue[bool]
-	ArchiveBackupRetentionDays   plugin.TValue[int64]
-	ReleasedBackupKeepPolicy     plugin.TValue[string]
+	DbInstanceId                     plugin.TValue[string]
+	DbInstanceDescription            plugin.TValue[string]
+	Engine                           plugin.TValue[string]
+	EngineVersion                    plugin.TValue[string]
+	DbInstanceStatus                 plugin.TValue[string]
+	DbInstanceType                   plugin.TValue[string]
+	DbInstanceClass                  plugin.TValue[string]
+	DbInstanceStorageType            plugin.TValue[string]
+	DbInstanceNetType                plugin.TValue[string]
+	ConnectionMode                   plugin.TValue[string]
+	ConnectionString                 plugin.TValue[string]
+	RegionId                         plugin.TValue[string]
+	ZoneId                           plugin.TValue[string]
+	Vpc                              plugin.TValue[*mqlAlicloudVpcNetwork]
+	Vswitch                          plugin.TValue[*mqlAlicloudVpcVswitch]
+	InstanceNetworkType              plugin.TValue[string]
+	PayType                          plugin.TValue[string]
+	CreateTime                       plugin.TValue[*time.Time]
+	ExpireTime                       plugin.TValue[*time.Time]
+	LockMode                         plugin.TValue[string]
+	LockReason                       plugin.TValue[string]
+	Category                         plugin.TValue[string]
+	DeletionProtection               plugin.TValue[bool]
+	MasterInstance                   plugin.TValue[*mqlAlicloudRdsInstance]
+	DrReplicaInstance                plugin.TValue[*mqlAlicloudRdsInstance]
+	WarmStandbyInstance              plugin.TValue[*mqlAlicloudRdsInstance]
+	ResourceGroupId                  plugin.TValue[string]
+	ResourceGroup                    plugin.TValue[*mqlAlicloudResourceManagerResourceGroup]
+	DbInstanceStorage                plugin.TValue[int64]
+	Port                             plugin.TValue[int64]
+	Tags                             plugin.TValue[map[string]any]
+	SslEnabled                       plugin.TValue[bool]
+	SslExpireTime                    plugin.TValue[*time.Time]
+	TlsVersion                       plugin.TValue[string]
+	ForceEncryption                  plugin.TValue[bool]
+	CaType                           plugin.TValue[string]
+	ClientCaEnabled                  plugin.TValue[bool]
+	ServerCertificate                plugin.TValue[plugin.Resource]
+	ClientCaCertificates             plugin.TValue[[]any]
+	SslRequiresUpdate                plugin.TValue[bool]
+	TdeEnabled                       plugin.TValue[bool]
+	TdeMode                          plugin.TValue[string]
+	TdeEncryptionKey                 plugin.TValue[*mqlAlicloudKmsKey]
+	SqlAuditEnabled                  plugin.TValue[bool]
+	SqlAuditRetentionDays            plugin.TValue[int64]
+	Parameters                       plugin.TValue[map[string]any]
+	SecurityIPList                   plugin.TValue[[]any]
+	WhitelistAllowsAllAddresses      plugin.TValue[bool]
+	PublicNetworkAccess              plugin.TValue[bool]
+	InternetReachable                plugin.TValue[bool]
+	SecurityGroups                   plugin.TValue[[]any]
+	BlueGreenDeploymentName          plugin.TValue[string]
+	BlueInstanceName                 plugin.TValue[string]
+	GreenInstanceName                plugin.TValue[string]
+	ComputeBurstEnabled              plugin.TValue[bool]
+	VectorSupportStatus              plugin.TValue[string]
+	ReadOnlyStatus                   plugin.TValue[string]
+	OperatorPrivileges               plugin.TValue[[]any]
+	OperatorPrivilegesCreateTime     plugin.TValue[*time.Time]
+	OperatorPrivilegesExpireTime     plugin.TValue[*time.Time]
+	OperatorAccessActive             plugin.TValue[bool]
+	ImmutableBackupEnabled           plugin.TValue[bool]
+	BackupRetentionDays              plugin.TValue[int64]
+	PreferredBackupPeriod            plugin.TValue[[]any]
+	PreferredBackupTime              plugin.TValue[string]
+	LogBackupEnabled                 plugin.TValue[bool]
+	LogBackupRetentionDays           plugin.TValue[int64]
+	LocalLogRetentionHours           plugin.TValue[int64]
+	HighSpaceUsageProtection         plugin.TValue[bool]
+	PitrEnabled                      plugin.TValue[bool]
+	PitrRetentionDays                plugin.TValue[int64]
+	BackupMethod                     plugin.TValue[string]
+	BackupCompressed                 plugin.TValue[bool]
+	ArchiveBackupRetentionDays       plugin.TValue[int64]
+	HighFrequencyBackupRetentionDays plugin.TValue[int64]
+	IncrementalBackupRetentionDays   plugin.TValue[int64]
+	BackupPublicDownloadDisabled     plugin.TValue[bool]
+	ReleasedBackupKeepPolicy         plugin.TValue[string]
 }
 
 // createAlicloudRdsInstance creates a new instance of this resource
@@ -32480,6 +33127,24 @@ func (c *mqlAlicloudRdsInstance) GetBackupCompressed() *plugin.TValue[bool] {
 func (c *mqlAlicloudRdsInstance) GetArchiveBackupRetentionDays() *plugin.TValue[int64] {
 	return plugin.GetOrCompute[int64](&c.ArchiveBackupRetentionDays, func() (int64, error) {
 		return c.archiveBackupRetentionDays()
+	})
+}
+
+func (c *mqlAlicloudRdsInstance) GetHighFrequencyBackupRetentionDays() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.HighFrequencyBackupRetentionDays, func() (int64, error) {
+		return c.highFrequencyBackupRetentionDays()
+	})
+}
+
+func (c *mqlAlicloudRdsInstance) GetIncrementalBackupRetentionDays() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.IncrementalBackupRetentionDays, func() (int64, error) {
+		return c.incrementalBackupRetentionDays()
+	})
+}
+
+func (c *mqlAlicloudRdsInstance) GetBackupPublicDownloadDisabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.BackupPublicDownloadDisabled, func() (bool, error) {
+		return c.backupPublicDownloadDisabled()
 	})
 }
 
@@ -45675,6 +46340,7 @@ type mqlAlicloudSas struct {
 	AlarmEvents     plugin.TValue[[]any]
 	Config          plugin.TValue[*mqlAlicloudSasConfig]
 	LogDeliveries   plugin.TValue[[]any]
+	CheckPolicies   plugin.TValue[[]any]
 }
 
 // createAlicloudSas creates a new instance of this resource
@@ -45850,6 +46516,126 @@ func (c *mqlAlicloudSas) GetLogDeliveries() *plugin.TValue[[]any] {
 
 		return c.logDeliveries()
 	})
+}
+
+func (c *mqlAlicloudSas) GetCheckPolicies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CheckPolicies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("alicloud.sas", c.__id, "checkPolicies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.checkPolicies()
+	})
+}
+
+// mqlAlicloudSasCheckPolicy for the alicloud.sas.checkPolicy resource
+type mqlAlicloudSasCheckPolicy struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAlicloudSasCheckPolicyInternal it will be used here
+	ConfigId          plugin.TValue[string]
+	Name              plugin.TValue[string]
+	IsDefault         plugin.TValue[bool]
+	AutoCheckEnabled  plugin.TValue[bool]
+	Frequency         plugin.TValue[string]
+	DaysOfWeek        plugin.TValue[[]any]
+	DaysOfMonth       plugin.TValue[[]any]
+	StartHour         plugin.TValue[int64]
+	EndHour           plugin.TValue[int64]
+	CheckItemCount    plugin.TValue[int64]
+	CloudProductCount plugin.TValue[int64]
+	CreateTime        plugin.TValue[*time.Time]
+	ModifiedTime      plugin.TValue[*time.Time]
+}
+
+// createAlicloudSasCheckPolicy creates a new instance of this resource
+func createAlicloudSasCheckPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAlicloudSasCheckPolicy{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("alicloud.sas.checkPolicy", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAlicloudSasCheckPolicy) MqlName() string {
+	return "alicloud.sas.checkPolicy"
+}
+
+func (c *mqlAlicloudSasCheckPolicy) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAlicloudSasCheckPolicy) GetConfigId() *plugin.TValue[string] {
+	return &c.ConfigId
+}
+
+func (c *mqlAlicloudSasCheckPolicy) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAlicloudSasCheckPolicy) GetIsDefault() *plugin.TValue[bool] {
+	return &c.IsDefault
+}
+
+func (c *mqlAlicloudSasCheckPolicy) GetAutoCheckEnabled() *plugin.TValue[bool] {
+	return &c.AutoCheckEnabled
+}
+
+func (c *mqlAlicloudSasCheckPolicy) GetFrequency() *plugin.TValue[string] {
+	return &c.Frequency
+}
+
+func (c *mqlAlicloudSasCheckPolicy) GetDaysOfWeek() *plugin.TValue[[]any] {
+	return &c.DaysOfWeek
+}
+
+func (c *mqlAlicloudSasCheckPolicy) GetDaysOfMonth() *plugin.TValue[[]any] {
+	return &c.DaysOfMonth
+}
+
+func (c *mqlAlicloudSasCheckPolicy) GetStartHour() *plugin.TValue[int64] {
+	return &c.StartHour
+}
+
+func (c *mqlAlicloudSasCheckPolicy) GetEndHour() *plugin.TValue[int64] {
+	return &c.EndHour
+}
+
+func (c *mqlAlicloudSasCheckPolicy) GetCheckItemCount() *plugin.TValue[int64] {
+	return &c.CheckItemCount
+}
+
+func (c *mqlAlicloudSasCheckPolicy) GetCloudProductCount() *plugin.TValue[int64] {
+	return &c.CloudProductCount
+}
+
+func (c *mqlAlicloudSasCheckPolicy) GetCreateTime() *plugin.TValue[*time.Time] {
+	return &c.CreateTime
+}
+
+func (c *mqlAlicloudSasCheckPolicy) GetModifiedTime() *plugin.TValue[*time.Time] {
+	return &c.ModifiedTime
 }
 
 // mqlAlicloudSasConfig for the alicloud.sas.config resource
@@ -47488,6 +48274,11 @@ type mqlAlicloudVpcVpnConnection struct {
 	IpsecPfs                     plugin.TValue[string]
 	IpsecLifetime                plugin.TValue[int64]
 	CreateTime                   plugin.TValue[*time.Time]
+	AdminStatus                  plugin.TValue[string]
+	AutoRecoverTime              plugin.TValue[*time.Time]
+	TunnelInsideIpVersion        plugin.TValue[string]
+	LocalIpv6Subnet              plugin.TValue[string]
+	RemoteIpv6Subnet             plugin.TValue[string]
 	Tunnels                      plugin.TValue[[]any]
 	IkeEncryptionAlgorithms      plugin.TValue[[]any]
 	IpsecEncryptionAlgorithms    plugin.TValue[[]any]
@@ -47657,6 +48448,26 @@ func (c *mqlAlicloudVpcVpnConnection) GetCreateTime() *plugin.TValue[*time.Time]
 	return &c.CreateTime
 }
 
+func (c *mqlAlicloudVpcVpnConnection) GetAdminStatus() *plugin.TValue[string] {
+	return &c.AdminStatus
+}
+
+func (c *mqlAlicloudVpcVpnConnection) GetAutoRecoverTime() *plugin.TValue[*time.Time] {
+	return &c.AutoRecoverTime
+}
+
+func (c *mqlAlicloudVpcVpnConnection) GetTunnelInsideIpVersion() *plugin.TValue[string] {
+	return &c.TunnelInsideIpVersion
+}
+
+func (c *mqlAlicloudVpcVpnConnection) GetLocalIpv6Subnet() *plugin.TValue[string] {
+	return &c.LocalIpv6Subnet
+}
+
+func (c *mqlAlicloudVpcVpnConnection) GetRemoteIpv6Subnet() *plugin.TValue[string] {
+	return &c.RemoteIpv6Subnet
+}
+
 func (c *mqlAlicloudVpcVpnConnection) GetTunnels() *plugin.TValue[[]any] {
 	return &c.Tunnels
 }
@@ -47727,6 +48538,11 @@ type mqlAlicloudVpcVpnConnectionTunnel struct {
 	IpsecAuthenticationAlgorithm plugin.TValue[string]
 	IpsecPfs                     plugin.TValue[string]
 	IpsecLifetime                plugin.TValue[int64]
+	AdminStatus                  plugin.TValue[string]
+	AutoRecoverTime              plugin.TValue[*time.Time]
+	LocalBgpIpv6                 plugin.TValue[string]
+	PeerBgpIpv6                  plugin.TValue[string]
+	TunnelIpv6Cidr               plugin.TValue[string]
 }
 
 // createAlicloudVpcVpnConnectionTunnel creates a new instance of this resource
@@ -47855,6 +48671,26 @@ func (c *mqlAlicloudVpcVpnConnectionTunnel) GetIpsecPfs() *plugin.TValue[string]
 
 func (c *mqlAlicloudVpcVpnConnectionTunnel) GetIpsecLifetime() *plugin.TValue[int64] {
 	return &c.IpsecLifetime
+}
+
+func (c *mqlAlicloudVpcVpnConnectionTunnel) GetAdminStatus() *plugin.TValue[string] {
+	return &c.AdminStatus
+}
+
+func (c *mqlAlicloudVpcVpnConnectionTunnel) GetAutoRecoverTime() *plugin.TValue[*time.Time] {
+	return &c.AutoRecoverTime
+}
+
+func (c *mqlAlicloudVpcVpnConnectionTunnel) GetLocalBgpIpv6() *plugin.TValue[string] {
+	return &c.LocalBgpIpv6
+}
+
+func (c *mqlAlicloudVpcVpnConnectionTunnel) GetPeerBgpIpv6() *plugin.TValue[string] {
+	return &c.PeerBgpIpv6
+}
+
+func (c *mqlAlicloudVpcVpnConnectionTunnel) GetTunnelIpv6Cidr() *plugin.TValue[string] {
+	return &c.TunnelIpv6Cidr
 }
 
 // mqlAlicloudAcr for the alicloud.acr resource
@@ -49881,6 +50717,7 @@ type mqlAlicloudCasCertificate struct {
 	Certificate             plugin.TValue[plugin.Resource]
 	CertificateChain        plugin.TValue[[]any]
 	HasPrivateKey           plugin.TValue[bool]
+	OwnerUserId             plugin.TValue[int64]
 }
 
 // createAlicloudCasCertificate creates a new instance of this resource
@@ -50022,6 +50859,12 @@ func (c *mqlAlicloudCasCertificate) GetCertificateChain() *plugin.TValue[[]any] 
 func (c *mqlAlicloudCasCertificate) GetHasPrivateKey() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.HasPrivateKey, func() (bool, error) {
 		return c.hasPrivateKey()
+	})
+}
+
+func (c *mqlAlicloudCasCertificate) GetOwnerUserId() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.OwnerUserId, func() (int64, error) {
+		return c.ownerUserId()
 	})
 }
 
@@ -50354,29 +51197,31 @@ type mqlAlicloudPrivatelinkEndpoint struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAlicloudPrivatelinkEndpointInternal
-	RegionId               plugin.TValue[string]
-	EndpointId             plugin.TValue[string]
-	EndpointName           plugin.TValue[string]
-	Description            plugin.TValue[string]
-	EndpointType           plugin.TValue[string]
-	EndpointStatus         plugin.TValue[string]
-	EndpointBusinessStatus plugin.TValue[string]
-	ConnectionStatus       plugin.TValue[string]
-	EndpointDomain         plugin.TValue[string]
-	ServiceId              plugin.TValue[string]
-	ServiceName            plugin.TValue[string]
-	ServiceRegionId        plugin.TValue[string]
-	EndpointService        plugin.TValue[*mqlAlicloudPrivatelinkEndpointService]
-	Vpc                    plugin.TValue[*mqlAlicloudVpcNetwork]
-	PolicyDocument         plugin.TValue[string]
-	ZoneAffinityEnabled    plugin.TValue[bool]
-	ProtectedEnabled       plugin.TValue[bool]
-	AddressIpVersion       plugin.TValue[string]
-	CreateTime             plugin.TValue[*time.Time]
-	ResourceGroupId        plugin.TValue[string]
-	ResourceGroup          plugin.TValue[*mqlAlicloudResourceManagerResourceGroup]
-	Tags                   plugin.TValue[map[string]any]
-	SecurityGroups         plugin.TValue[[]any]
+	RegionId                plugin.TValue[string]
+	EndpointId              plugin.TValue[string]
+	EndpointName            plugin.TValue[string]
+	Description             plugin.TValue[string]
+	EndpointType            plugin.TValue[string]
+	EndpointStatus          plugin.TValue[string]
+	EndpointBusinessStatus  plugin.TValue[string]
+	ConnectionStatus        plugin.TValue[string]
+	EndpointDomain          plugin.TValue[string]
+	ServiceId               plugin.TValue[string]
+	ServiceName             plugin.TValue[string]
+	ServiceRegionId         plugin.TValue[string]
+	EndpointService         plugin.TValue[*mqlAlicloudPrivatelinkEndpointService]
+	Vpc                     plugin.TValue[*mqlAlicloudVpcNetwork]
+	PolicyDocument          plugin.TValue[string]
+	ZoneAffinityEnabled     plugin.TValue[bool]
+	ProtectedEnabled        plugin.TValue[bool]
+	AddressIpVersion        plugin.TValue[string]
+	LinkType                plugin.TValue[string]
+	ResourceConfigurationId plugin.TValue[string]
+	CreateTime              plugin.TValue[*time.Time]
+	ResourceGroupId         plugin.TValue[string]
+	ResourceGroup           plugin.TValue[*mqlAlicloudResourceManagerResourceGroup]
+	Tags                    plugin.TValue[map[string]any]
+	SecurityGroups          plugin.TValue[[]any]
 }
 
 // createAlicloudPrivatelinkEndpoint creates a new instance of this resource
@@ -50510,6 +51355,14 @@ func (c *mqlAlicloudPrivatelinkEndpoint) GetProtectedEnabled() *plugin.TValue[bo
 
 func (c *mqlAlicloudPrivatelinkEndpoint) GetAddressIpVersion() *plugin.TValue[string] {
 	return &c.AddressIpVersion
+}
+
+func (c *mqlAlicloudPrivatelinkEndpoint) GetLinkType() *plugin.TValue[string] {
+	return &c.LinkType
+}
+
+func (c *mqlAlicloudPrivatelinkEndpoint) GetResourceConfigurationId() *plugin.TValue[string] {
+	return &c.ResourceConfigurationId
 }
 
 func (c *mqlAlicloudPrivatelinkEndpoint) GetCreateTime() *plugin.TValue[*time.Time] {

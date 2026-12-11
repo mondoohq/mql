@@ -8,7 +8,7 @@ require (
 	github.com/alibabacloud-go/actiontrail-20200706/v3 v3.5.0
 	github.com/alibabacloud-go/aiworkspace-20210204/v6 v6.3.8
 	github.com/alibabacloud-go/alb-20200616/v2 v2.4.0
-	github.com/alibabacloud-go/cas-20200407/v4 v4.7.5
+	github.com/alibabacloud-go/cas-20200407/v4 v4.8.0
 	github.com/alibabacloud-go/cbn-20170912/v2 v2.5.2
 	github.com/alibabacloud-go/cloudapi-20160714/v5 v5.8.0
 	github.com/alibabacloud-go/cloudfw-20171207/v12 v12.0.0
@@ -21,27 +21,27 @@ require (
 	github.com/alibabacloud-go/dds-20151201/v10 v10.6.0
 	github.com/alibabacloud-go/eas-20210701/v7 v7.11.2
 	github.com/alibabacloud-go/ecs-20140526/v7 v7.11.8
-	github.com/alibabacloud-go/elasticsearch-20170613/v6 v6.4.2
-	github.com/alibabacloud-go/ess-20220222/v2 v2.14.1
+	github.com/alibabacloud-go/elasticsearch-20170613/v6 v6.4.3
+	github.com/alibabacloud-go/ess-20220222/v2 v2.14.2
 	github.com/alibabacloud-go/fc-20230330/v4 v4.8.4
-	github.com/alibabacloud-go/ims-20190815/v4 v4.5.0
+	github.com/alibabacloud-go/ims-20190815/v4 v4.6.0
 	github.com/alibabacloud-go/kms-20160120/v4 v4.3.2
 	github.com/alibabacloud-go/modelstudio-20260210/v2 v2.2.5
 	github.com/alibabacloud-go/nas-20170626/v4 v4.7.7
 	github.com/alibabacloud-go/nlb-20220430/v4 v4.2.0
 	github.com/alibabacloud-go/pai-dsw-20220101/v2 v2.5.0
-	github.com/alibabacloud-go/polardb-20170801/v10 v10.3.4
-	github.com/alibabacloud-go/privatelink-20200415/v5 v5.0.12
+	github.com/alibabacloud-go/polardb-20170801/v10 v10.4.0
+	github.com/alibabacloud-go/privatelink-20200415/v5 v5.0.13
 	github.com/alibabacloud-go/r-kvstore-20150101/v8 v8.1.0
 	github.com/alibabacloud-go/ram-20150501/v2 v2.5.0
-	github.com/alibabacloud-go/rds-20140815/v17 v17.1.3
+	github.com/alibabacloud-go/rds-20140815/v17 v17.3.0
 	github.com/alibabacloud-go/resourcemanager-20200331/v3 v3.5.2
-	github.com/alibabacloud-go/sas-20181203/v11 v11.0.0
+	github.com/alibabacloud-go/sas-20181203/v12 v12.0.2
 	github.com/alibabacloud-go/slb-20140515/v4 v4.0.14
 	github.com/alibabacloud-go/sls-20201230/v6 v6.15.1
 	github.com/alibabacloud-go/sts-20150401/v2 v2.1.0
 	github.com/alibabacloud-go/tea v1.5.4
-	github.com/alibabacloud-go/vpc-20160428/v7 v7.5.0
+	github.com/alibabacloud-go/vpc-20160428/v7 v7.5.1
 	github.com/alibabacloud-go/waf-openapi-20211001/v7 v7.8.9
 	github.com/aliyun/alibabacloud-oss-go-sdk-v2 v1.6.2
 	github.com/aliyun/credentials-go v1.4.14
