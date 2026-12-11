@@ -2,7 +2,7 @@ module go.mondoo.com/mql/providers/ms365
 
 replace go.mondoo.com/mql => ../..
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/Azure/azure-sdk-for-go/sdk/azcore v1.24.0

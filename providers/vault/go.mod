@@ -2,7 +2,7 @@ module go.mondoo.com/mql/providers/vault
 
 replace go.mondoo.com/mql => ../..
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/hashicorp/hcl v1.0.1-vault-7

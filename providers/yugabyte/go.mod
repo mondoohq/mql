@@ -2,7 +2,7 @@ module go.mondoo.com/mql/providers/yugabyte
 
 replace go.mondoo.com/mql => ../..
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/gocql/gocql v1.7.0

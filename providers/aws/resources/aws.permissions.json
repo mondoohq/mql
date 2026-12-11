@@ -1,7 +1,7 @@
 {
   "provider": "aws",
-  "version": "14.26.0",
-  "generated_at": "2026-12-09T21:26:27-08:00",
+  "version": "14.27.1",
+  "generated_at": "2026-12-11T07:44:14-08:00",
   "permissions": [
     "access-analyzer:GetFinding",
     "access-analyzer:ListAnalyzers",

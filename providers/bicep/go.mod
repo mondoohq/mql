@@ -1,6 +1,6 @@
 module go.mondoo.com/mql/providers/bicep
 
-go 1.27.4
+go 1.27.5
 
 replace go.mondoo.com/mql => ../..
 

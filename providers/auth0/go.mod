@@ -2,7 +2,7 @@ module go.mondoo.com/mql/providers/auth0
 
 replace go.mondoo.com/mql => ../..
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/auth0/go-auth0/v3 v3.13.0

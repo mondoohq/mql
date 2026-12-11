@@ -2,7 +2,7 @@ module go.mondoo.com/mql/providers/redfish
 
 replace go.mondoo.com/mql => ../..
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/rs/zerolog v1.35.1

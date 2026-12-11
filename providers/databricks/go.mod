@@ -2,7 +2,7 @@ module go.mondoo.com/mql/providers/databricks
 
 replace go.mondoo.com/mql => ../..
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/databricks/databricks-sdk-go v0.204.0
