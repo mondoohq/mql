@@ -405,6 +405,25 @@ func TestMacOSApplicationSurface(t *testing.T) {
 	})
 }
 
+// A nix package from a devenv shell belongs to the account that built the
+// shell. Unix accounts carry no SID, so installUser() matches the account name.
+func TestNixDevenvPackageResolvesInstallUserByName(t *testing.T) {
+	args := make(map[string]*llx.RawData, 20)
+	runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}}
+	seedUsersCache(t, runtime, newTestUser(runtime, "root", ""), newTestUser(runtime, "alice", ""))
+
+	pkg := packages.Package{
+		Name: "awscli2", Version: "2.35.11", Format: packages.NixPkgFormat,
+		InstallScope: "user", InstallUser: "alice",
+	}
+	got := createTestPackage(t, runtime, args, &pkg)
+
+	resolved := got.GetInstallUser()
+	require.NoError(t, resolved.Error)
+	require.NotNil(t, resolved.Data)
+	assert.Equal(t, "alice", resolved.Data.Name.Data)
+}
+
 // package.macos belongs to one package, so the dotted form on its own is an
 // error rather than a resource whose every field reads null.
 func TestPackageMacosCannotBeQueriedOnItsOwn(t *testing.T) {

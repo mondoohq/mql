@@ -129,6 +129,27 @@ func TestParseNixSystemClosureDropsNonPackages(t *testing.T) {
 	assert.Equal(t, "9.11", pkgs[0].Version)
 }
 
+// A nix-darwin closure holds the system it was built as: the activated
+// generation itself, and an older one that darwin-uninstaller carries to
+// restore. Neither is a package, though both are named like one.
+func TestParseNixSystemClosureDropsDarwinSystem(t *testing.T) {
+	input := strings.Join([]string{
+		"/nix/store/c03p3mkaz3wxhhdj6xswmrf2cldqlc93-darwin-system-26.11.bb0b90d",
+		"/nix/store/qf9lg1ij18hxcwycmwfnq18c5xd891kg-darwin-system-26.11",
+		"/nix/store/9fdmkgbvzkfg7s0g00jb1rwvd9q5aagc-darwin-uninstaller",
+		"/nix/store/hl93f1cw679mfdr33a7hfn1zc3bwb7va-system-path",
+		"/nix/store/5hv1f1f0pbh8z1m2xyrglk3qgrjs4mqb-system-applications",
+		"/nix/store/pnfqc3xvk68sfni9n3j511h1syb26rmy-openssl-3.5.9",
+	}, "\n")
+
+	pkgs, err := ParseNixSystemClosure(strings.NewReader(input))
+	require.NoError(t, err)
+
+	require.Len(t, pkgs, 1)
+	assert.Equal(t, "openssl", pkgs[0].Name)
+	assert.Equal(t, "3.5.9", pkgs[0].Version)
+}
+
 func pkgFormatOf(pkgs []Package, name string) string {
 	for _, p := range pkgs {
 		if p.Name == name {
