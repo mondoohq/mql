@@ -702,8 +702,9 @@ openai.fineTuningJob.checkpoint.permission @defaults("createdAt") @maturity("pre
 //
 // Vector store used for knowledge retrieval through file search. Vector
 // stores hold file embeddings for semantic search over uploaded files.
-// The `fileCounts` field reports how many files are in each processing state, and `expiresAfter` describes any automatic
-// expiration policy attached to the store.
+// The `fileCounts` field reports how many files are in each processing
+// state, and `expiresAfter` describes any automatic expiration policy
+// attached to the store.
 openai.vectorStore @defaults("id name status") @maturity("preview") {
   // Vector store identifier
   id string
