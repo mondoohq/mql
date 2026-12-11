@@ -62,7 +62,6 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 	conf.Discover = &inventory.Discovery{Targets: discoverTargets}
 
 	asset := &inventory.Asset{
-		Name:        "Hetzner Cloud",
 		Connections: []*inventory.Config{conf},
 	}
 
@@ -170,7 +169,7 @@ func (s *Service) detect(asset *inventory.Asset, conn *connection.HetznerConnect
 	asset.Platform = conn.PlatformInfo()
 	asset.PlatformIds = []string{conn.Identifier()}
 	if asset.Name == "" {
-		asset.Name = "Hetzner Cloud"
+		asset.Name = conn.ProjectName()
 	}
 	return nil
 }
