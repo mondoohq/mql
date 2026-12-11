@@ -52,6 +52,19 @@ func TestPlatformEolInfoEolTime(t *testing.T) {
 		assert.Nil(t, got)
 	})
 
+	t.Run("tracked release without an EOL date, as the platform answers", func(t *testing.T) {
+		// The platform's answer for a release it tracks with no announced end
+		// (macOS 27 on 2026-12-11): EolTracked set, no date, no URLs. It
+		// leaves ReleaseDate empty for such a release (IsEol in
+		// mvd/service/eol.go of the server).
+		got, err := (&PlatformEolInfo{
+			Platform:   &Platform{Name: "macos", Release: "27.2.1"},
+			EolTracked: true,
+		}).EolTime()
+		require.NoError(t, err)
+		assert.Nil(t, got)
+	})
+
 	t.Run("no answer", func(t *testing.T) {
 		// Synthetic: a nil answer.
 		var info *PlatformEolInfo

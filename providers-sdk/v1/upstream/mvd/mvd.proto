@@ -212,6 +212,11 @@ message PlatformEolInfo {
   string ReleaseDate = 4;
   // protolint:disable:next FIELD_NAMES_LOWER_SNAKE_CASE
   string EolDate = 5;
+  // Whether the platform has lifecycle data at all. A tracked release with no
+  // announced end of life has EolTracked set and EolDate empty. Servers built
+  // before the field leave it false.
+  // protolint:disable:next FIELD_NAMES_LOWER_SNAKE_CASE
+  bool EolTracked = 6;
 }
 
 // GetProductEolRequest contains information about the product and the version
