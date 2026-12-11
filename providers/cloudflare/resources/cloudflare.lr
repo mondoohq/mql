@@ -1885,7 +1885,8 @@ private cloudflare.one.app @defaults("name id") {
 	// `portRange`, `l4Protocol` and `vnetId` for a private one. Keys the API
 	// does not return for a destination are left out. Null when the
 	// application does not report destinations.
-	destinations []dict	// Whether Access acts as an OAuth authorization server for the application
+	destinations []dict
+	// Whether Access acts as an OAuth authorization server for the application
 	//
 	// Null for application types without OAuth settings, such as SaaS,
 	// infrastructure and private network applications.
@@ -2005,7 +2006,8 @@ private cloudflare.one.idp @defaults("name") {
 	// When true, Access policies can require an Entra ID conditional access
 	// authentication context. Null for identity provider types that do not
 	// report the setting.
-	conditionalAccessEnabled bool	// URL of the SAML metadata document Access reads signing certificates from
+	conditionalAccessEnabled bool
+	// URL of the SAML metadata document Access reads signing certificates from
 	//
 	// When set, Access trusts whatever signing certificates the document at
 	// this URL lists, in place of the certificates in idpPublicCert. Null when
@@ -3691,7 +3693,8 @@ private cloudflare.zone.botManagement {
 	//
 	// One of `enabled` or `disabled`; Cloudflare may add values. Null when the
 	// zone does not report it.
-	crawlerProtection string	// Whether Cloudflare may collect and share insights about the zone's pages with search and AI services
+	crawlerProtection string
+	// Whether Cloudflare may collect and share insights about the zone's pages with search and AI services
 	//
 	// Null when the zone has stored no explicit choice.
 	siteInsightsSharingEnabled bool
