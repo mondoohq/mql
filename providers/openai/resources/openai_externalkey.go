@@ -7,7 +7,7 @@ import (
 	"context"
 	"slices"
 
-	"github.com/openai/openai-go/v3"
+	"github.com/openai/openai-go/v4"
 	"go.mondoo.com/mql/llx"
 )
 

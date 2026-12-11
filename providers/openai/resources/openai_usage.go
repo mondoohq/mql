@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/openai/openai-go/v3"
-	"github.com/openai/openai-go/v3/packages/param"
+	"github.com/openai/openai-go/v4"
+	"github.com/openai/openai-go/v4/packages/param"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
@@ -315,6 +315,8 @@ type costRow struct {
 	currency     string
 	quantity     *float64
 	quantityUnit *string
+	model        string
+	tokenType    string
 }
 
 // id keys a cost row. The report is grouped by project, line item, API key
@@ -345,6 +347,8 @@ func costPages(ctx context.Context, client *openai.Client, start int64) reportPa
 					apiKeyID: r.APIKeyID, apiSource: r.APISource,
 					amount: r.Amount.Value, currency: r.Amount.Currency,
 					quantityUnit: emptyToNil(string(r.QuantityUnit)),
+					model:        r.Model,
+					tokenType:    r.TokenType,
 				}
 				if r.JSON.Quantity.Valid() {
 					q := r.Quantity
@@ -592,6 +596,8 @@ func costEntryArgs(row costRow) map[string]*llx.RawData {
 		"quantity":     llx.FloatDataPtr(row.quantity),
 		"quantityUnit": llx.StringDataPtr(row.quantityUnit),
 		"apiSource":    llx.StringDataPtr(emptyToNil(row.apiSource)),
+		"model":        llx.StringDataPtr(emptyToNil(row.model)),
+		"tokenType":    llx.StringDataPtr(emptyToNil(row.tokenType)),
 	}
 }
 

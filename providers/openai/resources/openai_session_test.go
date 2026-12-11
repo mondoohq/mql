@@ -6,13 +6,13 @@ package resources
 import (
 	"testing"
 
-	"github.com/openai/openai-go/v3"
+	"github.com/openai/openai-go/v4"
 	"github.com/stretchr/testify/assert"
 )
 
 // No account with access to the beta Agents API was available, so every
 // fixture below is Synthetic: built from the JSON tags and field documentation
-// of openai-go v3.109.0 (betaagent.go, betaagentenvironment.go), not captured
+// of openai-go v3.109.0 and v4.6.0 (betaagent.go, betaagentenvironment.go), not captured
 // from a live response.
 
 // Synthetic: a session at its spend limit in an OpenAI-hosted environment.
@@ -117,4 +117,48 @@ func TestAgentEnvironmentArgs(t *testing.T) {
 	assert.Equal(t, "openai_hosted", args["type"].Value)
 	assert.Equal(t, "suspended", args["status"].Value)
 	assert.Equal(t, map[string]any{"linter": "Runs the linter"}, args["plugins"].Value)
+}
+
+// Synthetic: an active subagent with a usage subtotal, and a closed one the
+// API has no subtotal for.
+func TestSubagentArgs(t *testing.T) {
+	s := decodeJSON[openai.Subagent](t, `{
+		"object": "agent.session.subagent",
+		"id": "sub_1",
+		"session_id": "sess_1",
+		"parent_agent_id": "agent_0001",
+		"name": "researcher",
+		"status": "active",
+		"opened_at": 1764720000,
+		"closed_at": null,
+		"instructions": [{"type": "input_text", "text": "sentinel-subagent-task"}],
+		"usage": {
+			"input_tokens": 1200,
+			"input_tokens_details": {"cached_tokens": 200},
+			"output_tokens": 300,
+			"output_tokens_details": {"reasoning_tokens": 120},
+			"total_tokens": 1500
+		}
+	}`)
+	args := subagentArgs("sess_1", s)
+	assert.Equal(t, "sess_1/subagent/sub_1", args["__id"].Value)
+	assert.Equal(t, "sub_1", args["id"].Value)
+	assert.Equal(t, "researcher", args["name"].Value)
+	assert.Equal(t, "active", args["status"].Value)
+	assert.Equal(t, int64(1764720000), timeValue(t, args, "openedAt").Unix())
+	assert.Equal(t, int64(1200), args["inputTokens"].Value)
+	assert.Equal(t, int64(200), args["cachedInputTokens"].Value)
+	assert.Equal(t, int64(300), args["outputTokens"].Value)
+	assert.Equal(t, int64(120), args["reasoningOutputTokens"].Value)
+	assert.Equal(t, int64(1500), args["totalTokens"].Value)
+	assertNullFields(t, args, "closedAt")
+	assertAbsent(t, args, "sentinel-subagent-task")
+
+	closed := subagentArgs("sess_1", decodeJSON[openai.Subagent](t, `{
+		"id": "sub_2", "parent_agent_id": "agent_0001", "name": null, "status": "closed",
+		"opened_at": 1764720000, "closed_at": 1764723600, "usage": null
+	}`))
+	assert.Equal(t, int64(1764723600), timeValue(t, closed, "closedAt").Unix())
+	assertNullFields(t, closed, "name", "inputTokens", "cachedInputTokens", "outputTokens",
+		"reasoningOutputTokens", "totalTokens")
 }

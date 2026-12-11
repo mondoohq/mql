@@ -6,7 +6,7 @@ package resources
 import (
 	"context"
 
-	"github.com/openai/openai-go/v3"
+	"github.com/openai/openai-go/v4"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
@@ -20,7 +20,8 @@ type mqlOpenaiExternalStorageInternal struct {
 // externalStorageArgs maps an external storage configuration onto resource
 // arguments. Each cloud fills a different set of location fields and leaves
 // the others out, so a field the cloud does not use reads as null. The AWS
-// external id the role trust policy checks is not reported.
+// external id the role trust policy checks and the signing secret of a custom
+// endpoint are not reported; only the hint naming that secret is.
 func externalStorageArgs(c openai.ExternalStorageConfiguration) map[string]*llx.RawData {
 	p := c.Provider
 	return map[string]*llx.RawData{
@@ -43,6 +44,8 @@ func externalStorageArgs(c openai.ExternalStorageConfiguration) map[string]*llx.
 		"workloadIdentityPoolId":        llx.StringDataPtr(emptyToNil(p.WorkloadIdentityPoolID)),
 		"workloadIdentityProviderId":    llx.StringDataPtr(emptyToNil(p.WorkloadIdentityProviderID)),
 		"tenancyOcid":                   llx.StringDataPtr(emptyToNil(p.TenancyOcid)),
+		"endpointUrl":                   llx.StringDataPtr(emptyToNil(p.EndpointURL)),
+		"signingSecretHint":             llx.StringDataPtr(emptyToNil(p.SigningSecretHint)),
 		"createdAt":                     llx.TimeDataPtr(unixToNullableTime(c.CreatedAt)),
 	}
 }

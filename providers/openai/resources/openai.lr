@@ -106,6 +106,46 @@ openai @defaults("organization") @maturity("preview") @root {
   agentSessions() []openai.agent.session
   // OpenAI-hosted agent environments in the project
   agentEnvironments() []openai.agentEnvironment
+  // Memory stores that agents in the project read and write notes in
+  memoryStores() []openai.memoryStore
+  // History stores that index agent sessions in the project for search
+  historyStores() []openai.historyStore
+  // Organization slug (requires admin API key)
+  organizationName() string
+  // Organization display name (requires admin API key)
+  organizationTitle() string
+  // Organization description, empty when none is set (requires admin API key)
+  organizationDescription() string
+  // Whether the organization is a personal organization (requires admin API key)
+  personalOrganization() bool
+  // Organization creation timestamp (requires admin API key)
+  organizationCreatedAt() time
+  // Whether members may create new API keys they own in projects (requires admin API key)
+  //
+  // Null when the organization has no API key governance available.
+  apiKeyCreationUserOwnedProjectKeysAllowed() bool
+  // Whether new API keys may be created for project service accounts (requires admin API key)
+  //
+  // Null when the organization has no API key governance available.
+  apiKeyCreationServiceAccountKeysAllowed() bool
+  // Service tiers requests in the organization may use in addition to standard (requires admin API key)
+  //
+  // For example flex, fast, or ultrafast. The single value all admits every
+  // tier, including tiers OpenAI adds later. An empty list allows only the
+  // standard tier. Project settings and model eligibility still apply.
+  enabledServiceTiers() []string
+  // Model identifiers whose text output the organization watermarks by default (requires admin API key)
+  //
+  // Empty when watermarking is turned off. Projects inherit this selection
+  // unless they set their own.
+  textWatermarkingModelIds() []string
+  // Models whose text output the organization watermarks by default
+  //
+  // The models in textWatermarkingModelIds that the account model list
+  // contains; identifiers it does not list are left out.
+  textWatermarkingModels() []openai.model
+  // Health alert rules owned by the organization (requires admin API key)
+  healthAlertRules() []openai.healthAlertRule
 }
 
 // OpenAI certificate
@@ -512,7 +552,7 @@ openai.skill.version @defaults("version name") @maturity("preview") {
 // OpenAI file
 //
 // File uploaded to the OpenAI platform, used for fine-tuning training
-// data, batch input/output, assistant knowledge retrieval, and vision
+// data, batch input/output, file search knowledge retrieval, and vision
 // inputs. The `purpose` field indicates the file's intended use, and
 // `status` reports whether it has finished processing. Audit these to
 // track what data was uploaded to the organization and for what use.
@@ -660,9 +700,8 @@ openai.fineTuningJob.checkpoint.permission @defaults("createdAt") @maturity("pre
 
 // OpenAI vector store
 //
-// Vector store used for knowledge retrieval in the Assistants API.
-// Vector stores hold file embeddings for semantic search over uploaded
-// files. The `fileCounts` field reports how many files are in each
+// Vector store used for knowledge retrieval through file search. Vector
+// stores hold file embeddings for semantic search over uploaded files. The `fileCounts` field reports how many files are in each
 // processing state, and `expiresAfter` describes any automatic
 // expiration policy attached to the store.
 openai.vectorStore @defaults("id name status") @maturity("preview") {
@@ -856,6 +895,24 @@ openai.project @defaults("id name status") @maturity("preview") {
   certificates() []openai.certificate
   // Customer-managed encryption keys this project is bound to (requires admin API key)
   externalKeys() []openai.externalKey
+  // Model identifiers whose text output the project watermarks (requires admin API key)
+  //
+  // Empty when watermarking is turned off for the project.
+  // textWatermarkingSource says whether the selection is inherited from the
+  // organization.
+  textWatermarkingModelIds() []string
+  // Models whose text output the project watermarks
+  //
+  // The models in textWatermarkingModelIds that the account model list
+  // contains; identifiers it does not list are left out.
+  textWatermarkingModels() []openai.model
+  // Where the project's text watermarking selection comes from (requires admin API key)
+  //
+  // One of organization_default, where the project inherits the organization
+  // selection, or project_override, where the project sets its own.
+  textWatermarkingSource() string
+  // Health alert rules owned by this project (requires admin API key)
+  healthAlertRules() []openai.healthAlertRule
 }
 
 // OpenAI project rate limit
@@ -948,6 +1005,11 @@ openai.project.apiKey @defaults("id name") @maturity("preview") {
   // False for a key whose owner has lost access to the project while the key
   // stays enabled. Null when the API reports neither active nor inactive.
   ownerHasProjectAccess bool
+  // Credential status
+  //
+  // One of active, for an enabled key that has not expired, or inactive, for
+  // a key that has expired, been disabled, or been revoked.
+  status string
   // Organization member that owns the key
   //
   // Null when a service account owns the key, and when the member has since
@@ -1517,6 +1579,17 @@ openai.costEntry @defaults("startingAt lineItem amount currency") @maturity("pre
   // One of agents_api or unlabeled, where unlabeled covers every cost
   // without published source attribution.
   apiSource string
+  // Model the billed product is associated with
+  //
+  // Can differ from the model named in a request, for example a fine-tuned
+  // model. Null when the line item has no model association.
+  model string
+  // Token category billed
+  //
+  // For example input, output, input_cached, input_cache_write_30m,
+  // input_cache_write_12h, or total, and OpenAI may add values. Null when the
+  // category is unknown or does not apply to the line item.
+  tokenType string
 }
 
 // OpenAI agent
@@ -1653,6 +1726,45 @@ openai.agent.session @defaults("id status") @maturity("preview") {
   createdAt time
   // Last activity timestamp
   lastActiveAt time
+  // Subagents spawned in the session
+  subagents() []openai.agent.session.subagent
+}
+
+// Subagent of an OpenAI agent session
+//
+// Agent spawned inside a session by another agent, reported without the task
+// it was given. The `parentAgent` field names the agent that spawned it,
+// `status` whether it is still open, and the token fields its own share of
+// the session usage.
+openai.agent.session.subagent @defaults("name status") @maturity("preview") {
+  // Subagent identifier
+  id string
+  // Nickname the runner assigned, null when unavailable
+  name string
+  // Subagent status
+  //
+  // One of active or closed.
+  status string
+  // Saved agent that spawned the subagent
+  //
+  // Null when the spawning agent is not a saved agent the project lists.
+  parentAgent() openai.agent
+  // Timestamp the subagent was first opened
+  openedAt time
+  // Timestamp the subagent was closed, null while it is active
+  closedAt time
+  // Input tokens used by the subagent's own turns
+  //
+  // Null when the API has no usage figure for the subagent.
+  inputTokens int
+  // Input tokens served from the prompt cache
+  cachedInputTokens int
+  // Output tokens generated in the subagent's own turns
+  outputTokens int
+  // Output tokens spent on reasoning
+  reasoningOutputTokens int
+  // Total input and output tokens
+  totalTokens int
 }
 
 // Tool available to an OpenAI agent
@@ -1663,12 +1775,15 @@ openai.agent.session @defaults("id status") @maturity("preview") {
 // `credential`, and the server tools it is limited to in `allowedTools`, which
 // is empty when every tool the server publishes is allowed. A web_search tool
 // carries its domain allowlist in `allowedDomains` and the source it draws
-// results from in `mode`. The metadata an mcp tool sends alongside its requests
+// results from in `mode`. A memory tool names the store the agent keeps notes
+// in through `memoryStore`, and a history tool the store of past sessions it
+// can search through `historyStore`. The metadata an mcp tool sends alongside its requests
 // is not reported, because it can hold secret values.
 openai.agent.tool @defaults("type serverLabel name") @maturity("preview") {
   // Tool type
   //
-  // One of function, tool_search, programmatic_tool_calling, mcp, or web_search.
+  // One of function, tool_search, programmatic_tool_calling, mcp, web_search,
+  // computer_use, automations, memory, or history.
   type string
   // Name of a function tool, null for every other type
   name string
@@ -1734,6 +1849,20 @@ openai.agent.tool @defaults("type serverLabel name") @maturity("preview") {
   //
   // One of low, medium, or high.
   contextSize string
+  // Additional instructions a memory tool gives the agent for its store
+  //
+  // Null for every type other than memory.
+  instructions string
+  // Memory store a memory tool shares with the agent
+  //
+  // Null for every type other than memory, for a memory tool that creates a
+  // store per session, and when the store is no longer listed in the project.
+  memoryStore() openai.memoryStore
+  // History store a history tool searches
+  //
+  // Null for every type other than history, and when the store is no longer
+  // listed in the project.
+  historyStore() openai.historyStore
 }
 
 // OpenAI vault
@@ -2175,19 +2304,21 @@ openai.agentEnvironment @defaults("id type status") @maturity("preview") {
 // OpenAI customer-managed external storage
 //
 // Cloud storage in the customer's own AWS, Azure, Google Cloud, or Oracle
-// Cloud account that a project stores its data in. The `provider` field names
-// the cloud, `geography` the data residency region, and `status` whether the
-// last validation succeeded. The location fields that apply to the cloud are
-// set next to `region`: `bucket`, `accountId` and `roleArn` for aws;
-// `accountName`, `container`, `resourceGroup`, `subscriptionId` and
-// `tenantId` for azure; `bucket`, `audience` and the `workloadIdentity*`
-// fields for gcp; and `bucket` and `tenancyOcid` for oci.
+// Cloud account, or behind a custom endpoint, that a project stores its data
+// in. The `provider` field names the cloud, `geography` the data residency
+// region, and `status` whether the last validation succeeded. The location
+// fields that apply to the cloud are set next to `region`: `bucket`,
+// `accountId` and `roleArn` for aws; `accountName`, `container`,
+// `resourceGroup`, `subscriptionId` and `tenantId` for azure; `bucket`,
+// `audience` and the `workloadIdentity*` fields for gcp; `bucket` and
+// `tenancyOcid` for oci; and `endpointUrl` and `signingSecretHint` for
+// custom_endpoint.
 openai.externalStorage @defaults("id provider status geography") @maturity("preview") {
   // External storage configuration identifier
   id string
   // Cloud holding the storage
   //
-  // One of aws, azure, gcp, or oci.
+  // One of aws, azure, gcp, oci, or custom_endpoint.
   provider string
   // Validation status
   //
@@ -2253,6 +2384,153 @@ openai.externalStorage @defaults("id provider status geography") @maturity("prev
   //
   // Set when provider is oci.
   tenancyOcid string
+  // URL of a custom storage endpoint
+  //
+  // Set when provider is custom_endpoint.
+  endpointUrl string
+  // Hint identifying the secret requests to the custom endpoint are signed with
+  //
+  // Set when provider is custom_endpoint. The secret itself is not reported.
+  signingSecretHint string
   // Creation timestamp
   createdAt time
+}
+
+// OpenAI health alert rule
+//
+// Rule that watches API health for the organization or a single project and
+// notifies when a metric crosses a threshold. `conditionType` selects the
+// metric: error_rate, prompt_cache_hit_rate, rate_limit_utilization, or
+// service_tier_fallback_rate, and the other `condition*` fields that apply to
+// it are set. The `filter*` fields narrow the traffic the rule watches, and
+// the notification fields say who is told, so a rule that is turned off or
+// reaches nobody can be found.
+openai.healthAlertRule @defaults("name conditionType enabled") @maturity("preview") {
+  // Alert rule identifier
+  id string
+  // Alert rule name
+  name string
+  // Whether the rule is evaluated
+  enabled bool
+  // Metric the rule watches
+  //
+  // One of error_rate, prompt_cache_hit_rate, rate_limit_utilization, or
+  // service_tier_fallback_rate.
+  conditionType string
+  // Threshold at which the rule fires
+  conditionThreshold float
+  // Window in seconds the error rate is measured over
+  //
+  // Set when conditionType is error_rate.
+  conditionWindowSeconds int
+  // Class of HTTP status codes counted as errors
+  //
+  // One of all, 4xx, or 5xx. Set when conditionType is error_rate.
+  conditionStatusClass string
+  // HTTP status codes counted as errors
+  //
+  // Set when conditionType is error_rate.
+  conditionStatusCodes []int
+  // Rate limit metric watched
+  //
+  // One of rpm or tpm. Set when conditionType is rate_limit_utilization.
+  conditionMetric string
+  // Minutes utilization has to stay above the threshold before the rule fires
+  //
+  // Set when conditionType is rate_limit_utilization.
+  conditionConsecutiveMinutes int
+  // Service tier whose fallbacks are counted
+  //
+  // For example fast. Set when conditionType is service_tier_fallback_rate.
+  conditionSourceTier string
+  // Model identifiers the rule is limited to
+  //
+  // Empty when the rule watches every model.
+  filterModelIds []string
+  // Models the rule is limited to
+  //
+  // The models in filterModelIds that the account model list contains;
+  // identifiers it does not list are left out.
+  filterModels() []openai.model
+  // Projects the rule is limited to
+  //
+  // Empty when the rule watches every project. Projects the organization no
+  // longer lists are left out.
+  filterProjects() []openai.project
+  // Service tiers the rule is limited to
+  //
+  // Values such as default, priority, flex, or scale. Empty when the rule
+  // watches every tier.
+  filterServiceTiers []string
+  // Observability tags the rule is limited to
+  //
+  // Empty when the rule watches traffic regardless of tag.
+  filterObservabilityTags []string
+  // Whether the rule sends email notifications
+  emailNotificationsEnabled bool
+  // Addresses email notifications are sent to
+  emailNotificationAddresses []string
+  // Whether email notifications go to the organization owners
+  emailNotifiesOrganizationOwners bool
+  // Whether email notifications go to the project owners
+  emailNotifiesProjectOwners bool
+  // Whether the rule sends webhook notifications
+  webhookNotificationsEnabled bool
+  // Creation timestamp
+  createdAt time
+  // Last update timestamp
+  updatedAt time
+  // Revision number of the rule, raised on every update
+  version int
+}
+
+// OpenAI agent memory store
+//
+// Store of notes that agents in the project read and write across sessions.
+// The `notes` list reports the path and revision of each note without its
+// content, so what agents keep remembering can be inventoried and stale
+// stores found by `createdAt` and the note timestamps.
+openai.memoryStore @defaults("id name") @maturity("preview") {
+  // Memory store identifier
+  id string
+  // Memory store name
+  name string
+  // User-provided metadata key-value pairs
+  metadata map[string]string
+  // Creation timestamp
+  createdAt time
+  // Notes held in the store
+  notes() []openai.memoryStore.note
+}
+
+// Note in an OpenAI agent memory store
+openai.memoryStore.note @defaults("path revision") @maturity("preview") {
+  // Note identifier
+  id string
+  // Path of the note inside the store
+  path string
+  // Revision number, raised on every write
+  revision int
+  // Creation timestamp
+  createdAt time
+  // Last update timestamp
+  updatedAt time
+}
+
+// OpenAI agent history store
+//
+// Store that indexes agent sessions in the project so a history tool can
+// search, list, and read them. The `sessions` list names the sessions the
+// store holds, which bounds what an agent with the store attached can recall.
+openai.historyStore @defaults("id name") @maturity("preview") {
+  // History store identifier
+  id string
+  // History store name
+  name string
+  // User-provided metadata key-value pairs
+  metadata map[string]string
+  // Creation timestamp
+  createdAt time
+  // Agent sessions indexed in the store
+  sessions() []openai.agent.session
 }

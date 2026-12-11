@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/openai/openai-go/v3"
+	"github.com/openai/openai-go/v4"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql"
@@ -19,6 +19,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/openai/connection"
+	"go.mondoo.com/mql/utils/syncx"
 )
 
 func TestUnixToTime(t *testing.T) {
@@ -338,11 +339,18 @@ func setStructuredErrors(t *testing.T, on bool) {
 // that answers every request with the given status.
 func newRefusingRuntime(t *testing.T, status int) *plugin.Runtime {
 	t.Helper()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return newAdminRuntime(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(status)
 		_, _ = fmt.Fprintf(w, `{"error":{"message":"refused","type":"invalid_request_error","code":"%d"}}`, status)
-	}))
+	})
+}
+
+// newAdminRuntime returns a runtime whose admin client talks to a server
+// answering with the given handler.
+func newAdminRuntime(t *testing.T, handler http.HandlerFunc) *plugin.Runtime {
+	t.Helper()
+	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)
 	t.Setenv("OPENAI_API_KEY", "")
 	t.Setenv("OPENAI_ADMIN_KEY", "")
@@ -355,7 +363,7 @@ func newRefusingRuntime(t *testing.T, status int) *plugin.Runtime {
 		connection.BaseURLOption:      srv.URL + "/v1/",
 	}})
 	require.NoError(t, err)
-	return &plugin.Runtime{Connection: conn}
+	return &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}
 }
 
 // Synthetic: status codes from the OpenAI API error reference; no live

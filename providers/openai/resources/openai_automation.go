@@ -7,7 +7,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/openai/openai-go/v3"
+	"github.com/openai/openai-go/v4"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -179,12 +179,15 @@ func newAutomation(runtime *plugin.Runtime, a openai.AutomationUnion) (plugin.Re
 		if target.AgentID == "" && target.JSON.Agent.Valid() {
 			tools := make([]any, 0, len(target.Agent.Tools))
 			for i := range target.Agent.Tools {
-				toolArgs, credentialID := agentToolArgs(a.ID, i, persistedAgentTool(target.Agent.Tools[i]))
+				persisted := persistedAgentTool(target.Agent.Tools[i])
+				toolArgs, credentialID := agentToolArgs(a.ID, i, persisted)
 				mqlTool, err := CreateResource(runtime, "openai.agent.tool", toolArgs)
 				if err != nil {
 					return nil, err
 				}
-				mqlTool.(*mqlOpenaiAgentTool).cacheCredentialID = credentialID
+				tool := mqlTool.(*mqlOpenaiAgentTool)
+				tool.cacheCredentialID = credentialID
+				tool.cacheMemoryStoreID, tool.cacheHistoryStoreID = agentToolStoreIDs(persisted)
 				tools = append(tools, mqlTool)
 			}
 			args["inlineAgentTools"] = llx.ArrayData(tools, types.Resource("openai.agent.tool"))

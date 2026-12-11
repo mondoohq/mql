@@ -7,8 +7,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/openai/openai-go/v3"
-	"github.com/openai/openai-go/v3/packages/pagination"
+	"github.com/openai/openai-go/v4"
+	"github.com/openai/openai-go/v4/packages/pagination"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
@@ -137,6 +137,7 @@ func (r *mqlOpenaiProject) apiKeys() ([]any, error) {
 			"ownerId":       llx.StringData(ownerId),
 
 			"ownerHasProjectAccess": llx.BoolDataPtr(ownerProjectAccess(k.OwnerProjectAccess)),
+			"status":                llx.StringDataPtr(emptyToNil(string(k.Status))),
 		})
 		if err != nil {
 			return nil, err

@@ -51,6 +51,7 @@ const (
 	ResourceOpenaiCostEntry                              string = "openai.costEntry"
 	ResourceOpenaiAgent                                  string = "openai.agent"
 	ResourceOpenaiAgentSession                           string = "openai.agent.session"
+	ResourceOpenaiAgentSessionSubagent                   string = "openai.agent.session.subagent"
 	ResourceOpenaiAgentTool                              string = "openai.agent.tool"
 	ResourceOpenaiVault                                  string = "openai.vault"
 	ResourceOpenaiVaultCredential                        string = "openai.vault.credential"
@@ -61,6 +62,10 @@ const (
 	ResourceOpenaiAutomationInvocation                   string = "openai.automation.invocation"
 	ResourceOpenaiAgentEnvironment                       string = "openai.agentEnvironment"
 	ResourceOpenaiExternalStorage                        string = "openai.externalStorage"
+	ResourceOpenaiHealthAlertRule                        string = "openai.healthAlertRule"
+	ResourceOpenaiMemoryStore                            string = "openai.memoryStore"
+	ResourceOpenaiMemoryStoreNote                        string = "openai.memoryStore.note"
+	ResourceOpenaiHistoryStore                           string = "openai.historyStore"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -207,6 +212,10 @@ func init() {
 			Init:   initOpenaiAgentSession,
 			Create: createOpenaiAgentSession,
 		},
+		"openai.agent.session.subagent": {
+			// to override args, implement: initOpenaiAgentSessionSubagent(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOpenaiAgentSessionSubagent,
+		},
 		"openai.agent.tool": {
 			// to override args, implement: initOpenaiAgentTool(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createOpenaiAgentTool,
@@ -246,6 +255,22 @@ func init() {
 		"openai.externalStorage": {
 			// to override args, implement: initOpenaiExternalStorage(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createOpenaiExternalStorage,
+		},
+		"openai.healthAlertRule": {
+			// to override args, implement: initOpenaiHealthAlertRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOpenaiHealthAlertRule,
+		},
+		"openai.memoryStore": {
+			// to override args, implement: initOpenaiMemoryStore(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOpenaiMemoryStore,
+		},
+		"openai.memoryStore.note": {
+			// to override args, implement: initOpenaiMemoryStoreNote(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOpenaiMemoryStoreNote,
+		},
+		"openai.historyStore": {
+			// to override args, implement: initOpenaiHistoryStore(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOpenaiHistoryStore,
 		},
 	}
 }
@@ -422,6 +447,45 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"openai.agentEnvironments": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenai).GetAgentEnvironments()).ToDataRes(types.Array(types.Resource("openai.agentEnvironment")))
+	},
+	"openai.memoryStores": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenai).GetMemoryStores()).ToDataRes(types.Array(types.Resource("openai.memoryStore")))
+	},
+	"openai.historyStores": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenai).GetHistoryStores()).ToDataRes(types.Array(types.Resource("openai.historyStore")))
+	},
+	"openai.organizationName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenai).GetOrganizationName()).ToDataRes(types.String)
+	},
+	"openai.organizationTitle": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenai).GetOrganizationTitle()).ToDataRes(types.String)
+	},
+	"openai.organizationDescription": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenai).GetOrganizationDescription()).ToDataRes(types.String)
+	},
+	"openai.personalOrganization": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenai).GetPersonalOrganization()).ToDataRes(types.Bool)
+	},
+	"openai.organizationCreatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenai).GetOrganizationCreatedAt()).ToDataRes(types.Time)
+	},
+	"openai.apiKeyCreationUserOwnedProjectKeysAllowed": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenai).GetApiKeyCreationUserOwnedProjectKeysAllowed()).ToDataRes(types.Bool)
+	},
+	"openai.apiKeyCreationServiceAccountKeysAllowed": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenai).GetApiKeyCreationServiceAccountKeysAllowed()).ToDataRes(types.Bool)
+	},
+	"openai.enabledServiceTiers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenai).GetEnabledServiceTiers()).ToDataRes(types.Array(types.String))
+	},
+	"openai.textWatermarkingModelIds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenai).GetTextWatermarkingModelIds()).ToDataRes(types.Array(types.String))
+	},
+	"openai.textWatermarkingModels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenai).GetTextWatermarkingModels()).ToDataRes(types.Array(types.Resource("openai.model")))
+	},
+	"openai.healthAlertRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenai).GetHealthAlertRules()).ToDataRes(types.Array(types.Resource("openai.healthAlertRule")))
 	},
 	"openai.certificate.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiCertificate).GetId()).ToDataRes(types.String)
@@ -978,6 +1042,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openai.project.externalKeys": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiProject).GetExternalKeys()).ToDataRes(types.Array(types.Resource("openai.externalKey")))
 	},
+	"openai.project.textWatermarkingModelIds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiProject).GetTextWatermarkingModelIds()).ToDataRes(types.Array(types.String))
+	},
+	"openai.project.textWatermarkingModels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiProject).GetTextWatermarkingModels()).ToDataRes(types.Array(types.Resource("openai.model")))
+	},
+	"openai.project.textWatermarkingSource": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiProject).GetTextWatermarkingSource()).ToDataRes(types.String)
+	},
+	"openai.project.healthAlertRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiProject).GetHealthAlertRules()).ToDataRes(types.Array(types.Resource("openai.healthAlertRule")))
+	},
 	"openai.project.rateLimit.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiProjectRateLimit).GetId()).ToDataRes(types.String)
 	},
@@ -1049,6 +1125,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"openai.project.apiKey.ownerHasProjectAccess": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiProjectApiKey).GetOwnerHasProjectAccess()).ToDataRes(types.Bool)
+	},
+	"openai.project.apiKey.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiProjectApiKey).GetStatus()).ToDataRes(types.String)
 	},
 	"openai.project.apiKey.owner": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiProjectApiKey).GetOwner()).ToDataRes(types.Resource("openai.organizationUser"))
@@ -1434,6 +1513,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openai.costEntry.apiSource": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiCostEntry).GetApiSource()).ToDataRes(types.String)
 	},
+	"openai.costEntry.model": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiCostEntry).GetModel()).ToDataRes(types.String)
+	},
+	"openai.costEntry.tokenType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiCostEntry).GetTokenType()).ToDataRes(types.String)
+	},
 	"openai.agent.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiAgent).GetId()).ToDataRes(types.String)
 	},
@@ -1545,6 +1630,42 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openai.agent.session.lastActiveAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiAgentSession).GetLastActiveAt()).ToDataRes(types.Time)
 	},
+	"openai.agent.session.subagents": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAgentSession).GetSubagents()).ToDataRes(types.Array(types.Resource("openai.agent.session.subagent")))
+	},
+	"openai.agent.session.subagent.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAgentSessionSubagent).GetId()).ToDataRes(types.String)
+	},
+	"openai.agent.session.subagent.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAgentSessionSubagent).GetName()).ToDataRes(types.String)
+	},
+	"openai.agent.session.subagent.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAgentSessionSubagent).GetStatus()).ToDataRes(types.String)
+	},
+	"openai.agent.session.subagent.parentAgent": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAgentSessionSubagent).GetParentAgent()).ToDataRes(types.Resource("openai.agent"))
+	},
+	"openai.agent.session.subagent.openedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAgentSessionSubagent).GetOpenedAt()).ToDataRes(types.Time)
+	},
+	"openai.agent.session.subagent.closedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAgentSessionSubagent).GetClosedAt()).ToDataRes(types.Time)
+	},
+	"openai.agent.session.subagent.inputTokens": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAgentSessionSubagent).GetInputTokens()).ToDataRes(types.Int)
+	},
+	"openai.agent.session.subagent.cachedInputTokens": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAgentSessionSubagent).GetCachedInputTokens()).ToDataRes(types.Int)
+	},
+	"openai.agent.session.subagent.outputTokens": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAgentSessionSubagent).GetOutputTokens()).ToDataRes(types.Int)
+	},
+	"openai.agent.session.subagent.reasoningOutputTokens": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAgentSessionSubagent).GetReasoningOutputTokens()).ToDataRes(types.Int)
+	},
+	"openai.agent.session.subagent.totalTokens": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAgentSessionSubagent).GetTotalTokens()).ToDataRes(types.Int)
+	},
 	"openai.agent.tool.type": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiAgentTool).GetType()).ToDataRes(types.String)
 	},
@@ -1610,6 +1731,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"openai.agent.tool.contextSize": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiAgentTool).GetContextSize()).ToDataRes(types.String)
+	},
+	"openai.agent.tool.instructions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAgentTool).GetInstructions()).ToDataRes(types.String)
+	},
+	"openai.agent.tool.memoryStore": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAgentTool).GetMemoryStore()).ToDataRes(types.Resource("openai.memoryStore"))
+	},
+	"openai.agent.tool.historyStore": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAgentTool).GetHistoryStore()).ToDataRes(types.Resource("openai.historyStore"))
 	},
 	"openai.vault.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiVault).GetId()).ToDataRes(types.String)
@@ -1959,8 +2089,131 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openai.externalStorage.tenancyOcid": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiExternalStorage).GetTenancyOcid()).ToDataRes(types.String)
 	},
+	"openai.externalStorage.endpointUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiExternalStorage).GetEndpointUrl()).ToDataRes(types.String)
+	},
+	"openai.externalStorage.signingSecretHint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiExternalStorage).GetSigningSecretHint()).ToDataRes(types.String)
+	},
 	"openai.externalStorage.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiExternalStorage).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"openai.healthAlertRule.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiHealthAlertRule).GetId()).ToDataRes(types.String)
+	},
+	"openai.healthAlertRule.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiHealthAlertRule).GetName()).ToDataRes(types.String)
+	},
+	"openai.healthAlertRule.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiHealthAlertRule).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"openai.healthAlertRule.conditionType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiHealthAlertRule).GetConditionType()).ToDataRes(types.String)
+	},
+	"openai.healthAlertRule.conditionThreshold": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiHealthAlertRule).GetConditionThreshold()).ToDataRes(types.Float)
+	},
+	"openai.healthAlertRule.conditionWindowSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiHealthAlertRule).GetConditionWindowSeconds()).ToDataRes(types.Int)
+	},
+	"openai.healthAlertRule.conditionStatusClass": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiHealthAlertRule).GetConditionStatusClass()).ToDataRes(types.String)
+	},
+	"openai.healthAlertRule.conditionStatusCodes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiHealthAlertRule).GetConditionStatusCodes()).ToDataRes(types.Array(types.Int))
+	},
+	"openai.healthAlertRule.conditionMetric": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiHealthAlertRule).GetConditionMetric()).ToDataRes(types.String)
+	},
+	"openai.healthAlertRule.conditionConsecutiveMinutes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiHealthAlertRule).GetConditionConsecutiveMinutes()).ToDataRes(types.Int)
+	},
+	"openai.healthAlertRule.conditionSourceTier": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiHealthAlertRule).GetConditionSourceTier()).ToDataRes(types.String)
+	},
+	"openai.healthAlertRule.filterModelIds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiHealthAlertRule).GetFilterModelIds()).ToDataRes(types.Array(types.String))
+	},
+	"openai.healthAlertRule.filterModels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiHealthAlertRule).GetFilterModels()).ToDataRes(types.Array(types.Resource("openai.model")))
+	},
+	"openai.healthAlertRule.filterProjects": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiHealthAlertRule).GetFilterProjects()).ToDataRes(types.Array(types.Resource("openai.project")))
+	},
+	"openai.healthAlertRule.filterServiceTiers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiHealthAlertRule).GetFilterServiceTiers()).ToDataRes(types.Array(types.String))
+	},
+	"openai.healthAlertRule.filterObservabilityTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiHealthAlertRule).GetFilterObservabilityTags()).ToDataRes(types.Array(types.String))
+	},
+	"openai.healthAlertRule.emailNotificationsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiHealthAlertRule).GetEmailNotificationsEnabled()).ToDataRes(types.Bool)
+	},
+	"openai.healthAlertRule.emailNotificationAddresses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiHealthAlertRule).GetEmailNotificationAddresses()).ToDataRes(types.Array(types.String))
+	},
+	"openai.healthAlertRule.emailNotifiesOrganizationOwners": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiHealthAlertRule).GetEmailNotifiesOrganizationOwners()).ToDataRes(types.Bool)
+	},
+	"openai.healthAlertRule.emailNotifiesProjectOwners": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiHealthAlertRule).GetEmailNotifiesProjectOwners()).ToDataRes(types.Bool)
+	},
+	"openai.healthAlertRule.webhookNotificationsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiHealthAlertRule).GetWebhookNotificationsEnabled()).ToDataRes(types.Bool)
+	},
+	"openai.healthAlertRule.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiHealthAlertRule).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"openai.healthAlertRule.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiHealthAlertRule).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"openai.healthAlertRule.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiHealthAlertRule).GetVersion()).ToDataRes(types.Int)
+	},
+	"openai.memoryStore.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiMemoryStore).GetId()).ToDataRes(types.String)
+	},
+	"openai.memoryStore.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiMemoryStore).GetName()).ToDataRes(types.String)
+	},
+	"openai.memoryStore.metadata": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiMemoryStore).GetMetadata()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"openai.memoryStore.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiMemoryStore).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"openai.memoryStore.notes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiMemoryStore).GetNotes()).ToDataRes(types.Array(types.Resource("openai.memoryStore.note")))
+	},
+	"openai.memoryStore.note.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiMemoryStoreNote).GetId()).ToDataRes(types.String)
+	},
+	"openai.memoryStore.note.path": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiMemoryStoreNote).GetPath()).ToDataRes(types.String)
+	},
+	"openai.memoryStore.note.revision": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiMemoryStoreNote).GetRevision()).ToDataRes(types.Int)
+	},
+	"openai.memoryStore.note.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiMemoryStoreNote).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"openai.memoryStore.note.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiMemoryStoreNote).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"openai.historyStore.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiHistoryStore).GetId()).ToDataRes(types.String)
+	},
+	"openai.historyStore.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiHistoryStore).GetName()).ToDataRes(types.String)
+	},
+	"openai.historyStore.metadata": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiHistoryStore).GetMetadata()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"openai.historyStore.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiHistoryStore).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"openai.historyStore.sessions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiHistoryStore).GetSessions()).ToDataRes(types.Array(types.Resource("openai.agent.session")))
 	},
 }
 
@@ -2116,6 +2369,58 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"openai.agentEnvironments": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenai).AgentEnvironments, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openai.memoryStores": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenai).MemoryStores, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openai.historyStores": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenai).HistoryStores, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openai.organizationName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenai).OrganizationName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.organizationTitle": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenai).OrganizationTitle, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.organizationDescription": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenai).OrganizationDescription, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.personalOrganization": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenai).PersonalOrganization, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openai.organizationCreatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenai).OrganizationCreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"openai.apiKeyCreationUserOwnedProjectKeysAllowed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenai).ApiKeyCreationUserOwnedProjectKeysAllowed, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openai.apiKeyCreationServiceAccountKeysAllowed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenai).ApiKeyCreationServiceAccountKeysAllowed, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openai.enabledServiceTiers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenai).EnabledServiceTiers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openai.textWatermarkingModelIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenai).TextWatermarkingModelIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openai.textWatermarkingModels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenai).TextWatermarkingModels, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openai.healthAlertRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenai).HealthAlertRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"openai.certificate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2926,6 +3231,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpenaiProject).ExternalKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"openai.project.textWatermarkingModelIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiProject).TextWatermarkingModelIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openai.project.textWatermarkingModels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiProject).TextWatermarkingModels, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openai.project.textWatermarkingSource": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiProject).TextWatermarkingSource, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.project.healthAlertRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiProject).HealthAlertRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"openai.project.rateLimit.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenaiProjectRateLimit).__id, ok = v.Value.(string)
 		return
@@ -3032,6 +3353,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"openai.project.apiKey.ownerHasProjectAccess": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenaiProjectApiKey).OwnerHasProjectAccess, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openai.project.apiKey.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiProjectApiKey).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"openai.project.apiKey.owner": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3594,6 +3919,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpenaiCostEntry).ApiSource, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"openai.costEntry.model": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiCostEntry).Model, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.costEntry.tokenType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiCostEntry).TokenType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"openai.agent.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenaiAgent).__id, ok = v.Value.(string)
 		return
@@ -3750,6 +4083,58 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpenaiAgentSession).LastActiveAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"openai.agent.session.subagents": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAgentSession).Subagents, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openai.agent.session.subagent.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAgentSessionSubagent).__id, ok = v.Value.(string)
+		return
+	},
+	"openai.agent.session.subagent.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAgentSessionSubagent).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.agent.session.subagent.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAgentSessionSubagent).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.agent.session.subagent.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAgentSessionSubagent).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.agent.session.subagent.parentAgent": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAgentSessionSubagent).ParentAgent, ok = plugin.RawToTValue[*mqlOpenaiAgent](v.Value, v.Error)
+		return
+	},
+	"openai.agent.session.subagent.openedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAgentSessionSubagent).OpenedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"openai.agent.session.subagent.closedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAgentSessionSubagent).ClosedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"openai.agent.session.subagent.inputTokens": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAgentSessionSubagent).InputTokens, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"openai.agent.session.subagent.cachedInputTokens": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAgentSessionSubagent).CachedInputTokens, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"openai.agent.session.subagent.outputTokens": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAgentSessionSubagent).OutputTokens, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"openai.agent.session.subagent.reasoningOutputTokens": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAgentSessionSubagent).ReasoningOutputTokens, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"openai.agent.session.subagent.totalTokens": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAgentSessionSubagent).TotalTokens, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
 	"openai.agent.tool.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenaiAgentTool).__id, ok = v.Value.(string)
 		return
@@ -3840,6 +4225,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"openai.agent.tool.contextSize": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenaiAgentTool).ContextSize, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.agent.tool.instructions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAgentTool).Instructions, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.agent.tool.memoryStore": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAgentTool).MemoryStore, ok = plugin.RawToTValue[*mqlOpenaiMemoryStore](v.Value, v.Error)
+		return
+	},
+	"openai.agent.tool.historyStore": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAgentTool).HistoryStore, ok = plugin.RawToTValue[*mqlOpenaiHistoryStore](v.Value, v.Error)
 		return
 	},
 	"openai.vault.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -4342,8 +4739,188 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpenaiExternalStorage).TenancyOcid, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"openai.externalStorage.endpointUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiExternalStorage).EndpointUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.externalStorage.signingSecretHint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiExternalStorage).SigningSecretHint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"openai.externalStorage.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenaiExternalStorage).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"openai.healthAlertRule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiHealthAlertRule).__id, ok = v.Value.(string)
+		return
+	},
+	"openai.healthAlertRule.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiHealthAlertRule).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.healthAlertRule.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiHealthAlertRule).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.healthAlertRule.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiHealthAlertRule).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openai.healthAlertRule.conditionType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiHealthAlertRule).ConditionType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.healthAlertRule.conditionThreshold": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiHealthAlertRule).ConditionThreshold, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"openai.healthAlertRule.conditionWindowSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiHealthAlertRule).ConditionWindowSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"openai.healthAlertRule.conditionStatusClass": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiHealthAlertRule).ConditionStatusClass, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.healthAlertRule.conditionStatusCodes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiHealthAlertRule).ConditionStatusCodes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openai.healthAlertRule.conditionMetric": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiHealthAlertRule).ConditionMetric, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.healthAlertRule.conditionConsecutiveMinutes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiHealthAlertRule).ConditionConsecutiveMinutes, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"openai.healthAlertRule.conditionSourceTier": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiHealthAlertRule).ConditionSourceTier, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.healthAlertRule.filterModelIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiHealthAlertRule).FilterModelIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openai.healthAlertRule.filterModels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiHealthAlertRule).FilterModels, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openai.healthAlertRule.filterProjects": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiHealthAlertRule).FilterProjects, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openai.healthAlertRule.filterServiceTiers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiHealthAlertRule).FilterServiceTiers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openai.healthAlertRule.filterObservabilityTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiHealthAlertRule).FilterObservabilityTags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openai.healthAlertRule.emailNotificationsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiHealthAlertRule).EmailNotificationsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openai.healthAlertRule.emailNotificationAddresses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiHealthAlertRule).EmailNotificationAddresses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openai.healthAlertRule.emailNotifiesOrganizationOwners": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiHealthAlertRule).EmailNotifiesOrganizationOwners, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openai.healthAlertRule.emailNotifiesProjectOwners": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiHealthAlertRule).EmailNotifiesProjectOwners, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openai.healthAlertRule.webhookNotificationsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiHealthAlertRule).WebhookNotificationsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openai.healthAlertRule.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiHealthAlertRule).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"openai.healthAlertRule.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiHealthAlertRule).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"openai.healthAlertRule.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiHealthAlertRule).Version, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"openai.memoryStore.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiMemoryStore).__id, ok = v.Value.(string)
+		return
+	},
+	"openai.memoryStore.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiMemoryStore).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.memoryStore.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiMemoryStore).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.memoryStore.metadata": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiMemoryStore).Metadata, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"openai.memoryStore.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiMemoryStore).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"openai.memoryStore.notes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiMemoryStore).Notes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openai.memoryStore.note.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiMemoryStoreNote).__id, ok = v.Value.(string)
+		return
+	},
+	"openai.memoryStore.note.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiMemoryStoreNote).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.memoryStore.note.path": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiMemoryStoreNote).Path, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.memoryStore.note.revision": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiMemoryStoreNote).Revision, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"openai.memoryStore.note.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiMemoryStoreNote).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"openai.memoryStore.note.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiMemoryStoreNote).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"openai.historyStore.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiHistoryStore).__id, ok = v.Value.(string)
+		return
+	},
+	"openai.historyStore.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiHistoryStore).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.historyStore.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiHistoryStore).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.historyStore.metadata": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiHistoryStore).Metadata, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"openai.historyStore.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiHistoryStore).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"openai.historyStore.sessions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiHistoryStore).Sessions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 }
@@ -4375,41 +4952,54 @@ type mqlOpenai struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlOpenaiInternal
-	Organization                  plugin.TValue[string]
-	ProjectId                     plugin.TValue[string]
-	ApiKeyProject                 plugin.TValue[*mqlOpenaiProject]
-	Models                        plugin.TValue[[]any]
-	Files                         plugin.TValue[[]any]
-	FineTuningJobs                plugin.TValue[[]any]
-	VectorStores                  plugin.TValue[[]any]
-	Projects                      plugin.TValue[[]any]
-	Users                         plugin.TValue[[]any]
-	Invites                       plugin.TValue[[]any]
-	AuditLogs                     plugin.TValue[[]any]
-	UsageReport                   plugin.TValue[[]any]
-	CostReport                    plugin.TValue[[]any]
-	AdminApiKeys                  plugin.TValue[[]any]
-	Roles                         plugin.TValue[[]any]
-	Groups                        plugin.TValue[[]any]
-	DataRetentionType             plugin.TValue[string]
-	SpendLimitAmount              plugin.TValue[int64]
-	SpendLimitCurrency            plugin.TValue[string]
-	SpendLimitInterval            plugin.TValue[string]
-	SpendLimitEnforcement         plugin.TValue[string]
-	SpendAlerts                   plugin.TValue[[]any]
-	Certificates                  plugin.TValue[[]any]
-	ExternalKeys                  plugin.TValue[[]any]
-	WorkloadIdentityProviders     plugin.TValue[[]any]
-	ExternalStorageConfigurations plugin.TValue[[]any]
-	Containers                    plugin.TValue[[]any]
-	Batches                       plugin.TValue[[]any]
-	Skills                        plugin.TValue[[]any]
-	Agents                        plugin.TValue[[]any]
-	Vaults                        plugin.TValue[[]any]
-	EnvironmentTemplates          plugin.TValue[[]any]
-	Automations                   plugin.TValue[[]any]
-	AgentSessions                 plugin.TValue[[]any]
-	AgentEnvironments             plugin.TValue[[]any]
+	Organization                              plugin.TValue[string]
+	ProjectId                                 plugin.TValue[string]
+	ApiKeyProject                             plugin.TValue[*mqlOpenaiProject]
+	Models                                    plugin.TValue[[]any]
+	Files                                     plugin.TValue[[]any]
+	FineTuningJobs                            plugin.TValue[[]any]
+	VectorStores                              plugin.TValue[[]any]
+	Projects                                  plugin.TValue[[]any]
+	Users                                     plugin.TValue[[]any]
+	Invites                                   plugin.TValue[[]any]
+	AuditLogs                                 plugin.TValue[[]any]
+	UsageReport                               plugin.TValue[[]any]
+	CostReport                                plugin.TValue[[]any]
+	AdminApiKeys                              plugin.TValue[[]any]
+	Roles                                     plugin.TValue[[]any]
+	Groups                                    plugin.TValue[[]any]
+	DataRetentionType                         plugin.TValue[string]
+	SpendLimitAmount                          plugin.TValue[int64]
+	SpendLimitCurrency                        plugin.TValue[string]
+	SpendLimitInterval                        plugin.TValue[string]
+	SpendLimitEnforcement                     plugin.TValue[string]
+	SpendAlerts                               plugin.TValue[[]any]
+	Certificates                              plugin.TValue[[]any]
+	ExternalKeys                              plugin.TValue[[]any]
+	WorkloadIdentityProviders                 plugin.TValue[[]any]
+	ExternalStorageConfigurations             plugin.TValue[[]any]
+	Containers                                plugin.TValue[[]any]
+	Batches                                   plugin.TValue[[]any]
+	Skills                                    plugin.TValue[[]any]
+	Agents                                    plugin.TValue[[]any]
+	Vaults                                    plugin.TValue[[]any]
+	EnvironmentTemplates                      plugin.TValue[[]any]
+	Automations                               plugin.TValue[[]any]
+	AgentSessions                             plugin.TValue[[]any]
+	AgentEnvironments                         plugin.TValue[[]any]
+	MemoryStores                              plugin.TValue[[]any]
+	HistoryStores                             plugin.TValue[[]any]
+	OrganizationName                          plugin.TValue[string]
+	OrganizationTitle                         plugin.TValue[string]
+	OrganizationDescription                   plugin.TValue[string]
+	PersonalOrganization                      plugin.TValue[bool]
+	OrganizationCreatedAt                     plugin.TValue[*time.Time]
+	ApiKeyCreationUserOwnedProjectKeysAllowed plugin.TValue[bool]
+	ApiKeyCreationServiceAccountKeysAllowed   plugin.TValue[bool]
+	EnabledServiceTiers                       plugin.TValue[[]any]
+	TextWatermarkingModelIds                  plugin.TValue[[]any]
+	TextWatermarkingModels                    plugin.TValue[[]any]
+	HealthAlertRules                          plugin.TValue[[]any]
 }
 
 // createOpenai creates a new instance of this resource
@@ -4936,6 +5526,124 @@ func (c *mqlOpenai) GetAgentEnvironments() *plugin.TValue[[]any] {
 		}
 
 		return c.agentEnvironments()
+	})
+}
+
+func (c *mqlOpenai) GetMemoryStores() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.MemoryStores, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openai", c.__id, "memoryStores")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.memoryStores()
+	})
+}
+
+func (c *mqlOpenai) GetHistoryStores() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.HistoryStores, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openai", c.__id, "historyStores")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.historyStores()
+	})
+}
+
+func (c *mqlOpenai) GetOrganizationName() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.OrganizationName, func() (string, error) {
+		return c.organizationName()
+	})
+}
+
+func (c *mqlOpenai) GetOrganizationTitle() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.OrganizationTitle, func() (string, error) {
+		return c.organizationTitle()
+	})
+}
+
+func (c *mqlOpenai) GetOrganizationDescription() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.OrganizationDescription, func() (string, error) {
+		return c.organizationDescription()
+	})
+}
+
+func (c *mqlOpenai) GetPersonalOrganization() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.PersonalOrganization, func() (bool, error) {
+		return c.personalOrganization()
+	})
+}
+
+func (c *mqlOpenai) GetOrganizationCreatedAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.OrganizationCreatedAt, func() (*time.Time, error) {
+		return c.organizationCreatedAt()
+	})
+}
+
+func (c *mqlOpenai) GetApiKeyCreationUserOwnedProjectKeysAllowed() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ApiKeyCreationUserOwnedProjectKeysAllowed, func() (bool, error) {
+		return c.apiKeyCreationUserOwnedProjectKeysAllowed()
+	})
+}
+
+func (c *mqlOpenai) GetApiKeyCreationServiceAccountKeysAllowed() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ApiKeyCreationServiceAccountKeysAllowed, func() (bool, error) {
+		return c.apiKeyCreationServiceAccountKeysAllowed()
+	})
+}
+
+func (c *mqlOpenai) GetEnabledServiceTiers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.EnabledServiceTiers, func() ([]any, error) {
+		return c.enabledServiceTiers()
+	})
+}
+
+func (c *mqlOpenai) GetTextWatermarkingModelIds() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TextWatermarkingModelIds, func() ([]any, error) {
+		return c.textWatermarkingModelIds()
+	})
+}
+
+func (c *mqlOpenai) GetTextWatermarkingModels() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TextWatermarkingModels, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openai", c.__id, "textWatermarkingModels")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.textWatermarkingModels()
+	})
+}
+
+func (c *mqlOpenai) GetHealthAlertRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.HealthAlertRules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openai", c.__id, "healthAlertRules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.healthAlertRules()
 	})
 }
 
@@ -6575,36 +7283,40 @@ type mqlOpenaiProject struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlOpenaiProjectInternal
-	Id                      plugin.TValue[string]
-	Name                    plugin.TValue[string]
-	Status                  plugin.TValue[string]
-	CreatedAt               plugin.TValue[*time.Time]
-	ArchivedAt              plugin.TValue[*time.Time]
-	Residency               plugin.TValue[string]
-	ApiKeys                 plugin.TValue[[]any]
-	ServiceAccounts         plugin.TValue[[]any]
-	Users                   plugin.TValue[[]any]
-	Groups                  plugin.TValue[[]any]
-	Roles                   plugin.TValue[[]any]
-	DataRetentionType       plugin.TValue[string]
-	ModelPermissionMode     plugin.TValue[string]
-	ModelPermissionModelIds plugin.TValue[[]any]
-	ModelPermissionModels   plugin.TValue[[]any]
-	CodeInterpreterEnabled  plugin.TValue[bool]
-	FileSearchEnabled       plugin.TValue[bool]
-	ImageGenerationEnabled  plugin.TValue[bool]
-	McpEnabled              plugin.TValue[bool]
-	WebSearchEnabled        plugin.TValue[bool]
-	RateLimits              plugin.TValue[[]any]
-	DefaultServiceTier      plugin.TValue[string]
-	EnabledServiceTiers     plugin.TValue[[]any]
-	SpendLimitAmount        plugin.TValue[int64]
-	SpendLimitCurrency      plugin.TValue[string]
-	SpendLimitInterval      plugin.TValue[string]
-	SpendLimitEnforcement   plugin.TValue[string]
-	SpendAlerts             plugin.TValue[[]any]
-	Certificates            plugin.TValue[[]any]
-	ExternalKeys            plugin.TValue[[]any]
+	Id                       plugin.TValue[string]
+	Name                     plugin.TValue[string]
+	Status                   plugin.TValue[string]
+	CreatedAt                plugin.TValue[*time.Time]
+	ArchivedAt               plugin.TValue[*time.Time]
+	Residency                plugin.TValue[string]
+	ApiKeys                  plugin.TValue[[]any]
+	ServiceAccounts          plugin.TValue[[]any]
+	Users                    plugin.TValue[[]any]
+	Groups                   plugin.TValue[[]any]
+	Roles                    plugin.TValue[[]any]
+	DataRetentionType        plugin.TValue[string]
+	ModelPermissionMode      plugin.TValue[string]
+	ModelPermissionModelIds  plugin.TValue[[]any]
+	ModelPermissionModels    plugin.TValue[[]any]
+	CodeInterpreterEnabled   plugin.TValue[bool]
+	FileSearchEnabled        plugin.TValue[bool]
+	ImageGenerationEnabled   plugin.TValue[bool]
+	McpEnabled               plugin.TValue[bool]
+	WebSearchEnabled         plugin.TValue[bool]
+	RateLimits               plugin.TValue[[]any]
+	DefaultServiceTier       plugin.TValue[string]
+	EnabledServiceTiers      plugin.TValue[[]any]
+	SpendLimitAmount         plugin.TValue[int64]
+	SpendLimitCurrency       plugin.TValue[string]
+	SpendLimitInterval       plugin.TValue[string]
+	SpendLimitEnforcement    plugin.TValue[string]
+	SpendAlerts              plugin.TValue[[]any]
+	Certificates             plugin.TValue[[]any]
+	ExternalKeys             plugin.TValue[[]any]
+	TextWatermarkingModelIds plugin.TValue[[]any]
+	TextWatermarkingModels   plugin.TValue[[]any]
+	TextWatermarkingSource   plugin.TValue[string]
+	HealthAlertRules         plugin.TValue[[]any]
 }
 
 // createOpenaiProject creates a new instance of this resource
@@ -6907,6 +7619,50 @@ func (c *mqlOpenaiProject) GetExternalKeys() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlOpenaiProject) GetTextWatermarkingModelIds() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TextWatermarkingModelIds, func() ([]any, error) {
+		return c.textWatermarkingModelIds()
+	})
+}
+
+func (c *mqlOpenaiProject) GetTextWatermarkingModels() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TextWatermarkingModels, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openai.project", c.__id, "textWatermarkingModels")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.textWatermarkingModels()
+	})
+}
+
+func (c *mqlOpenaiProject) GetTextWatermarkingSource() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.TextWatermarkingSource, func() (string, error) {
+		return c.textWatermarkingSource()
+	})
+}
+
+func (c *mqlOpenaiProject) GetHealthAlertRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.HealthAlertRules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openai.project", c.__id, "healthAlertRules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.healthAlertRules()
+	})
+}
+
 // mqlOpenaiProjectRateLimit for the openai.project.rateLimit resource
 type mqlOpenaiProjectRateLimit struct {
 	MqlRuntime *plugin.Runtime
@@ -7082,6 +7838,7 @@ type mqlOpenaiProjectApiKey struct {
 	OwnerName             plugin.TValue[string]
 	OwnerId               plugin.TValue[string]
 	OwnerHasProjectAccess plugin.TValue[bool]
+	Status                plugin.TValue[string]
 	Owner                 plugin.TValue[*mqlOpenaiOrganizationUser]
 	ServiceAccount        plugin.TValue[*mqlOpenaiProjectServiceAccount]
 	UsageReport           plugin.TValue[[]any]
@@ -7157,6 +7914,10 @@ func (c *mqlOpenaiProjectApiKey) GetOwnerId() *plugin.TValue[string] {
 
 func (c *mqlOpenaiProjectApiKey) GetOwnerHasProjectAccess() *plugin.TValue[bool] {
 	return &c.OwnerHasProjectAccess
+}
+
+func (c *mqlOpenaiProjectApiKey) GetStatus() *plugin.TValue[string] {
+	return &c.Status
 }
 
 func (c *mqlOpenaiProjectApiKey) GetOwner() *plugin.TValue[*mqlOpenaiOrganizationUser] {
@@ -8478,6 +9239,8 @@ type mqlOpenaiCostEntry struct {
 	Project      plugin.TValue[*mqlOpenaiProject]
 	ApiKey       plugin.TValue[*mqlOpenaiProjectApiKey]
 	ApiSource    plugin.TValue[string]
+	Model        plugin.TValue[string]
+	TokenType    plugin.TValue[string]
 }
 
 // createOpenaiCostEntry creates a new instance of this resource
@@ -8574,6 +9337,14 @@ func (c *mqlOpenaiCostEntry) GetApiKey() *plugin.TValue[*mqlOpenaiProjectApiKey]
 
 func (c *mqlOpenaiCostEntry) GetApiSource() *plugin.TValue[string] {
 	return &c.ApiSource
+}
+
+func (c *mqlOpenaiCostEntry) GetModel() *plugin.TValue[string] {
+	return &c.Model
+}
+
+func (c *mqlOpenaiCostEntry) GetTokenType() *plugin.TValue[string] {
+	return &c.TokenType
 }
 
 // mqlOpenaiAgent for the openai.agent resource
@@ -8745,6 +9516,7 @@ type mqlOpenaiAgentSession struct {
 	Metadata              plugin.TValue[map[string]any]
 	CreatedAt             plugin.TValue[*time.Time]
 	LastActiveAt          plugin.TValue[*time.Time]
+	Subagents             plugin.TValue[[]any]
 }
 
 // createOpenaiAgentSession creates a new instance of this resource
@@ -8899,6 +9671,128 @@ func (c *mqlOpenaiAgentSession) GetLastActiveAt() *plugin.TValue[*time.Time] {
 	return &c.LastActiveAt
 }
 
+func (c *mqlOpenaiAgentSession) GetSubagents() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Subagents, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openai.agent.session", c.__id, "subagents")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.subagents()
+	})
+}
+
+// mqlOpenaiAgentSessionSubagent for the openai.agent.session.subagent resource
+type mqlOpenaiAgentSessionSubagent struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOpenaiAgentSessionSubagentInternal
+	Id                    plugin.TValue[string]
+	Name                  plugin.TValue[string]
+	Status                plugin.TValue[string]
+	ParentAgent           plugin.TValue[*mqlOpenaiAgent]
+	OpenedAt              plugin.TValue[*time.Time]
+	ClosedAt              plugin.TValue[*time.Time]
+	InputTokens           plugin.TValue[int64]
+	CachedInputTokens     plugin.TValue[int64]
+	OutputTokens          plugin.TValue[int64]
+	ReasoningOutputTokens plugin.TValue[int64]
+	TotalTokens           plugin.TValue[int64]
+}
+
+// createOpenaiAgentSessionSubagent creates a new instance of this resource
+func createOpenaiAgentSessionSubagent(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOpenaiAgentSessionSubagent{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("openai.agent.session.subagent", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOpenaiAgentSessionSubagent) MqlName() string {
+	return "openai.agent.session.subagent"
+}
+
+func (c *mqlOpenaiAgentSessionSubagent) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOpenaiAgentSessionSubagent) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOpenaiAgentSessionSubagent) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOpenaiAgentSessionSubagent) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlOpenaiAgentSessionSubagent) GetParentAgent() *plugin.TValue[*mqlOpenaiAgent] {
+	return plugin.GetOrCompute[*mqlOpenaiAgent](&c.ParentAgent, func() (*mqlOpenaiAgent, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openai.agent.session.subagent", c.__id, "parentAgent")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenaiAgent), nil
+			}
+		}
+
+		return c.parentAgent()
+	})
+}
+
+func (c *mqlOpenaiAgentSessionSubagent) GetOpenedAt() *plugin.TValue[*time.Time] {
+	return &c.OpenedAt
+}
+
+func (c *mqlOpenaiAgentSessionSubagent) GetClosedAt() *plugin.TValue[*time.Time] {
+	return &c.ClosedAt
+}
+
+func (c *mqlOpenaiAgentSessionSubagent) GetInputTokens() *plugin.TValue[int64] {
+	return &c.InputTokens
+}
+
+func (c *mqlOpenaiAgentSessionSubagent) GetCachedInputTokens() *plugin.TValue[int64] {
+	return &c.CachedInputTokens
+}
+
+func (c *mqlOpenaiAgentSessionSubagent) GetOutputTokens() *plugin.TValue[int64] {
+	return &c.OutputTokens
+}
+
+func (c *mqlOpenaiAgentSessionSubagent) GetReasoningOutputTokens() *plugin.TValue[int64] {
+	return &c.ReasoningOutputTokens
+}
+
+func (c *mqlOpenaiAgentSessionSubagent) GetTotalTokens() *plugin.TValue[int64] {
+	return &c.TotalTokens
+}
+
 // mqlOpenaiAgentTool for the openai.agent.tool resource
 type mqlOpenaiAgentTool struct {
 	MqlRuntime *plugin.Runtime
@@ -8926,6 +9820,9 @@ type mqlOpenaiAgentTool struct {
 	AllowedDomains       plugin.TValue[[]any]
 	Mode                 plugin.TValue[string]
 	ContextSize          plugin.TValue[string]
+	Instructions         plugin.TValue[string]
+	MemoryStore          plugin.TValue[*mqlOpenaiMemoryStore]
+	HistoryStore         plugin.TValue[*mqlOpenaiHistoryStore]
 }
 
 // createOpenaiAgentTool creates a new instance of this resource
@@ -9058,6 +9955,42 @@ func (c *mqlOpenaiAgentTool) GetMode() *plugin.TValue[string] {
 
 func (c *mqlOpenaiAgentTool) GetContextSize() *plugin.TValue[string] {
 	return &c.ContextSize
+}
+
+func (c *mqlOpenaiAgentTool) GetInstructions() *plugin.TValue[string] {
+	return &c.Instructions
+}
+
+func (c *mqlOpenaiAgentTool) GetMemoryStore() *plugin.TValue[*mqlOpenaiMemoryStore] {
+	return plugin.GetOrCompute[*mqlOpenaiMemoryStore](&c.MemoryStore, func() (*mqlOpenaiMemoryStore, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openai.agent.tool", c.__id, "memoryStore")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenaiMemoryStore), nil
+			}
+		}
+
+		return c.memoryStore()
+	})
+}
+
+func (c *mqlOpenaiAgentTool) GetHistoryStore() *plugin.TValue[*mqlOpenaiHistoryStore] {
+	return plugin.GetOrCompute[*mqlOpenaiHistoryStore](&c.HistoryStore, func() (*mqlOpenaiHistoryStore, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openai.agent.tool", c.__id, "historyStore")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenaiHistoryStore), nil
+			}
+		}
+
+		return c.historyStore()
+	})
 }
 
 // mqlOpenaiVault for the openai.vault resource
@@ -10001,6 +10934,8 @@ type mqlOpenaiExternalStorage struct {
 	WorkloadIdentityPoolId        plugin.TValue[string]
 	WorkloadIdentityProviderId    plugin.TValue[string]
 	TenancyOcid                   plugin.TValue[string]
+	EndpointUrl                   plugin.TValue[string]
+	SigningSecretHint             plugin.TValue[string]
 	CreatedAt                     plugin.TValue[*time.Time]
 }
 
@@ -10124,6 +11059,413 @@ func (c *mqlOpenaiExternalStorage) GetTenancyOcid() *plugin.TValue[string] {
 	return &c.TenancyOcid
 }
 
+func (c *mqlOpenaiExternalStorage) GetEndpointUrl() *plugin.TValue[string] {
+	return &c.EndpointUrl
+}
+
+func (c *mqlOpenaiExternalStorage) GetSigningSecretHint() *plugin.TValue[string] {
+	return &c.SigningSecretHint
+}
+
 func (c *mqlOpenaiExternalStorage) GetCreatedAt() *plugin.TValue[*time.Time] {
 	return &c.CreatedAt
+}
+
+// mqlOpenaiHealthAlertRule for the openai.healthAlertRule resource
+type mqlOpenaiHealthAlertRule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOpenaiHealthAlertRuleInternal
+	Id                              plugin.TValue[string]
+	Name                            plugin.TValue[string]
+	Enabled                         plugin.TValue[bool]
+	ConditionType                   plugin.TValue[string]
+	ConditionThreshold              plugin.TValue[float64]
+	ConditionWindowSeconds          plugin.TValue[int64]
+	ConditionStatusClass            plugin.TValue[string]
+	ConditionStatusCodes            plugin.TValue[[]any]
+	ConditionMetric                 plugin.TValue[string]
+	ConditionConsecutiveMinutes     plugin.TValue[int64]
+	ConditionSourceTier             plugin.TValue[string]
+	FilterModelIds                  plugin.TValue[[]any]
+	FilterModels                    plugin.TValue[[]any]
+	FilterProjects                  plugin.TValue[[]any]
+	FilterServiceTiers              plugin.TValue[[]any]
+	FilterObservabilityTags         plugin.TValue[[]any]
+	EmailNotificationsEnabled       plugin.TValue[bool]
+	EmailNotificationAddresses      plugin.TValue[[]any]
+	EmailNotifiesOrganizationOwners plugin.TValue[bool]
+	EmailNotifiesProjectOwners      plugin.TValue[bool]
+	WebhookNotificationsEnabled     plugin.TValue[bool]
+	CreatedAt                       plugin.TValue[*time.Time]
+	UpdatedAt                       plugin.TValue[*time.Time]
+	Version                         plugin.TValue[int64]
+}
+
+// createOpenaiHealthAlertRule creates a new instance of this resource
+func createOpenaiHealthAlertRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOpenaiHealthAlertRule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("openai.healthAlertRule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOpenaiHealthAlertRule) MqlName() string {
+	return "openai.healthAlertRule"
+}
+
+func (c *mqlOpenaiHealthAlertRule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOpenaiHealthAlertRule) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOpenaiHealthAlertRule) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOpenaiHealthAlertRule) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlOpenaiHealthAlertRule) GetConditionType() *plugin.TValue[string] {
+	return &c.ConditionType
+}
+
+func (c *mqlOpenaiHealthAlertRule) GetConditionThreshold() *plugin.TValue[float64] {
+	return &c.ConditionThreshold
+}
+
+func (c *mqlOpenaiHealthAlertRule) GetConditionWindowSeconds() *plugin.TValue[int64] {
+	return &c.ConditionWindowSeconds
+}
+
+func (c *mqlOpenaiHealthAlertRule) GetConditionStatusClass() *plugin.TValue[string] {
+	return &c.ConditionStatusClass
+}
+
+func (c *mqlOpenaiHealthAlertRule) GetConditionStatusCodes() *plugin.TValue[[]any] {
+	return &c.ConditionStatusCodes
+}
+
+func (c *mqlOpenaiHealthAlertRule) GetConditionMetric() *plugin.TValue[string] {
+	return &c.ConditionMetric
+}
+
+func (c *mqlOpenaiHealthAlertRule) GetConditionConsecutiveMinutes() *plugin.TValue[int64] {
+	return &c.ConditionConsecutiveMinutes
+}
+
+func (c *mqlOpenaiHealthAlertRule) GetConditionSourceTier() *plugin.TValue[string] {
+	return &c.ConditionSourceTier
+}
+
+func (c *mqlOpenaiHealthAlertRule) GetFilterModelIds() *plugin.TValue[[]any] {
+	return &c.FilterModelIds
+}
+
+func (c *mqlOpenaiHealthAlertRule) GetFilterModels() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.FilterModels, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openai.healthAlertRule", c.__id, "filterModels")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.filterModels()
+	})
+}
+
+func (c *mqlOpenaiHealthAlertRule) GetFilterProjects() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.FilterProjects, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openai.healthAlertRule", c.__id, "filterProjects")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.filterProjects()
+	})
+}
+
+func (c *mqlOpenaiHealthAlertRule) GetFilterServiceTiers() *plugin.TValue[[]any] {
+	return &c.FilterServiceTiers
+}
+
+func (c *mqlOpenaiHealthAlertRule) GetFilterObservabilityTags() *plugin.TValue[[]any] {
+	return &c.FilterObservabilityTags
+}
+
+func (c *mqlOpenaiHealthAlertRule) GetEmailNotificationsEnabled() *plugin.TValue[bool] {
+	return &c.EmailNotificationsEnabled
+}
+
+func (c *mqlOpenaiHealthAlertRule) GetEmailNotificationAddresses() *plugin.TValue[[]any] {
+	return &c.EmailNotificationAddresses
+}
+
+func (c *mqlOpenaiHealthAlertRule) GetEmailNotifiesOrganizationOwners() *plugin.TValue[bool] {
+	return &c.EmailNotifiesOrganizationOwners
+}
+
+func (c *mqlOpenaiHealthAlertRule) GetEmailNotifiesProjectOwners() *plugin.TValue[bool] {
+	return &c.EmailNotifiesProjectOwners
+}
+
+func (c *mqlOpenaiHealthAlertRule) GetWebhookNotificationsEnabled() *plugin.TValue[bool] {
+	return &c.WebhookNotificationsEnabled
+}
+
+func (c *mqlOpenaiHealthAlertRule) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlOpenaiHealthAlertRule) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlOpenaiHealthAlertRule) GetVersion() *plugin.TValue[int64] {
+	return &c.Version
+}
+
+// mqlOpenaiMemoryStore for the openai.memoryStore resource
+type mqlOpenaiMemoryStore struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOpenaiMemoryStoreInternal it will be used here
+	Id        plugin.TValue[string]
+	Name      plugin.TValue[string]
+	Metadata  plugin.TValue[map[string]any]
+	CreatedAt plugin.TValue[*time.Time]
+	Notes     plugin.TValue[[]any]
+}
+
+// createOpenaiMemoryStore creates a new instance of this resource
+func createOpenaiMemoryStore(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOpenaiMemoryStore{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("openai.memoryStore", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOpenaiMemoryStore) MqlName() string {
+	return "openai.memoryStore"
+}
+
+func (c *mqlOpenaiMemoryStore) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOpenaiMemoryStore) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOpenaiMemoryStore) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOpenaiMemoryStore) GetMetadata() *plugin.TValue[map[string]any] {
+	return &c.Metadata
+}
+
+func (c *mqlOpenaiMemoryStore) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlOpenaiMemoryStore) GetNotes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Notes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openai.memoryStore", c.__id, "notes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.notes()
+	})
+}
+
+// mqlOpenaiMemoryStoreNote for the openai.memoryStore.note resource
+type mqlOpenaiMemoryStoreNote struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOpenaiMemoryStoreNoteInternal it will be used here
+	Id        plugin.TValue[string]
+	Path      plugin.TValue[string]
+	Revision  plugin.TValue[int64]
+	CreatedAt plugin.TValue[*time.Time]
+	UpdatedAt plugin.TValue[*time.Time]
+}
+
+// createOpenaiMemoryStoreNote creates a new instance of this resource
+func createOpenaiMemoryStoreNote(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOpenaiMemoryStoreNote{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("openai.memoryStore.note", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOpenaiMemoryStoreNote) MqlName() string {
+	return "openai.memoryStore.note"
+}
+
+func (c *mqlOpenaiMemoryStoreNote) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOpenaiMemoryStoreNote) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOpenaiMemoryStoreNote) GetPath() *plugin.TValue[string] {
+	return &c.Path
+}
+
+func (c *mqlOpenaiMemoryStoreNote) GetRevision() *plugin.TValue[int64] {
+	return &c.Revision
+}
+
+func (c *mqlOpenaiMemoryStoreNote) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlOpenaiMemoryStoreNote) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlOpenaiHistoryStore for the openai.historyStore resource
+type mqlOpenaiHistoryStore struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOpenaiHistoryStoreInternal it will be used here
+	Id        plugin.TValue[string]
+	Name      plugin.TValue[string]
+	Metadata  plugin.TValue[map[string]any]
+	CreatedAt plugin.TValue[*time.Time]
+	Sessions  plugin.TValue[[]any]
+}
+
+// createOpenaiHistoryStore creates a new instance of this resource
+func createOpenaiHistoryStore(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOpenaiHistoryStore{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("openai.historyStore", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOpenaiHistoryStore) MqlName() string {
+	return "openai.historyStore"
+}
+
+func (c *mqlOpenaiHistoryStore) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOpenaiHistoryStore) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOpenaiHistoryStore) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOpenaiHistoryStore) GetMetadata() *plugin.TValue[map[string]any] {
+	return &c.Metadata
+}
+
+func (c *mqlOpenaiHistoryStore) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlOpenaiHistoryStore) GetSessions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Sessions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openai.historyStore", c.__id, "sessions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.sessions()
+	})
 }
