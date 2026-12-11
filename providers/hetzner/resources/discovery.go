@@ -48,7 +48,7 @@ func Discover(runtime *plugin.Runtime) (*inventory.Inventory, error) {
 			assets = append(assets, childAsset(
 				connection.FirewallPlatform(),
 				c.NewFirewallIdentifier(idStr),
-				"Hetzner Firewall "+fw.Name,
+				fw.Name,
 				connection.OptionFirewall, idStr,
 			))
 		}
@@ -66,7 +66,7 @@ func Discover(runtime *plugin.Runtime) (*inventory.Inventory, error) {
 			assets = append(assets, childAsset(
 				connection.LoadBalancerPlatform(),
 				c.NewLoadBalancerIdentifier(idStr),
-				"Hetzner Load Balancer "+lb.Name,
+				lb.Name,
 				connection.OptionLoadBalancer, idStr,
 			))
 		}
@@ -84,7 +84,7 @@ func Discover(runtime *plugin.Runtime) (*inventory.Inventory, error) {
 			assets = append(assets, childAsset(
 				connection.StorageBoxPlatform(),
 				c.NewStorageBoxIdentifier(idStr),
-				"Hetzner Storage Box "+sb.Name,
+				sb.Name,
 				connection.OptionStorageBox, idStr,
 			))
 		}
