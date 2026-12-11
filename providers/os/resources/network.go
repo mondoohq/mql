@@ -5,6 +5,7 @@ package resources
 
 import (
 	"fmt"
+	"sync"
 
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
@@ -17,12 +18,25 @@ import (
 	"go.mondoo.com/mql/types"
 )
 
+type mqlNetworkInternal struct {
+	detectOnce sync.Once
+	detected   []networki.Interface
+	detectErr  error
+}
+
+// detectInterfaces runs interface detection once for interfaces and routes.
+func (c *mqlNetwork) detectInterfaces() ([]networki.Interface, error) {
+	c.detectOnce.Do(func() {
+		conn := c.MqlRuntime.Connection.(shared.Connection)
+		c.detected, c.detectErr = networki.Interfaces(conn, conn.Asset().Platform)
+	})
+	return c.detected, c.detectErr
+}
+
 func (c *mqlNetwork) interfaces() ([]any, error) {
 	log.Debug().Msg("os.network> interfaces")
-	conn := c.MqlRuntime.Connection.(shared.Connection)
-	platform := conn.Asset().Platform
 
-	interfaces, err := networki.Interfaces(conn, platform)
+	interfaces, err := c.detectInterfaces()
 	if err != nil {
 		log.Error().Err(err).Msg("unable to detect network interfaces")
 		c.Interfaces = plugin.TValue[[]any]{State: plugin.StateIsSet | plugin.StateIsNull}
@@ -268,7 +282,7 @@ func (c *mqlNetwork) routes() (*mqlNetworkRoutes, error) {
 		return nil, err
 	}
 
-	interfaces, err := networki.Interfaces(conn, platform)
+	interfaces, err := c.detectInterfaces()
 	if err != nil {
 		log.Error().Err(err).Msg("unable to get interfaces for routes")
 		interfaces = []networki.Interface{}

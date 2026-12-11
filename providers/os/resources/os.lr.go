@@ -131497,7 +131497,7 @@ func (c *mqlIpAddress) GetGateway() *plugin.TValue[llx.RawIP] {
 type mqlNetwork struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlNetworkInternal it will be used here
+	mqlNetworkInternal
 	Interfaces  plugin.TValue[[]any]
 	Routes      plugin.TValue[*mqlNetworkRoutes]
 	Ipv4        plugin.TValue[[]any]
