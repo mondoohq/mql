@@ -22,6 +22,7 @@ type profileData struct {
 	ID          string `json:"id"`
 	Name        string `json:"name"`
 	Fingerprint string `json:"fingerprint"`
+	Role        string `json:"role"`
 }
 
 type profilesResponse struct {
@@ -67,7 +68,12 @@ func fetchProfiles(conn *connection.NextdnsConnection) ([]profileData, error) {
 			Fingerprint: resp.Data.Fingerprint,
 		}}, nil
 	}
+	return listAccountProfiles(conn)
+}
 
+// listAccountProfiles walks the account's profile listing to exhaustion.
+func listAccountProfiles(conn *connection.NextdnsConnection) ([]profileData, error) {
+	ctx := context.Background()
 	var (
 		profiles []profileData
 		cursor   string
@@ -118,6 +124,11 @@ func profilesToResources(runtime *plugin.Runtime, conn *connection.NextdnsConnec
 		})
 		if err != nil {
 			return nil, err
+		}
+		// A scoped connection fetched the profile alone, without its role.
+		if conn.ProfileID() == "" {
+			prof := mqlProfile.(*mqlNextdnsProfile)
+			prof.cacheRole, prof.cacheRoleKnown = p.Role, true
 		}
 		res = append(res, mqlProfile)
 	}
