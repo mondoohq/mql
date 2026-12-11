@@ -121,6 +121,40 @@ func TestNpmPackages_emptyPathsSearchesNothing(t *testing.T) {
 	assert.Empty(t, paths.Data)
 }
 
+// The default search's id must not depend on what the defaults expand to on
+// the filesystem: an imported SBOM's recording stores its npm packages under
+// "npm.packages", and an id derived from the expanded paths missed it, so every
+// npm package of the SBOM was dropped.
+func TestNpmPackages_defaultSearchID(t *testing.T) {
+	mockFS := afero.NewMemMapFs()
+	// Two default locations exist, so the expanded search has several paths.
+	require.NoError(t, mockFS.MkdirAll("/usr/local/lib/node_modules", 0o755))
+	require.NoError(t, mockFS.MkdirAll("/app", 0o755))
+	conn, err := fs.NewFileSystemConnectionWithFs(0, &inventory.Config{}, &inventory.Asset{}, "", nil, mockFS)
+	require.NoError(t, err)
+	r := &plugin.Runtime{
+		Resources:  &syncx.Map[plugin.Resource]{},
+		Connection: conn,
+		Callback:   &providerCallbacks{},
+	}
+
+	defaults, err := CreateResource(r, "npm.packages", map[string]*llx.RawData{})
+	require.NoError(t, err)
+	assert.Equal(t, "npm.packages", defaults.MqlID())
+
+	one, err := CreateResource(r, "npm.packages", map[string]*llx.RawData{
+		"path": llx.StringData("/app"),
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "npm.packages//app", one.MqlID())
+
+	empty, err := CreateResource(r, "npm.packages", map[string]*llx.RawData{
+		"paths": llx.ArrayData([]any{}, types.String),
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "npm.packages/[]", empty.MqlID())
+}
+
 // Mock callbacks for testing
 // These are needed during calls to CreateSharedResource
 type providerCallbacks struct{}

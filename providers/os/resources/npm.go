@@ -105,13 +105,24 @@ func initNpmPackages(_ *plugin.Runtime, args map[string]*llx.RawData) (map[strin
 }
 
 func (r *mqlNpmPackages) id() (string, error) {
+	// The default search, with neither path nor paths, is "npm.packages"
+	// whatever the defaults expand to on this filesystem. An imported SBOM's
+	// recording stores its npm packages under that id (providers/sbom.go).
+	// While the id hashed the expanded defaults, the lookup missed the
+	// recording and every npm package of an imported SBOM was dropped.
+	if !r.Paths.IsSet() && r.Path.Error == nil && r.Path.Data == "" {
+		return "npm.packages", nil
+	}
+
 	entries, err := r.getPaths()
 	if err != nil {
 		return "", err
 	}
 
 	if len(entries) == 0 {
-		return "npm.packages", nil
+		// paths: [] searches nothing, so it must not share the default
+		// search's id and its cached answer.
+		return "npm.packages/[]", nil
 	} else if len(entries) == 1 {
 		return "npm.packages/" + entries[0], nil
 	} else {

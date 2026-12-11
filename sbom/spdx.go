@@ -407,7 +407,7 @@ func purlDistroPlatform(purl packageurl.PackageURL, pf *Platform) (*Platform, st
 			pf.Name = before
 			pf.Version = after
 		}
-		pf.Family = familyMap[pf.Name]
+		pf.Family = platformFamily(pf.Name)
 	}
 	if arch, ok := m["arch"]; ok && pf != nil {
 		pf.Arch = arch
