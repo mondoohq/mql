@@ -4346,6 +4346,138 @@ alicloud.polardb {
   // that holds no knowledge base is absent here and has to be named directly,
   // for example alicloud.polardb.knowledgeSpace(knowledgeSpaceId: "pks-xxxxxxxx", regionId: "cn-beijing").
   knowledgeSpaces() []alicloud.polardb.knowledgeSpace
+  // PolarDB AI clusters across all enabled regions
+  aiClusters() []alicloud.polardb.aiCluster
+}
+
+// PolarDB AI cluster
+//
+// A single PolarDB for AI (AIDB) cluster that serves a model, keyed by
+// dbClusterId within its region. Exposes the lifecycle status, billing, and
+// network placement from the cluster listing, and the model serving details:
+// the model names, deployment form, container image, weight source and its OSS
+// bucket, the IP whitelist groups that decide who can call the model, the
+// network endpoints, the APIs the model serves, and whether engine and GPU
+// metrics are collected. Container environment variables and startup commands
+// commonly carry credentials, so only the environment variable names are
+// exposed, in containerEnvKeys, and the commands are not exposed at all.
+alicloud.polardb.aiCluster @defaults("dbClusterId modelName status whitelistAllowsAllAddresses") {
+  // Cluster ID, for example pc-xxxxxxxx
+  dbClusterId string
+  // Region ID the cluster resides in, for example cn-hangzhou
+  regionId string
+  // Zone ID the cluster resides in, for example cn-hangzhou-i
+  zoneId string
+  // Cluster description, empty when none is set
+  description string
+  // Lifecycle status, for example Running, Creating, or Deleting
+  status string
+  // Kind of AI node
+  //
+  // For example vnode (managed by Kubernetes), container (a container that
+  // accepts logons), or maas (a model service).
+  aiNodeType string
+  // Kind of model asset, for example custom
+  modelType string
+  // Architecture the cluster runs on, for example container
+  runType string
+  // Node specification, for example polar.pg.g8.8xlarge.gu30
+  nodeClass string
+  // Billing method, Prepaid (subscription) or Postpaid (pay-as-you-go)
+  payType string
+  // Lock state of the cluster
+  //
+  // lock when the cluster expired or has an overdue payment, Unlock otherwise.
+  lockMode string
+  // Whether a prepaid cluster has passed its expiry
+  expired bool
+  // When the cluster was created
+  createTime time
+  // When a prepaid cluster expires, null for postpaid
+  expireTime time
+  // Tags attached to the cluster
+  tags map[string]string
+  // VPC the cluster is attached to
+  vpc() alicloud.vpc.network
+  // vSwitch the cluster is attached to
+  vswitch() alicloud.vpc.vswitch
+  // ACK cluster that runs the model service
+  //
+  // Null when the cluster does not run on ACK, or when the ACK cluster is not
+  // in the scanned regions.
+  ackCluster() alicloud.cs.cluster
+  // Name of the model the cluster serves, for example Qwen3-Embedding-8B
+  modelName() string
+  // Name clients use to call the model
+  displayModelName() string
+  // Name of the registered foundation model, for example qwen3-32b
+  baseModelName() string
+  // Registered asset name of the custom model, empty for a public model
+  customModelName() string
+  // Registration ID of the custom model, empty for a public model
+  modelId() string
+  // Deployment form, shared or dedicated
+  deployForm() string
+  // Container image the model runs from, empty when it cannot be determined
+  imageName() string
+  // Inference engine serving the model, for example vllm or sglang
+  inferenceEngine() string
+  // Where the model weights come from, one of oss, pfs, or public
+  weightSource() string
+  // OSS path of the model weights, for example /model-bucket/models/qwen3
+  ossPath() string
+  // OSS bucket holding the model weights
+  //
+  // Null when the weights do not come from OSS, or when the bucket cannot be
+  // read. Anyone who can write to this bucket can change the model the cluster
+  // serves.
+  ossBucket() alicloud.oss.bucket
+  // IP whitelist groups of the model service
+  //
+  // One entry per group with name, attribute, and securityIps (the list of
+  // addresses and CIDR blocks the group admits).
+  securityIpGroups() []dict
+  // IP whitelist entries of the model service
+  //
+  // The addresses and CIDR blocks of every entry in securityIpGroups, in one
+  // list. An entry of 0.0.0.0/0 means any source can call the model.
+  accessWhitelist() []string
+  // Whether the IP whitelist admits every address
+  //
+  // True when an entry in accessWhitelist admits any source address: the
+  // 0.0.0.0/0 block, the bare 0.0.0.0, any other block with a /0 prefix length,
+  // the % wildcard, an address range spanning the whole space, or ::/0. Empty
+  // whitelists report false, and an entry that cannot be parsed is not counted
+  // as open.
+  whitelistAllowsAllAddresses() bool
+  // Network endpoints of the model service
+  //
+  // One entry per address with connectionString, netType (Public, Private, or
+  // Inner), and port. A Public entry with a whitelist that admits every address
+  // means the model can be called from anywhere on the internet.
+  endpoints() []dict
+  // ECS security group attached to the model service
+  securityGroup() alicloud.ecs.securitygroup
+  // APIs the model serves
+  //
+  // One entry per API with apiName (for example Completions), path (for
+  // example /v1/chat/completions), protocol, and generationMode.
+  supportedApis() []dict
+  // Whether inference engine metrics are collected
+  //
+  // Null when the collection state is unknown.
+  engineMetricCollectEnabled() bool
+  // Whether GPU metrics are collected
+  //
+  // Null when the collection state is unknown.
+  gpuMetricCollectEnabled() bool
+  // Names of the environment variables set on the model containers
+  //
+  // Only the names, sorted, gathered from the cluster and each of its nodes.
+  // The values are not exposed, because they commonly carry API keys and other
+  // credentials. A name such as OPENAI_API_KEY or HF_TOKEN shows a credential
+  // is passed to the container in plain text.
+  containerEnvKeys() []string
 }
 
 // PolarDB cluster
@@ -8631,6 +8763,98 @@ alicloud.sas {
   // The config resource shows only the default policy, so a policy whose
   // automatic checks are switched off is visible only here.
   checkPolicies() []alicloud.sas.checkPolicy
+  // Kubernetes clusters in the Security Center container inventory
+  //
+  // Includes ACK clusters, self-managed clusters, and clusters from other
+  // clouds. Each entry reports how many of the cluster's hosts carry the
+  // Security Center agent and whether Kubernetes audit logs are collected.
+  containerClusters() []alicloud.sas.containerCluster
+}
+
+// Kubernetes cluster in the Security Center container inventory
+private alicloud.sas.containerCluster @defaults("name clusterProduct agentInstallState installedHostCount hostCount auditLogStatus") {
+  // Security Center cluster ID, which is the ACK cluster ID for an ACK cluster
+  clusterId string
+  // Cluster name
+  name string
+  // Cluster type, for example Kubernetes, ManagedKubernetes, or Ask
+  clusterType string
+  // Running state of the cluster, for example running, stopped, or deleted
+  state string
+  // Whether the cluster is managed by a cloud provider
+  //
+  // One of MANAGED or SELF_MANAGED.
+  clusterKind string
+  // Kubernetes product of the cluster, for example ACK, EKS, AKS, GKE, TKE, or VKE
+  clusterProduct string
+  // Where the cluster comes from
+  //
+  // One of ACK, SELF_MANAGED, or MULTICLOUD.
+  sourceType string
+  // Numeric code of the cloud vendor hosting the cluster
+  vendor int
+  // Region ID the cluster is filed under in Security Center
+  regionId string
+  // Account, subscription, or project ID of the cluster at its cloud vendor
+  providerAccountId string
+  // Full resource identifier of the cluster at its cloud vendor, for example an EKS cluster ARN
+  providerClusterId string
+  // Region of the cluster at its cloud vendor
+  providerRegionId string
+  // Time the cluster was created
+  createTime time
+  // Whether the Security Center agent was detected on the cluster
+  //
+  // One of NOT_INSTALLED, DETECTED, UNKNOWN, or UNSUPPORTED. Anything other
+  // than DETECTED means the cluster's workloads are not protected, so compare
+  // installedHostCount with hostCount to see how much of the cluster is
+  // covered.
+  agentInstallState string
+  // Whether the agent can be deployed on this cluster
+  agentInstallSupported bool
+  // Why the agent cannot be deployed, for example PROFILE_UNSUPPORTED
+  //
+  // Empty when the agent can be deployed.
+  installUnsupportedReason string
+  // Number of distinct hosts Security Center associates with the cluster
+  hostCount int
+  // Number of the cluster's hosts with the Security Center agent installed
+  //
+  // Null when Security Center does not know the number. Lower than hostCount
+  // means some hosts run workloads without protection.
+  installedHostCount int
+  // Number of cloud node directories in the cluster, which is not a host count
+  nodeCount int
+  // Kubernetes audit log collection state
+  //
+  // One of DISABLED, SYNC_SUCCEEDED, SYNC_FAILED, UNSUPPORTED, or UNKNOWN.
+  // Anything other than SYNC_SUCCEEDED means Security Center is not receiving
+  // the cluster's API server audit trail.
+  auditLogStatus string
+  // Whether Kubernetes audit log collection is available for the cluster
+  //
+  // One of SUPPORTED or UNSUPPORTED_CURRENT_PHASE.
+  auditLogSupport string
+  // Whether Security Center has assessed the cluster for risks
+  //
+  // One of ASSESSED or UNKNOWN. With UNKNOWN, the risk and vulnerability
+  // counts do not describe the cluster.
+  riskAssessmentState string
+  // Whether the cluster has outstanding risks, YES or NO
+  riskStatus string
+  // Risk level of the cluster, one of high, medium, or low
+  riskLevel string
+  // Number of vulnerabilities found in the cluster
+  vulCount int
+  // Number of alerts raised for the cluster
+  alarmCount int
+  // Number of baseline check failures found in the cluster
+  baselineCheckCount int
+  // ACK cluster behind the entry
+  //
+  // Null when the cluster is not an Alibaba Cloud ACK cluster, or when the
+  // cluster is not in the scanned regions.
+  ackCluster() alicloud.cs.cluster
 }
 
 // Security Center configuration assessment policy

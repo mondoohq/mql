@@ -44,6 +44,8 @@ lso = "lso"
 createur = "createur"
 # nftables input/output interface match keywords (`iif lo`, `oif eth0`).
 iif = "iif"
+# TKE: Tencent Kubernetes Engine, a cluster product Alibaba Cloud Security Center reports.
+tke = "tke"
 oif = "oif"
 # imput is the publisher of the Helium browser: its install directory and the
 # Publisher of its web apps on Windows is "imput\Helium".

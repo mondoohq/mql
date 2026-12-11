@@ -85,6 +85,7 @@ const (
 	ResourceAlicloudMongodbInstanceAccount        string = "alicloud.mongodb.instance.account"
 	ResourceAlicloudMongodbInstanceRole           string = "alicloud.mongodb.instance.role"
 	ResourceAlicloudPolardb                       string = "alicloud.polardb"
+	ResourceAlicloudPolardbAiCluster              string = "alicloud.polardb.aiCluster"
 	ResourceAlicloudPolardbCluster                string = "alicloud.polardb.cluster"
 	ResourceAlicloudPolardbApplication            string = "alicloud.polardb.application"
 	ResourceAlicloudPolardbApplicationDnatMapping string = "alicloud.polardb.application.dnatMapping"
@@ -169,6 +170,7 @@ const (
 	ResourceAlicloudCloudssoPermissionPolicy      string = "alicloud.cloudsso.permissionPolicy"
 	ResourceAlicloudCloudssoAccessAssignment      string = "alicloud.cloudsso.accessAssignment"
 	ResourceAlicloudSas                           string = "alicloud.sas"
+	ResourceAlicloudSasContainerCluster           string = "alicloud.sas.containerCluster"
 	ResourceAlicloudSasCheckPolicy                string = "alicloud.sas.checkPolicy"
 	ResourceAlicloudSasConfig                     string = "alicloud.sas.config"
 	ResourceAlicloudSasWebPath                    string = "alicloud.sas.webPath"
@@ -497,6 +499,10 @@ func init() {
 		"alicloud.polardb": {
 			// to override args, implement: initAlicloudPolardb(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAlicloudPolardb,
+		},
+		"alicloud.polardb.aiCluster": {
+			// to override args, implement: initAlicloudPolardbAiCluster(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAlicloudPolardbAiCluster,
 		},
 		"alicloud.polardb.cluster": {
 			Init:   initAlicloudPolardbCluster,
@@ -833,6 +839,10 @@ func init() {
 		"alicloud.sas": {
 			// to override args, implement: initAlicloudSas(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAlicloudSas,
+		},
+		"alicloud.sas.containerCluster": {
+			// to override args, implement: initAlicloudSasContainerCluster(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAlicloudSasContainerCluster,
 		},
 		"alicloud.sas.checkPolicy": {
 			// to override args, implement: initAlicloudSasCheckPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -4597,6 +4607,123 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"alicloud.polardb.knowledgeSpaces": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudPolardb).GetKnowledgeSpaces()).ToDataRes(types.Array(types.Resource("alicloud.polardb.knowledgeSpace")))
 	},
+	"alicloud.polardb.aiClusters": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPolardb).GetAiClusters()).ToDataRes(types.Array(types.Resource("alicloud.polardb.aiCluster")))
+	},
+	"alicloud.polardb.aiCluster.dbClusterId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPolardbAiCluster).GetDbClusterId()).ToDataRes(types.String)
+	},
+	"alicloud.polardb.aiCluster.regionId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPolardbAiCluster).GetRegionId()).ToDataRes(types.String)
+	},
+	"alicloud.polardb.aiCluster.zoneId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPolardbAiCluster).GetZoneId()).ToDataRes(types.String)
+	},
+	"alicloud.polardb.aiCluster.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPolardbAiCluster).GetDescription()).ToDataRes(types.String)
+	},
+	"alicloud.polardb.aiCluster.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPolardbAiCluster).GetStatus()).ToDataRes(types.String)
+	},
+	"alicloud.polardb.aiCluster.aiNodeType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPolardbAiCluster).GetAiNodeType()).ToDataRes(types.String)
+	},
+	"alicloud.polardb.aiCluster.modelType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPolardbAiCluster).GetModelType()).ToDataRes(types.String)
+	},
+	"alicloud.polardb.aiCluster.runType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPolardbAiCluster).GetRunType()).ToDataRes(types.String)
+	},
+	"alicloud.polardb.aiCluster.nodeClass": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPolardbAiCluster).GetNodeClass()).ToDataRes(types.String)
+	},
+	"alicloud.polardb.aiCluster.payType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPolardbAiCluster).GetPayType()).ToDataRes(types.String)
+	},
+	"alicloud.polardb.aiCluster.lockMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPolardbAiCluster).GetLockMode()).ToDataRes(types.String)
+	},
+	"alicloud.polardb.aiCluster.expired": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPolardbAiCluster).GetExpired()).ToDataRes(types.Bool)
+	},
+	"alicloud.polardb.aiCluster.createTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPolardbAiCluster).GetCreateTime()).ToDataRes(types.Time)
+	},
+	"alicloud.polardb.aiCluster.expireTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPolardbAiCluster).GetExpireTime()).ToDataRes(types.Time)
+	},
+	"alicloud.polardb.aiCluster.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPolardbAiCluster).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"alicloud.polardb.aiCluster.vpc": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPolardbAiCluster).GetVpc()).ToDataRes(types.Resource("alicloud.vpc.network"))
+	},
+	"alicloud.polardb.aiCluster.vswitch": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPolardbAiCluster).GetVswitch()).ToDataRes(types.Resource("alicloud.vpc.vswitch"))
+	},
+	"alicloud.polardb.aiCluster.ackCluster": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPolardbAiCluster).GetAckCluster()).ToDataRes(types.Resource("alicloud.cs.cluster"))
+	},
+	"alicloud.polardb.aiCluster.modelName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPolardbAiCluster).GetModelName()).ToDataRes(types.String)
+	},
+	"alicloud.polardb.aiCluster.displayModelName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPolardbAiCluster).GetDisplayModelName()).ToDataRes(types.String)
+	},
+	"alicloud.polardb.aiCluster.baseModelName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPolardbAiCluster).GetBaseModelName()).ToDataRes(types.String)
+	},
+	"alicloud.polardb.aiCluster.customModelName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPolardbAiCluster).GetCustomModelName()).ToDataRes(types.String)
+	},
+	"alicloud.polardb.aiCluster.modelId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPolardbAiCluster).GetModelId()).ToDataRes(types.String)
+	},
+	"alicloud.polardb.aiCluster.deployForm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPolardbAiCluster).GetDeployForm()).ToDataRes(types.String)
+	},
+	"alicloud.polardb.aiCluster.imageName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPolardbAiCluster).GetImageName()).ToDataRes(types.String)
+	},
+	"alicloud.polardb.aiCluster.inferenceEngine": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPolardbAiCluster).GetInferenceEngine()).ToDataRes(types.String)
+	},
+	"alicloud.polardb.aiCluster.weightSource": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPolardbAiCluster).GetWeightSource()).ToDataRes(types.String)
+	},
+	"alicloud.polardb.aiCluster.ossPath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPolardbAiCluster).GetOssPath()).ToDataRes(types.String)
+	},
+	"alicloud.polardb.aiCluster.ossBucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPolardbAiCluster).GetOssBucket()).ToDataRes(types.Resource("alicloud.oss.bucket"))
+	},
+	"alicloud.polardb.aiCluster.securityIpGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPolardbAiCluster).GetSecurityIpGroups()).ToDataRes(types.Array(types.Dict))
+	},
+	"alicloud.polardb.aiCluster.accessWhitelist": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPolardbAiCluster).GetAccessWhitelist()).ToDataRes(types.Array(types.String))
+	},
+	"alicloud.polardb.aiCluster.whitelistAllowsAllAddresses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPolardbAiCluster).GetWhitelistAllowsAllAddresses()).ToDataRes(types.Bool)
+	},
+	"alicloud.polardb.aiCluster.endpoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPolardbAiCluster).GetEndpoints()).ToDataRes(types.Array(types.Dict))
+	},
+	"alicloud.polardb.aiCluster.securityGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPolardbAiCluster).GetSecurityGroup()).ToDataRes(types.Resource("alicloud.ecs.securitygroup"))
+	},
+	"alicloud.polardb.aiCluster.supportedApis": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPolardbAiCluster).GetSupportedApis()).ToDataRes(types.Array(types.Dict))
+	},
+	"alicloud.polardb.aiCluster.engineMetricCollectEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPolardbAiCluster).GetEngineMetricCollectEnabled()).ToDataRes(types.Bool)
+	},
+	"alicloud.polardb.aiCluster.gpuMetricCollectEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPolardbAiCluster).GetGpuMetricCollectEnabled()).ToDataRes(types.Bool)
+	},
+	"alicloud.polardb.aiCluster.containerEnvKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPolardbAiCluster).GetContainerEnvKeys()).ToDataRes(types.Array(types.String))
+	},
 	"alicloud.polardb.cluster.dbClusterId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudPolardbCluster).GetDbClusterId()).ToDataRes(types.String)
 	},
@@ -8184,6 +8311,93 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"alicloud.sas.checkPolicies": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudSas).GetCheckPolicies()).ToDataRes(types.Array(types.Resource("alicloud.sas.checkPolicy")))
+	},
+	"alicloud.sas.containerClusters": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSas).GetContainerClusters()).ToDataRes(types.Array(types.Resource("alicloud.sas.containerCluster")))
+	},
+	"alicloud.sas.containerCluster.clusterId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSasContainerCluster).GetClusterId()).ToDataRes(types.String)
+	},
+	"alicloud.sas.containerCluster.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSasContainerCluster).GetName()).ToDataRes(types.String)
+	},
+	"alicloud.sas.containerCluster.clusterType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSasContainerCluster).GetClusterType()).ToDataRes(types.String)
+	},
+	"alicloud.sas.containerCluster.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSasContainerCluster).GetState()).ToDataRes(types.String)
+	},
+	"alicloud.sas.containerCluster.clusterKind": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSasContainerCluster).GetClusterKind()).ToDataRes(types.String)
+	},
+	"alicloud.sas.containerCluster.clusterProduct": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSasContainerCluster).GetClusterProduct()).ToDataRes(types.String)
+	},
+	"alicloud.sas.containerCluster.sourceType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSasContainerCluster).GetSourceType()).ToDataRes(types.String)
+	},
+	"alicloud.sas.containerCluster.vendor": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSasContainerCluster).GetVendor()).ToDataRes(types.Int)
+	},
+	"alicloud.sas.containerCluster.regionId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSasContainerCluster).GetRegionId()).ToDataRes(types.String)
+	},
+	"alicloud.sas.containerCluster.providerAccountId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSasContainerCluster).GetProviderAccountId()).ToDataRes(types.String)
+	},
+	"alicloud.sas.containerCluster.providerClusterId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSasContainerCluster).GetProviderClusterId()).ToDataRes(types.String)
+	},
+	"alicloud.sas.containerCluster.providerRegionId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSasContainerCluster).GetProviderRegionId()).ToDataRes(types.String)
+	},
+	"alicloud.sas.containerCluster.createTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSasContainerCluster).GetCreateTime()).ToDataRes(types.Time)
+	},
+	"alicloud.sas.containerCluster.agentInstallState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSasContainerCluster).GetAgentInstallState()).ToDataRes(types.String)
+	},
+	"alicloud.sas.containerCluster.agentInstallSupported": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSasContainerCluster).GetAgentInstallSupported()).ToDataRes(types.Bool)
+	},
+	"alicloud.sas.containerCluster.installUnsupportedReason": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSasContainerCluster).GetInstallUnsupportedReason()).ToDataRes(types.String)
+	},
+	"alicloud.sas.containerCluster.hostCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSasContainerCluster).GetHostCount()).ToDataRes(types.Int)
+	},
+	"alicloud.sas.containerCluster.installedHostCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSasContainerCluster).GetInstalledHostCount()).ToDataRes(types.Int)
+	},
+	"alicloud.sas.containerCluster.nodeCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSasContainerCluster).GetNodeCount()).ToDataRes(types.Int)
+	},
+	"alicloud.sas.containerCluster.auditLogStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSasContainerCluster).GetAuditLogStatus()).ToDataRes(types.String)
+	},
+	"alicloud.sas.containerCluster.auditLogSupport": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSasContainerCluster).GetAuditLogSupport()).ToDataRes(types.String)
+	},
+	"alicloud.sas.containerCluster.riskAssessmentState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSasContainerCluster).GetRiskAssessmentState()).ToDataRes(types.String)
+	},
+	"alicloud.sas.containerCluster.riskStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSasContainerCluster).GetRiskStatus()).ToDataRes(types.String)
+	},
+	"alicloud.sas.containerCluster.riskLevel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSasContainerCluster).GetRiskLevel()).ToDataRes(types.String)
+	},
+	"alicloud.sas.containerCluster.vulCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSasContainerCluster).GetVulCount()).ToDataRes(types.Int)
+	},
+	"alicloud.sas.containerCluster.alarmCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSasContainerCluster).GetAlarmCount()).ToDataRes(types.Int)
+	},
+	"alicloud.sas.containerCluster.baselineCheckCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSasContainerCluster).GetBaselineCheckCount()).ToDataRes(types.Int)
+	},
+	"alicloud.sas.containerCluster.ackCluster": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSasContainerCluster).GetAckCluster()).ToDataRes(types.Resource("alicloud.cs.cluster"))
 	},
 	"alicloud.sas.checkPolicy.configId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudSasCheckPolicy).GetConfigId()).ToDataRes(types.String)
@@ -15098,6 +15312,166 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAlicloudPolardb).KnowledgeSpaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"alicloud.polardb.aiClusters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPolardb).AiClusters, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"alicloud.polardb.aiCluster.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPolardbAiCluster).__id, ok = v.Value.(string)
+		return
+	},
+	"alicloud.polardb.aiCluster.dbClusterId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPolardbAiCluster).DbClusterId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.polardb.aiCluster.regionId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPolardbAiCluster).RegionId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.polardb.aiCluster.zoneId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPolardbAiCluster).ZoneId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.polardb.aiCluster.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPolardbAiCluster).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.polardb.aiCluster.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPolardbAiCluster).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.polardb.aiCluster.aiNodeType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPolardbAiCluster).AiNodeType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.polardb.aiCluster.modelType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPolardbAiCluster).ModelType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.polardb.aiCluster.runType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPolardbAiCluster).RunType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.polardb.aiCluster.nodeClass": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPolardbAiCluster).NodeClass, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.polardb.aiCluster.payType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPolardbAiCluster).PayType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.polardb.aiCluster.lockMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPolardbAiCluster).LockMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.polardb.aiCluster.expired": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPolardbAiCluster).Expired, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"alicloud.polardb.aiCluster.createTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPolardbAiCluster).CreateTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"alicloud.polardb.aiCluster.expireTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPolardbAiCluster).ExpireTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"alicloud.polardb.aiCluster.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPolardbAiCluster).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"alicloud.polardb.aiCluster.vpc": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPolardbAiCluster).Vpc, ok = plugin.RawToTValue[*mqlAlicloudVpcNetwork](v.Value, v.Error)
+		return
+	},
+	"alicloud.polardb.aiCluster.vswitch": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPolardbAiCluster).Vswitch, ok = plugin.RawToTValue[*mqlAlicloudVpcVswitch](v.Value, v.Error)
+		return
+	},
+	"alicloud.polardb.aiCluster.ackCluster": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPolardbAiCluster).AckCluster, ok = plugin.RawToTValue[*mqlAlicloudCsCluster](v.Value, v.Error)
+		return
+	},
+	"alicloud.polardb.aiCluster.modelName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPolardbAiCluster).ModelName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.polardb.aiCluster.displayModelName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPolardbAiCluster).DisplayModelName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.polardb.aiCluster.baseModelName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPolardbAiCluster).BaseModelName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.polardb.aiCluster.customModelName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPolardbAiCluster).CustomModelName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.polardb.aiCluster.modelId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPolardbAiCluster).ModelId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.polardb.aiCluster.deployForm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPolardbAiCluster).DeployForm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.polardb.aiCluster.imageName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPolardbAiCluster).ImageName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.polardb.aiCluster.inferenceEngine": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPolardbAiCluster).InferenceEngine, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.polardb.aiCluster.weightSource": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPolardbAiCluster).WeightSource, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.polardb.aiCluster.ossPath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPolardbAiCluster).OssPath, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.polardb.aiCluster.ossBucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPolardbAiCluster).OssBucket, ok = plugin.RawToTValue[*mqlAlicloudOssBucket](v.Value, v.Error)
+		return
+	},
+	"alicloud.polardb.aiCluster.securityIpGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPolardbAiCluster).SecurityIpGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"alicloud.polardb.aiCluster.accessWhitelist": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPolardbAiCluster).AccessWhitelist, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"alicloud.polardb.aiCluster.whitelistAllowsAllAddresses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPolardbAiCluster).WhitelistAllowsAllAddresses, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"alicloud.polardb.aiCluster.endpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPolardbAiCluster).Endpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"alicloud.polardb.aiCluster.securityGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPolardbAiCluster).SecurityGroup, ok = plugin.RawToTValue[*mqlAlicloudEcsSecuritygroup](v.Value, v.Error)
+		return
+	},
+	"alicloud.polardb.aiCluster.supportedApis": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPolardbAiCluster).SupportedApis, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"alicloud.polardb.aiCluster.engineMetricCollectEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPolardbAiCluster).EngineMetricCollectEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"alicloud.polardb.aiCluster.gpuMetricCollectEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPolardbAiCluster).GpuMetricCollectEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"alicloud.polardb.aiCluster.containerEnvKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPolardbAiCluster).ContainerEnvKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"alicloud.polardb.cluster.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudPolardbCluster).__id, ok = v.Value.(string)
 		return
@@ -20216,6 +20590,126 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"alicloud.sas.checkPolicies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudSas).CheckPolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"alicloud.sas.containerClusters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSas).ContainerClusters, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"alicloud.sas.containerCluster.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSasContainerCluster).__id, ok = v.Value.(string)
+		return
+	},
+	"alicloud.sas.containerCluster.clusterId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSasContainerCluster).ClusterId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.sas.containerCluster.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSasContainerCluster).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.sas.containerCluster.clusterType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSasContainerCluster).ClusterType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.sas.containerCluster.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSasContainerCluster).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.sas.containerCluster.clusterKind": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSasContainerCluster).ClusterKind, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.sas.containerCluster.clusterProduct": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSasContainerCluster).ClusterProduct, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.sas.containerCluster.sourceType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSasContainerCluster).SourceType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.sas.containerCluster.vendor": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSasContainerCluster).Vendor, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"alicloud.sas.containerCluster.regionId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSasContainerCluster).RegionId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.sas.containerCluster.providerAccountId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSasContainerCluster).ProviderAccountId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.sas.containerCluster.providerClusterId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSasContainerCluster).ProviderClusterId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.sas.containerCluster.providerRegionId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSasContainerCluster).ProviderRegionId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.sas.containerCluster.createTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSasContainerCluster).CreateTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"alicloud.sas.containerCluster.agentInstallState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSasContainerCluster).AgentInstallState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.sas.containerCluster.agentInstallSupported": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSasContainerCluster).AgentInstallSupported, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"alicloud.sas.containerCluster.installUnsupportedReason": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSasContainerCluster).InstallUnsupportedReason, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.sas.containerCluster.hostCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSasContainerCluster).HostCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"alicloud.sas.containerCluster.installedHostCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSasContainerCluster).InstalledHostCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"alicloud.sas.containerCluster.nodeCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSasContainerCluster).NodeCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"alicloud.sas.containerCluster.auditLogStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSasContainerCluster).AuditLogStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.sas.containerCluster.auditLogSupport": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSasContainerCluster).AuditLogSupport, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.sas.containerCluster.riskAssessmentState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSasContainerCluster).RiskAssessmentState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.sas.containerCluster.riskStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSasContainerCluster).RiskStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.sas.containerCluster.riskLevel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSasContainerCluster).RiskLevel, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.sas.containerCluster.vulCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSasContainerCluster).VulCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"alicloud.sas.containerCluster.alarmCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSasContainerCluster).AlarmCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"alicloud.sas.containerCluster.baselineCheckCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSasContainerCluster).BaselineCheckCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"alicloud.sas.containerCluster.ackCluster": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSasContainerCluster).AckCluster, ok = plugin.RawToTValue[*mqlAlicloudCsCluster](v.Value, v.Error)
 		return
 	},
 	"alicloud.sas.checkPolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -34299,6 +34793,7 @@ type mqlAlicloudPolardb struct {
 	Clusters        plugin.TValue[[]any]
 	KnowledgeBases  plugin.TValue[[]any]
 	KnowledgeSpaces plugin.TValue[[]any]
+	AiClusters      plugin.TValue[[]any]
 }
 
 // createAlicloudPolardb creates a new instance of this resource
@@ -34383,6 +34878,352 @@ func (c *mqlAlicloudPolardb) GetKnowledgeSpaces() *plugin.TValue[[]any] {
 		}
 
 		return c.knowledgeSpaces()
+	})
+}
+
+func (c *mqlAlicloudPolardb) GetAiClusters() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AiClusters, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("alicloud.polardb", c.__id, "aiClusters")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.aiClusters()
+	})
+}
+
+// mqlAlicloudPolardbAiCluster for the alicloud.polardb.aiCluster resource
+type mqlAlicloudPolardbAiCluster struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAlicloudPolardbAiClusterInternal
+	DbClusterId                 plugin.TValue[string]
+	RegionId                    plugin.TValue[string]
+	ZoneId                      plugin.TValue[string]
+	Description                 plugin.TValue[string]
+	Status                      plugin.TValue[string]
+	AiNodeType                  plugin.TValue[string]
+	ModelType                   plugin.TValue[string]
+	RunType                     plugin.TValue[string]
+	NodeClass                   plugin.TValue[string]
+	PayType                     plugin.TValue[string]
+	LockMode                    plugin.TValue[string]
+	Expired                     plugin.TValue[bool]
+	CreateTime                  plugin.TValue[*time.Time]
+	ExpireTime                  plugin.TValue[*time.Time]
+	Tags                        plugin.TValue[map[string]any]
+	Vpc                         plugin.TValue[*mqlAlicloudVpcNetwork]
+	Vswitch                     plugin.TValue[*mqlAlicloudVpcVswitch]
+	AckCluster                  plugin.TValue[*mqlAlicloudCsCluster]
+	ModelName                   plugin.TValue[string]
+	DisplayModelName            plugin.TValue[string]
+	BaseModelName               plugin.TValue[string]
+	CustomModelName             plugin.TValue[string]
+	ModelId                     plugin.TValue[string]
+	DeployForm                  plugin.TValue[string]
+	ImageName                   plugin.TValue[string]
+	InferenceEngine             plugin.TValue[string]
+	WeightSource                plugin.TValue[string]
+	OssPath                     plugin.TValue[string]
+	OssBucket                   plugin.TValue[*mqlAlicloudOssBucket]
+	SecurityIpGroups            plugin.TValue[[]any]
+	AccessWhitelist             plugin.TValue[[]any]
+	WhitelistAllowsAllAddresses plugin.TValue[bool]
+	Endpoints                   plugin.TValue[[]any]
+	SecurityGroup               plugin.TValue[*mqlAlicloudEcsSecuritygroup]
+	SupportedApis               plugin.TValue[[]any]
+	EngineMetricCollectEnabled  plugin.TValue[bool]
+	GpuMetricCollectEnabled     plugin.TValue[bool]
+	ContainerEnvKeys            plugin.TValue[[]any]
+}
+
+// createAlicloudPolardbAiCluster creates a new instance of this resource
+func createAlicloudPolardbAiCluster(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAlicloudPolardbAiCluster{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("alicloud.polardb.aiCluster", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAlicloudPolardbAiCluster) MqlName() string {
+	return "alicloud.polardb.aiCluster"
+}
+
+func (c *mqlAlicloudPolardbAiCluster) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAlicloudPolardbAiCluster) GetDbClusterId() *plugin.TValue[string] {
+	return &c.DbClusterId
+}
+
+func (c *mqlAlicloudPolardbAiCluster) GetRegionId() *plugin.TValue[string] {
+	return &c.RegionId
+}
+
+func (c *mqlAlicloudPolardbAiCluster) GetZoneId() *plugin.TValue[string] {
+	return &c.ZoneId
+}
+
+func (c *mqlAlicloudPolardbAiCluster) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAlicloudPolardbAiCluster) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAlicloudPolardbAiCluster) GetAiNodeType() *plugin.TValue[string] {
+	return &c.AiNodeType
+}
+
+func (c *mqlAlicloudPolardbAiCluster) GetModelType() *plugin.TValue[string] {
+	return &c.ModelType
+}
+
+func (c *mqlAlicloudPolardbAiCluster) GetRunType() *plugin.TValue[string] {
+	return &c.RunType
+}
+
+func (c *mqlAlicloudPolardbAiCluster) GetNodeClass() *plugin.TValue[string] {
+	return &c.NodeClass
+}
+
+func (c *mqlAlicloudPolardbAiCluster) GetPayType() *plugin.TValue[string] {
+	return &c.PayType
+}
+
+func (c *mqlAlicloudPolardbAiCluster) GetLockMode() *plugin.TValue[string] {
+	return &c.LockMode
+}
+
+func (c *mqlAlicloudPolardbAiCluster) GetExpired() *plugin.TValue[bool] {
+	return &c.Expired
+}
+
+func (c *mqlAlicloudPolardbAiCluster) GetCreateTime() *plugin.TValue[*time.Time] {
+	return &c.CreateTime
+}
+
+func (c *mqlAlicloudPolardbAiCluster) GetExpireTime() *plugin.TValue[*time.Time] {
+	return &c.ExpireTime
+}
+
+func (c *mqlAlicloudPolardbAiCluster) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+func (c *mqlAlicloudPolardbAiCluster) GetVpc() *plugin.TValue[*mqlAlicloudVpcNetwork] {
+	return plugin.GetOrCompute[*mqlAlicloudVpcNetwork](&c.Vpc, func() (*mqlAlicloudVpcNetwork, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("alicloud.polardb.aiCluster", c.__id, "vpc")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAlicloudVpcNetwork), nil
+			}
+		}
+
+		return c.vpc()
+	})
+}
+
+func (c *mqlAlicloudPolardbAiCluster) GetVswitch() *plugin.TValue[*mqlAlicloudVpcVswitch] {
+	return plugin.GetOrCompute[*mqlAlicloudVpcVswitch](&c.Vswitch, func() (*mqlAlicloudVpcVswitch, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("alicloud.polardb.aiCluster", c.__id, "vswitch")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAlicloudVpcVswitch), nil
+			}
+		}
+
+		return c.vswitch()
+	})
+}
+
+func (c *mqlAlicloudPolardbAiCluster) GetAckCluster() *plugin.TValue[*mqlAlicloudCsCluster] {
+	return plugin.GetOrCompute[*mqlAlicloudCsCluster](&c.AckCluster, func() (*mqlAlicloudCsCluster, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("alicloud.polardb.aiCluster", c.__id, "ackCluster")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAlicloudCsCluster), nil
+			}
+		}
+
+		return c.ackCluster()
+	})
+}
+
+func (c *mqlAlicloudPolardbAiCluster) GetModelName() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ModelName, func() (string, error) {
+		return c.modelName()
+	})
+}
+
+func (c *mqlAlicloudPolardbAiCluster) GetDisplayModelName() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.DisplayModelName, func() (string, error) {
+		return c.displayModelName()
+	})
+}
+
+func (c *mqlAlicloudPolardbAiCluster) GetBaseModelName() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.BaseModelName, func() (string, error) {
+		return c.baseModelName()
+	})
+}
+
+func (c *mqlAlicloudPolardbAiCluster) GetCustomModelName() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CustomModelName, func() (string, error) {
+		return c.customModelName()
+	})
+}
+
+func (c *mqlAlicloudPolardbAiCluster) GetModelId() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ModelId, func() (string, error) {
+		return c.modelId()
+	})
+}
+
+func (c *mqlAlicloudPolardbAiCluster) GetDeployForm() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.DeployForm, func() (string, error) {
+		return c.deployForm()
+	})
+}
+
+func (c *mqlAlicloudPolardbAiCluster) GetImageName() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ImageName, func() (string, error) {
+		return c.imageName()
+	})
+}
+
+func (c *mqlAlicloudPolardbAiCluster) GetInferenceEngine() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.InferenceEngine, func() (string, error) {
+		return c.inferenceEngine()
+	})
+}
+
+func (c *mqlAlicloudPolardbAiCluster) GetWeightSource() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.WeightSource, func() (string, error) {
+		return c.weightSource()
+	})
+}
+
+func (c *mqlAlicloudPolardbAiCluster) GetOssPath() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.OssPath, func() (string, error) {
+		return c.ossPath()
+	})
+}
+
+func (c *mqlAlicloudPolardbAiCluster) GetOssBucket() *plugin.TValue[*mqlAlicloudOssBucket] {
+	return plugin.GetOrCompute[*mqlAlicloudOssBucket](&c.OssBucket, func() (*mqlAlicloudOssBucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("alicloud.polardb.aiCluster", c.__id, "ossBucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAlicloudOssBucket), nil
+			}
+		}
+
+		return c.ossBucket()
+	})
+}
+
+func (c *mqlAlicloudPolardbAiCluster) GetSecurityIpGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SecurityIpGroups, func() ([]any, error) {
+		return c.securityIpGroups()
+	})
+}
+
+func (c *mqlAlicloudPolardbAiCluster) GetAccessWhitelist() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AccessWhitelist, func() ([]any, error) {
+		return c.accessWhitelist()
+	})
+}
+
+func (c *mqlAlicloudPolardbAiCluster) GetWhitelistAllowsAllAddresses() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.WhitelistAllowsAllAddresses, func() (bool, error) {
+		return c.whitelistAllowsAllAddresses()
+	})
+}
+
+func (c *mqlAlicloudPolardbAiCluster) GetEndpoints() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Endpoints, func() ([]any, error) {
+		return c.endpoints()
+	})
+}
+
+func (c *mqlAlicloudPolardbAiCluster) GetSecurityGroup() *plugin.TValue[*mqlAlicloudEcsSecuritygroup] {
+	return plugin.GetOrCompute[*mqlAlicloudEcsSecuritygroup](&c.SecurityGroup, func() (*mqlAlicloudEcsSecuritygroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("alicloud.polardb.aiCluster", c.__id, "securityGroup")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAlicloudEcsSecuritygroup), nil
+			}
+		}
+
+		return c.securityGroup()
+	})
+}
+
+func (c *mqlAlicloudPolardbAiCluster) GetSupportedApis() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SupportedApis, func() ([]any, error) {
+		return c.supportedApis()
+	})
+}
+
+func (c *mqlAlicloudPolardbAiCluster) GetEngineMetricCollectEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.EngineMetricCollectEnabled, func() (bool, error) {
+		return c.engineMetricCollectEnabled()
+	})
+}
+
+func (c *mqlAlicloudPolardbAiCluster) GetGpuMetricCollectEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.GpuMetricCollectEnabled, func() (bool, error) {
+		return c.gpuMetricCollectEnabled()
+	})
+}
+
+func (c *mqlAlicloudPolardbAiCluster) GetContainerEnvKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ContainerEnvKeys, func() ([]any, error) {
+		return c.containerEnvKeys()
 	})
 }
 
@@ -46327,20 +47168,21 @@ type mqlAlicloudSas struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAlicloudSasInternal
-	Enabled         plugin.TValue[bool]
-	Version         plugin.TValue[int64]
-	AssetLevel      plugin.TValue[int64]
-	TrialVersion    plugin.TValue[bool]
-	PostPay         plugin.TValue[bool]
-	OpenTime        plugin.TValue[*time.Time]
-	ExpireTime      plugin.TValue[*time.Time]
-	Machines        plugin.TValue[[]any]
-	Vulnerabilities plugin.TValue[[]any]
-	BaselineChecks  plugin.TValue[[]any]
-	AlarmEvents     plugin.TValue[[]any]
-	Config          plugin.TValue[*mqlAlicloudSasConfig]
-	LogDeliveries   plugin.TValue[[]any]
-	CheckPolicies   plugin.TValue[[]any]
+	Enabled           plugin.TValue[bool]
+	Version           plugin.TValue[int64]
+	AssetLevel        plugin.TValue[int64]
+	TrialVersion      plugin.TValue[bool]
+	PostPay           plugin.TValue[bool]
+	OpenTime          plugin.TValue[*time.Time]
+	ExpireTime        plugin.TValue[*time.Time]
+	Machines          plugin.TValue[[]any]
+	Vulnerabilities   plugin.TValue[[]any]
+	BaselineChecks    plugin.TValue[[]any]
+	AlarmEvents       plugin.TValue[[]any]
+	Config            plugin.TValue[*mqlAlicloudSasConfig]
+	LogDeliveries     plugin.TValue[[]any]
+	CheckPolicies     plugin.TValue[[]any]
+	ContainerClusters plugin.TValue[[]any]
 }
 
 // createAlicloudSas creates a new instance of this resource
@@ -46531,6 +47373,218 @@ func (c *mqlAlicloudSas) GetCheckPolicies() *plugin.TValue[[]any] {
 		}
 
 		return c.checkPolicies()
+	})
+}
+
+func (c *mqlAlicloudSas) GetContainerClusters() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ContainerClusters, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("alicloud.sas", c.__id, "containerClusters")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.containerClusters()
+	})
+}
+
+// mqlAlicloudSasContainerCluster for the alicloud.sas.containerCluster resource
+type mqlAlicloudSasContainerCluster struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAlicloudSasContainerClusterInternal
+	ClusterId                plugin.TValue[string]
+	Name                     plugin.TValue[string]
+	ClusterType              plugin.TValue[string]
+	State                    plugin.TValue[string]
+	ClusterKind              plugin.TValue[string]
+	ClusterProduct           plugin.TValue[string]
+	SourceType               plugin.TValue[string]
+	Vendor                   plugin.TValue[int64]
+	RegionId                 plugin.TValue[string]
+	ProviderAccountId        plugin.TValue[string]
+	ProviderClusterId        plugin.TValue[string]
+	ProviderRegionId         plugin.TValue[string]
+	CreateTime               plugin.TValue[*time.Time]
+	AgentInstallState        plugin.TValue[string]
+	AgentInstallSupported    plugin.TValue[bool]
+	InstallUnsupportedReason plugin.TValue[string]
+	HostCount                plugin.TValue[int64]
+	InstalledHostCount       plugin.TValue[int64]
+	NodeCount                plugin.TValue[int64]
+	AuditLogStatus           plugin.TValue[string]
+	AuditLogSupport          plugin.TValue[string]
+	RiskAssessmentState      plugin.TValue[string]
+	RiskStatus               plugin.TValue[string]
+	RiskLevel                plugin.TValue[string]
+	VulCount                 plugin.TValue[int64]
+	AlarmCount               plugin.TValue[int64]
+	BaselineCheckCount       plugin.TValue[int64]
+	AckCluster               plugin.TValue[*mqlAlicloudCsCluster]
+}
+
+// createAlicloudSasContainerCluster creates a new instance of this resource
+func createAlicloudSasContainerCluster(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAlicloudSasContainerCluster{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("alicloud.sas.containerCluster", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAlicloudSasContainerCluster) MqlName() string {
+	return "alicloud.sas.containerCluster"
+}
+
+func (c *mqlAlicloudSasContainerCluster) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAlicloudSasContainerCluster) GetClusterId() *plugin.TValue[string] {
+	return &c.ClusterId
+}
+
+func (c *mqlAlicloudSasContainerCluster) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAlicloudSasContainerCluster) GetClusterType() *plugin.TValue[string] {
+	return &c.ClusterType
+}
+
+func (c *mqlAlicloudSasContainerCluster) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlAlicloudSasContainerCluster) GetClusterKind() *plugin.TValue[string] {
+	return &c.ClusterKind
+}
+
+func (c *mqlAlicloudSasContainerCluster) GetClusterProduct() *plugin.TValue[string] {
+	return &c.ClusterProduct
+}
+
+func (c *mqlAlicloudSasContainerCluster) GetSourceType() *plugin.TValue[string] {
+	return &c.SourceType
+}
+
+func (c *mqlAlicloudSasContainerCluster) GetVendor() *plugin.TValue[int64] {
+	return &c.Vendor
+}
+
+func (c *mqlAlicloudSasContainerCluster) GetRegionId() *plugin.TValue[string] {
+	return &c.RegionId
+}
+
+func (c *mqlAlicloudSasContainerCluster) GetProviderAccountId() *plugin.TValue[string] {
+	return &c.ProviderAccountId
+}
+
+func (c *mqlAlicloudSasContainerCluster) GetProviderClusterId() *plugin.TValue[string] {
+	return &c.ProviderClusterId
+}
+
+func (c *mqlAlicloudSasContainerCluster) GetProviderRegionId() *plugin.TValue[string] {
+	return &c.ProviderRegionId
+}
+
+func (c *mqlAlicloudSasContainerCluster) GetCreateTime() *plugin.TValue[*time.Time] {
+	return &c.CreateTime
+}
+
+func (c *mqlAlicloudSasContainerCluster) GetAgentInstallState() *plugin.TValue[string] {
+	return &c.AgentInstallState
+}
+
+func (c *mqlAlicloudSasContainerCluster) GetAgentInstallSupported() *plugin.TValue[bool] {
+	return &c.AgentInstallSupported
+}
+
+func (c *mqlAlicloudSasContainerCluster) GetInstallUnsupportedReason() *plugin.TValue[string] {
+	return &c.InstallUnsupportedReason
+}
+
+func (c *mqlAlicloudSasContainerCluster) GetHostCount() *plugin.TValue[int64] {
+	return &c.HostCount
+}
+
+func (c *mqlAlicloudSasContainerCluster) GetInstalledHostCount() *plugin.TValue[int64] {
+	return &c.InstalledHostCount
+}
+
+func (c *mqlAlicloudSasContainerCluster) GetNodeCount() *plugin.TValue[int64] {
+	return &c.NodeCount
+}
+
+func (c *mqlAlicloudSasContainerCluster) GetAuditLogStatus() *plugin.TValue[string] {
+	return &c.AuditLogStatus
+}
+
+func (c *mqlAlicloudSasContainerCluster) GetAuditLogSupport() *plugin.TValue[string] {
+	return &c.AuditLogSupport
+}
+
+func (c *mqlAlicloudSasContainerCluster) GetRiskAssessmentState() *plugin.TValue[string] {
+	return &c.RiskAssessmentState
+}
+
+func (c *mqlAlicloudSasContainerCluster) GetRiskStatus() *plugin.TValue[string] {
+	return &c.RiskStatus
+}
+
+func (c *mqlAlicloudSasContainerCluster) GetRiskLevel() *plugin.TValue[string] {
+	return &c.RiskLevel
+}
+
+func (c *mqlAlicloudSasContainerCluster) GetVulCount() *plugin.TValue[int64] {
+	return &c.VulCount
+}
+
+func (c *mqlAlicloudSasContainerCluster) GetAlarmCount() *plugin.TValue[int64] {
+	return &c.AlarmCount
+}
+
+func (c *mqlAlicloudSasContainerCluster) GetBaselineCheckCount() *plugin.TValue[int64] {
+	return &c.BaselineCheckCount
+}
+
+func (c *mqlAlicloudSasContainerCluster) GetAckCluster() *plugin.TValue[*mqlAlicloudCsCluster] {
+	return plugin.GetOrCompute[*mqlAlicloudCsCluster](&c.AckCluster, func() (*mqlAlicloudCsCluster, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("alicloud.sas.containerCluster", c.__id, "ackCluster")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAlicloudCsCluster), nil
+			}
+		}
+
+		return c.ackCluster()
 	})
 }
 
