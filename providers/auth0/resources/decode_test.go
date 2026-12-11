@@ -95,6 +95,16 @@ func TestClientAuthenticationMethods(t *testing.T) {
 	}`), &c))
 	assert.Equal(t, []any{"private_key_jwt", "tls_client_auth"}, authenticationMethods(c.ClientAuthenticationMethods))
 	assert.Equal(t, []any{}, authenticationMethods(nil))
+
+	// Synthetic: workload identity federation configured; no target showed this.
+	var wf management.Client
+	require.NoError(t, json.Unmarshal([]byte(`{
+		"client_id": "b",
+		"client_authentication_methods": {
+			"workload_federation": {"issuer_id": "wii_1", "rules": [{"claim": "sub", "pattern": "repo:*"}]}
+		}
+	}`), &wf))
+	assert.Equal(t, []any{"workload_federation"}, authenticationMethods(wf.ClientAuthenticationMethods))
 }
 
 func TestRefreshTokenSettings(t *testing.T) {
