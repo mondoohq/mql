@@ -284,8 +284,47 @@ func NewPlanConnection(id uint32, asset *inventory.Asset) (*Connection, error) {
 		assetType:  assetType,
 
 		plan: &tfPlan,
-		// As with state files, the plan JSON carries no marker distinguishing
-		// the two tools, so the dialect comes from the connector invoked.
-		dialect: ParseDialect(cc.Options[OptionDialect]),
+		// As with state files, the provider addresses name the registry of the
+		// tool that wrote the plan. A chosen connector is kept; otherwise they
+		// decide.
+		dialect: resolveDocumentDialect(cc.Options[OptionDialect],
+			dialectFromProviderAddresses(tfPlan.providerAddresses()), "plan", planfile),
 	}, nil
+}
+
+// planProviderConfigs is the part of a plan's `configuration` that names the
+// providers it configures.
+type planProviderConfigs struct {
+	ProviderConfig map[string]struct {
+		FullName string `json:"full_name"`
+	} `json:"provider_config"`
+}
+
+// providerAddresses lists the provider addresses a plan names: those of its
+// resource changes, its planned resources across all modules, and its provider
+// configurations.
+func (p *Plan) providerAddresses() []string {
+	var res []string
+	for _, rc := range p.ResourceChanges {
+		res = append(res, rc.ProviderName)
+	}
+	var walk func(m module)
+	walk = func(m module) {
+		for _, r := range m.Resources {
+			res = append(res, r.ProviderName)
+		}
+		for _, c := range m.ChildModules {
+			walk(c)
+		}
+	}
+	walk(p.PlannedValues.RootModule)
+	if len(p.Configuration) > 0 {
+		var cfg planProviderConfigs
+		if err := json.Unmarshal(p.Configuration, &cfg); err == nil {
+			for _, pc := range cfg.ProviderConfig {
+				res = append(res, pc.FullName)
+			}
+		}
+	}
+	return res
 }

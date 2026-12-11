@@ -70,8 +70,8 @@ func (h *hclFileLoader) GetParser() *hclparse.Parser {
 	return h.hclParser
 }
 
-// ReadTfVarsFromFile reads a variable definitions file (.tfvars, .tfvars.json,
-// .tofuvars or .tofuvars.json) into terraformVars. Anything else is skipped.
+// ReadTfVarsFromFile reads a variable definitions file (.tfvars or
+// .tfvars.json) into terraformVars. Anything else is skipped.
 //
 // The two formats need different parsers. Terraform reads `*.tfvars.json` as
 // JSON; running it through the native HCL syntax parser produces only syntax

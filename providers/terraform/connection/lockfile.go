@@ -28,6 +28,9 @@ const maxLockFileSize = 4 << 20
 type LockFile struct {
 	Path      string
 	Providers []LockedProvider
+	// WrittenBy is the tool the header comment names as maintaining the file,
+	// or "" when the header is missing or names neither.
+	WrittenBy Dialect
 }
 
 // LockedProvider is one `provider "<source>" { ... }` block of a lock file.
@@ -102,7 +105,7 @@ func ParseLockFile(src []byte, path string) (*LockFile, error) {
 		return nil, diags
 	}
 
-	lf := &LockFile{Path: path, Providers: []LockedProvider{}}
+	lf := &LockFile{Path: path, Providers: []LockedProvider{}, WrittenBy: lockFileWriter(src)}
 	for _, block := range content.Blocks {
 		p := LockedProvider{Source: block.Labels[0]}
 		attrs, _, diags := block.Body.PartialContent(lockedProviderSchema)

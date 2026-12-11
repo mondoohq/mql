@@ -112,9 +112,30 @@ func NewStateConnection(id uint32, asset *inventory.Asset) (*Connection, error) 
 		assetType:  assetType,
 
 		state: &tfState,
-		// The state JSON is identical between the two tools (OpenTofu keeps the
-		// `terraform_version` key for compatibility), so there is nothing in the
-		// file to detect. The dialect comes from the connector the user invoked.
-		dialect: ParseDialect(cc.Options[OptionDialect]),
+		// The state JSON has the same shape for both tools (OpenTofu keeps the
+		// `terraform_version` key for compatibility, and the version numbers
+		// overlap), but each tool records its own registry in the provider
+		// addresses. A chosen connector is kept; otherwise they decide.
+		dialect: resolveDocumentDialect(cc.Options[OptionDialect],
+			dialectFromProviderAddresses(tfState.providerAddresses()), "state", stateFilePath),
 	}, nil
+}
+
+// providerAddresses lists the provider of every resource in the state, across
+// all modules.
+func (s *State) providerAddresses() []string {
+	if s == nil || s.Values == nil || s.Values.RootModule == nil {
+		return nil
+	}
+	var res []string
+	collect := func(m *Module) {
+		for _, r := range m.Resources {
+			if r != nil {
+				res = append(res, r.ProviderName)
+			}
+		}
+	}
+	collect(s.Values.RootModule)
+	s.Values.RootModule.WalkChildModules(collect)
+	return res
 }

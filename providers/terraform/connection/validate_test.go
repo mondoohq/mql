@@ -85,6 +85,8 @@ func TestValidateStateDocument(t *testing.T) {
 		err := validateStateDocument([]byte(`{"encrypted_data":"AAAA","encryption_version":"v0"}`))
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "encrypted")
+		assert.Contains(t, err.Error(), "tofu show -json")
+		assert.NotContains(t, err.Error(), "terraform show")
 	})
 
 	t.Run("rejects a raw state file", func(t *testing.T) {
@@ -114,6 +116,9 @@ func TestValidatePlanDocument(t *testing.T) {
 		err := validatePlanDocument([]byte(`{"encrypted_data":"AAAA"}`))
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "encrypted")
+		// Encryption is OpenTofu's; terraform cannot decrypt the file.
+		assert.Contains(t, err.Error(), "tofu show -json")
+		assert.NotContains(t, err.Error(), "terraform show")
 	})
 
 	t.Run("rejects a binary plan file", func(t *testing.T) {
