@@ -1149,6 +1149,11 @@ var DefaultProviders Providers = map[string]*Provider{
 			ConnectionTypes: []string{"nd-ssh", "ciscocatalyst"},
 			Connectors: []plugin.Connector{
 				{
+					Name:  "cisco",
+					Use:   "cisco user@host",
+					Short: "a Cisco IOS XE, IOS XR or NX-OS device over SSH",
+				},
+				{
 					Name:  "ciscocatalyst",
 					Use:   "ciscocatalyst hostname",
 					Short: "Cisco Catalyst Connection",
