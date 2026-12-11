@@ -9788,7 +9788,9 @@ private docker.file.run @defaults("script") @context("file.context") {
   // (`fi`, `done`) are not commands. Exec-form instructions yield a single
   // command from the argv, and a heredoc run by a known non-shell
   // interpreter such as `#!/usr/bin/env python3` yields none. Under a cmd or
-  // PowerShell `SHELL`, a backslash is a path character.
+  // PowerShell `SHELL`, a backslash is a path character; with the backtick
+  // escape directive and no `SHELL`, commands are read the cmd way, plus any
+  // program only the POSIX reading finds.
   // Use this to audit the program invoked and its options instead of
   // substring-matching the raw `script`. Parsing is best-effort: it does not
   // descend into subshells or command substitutions, and redirections (`>`,

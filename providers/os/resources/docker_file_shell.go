@@ -90,6 +90,19 @@ var shellLoopHeaders = map[string]bool{
 	"for": true, "case": true, "select": true,
 }
 
+// shellSyntax is how a shell-form command is tokenized.
+type shellSyntax int
+
+const (
+	// shellPOSIX is sh and its relatives: a backslash escapes
+	shellPOSIX shellSyntax = iota
+	// shellWindows is cmd or PowerShell: a backslash is a path character
+	shellWindows
+	// shellEither is a Windows-style Dockerfile (backtick escape) without a
+	// SHELL: the default shell is cmd on a Windows image and sh on Linux
+	shellEither
+)
+
 // isWindowsShell reports whether a SHELL instruction selects cmd or
 // PowerShell, where a backslash is a path separator and not an escape.
 func isWindowsShell(argv []string) bool {
@@ -222,6 +235,13 @@ func lexShell(s string, windows bool) []shellToken {
 				i++
 			}
 		case '|':
+			// `>|` overrides noclobber, it is not a pipe
+			if redirectEnd && strings.HasSuffix(buf.String(), ">") {
+				buf.WriteRune(c)
+				redirectEnd = false
+				i++
+				continue
+			}
 			flush()
 			if i+1 < n && runes[i+1] == '|' {
 				toks = append(toks, shellToken{text: "||", op: true})
@@ -316,7 +336,11 @@ func stripEnvAssignments(argv []string) []string {
 
 // shellRedirection matches a word that is a redirection, with its target
 // joined (`>/dev/null`, `2>>log`) or as the next word (`>`, `2>`).
-var shellRedirection = regexp.MustCompile(`^[0-9]*(>>?|<<?|>&|<&|<>|>\|)`)
+var shellRedirection = func() *regexp.Regexp {
+	re := regexp.MustCompile(`^[0-9]*(>>|>&|>\||<<-?|<&|<>|>|<)`)
+	re.Longest()
+	return re
+}()
 
 // stripReservedPrefixes removes the reserved words, environment assignments
 // and redirections in front of a command's program (`then DEBIAN_FRONTEND=x
@@ -347,12 +371,36 @@ func stripReservedPrefixes(argv []string) []string {
 // headers (`for p in a b`), and case statement headers and patterns
 // (`case "$arch" in`, `amd64|arm64)`) are dropped.
 func parseShellCommands(script string) [][]string {
-	return parseShellCommandsFor(script, false)
+	return parseShellCommandsFor(script, shellPOSIX)
 }
 
-// parseShellCommandsFor is parseShellCommands for a script that runs in cmd
-// or PowerShell when windows is set.
-func parseShellCommandsFor(script string, windows bool) [][]string {
+// parseShellCommandsFor is parseShellCommands with the given tokenization.
+// For shellEither the script is read both ways: the Windows reading, plus
+// every program that only the POSIX reading finds, so neither shell's
+// quoting can hide a command.
+func parseShellCommandsFor(script string, syntax shellSyntax) [][]string {
+	switch syntax {
+	case shellWindows:
+		return parseShellTokens(script, true)
+	case shellEither:
+		cmds := parseShellTokens(script, true)
+		seen := map[string]bool{}
+		for _, c := range cmds {
+			seen[c[0]] = true
+		}
+		for _, c := range parseShellTokens(script, false) {
+			if !seen[c[0]] {
+				seen[c[0]] = true
+				cmds = append(cmds, c)
+			}
+		}
+		return cmds
+	default:
+		return parseShellTokens(script, false)
+	}
+}
+
+func parseShellTokens(script string, windows bool) [][]string {
 	toks := lexShell(script, windows)
 
 	var cmds [][]string

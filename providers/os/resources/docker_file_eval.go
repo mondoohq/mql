@@ -98,6 +98,9 @@ type dockerfileEval struct {
 	meta *dockerfileVars
 	// stages are the evaluated stages by lowercased stage name
 	stages map[string]*dockerfileStageEval
+	// backtickEscape is set by the backtick escape directive of Dockerfiles
+	// for Windows images
+	backtickEscape bool
 }
 
 // dockerfileStageEval is the state a stage leaves for a stage built FROM it.
@@ -105,18 +108,19 @@ type dockerfileStageEval struct {
 	vars *dockerfileVars
 	// runsAsRoot is the stage's effective user resolution
 	runsAsRoot bool
-	// windowsShell is set when the stage's SHELL is cmd or PowerShell
-	windowsShell bool
+	// shell is how the stage's shell-form commands are tokenized
+	shell shellSyntax
 }
 
 func newDockerfileEval(escapeToken rune, metaArgs []instructions.ArgCommand) *dockerfileEval {
 	keep := shell.NewLex(escapeToken)
 	keep.SkipUnsetEnv = true
 	e := &dockerfileEval{
-		keep:   keep,
-		build:  shell.NewLex(escapeToken),
-		meta:   newDockerfileVars(),
-		stages: map[string]*dockerfileStageEval{},
+		keep:           keep,
+		backtickEscape: escapeToken == '`',
+		build:          shell.NewLex(escapeToken),
+		meta:           newDockerfileVars(),
+		stages:         map[string]*dockerfileStageEval{},
 	}
 	for _, cmd := range metaArgs {
 		for _, kv := range cmd.Args {
@@ -173,8 +177,8 @@ type stageEval struct {
 	// parentRunsAsRoot is the effective user resolution of the stage this one
 	// is built FROM; true for an external image, whose USER is not visible
 	parentRunsAsRoot bool
-	// windowsShell is set while the shell in effect is cmd or PowerShell
-	windowsShell bool
+	// shell is how shell-form commands are tokenized at this point
+	shell shellSyntax
 }
 
 // startStage resolves the stage's base image with the global ARGs and, when
@@ -187,8 +191,11 @@ func (e *dockerfileEval) startStage(stage instructions.Stage) (*stageEval, strin
 	}
 
 	s := &stageEval{dockerfileEval: e, vars: newDockerfileVars(), parentRunsAsRoot: true}
+	if e.backtickEscape {
+		s.shell = shellEither
+	}
 	if parent, ok := e.stages[strings.ToLower(baseName)]; ok {
-		s.windowsShell = parent.windowsShell
+		s.shell = parent.shell
 		s.vars = parent.vars.cloneEnv()
 		s.parentRunsAsRoot = parent.runsAsRoot
 	}
@@ -200,7 +207,7 @@ func (e *dockerfileEval) finishStage(stage instructions.Stage, s *stageEval, run
 	if stage.Name == "" {
 		return
 	}
-	e.stages[strings.ToLower(stage.Name)] = &dockerfileStageEval{vars: s.vars, runsAsRoot: runsAsRoot, windowsShell: s.windowsShell}
+	e.stages[strings.ToLower(stage.Name)] = &dockerfileStageEval{vars: s.vars, runsAsRoot: runsAsRoot, shell: s.shell}
 }
 
 // env applies an ENV pair and returns its value as the build sets it.
@@ -380,12 +387,12 @@ var heredocShells = map[string]struct{}{
 // the heredoc body; otherwise the instruction line and the heredoc bodies
 // form one shell script, where a heredoc is the input of a command and
 // counts as commands only when that command is a shell.
-func (p *mqlDockerFile) runScript(cmd *instructions.RunCommand, windows bool) (script string, argvs [][]string) {
+func (p *mqlDockerFile) runScript(cmd *instructions.RunCommand, syntax shellSyntax) (script string, argvs [][]string) {
 	if !cmd.PrependShell {
-		return p.execFormScript(cmd.Location(), cmd.CmdLine), cmdLineArgvs(cmd.CmdLine, true, windows)
+		return p.execFormScript(cmd.Location(), cmd.CmdLine), cmdLineArgvs(cmd.CmdLine, true, syntax)
 	}
 	if len(cmd.Files) == 0 || len(cmd.CmdLine) != 1 {
-		return strings.Join(cmd.CmdLine, "\n"), cmdLineArgvs(cmd.CmdLine, false, windows)
+		return strings.Join(cmd.CmdLine, "\n"), cmdLineArgvs(cmd.CmdLine, false, syntax)
 	}
 
 	line := cmd.CmdLine[0]
@@ -396,7 +403,7 @@ func (p *mqlDockerFile) runScript(cmd *instructions.RunCommand, windows bool) (s
 		if interp, ok := shebangInterpreter(data); ok && heredocNonShells.MatchString(interp) {
 			return data, nil
 		}
-		return data, parseShellCommandsFor(data, windows)
+		return data, parseShellCommandsFor(data, syntax)
 	}
 
 	var b strings.Builder
@@ -478,12 +485,12 @@ func heredocData(f instructions.ShellInlineFile) string {
 
 // cmdLineArgvs returns the commands of a RUN, CMD or ENTRYPOINT line: the argv
 // itself in exec form, the parsed shell commands in shell form.
-func cmdLineArgvs(cmdLine []string, execForm bool, windows bool) [][]string {
+func cmdLineArgvs(cmdLine []string, execForm bool, syntax shellSyntax) [][]string {
 	if execForm {
 		if len(cmdLine) == 0 {
 			return nil
 		}
 		return [][]string{cmdLine}
 	}
-	return parseShellCommandsFor(strings.Join(cmdLine, " "), windows)
+	return parseShellCommandsFor(strings.Join(cmdLine, " "), syntax)
 }

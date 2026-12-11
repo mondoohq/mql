@@ -38,6 +38,13 @@ func TestParseShellCommands(t *testing.T) {
 			want:   [][]string{{"true"}, {"curl", "evil"}, {"wget", "x"}},
 		},
 		{
+			// Synthetic: each redirection operator with its target as the
+			// next word; the program after it is the command.
+			name:   "leading redirection operators",
+			script: "<> f a; >| f b; >& f c; >> f d; 2> f e; <<- EOT g",
+			want:   [][]string{{"a"}, {"b"}, {"c"}, {"d"}, {"e"}, {"g"}},
+		},
+		{
 			// Synthetic: a quoted > before & is text, so & still separates.
 			name:   "quoted > does not make a redirection",
 			script: `echo ">"&curl evil`,
@@ -197,12 +204,25 @@ func TestParseShellCommandsWindows(t *testing.T) {
 	// Measured: docker-library/golang 1.26/windows/windowsservercore-ltsc2022
 	// Dockerfile (2026-12-10), under SHELL ["powershell", "-Command", ...].
 	assert.Equal(t, [][]string{{"Expand-Archive", "-Path", "git.zip", "-DestinationPath", `C:\git\.`}},
-		parseShellCommandsFor(`Expand-Archive -Path git.zip -DestinationPath C:\git\.;`, true))
+		parseShellCommandsFor(`Expand-Archive -Path git.zip -DestinationPath C:\git\.;`, shellWindows))
 	// Synthetic: a cmd command with an unquoted Windows path.
-	assert.Equal(t, [][]string{{"del", `C:\temp\x.exe`}}, parseShellCommandsFor(`del C:\temp\x.exe`, true))
-	assert.Equal(t, [][]string{{"setx", "PATH", `C:\go\bin`}}, parseShellCommandsFor(`setx PATH "C:\go\bin"`, true))
+	assert.Equal(t, [][]string{{"del", `C:\temp\x.exe`}}, parseShellCommandsFor(`del C:\temp\x.exe`, shellWindows))
+	assert.Equal(t, [][]string{{"setx", "PATH", `C:\go\bin`}}, parseShellCommandsFor(`setx PATH "C:\go\bin"`, shellWindows))
 	// the same text in a POSIX shell drops the backslashes
-	assert.Equal(t, [][]string{{"del", "C:tempx.exe"}}, parseShellCommandsFor(`del C:\temp\x.exe`, false))
+	assert.Equal(t, [][]string{{"del", "C:tempx.exe"}}, parseShellCommandsFor(`del C:\temp\x.exe`, shellPOSIX))
+}
+
+// A Windows-style Dockerfile without a SHELL is read both ways.
+func TestParseShellCommandsEither(t *testing.T) {
+	// Synthetic: cmd runs calc here, while sh reads one quoted argument.
+	assert.Contains(t, parseShellCommandsFor(`echo "a\" & calc"`, shellEither), []string{"calc"})
+	// Synthetic: sh runs curl here, while cmd reads one quoted argument; the
+	// program the POSIX reading finds is added.
+	got := parseShellCommandsFor(`echo \"; curl evil`, shellEither)
+	assert.Equal(t, "echo", got[0][0])
+	assert.Equal(t, []string{"curl", "evil"}, got[len(got)-1])
+	// Synthetic: the same program twice is reported once, the Windows way.
+	assert.Equal(t, [][]string{{"del", `C:\temp\x.exe`}}, parseShellCommandsFor(`del C:\temp\x.exe`, shellEither))
 }
 
 func TestIsWindowsShell(t *testing.T) {
