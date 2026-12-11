@@ -61,24 +61,31 @@ func telemetryDestinationArgs(d anthropic.BetaTelemetryDestination) map[string]*
 		maxContentBytes = llx.IntData(d.Traces.MaxContentBytes)
 	}
 
+	// The top-level delivery results are a deprecated copy of the traces
+	// results, so the deprecated fields read the traces results too.
+	traces := d.DeliveryHealth.Traces
+
 	return map[string]*llx.RawData{
-		"__id":              llx.StringData(d.ID),
-		"id":                llx.StringData(d.ID),
-		"displayName":       llx.StringDataPtr(nullableString(d.DisplayName)),
-		"endpointUrl":       llx.StringDataPtr(nullableString(endpointWithoutCredentials(d.EndpointURL))),
-		"headerNames":       llx.ArrayData(headerNames, types.String),
-		"state":             llx.StringDataPtr(nullableString(d.State.Type)),
-		"disabledReason":    disabledReason,
-		"tracesEnabled":     llx.BoolData(d.Traces.Enabled),
-		"tracesContentMode": llx.StringDataPtr(nullableString(string(d.Traces.ContentMode))),
-		"tracesEndpointUrl": llx.StringDataPtr(nullableString(endpointWithoutCredentials(d.Traces.EndpointURL))),
-		"maxContentBytes":   maxContentBytes,
-		"workspaceScope":    llx.StringDataPtr(nullableString(d.Workspaces.Type)),
-		"lastError":         llx.StringDataPtr(nullableString(d.DeliveryHealth.LastError)),
-		"lastErrorAt":       llx.TimeDataPtr(nullableTime(d.DeliveryHealth.LastErrorAt)),
-		"lastSuccessAt":     llx.TimeDataPtr(nullableTime(d.DeliveryHealth.LastSuccessAt)),
-		"createdAt":         llx.TimeDataPtr(nullableTime(d.CreatedAt)),
-		"updatedAt":         llx.TimeDataPtr(nullableTime(d.UpdatedAt)),
+		"__id":                llx.StringData(d.ID),
+		"id":                  llx.StringData(d.ID),
+		"displayName":         llx.StringDataPtr(nullableString(d.DisplayName)),
+		"endpointUrl":         llx.StringDataPtr(nullableString(endpointWithoutCredentials(d.EndpointURL))),
+		"headerNames":         llx.ArrayData(headerNames, types.String),
+		"state":               llx.StringDataPtr(nullableString(d.State.Type)),
+		"disabledReason":      disabledReason,
+		"tracesEnabled":       llx.BoolData(d.Traces.Enabled),
+		"tracesContentMode":   llx.StringDataPtr(nullableString(string(d.Traces.ContentMode))),
+		"tracesEndpointUrl":   llx.StringDataPtr(nullableString(endpointWithoutCredentials(d.Traces.EndpointURL))),
+		"maxContentBytes":     maxContentBytes,
+		"workspaceScope":      llx.StringDataPtr(nullableString(d.Workspaces.Type)),
+		"lastError":           llx.StringDataPtr(nullableString(traces.LastError)),
+		"lastErrorAt":         llx.TimeDataPtr(nullableTime(traces.LastErrorAt)),
+		"lastSuccessAt":       llx.TimeDataPtr(nullableTime(traces.LastSuccessAt)),
+		"tracesLastError":     llx.StringDataPtr(nullableString(traces.LastError)),
+		"tracesLastErrorAt":   llx.TimeDataPtr(nullableTime(traces.LastErrorAt)),
+		"tracesLastSuccessAt": llx.TimeDataPtr(nullableTime(traces.LastSuccessAt)),
+		"createdAt":           llx.TimeDataPtr(nullableTime(d.CreatedAt)),
+		"updatedAt":           llx.TimeDataPtr(nullableTime(d.UpdatedAt)),
 	}
 }
 
