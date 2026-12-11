@@ -47,6 +47,7 @@ ollama.model.info.tags 13.0.0
 ollama.model.info.tokenizerModel 13.0.0
 ollama.model.info.vocabSize 13.0.0
 ollama.model.license 13.0.0
+ollama.model.licenses 14.3.1
 ollama.model.manifest 14.1.2
 ollama.model.manifest.digest 14.1.2
 ollama.model.manifest.format 14.1.2
@@ -74,6 +75,7 @@ ollama.model.remoteModel 13.0.13
 ollama.model.renderer 13.1.4
 ollama.model.repository 13.0.13
 ollama.model.requires 14.0.15
+ollama.model.servingContextLength 14.3.1
 ollama.model.size 13.0.0
 ollama.model.system 13.0.0
 ollama.model.tag 13.0.13

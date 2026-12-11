@@ -355,7 +355,13 @@ func isEndpointUnavailable(err error) bool {
 
 // isUnauthenticated reports whether the instance refused the request for lack
 // of credentials.
+// The client reports a 401 as an api.AuthorizationError and every other
+// error status as an api.StatusError.
 func isUnauthenticated(err error) bool {
+	var authErr api.AuthorizationError
+	if errors.As(err, &authErr) {
+		return true
+	}
 	var statusErr api.StatusError
 	if !errors.As(err, &statusErr) {
 		return false
@@ -567,7 +573,42 @@ func (r *mqlOllamaModel) license() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return strings.TrimSpace(show.License), nil
+	return modelLicense(show), nil
+}
+
+// modelLicense joins the license layers the way the server joins them into
+// the deprecated license field, so the value stays the same. A server older
+// than the per-layer list sends only the joined text.
+func modelLicense(show *api.ShowResponse) string {
+	if len(show.Licenses) > 0 {
+		return strings.TrimSpace(strings.Join(show.Licenses, "\n"))
+	}
+	return strings.TrimSpace(show.License)
+}
+
+func (r *mqlOllamaModel) licenses() ([]any, error) {
+	show, err := r.fetchShow()
+	if err != nil {
+		return nil, err
+	}
+	res := make([]any, 0, len(show.Licenses))
+	for _, l := range show.Licenses {
+		res = append(res, l)
+	}
+	return res, nil
+}
+
+func (r *mqlOllamaModel) servingContextLength() (int64, error) {
+	show, err := r.fetchShow()
+	if err != nil {
+		return 0, err
+	}
+	// Zero means the server does not know the limit without loading the model.
+	if show.ServingContextLength <= 0 {
+		r.ServingContextLength.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
+	}
+	return int64(show.ServingContextLength), nil
 }
 
 func (r *mqlOllamaModel) modelfile() (string, error) {
