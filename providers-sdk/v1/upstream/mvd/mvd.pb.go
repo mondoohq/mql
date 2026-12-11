@@ -1403,7 +1403,12 @@ type PlatformEolInfo struct {
 	// protolint:disable:next FIELD_NAMES_LOWER_SNAKE_CASE
 	ReleaseDate string `protobuf:"bytes,4,opt,name=ReleaseDate,proto3" json:"ReleaseDate,omitempty"`
 	// protolint:disable:next FIELD_NAMES_LOWER_SNAKE_CASE
-	EolDate       string `protobuf:"bytes,5,opt,name=EolDate,proto3" json:"EolDate,omitempty"`
+	EolDate string `protobuf:"bytes,5,opt,name=EolDate,proto3" json:"EolDate,omitempty"`
+	// Whether the platform has lifecycle data at all. A tracked release with no
+	// announced end of life has EolTracked set and EolDate empty. Servers built
+	// before the field leave it false.
+	// protolint:disable:next FIELD_NAMES_LOWER_SNAKE_CASE
+	EolTracked    bool `protobuf:"varint,6,opt,name=EolTracked,proto3" json:"EolTracked,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1471,6 +1476,13 @@ func (x *PlatformEolInfo) GetEolDate() string {
 		return x.EolDate
 	}
 	return ""
+}
+
+func (x *PlatformEolInfo) GetEolTracked() bool {
+	if x != nil {
+		return x.EolTracked
+	}
+	return false
 }
 
 // GetProductEolRequest contains information about the product and the version
@@ -1836,7 +1848,7 @@ const file_mvd_proto_rawDesc = "" +
 	"\x03cwe\x18\x15 \x01(\tR\x03cwe\x12\x1c\n" +
 	"\tpublished\x18\x16 \x01(\tR\tpublished\x12\x1a\n" +
 	"\bmodified\x18\x17 \x01(\tR\bmodified\x12\x10\n" +
-	"\x03url\x18\x18 \x01(\tR\x03url\"\xbc\x01\n" +
+	"\x03url\x18\x18 \x01(\tR\x03url\"\xdc\x01\n" +
 	"\x0fPlatformEolInfo\x123\n" +
 	"\bplatform\x18\x01 \x01(\v2\x17.mondoo.mvd.v1.PlatformR\bplatform\x12\x18\n" +
 	"\aDocsUrl\x18\x02 \x01(\tR\aDocsUrl\x12\x1e\n" +
@@ -1844,7 +1856,10 @@ const file_mvd_proto_rawDesc = "" +
 	"ProductUrl\x18\x03 \x01(\tR\n" +
 	"ProductUrl\x12 \n" +
 	"\vReleaseDate\x18\x04 \x01(\tR\vReleaseDate\x12\x18\n" +
-	"\aEolDate\x18\x05 \x01(\tR\aEolDate\"D\n" +
+	"\aEolDate\x18\x05 \x01(\tR\aEolDate\x12\x1e\n" +
+	"\n" +
+	"EolTracked\x18\x06 \x01(\bR\n" +
+	"EolTracked\"D\n" +
 	"\x14GetProductEolRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\"R\n" +
