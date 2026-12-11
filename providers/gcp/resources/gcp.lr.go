@@ -591,6 +591,8 @@ const (
 	ResourceGcpProjectContainerAnalysisServiceOccurrence                               string = "gcp.project.containerAnalysisService.occurrence"
 	ResourceGcpProjectContainerAnalysisServiceNote                                     string = "gcp.project.containerAnalysisService.note"
 	ResourceGcpProjectCloudBuildService                                                string = "gcp.project.cloudBuildService"
+	ResourceGcpProjectCloudBuildServiceGithubEnterpriseConfig                          string = "gcp.project.cloudBuildService.githubEnterpriseConfig"
+	ResourceGcpProjectCloudBuildServiceBitbucketServerConfig                           string = "gcp.project.cloudBuildService.bitbucketServerConfig"
 	ResourceGcpProjectCloudBuildServiceTrigger                                         string = "gcp.project.cloudBuildService.trigger"
 	ResourceGcpProjectCloudBuildServiceTriggerGithubEventsConfig                       string = "gcp.project.cloudBuildService.trigger.githubEventsConfig"
 	ResourceGcpProjectCloudBuildServiceTriggerPubsubConfig                             string = "gcp.project.cloudBuildService.trigger.pubsubConfig"
@@ -2961,6 +2963,14 @@ func init() {
 		"gcp.project.cloudBuildService": {
 			Init:   initGcpProjectCloudBuildService,
 			Create: createGcpProjectCloudBuildService,
+		},
+		"gcp.project.cloudBuildService.githubEnterpriseConfig": {
+			// to override args, implement: initGcpProjectCloudBuildServiceGithubEnterpriseConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectCloudBuildServiceGithubEnterpriseConfig,
+		},
+		"gcp.project.cloudBuildService.bitbucketServerConfig": {
+			// to override args, implement: initGcpProjectCloudBuildServiceBitbucketServerConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectCloudBuildServiceBitbucketServerConfig,
 		},
 		"gcp.project.cloudBuildService.trigger": {
 			// to override args, implement: initGcpProjectCloudBuildServiceTrigger(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -23297,6 +23307,90 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.cloudBuildService.builds": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCloudBuildService).GetBuilds()).ToDataRes(types.Array(types.Resource("gcp.project.cloudBuildService.build")))
 	},
+	"gcp.project.cloudBuildService.githubEnterpriseConfigs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildService).GetGithubEnterpriseConfigs()).ToDataRes(types.Array(types.Resource("gcp.project.cloudBuildService.githubEnterpriseConfig")))
+	},
+	"gcp.project.cloudBuildService.bitbucketServerConfigs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildService).GetBitbucketServerConfigs()).ToDataRes(types.Array(types.Resource("gcp.project.cloudBuildService.bitbucketServerConfig")))
+	},
+	"gcp.project.cloudBuildService.githubEnterpriseConfig.projectId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig).GetProjectId()).ToDataRes(types.String)
+	},
+	"gcp.project.cloudBuildService.githubEnterpriseConfig.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.cloudBuildService.githubEnterpriseConfig.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig).GetLocation()).ToDataRes(types.String)
+	},
+	"gcp.project.cloudBuildService.githubEnterpriseConfig.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig).GetDisplayName()).ToDataRes(types.String)
+	},
+	"gcp.project.cloudBuildService.githubEnterpriseConfig.hostUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig).GetHostUrl()).ToDataRes(types.String)
+	},
+	"gcp.project.cloudBuildService.githubEnterpriseConfig.appId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig).GetAppId()).ToDataRes(types.Int)
+	},
+	"gcp.project.cloudBuildService.githubEnterpriseConfig.createTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig).GetCreateTime()).ToDataRes(types.Time)
+	},
+	"gcp.project.cloudBuildService.githubEnterpriseConfig.peeredNetwork": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig).GetPeeredNetwork()).ToDataRes(types.Resource("gcp.project.computeService.network"))
+	},
+	"gcp.project.cloudBuildService.githubEnterpriseConfig.hasSslCa": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig).GetHasSslCa()).ToDataRes(types.Bool)
+	},
+	"gcp.project.cloudBuildService.githubEnterpriseConfig.privateKeySecret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig).GetPrivateKeySecret()).ToDataRes(types.Resource("gcp.project.secretmanagerService.secret"))
+	},
+	"gcp.project.cloudBuildService.githubEnterpriseConfig.webhookSecret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig).GetWebhookSecret()).ToDataRes(types.Resource("gcp.project.secretmanagerService.secret"))
+	},
+	"gcp.project.cloudBuildService.githubEnterpriseConfig.oauthSecret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig).GetOauthSecret()).ToDataRes(types.Resource("gcp.project.secretmanagerService.secret"))
+	},
+	"gcp.project.cloudBuildService.githubEnterpriseConfig.oauthClientIdSecret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig).GetOauthClientIdSecret()).ToDataRes(types.Resource("gcp.project.secretmanagerService.secret"))
+	},
+	"gcp.project.cloudBuildService.bitbucketServerConfig.projectId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceBitbucketServerConfig).GetProjectId()).ToDataRes(types.String)
+	},
+	"gcp.project.cloudBuildService.bitbucketServerConfig.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceBitbucketServerConfig).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.cloudBuildService.bitbucketServerConfig.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceBitbucketServerConfig).GetLocation()).ToDataRes(types.String)
+	},
+	"gcp.project.cloudBuildService.bitbucketServerConfig.hostUri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceBitbucketServerConfig).GetHostUri()).ToDataRes(types.String)
+	},
+	"gcp.project.cloudBuildService.bitbucketServerConfig.username": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceBitbucketServerConfig).GetUsername()).ToDataRes(types.String)
+	},
+	"gcp.project.cloudBuildService.bitbucketServerConfig.createTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceBitbucketServerConfig).GetCreateTime()).ToDataRes(types.Time)
+	},
+	"gcp.project.cloudBuildService.bitbucketServerConfig.peeredNetwork": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceBitbucketServerConfig).GetPeeredNetwork()).ToDataRes(types.Resource("gcp.project.computeService.network"))
+	},
+	"gcp.project.cloudBuildService.bitbucketServerConfig.peeredNetworkIpRange": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceBitbucketServerConfig).GetPeeredNetworkIpRange()).ToDataRes(types.String)
+	},
+	"gcp.project.cloudBuildService.bitbucketServerConfig.hasSslCa": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceBitbucketServerConfig).GetHasSslCa()).ToDataRes(types.Bool)
+	},
+	"gcp.project.cloudBuildService.bitbucketServerConfig.connectedRepositories": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceBitbucketServerConfig).GetConnectedRepositories()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.cloudBuildService.bitbucketServerConfig.adminAccessTokenSecret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceBitbucketServerConfig).GetAdminAccessTokenSecret()).ToDataRes(types.Resource("gcp.project.secretmanagerService.secret"))
+	},
+	"gcp.project.cloudBuildService.bitbucketServerConfig.readAccessTokenSecret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceBitbucketServerConfig).GetReadAccessTokenSecret()).ToDataRes(types.Resource("gcp.project.secretmanagerService.secret"))
+	},
+	"gcp.project.cloudBuildService.bitbucketServerConfig.webhookSecret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceBitbucketServerConfig).GetWebhookSecret()).ToDataRes(types.Resource("gcp.project.secretmanagerService.secret"))
+	},
 	"gcp.project.cloudBuildService.trigger.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCloudBuildServiceTrigger).GetProjectId()).ToDataRes(types.String)
 	},
@@ -23342,6 +23436,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.cloudBuildService.trigger.createTime": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCloudBuildServiceTrigger).GetCreateTime()).ToDataRes(types.Time)
 	},
+	"gcp.project.cloudBuildService.trigger.includeBuildLogs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceTrigger).GetIncludeBuildLogs()).ToDataRes(types.String)
+	},
+	"gcp.project.cloudBuildService.trigger.eventType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceTrigger).GetEventType()).ToDataRes(types.String)
+	},
 	"gcp.project.cloudBuildService.trigger.githubEventsConfig.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCloudBuildServiceTriggerGithubEventsConfig).GetId()).ToDataRes(types.String)
 	},
@@ -23359,6 +23459,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.cloudBuildService.trigger.githubEventsConfig.pullRequest": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCloudBuildServiceTriggerGithubEventsConfig).GetPullRequest()).ToDataRes(types.Dict)
+	},
+	"gcp.project.cloudBuildService.trigger.githubEventsConfig.enterpriseConfig": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceTriggerGithubEventsConfig).GetEnterpriseConfig()).ToDataRes(types.Resource("gcp.project.cloudBuildService.githubEnterpriseConfig"))
 	},
 	"gcp.project.cloudBuildService.trigger.pubsubConfig.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCloudBuildServiceTriggerPubsubConfig).GetId()).ToDataRes(types.String)
@@ -23440,6 +23543,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.cloudBuildService.workerPool.workerConfig.enableNestedVirtualization": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCloudBuildServiceWorkerPoolWorkerConfig).GetEnableNestedVirtualization()).ToDataRes(types.Bool)
+	},
+	"gcp.project.cloudBuildService.workerPool.workerConfig.rankedMachineSeries": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceWorkerPoolWorkerConfig).GetRankedMachineSeries()).ToDataRes(types.Array(types.String))
 	},
 	"gcp.project.cloudBuildService.workerPool.networkConfig.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCloudBuildServiceWorkerPoolNetworkConfig).GetId()).ToDataRes(types.String)
@@ -53997,6 +54103,126 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectCloudBuildService).Builds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"gcp.project.cloudBuildService.githubEnterpriseConfigs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildService).GithubEnterpriseConfigs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.bitbucketServerConfigs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildService).BitbucketServerConfigs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.githubEnterpriseConfig.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.cloudBuildService.githubEnterpriseConfig.projectId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig).ProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.githubEnterpriseConfig.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.githubEnterpriseConfig.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.githubEnterpriseConfig.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.githubEnterpriseConfig.hostUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig).HostUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.githubEnterpriseConfig.appId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig).AppId, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.githubEnterpriseConfig.createTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig).CreateTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.githubEnterpriseConfig.peeredNetwork": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig).PeeredNetwork, ok = plugin.RawToTValue[*mqlGcpProjectComputeServiceNetwork](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.githubEnterpriseConfig.hasSslCa": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig).HasSslCa, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.githubEnterpriseConfig.privateKeySecret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig).PrivateKeySecret, ok = plugin.RawToTValue[*mqlGcpProjectSecretmanagerServiceSecret](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.githubEnterpriseConfig.webhookSecret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig).WebhookSecret, ok = plugin.RawToTValue[*mqlGcpProjectSecretmanagerServiceSecret](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.githubEnterpriseConfig.oauthSecret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig).OauthSecret, ok = plugin.RawToTValue[*mqlGcpProjectSecretmanagerServiceSecret](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.githubEnterpriseConfig.oauthClientIdSecret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig).OauthClientIdSecret, ok = plugin.RawToTValue[*mqlGcpProjectSecretmanagerServiceSecret](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.bitbucketServerConfig.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceBitbucketServerConfig).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.cloudBuildService.bitbucketServerConfig.projectId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceBitbucketServerConfig).ProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.bitbucketServerConfig.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceBitbucketServerConfig).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.bitbucketServerConfig.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceBitbucketServerConfig).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.bitbucketServerConfig.hostUri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceBitbucketServerConfig).HostUri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.bitbucketServerConfig.username": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceBitbucketServerConfig).Username, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.bitbucketServerConfig.createTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceBitbucketServerConfig).CreateTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.bitbucketServerConfig.peeredNetwork": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceBitbucketServerConfig).PeeredNetwork, ok = plugin.RawToTValue[*mqlGcpProjectComputeServiceNetwork](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.bitbucketServerConfig.peeredNetworkIpRange": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceBitbucketServerConfig).PeeredNetworkIpRange, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.bitbucketServerConfig.hasSslCa": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceBitbucketServerConfig).HasSslCa, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.bitbucketServerConfig.connectedRepositories": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceBitbucketServerConfig).ConnectedRepositories, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.bitbucketServerConfig.adminAccessTokenSecret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceBitbucketServerConfig).AdminAccessTokenSecret, ok = plugin.RawToTValue[*mqlGcpProjectSecretmanagerServiceSecret](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.bitbucketServerConfig.readAccessTokenSecret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceBitbucketServerConfig).ReadAccessTokenSecret, ok = plugin.RawToTValue[*mqlGcpProjectSecretmanagerServiceSecret](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.bitbucketServerConfig.webhookSecret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceBitbucketServerConfig).WebhookSecret, ok = plugin.RawToTValue[*mqlGcpProjectSecretmanagerServiceSecret](v.Value, v.Error)
+		return
+	},
 	"gcp.project.cloudBuildService.trigger.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectCloudBuildServiceTrigger).__id, ok = v.Value.(string)
 		return
@@ -54061,6 +54287,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectCloudBuildServiceTrigger).CreateTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"gcp.project.cloudBuildService.trigger.includeBuildLogs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceTrigger).IncludeBuildLogs, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.trigger.eventType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceTrigger).EventType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"gcp.project.cloudBuildService.trigger.githubEventsConfig.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectCloudBuildServiceTriggerGithubEventsConfig).__id, ok = v.Value.(string)
 		return
@@ -54087,6 +54321,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.cloudBuildService.trigger.githubEventsConfig.pullRequest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectCloudBuildServiceTriggerGithubEventsConfig).PullRequest, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.trigger.githubEventsConfig.enterpriseConfig": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceTriggerGithubEventsConfig).EnterpriseConfig, ok = plugin.RawToTValue[*mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig](v.Value, v.Error)
 		return
 	},
 	"gcp.project.cloudBuildService.trigger.pubsubConfig.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -54215,6 +54453,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.cloudBuildService.workerPool.workerConfig.enableNestedVirtualization": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectCloudBuildServiceWorkerPoolWorkerConfig).EnableNestedVirtualization, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.workerPool.workerConfig.rankedMachineSeries": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceWorkerPoolWorkerConfig).RankedMachineSeries, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"gcp.project.cloudBuildService.workerPool.networkConfig.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -127164,10 +127406,12 @@ type mqlGcpProjectCloudBuildService struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlGcpProjectCloudBuildServiceInternal
-	ProjectId   plugin.TValue[string]
-	Triggers    plugin.TValue[[]any]
-	WorkerPools plugin.TValue[[]any]
-	Builds      plugin.TValue[[]any]
+	ProjectId               plugin.TValue[string]
+	Triggers                plugin.TValue[[]any]
+	WorkerPools             plugin.TValue[[]any]
+	Builds                  plugin.TValue[[]any]
+	GithubEnterpriseConfigs plugin.TValue[[]any]
+	BitbucketServerConfigs  plugin.TValue[[]any]
 }
 
 // createGcpProjectCloudBuildService creates a new instance of this resource
@@ -127259,6 +127503,364 @@ func (c *mqlGcpProjectCloudBuildService) GetBuilds() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlGcpProjectCloudBuildService) GetGithubEnterpriseConfigs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.GithubEnterpriseConfigs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.cloudBuildService", c.__id, "githubEnterpriseConfigs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.githubEnterpriseConfigs()
+	})
+}
+
+func (c *mqlGcpProjectCloudBuildService) GetBitbucketServerConfigs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.BitbucketServerConfigs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.cloudBuildService", c.__id, "bitbucketServerConfigs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.bitbucketServerConfigs()
+	})
+}
+
+// mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig for the gcp.project.cloudBuildService.githubEnterpriseConfig resource
+type mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectCloudBuildServiceGithubEnterpriseConfigInternal
+	ProjectId           plugin.TValue[string]
+	Name                plugin.TValue[string]
+	Location            plugin.TValue[string]
+	DisplayName         plugin.TValue[string]
+	HostUrl             plugin.TValue[string]
+	AppId               plugin.TValue[int64]
+	CreateTime          plugin.TValue[*time.Time]
+	PeeredNetwork       plugin.TValue[*mqlGcpProjectComputeServiceNetwork]
+	HasSslCa            plugin.TValue[bool]
+	PrivateKeySecret    plugin.TValue[*mqlGcpProjectSecretmanagerServiceSecret]
+	WebhookSecret       plugin.TValue[*mqlGcpProjectSecretmanagerServiceSecret]
+	OauthSecret         plugin.TValue[*mqlGcpProjectSecretmanagerServiceSecret]
+	OauthClientIdSecret plugin.TValue[*mqlGcpProjectSecretmanagerServiceSecret]
+}
+
+// createGcpProjectCloudBuildServiceGithubEnterpriseConfig creates a new instance of this resource
+func createGcpProjectCloudBuildServiceGithubEnterpriseConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.cloudBuildService.githubEnterpriseConfig", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig) MqlName() string {
+	return "gcp.project.cloudBuildService.githubEnterpriseConfig"
+}
+
+func (c *mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig) GetProjectId() *plugin.TValue[string] {
+	return &c.ProjectId
+}
+
+func (c *mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig) GetLocation() *plugin.TValue[string] {
+	return &c.Location
+}
+
+func (c *mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig) GetHostUrl() *plugin.TValue[string] {
+	return &c.HostUrl
+}
+
+func (c *mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig) GetAppId() *plugin.TValue[int64] {
+	return &c.AppId
+}
+
+func (c *mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig) GetCreateTime() *plugin.TValue[*time.Time] {
+	return &c.CreateTime
+}
+
+func (c *mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig) GetPeeredNetwork() *plugin.TValue[*mqlGcpProjectComputeServiceNetwork] {
+	return plugin.GetOrCompute[*mqlGcpProjectComputeServiceNetwork](&c.PeeredNetwork, func() (*mqlGcpProjectComputeServiceNetwork, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.cloudBuildService.githubEnterpriseConfig", c.__id, "peeredNetwork")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectComputeServiceNetwork), nil
+			}
+		}
+
+		return c.peeredNetwork()
+	})
+}
+
+func (c *mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig) GetHasSslCa() *plugin.TValue[bool] {
+	return &c.HasSslCa
+}
+
+func (c *mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig) GetPrivateKeySecret() *plugin.TValue[*mqlGcpProjectSecretmanagerServiceSecret] {
+	return plugin.GetOrCompute[*mqlGcpProjectSecretmanagerServiceSecret](&c.PrivateKeySecret, func() (*mqlGcpProjectSecretmanagerServiceSecret, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.cloudBuildService.githubEnterpriseConfig", c.__id, "privateKeySecret")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectSecretmanagerServiceSecret), nil
+			}
+		}
+
+		return c.privateKeySecret()
+	})
+}
+
+func (c *mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig) GetWebhookSecret() *plugin.TValue[*mqlGcpProjectSecretmanagerServiceSecret] {
+	return plugin.GetOrCompute[*mqlGcpProjectSecretmanagerServiceSecret](&c.WebhookSecret, func() (*mqlGcpProjectSecretmanagerServiceSecret, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.cloudBuildService.githubEnterpriseConfig", c.__id, "webhookSecret")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectSecretmanagerServiceSecret), nil
+			}
+		}
+
+		return c.webhookSecret()
+	})
+}
+
+func (c *mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig) GetOauthSecret() *plugin.TValue[*mqlGcpProjectSecretmanagerServiceSecret] {
+	return plugin.GetOrCompute[*mqlGcpProjectSecretmanagerServiceSecret](&c.OauthSecret, func() (*mqlGcpProjectSecretmanagerServiceSecret, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.cloudBuildService.githubEnterpriseConfig", c.__id, "oauthSecret")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectSecretmanagerServiceSecret), nil
+			}
+		}
+
+		return c.oauthSecret()
+	})
+}
+
+func (c *mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig) GetOauthClientIdSecret() *plugin.TValue[*mqlGcpProjectSecretmanagerServiceSecret] {
+	return plugin.GetOrCompute[*mqlGcpProjectSecretmanagerServiceSecret](&c.OauthClientIdSecret, func() (*mqlGcpProjectSecretmanagerServiceSecret, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.cloudBuildService.githubEnterpriseConfig", c.__id, "oauthClientIdSecret")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectSecretmanagerServiceSecret), nil
+			}
+		}
+
+		return c.oauthClientIdSecret()
+	})
+}
+
+// mqlGcpProjectCloudBuildServiceBitbucketServerConfig for the gcp.project.cloudBuildService.bitbucketServerConfig resource
+type mqlGcpProjectCloudBuildServiceBitbucketServerConfig struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectCloudBuildServiceBitbucketServerConfigInternal
+	ProjectId              plugin.TValue[string]
+	Name                   plugin.TValue[string]
+	Location               plugin.TValue[string]
+	HostUri                plugin.TValue[string]
+	Username               plugin.TValue[string]
+	CreateTime             plugin.TValue[*time.Time]
+	PeeredNetwork          plugin.TValue[*mqlGcpProjectComputeServiceNetwork]
+	PeeredNetworkIpRange   plugin.TValue[string]
+	HasSslCa               plugin.TValue[bool]
+	ConnectedRepositories  plugin.TValue[[]any]
+	AdminAccessTokenSecret plugin.TValue[*mqlGcpProjectSecretmanagerServiceSecret]
+	ReadAccessTokenSecret  plugin.TValue[*mqlGcpProjectSecretmanagerServiceSecret]
+	WebhookSecret          plugin.TValue[*mqlGcpProjectSecretmanagerServiceSecret]
+}
+
+// createGcpProjectCloudBuildServiceBitbucketServerConfig creates a new instance of this resource
+func createGcpProjectCloudBuildServiceBitbucketServerConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectCloudBuildServiceBitbucketServerConfig{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.cloudBuildService.bitbucketServerConfig", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectCloudBuildServiceBitbucketServerConfig) MqlName() string {
+	return "gcp.project.cloudBuildService.bitbucketServerConfig"
+}
+
+func (c *mqlGcpProjectCloudBuildServiceBitbucketServerConfig) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectCloudBuildServiceBitbucketServerConfig) GetProjectId() *plugin.TValue[string] {
+	return &c.ProjectId
+}
+
+func (c *mqlGcpProjectCloudBuildServiceBitbucketServerConfig) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectCloudBuildServiceBitbucketServerConfig) GetLocation() *plugin.TValue[string] {
+	return &c.Location
+}
+
+func (c *mqlGcpProjectCloudBuildServiceBitbucketServerConfig) GetHostUri() *plugin.TValue[string] {
+	return &c.HostUri
+}
+
+func (c *mqlGcpProjectCloudBuildServiceBitbucketServerConfig) GetUsername() *plugin.TValue[string] {
+	return &c.Username
+}
+
+func (c *mqlGcpProjectCloudBuildServiceBitbucketServerConfig) GetCreateTime() *plugin.TValue[*time.Time] {
+	return &c.CreateTime
+}
+
+func (c *mqlGcpProjectCloudBuildServiceBitbucketServerConfig) GetPeeredNetwork() *plugin.TValue[*mqlGcpProjectComputeServiceNetwork] {
+	return plugin.GetOrCompute[*mqlGcpProjectComputeServiceNetwork](&c.PeeredNetwork, func() (*mqlGcpProjectComputeServiceNetwork, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.cloudBuildService.bitbucketServerConfig", c.__id, "peeredNetwork")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectComputeServiceNetwork), nil
+			}
+		}
+
+		return c.peeredNetwork()
+	})
+}
+
+func (c *mqlGcpProjectCloudBuildServiceBitbucketServerConfig) GetPeeredNetworkIpRange() *plugin.TValue[string] {
+	return &c.PeeredNetworkIpRange
+}
+
+func (c *mqlGcpProjectCloudBuildServiceBitbucketServerConfig) GetHasSslCa() *plugin.TValue[bool] {
+	return &c.HasSslCa
+}
+
+func (c *mqlGcpProjectCloudBuildServiceBitbucketServerConfig) GetConnectedRepositories() *plugin.TValue[[]any] {
+	return &c.ConnectedRepositories
+}
+
+func (c *mqlGcpProjectCloudBuildServiceBitbucketServerConfig) GetAdminAccessTokenSecret() *plugin.TValue[*mqlGcpProjectSecretmanagerServiceSecret] {
+	return plugin.GetOrCompute[*mqlGcpProjectSecretmanagerServiceSecret](&c.AdminAccessTokenSecret, func() (*mqlGcpProjectSecretmanagerServiceSecret, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.cloudBuildService.bitbucketServerConfig", c.__id, "adminAccessTokenSecret")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectSecretmanagerServiceSecret), nil
+			}
+		}
+
+		return c.adminAccessTokenSecret()
+	})
+}
+
+func (c *mqlGcpProjectCloudBuildServiceBitbucketServerConfig) GetReadAccessTokenSecret() *plugin.TValue[*mqlGcpProjectSecretmanagerServiceSecret] {
+	return plugin.GetOrCompute[*mqlGcpProjectSecretmanagerServiceSecret](&c.ReadAccessTokenSecret, func() (*mqlGcpProjectSecretmanagerServiceSecret, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.cloudBuildService.bitbucketServerConfig", c.__id, "readAccessTokenSecret")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectSecretmanagerServiceSecret), nil
+			}
+		}
+
+		return c.readAccessTokenSecret()
+	})
+}
+
+func (c *mqlGcpProjectCloudBuildServiceBitbucketServerConfig) GetWebhookSecret() *plugin.TValue[*mqlGcpProjectSecretmanagerServiceSecret] {
+	return plugin.GetOrCompute[*mqlGcpProjectSecretmanagerServiceSecret](&c.WebhookSecret, func() (*mqlGcpProjectSecretmanagerServiceSecret, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.cloudBuildService.bitbucketServerConfig", c.__id, "webhookSecret")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectSecretmanagerServiceSecret), nil
+			}
+		}
+
+		return c.webhookSecret()
+	})
+}
+
 // mqlGcpProjectCloudBuildServiceTrigger for the gcp.project.cloudBuildService.trigger resource
 type mqlGcpProjectCloudBuildServiceTrigger struct {
 	MqlRuntime *plugin.Runtime
@@ -127279,6 +127881,8 @@ type mqlGcpProjectCloudBuildServiceTrigger struct {
 	WebhookConfig         plugin.TValue[*mqlGcpProjectCloudBuildServiceTriggerWebhookConfig]
 	RepositoryEventConfig plugin.TValue[*mqlGcpProjectCloudBuildServiceTriggerRepositoryEventConfig]
 	CreateTime            plugin.TValue[*time.Time]
+	IncludeBuildLogs      plugin.TValue[string]
+	EventType             plugin.TValue[string]
 }
 
 // createGcpProjectCloudBuildServiceTrigger creates a new instance of this resource
@@ -127390,17 +127994,26 @@ func (c *mqlGcpProjectCloudBuildServiceTrigger) GetCreateTime() *plugin.TValue[*
 	return &c.CreateTime
 }
 
+func (c *mqlGcpProjectCloudBuildServiceTrigger) GetIncludeBuildLogs() *plugin.TValue[string] {
+	return &c.IncludeBuildLogs
+}
+
+func (c *mqlGcpProjectCloudBuildServiceTrigger) GetEventType() *plugin.TValue[string] {
+	return &c.EventType
+}
+
 // mqlGcpProjectCloudBuildServiceTriggerGithubEventsConfig for the gcp.project.cloudBuildService.trigger.githubEventsConfig resource
 type mqlGcpProjectCloudBuildServiceTriggerGithubEventsConfig struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlGcpProjectCloudBuildServiceTriggerGithubEventsConfigInternal it will be used here
-	Id             plugin.TValue[string]
-	Owner          plugin.TValue[string]
-	Name           plugin.TValue[string]
-	InstallationId plugin.TValue[int64]
-	Push           plugin.TValue[any]
-	PullRequest    plugin.TValue[any]
+	mqlGcpProjectCloudBuildServiceTriggerGithubEventsConfigInternal
+	Id               plugin.TValue[string]
+	Owner            plugin.TValue[string]
+	Name             plugin.TValue[string]
+	InstallationId   plugin.TValue[int64]
+	Push             plugin.TValue[any]
+	PullRequest      plugin.TValue[any]
+	EnterpriseConfig plugin.TValue[*mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig]
 }
 
 // createGcpProjectCloudBuildServiceTriggerGithubEventsConfig creates a new instance of this resource
@@ -127462,6 +128075,22 @@ func (c *mqlGcpProjectCloudBuildServiceTriggerGithubEventsConfig) GetPush() *plu
 
 func (c *mqlGcpProjectCloudBuildServiceTriggerGithubEventsConfig) GetPullRequest() *plugin.TValue[any] {
 	return &c.PullRequest
+}
+
+func (c *mqlGcpProjectCloudBuildServiceTriggerGithubEventsConfig) GetEnterpriseConfig() *plugin.TValue[*mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig] {
+	return plugin.GetOrCompute[*mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig](&c.EnterpriseConfig, func() (*mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.cloudBuildService.trigger.githubEventsConfig", c.__id, "enterpriseConfig")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectCloudBuildServiceGithubEnterpriseConfig), nil
+			}
+		}
+
+		return c.enterpriseConfig()
+	})
 }
 
 // mqlGcpProjectCloudBuildServiceTriggerPubsubConfig for the gcp.project.cloudBuildService.trigger.pubsubConfig resource
@@ -127788,6 +128417,7 @@ type mqlGcpProjectCloudBuildServiceWorkerPoolWorkerConfig struct {
 	MachineType                plugin.TValue[string]
 	DiskSizeGb                 plugin.TValue[int64]
 	EnableNestedVirtualization plugin.TValue[bool]
+	RankedMachineSeries        plugin.TValue[[]any]
 }
 
 // createGcpProjectCloudBuildServiceWorkerPoolWorkerConfig creates a new instance of this resource
@@ -127841,6 +128471,10 @@ func (c *mqlGcpProjectCloudBuildServiceWorkerPoolWorkerConfig) GetDiskSizeGb() *
 
 func (c *mqlGcpProjectCloudBuildServiceWorkerPoolWorkerConfig) GetEnableNestedVirtualization() *plugin.TValue[bool] {
 	return &c.EnableNestedVirtualization
+}
+
+func (c *mqlGcpProjectCloudBuildServiceWorkerPoolWorkerConfig) GetRankedMachineSeries() *plugin.TValue[[]any] {
+	return &c.RankedMachineSeries
 }
 
 // mqlGcpProjectCloudBuildServiceWorkerPoolNetworkConfig for the gcp.project.cloudBuildService.workerPool.networkConfig resource

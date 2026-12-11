@@ -146,6 +146,7 @@ var validatedGCPPermissions = []string{
 	"cloudasset.assets.searchAllIamPolicies",
 	"cloudasset.assets.searchAllResources",
 	"cloudbuild.builds.list",
+	"cloudbuild.integrations.list",
 	"cloudbuild.locations.list",
 	"cloudbuild.workerpools.list",
 	"clouddeploy.deliveryPipelines.list",

@@ -192,7 +192,7 @@ func (g *mqlGcpProjectCloudBuildService) triggers() ([]any, error) {
 		}
 
 		// Build GitHub events config sub-resource
-		github, err := buildTriggerGithubConfig(g.MqlRuntime, trigger.Id, trigger.GetGithub())
+		github, err := buildTriggerGithubConfig(g.MqlRuntime, trigger.Id, projectId, trigger.GetGithub())
 		if err != nil {
 			return nil, err
 		}
@@ -216,16 +216,18 @@ func (g *mqlGcpProjectCloudBuildService) triggers() ([]any, error) {
 		}
 
 		args := map[string]*llx.RawData{
-			"projectId":     llx.StringData(projectId),
-			"name":          llx.StringData(trigger.Name),
-			"triggerId":     llx.StringData(trigger.Id),
-			"description":   llx.StringData(trigger.Description),
-			"disabled":      llx.BoolData(trigger.Disabled),
-			"tags":          llx.ArrayData(tags, types.String),
-			"filename":      llx.StringData(trigger.GetFilename()),
-			"filter":        llx.StringData(trigger.Filter),
-			"substitutions": llx.MapData(substitutions, types.String),
-			"createTime":    llx.TimeDataPtr(createTime),
+			"projectId":        llx.StringData(projectId),
+			"name":             llx.StringData(trigger.Name),
+			"triggerId":        llx.StringData(trigger.Id),
+			"description":      llx.StringData(trigger.Description),
+			"disabled":         llx.BoolData(trigger.Disabled),
+			"tags":             llx.ArrayData(tags, types.String),
+			"filename":         llx.StringData(trigger.GetFilename()),
+			"filter":           llx.StringData(trigger.Filter),
+			"substitutions":    llx.MapData(substitutions, types.String),
+			"createTime":       llx.TimeDataPtr(createTime),
+			"includeBuildLogs": llx.StringData(trigger.IncludeBuildLogs.String()),
+			"eventType":        llx.StringData(trigger.EventType.String()),
 		}
 		if github != nil {
 			args["github"] = llx.ResourceData(github, "gcp.project.cloudBuildService.trigger.githubEventsConfig")
@@ -306,7 +308,7 @@ func (g *mqlGcpProjectCloudBuildServiceTrigger) iamServiceAccount() (*mqlGcpProj
 	return res.(*mqlGcpProjectIamServiceServiceAccount), nil
 }
 
-func buildTriggerGithubConfig(runtime *plugin.Runtime, parentName string, cfg *cloudbuildpb.GitHubEventsConfig) (*mqlGcpProjectCloudBuildServiceTriggerGithubEventsConfig, error) {
+func buildTriggerGithubConfig(runtime *plugin.Runtime, parentName string, projectId string, cfg *cloudbuildpb.GitHubEventsConfig) (*mqlGcpProjectCloudBuildServiceTriggerGithubEventsConfig, error) {
 	if cfg == nil {
 		return nil, nil
 	}
@@ -331,7 +333,15 @@ func buildTriggerGithubConfig(runtime *plugin.Runtime, parentName string, cfg *c
 	if err != nil {
 		return nil, err
 	}
-	return res.(*mqlGcpProjectCloudBuildServiceTriggerGithubEventsConfig), nil
+	gc := res.(*mqlGcpProjectCloudBuildServiceTriggerGithubEventsConfig)
+	gc.cacheProjectId = projectId
+	gc.cacheEnterpriseConfigName = cfg.EnterpriseConfigResourceName
+	return gc, nil
+}
+
+type mqlGcpProjectCloudBuildServiceTriggerGithubEventsConfigInternal struct {
+	cacheProjectId            string
+	cacheEnterpriseConfigName string
 }
 
 func (g *mqlGcpProjectCloudBuildServiceTriggerGithubEventsConfig) id() (string, error) {
@@ -594,11 +604,22 @@ func buildWorkerPoolWorkerConfig(runtime *plugin.Runtime, parentName string, cfg
 		"machineType":                llx.StringData(wc.MachineType),
 		"diskSizeGb":                 llx.IntData(wc.DiskSizeGb),
 		"enableNestedVirtualization": llx.BoolDataPtr(wc.EnableNestedVirtualization),
+		"rankedMachineSeries":        llx.ArrayData(machineSeriesNames(wc.RankedMachineSeries), types.String),
 	})
 	if err != nil {
 		return nil, err
 	}
 	return res.(*mqlGcpProjectCloudBuildServiceWorkerPoolWorkerConfig), nil
+}
+
+// machineSeriesNames returns the enum names of a ranked machine series list,
+// keeping its order.
+func machineSeriesNames(series []cloudbuildpb.MachineSeries) []any {
+	res := make([]any, 0, len(series))
+	for _, s := range series {
+		res = append(res, s.String())
+	}
+	return res
 }
 
 func (g *mqlGcpProjectCloudBuildServiceWorkerPoolWorkerConfig) id() (string, error) {

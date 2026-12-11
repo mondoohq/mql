@@ -1468,6 +1468,10 @@ var gcpPermissionOverrides = map[string]map[string]string{
 		"ListBuildTriggers": "cloudbuild.builds.list",
 		// WorkerPools IAM permission uses lowercase 'p'
 		"ListWorkerPools": "cloudbuild.workerpools.list",
+		// GitHub Enterprise and Bitbucket Server host configs are governed by
+		// the integrations permissions
+		"ListGitHubEnterpriseConfigs": "cloudbuild.integrations.list",
+		"ListBitbucketServerConfigs":  "cloudbuild.integrations.list",
 	},
 	"iap": {
 		// IAP brands are accessed via project settings, not a dedicated brands permission
