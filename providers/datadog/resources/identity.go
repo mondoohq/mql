@@ -303,7 +303,22 @@ func teamArgs(t datadogV2.Team) map[string]*llx.RawData {
 		"userCount":   llx.IntData(int64(attrs.GetUserCount())),
 		"createdAt":   llx.TimeDataPtr(timePtr(attrs.GetCreatedAt())),
 		"modifiedAt":  llx.TimeDataPtr(timePtr(attrs.GetModifiedAt())),
+		// Each is null when the team reports no value, rather than a
+		// fabricated false or empty list.
+		"openMembership": llx.BoolDataPtr(attrs.IsOpenMembership),
+		"managed":        llx.BoolDataPtr(attrs.IsManaged),
+		"provisionedBy":  llx.StringDataPtr(attrs.ProvisionedBy),
+		"handles":        stringListOrNull(attrs.Handles.Get()),
 	}
+}
+
+// stringListOrNull reports a list the API may leave out as null when it is
+// absent, so an absent list is not read as an empty one.
+func stringListOrNull(list *[]string) *llx.RawData {
+	if list == nil {
+		return llx.NilData
+	}
+	return llx.ArrayData(toAnyStrings(*list), types.String)
 }
 
 func dashboardArgs(d datadogV1.DashboardSummaryDefinition) map[string]*llx.RawData {
@@ -984,6 +999,33 @@ type mqlDatadogMonitorInternal struct {
 
 type mqlDatadogDashboardInternal struct {
 	cacheAuthorHandle string
+}
+
+// archivedAt reads the archive date, which only the full dashboard carries:
+// the listing reports a summary without it. The detail call runs only when
+// the field is queried, once per dashboard.
+func (r *mqlDatadogDashboard) archivedAt() (*time.Time, error) {
+	conn := r.MqlRuntime.Connection.(*connection.DatadogConnection)
+	api := datadogV1.NewDashboardsApi(conn.ApiClient())
+
+	dashboard, httpResp, err := api.GetDashboard(conn.AuthCtx(), r.Id.Data)
+	if err != nil {
+		if isForbidden(httpResp) {
+			return nil, llx.Forbidden(err)
+		}
+		return nil, err
+	}
+	archived := dashboardArchivedAt(dashboard)
+	if archived == nil {
+		r.ArchivedAt.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return archived, nil
+}
+
+// dashboardArchivedAt returns nil for a dashboard that is not archived, so the
+// field reads null rather than the zero time.
+func dashboardArchivedAt(d datadogV1.Dashboard) *time.Time {
+	return d.ArchivedAt.Get()
 }
 
 type mqlDatadogSloInternal struct {

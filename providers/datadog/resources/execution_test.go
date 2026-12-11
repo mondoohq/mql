@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -48,6 +49,24 @@ func TestExecutionScopeType(t *testing.T) {
 			name:    "remote shell",
 			payload: `{"remote_action_rshell":{"rules":[{"access":"read_write","target_paths":["/"]}]}}`,
 			want:    executionScopeRemoteActionRshell,
+		},
+		{
+			// Synthetic: AWS scope, field names from the SDK; no target showed this.
+			name:    "aws",
+			payload: `{"aws":{"rules":[{"target_regions":["us-east-1"]}]}}`,
+			want:    executionScopeAws,
+		},
+		{
+			// Synthetic: Azure scope.
+			name:    "azure",
+			payload: `{"azure":{"rules":[{"target_subscriptions":["sub-1"]}]}}`,
+			want:    executionScopeAzure,
+		},
+		{
+			// Synthetic: Slack scope.
+			name:    "slack",
+			payload: `{"slack":{"rules":[{"channel_name_selectors":["#ops"]}]}}`,
+			want:    executionScopeSlack,
 		},
 		{
 			// Datadog documents an empty object as "no scope restriction", so
@@ -500,5 +519,53 @@ func TestExecutionPolicyCreatorRemovedFromOrg(t *testing.T) {
 
 	if _, ok := idx.lookup(attrs.GetCreatedBy()); ok {
 		t.Fatal("expected a creator who has left the organization to report a miss")
+	}
+}
+
+func TestExecutionScopeCloudAndSlackMembers(t *testing.T) {
+	// Synthetic: two rules per member, so the values must be flattened across
+	// rules; no target showed this.
+	aws := decodeScope(t, `{"aws":{"rules":[{"target_regions":["us-east-1","eu-west-1"]},{"target_regions":["ap-south-1"]}]}}`)
+	if got := executionScopeAwsRegions(aws); !reflect.DeepEqual(got, []string{"us-east-1", "eu-west-1", "ap-south-1"}) {
+		t.Fatalf("unexpected AWS regions %v", got)
+	}
+	azure := decodeScope(t, `{"azure":{"rules":[{"target_subscriptions":["sub-1"]},{"target_subscriptions":["sub-2"]}]}}`)
+	if got := executionScopeAzureSubscriptions(azure); !reflect.DeepEqual(got, []string{"sub-1", "sub-2"}) {
+		t.Fatalf("unexpected Azure subscriptions %v", got)
+	}
+	slack := decodeScope(t, `{"slack":{"rules":[{"channel_name_selectors":["#ops","#sec-*"]}]}}`)
+	if got := executionScopeSlackChannelSelectors(slack); !reflect.DeepEqual(got, []string{"#ops", "#sec-*"}) {
+		t.Fatalf("unexpected Slack selectors %v", got)
+	}
+
+	// No member may leak into another member's list.
+	if got := executionScopeAwsRegions(azure); len(got) != 0 {
+		t.Fatalf("expected no AWS regions on an Azure scope, got %v", got)
+	}
+	if got := executionScopeAzureSubscriptions(slack); len(got) != 0 {
+		t.Fatalf("expected no Azure subscriptions on a Slack scope, got %v", got)
+	}
+	if got := executionScopeSlackChannelSelectors(aws); len(got) != 0 {
+		t.Fatalf("expected no Slack selectors on an AWS scope, got %v", got)
+	}
+}
+
+// TestExecutionScopeTypeClassifiesEveryMember walks the members of the SDK's
+// scope union. A member added by a later SDK version that executionScopeType
+// does not check would make a restricted policy read as none, the widest
+// reading there is.
+func TestExecutionScopeTypeClassifiesEveryMember(t *testing.T) {
+	typ := reflect.TypeOf(datadogV2.ExecutionPolicyScope{})
+	for i := range typ.NumField() {
+		f := typ.Field(i)
+		if f.Type.Kind() != reflect.Pointer || f.Type.Elem().Kind() != reflect.Struct {
+			continue
+		}
+		scope := datadogV2.ExecutionPolicyScope{}
+		reflect.ValueOf(&scope).Elem().Field(i).Set(reflect.New(f.Type.Elem()))
+		got := executionScopeType(&scope)
+		if got == executionScopeNone || got == executionScopeUnknown {
+			t.Errorf("scope member %s is not classified (got %q)", f.Name, got)
+		}
 	}
 }

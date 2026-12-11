@@ -5,8 +5,14 @@ package resources
 
 import (
 	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
+	"strconv"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/DataDog/datadog-api-client-go/v2/api/datadogV2"
 )
@@ -74,5 +80,98 @@ func TestLogsArchiveDestination(t *testing.T) {
 				t.Fatalf("expected %#v, got %#v", tc.want, got)
 			}
 		})
+	}
+}
+
+func TestRumApplicationArgs(t *testing.T) {
+	// Synthetic: a disabled browser application, field names from the SDK's
+	// RUMApplicationList; no target showed this.
+	app := decodeAs[datadogV2.RUMApplicationList](t, `{
+		"id": "app-1",
+		"type": "rum_application",
+		"attributes": {
+			"application_id": "app-1",
+			"name": "shop",
+			"type": "browser",
+			"org_id": 42,
+			"created_at": 1700000000000,
+			"updated_at": 1700000000000,
+			"created_by_handle": "a@example.com",
+			"updated_by_handle": "a@example.com",
+			"disabled_at": 1710000000000,
+			"disabled_by_handle": "b@example.com",
+			"api_key_id": 7,
+			"tags": ["team:web"],
+			"apm_rum_flat_sampling_replay_enabled": true,
+			"apm_rum_flat_sampling_replay_sample_rate": 12.5,
+			"product_analytics_replay_sample_rate": 30,
+			"error_tracking_exclusion_filter_enabled": false
+		}
+	}`)
+	args := rumApplicationArgs(app)
+
+	disabled, ok := args["disabledAt"].Value.(*time.Time)
+	// 1_710_000_000_000 ms is March 2024; read as seconds it would land tens
+	// of thousands of years ahead.
+	if !ok || disabled == nil || disabled.UTC().Year() != 2024 {
+		t.Fatalf("unexpected disabledAt %v", args["disabledAt"].Value)
+	}
+	if got := args["apiKeyId"].Value; got != int64(7) {
+		t.Fatalf("unexpected apiKeyId %v", got)
+	}
+	if got := args["apmFlatSamplingReplaySampleRate"].Value; got != 12.5 {
+		t.Fatalf("unexpected apmFlatSamplingReplaySampleRate %v", got)
+	}
+	if got := args["productAnalyticsReplaySampleRate"].Value; got != int64(30) {
+		t.Fatalf("unexpected productAnalyticsReplaySampleRate %v", got)
+	}
+	if got := args["errorTrackingExclusionFilterEnabled"].Value; got != false {
+		t.Fatalf("expected errorTrackingExclusionFilterEnabled false, got %v", got)
+	}
+}
+
+func TestRumApplicationArgsAbsentValuesAreNull(t *testing.T) {
+	// Synthetic: an active application reporting none of the optional fields.
+	app := decodeAs[datadogV2.RUMApplicationList](t, `{"id":"app-2","type":"rum_application","attributes":{"application_id":"app-2","name":"n","type":"ios","org_id":1,"created_at":1,"updated_at":1,"created_by_handle":"a","updated_by_handle":"a"}}`)
+	args := rumApplicationArgs(app)
+	if v, _ := args["disabledAt"].Value.(*time.Time); v != nil {
+		t.Fatalf("expected null disabledAt, got %v", *v)
+	}
+	for _, field := range []string{"apiKeyId", "remoteConfigId", "shortName", "apmFlatSamplingReplayEnabled", "apmFlatSamplingReplaySampleRate", "productAnalyticsReplaySampleRate", "errorTrackingExclusionFilterEnabled"} {
+		if v := args[field].Value; v != nil {
+			t.Errorf("expected %s to be null, got %v", field, v)
+		}
+	}
+}
+
+func TestListRUMArchiveConfigsPaginates(t *testing.T) {
+	size := int(rumArchiveConfigPageSize)
+	total := size + 3
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		page, _ := strconv.Atoi(r.URL.Query().Get("page[number]"))
+		if got := r.URL.Query().Get("page[size]"); got != strconv.Itoa(size) {
+			t.Errorf("expected page[size]=%d, got %q", size, got)
+		}
+		start := page * size
+		n := max(min(total-start, size), 0)
+		records := make([]string, 0, n)
+		for i := range n {
+			records = append(records, fmt.Sprintf(`{"id":"cfg-%d","type":"rum_archive_config","attributes":{"enabled":true,"org_id":1,"retention_days":%d}}`, start+i, start+i))
+		}
+		fmt.Fprintf(w, `{"data":[%s],"meta":{"page":{"total_filtered_count":%d}}}`, strings.Join(records, ","), total)
+	}))
+	defer srv.Close()
+
+	client, ctx := testApiClient(t, srv)
+	items, _, err := listRUMArchiveConfigs(ctx, datadogV2.NewRUMManagedArchivesApi(client))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != total {
+		t.Fatalf("expected %d configs, got %d", total, len(items))
+	}
+	args := rumArchiveConfigArgs(items[1])
+	if got := args["retentionDays"].Value; got != int64(1) {
+		t.Fatalf("unexpected retentionDays %v", got)
 	}
 }

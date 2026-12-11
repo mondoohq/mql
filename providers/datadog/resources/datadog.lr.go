@@ -16,54 +16,69 @@ import (
 
 // The MQL type names exposed as public consts for ease of reference.
 const (
-	ResourceDatadog                                string = "datadog"
-	ResourceDatadogWorkflow                        string = "datadog.workflow"
-	ResourceDatadogSecurityInboxRule               string = "datadog.securityInboxRule"
-	ResourceDatadogExecutionPolicy                 string = "datadog.executionPolicy"
-	ResourceDatadogExecutionPolicyScopeRestriction string = "datadog.executionPolicy.scopeRestriction"
-	ResourceDatadogExecutionPolicyRemoteShellRule  string = "datadog.executionPolicy.remoteShellRule"
-	ResourceDatadogExecutionPolicyTarget           string = "datadog.executionPolicy.target"
-	ResourceDatadogRestrictionPolicy               string = "datadog.restrictionPolicy"
-	ResourceDatadogSharedDashboard                 string = "datadog.sharedDashboard"
-	ResourceDatadogAuthnMapping                    string = "datadog.authnMapping"
-	ResourceDatadogLogsPipeline                    string = "datadog.logsPipeline"
-	ResourceDatadogLogsCustomDestination           string = "datadog.logsCustomDestination"
-	ResourceDatadogLogsRestrictionQuery            string = "datadog.logsRestrictionQuery"
-	ResourceDatadogOrganization                    string = "datadog.organization"
-	ResourceDatadogPermission                      string = "datadog.permission"
-	ResourceDatadogUser                            string = "datadog.user"
-	ResourceDatadogRole                            string = "datadog.role"
-	ResourceDatadogMonitor                         string = "datadog.monitor"
-	ResourceDatadogDashboard                       string = "datadog.dashboard"
-	ResourceDatadogSyntheticsTest                  string = "datadog.syntheticsTest"
-	ResourceDatadogSlo                             string = "datadog.slo"
-	ResourceDatadogLogIndex                        string = "datadog.logIndex"
-	ResourceDatadogSecurityRule                    string = "datadog.securityRule"
-	ResourceDatadogDowntime                        string = "datadog.downtime"
-	ResourceDatadogApiKey                          string = "datadog.apiKey"
-	ResourceDatadogApplicationKey                  string = "datadog.applicationKey"
-	ResourceDatadogIntegrationAws                  string = "datadog.integration.aws"
-	ResourceDatadogTeam                            string = "datadog.team"
-	ResourceDatadogSensitiveDataScannerGroup       string = "datadog.sensitiveDataScannerGroup"
-	ResourceDatadogSecurityFilter                  string = "datadog.securityFilter"
-	ResourceDatadogSecuritySuppression             string = "datadog.securitySuppression"
-	ResourceDatadogServiceAccount                  string = "datadog.serviceAccount"
-	ResourceDatadogLogsArchive                     string = "datadog.logsArchive"
-	ResourceDatadogRumApplication                  string = "datadog.rumApplication"
-	ResourceDatadogSyntheticsGlobalVariable        string = "datadog.syntheticsGlobalVariable"
-	ResourceDatadogSyntheticsPrivateLocation       string = "datadog.syntheticsPrivateLocation"
-	ResourceDatadogOauthClient                     string = "datadog.oauthClient"
-	ResourceDatadogOauthClientAuthorization        string = "datadog.oauthClient.authorization"
-	ResourceDatadogIdentityProvider                string = "datadog.identityProvider"
-	ResourceDatadogOrgConnection                   string = "datadog.orgConnection"
-	ResourceDatadogIntegrationGcp                  string = "datadog.integration.gcp"
-	ResourceDatadogIntegrationAzure                string = "datadog.integration.azure"
-	ResourceDatadogIntegrationOkta                 string = "datadog.integration.okta"
-	ResourceDatadogIntegrationCloudflare           string = "datadog.integration.cloudflare"
-	ResourceDatadogIntegrationFastly               string = "datadog.integration.fastly"
-	ResourceDatadogIntegrationConfluent            string = "datadog.integration.confluent"
-	ResourceDatadogIntegrationSnowflake            string = "datadog.integration.snowflake"
-	ResourceDatadogIntegrationDatabricks           string = "datadog.integration.databricks"
+	ResourceDatadog                                    string = "datadog"
+	ResourceDatadogWorkflow                            string = "datadog.workflow"
+	ResourceDatadogActionConnection                    string = "datadog.actionConnection"
+	ResourceDatadogSecurityInboxRule                   string = "datadog.securityInboxRule"
+	ResourceDatadogExecutionPolicy                     string = "datadog.executionPolicy"
+	ResourceDatadogExecutionPolicyScopeRestriction     string = "datadog.executionPolicy.scopeRestriction"
+	ResourceDatadogExecutionPolicyRemoteShellRule      string = "datadog.executionPolicy.remoteShellRule"
+	ResourceDatadogExecutionPolicyTarget               string = "datadog.executionPolicy.target"
+	ResourceDatadogRestrictionPolicy                   string = "datadog.restrictionPolicy"
+	ResourceDatadogSharedDashboard                     string = "datadog.sharedDashboard"
+	ResourceDatadogAuthnMapping                        string = "datadog.authnMapping"
+	ResourceDatadogLogsPipeline                        string = "datadog.logsPipeline"
+	ResourceDatadogLogsCustomDestination               string = "datadog.logsCustomDestination"
+	ResourceDatadogLogsRestrictionQuery                string = "datadog.logsRestrictionQuery"
+	ResourceDatadogOrganization                        string = "datadog.organization"
+	ResourceDatadogPermission                          string = "datadog.permission"
+	ResourceDatadogUser                                string = "datadog.user"
+	ResourceDatadogRole                                string = "datadog.role"
+	ResourceDatadogMonitor                             string = "datadog.monitor"
+	ResourceDatadogDashboard                           string = "datadog.dashboard"
+	ResourceDatadogSyntheticsTest                      string = "datadog.syntheticsTest"
+	ResourceDatadogSlo                                 string = "datadog.slo"
+	ResourceDatadogLogIndex                            string = "datadog.logIndex"
+	ResourceDatadogSecurityRule                        string = "datadog.securityRule"
+	ResourceDatadogSecurityRuleQuery                   string = "datadog.securityRule.query"
+	ResourceDatadogDowntime                            string = "datadog.downtime"
+	ResourceDatadogApiKey                              string = "datadog.apiKey"
+	ResourceDatadogApplicationKey                      string = "datadog.applicationKey"
+	ResourceDatadogIntegrationAws                      string = "datadog.integration.aws"
+	ResourceDatadogIntegrationAwsResourceTypeTagFilter string = "datadog.integration.aws.resourceTypeTagFilter"
+	ResourceDatadogTeam                                string = "datadog.team"
+	ResourceDatadogSensitiveDataScannerGroup           string = "datadog.sensitiveDataScannerGroup"
+	ResourceDatadogSensitiveDataScannerRule            string = "datadog.sensitiveDataScannerRule"
+	ResourceDatadogSensitiveDataScannerStandardPattern string = "datadog.sensitiveDataScannerStandardPattern"
+	ResourceDatadogSecurityFilter                      string = "datadog.securityFilter"
+	ResourceDatadogSecuritySuppression                 string = "datadog.securitySuppression"
+	ResourceDatadogServiceAccount                      string = "datadog.serviceAccount"
+	ResourceDatadogLogsArchive                         string = "datadog.logsArchive"
+	ResourceDatadogRumApplication                      string = "datadog.rumApplication"
+	ResourceDatadogSyntheticsGlobalVariable            string = "datadog.syntheticsGlobalVariable"
+	ResourceDatadogSyntheticsPrivateLocation           string = "datadog.syntheticsPrivateLocation"
+	ResourceDatadogOauthClient                         string = "datadog.oauthClient"
+	ResourceDatadogOauthClientAuthorization            string = "datadog.oauthClient.authorization"
+	ResourceDatadogIdentityProvider                    string = "datadog.identityProvider"
+	ResourceDatadogOrgConnection                       string = "datadog.orgConnection"
+	ResourceDatadogIntegrationGcp                      string = "datadog.integration.gcp"
+	ResourceDatadogIntegrationAzure                    string = "datadog.integration.azure"
+	ResourceDatadogIntegrationOkta                     string = "datadog.integration.okta"
+	ResourceDatadogIntegrationCloudflare               string = "datadog.integration.cloudflare"
+	ResourceDatadogIntegrationFastly                   string = "datadog.integration.fastly"
+	ResourceDatadogIntegrationConfluent                string = "datadog.integration.confluent"
+	ResourceDatadogIntegrationSnowflake                string = "datadog.integration.snowflake"
+	ResourceDatadogIntegrationDatabricks               string = "datadog.integration.databricks"
+	ResourceDatadogStatusPage                          string = "datadog.statusPage"
+	ResourceDatadogStatusPageEmailAccessPolicy         string = "datadog.statusPage.emailAccessPolicy"
+	ResourceDatadogMonitorNotificationRule             string = "datadog.monitorNotificationRule"
+	ResourceDatadogMonitorNotificationRuleCondition    string = "datadog.monitorNotificationRule.condition"
+	ResourceDatadogOnCallEscalationPolicy              string = "datadog.onCallEscalationPolicy"
+	ResourceDatadogOnCallEscalationPolicyStep          string = "datadog.onCallEscalationPolicy.step"
+	ResourceDatadogIntegrationOci                      string = "datadog.integration.oci"
+	ResourceDatadogAgentHealthIssue                    string = "datadog.agentHealthIssue"
+	ResourceDatadogRumArchiveConfig                    string = "datadog.rumArchiveConfig"
+	ResourceDatadogFeatureFlagEnvironment              string = "datadog.featureFlagEnvironment"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -77,6 +92,10 @@ func init() {
 		"datadog.workflow": {
 			// to override args, implement: initDatadogWorkflow(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createDatadogWorkflow,
+		},
+		"datadog.actionConnection": {
+			Init:   initDatadogActionConnection,
+			Create: createDatadogActionConnection,
 		},
 		"datadog.securityInboxRule": {
 			// to override args, implement: initDatadogSecurityInboxRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -162,6 +181,10 @@ func init() {
 			// to override args, implement: initDatadogSecurityRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createDatadogSecurityRule,
 		},
+		"datadog.securityRule.query": {
+			// to override args, implement: initDatadogSecurityRuleQuery(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDatadogSecurityRuleQuery,
+		},
 		"datadog.downtime": {
 			// to override args, implement: initDatadogDowntime(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createDatadogDowntime,
@@ -178,6 +201,10 @@ func init() {
 			// to override args, implement: initDatadogIntegrationAws(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createDatadogIntegrationAws,
 		},
+		"datadog.integration.aws.resourceTypeTagFilter": {
+			// to override args, implement: initDatadogIntegrationAwsResourceTypeTagFilter(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDatadogIntegrationAwsResourceTypeTagFilter,
+		},
 		"datadog.team": {
 			Init:   initDatadogTeam,
 			Create: createDatadogTeam,
@@ -185,6 +212,14 @@ func init() {
 		"datadog.sensitiveDataScannerGroup": {
 			// to override args, implement: initDatadogSensitiveDataScannerGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createDatadogSensitiveDataScannerGroup,
+		},
+		"datadog.sensitiveDataScannerRule": {
+			// to override args, implement: initDatadogSensitiveDataScannerRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDatadogSensitiveDataScannerRule,
+		},
+		"datadog.sensitiveDataScannerStandardPattern": {
+			// to override args, implement: initDatadogSensitiveDataScannerStandardPattern(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDatadogSensitiveDataScannerStandardPattern,
 		},
 		"datadog.securityFilter": {
 			// to override args, implement: initDatadogSecurityFilter(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -261,6 +296,46 @@ func init() {
 		"datadog.integration.databricks": {
 			// to override args, implement: initDatadogIntegrationDatabricks(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createDatadogIntegrationDatabricks,
+		},
+		"datadog.statusPage": {
+			// to override args, implement: initDatadogStatusPage(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDatadogStatusPage,
+		},
+		"datadog.statusPage.emailAccessPolicy": {
+			// to override args, implement: initDatadogStatusPageEmailAccessPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDatadogStatusPageEmailAccessPolicy,
+		},
+		"datadog.monitorNotificationRule": {
+			// to override args, implement: initDatadogMonitorNotificationRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDatadogMonitorNotificationRule,
+		},
+		"datadog.monitorNotificationRule.condition": {
+			// to override args, implement: initDatadogMonitorNotificationRuleCondition(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDatadogMonitorNotificationRuleCondition,
+		},
+		"datadog.onCallEscalationPolicy": {
+			// to override args, implement: initDatadogOnCallEscalationPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDatadogOnCallEscalationPolicy,
+		},
+		"datadog.onCallEscalationPolicy.step": {
+			// to override args, implement: initDatadogOnCallEscalationPolicyStep(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDatadogOnCallEscalationPolicyStep,
+		},
+		"datadog.integration.oci": {
+			// to override args, implement: initDatadogIntegrationOci(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDatadogIntegrationOci,
+		},
+		"datadog.agentHealthIssue": {
+			// to override args, implement: initDatadogAgentHealthIssue(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDatadogAgentHealthIssue,
+		},
+		"datadog.rumArchiveConfig": {
+			// to override args, implement: initDatadogRumArchiveConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDatadogRumArchiveConfig,
+		},
+		"datadog.featureFlagEnvironment": {
+			// to override args, implement: initDatadogFeatureFlagEnvironment(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDatadogFeatureFlagEnvironment,
 		},
 	}
 }
@@ -462,6 +537,33 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"datadog.securityInboxRules": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatadog).GetSecurityInboxRules()).ToDataRes(types.Array(types.Resource("datadog.securityInboxRule")))
 	},
+	"datadog.statusPages": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadog).GetStatusPages()).ToDataRes(types.Array(types.Resource("datadog.statusPage")))
+	},
+	"datadog.sensitiveDataScannerStandardPatterns": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadog).GetSensitiveDataScannerStandardPatterns()).ToDataRes(types.Array(types.Resource("datadog.sensitiveDataScannerStandardPattern")))
+	},
+	"datadog.agentObservabilityScanningGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadog).GetAgentObservabilityScanningGroups()).ToDataRes(types.Array(types.Resource("datadog.sensitiveDataScannerGroup")))
+	},
+	"datadog.monitorNotificationRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadog).GetMonitorNotificationRules()).ToDataRes(types.Array(types.Resource("datadog.monitorNotificationRule")))
+	},
+	"datadog.onCallEscalationPolicies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadog).GetOnCallEscalationPolicies()).ToDataRes(types.Array(types.Resource("datadog.onCallEscalationPolicy")))
+	},
+	"datadog.integrationOciTenancies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadog).GetIntegrationOciTenancies()).ToDataRes(types.Array(types.Resource("datadog.integration.oci")))
+	},
+	"datadog.agentHealthIssues": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadog).GetAgentHealthIssues()).ToDataRes(types.Array(types.Resource("datadog.agentHealthIssue")))
+	},
+	"datadog.rumArchiveConfigs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadog).GetRumArchiveConfigs()).ToDataRes(types.Array(types.Resource("datadog.rumArchiveConfig")))
+	},
+	"datadog.featureFlagEnvironments": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadog).GetFeatureFlagEnvironments()).ToDataRes(types.Array(types.Resource("datadog.featureFlagEnvironment")))
+	},
 	"datadog.workflow.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatadogWorkflow).GetId()).ToDataRes(types.String)
 	},
@@ -497,6 +599,36 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"datadog.workflow.runAsUser": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatadogWorkflow).GetRunAsUser()).ToDataRes(types.Resource("datadog.user"))
+	},
+	"datadog.workflow.connections": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogWorkflow).GetConnections()).ToDataRes(types.Array(types.Resource("datadog.actionConnection")))
+	},
+	"datadog.actionConnection.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogActionConnection).GetId()).ToDataRes(types.String)
+	},
+	"datadog.actionConnection.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogActionConnection).GetName()).ToDataRes(types.String)
+	},
+	"datadog.actionConnection.integrationType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogActionConnection).GetIntegrationType()).ToDataRes(types.String)
+	},
+	"datadog.actionConnection.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogActionConnection).GetTags()).ToDataRes(types.Array(types.String))
+	},
+	"datadog.actionConnection.awsAccountId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogActionConnection).GetAwsAccountId()).ToDataRes(types.String)
+	},
+	"datadog.actionConnection.awsRoleName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogActionConnection).GetAwsRoleName()).ToDataRes(types.String)
+	},
+	"datadog.actionConnection.secretsManagerType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogActionConnection).GetSecretsManagerType()).ToDataRes(types.String)
+	},
+	"datadog.actionConnection.secretsManagerRegion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogActionConnection).GetSecretsManagerRegion()).ToDataRes(types.String)
+	},
+	"datadog.actionConnection.secretsManagerConnection": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogActionConnection).GetSecretsManagerConnection()).ToDataRes(types.Resource("datadog.actionConnection"))
 	},
 	"datadog.securityInboxRule.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatadogSecurityInboxRule).GetId()).ToDataRes(types.String)
@@ -578,6 +710,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"datadog.executionPolicy.scopeRestriction.remoteShellRules": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatadogExecutionPolicyScopeRestriction).GetRemoteShellRules()).ToDataRes(types.Array(types.Resource("datadog.executionPolicy.remoteShellRule")))
+	},
+	"datadog.executionPolicy.scopeRestriction.awsRegions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogExecutionPolicyScopeRestriction).GetAwsRegions()).ToDataRes(types.Array(types.String))
+	},
+	"datadog.executionPolicy.scopeRestriction.azureSubscriptions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogExecutionPolicyScopeRestriction).GetAzureSubscriptions()).ToDataRes(types.Array(types.String))
+	},
+	"datadog.executionPolicy.scopeRestriction.slackChannelSelectors": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogExecutionPolicyScopeRestriction).GetSlackChannelSelectors()).ToDataRes(types.Array(types.String))
 	},
 	"datadog.executionPolicy.remoteShellRule.access": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatadogExecutionPolicyRemoteShellRule).GetAccess()).ToDataRes(types.String)
@@ -951,6 +1092,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"datadog.dashboard.sharedDashboards": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatadogDashboard).GetSharedDashboards()).ToDataRes(types.Array(types.Resource("datadog.sharedDashboard")))
 	},
+	"datadog.dashboard.archivedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogDashboard).GetArchivedAt()).ToDataRes(types.Time)
+	},
 	"datadog.syntheticsTest.publicId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatadogSyntheticsTest).GetPublicId()).ToDataRes(types.String)
 	},
@@ -1092,8 +1236,41 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"datadog.securityRule.options": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatadogSecurityRule).GetOptions()).ToDataRes(types.Dict)
 	},
+	"datadog.securityRule.queries": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogSecurityRule).GetQueries()).ToDataRes(types.Array(types.Resource("datadog.securityRule.query")))
+	},
 	"datadog.securityRule.restrictionPolicy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatadogSecurityRule).GetRestrictionPolicy()).ToDataRes(types.Resource("datadog.restrictionPolicy"))
+	},
+	"datadog.securityRule.query.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogSecurityRuleQuery).GetName()).ToDataRes(types.String)
+	},
+	"datadog.securityRule.query.query": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogSecurityRuleQuery).GetQuery()).ToDataRes(types.String)
+	},
+	"datadog.securityRule.query.queryLanguage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogSecurityRuleQuery).GetQueryLanguage()).ToDataRes(types.String)
+	},
+	"datadog.securityRule.query.dataSource": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogSecurityRuleQuery).GetDataSource()).ToDataRes(types.String)
+	},
+	"datadog.securityRule.query.aggregation": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogSecurityRuleQuery).GetAggregation()).ToDataRes(types.String)
+	},
+	"datadog.securityRule.query.groupByFields": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogSecurityRuleQuery).GetGroupByFields()).ToDataRes(types.Array(types.String))
+	},
+	"datadog.securityRule.query.distinctFields": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogSecurityRuleQuery).GetDistinctFields()).ToDataRes(types.Array(types.String))
+	},
+	"datadog.securityRule.query.datasetIds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogSecurityRuleQuery).GetDatasetIds()).ToDataRes(types.Array(types.String))
+	},
+	"datadog.securityRule.query.datasetVersions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogSecurityRuleQuery).GetDatasetVersions()).ToDataRes(types.Map(types.String, types.Int))
+	},
+	"datadog.securityRule.query.indexes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogSecurityRuleQuery).GetIndexes()).ToDataRes(types.Array(types.String))
 	},
 	"datadog.downtime.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatadogDowntime).GetId()).ToDataRes(types.String)
@@ -1218,6 +1395,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"datadog.integration.aws.includedRegions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatadogIntegrationAws).GetIncludedRegions()).ToDataRes(types.Array(types.String))
 	},
+	"datadog.integration.aws.resourceTypeTagFilters": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogIntegrationAws).GetResourceTypeTagFilters()).ToDataRes(types.Array(types.Resource("datadog.integration.aws.resourceTypeTagFilter")))
+	},
+	"datadog.integration.aws.serviceQuotasCollectionEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogIntegrationAws).GetServiceQuotasCollectionEnabled()).ToDataRes(types.Bool)
+	},
+	"datadog.integration.aws.resourceTypeTagFilter.expression": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogIntegrationAwsResourceTypeTagFilter).GetExpression()).ToDataRes(types.String)
+	},
+	"datadog.integration.aws.resourceTypeTagFilter.service": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogIntegrationAwsResourceTypeTagFilter).GetService()).ToDataRes(types.String)
+	},
+	"datadog.integration.aws.resourceTypeTagFilter.resourceTypes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogIntegrationAwsResourceTypeTagFilter).GetResourceTypes()).ToDataRes(types.Array(types.String))
+	},
+	"datadog.integration.aws.resourceTypeTagFilter.custom": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogIntegrationAwsResourceTypeTagFilter).GetCustom()).ToDataRes(types.Bool)
+	},
 	"datadog.team.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatadogTeam).GetId()).ToDataRes(types.String)
 	},
@@ -1242,6 +1437,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"datadog.team.members": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatadogTeam).GetMembers()).ToDataRes(types.Array(types.Resource("datadog.user")))
 	},
+	"datadog.team.openMembership": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogTeam).GetOpenMembership()).ToDataRes(types.Bool)
+	},
+	"datadog.team.provisionedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogTeam).GetProvisionedBy()).ToDataRes(types.String)
+	},
+	"datadog.team.handles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogTeam).GetHandles()).ToDataRes(types.Array(types.String))
+	},
+	"datadog.team.managed": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogTeam).GetManaged()).ToDataRes(types.Bool)
+	},
 	"datadog.sensitiveDataScannerGroup.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatadogSensitiveDataScannerGroup).GetId()).ToDataRes(types.String)
 	},
@@ -1259,6 +1466,102 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"datadog.sensitiveDataScannerGroup.filter": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatadogSensitiveDataScannerGroup).GetFilter()).ToDataRes(types.String)
+	},
+	"datadog.sensitiveDataScannerGroup.target": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogSensitiveDataScannerGroup).GetTarget()).ToDataRes(types.String)
+	},
+	"datadog.sensitiveDataScannerGroup.rules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogSensitiveDataScannerGroup).GetRules()).ToDataRes(types.Array(types.Resource("datadog.sensitiveDataScannerRule")))
+	},
+	"datadog.sensitiveDataScannerRule.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogSensitiveDataScannerRule).GetId()).ToDataRes(types.String)
+	},
+	"datadog.sensitiveDataScannerRule.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogSensitiveDataScannerRule).GetName()).ToDataRes(types.String)
+	},
+	"datadog.sensitiveDataScannerRule.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogSensitiveDataScannerRule).GetDescription()).ToDataRes(types.String)
+	},
+	"datadog.sensitiveDataScannerRule.isEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogSensitiveDataScannerRule).GetIsEnabled()).ToDataRes(types.Bool)
+	},
+	"datadog.sensitiveDataScannerRule.pattern": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogSensitiveDataScannerRule).GetPattern()).ToDataRes(types.String)
+	},
+	"datadog.sensitiveDataScannerRule.ruleType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogSensitiveDataScannerRule).GetRuleType()).ToDataRes(types.String)
+	},
+	"datadog.sensitiveDataScannerRule.priority": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogSensitiveDataScannerRule).GetPriority()).ToDataRes(types.Int)
+	},
+	"datadog.sensitiveDataScannerRule.priorityLevel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogSensitiveDataScannerRule).GetPriorityLevel()).ToDataRes(types.String)
+	},
+	"datadog.sensitiveDataScannerRule.namespaces": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogSensitiveDataScannerRule).GetNamespaces()).ToDataRes(types.Array(types.String))
+	},
+	"datadog.sensitiveDataScannerRule.excludedNamespaces": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogSensitiveDataScannerRule).GetExcludedNamespaces()).ToDataRes(types.Array(types.String))
+	},
+	"datadog.sensitiveDataScannerRule.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogSensitiveDataScannerRule).GetTags()).ToDataRes(types.Array(types.String))
+	},
+	"datadog.sensitiveDataScannerRule.textReplacementType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogSensitiveDataScannerRule).GetTextReplacementType()).ToDataRes(types.String)
+	},
+	"datadog.sensitiveDataScannerRule.textReplacementString": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogSensitiveDataScannerRule).GetTextReplacementString()).ToDataRes(types.String)
+	},
+	"datadog.sensitiveDataScannerRule.textReplacementCharacterCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogSensitiveDataScannerRule).GetTextReplacementCharacterCount()).ToDataRes(types.Int)
+	},
+	"datadog.sensitiveDataScannerRule.suppressionStartsWith": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogSensitiveDataScannerRule).GetSuppressionStartsWith()).ToDataRes(types.Array(types.String))
+	},
+	"datadog.sensitiveDataScannerRule.suppressionEndsWith": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogSensitiveDataScannerRule).GetSuppressionEndsWith()).ToDataRes(types.Array(types.String))
+	},
+	"datadog.sensitiveDataScannerRule.suppressionExactMatch": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogSensitiveDataScannerRule).GetSuppressionExactMatch()).ToDataRes(types.Array(types.String))
+	},
+	"datadog.sensitiveDataScannerRule.useRecommendedSuppressions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogSensitiveDataScannerRule).GetUseRecommendedSuppressions()).ToDataRes(types.Bool)
+	},
+	"datadog.sensitiveDataScannerRule.standardPattern": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogSensitiveDataScannerRule).GetStandardPattern()).ToDataRes(types.Resource("datadog.sensitiveDataScannerStandardPattern"))
+	},
+	"datadog.sensitiveDataScannerStandardPattern.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogSensitiveDataScannerStandardPattern).GetId()).ToDataRes(types.String)
+	},
+	"datadog.sensitiveDataScannerStandardPattern.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogSensitiveDataScannerStandardPattern).GetName()).ToDataRes(types.String)
+	},
+	"datadog.sensitiveDataScannerStandardPattern.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogSensitiveDataScannerStandardPattern).GetDescription()).ToDataRes(types.String)
+	},
+	"datadog.sensitiveDataScannerStandardPattern.pattern": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogSensitiveDataScannerStandardPattern).GetPattern()).ToDataRes(types.String)
+	},
+	"datadog.sensitiveDataScannerStandardPattern.priority": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogSensitiveDataScannerStandardPattern).GetPriority()).ToDataRes(types.Int)
+	},
+	"datadog.sensitiveDataScannerStandardPattern.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogSensitiveDataScannerStandardPattern).GetTags()).ToDataRes(types.Array(types.String))
+	},
+	"datadog.sensitiveDataScannerStandardPattern.includedKeywords": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogSensitiveDataScannerStandardPattern).GetIncludedKeywords()).ToDataRes(types.Array(types.String))
+	},
+	"datadog.sensitiveDataScannerStandardPattern.suppressionStartsWith": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogSensitiveDataScannerStandardPattern).GetSuppressionStartsWith()).ToDataRes(types.Array(types.String))
+	},
+	"datadog.sensitiveDataScannerStandardPattern.suppressionEndsWith": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogSensitiveDataScannerStandardPattern).GetSuppressionEndsWith()).ToDataRes(types.Array(types.String))
+	},
+	"datadog.sensitiveDataScannerStandardPattern.suppressionExactMatch": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogSensitiveDataScannerStandardPattern).GetSuppressionExactMatch()).ToDataRes(types.Array(types.String))
+	},
+	"datadog.sensitiveDataScannerStandardPattern.useRecommendedSuppressions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogSensitiveDataScannerStandardPattern).GetUseRecommendedSuppressions()).ToDataRes(types.Bool)
 	},
 	"datadog.securityFilter.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatadogSecurityFilter).GetId()).ToDataRes(types.String)
@@ -1373,6 +1676,39 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"datadog.rumApplication.isActive": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatadogRumApplication).GetIsActive()).ToDataRes(types.Bool)
+	},
+	"datadog.rumApplication.disabledAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogRumApplication).GetDisabledAt()).ToDataRes(types.Time)
+	},
+	"datadog.rumApplication.disabledBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogRumApplication).GetDisabledBy()).ToDataRes(types.Resource("datadog.user"))
+	},
+	"datadog.rumApplication.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogRumApplication).GetTags()).ToDataRes(types.Array(types.String))
+	},
+	"datadog.rumApplication.externalFeeds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogRumApplication).GetExternalFeeds()).ToDataRes(types.Array(types.String))
+	},
+	"datadog.rumApplication.remoteConfigId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogRumApplication).GetRemoteConfigId()).ToDataRes(types.String)
+	},
+	"datadog.rumApplication.shortName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogRumApplication).GetShortName()).ToDataRes(types.String)
+	},
+	"datadog.rumApplication.apiKeyId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogRumApplication).GetApiKeyId()).ToDataRes(types.Int)
+	},
+	"datadog.rumApplication.apmFlatSamplingReplayEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogRumApplication).GetApmFlatSamplingReplayEnabled()).ToDataRes(types.Bool)
+	},
+	"datadog.rumApplication.apmFlatSamplingReplaySampleRate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogRumApplication).GetApmFlatSamplingReplaySampleRate()).ToDataRes(types.Float)
+	},
+	"datadog.rumApplication.productAnalyticsReplaySampleRate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogRumApplication).GetProductAnalyticsReplaySampleRate()).ToDataRes(types.Int)
+	},
+	"datadog.rumApplication.errorTrackingExclusionFilterEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogRumApplication).GetErrorTrackingExclusionFilterEnabled()).ToDataRes(types.Bool)
 	},
 	"datadog.syntheticsGlobalVariable.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatadogSyntheticsGlobalVariable).GetId()).ToDataRes(types.String)
@@ -1653,6 +1989,300 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"datadog.integration.databricks.dataflows": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatadogIntegrationDatabricks).GetDataflows()).ToDataRes(types.Map(types.String, types.Bool))
 	},
+	"datadog.statusPage.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogStatusPage).GetId()).ToDataRes(types.String)
+	},
+	"datadog.statusPage.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogStatusPage).GetName()).ToDataRes(types.String)
+	},
+	"datadog.statusPage.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogStatusPage).GetType()).ToDataRes(types.String)
+	},
+	"datadog.statusPage.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogStatusPage).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"datadog.statusPage.pageUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogStatusPage).GetPageUrl()).ToDataRes(types.String)
+	},
+	"datadog.statusPage.domainPrefix": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogStatusPage).GetDomainPrefix()).ToDataRes(types.String)
+	},
+	"datadog.statusPage.customDomain": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogStatusPage).GetCustomDomain()).ToDataRes(types.String)
+	},
+	"datadog.statusPage.customDomainEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogStatusPage).GetCustomDomainEnabled()).ToDataRes(types.Bool)
+	},
+	"datadog.statusPage.subscriptionsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogStatusPage).GetSubscriptionsEnabled()).ToDataRes(types.Bool)
+	},
+	"datadog.statusPage.emailNotificationsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogStatusPage).GetEmailNotificationsEnabled()).ToDataRes(types.Bool)
+	},
+	"datadog.statusPage.rssFeedEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogStatusPage).GetRssFeedEnabled()).ToDataRes(types.Bool)
+	},
+	"datadog.statusPage.msTeamsSubscriptionsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogStatusPage).GetMsTeamsSubscriptionsEnabled()).ToDataRes(types.Bool)
+	},
+	"datadog.statusPage.slackSubscriptionsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogStatusPage).GetSlackSubscriptionsEnabled()).ToDataRes(types.Bool)
+	},
+	"datadog.statusPage.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogStatusPage).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"datadog.statusPage.modifiedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogStatusPage).GetModifiedAt()).ToDataRes(types.Time)
+	},
+	"datadog.statusPage.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogStatusPage).GetCreatedBy()).ToDataRes(types.Resource("datadog.user"))
+	},
+	"datadog.statusPage.modifiedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogStatusPage).GetModifiedBy()).ToDataRes(types.Resource("datadog.user"))
+	},
+	"datadog.statusPage.emailAccessPolicies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogStatusPage).GetEmailAccessPolicies()).ToDataRes(types.Array(types.Resource("datadog.statusPage.emailAccessPolicy")))
+	},
+	"datadog.statusPage.emailAccessPolicy.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogStatusPageEmailAccessPolicy).GetId()).ToDataRes(types.String)
+	},
+	"datadog.statusPage.emailAccessPolicy.effect": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogStatusPageEmailAccessPolicy).GetEffect()).ToDataRes(types.String)
+	},
+	"datadog.statusPage.emailAccessPolicy.pattern": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogStatusPageEmailAccessPolicy).GetPattern()).ToDataRes(types.String)
+	},
+	"datadog.statusPage.emailAccessPolicy.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogStatusPageEmailAccessPolicy).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"datadog.statusPage.emailAccessPolicy.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogStatusPageEmailAccessPolicy).GetCreatedBy()).ToDataRes(types.Resource("datadog.user"))
+	},
+	"datadog.monitorNotificationRule.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogMonitorNotificationRule).GetId()).ToDataRes(types.String)
+	},
+	"datadog.monitorNotificationRule.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogMonitorNotificationRule).GetName()).ToDataRes(types.String)
+	},
+	"datadog.monitorNotificationRule.filterTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogMonitorNotificationRule).GetFilterTags()).ToDataRes(types.Array(types.String))
+	},
+	"datadog.monitorNotificationRule.filterScope": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogMonitorNotificationRule).GetFilterScope()).ToDataRes(types.String)
+	},
+	"datadog.monitorNotificationRule.recipients": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogMonitorNotificationRule).GetRecipients()).ToDataRes(types.Array(types.String))
+	},
+	"datadog.monitorNotificationRule.conditions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogMonitorNotificationRule).GetConditions()).ToDataRes(types.Array(types.Resource("datadog.monitorNotificationRule.condition")))
+	},
+	"datadog.monitorNotificationRule.fallbackRecipients": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogMonitorNotificationRule).GetFallbackRecipients()).ToDataRes(types.Array(types.String))
+	},
+	"datadog.monitorNotificationRule.isThreaded": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogMonitorNotificationRule).GetIsThreaded()).ToDataRes(types.Bool)
+	},
+	"datadog.monitorNotificationRule.bundleDuration": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogMonitorNotificationRule).GetBundleDuration()).ToDataRes(types.Int)
+	},
+	"datadog.monitorNotificationRule.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogMonitorNotificationRule).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"datadog.monitorNotificationRule.modifiedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogMonitorNotificationRule).GetModifiedAt()).ToDataRes(types.Time)
+	},
+	"datadog.monitorNotificationRule.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogMonitorNotificationRule).GetCreatedBy()).ToDataRes(types.Resource("datadog.user"))
+	},
+	"datadog.monitorNotificationRule.condition.scope": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogMonitorNotificationRuleCondition).GetScope()).ToDataRes(types.String)
+	},
+	"datadog.monitorNotificationRule.condition.recipients": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogMonitorNotificationRuleCondition).GetRecipients()).ToDataRes(types.Array(types.String))
+	},
+	"datadog.onCallEscalationPolicy.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogOnCallEscalationPolicy).GetId()).ToDataRes(types.String)
+	},
+	"datadog.onCallEscalationPolicy.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogOnCallEscalationPolicy).GetName()).ToDataRes(types.String)
+	},
+	"datadog.onCallEscalationPolicy.retries": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogOnCallEscalationPolicy).GetRetries()).ToDataRes(types.Int)
+	},
+	"datadog.onCallEscalationPolicy.resolvePageOnPolicyEnd": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogOnCallEscalationPolicy).GetResolvePageOnPolicyEnd()).ToDataRes(types.Bool)
+	},
+	"datadog.onCallEscalationPolicy.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogOnCallEscalationPolicy).GetTags()).ToDataRes(types.Array(types.String))
+	},
+	"datadog.onCallEscalationPolicy.steps": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogOnCallEscalationPolicy).GetSteps()).ToDataRes(types.Array(types.Resource("datadog.onCallEscalationPolicy.step")))
+	},
+	"datadog.onCallEscalationPolicy.teams": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogOnCallEscalationPolicy).GetTeams()).ToDataRes(types.Array(types.Resource("datadog.team")))
+	},
+	"datadog.onCallEscalationPolicy.step.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogOnCallEscalationPolicyStep).GetId()).ToDataRes(types.String)
+	},
+	"datadog.onCallEscalationPolicy.step.escalateAfterSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogOnCallEscalationPolicyStep).GetEscalateAfterSeconds()).ToDataRes(types.Int)
+	},
+	"datadog.onCallEscalationPolicy.step.assignment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogOnCallEscalationPolicyStep).GetAssignment()).ToDataRes(types.String)
+	},
+	"datadog.onCallEscalationPolicy.step.users": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogOnCallEscalationPolicyStep).GetUsers()).ToDataRes(types.Array(types.Resource("datadog.user")))
+	},
+	"datadog.onCallEscalationPolicy.step.teams": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogOnCallEscalationPolicyStep).GetTeams()).ToDataRes(types.Array(types.Resource("datadog.team")))
+	},
+	"datadog.onCallEscalationPolicy.step.scheduleIds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogOnCallEscalationPolicyStep).GetScheduleIds()).ToDataRes(types.Array(types.String))
+	},
+	"datadog.integration.oci.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogIntegrationOci).GetId()).ToDataRes(types.String)
+	},
+	"datadog.integration.oci.tenancyName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogIntegrationOci).GetTenancyName()).ToDataRes(types.String)
+	},
+	"datadog.integration.oci.homeRegion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogIntegrationOci).GetHomeRegion()).ToDataRes(types.String)
+	},
+	"datadog.integration.oci.userOcid": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogIntegrationOci).GetUserOcid()).ToDataRes(types.String)
+	},
+	"datadog.integration.oci.metricsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogIntegrationOci).GetMetricsEnabled()).ToDataRes(types.Bool)
+	},
+	"datadog.integration.oci.metricsExcludedServices": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogIntegrationOci).GetMetricsExcludedServices()).ToDataRes(types.Array(types.String))
+	},
+	"datadog.integration.oci.logsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogIntegrationOci).GetLogsEnabled()).ToDataRes(types.Bool)
+	},
+	"datadog.integration.oci.logsEnabledServices": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogIntegrationOci).GetLogsEnabledServices()).ToDataRes(types.Array(types.String))
+	},
+	"datadog.integration.oci.eventsCollectionEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogIntegrationOci).GetEventsCollectionEnabled()).ToDataRes(types.Bool)
+	},
+	"datadog.integration.oci.resourceCollectionEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogIntegrationOci).GetResourceCollectionEnabled()).ToDataRes(types.Bool)
+	},
+	"datadog.integration.oci.costCollectionEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogIntegrationOci).GetCostCollectionEnabled()).ToDataRes(types.Bool)
+	},
+	"datadog.integration.oci.serviceQuotaCollectionEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogIntegrationOci).GetServiceQuotaCollectionEnabled()).ToDataRes(types.Bool)
+	},
+	"datadog.integration.oci.enabledRegions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogIntegrationOci).GetEnabledRegions()).ToDataRes(types.Array(types.String))
+	},
+	"datadog.integration.oci.disabledRegions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogIntegrationOci).GetDisabledRegions()).ToDataRes(types.Array(types.String))
+	},
+	"datadog.integration.oci.definedTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogIntegrationOci).GetDefinedTags()).ToDataRes(types.Array(types.String))
+	},
+	"datadog.integration.oci.accountTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogIntegrationOci).GetAccountTags()).ToDataRes(types.Array(types.String))
+	},
+	"datadog.integration.oci.ddIacVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogIntegrationOci).GetDdIacVersion()).ToDataRes(types.String)
+	},
+	"datadog.agentHealthIssue.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogAgentHealthIssue).GetId()).ToDataRes(types.String)
+	},
+	"datadog.agentHealthIssue.issueName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogAgentHealthIssue).GetIssueName()).ToDataRes(types.String)
+	},
+	"datadog.agentHealthIssue.issueType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogAgentHealthIssue).GetIssueType()).ToDataRes(types.String)
+	},
+	"datadog.agentHealthIssue.title": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogAgentHealthIssue).GetTitle()).ToDataRes(types.String)
+	},
+	"datadog.agentHealthIssue.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogAgentHealthIssue).GetDescription()).ToDataRes(types.String)
+	},
+	"datadog.agentHealthIssue.category": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogAgentHealthIssue).GetCategory()).ToDataRes(types.String)
+	},
+	"datadog.agentHealthIssue.severity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogAgentHealthIssue).GetSeverity()).ToDataRes(types.String)
+	},
+	"datadog.agentHealthIssue.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogAgentHealthIssue).GetState()).ToDataRes(types.String)
+	},
+	"datadog.agentHealthIssue.resourceKind": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogAgentHealthIssue).GetResourceKind()).ToDataRes(types.String)
+	},
+	"datadog.agentHealthIssue.resourceId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogAgentHealthIssue).GetResourceId()).ToDataRes(types.String)
+	},
+	"datadog.agentHealthIssue.resourceType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogAgentHealthIssue).GetResourceType()).ToDataRes(types.String)
+	},
+	"datadog.agentHealthIssue.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogAgentHealthIssue).GetTags()).ToDataRes(types.Array(types.String))
+	},
+	"datadog.agentHealthIssue.firstSeenAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogAgentHealthIssue).GetFirstSeenAt()).ToDataRes(types.Time)
+	},
+	"datadog.agentHealthIssue.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogAgentHealthIssue).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"datadog.agentHealthIssue.remediationSummary": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogAgentHealthIssue).GetRemediationSummary()).ToDataRes(types.String)
+	},
+	"datadog.agentHealthIssue.remediationSteps": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogAgentHealthIssue).GetRemediationSteps()).ToDataRes(types.Array(types.String))
+	},
+	"datadog.rumArchiveConfig.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogRumArchiveConfig).GetId()).ToDataRes(types.String)
+	},
+	"datadog.rumArchiveConfig.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogRumArchiveConfig).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"datadog.rumArchiveConfig.retentionDays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogRumArchiveConfig).GetRetentionDays()).ToDataRes(types.Int)
+	},
+	"datadog.rumArchiveConfig.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogRumArchiveConfig).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"datadog.rumArchiveConfig.updatedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogRumArchiveConfig).GetUpdatedBy()).ToDataRes(types.Resource("datadog.user"))
+	},
+	"datadog.featureFlagEnvironment.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogFeatureFlagEnvironment).GetId()).ToDataRes(types.String)
+	},
+	"datadog.featureFlagEnvironment.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogFeatureFlagEnvironment).GetName()).ToDataRes(types.String)
+	},
+	"datadog.featureFlagEnvironment.isProduction": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogFeatureFlagEnvironment).GetIsProduction()).ToDataRes(types.Bool)
+	},
+	"datadog.featureFlagEnvironment.requireFeatureFlagApproval": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogFeatureFlagEnvironment).GetRequireFeatureFlagApproval()).ToDataRes(types.Bool)
+	},
+	"datadog.featureFlagEnvironment.observeFullEvaluationData": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogFeatureFlagEnvironment).GetObserveFullEvaluationData()).ToDataRes(types.Bool)
+	},
+	"datadog.featureFlagEnvironment.queries": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogFeatureFlagEnvironment).GetQueries()).ToDataRes(types.Array(types.String))
+	},
+	"datadog.featureFlagEnvironment.subjectAuthorizationState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogFeatureFlagEnvironment).GetSubjectAuthorizationState()).ToDataRes(types.String)
+	},
+	"datadog.featureFlagEnvironment.subjectAuthorizationOidcProviderId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogFeatureFlagEnvironment).GetSubjectAuthorizationOidcProviderId()).ToDataRes(types.String)
+	},
+	"datadog.featureFlagEnvironment.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogFeatureFlagEnvironment).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"datadog.featureFlagEnvironment.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogFeatureFlagEnvironment).GetUpdatedAt()).ToDataRes(types.Time)
+	},
 }
 
 func GetData(resource plugin.Resource, field string, args map[string]*llx.RawData) *plugin.DataRes {
@@ -1841,6 +2471,42 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDatadog).SecurityInboxRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"datadog.statusPages": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadog).StatusPages, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.sensitiveDataScannerStandardPatterns": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadog).SensitiveDataScannerStandardPatterns, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.agentObservabilityScanningGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadog).AgentObservabilityScanningGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.monitorNotificationRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadog).MonitorNotificationRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.onCallEscalationPolicies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadog).OnCallEscalationPolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.integrationOciTenancies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadog).IntegrationOciTenancies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.agentHealthIssues": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadog).AgentHealthIssues, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.rumArchiveConfigs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadog).RumArchiveConfigs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.featureFlagEnvironments": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadog).FeatureFlagEnvironments, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"datadog.workflow.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDatadogWorkflow).__id, ok = v.Value.(string)
 		return
@@ -1891,6 +2557,50 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"datadog.workflow.runAsUser": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDatadogWorkflow).RunAsUser, ok = plugin.RawToTValue[*mqlDatadogUser](v.Value, v.Error)
+		return
+	},
+	"datadog.workflow.connections": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogWorkflow).Connections, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.actionConnection.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogActionConnection).__id, ok = v.Value.(string)
+		return
+	},
+	"datadog.actionConnection.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogActionConnection).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.actionConnection.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogActionConnection).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.actionConnection.integrationType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogActionConnection).IntegrationType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.actionConnection.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogActionConnection).Tags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.actionConnection.awsAccountId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogActionConnection).AwsAccountId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.actionConnection.awsRoleName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogActionConnection).AwsRoleName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.actionConnection.secretsManagerType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogActionConnection).SecretsManagerType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.actionConnection.secretsManagerRegion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogActionConnection).SecretsManagerRegion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.actionConnection.secretsManagerConnection": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogActionConnection).SecretsManagerConnection, ok = plugin.RawToTValue[*mqlDatadogActionConnection](v.Value, v.Error)
 		return
 	},
 	"datadog.securityInboxRule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2011,6 +2721,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"datadog.executionPolicy.scopeRestriction.remoteShellRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDatadogExecutionPolicyScopeRestriction).RemoteShellRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.executionPolicy.scopeRestriction.awsRegions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogExecutionPolicyScopeRestriction).AwsRegions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.executionPolicy.scopeRestriction.azureSubscriptions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogExecutionPolicyScopeRestriction).AzureSubscriptions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.executionPolicy.scopeRestriction.slackChannelSelectors": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogExecutionPolicyScopeRestriction).SlackChannelSelectors, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"datadog.executionPolicy.remoteShellRule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2565,6 +3287,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDatadogDashboard).SharedDashboards, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"datadog.dashboard.archivedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogDashboard).ArchivedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
 	"datadog.syntheticsTest.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDatadogSyntheticsTest).__id, ok = v.Value.(string)
 		return
@@ -2769,8 +3495,56 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDatadogSecurityRule).Options, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
 	},
+	"datadog.securityRule.queries": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogSecurityRule).Queries, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"datadog.securityRule.restrictionPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDatadogSecurityRule).RestrictionPolicy, ok = plugin.RawToTValue[*mqlDatadogRestrictionPolicy](v.Value, v.Error)
+		return
+	},
+	"datadog.securityRule.query.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogSecurityRuleQuery).__id, ok = v.Value.(string)
+		return
+	},
+	"datadog.securityRule.query.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogSecurityRuleQuery).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.securityRule.query.query": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogSecurityRuleQuery).Query, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.securityRule.query.queryLanguage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogSecurityRuleQuery).QueryLanguage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.securityRule.query.dataSource": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogSecurityRuleQuery).DataSource, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.securityRule.query.aggregation": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogSecurityRuleQuery).Aggregation, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.securityRule.query.groupByFields": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogSecurityRuleQuery).GroupByFields, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.securityRule.query.distinctFields": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogSecurityRuleQuery).DistinctFields, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.securityRule.query.datasetIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogSecurityRuleQuery).DatasetIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.securityRule.query.datasetVersions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogSecurityRuleQuery).DatasetVersions, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"datadog.securityRule.query.indexes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogSecurityRuleQuery).Indexes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"datadog.downtime.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2953,6 +3727,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDatadogIntegrationAws).IncludedRegions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"datadog.integration.aws.resourceTypeTagFilters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogIntegrationAws).ResourceTypeTagFilters, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.integration.aws.serviceQuotasCollectionEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogIntegrationAws).ServiceQuotasCollectionEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"datadog.integration.aws.resourceTypeTagFilter.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogIntegrationAwsResourceTypeTagFilter).__id, ok = v.Value.(string)
+		return
+	},
+	"datadog.integration.aws.resourceTypeTagFilter.expression": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogIntegrationAwsResourceTypeTagFilter).Expression, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.integration.aws.resourceTypeTagFilter.service": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogIntegrationAwsResourceTypeTagFilter).Service, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.integration.aws.resourceTypeTagFilter.resourceTypes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogIntegrationAwsResourceTypeTagFilter).ResourceTypes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.integration.aws.resourceTypeTagFilter.custom": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogIntegrationAwsResourceTypeTagFilter).Custom, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"datadog.team.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDatadogTeam).__id, ok = v.Value.(string)
 		return
@@ -2989,6 +3791,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDatadogTeam).Members, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"datadog.team.openMembership": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogTeam).OpenMembership, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"datadog.team.provisionedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogTeam).ProvisionedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.team.handles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogTeam).Handles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.team.managed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogTeam).Managed, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"datadog.sensitiveDataScannerGroup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDatadogSensitiveDataScannerGroup).__id, ok = v.Value.(string)
 		return
@@ -3015,6 +3833,142 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"datadog.sensitiveDataScannerGroup.filter": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDatadogSensitiveDataScannerGroup).Filter, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.sensitiveDataScannerGroup.target": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogSensitiveDataScannerGroup).Target, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.sensitiveDataScannerGroup.rules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogSensitiveDataScannerGroup).Rules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.sensitiveDataScannerRule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogSensitiveDataScannerRule).__id, ok = v.Value.(string)
+		return
+	},
+	"datadog.sensitiveDataScannerRule.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogSensitiveDataScannerRule).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.sensitiveDataScannerRule.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogSensitiveDataScannerRule).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.sensitiveDataScannerRule.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogSensitiveDataScannerRule).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.sensitiveDataScannerRule.isEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogSensitiveDataScannerRule).IsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"datadog.sensitiveDataScannerRule.pattern": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogSensitiveDataScannerRule).Pattern, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.sensitiveDataScannerRule.ruleType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogSensitiveDataScannerRule).RuleType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.sensitiveDataScannerRule.priority": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogSensitiveDataScannerRule).Priority, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"datadog.sensitiveDataScannerRule.priorityLevel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogSensitiveDataScannerRule).PriorityLevel, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.sensitiveDataScannerRule.namespaces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogSensitiveDataScannerRule).Namespaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.sensitiveDataScannerRule.excludedNamespaces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogSensitiveDataScannerRule).ExcludedNamespaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.sensitiveDataScannerRule.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogSensitiveDataScannerRule).Tags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.sensitiveDataScannerRule.textReplacementType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogSensitiveDataScannerRule).TextReplacementType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.sensitiveDataScannerRule.textReplacementString": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogSensitiveDataScannerRule).TextReplacementString, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.sensitiveDataScannerRule.textReplacementCharacterCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogSensitiveDataScannerRule).TextReplacementCharacterCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"datadog.sensitiveDataScannerRule.suppressionStartsWith": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogSensitiveDataScannerRule).SuppressionStartsWith, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.sensitiveDataScannerRule.suppressionEndsWith": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogSensitiveDataScannerRule).SuppressionEndsWith, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.sensitiveDataScannerRule.suppressionExactMatch": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogSensitiveDataScannerRule).SuppressionExactMatch, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.sensitiveDataScannerRule.useRecommendedSuppressions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogSensitiveDataScannerRule).UseRecommendedSuppressions, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"datadog.sensitiveDataScannerRule.standardPattern": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogSensitiveDataScannerRule).StandardPattern, ok = plugin.RawToTValue[*mqlDatadogSensitiveDataScannerStandardPattern](v.Value, v.Error)
+		return
+	},
+	"datadog.sensitiveDataScannerStandardPattern.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogSensitiveDataScannerStandardPattern).__id, ok = v.Value.(string)
+		return
+	},
+	"datadog.sensitiveDataScannerStandardPattern.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogSensitiveDataScannerStandardPattern).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.sensitiveDataScannerStandardPattern.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogSensitiveDataScannerStandardPattern).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.sensitiveDataScannerStandardPattern.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogSensitiveDataScannerStandardPattern).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.sensitiveDataScannerStandardPattern.pattern": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogSensitiveDataScannerStandardPattern).Pattern, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.sensitiveDataScannerStandardPattern.priority": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogSensitiveDataScannerStandardPattern).Priority, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"datadog.sensitiveDataScannerStandardPattern.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogSensitiveDataScannerStandardPattern).Tags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.sensitiveDataScannerStandardPattern.includedKeywords": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogSensitiveDataScannerStandardPattern).IncludedKeywords, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.sensitiveDataScannerStandardPattern.suppressionStartsWith": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogSensitiveDataScannerStandardPattern).SuppressionStartsWith, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.sensitiveDataScannerStandardPattern.suppressionEndsWith": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogSensitiveDataScannerStandardPattern).SuppressionEndsWith, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.sensitiveDataScannerStandardPattern.suppressionExactMatch": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogSensitiveDataScannerStandardPattern).SuppressionExactMatch, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.sensitiveDataScannerStandardPattern.useRecommendedSuppressions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogSensitiveDataScannerStandardPattern).UseRecommendedSuppressions, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"datadog.securityFilter.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3187,6 +4141,50 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"datadog.rumApplication.isActive": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDatadogRumApplication).IsActive, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"datadog.rumApplication.disabledAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogRumApplication).DisabledAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"datadog.rumApplication.disabledBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogRumApplication).DisabledBy, ok = plugin.RawToTValue[*mqlDatadogUser](v.Value, v.Error)
+		return
+	},
+	"datadog.rumApplication.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogRumApplication).Tags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.rumApplication.externalFeeds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogRumApplication).ExternalFeeds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.rumApplication.remoteConfigId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogRumApplication).RemoteConfigId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.rumApplication.shortName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogRumApplication).ShortName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.rumApplication.apiKeyId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogRumApplication).ApiKeyId, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"datadog.rumApplication.apmFlatSamplingReplayEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogRumApplication).ApmFlatSamplingReplayEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"datadog.rumApplication.apmFlatSamplingReplaySampleRate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogRumApplication).ApmFlatSamplingReplaySampleRate, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"datadog.rumApplication.productAnalyticsReplaySampleRate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogRumApplication).ProductAnalyticsReplaySampleRate, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"datadog.rumApplication.errorTrackingExclusionFilterEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogRumApplication).ErrorTrackingExclusionFilterEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"datadog.syntheticsGlobalVariable.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3617,6 +4615,438 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDatadogIntegrationDatabricks).Dataflows, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
+	"datadog.statusPage.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogStatusPage).__id, ok = v.Value.(string)
+		return
+	},
+	"datadog.statusPage.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogStatusPage).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.statusPage.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogStatusPage).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.statusPage.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogStatusPage).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.statusPage.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogStatusPage).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"datadog.statusPage.pageUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogStatusPage).PageUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.statusPage.domainPrefix": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogStatusPage).DomainPrefix, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.statusPage.customDomain": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogStatusPage).CustomDomain, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.statusPage.customDomainEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogStatusPage).CustomDomainEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"datadog.statusPage.subscriptionsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogStatusPage).SubscriptionsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"datadog.statusPage.emailNotificationsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogStatusPage).EmailNotificationsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"datadog.statusPage.rssFeedEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogStatusPage).RssFeedEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"datadog.statusPage.msTeamsSubscriptionsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogStatusPage).MsTeamsSubscriptionsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"datadog.statusPage.slackSubscriptionsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogStatusPage).SlackSubscriptionsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"datadog.statusPage.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogStatusPage).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"datadog.statusPage.modifiedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogStatusPage).ModifiedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"datadog.statusPage.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogStatusPage).CreatedBy, ok = plugin.RawToTValue[*mqlDatadogUser](v.Value, v.Error)
+		return
+	},
+	"datadog.statusPage.modifiedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogStatusPage).ModifiedBy, ok = plugin.RawToTValue[*mqlDatadogUser](v.Value, v.Error)
+		return
+	},
+	"datadog.statusPage.emailAccessPolicies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogStatusPage).EmailAccessPolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.statusPage.emailAccessPolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogStatusPageEmailAccessPolicy).__id, ok = v.Value.(string)
+		return
+	},
+	"datadog.statusPage.emailAccessPolicy.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogStatusPageEmailAccessPolicy).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.statusPage.emailAccessPolicy.effect": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogStatusPageEmailAccessPolicy).Effect, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.statusPage.emailAccessPolicy.pattern": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogStatusPageEmailAccessPolicy).Pattern, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.statusPage.emailAccessPolicy.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogStatusPageEmailAccessPolicy).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"datadog.statusPage.emailAccessPolicy.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogStatusPageEmailAccessPolicy).CreatedBy, ok = plugin.RawToTValue[*mqlDatadogUser](v.Value, v.Error)
+		return
+	},
+	"datadog.monitorNotificationRule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogMonitorNotificationRule).__id, ok = v.Value.(string)
+		return
+	},
+	"datadog.monitorNotificationRule.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogMonitorNotificationRule).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.monitorNotificationRule.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogMonitorNotificationRule).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.monitorNotificationRule.filterTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogMonitorNotificationRule).FilterTags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.monitorNotificationRule.filterScope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogMonitorNotificationRule).FilterScope, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.monitorNotificationRule.recipients": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogMonitorNotificationRule).Recipients, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.monitorNotificationRule.conditions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogMonitorNotificationRule).Conditions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.monitorNotificationRule.fallbackRecipients": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogMonitorNotificationRule).FallbackRecipients, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.monitorNotificationRule.isThreaded": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogMonitorNotificationRule).IsThreaded, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"datadog.monitorNotificationRule.bundleDuration": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogMonitorNotificationRule).BundleDuration, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"datadog.monitorNotificationRule.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogMonitorNotificationRule).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"datadog.monitorNotificationRule.modifiedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogMonitorNotificationRule).ModifiedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"datadog.monitorNotificationRule.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogMonitorNotificationRule).CreatedBy, ok = plugin.RawToTValue[*mqlDatadogUser](v.Value, v.Error)
+		return
+	},
+	"datadog.monitorNotificationRule.condition.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogMonitorNotificationRuleCondition).__id, ok = v.Value.(string)
+		return
+	},
+	"datadog.monitorNotificationRule.condition.scope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogMonitorNotificationRuleCondition).Scope, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.monitorNotificationRule.condition.recipients": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogMonitorNotificationRuleCondition).Recipients, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.onCallEscalationPolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogOnCallEscalationPolicy).__id, ok = v.Value.(string)
+		return
+	},
+	"datadog.onCallEscalationPolicy.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogOnCallEscalationPolicy).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.onCallEscalationPolicy.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogOnCallEscalationPolicy).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.onCallEscalationPolicy.retries": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogOnCallEscalationPolicy).Retries, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"datadog.onCallEscalationPolicy.resolvePageOnPolicyEnd": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogOnCallEscalationPolicy).ResolvePageOnPolicyEnd, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"datadog.onCallEscalationPolicy.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogOnCallEscalationPolicy).Tags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.onCallEscalationPolicy.steps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogOnCallEscalationPolicy).Steps, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.onCallEscalationPolicy.teams": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogOnCallEscalationPolicy).Teams, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.onCallEscalationPolicy.step.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogOnCallEscalationPolicyStep).__id, ok = v.Value.(string)
+		return
+	},
+	"datadog.onCallEscalationPolicy.step.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogOnCallEscalationPolicyStep).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.onCallEscalationPolicy.step.escalateAfterSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogOnCallEscalationPolicyStep).EscalateAfterSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"datadog.onCallEscalationPolicy.step.assignment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogOnCallEscalationPolicyStep).Assignment, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.onCallEscalationPolicy.step.users": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogOnCallEscalationPolicyStep).Users, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.onCallEscalationPolicy.step.teams": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogOnCallEscalationPolicyStep).Teams, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.onCallEscalationPolicy.step.scheduleIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogOnCallEscalationPolicyStep).ScheduleIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.integration.oci.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogIntegrationOci).__id, ok = v.Value.(string)
+		return
+	},
+	"datadog.integration.oci.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogIntegrationOci).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.integration.oci.tenancyName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogIntegrationOci).TenancyName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.integration.oci.homeRegion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogIntegrationOci).HomeRegion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.integration.oci.userOcid": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogIntegrationOci).UserOcid, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.integration.oci.metricsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogIntegrationOci).MetricsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"datadog.integration.oci.metricsExcludedServices": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogIntegrationOci).MetricsExcludedServices, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.integration.oci.logsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogIntegrationOci).LogsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"datadog.integration.oci.logsEnabledServices": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogIntegrationOci).LogsEnabledServices, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.integration.oci.eventsCollectionEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogIntegrationOci).EventsCollectionEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"datadog.integration.oci.resourceCollectionEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogIntegrationOci).ResourceCollectionEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"datadog.integration.oci.costCollectionEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogIntegrationOci).CostCollectionEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"datadog.integration.oci.serviceQuotaCollectionEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogIntegrationOci).ServiceQuotaCollectionEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"datadog.integration.oci.enabledRegions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogIntegrationOci).EnabledRegions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.integration.oci.disabledRegions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogIntegrationOci).DisabledRegions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.integration.oci.definedTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogIntegrationOci).DefinedTags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.integration.oci.accountTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogIntegrationOci).AccountTags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.integration.oci.ddIacVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogIntegrationOci).DdIacVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.agentHealthIssue.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogAgentHealthIssue).__id, ok = v.Value.(string)
+		return
+	},
+	"datadog.agentHealthIssue.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogAgentHealthIssue).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.agentHealthIssue.issueName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogAgentHealthIssue).IssueName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.agentHealthIssue.issueType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogAgentHealthIssue).IssueType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.agentHealthIssue.title": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogAgentHealthIssue).Title, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.agentHealthIssue.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogAgentHealthIssue).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.agentHealthIssue.category": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogAgentHealthIssue).Category, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.agentHealthIssue.severity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogAgentHealthIssue).Severity, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.agentHealthIssue.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogAgentHealthIssue).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.agentHealthIssue.resourceKind": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogAgentHealthIssue).ResourceKind, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.agentHealthIssue.resourceId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogAgentHealthIssue).ResourceId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.agentHealthIssue.resourceType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogAgentHealthIssue).ResourceType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.agentHealthIssue.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogAgentHealthIssue).Tags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.agentHealthIssue.firstSeenAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogAgentHealthIssue).FirstSeenAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"datadog.agentHealthIssue.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogAgentHealthIssue).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"datadog.agentHealthIssue.remediationSummary": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogAgentHealthIssue).RemediationSummary, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.agentHealthIssue.remediationSteps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogAgentHealthIssue).RemediationSteps, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.rumArchiveConfig.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogRumArchiveConfig).__id, ok = v.Value.(string)
+		return
+	},
+	"datadog.rumArchiveConfig.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogRumArchiveConfig).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.rumArchiveConfig.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogRumArchiveConfig).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"datadog.rumArchiveConfig.retentionDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogRumArchiveConfig).RetentionDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"datadog.rumArchiveConfig.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogRumArchiveConfig).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"datadog.rumArchiveConfig.updatedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogRumArchiveConfig).UpdatedBy, ok = plugin.RawToTValue[*mqlDatadogUser](v.Value, v.Error)
+		return
+	},
+	"datadog.featureFlagEnvironment.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogFeatureFlagEnvironment).__id, ok = v.Value.(string)
+		return
+	},
+	"datadog.featureFlagEnvironment.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogFeatureFlagEnvironment).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.featureFlagEnvironment.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogFeatureFlagEnvironment).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.featureFlagEnvironment.isProduction": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogFeatureFlagEnvironment).IsProduction, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"datadog.featureFlagEnvironment.requireFeatureFlagApproval": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogFeatureFlagEnvironment).RequireFeatureFlagApproval, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"datadog.featureFlagEnvironment.observeFullEvaluationData": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogFeatureFlagEnvironment).ObserveFullEvaluationData, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"datadog.featureFlagEnvironment.queries": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogFeatureFlagEnvironment).Queries, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.featureFlagEnvironment.subjectAuthorizationState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogFeatureFlagEnvironment).SubjectAuthorizationState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.featureFlagEnvironment.subjectAuthorizationOidcProviderId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogFeatureFlagEnvironment).SubjectAuthorizationOidcProviderId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.featureFlagEnvironment.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogFeatureFlagEnvironment).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"datadog.featureFlagEnvironment.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogFeatureFlagEnvironment).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
 }
 
 func SetData(resource plugin.Resource, field string, val *llx.RawData) error {
@@ -3646,49 +5076,58 @@ type mqlDatadog struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlDatadogInternal
-	Org                           plugin.TValue[*mqlDatadogOrganization]
-	Users                         plugin.TValue[[]any]
-	Roles                         plugin.TValue[[]any]
-	Permissions                   plugin.TValue[[]any]
-	Monitors                      plugin.TValue[[]any]
-	Dashboards                    plugin.TValue[[]any]
-	SyntheticsTests               plugin.TValue[[]any]
-	Slos                          plugin.TValue[[]any]
-	LogIndexes                    plugin.TValue[[]any]
-	SecurityRules                 plugin.TValue[[]any]
-	Downtimes                     plugin.TValue[[]any]
-	ApiKeys                       plugin.TValue[[]any]
-	ApplicationKeys               plugin.TValue[[]any]
-	IpAllowlistEntries            plugin.TValue[[]any]
-	IpAllowlistEnabled            plugin.TValue[bool]
-	IntegrationAwsAccounts        plugin.TValue[[]any]
-	IntegrationGcpAccounts        plugin.TValue[[]any]
-	IntegrationAzureAccounts      plugin.TValue[[]any]
-	IntegrationOktaAccounts       plugin.TValue[[]any]
-	IntegrationCloudflareAccounts plugin.TValue[[]any]
-	IntegrationFastlyAccounts     plugin.TValue[[]any]
-	IntegrationConfluentAccounts  plugin.TValue[[]any]
-	IntegrationSnowflakeAccounts  plugin.TValue[[]any]
-	IntegrationDatabricksAccounts plugin.TValue[[]any]
-	Teams                         plugin.TValue[[]any]
-	SensitiveDataScannerGroups    plugin.TValue[[]any]
-	SecurityFilters               plugin.TValue[[]any]
-	SecuritySuppressions          plugin.TValue[[]any]
-	ServiceAccounts               plugin.TValue[[]any]
-	LogsArchives                  plugin.TValue[[]any]
-	RumApplications               plugin.TValue[[]any]
-	SyntheticsGlobalVariables     plugin.TValue[[]any]
-	SyntheticsPrivateLocations    plugin.TValue[[]any]
-	AuthnMappings                 plugin.TValue[[]any]
-	LogsPipelines                 plugin.TValue[[]any]
-	LogsCustomDestinations        plugin.TValue[[]any]
-	LogsRestrictionQueries        plugin.TValue[[]any]
-	OauthClients                  plugin.TValue[[]any]
-	IdentityProviders             plugin.TValue[[]any]
-	OrgConnections                plugin.TValue[[]any]
-	ExecutionPolicies             plugin.TValue[[]any]
-	Workflows                     plugin.TValue[[]any]
-	SecurityInboxRules            plugin.TValue[[]any]
+	Org                                  plugin.TValue[*mqlDatadogOrganization]
+	Users                                plugin.TValue[[]any]
+	Roles                                plugin.TValue[[]any]
+	Permissions                          plugin.TValue[[]any]
+	Monitors                             plugin.TValue[[]any]
+	Dashboards                           plugin.TValue[[]any]
+	SyntheticsTests                      plugin.TValue[[]any]
+	Slos                                 plugin.TValue[[]any]
+	LogIndexes                           plugin.TValue[[]any]
+	SecurityRules                        plugin.TValue[[]any]
+	Downtimes                            plugin.TValue[[]any]
+	ApiKeys                              plugin.TValue[[]any]
+	ApplicationKeys                      plugin.TValue[[]any]
+	IpAllowlistEntries                   plugin.TValue[[]any]
+	IpAllowlistEnabled                   plugin.TValue[bool]
+	IntegrationAwsAccounts               plugin.TValue[[]any]
+	IntegrationGcpAccounts               plugin.TValue[[]any]
+	IntegrationAzureAccounts             plugin.TValue[[]any]
+	IntegrationOktaAccounts              plugin.TValue[[]any]
+	IntegrationCloudflareAccounts        plugin.TValue[[]any]
+	IntegrationFastlyAccounts            plugin.TValue[[]any]
+	IntegrationConfluentAccounts         plugin.TValue[[]any]
+	IntegrationSnowflakeAccounts         plugin.TValue[[]any]
+	IntegrationDatabricksAccounts        plugin.TValue[[]any]
+	Teams                                plugin.TValue[[]any]
+	SensitiveDataScannerGroups           plugin.TValue[[]any]
+	SecurityFilters                      plugin.TValue[[]any]
+	SecuritySuppressions                 plugin.TValue[[]any]
+	ServiceAccounts                      plugin.TValue[[]any]
+	LogsArchives                         plugin.TValue[[]any]
+	RumApplications                      plugin.TValue[[]any]
+	SyntheticsGlobalVariables            plugin.TValue[[]any]
+	SyntheticsPrivateLocations           plugin.TValue[[]any]
+	AuthnMappings                        plugin.TValue[[]any]
+	LogsPipelines                        plugin.TValue[[]any]
+	LogsCustomDestinations               plugin.TValue[[]any]
+	LogsRestrictionQueries               plugin.TValue[[]any]
+	OauthClients                         plugin.TValue[[]any]
+	IdentityProviders                    plugin.TValue[[]any]
+	OrgConnections                       plugin.TValue[[]any]
+	ExecutionPolicies                    plugin.TValue[[]any]
+	Workflows                            plugin.TValue[[]any]
+	SecurityInboxRules                   plugin.TValue[[]any]
+	StatusPages                          plugin.TValue[[]any]
+	SensitiveDataScannerStandardPatterns plugin.TValue[[]any]
+	AgentObservabilityScanningGroups     plugin.TValue[[]any]
+	MonitorNotificationRules             plugin.TValue[[]any]
+	OnCallEscalationPolicies             plugin.TValue[[]any]
+	IntegrationOciTenancies              plugin.TValue[[]any]
+	AgentHealthIssues                    plugin.TValue[[]any]
+	RumArchiveConfigs                    plugin.TValue[[]any]
+	FeatureFlagEnvironments              plugin.TValue[[]any]
 }
 
 // createDatadog creates a new instance of this resource
@@ -4396,6 +5835,150 @@ func (c *mqlDatadog) GetSecurityInboxRules() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlDatadog) GetStatusPages() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.StatusPages, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("datadog", c.__id, "statusPages")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.statusPages()
+	})
+}
+
+func (c *mqlDatadog) GetSensitiveDataScannerStandardPatterns() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SensitiveDataScannerStandardPatterns, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("datadog", c.__id, "sensitiveDataScannerStandardPatterns")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.sensitiveDataScannerStandardPatterns()
+	})
+}
+
+func (c *mqlDatadog) GetAgentObservabilityScanningGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AgentObservabilityScanningGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("datadog", c.__id, "agentObservabilityScanningGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.agentObservabilityScanningGroups()
+	})
+}
+
+func (c *mqlDatadog) GetMonitorNotificationRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.MonitorNotificationRules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("datadog", c.__id, "monitorNotificationRules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.monitorNotificationRules()
+	})
+}
+
+func (c *mqlDatadog) GetOnCallEscalationPolicies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.OnCallEscalationPolicies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("datadog", c.__id, "onCallEscalationPolicies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.onCallEscalationPolicies()
+	})
+}
+
+func (c *mqlDatadog) GetIntegrationOciTenancies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IntegrationOciTenancies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("datadog", c.__id, "integrationOciTenancies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.integrationOciTenancies()
+	})
+}
+
+func (c *mqlDatadog) GetAgentHealthIssues() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AgentHealthIssues, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("datadog", c.__id, "agentHealthIssues")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.agentHealthIssues()
+	})
+}
+
+func (c *mqlDatadog) GetRumArchiveConfigs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RumArchiveConfigs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("datadog", c.__id, "rumArchiveConfigs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.rumArchiveConfigs()
+	})
+}
+
+func (c *mqlDatadog) GetFeatureFlagEnvironments() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.FeatureFlagEnvironments, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("datadog", c.__id, "featureFlagEnvironments")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.featureFlagEnvironments()
+	})
+}
+
 // mqlDatadogWorkflow for the datadog.workflow resource
 type mqlDatadogWorkflow struct {
 	MqlRuntime *plugin.Runtime
@@ -4413,6 +5996,7 @@ type mqlDatadogWorkflow struct {
 	Owner               plugin.TValue[*mqlDatadogUser]
 	CreatedBy           plugin.TValue[*mqlDatadogUser]
 	RunAsUser           plugin.TValue[*mqlDatadogUser]
+	Connections         plugin.TValue[[]any]
 }
 
 // createDatadogWorkflow creates a new instance of this resource
@@ -4533,6 +6117,123 @@ func (c *mqlDatadogWorkflow) GetRunAsUser() *plugin.TValue[*mqlDatadogUser] {
 		}
 
 		return c.runAsUser()
+	})
+}
+
+func (c *mqlDatadogWorkflow) GetConnections() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Connections, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("datadog.workflow", c.__id, "connections")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.connections()
+	})
+}
+
+// mqlDatadogActionConnection for the datadog.actionConnection resource
+type mqlDatadogActionConnection struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlDatadogActionConnectionInternal
+	Id                       plugin.TValue[string]
+	Name                     plugin.TValue[string]
+	IntegrationType          plugin.TValue[string]
+	Tags                     plugin.TValue[[]any]
+	AwsAccountId             plugin.TValue[string]
+	AwsRoleName              plugin.TValue[string]
+	SecretsManagerType       plugin.TValue[string]
+	SecretsManagerRegion     plugin.TValue[string]
+	SecretsManagerConnection plugin.TValue[*mqlDatadogActionConnection]
+}
+
+// createDatadogActionConnection creates a new instance of this resource
+func createDatadogActionConnection(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDatadogActionConnection{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("datadog.actionConnection", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDatadogActionConnection) MqlName() string {
+	return "datadog.actionConnection"
+}
+
+func (c *mqlDatadogActionConnection) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDatadogActionConnection) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlDatadogActionConnection) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlDatadogActionConnection) GetIntegrationType() *plugin.TValue[string] {
+	return &c.IntegrationType
+}
+
+func (c *mqlDatadogActionConnection) GetTags() *plugin.TValue[[]any] {
+	return &c.Tags
+}
+
+func (c *mqlDatadogActionConnection) GetAwsAccountId() *plugin.TValue[string] {
+	return &c.AwsAccountId
+}
+
+func (c *mqlDatadogActionConnection) GetAwsRoleName() *plugin.TValue[string] {
+	return &c.AwsRoleName
+}
+
+func (c *mqlDatadogActionConnection) GetSecretsManagerType() *plugin.TValue[string] {
+	return &c.SecretsManagerType
+}
+
+func (c *mqlDatadogActionConnection) GetSecretsManagerRegion() *plugin.TValue[string] {
+	return &c.SecretsManagerRegion
+}
+
+func (c *mqlDatadogActionConnection) GetSecretsManagerConnection() *plugin.TValue[*mqlDatadogActionConnection] {
+	return plugin.GetOrCompute[*mqlDatadogActionConnection](&c.SecretsManagerConnection, func() (*mqlDatadogActionConnection, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("datadog.actionConnection", c.__id, "secretsManagerConnection")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDatadogActionConnection), nil
+			}
+		}
+
+		return c.secretsManagerConnection()
 	})
 }
 
@@ -4792,10 +6493,13 @@ type mqlDatadogExecutionPolicyScopeRestriction struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlDatadogExecutionPolicyScopeRestrictionInternal it will be used here
-	ScopeType            plugin.TValue[string]
-	KubernetesNamespaces plugin.TValue[[]any]
-	ScriptNames          plugin.TValue[[]any]
-	RemoteShellRules     plugin.TValue[[]any]
+	ScopeType             plugin.TValue[string]
+	KubernetesNamespaces  plugin.TValue[[]any]
+	ScriptNames           plugin.TValue[[]any]
+	RemoteShellRules      plugin.TValue[[]any]
+	AwsRegions            plugin.TValue[[]any]
+	AzureSubscriptions    plugin.TValue[[]any]
+	SlackChannelSelectors plugin.TValue[[]any]
 }
 
 // createDatadogExecutionPolicyScopeRestriction creates a new instance of this resource
@@ -4844,6 +6548,18 @@ func (c *mqlDatadogExecutionPolicyScopeRestriction) GetScriptNames() *plugin.TVa
 
 func (c *mqlDatadogExecutionPolicyScopeRestriction) GetRemoteShellRules() *plugin.TValue[[]any] {
 	return &c.RemoteShellRules
+}
+
+func (c *mqlDatadogExecutionPolicyScopeRestriction) GetAwsRegions() *plugin.TValue[[]any] {
+	return &c.AwsRegions
+}
+
+func (c *mqlDatadogExecutionPolicyScopeRestriction) GetAzureSubscriptions() *plugin.TValue[[]any] {
+	return &c.AzureSubscriptions
+}
+
+func (c *mqlDatadogExecutionPolicyScopeRestriction) GetSlackChannelSelectors() *plugin.TValue[[]any] {
+	return &c.SlackChannelSelectors
 }
 
 // mqlDatadogExecutionPolicyRemoteShellRule for the datadog.executionPolicy.remoteShellRule resource
@@ -6125,6 +7841,7 @@ type mqlDatadogDashboard struct {
 	IsReadOnly        plugin.TValue[bool]
 	RestrictionPolicy plugin.TValue[*mqlDatadogRestrictionPolicy]
 	SharedDashboards  plugin.TValue[[]any]
+	ArchivedAt        plugin.TValue[*time.Time]
 }
 
 // createDatadogDashboard creates a new instance of this resource
@@ -6241,6 +7958,12 @@ func (c *mqlDatadogDashboard) GetSharedDashboards() *plugin.TValue[[]any] {
 		}
 
 		return c.sharedDashboards()
+	})
+}
+
+func (c *mqlDatadogDashboard) GetArchivedAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.ArchivedAt, func() (*time.Time, error) {
+		return c.archivedAt()
 	})
 }
 
@@ -6596,6 +8319,7 @@ type mqlDatadogSecurityRule struct {
 	Cases             plugin.TValue[[]any]
 	Filters           plugin.TValue[[]any]
 	Options           plugin.TValue[any]
+	Queries           plugin.TValue[[]any]
 	RestrictionPolicy plugin.TValue[*mqlDatadogRestrictionPolicy]
 }
 
@@ -6692,6 +8416,10 @@ func (c *mqlDatadogSecurityRule) GetOptions() *plugin.TValue[any] {
 	return &c.Options
 }
 
+func (c *mqlDatadogSecurityRule) GetQueries() *plugin.TValue[[]any] {
+	return &c.Queries
+}
+
 func (c *mqlDatadogSecurityRule) GetRestrictionPolicy() *plugin.TValue[*mqlDatadogRestrictionPolicy] {
 	return plugin.GetOrCompute[*mqlDatadogRestrictionPolicy](&c.RestrictionPolicy, func() (*mqlDatadogRestrictionPolicy, error) {
 		if c.MqlRuntime.HasRecording {
@@ -6706,6 +8434,95 @@ func (c *mqlDatadogSecurityRule) GetRestrictionPolicy() *plugin.TValue[*mqlDatad
 
 		return c.restrictionPolicy()
 	})
+}
+
+// mqlDatadogSecurityRuleQuery for the datadog.securityRule.query resource
+type mqlDatadogSecurityRuleQuery struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDatadogSecurityRuleQueryInternal it will be used here
+	Name            plugin.TValue[string]
+	Query           plugin.TValue[string]
+	QueryLanguage   plugin.TValue[string]
+	DataSource      plugin.TValue[string]
+	Aggregation     plugin.TValue[string]
+	GroupByFields   plugin.TValue[[]any]
+	DistinctFields  plugin.TValue[[]any]
+	DatasetIds      plugin.TValue[[]any]
+	DatasetVersions plugin.TValue[map[string]any]
+	Indexes         plugin.TValue[[]any]
+}
+
+// createDatadogSecurityRuleQuery creates a new instance of this resource
+func createDatadogSecurityRuleQuery(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDatadogSecurityRuleQuery{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("datadog.securityRule.query", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDatadogSecurityRuleQuery) MqlName() string {
+	return "datadog.securityRule.query"
+}
+
+func (c *mqlDatadogSecurityRuleQuery) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDatadogSecurityRuleQuery) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlDatadogSecurityRuleQuery) GetQuery() *plugin.TValue[string] {
+	return &c.Query
+}
+
+func (c *mqlDatadogSecurityRuleQuery) GetQueryLanguage() *plugin.TValue[string] {
+	return &c.QueryLanguage
+}
+
+func (c *mqlDatadogSecurityRuleQuery) GetDataSource() *plugin.TValue[string] {
+	return &c.DataSource
+}
+
+func (c *mqlDatadogSecurityRuleQuery) GetAggregation() *plugin.TValue[string] {
+	return &c.Aggregation
+}
+
+func (c *mqlDatadogSecurityRuleQuery) GetGroupByFields() *plugin.TValue[[]any] {
+	return &c.GroupByFields
+}
+
+func (c *mqlDatadogSecurityRuleQuery) GetDistinctFields() *plugin.TValue[[]any] {
+	return &c.DistinctFields
+}
+
+func (c *mqlDatadogSecurityRuleQuery) GetDatasetIds() *plugin.TValue[[]any] {
+	return &c.DatasetIds
+}
+
+func (c *mqlDatadogSecurityRuleQuery) GetDatasetVersions() *plugin.TValue[map[string]any] {
+	return &c.DatasetVersions
+}
+
+func (c *mqlDatadogSecurityRuleQuery) GetIndexes() *plugin.TValue[[]any] {
+	return &c.Indexes
 }
 
 // mqlDatadogDowntime for the datadog.downtime resource
@@ -7036,16 +8853,18 @@ type mqlDatadogIntegrationAws struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlDatadogIntegrationAwsInternal it will be used here
-	AccountId                 plugin.TValue[string]
-	RoleName                  plugin.TValue[string]
-	MetricsEnabled            plugin.TValue[bool]
-	ResourceCollectionEnabled plugin.TValue[bool]
-	LogsEnabled               plugin.TValue[bool]
-	FilterTags                plugin.TValue[[]any]
-	HostTags                  plugin.TValue[[]any]
-	AccountTags               plugin.TValue[[]any]
-	ExcludedRegions           plugin.TValue[[]any]
-	IncludedRegions           plugin.TValue[[]any]
+	AccountId                      plugin.TValue[string]
+	RoleName                       plugin.TValue[string]
+	MetricsEnabled                 plugin.TValue[bool]
+	ResourceCollectionEnabled      plugin.TValue[bool]
+	LogsEnabled                    plugin.TValue[bool]
+	FilterTags                     plugin.TValue[[]any]
+	HostTags                       plugin.TValue[[]any]
+	AccountTags                    plugin.TValue[[]any]
+	ExcludedRegions                plugin.TValue[[]any]
+	IncludedRegions                plugin.TValue[[]any]
+	ResourceTypeTagFilters         plugin.TValue[[]any]
+	ServiceQuotasCollectionEnabled plugin.TValue[bool]
 }
 
 // createDatadogIntegrationAws creates a new instance of this resource
@@ -7125,19 +8944,90 @@ func (c *mqlDatadogIntegrationAws) GetIncludedRegions() *plugin.TValue[[]any] {
 	return &c.IncludedRegions
 }
 
+func (c *mqlDatadogIntegrationAws) GetResourceTypeTagFilters() *plugin.TValue[[]any] {
+	return &c.ResourceTypeTagFilters
+}
+
+func (c *mqlDatadogIntegrationAws) GetServiceQuotasCollectionEnabled() *plugin.TValue[bool] {
+	return &c.ServiceQuotasCollectionEnabled
+}
+
+// mqlDatadogIntegrationAwsResourceTypeTagFilter for the datadog.integration.aws.resourceTypeTagFilter resource
+type mqlDatadogIntegrationAwsResourceTypeTagFilter struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDatadogIntegrationAwsResourceTypeTagFilterInternal it will be used here
+	Expression    plugin.TValue[string]
+	Service       plugin.TValue[string]
+	ResourceTypes plugin.TValue[[]any]
+	Custom        plugin.TValue[bool]
+}
+
+// createDatadogIntegrationAwsResourceTypeTagFilter creates a new instance of this resource
+func createDatadogIntegrationAwsResourceTypeTagFilter(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDatadogIntegrationAwsResourceTypeTagFilter{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("datadog.integration.aws.resourceTypeTagFilter", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDatadogIntegrationAwsResourceTypeTagFilter) MqlName() string {
+	return "datadog.integration.aws.resourceTypeTagFilter"
+}
+
+func (c *mqlDatadogIntegrationAwsResourceTypeTagFilter) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDatadogIntegrationAwsResourceTypeTagFilter) GetExpression() *plugin.TValue[string] {
+	return &c.Expression
+}
+
+func (c *mqlDatadogIntegrationAwsResourceTypeTagFilter) GetService() *plugin.TValue[string] {
+	return &c.Service
+}
+
+func (c *mqlDatadogIntegrationAwsResourceTypeTagFilter) GetResourceTypes() *plugin.TValue[[]any] {
+	return &c.ResourceTypes
+}
+
+func (c *mqlDatadogIntegrationAwsResourceTypeTagFilter) GetCustom() *plugin.TValue[bool] {
+	return &c.Custom
+}
+
 // mqlDatadogTeam for the datadog.team resource
 type mqlDatadogTeam struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlDatadogTeamInternal it will be used here
-	Id          plugin.TValue[string]
-	Name        plugin.TValue[string]
-	Handle      plugin.TValue[string]
-	Description plugin.TValue[string]
-	UserCount   plugin.TValue[int64]
-	CreatedAt   plugin.TValue[*time.Time]
-	ModifiedAt  plugin.TValue[*time.Time]
-	Members     plugin.TValue[[]any]
+	Id             plugin.TValue[string]
+	Name           plugin.TValue[string]
+	Handle         plugin.TValue[string]
+	Description    plugin.TValue[string]
+	UserCount      plugin.TValue[int64]
+	CreatedAt      plugin.TValue[*time.Time]
+	ModifiedAt     plugin.TValue[*time.Time]
+	Members        plugin.TValue[[]any]
+	OpenMembership plugin.TValue[bool]
+	ProvisionedBy  plugin.TValue[string]
+	Handles        plugin.TValue[[]any]
+	Managed        plugin.TValue[bool]
 }
 
 // createDatadogTeam creates a new instance of this resource
@@ -7221,17 +9111,35 @@ func (c *mqlDatadogTeam) GetMembers() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlDatadogTeam) GetOpenMembership() *plugin.TValue[bool] {
+	return &c.OpenMembership
+}
+
+func (c *mqlDatadogTeam) GetProvisionedBy() *plugin.TValue[string] {
+	return &c.ProvisionedBy
+}
+
+func (c *mqlDatadogTeam) GetHandles() *plugin.TValue[[]any] {
+	return &c.Handles
+}
+
+func (c *mqlDatadogTeam) GetManaged() *plugin.TValue[bool] {
+	return &c.Managed
+}
+
 // mqlDatadogSensitiveDataScannerGroup for the datadog.sensitiveDataScannerGroup resource
 type mqlDatadogSensitiveDataScannerGroup struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlDatadogSensitiveDataScannerGroupInternal it will be used here
+	mqlDatadogSensitiveDataScannerGroupInternal
 	Id          plugin.TValue[string]
 	Name        plugin.TValue[string]
 	Description plugin.TValue[string]
 	IsEnabled   plugin.TValue[bool]
 	ProductList plugin.TValue[[]any]
 	Filter      plugin.TValue[string]
+	Target      plugin.TValue[string]
+	Rules       plugin.TValue[[]any]
 }
 
 // createDatadogSensitiveDataScannerGroup creates a new instance of this resource
@@ -7293,6 +9201,276 @@ func (c *mqlDatadogSensitiveDataScannerGroup) GetProductList() *plugin.TValue[[]
 
 func (c *mqlDatadogSensitiveDataScannerGroup) GetFilter() *plugin.TValue[string] {
 	return &c.Filter
+}
+
+func (c *mqlDatadogSensitiveDataScannerGroup) GetTarget() *plugin.TValue[string] {
+	return &c.Target
+}
+
+func (c *mqlDatadogSensitiveDataScannerGroup) GetRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Rules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("datadog.sensitiveDataScannerGroup", c.__id, "rules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.rules()
+	})
+}
+
+// mqlDatadogSensitiveDataScannerRule for the datadog.sensitiveDataScannerRule resource
+type mqlDatadogSensitiveDataScannerRule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlDatadogSensitiveDataScannerRuleInternal
+	Id                            plugin.TValue[string]
+	Name                          plugin.TValue[string]
+	Description                   plugin.TValue[string]
+	IsEnabled                     plugin.TValue[bool]
+	Pattern                       plugin.TValue[string]
+	RuleType                      plugin.TValue[string]
+	Priority                      plugin.TValue[int64]
+	PriorityLevel                 plugin.TValue[string]
+	Namespaces                    plugin.TValue[[]any]
+	ExcludedNamespaces            plugin.TValue[[]any]
+	Tags                          plugin.TValue[[]any]
+	TextReplacementType           plugin.TValue[string]
+	TextReplacementString         plugin.TValue[string]
+	TextReplacementCharacterCount plugin.TValue[int64]
+	SuppressionStartsWith         plugin.TValue[[]any]
+	SuppressionEndsWith           plugin.TValue[[]any]
+	SuppressionExactMatch         plugin.TValue[[]any]
+	UseRecommendedSuppressions    plugin.TValue[bool]
+	StandardPattern               plugin.TValue[*mqlDatadogSensitiveDataScannerStandardPattern]
+}
+
+// createDatadogSensitiveDataScannerRule creates a new instance of this resource
+func createDatadogSensitiveDataScannerRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDatadogSensitiveDataScannerRule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("datadog.sensitiveDataScannerRule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDatadogSensitiveDataScannerRule) MqlName() string {
+	return "datadog.sensitiveDataScannerRule"
+}
+
+func (c *mqlDatadogSensitiveDataScannerRule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDatadogSensitiveDataScannerRule) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlDatadogSensitiveDataScannerRule) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlDatadogSensitiveDataScannerRule) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlDatadogSensitiveDataScannerRule) GetIsEnabled() *plugin.TValue[bool] {
+	return &c.IsEnabled
+}
+
+func (c *mqlDatadogSensitiveDataScannerRule) GetPattern() *plugin.TValue[string] {
+	return &c.Pattern
+}
+
+func (c *mqlDatadogSensitiveDataScannerRule) GetRuleType() *plugin.TValue[string] {
+	return &c.RuleType
+}
+
+func (c *mqlDatadogSensitiveDataScannerRule) GetPriority() *plugin.TValue[int64] {
+	return &c.Priority
+}
+
+func (c *mqlDatadogSensitiveDataScannerRule) GetPriorityLevel() *plugin.TValue[string] {
+	return &c.PriorityLevel
+}
+
+func (c *mqlDatadogSensitiveDataScannerRule) GetNamespaces() *plugin.TValue[[]any] {
+	return &c.Namespaces
+}
+
+func (c *mqlDatadogSensitiveDataScannerRule) GetExcludedNamespaces() *plugin.TValue[[]any] {
+	return &c.ExcludedNamespaces
+}
+
+func (c *mqlDatadogSensitiveDataScannerRule) GetTags() *plugin.TValue[[]any] {
+	return &c.Tags
+}
+
+func (c *mqlDatadogSensitiveDataScannerRule) GetTextReplacementType() *plugin.TValue[string] {
+	return &c.TextReplacementType
+}
+
+func (c *mqlDatadogSensitiveDataScannerRule) GetTextReplacementString() *plugin.TValue[string] {
+	return &c.TextReplacementString
+}
+
+func (c *mqlDatadogSensitiveDataScannerRule) GetTextReplacementCharacterCount() *plugin.TValue[int64] {
+	return &c.TextReplacementCharacterCount
+}
+
+func (c *mqlDatadogSensitiveDataScannerRule) GetSuppressionStartsWith() *plugin.TValue[[]any] {
+	return &c.SuppressionStartsWith
+}
+
+func (c *mqlDatadogSensitiveDataScannerRule) GetSuppressionEndsWith() *plugin.TValue[[]any] {
+	return &c.SuppressionEndsWith
+}
+
+func (c *mqlDatadogSensitiveDataScannerRule) GetSuppressionExactMatch() *plugin.TValue[[]any] {
+	return &c.SuppressionExactMatch
+}
+
+func (c *mqlDatadogSensitiveDataScannerRule) GetUseRecommendedSuppressions() *plugin.TValue[bool] {
+	return &c.UseRecommendedSuppressions
+}
+
+func (c *mqlDatadogSensitiveDataScannerRule) GetStandardPattern() *plugin.TValue[*mqlDatadogSensitiveDataScannerStandardPattern] {
+	return plugin.GetOrCompute[*mqlDatadogSensitiveDataScannerStandardPattern](&c.StandardPattern, func() (*mqlDatadogSensitiveDataScannerStandardPattern, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("datadog.sensitiveDataScannerRule", c.__id, "standardPattern")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDatadogSensitiveDataScannerStandardPattern), nil
+			}
+		}
+
+		return c.standardPattern()
+	})
+}
+
+// mqlDatadogSensitiveDataScannerStandardPattern for the datadog.sensitiveDataScannerStandardPattern resource
+type mqlDatadogSensitiveDataScannerStandardPattern struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDatadogSensitiveDataScannerStandardPatternInternal it will be used here
+	Id                         plugin.TValue[string]
+	Name                       plugin.TValue[string]
+	Description                plugin.TValue[string]
+	Pattern                    plugin.TValue[string]
+	Priority                   plugin.TValue[int64]
+	Tags                       plugin.TValue[[]any]
+	IncludedKeywords           plugin.TValue[[]any]
+	SuppressionStartsWith      plugin.TValue[[]any]
+	SuppressionEndsWith        plugin.TValue[[]any]
+	SuppressionExactMatch      plugin.TValue[[]any]
+	UseRecommendedSuppressions plugin.TValue[bool]
+}
+
+// createDatadogSensitiveDataScannerStandardPattern creates a new instance of this resource
+func createDatadogSensitiveDataScannerStandardPattern(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDatadogSensitiveDataScannerStandardPattern{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("datadog.sensitiveDataScannerStandardPattern", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDatadogSensitiveDataScannerStandardPattern) MqlName() string {
+	return "datadog.sensitiveDataScannerStandardPattern"
+}
+
+func (c *mqlDatadogSensitiveDataScannerStandardPattern) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDatadogSensitiveDataScannerStandardPattern) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlDatadogSensitiveDataScannerStandardPattern) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlDatadogSensitiveDataScannerStandardPattern) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlDatadogSensitiveDataScannerStandardPattern) GetPattern() *plugin.TValue[string] {
+	return &c.Pattern
+}
+
+func (c *mqlDatadogSensitiveDataScannerStandardPattern) GetPriority() *plugin.TValue[int64] {
+	return &c.Priority
+}
+
+func (c *mqlDatadogSensitiveDataScannerStandardPattern) GetTags() *plugin.TValue[[]any] {
+	return &c.Tags
+}
+
+func (c *mqlDatadogSensitiveDataScannerStandardPattern) GetIncludedKeywords() *plugin.TValue[[]any] {
+	return &c.IncludedKeywords
+}
+
+func (c *mqlDatadogSensitiveDataScannerStandardPattern) GetSuppressionStartsWith() *plugin.TValue[[]any] {
+	return &c.SuppressionStartsWith
+}
+
+func (c *mqlDatadogSensitiveDataScannerStandardPattern) GetSuppressionEndsWith() *plugin.TValue[[]any] {
+	return &c.SuppressionEndsWith
+}
+
+func (c *mqlDatadogSensitiveDataScannerStandardPattern) GetSuppressionExactMatch() *plugin.TValue[[]any] {
+	return &c.SuppressionExactMatch
+}
+
+func (c *mqlDatadogSensitiveDataScannerStandardPattern) GetUseRecommendedSuppressions() *plugin.TValue[bool] {
+	return &c.UseRecommendedSuppressions
 }
 
 // mqlDatadogSecurityFilter for the datadog.securityFilter resource
@@ -7625,15 +9803,26 @@ func (c *mqlDatadogLogsArchive) GetDestination() *plugin.TValue[any] {
 type mqlDatadogRumApplication struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlDatadogRumApplicationInternal it will be used here
-	Id          plugin.TValue[string]
-	Name        plugin.TValue[string]
-	Type        plugin.TValue[string]
-	ClientToken plugin.TValue[string]
-	CreatedAt   plugin.TValue[*time.Time]
-	UpdatedAt   plugin.TValue[*time.Time]
-	OrgId       plugin.TValue[string]
-	IsActive    plugin.TValue[bool]
+	mqlDatadogRumApplicationInternal
+	Id                                  plugin.TValue[string]
+	Name                                plugin.TValue[string]
+	Type                                plugin.TValue[string]
+	ClientToken                         plugin.TValue[string]
+	CreatedAt                           plugin.TValue[*time.Time]
+	UpdatedAt                           plugin.TValue[*time.Time]
+	OrgId                               plugin.TValue[string]
+	IsActive                            plugin.TValue[bool]
+	DisabledAt                          plugin.TValue[*time.Time]
+	DisabledBy                          plugin.TValue[*mqlDatadogUser]
+	Tags                                plugin.TValue[[]any]
+	ExternalFeeds                       plugin.TValue[[]any]
+	RemoteConfigId                      plugin.TValue[string]
+	ShortName                           plugin.TValue[string]
+	ApiKeyId                            plugin.TValue[int64]
+	ApmFlatSamplingReplayEnabled        plugin.TValue[bool]
+	ApmFlatSamplingReplaySampleRate     plugin.TValue[float64]
+	ProductAnalyticsReplaySampleRate    plugin.TValue[int64]
+	ErrorTrackingExclusionFilterEnabled plugin.TValue[bool]
 }
 
 // createDatadogRumApplication creates a new instance of this resource
@@ -7703,6 +9892,62 @@ func (c *mqlDatadogRumApplication) GetOrgId() *plugin.TValue[string] {
 
 func (c *mqlDatadogRumApplication) GetIsActive() *plugin.TValue[bool] {
 	return &c.IsActive
+}
+
+func (c *mqlDatadogRumApplication) GetDisabledAt() *plugin.TValue[*time.Time] {
+	return &c.DisabledAt
+}
+
+func (c *mqlDatadogRumApplication) GetDisabledBy() *plugin.TValue[*mqlDatadogUser] {
+	return plugin.GetOrCompute[*mqlDatadogUser](&c.DisabledBy, func() (*mqlDatadogUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("datadog.rumApplication", c.__id, "disabledBy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDatadogUser), nil
+			}
+		}
+
+		return c.disabledBy()
+	})
+}
+
+func (c *mqlDatadogRumApplication) GetTags() *plugin.TValue[[]any] {
+	return &c.Tags
+}
+
+func (c *mqlDatadogRumApplication) GetExternalFeeds() *plugin.TValue[[]any] {
+	return &c.ExternalFeeds
+}
+
+func (c *mqlDatadogRumApplication) GetRemoteConfigId() *plugin.TValue[string] {
+	return &c.RemoteConfigId
+}
+
+func (c *mqlDatadogRumApplication) GetShortName() *plugin.TValue[string] {
+	return &c.ShortName
+}
+
+func (c *mqlDatadogRumApplication) GetApiKeyId() *plugin.TValue[int64] {
+	return &c.ApiKeyId
+}
+
+func (c *mqlDatadogRumApplication) GetApmFlatSamplingReplayEnabled() *plugin.TValue[bool] {
+	return &c.ApmFlatSamplingReplayEnabled
+}
+
+func (c *mqlDatadogRumApplication) GetApmFlatSamplingReplaySampleRate() *plugin.TValue[float64] {
+	return &c.ApmFlatSamplingReplaySampleRate
+}
+
+func (c *mqlDatadogRumApplication) GetProductAnalyticsReplaySampleRate() *plugin.TValue[int64] {
+	return &c.ProductAnalyticsReplaySampleRate
+}
+
+func (c *mqlDatadogRumApplication) GetErrorTrackingExclusionFilterEnabled() *plugin.TValue[bool] {
+	return &c.ErrorTrackingExclusionFilterEnabled
 }
 
 // mqlDatadogSyntheticsGlobalVariable for the datadog.syntheticsGlobalVariable resource
@@ -8821,4 +11066,1037 @@ func (c *mqlDatadogIntegrationDatabricks) GetClientId() *plugin.TValue[string] {
 
 func (c *mqlDatadogIntegrationDatabricks) GetDataflows() *plugin.TValue[map[string]any] {
 	return &c.Dataflows
+}
+
+// mqlDatadogStatusPage for the datadog.statusPage resource
+type mqlDatadogStatusPage struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlDatadogStatusPageInternal
+	Id                          plugin.TValue[string]
+	Name                        plugin.TValue[string]
+	Type                        plugin.TValue[string]
+	Enabled                     plugin.TValue[bool]
+	PageUrl                     plugin.TValue[string]
+	DomainPrefix                plugin.TValue[string]
+	CustomDomain                plugin.TValue[string]
+	CustomDomainEnabled         plugin.TValue[bool]
+	SubscriptionsEnabled        plugin.TValue[bool]
+	EmailNotificationsEnabled   plugin.TValue[bool]
+	RssFeedEnabled              plugin.TValue[bool]
+	MsTeamsSubscriptionsEnabled plugin.TValue[bool]
+	SlackSubscriptionsEnabled   plugin.TValue[bool]
+	CreatedAt                   plugin.TValue[*time.Time]
+	ModifiedAt                  plugin.TValue[*time.Time]
+	CreatedBy                   plugin.TValue[*mqlDatadogUser]
+	ModifiedBy                  plugin.TValue[*mqlDatadogUser]
+	EmailAccessPolicies         plugin.TValue[[]any]
+}
+
+// createDatadogStatusPage creates a new instance of this resource
+func createDatadogStatusPage(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDatadogStatusPage{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("datadog.statusPage", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDatadogStatusPage) MqlName() string {
+	return "datadog.statusPage"
+}
+
+func (c *mqlDatadogStatusPage) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDatadogStatusPage) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlDatadogStatusPage) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlDatadogStatusPage) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlDatadogStatusPage) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlDatadogStatusPage) GetPageUrl() *plugin.TValue[string] {
+	return &c.PageUrl
+}
+
+func (c *mqlDatadogStatusPage) GetDomainPrefix() *plugin.TValue[string] {
+	return &c.DomainPrefix
+}
+
+func (c *mqlDatadogStatusPage) GetCustomDomain() *plugin.TValue[string] {
+	return &c.CustomDomain
+}
+
+func (c *mqlDatadogStatusPage) GetCustomDomainEnabled() *plugin.TValue[bool] {
+	return &c.CustomDomainEnabled
+}
+
+func (c *mqlDatadogStatusPage) GetSubscriptionsEnabled() *plugin.TValue[bool] {
+	return &c.SubscriptionsEnabled
+}
+
+func (c *mqlDatadogStatusPage) GetEmailNotificationsEnabled() *plugin.TValue[bool] {
+	return &c.EmailNotificationsEnabled
+}
+
+func (c *mqlDatadogStatusPage) GetRssFeedEnabled() *plugin.TValue[bool] {
+	return &c.RssFeedEnabled
+}
+
+func (c *mqlDatadogStatusPage) GetMsTeamsSubscriptionsEnabled() *plugin.TValue[bool] {
+	return &c.MsTeamsSubscriptionsEnabled
+}
+
+func (c *mqlDatadogStatusPage) GetSlackSubscriptionsEnabled() *plugin.TValue[bool] {
+	return &c.SlackSubscriptionsEnabled
+}
+
+func (c *mqlDatadogStatusPage) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlDatadogStatusPage) GetModifiedAt() *plugin.TValue[*time.Time] {
+	return &c.ModifiedAt
+}
+
+func (c *mqlDatadogStatusPage) GetCreatedBy() *plugin.TValue[*mqlDatadogUser] {
+	return plugin.GetOrCompute[*mqlDatadogUser](&c.CreatedBy, func() (*mqlDatadogUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("datadog.statusPage", c.__id, "createdBy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDatadogUser), nil
+			}
+		}
+
+		return c.createdBy()
+	})
+}
+
+func (c *mqlDatadogStatusPage) GetModifiedBy() *plugin.TValue[*mqlDatadogUser] {
+	return plugin.GetOrCompute[*mqlDatadogUser](&c.ModifiedBy, func() (*mqlDatadogUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("datadog.statusPage", c.__id, "modifiedBy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDatadogUser), nil
+			}
+		}
+
+		return c.modifiedBy()
+	})
+}
+
+func (c *mqlDatadogStatusPage) GetEmailAccessPolicies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.EmailAccessPolicies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("datadog.statusPage", c.__id, "emailAccessPolicies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.emailAccessPolicies()
+	})
+}
+
+// mqlDatadogStatusPageEmailAccessPolicy for the datadog.statusPage.emailAccessPolicy resource
+type mqlDatadogStatusPageEmailAccessPolicy struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlDatadogStatusPageEmailAccessPolicyInternal
+	Id        plugin.TValue[string]
+	Effect    plugin.TValue[string]
+	Pattern   plugin.TValue[string]
+	CreatedAt plugin.TValue[*time.Time]
+	CreatedBy plugin.TValue[*mqlDatadogUser]
+}
+
+// createDatadogStatusPageEmailAccessPolicy creates a new instance of this resource
+func createDatadogStatusPageEmailAccessPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDatadogStatusPageEmailAccessPolicy{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("datadog.statusPage.emailAccessPolicy", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDatadogStatusPageEmailAccessPolicy) MqlName() string {
+	return "datadog.statusPage.emailAccessPolicy"
+}
+
+func (c *mqlDatadogStatusPageEmailAccessPolicy) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDatadogStatusPageEmailAccessPolicy) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlDatadogStatusPageEmailAccessPolicy) GetEffect() *plugin.TValue[string] {
+	return &c.Effect
+}
+
+func (c *mqlDatadogStatusPageEmailAccessPolicy) GetPattern() *plugin.TValue[string] {
+	return &c.Pattern
+}
+
+func (c *mqlDatadogStatusPageEmailAccessPolicy) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlDatadogStatusPageEmailAccessPolicy) GetCreatedBy() *plugin.TValue[*mqlDatadogUser] {
+	return plugin.GetOrCompute[*mqlDatadogUser](&c.CreatedBy, func() (*mqlDatadogUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("datadog.statusPage.emailAccessPolicy", c.__id, "createdBy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDatadogUser), nil
+			}
+		}
+
+		return c.createdBy()
+	})
+}
+
+// mqlDatadogMonitorNotificationRule for the datadog.monitorNotificationRule resource
+type mqlDatadogMonitorNotificationRule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlDatadogMonitorNotificationRuleInternal
+	Id                 plugin.TValue[string]
+	Name               plugin.TValue[string]
+	FilterTags         plugin.TValue[[]any]
+	FilterScope        plugin.TValue[string]
+	Recipients         plugin.TValue[[]any]
+	Conditions         plugin.TValue[[]any]
+	FallbackRecipients plugin.TValue[[]any]
+	IsThreaded         plugin.TValue[bool]
+	BundleDuration     plugin.TValue[int64]
+	CreatedAt          plugin.TValue[*time.Time]
+	ModifiedAt         plugin.TValue[*time.Time]
+	CreatedBy          plugin.TValue[*mqlDatadogUser]
+}
+
+// createDatadogMonitorNotificationRule creates a new instance of this resource
+func createDatadogMonitorNotificationRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDatadogMonitorNotificationRule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("datadog.monitorNotificationRule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDatadogMonitorNotificationRule) MqlName() string {
+	return "datadog.monitorNotificationRule"
+}
+
+func (c *mqlDatadogMonitorNotificationRule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDatadogMonitorNotificationRule) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlDatadogMonitorNotificationRule) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlDatadogMonitorNotificationRule) GetFilterTags() *plugin.TValue[[]any] {
+	return &c.FilterTags
+}
+
+func (c *mqlDatadogMonitorNotificationRule) GetFilterScope() *plugin.TValue[string] {
+	return &c.FilterScope
+}
+
+func (c *mqlDatadogMonitorNotificationRule) GetRecipients() *plugin.TValue[[]any] {
+	return &c.Recipients
+}
+
+func (c *mqlDatadogMonitorNotificationRule) GetConditions() *plugin.TValue[[]any] {
+	return &c.Conditions
+}
+
+func (c *mqlDatadogMonitorNotificationRule) GetFallbackRecipients() *plugin.TValue[[]any] {
+	return &c.FallbackRecipients
+}
+
+func (c *mqlDatadogMonitorNotificationRule) GetIsThreaded() *plugin.TValue[bool] {
+	return &c.IsThreaded
+}
+
+func (c *mqlDatadogMonitorNotificationRule) GetBundleDuration() *plugin.TValue[int64] {
+	return &c.BundleDuration
+}
+
+func (c *mqlDatadogMonitorNotificationRule) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlDatadogMonitorNotificationRule) GetModifiedAt() *plugin.TValue[*time.Time] {
+	return &c.ModifiedAt
+}
+
+func (c *mqlDatadogMonitorNotificationRule) GetCreatedBy() *plugin.TValue[*mqlDatadogUser] {
+	return plugin.GetOrCompute[*mqlDatadogUser](&c.CreatedBy, func() (*mqlDatadogUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("datadog.monitorNotificationRule", c.__id, "createdBy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDatadogUser), nil
+			}
+		}
+
+		return c.createdBy()
+	})
+}
+
+// mqlDatadogMonitorNotificationRuleCondition for the datadog.monitorNotificationRule.condition resource
+type mqlDatadogMonitorNotificationRuleCondition struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDatadogMonitorNotificationRuleConditionInternal it will be used here
+	Scope      plugin.TValue[string]
+	Recipients plugin.TValue[[]any]
+}
+
+// createDatadogMonitorNotificationRuleCondition creates a new instance of this resource
+func createDatadogMonitorNotificationRuleCondition(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDatadogMonitorNotificationRuleCondition{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("datadog.monitorNotificationRule.condition", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDatadogMonitorNotificationRuleCondition) MqlName() string {
+	return "datadog.monitorNotificationRule.condition"
+}
+
+func (c *mqlDatadogMonitorNotificationRuleCondition) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDatadogMonitorNotificationRuleCondition) GetScope() *plugin.TValue[string] {
+	return &c.Scope
+}
+
+func (c *mqlDatadogMonitorNotificationRuleCondition) GetRecipients() *plugin.TValue[[]any] {
+	return &c.Recipients
+}
+
+// mqlDatadogOnCallEscalationPolicy for the datadog.onCallEscalationPolicy resource
+type mqlDatadogOnCallEscalationPolicy struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlDatadogOnCallEscalationPolicyInternal
+	Id                     plugin.TValue[string]
+	Name                   plugin.TValue[string]
+	Retries                plugin.TValue[int64]
+	ResolvePageOnPolicyEnd plugin.TValue[bool]
+	Tags                   plugin.TValue[[]any]
+	Steps                  plugin.TValue[[]any]
+	Teams                  plugin.TValue[[]any]
+}
+
+// createDatadogOnCallEscalationPolicy creates a new instance of this resource
+func createDatadogOnCallEscalationPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDatadogOnCallEscalationPolicy{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("datadog.onCallEscalationPolicy", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDatadogOnCallEscalationPolicy) MqlName() string {
+	return "datadog.onCallEscalationPolicy"
+}
+
+func (c *mqlDatadogOnCallEscalationPolicy) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDatadogOnCallEscalationPolicy) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlDatadogOnCallEscalationPolicy) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlDatadogOnCallEscalationPolicy) GetRetries() *plugin.TValue[int64] {
+	return &c.Retries
+}
+
+func (c *mqlDatadogOnCallEscalationPolicy) GetResolvePageOnPolicyEnd() *plugin.TValue[bool] {
+	return &c.ResolvePageOnPolicyEnd
+}
+
+func (c *mqlDatadogOnCallEscalationPolicy) GetTags() *plugin.TValue[[]any] {
+	return &c.Tags
+}
+
+func (c *mqlDatadogOnCallEscalationPolicy) GetSteps() *plugin.TValue[[]any] {
+	return &c.Steps
+}
+
+func (c *mqlDatadogOnCallEscalationPolicy) GetTeams() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Teams, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("datadog.onCallEscalationPolicy", c.__id, "teams")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.teams()
+	})
+}
+
+// mqlDatadogOnCallEscalationPolicyStep for the datadog.onCallEscalationPolicy.step resource
+type mqlDatadogOnCallEscalationPolicyStep struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlDatadogOnCallEscalationPolicyStepInternal
+	Id                   plugin.TValue[string]
+	EscalateAfterSeconds plugin.TValue[int64]
+	Assignment           plugin.TValue[string]
+	Users                plugin.TValue[[]any]
+	Teams                plugin.TValue[[]any]
+	ScheduleIds          plugin.TValue[[]any]
+}
+
+// createDatadogOnCallEscalationPolicyStep creates a new instance of this resource
+func createDatadogOnCallEscalationPolicyStep(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDatadogOnCallEscalationPolicyStep{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("datadog.onCallEscalationPolicy.step", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDatadogOnCallEscalationPolicyStep) MqlName() string {
+	return "datadog.onCallEscalationPolicy.step"
+}
+
+func (c *mqlDatadogOnCallEscalationPolicyStep) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDatadogOnCallEscalationPolicyStep) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlDatadogOnCallEscalationPolicyStep) GetEscalateAfterSeconds() *plugin.TValue[int64] {
+	return &c.EscalateAfterSeconds
+}
+
+func (c *mqlDatadogOnCallEscalationPolicyStep) GetAssignment() *plugin.TValue[string] {
+	return &c.Assignment
+}
+
+func (c *mqlDatadogOnCallEscalationPolicyStep) GetUsers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Users, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("datadog.onCallEscalationPolicy.step", c.__id, "users")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.users()
+	})
+}
+
+func (c *mqlDatadogOnCallEscalationPolicyStep) GetTeams() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Teams, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("datadog.onCallEscalationPolicy.step", c.__id, "teams")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.teams()
+	})
+}
+
+func (c *mqlDatadogOnCallEscalationPolicyStep) GetScheduleIds() *plugin.TValue[[]any] {
+	return &c.ScheduleIds
+}
+
+// mqlDatadogIntegrationOci for the datadog.integration.oci resource
+type mqlDatadogIntegrationOci struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDatadogIntegrationOciInternal it will be used here
+	Id                            plugin.TValue[string]
+	TenancyName                   plugin.TValue[string]
+	HomeRegion                    plugin.TValue[string]
+	UserOcid                      plugin.TValue[string]
+	MetricsEnabled                plugin.TValue[bool]
+	MetricsExcludedServices       plugin.TValue[[]any]
+	LogsEnabled                   plugin.TValue[bool]
+	LogsEnabledServices           plugin.TValue[[]any]
+	EventsCollectionEnabled       plugin.TValue[bool]
+	ResourceCollectionEnabled     plugin.TValue[bool]
+	CostCollectionEnabled         plugin.TValue[bool]
+	ServiceQuotaCollectionEnabled plugin.TValue[bool]
+	EnabledRegions                plugin.TValue[[]any]
+	DisabledRegions               plugin.TValue[[]any]
+	DefinedTags                   plugin.TValue[[]any]
+	AccountTags                   plugin.TValue[[]any]
+	DdIacVersion                  plugin.TValue[string]
+}
+
+// createDatadogIntegrationOci creates a new instance of this resource
+func createDatadogIntegrationOci(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDatadogIntegrationOci{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("datadog.integration.oci", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDatadogIntegrationOci) MqlName() string {
+	return "datadog.integration.oci"
+}
+
+func (c *mqlDatadogIntegrationOci) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDatadogIntegrationOci) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlDatadogIntegrationOci) GetTenancyName() *plugin.TValue[string] {
+	return &c.TenancyName
+}
+
+func (c *mqlDatadogIntegrationOci) GetHomeRegion() *plugin.TValue[string] {
+	return &c.HomeRegion
+}
+
+func (c *mqlDatadogIntegrationOci) GetUserOcid() *plugin.TValue[string] {
+	return &c.UserOcid
+}
+
+func (c *mqlDatadogIntegrationOci) GetMetricsEnabled() *plugin.TValue[bool] {
+	return &c.MetricsEnabled
+}
+
+func (c *mqlDatadogIntegrationOci) GetMetricsExcludedServices() *plugin.TValue[[]any] {
+	return &c.MetricsExcludedServices
+}
+
+func (c *mqlDatadogIntegrationOci) GetLogsEnabled() *plugin.TValue[bool] {
+	return &c.LogsEnabled
+}
+
+func (c *mqlDatadogIntegrationOci) GetLogsEnabledServices() *plugin.TValue[[]any] {
+	return &c.LogsEnabledServices
+}
+
+func (c *mqlDatadogIntegrationOci) GetEventsCollectionEnabled() *plugin.TValue[bool] {
+	return &c.EventsCollectionEnabled
+}
+
+func (c *mqlDatadogIntegrationOci) GetResourceCollectionEnabled() *plugin.TValue[bool] {
+	return &c.ResourceCollectionEnabled
+}
+
+func (c *mqlDatadogIntegrationOci) GetCostCollectionEnabled() *plugin.TValue[bool] {
+	return &c.CostCollectionEnabled
+}
+
+func (c *mqlDatadogIntegrationOci) GetServiceQuotaCollectionEnabled() *plugin.TValue[bool] {
+	return &c.ServiceQuotaCollectionEnabled
+}
+
+func (c *mqlDatadogIntegrationOci) GetEnabledRegions() *plugin.TValue[[]any] {
+	return &c.EnabledRegions
+}
+
+func (c *mqlDatadogIntegrationOci) GetDisabledRegions() *plugin.TValue[[]any] {
+	return &c.DisabledRegions
+}
+
+func (c *mqlDatadogIntegrationOci) GetDefinedTags() *plugin.TValue[[]any] {
+	return &c.DefinedTags
+}
+
+func (c *mqlDatadogIntegrationOci) GetAccountTags() *plugin.TValue[[]any] {
+	return &c.AccountTags
+}
+
+func (c *mqlDatadogIntegrationOci) GetDdIacVersion() *plugin.TValue[string] {
+	return &c.DdIacVersion
+}
+
+// mqlDatadogAgentHealthIssue for the datadog.agentHealthIssue resource
+type mqlDatadogAgentHealthIssue struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDatadogAgentHealthIssueInternal it will be used here
+	Id                 plugin.TValue[string]
+	IssueName          plugin.TValue[string]
+	IssueType          plugin.TValue[string]
+	Title              plugin.TValue[string]
+	Description        plugin.TValue[string]
+	Category           plugin.TValue[string]
+	Severity           plugin.TValue[string]
+	State              plugin.TValue[string]
+	ResourceKind       plugin.TValue[string]
+	ResourceId         plugin.TValue[string]
+	ResourceType       plugin.TValue[string]
+	Tags               plugin.TValue[[]any]
+	FirstSeenAt        plugin.TValue[*time.Time]
+	UpdatedAt          plugin.TValue[*time.Time]
+	RemediationSummary plugin.TValue[string]
+	RemediationSteps   plugin.TValue[[]any]
+}
+
+// createDatadogAgentHealthIssue creates a new instance of this resource
+func createDatadogAgentHealthIssue(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDatadogAgentHealthIssue{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("datadog.agentHealthIssue", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDatadogAgentHealthIssue) MqlName() string {
+	return "datadog.agentHealthIssue"
+}
+
+func (c *mqlDatadogAgentHealthIssue) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDatadogAgentHealthIssue) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlDatadogAgentHealthIssue) GetIssueName() *plugin.TValue[string] {
+	return &c.IssueName
+}
+
+func (c *mqlDatadogAgentHealthIssue) GetIssueType() *plugin.TValue[string] {
+	return &c.IssueType
+}
+
+func (c *mqlDatadogAgentHealthIssue) GetTitle() *plugin.TValue[string] {
+	return &c.Title
+}
+
+func (c *mqlDatadogAgentHealthIssue) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlDatadogAgentHealthIssue) GetCategory() *plugin.TValue[string] {
+	return &c.Category
+}
+
+func (c *mqlDatadogAgentHealthIssue) GetSeverity() *plugin.TValue[string] {
+	return &c.Severity
+}
+
+func (c *mqlDatadogAgentHealthIssue) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlDatadogAgentHealthIssue) GetResourceKind() *plugin.TValue[string] {
+	return &c.ResourceKind
+}
+
+func (c *mqlDatadogAgentHealthIssue) GetResourceId() *plugin.TValue[string] {
+	return &c.ResourceId
+}
+
+func (c *mqlDatadogAgentHealthIssue) GetResourceType() *plugin.TValue[string] {
+	return &c.ResourceType
+}
+
+func (c *mqlDatadogAgentHealthIssue) GetTags() *plugin.TValue[[]any] {
+	return &c.Tags
+}
+
+func (c *mqlDatadogAgentHealthIssue) GetFirstSeenAt() *plugin.TValue[*time.Time] {
+	return &c.FirstSeenAt
+}
+
+func (c *mqlDatadogAgentHealthIssue) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlDatadogAgentHealthIssue) GetRemediationSummary() *plugin.TValue[string] {
+	return &c.RemediationSummary
+}
+
+func (c *mqlDatadogAgentHealthIssue) GetRemediationSteps() *plugin.TValue[[]any] {
+	return &c.RemediationSteps
+}
+
+// mqlDatadogRumArchiveConfig for the datadog.rumArchiveConfig resource
+type mqlDatadogRumArchiveConfig struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlDatadogRumArchiveConfigInternal
+	Id            plugin.TValue[string]
+	Enabled       plugin.TValue[bool]
+	RetentionDays plugin.TValue[int64]
+	UpdatedAt     plugin.TValue[*time.Time]
+	UpdatedBy     plugin.TValue[*mqlDatadogUser]
+}
+
+// createDatadogRumArchiveConfig creates a new instance of this resource
+func createDatadogRumArchiveConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDatadogRumArchiveConfig{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("datadog.rumArchiveConfig", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDatadogRumArchiveConfig) MqlName() string {
+	return "datadog.rumArchiveConfig"
+}
+
+func (c *mqlDatadogRumArchiveConfig) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDatadogRumArchiveConfig) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlDatadogRumArchiveConfig) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlDatadogRumArchiveConfig) GetRetentionDays() *plugin.TValue[int64] {
+	return &c.RetentionDays
+}
+
+func (c *mqlDatadogRumArchiveConfig) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlDatadogRumArchiveConfig) GetUpdatedBy() *plugin.TValue[*mqlDatadogUser] {
+	return plugin.GetOrCompute[*mqlDatadogUser](&c.UpdatedBy, func() (*mqlDatadogUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("datadog.rumArchiveConfig", c.__id, "updatedBy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDatadogUser), nil
+			}
+		}
+
+		return c.updatedBy()
+	})
+}
+
+// mqlDatadogFeatureFlagEnvironment for the datadog.featureFlagEnvironment resource
+type mqlDatadogFeatureFlagEnvironment struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDatadogFeatureFlagEnvironmentInternal it will be used here
+	Id                                 plugin.TValue[string]
+	Name                               plugin.TValue[string]
+	IsProduction                       plugin.TValue[bool]
+	RequireFeatureFlagApproval         plugin.TValue[bool]
+	ObserveFullEvaluationData          plugin.TValue[bool]
+	Queries                            plugin.TValue[[]any]
+	SubjectAuthorizationState          plugin.TValue[string]
+	SubjectAuthorizationOidcProviderId plugin.TValue[string]
+	CreatedAt                          plugin.TValue[*time.Time]
+	UpdatedAt                          plugin.TValue[*time.Time]
+}
+
+// createDatadogFeatureFlagEnvironment creates a new instance of this resource
+func createDatadogFeatureFlagEnvironment(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDatadogFeatureFlagEnvironment{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("datadog.featureFlagEnvironment", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDatadogFeatureFlagEnvironment) MqlName() string {
+	return "datadog.featureFlagEnvironment"
+}
+
+func (c *mqlDatadogFeatureFlagEnvironment) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDatadogFeatureFlagEnvironment) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlDatadogFeatureFlagEnvironment) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlDatadogFeatureFlagEnvironment) GetIsProduction() *plugin.TValue[bool] {
+	return &c.IsProduction
+}
+
+func (c *mqlDatadogFeatureFlagEnvironment) GetRequireFeatureFlagApproval() *plugin.TValue[bool] {
+	return &c.RequireFeatureFlagApproval
+}
+
+func (c *mqlDatadogFeatureFlagEnvironment) GetObserveFullEvaluationData() *plugin.TValue[bool] {
+	return &c.ObserveFullEvaluationData
+}
+
+func (c *mqlDatadogFeatureFlagEnvironment) GetQueries() *plugin.TValue[[]any] {
+	return &c.Queries
+}
+
+func (c *mqlDatadogFeatureFlagEnvironment) GetSubjectAuthorizationState() *plugin.TValue[string] {
+	return &c.SubjectAuthorizationState
+}
+
+func (c *mqlDatadogFeatureFlagEnvironment) GetSubjectAuthorizationOidcProviderId() *plugin.TValue[string] {
+	return &c.SubjectAuthorizationOidcProviderId
+}
+
+func (c *mqlDatadogFeatureFlagEnvironment) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlDatadogFeatureFlagEnvironment) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
 }

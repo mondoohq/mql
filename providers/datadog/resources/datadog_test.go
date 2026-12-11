@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/DataDog/datadog-api-client-go/v2/api/datadogV1"
+	"github.com/DataDog/datadog-api-client-go/v2/api/datadogV2"
 )
 
 func TestEpochMillisToTimePtr(t *testing.T) {
@@ -267,5 +268,112 @@ func TestSyntheticsTestConfig(t *testing.T) {
 				t.Fatalf("expected %#v, got %#v", tc.want, got)
 			}
 		})
+	}
+}
+
+// decodeAs parses an API payload the way the SDK does when it reads a
+// response, and fails when the SDK could not decode it into the typed struct.
+// The SDK reports a record missing a required field through UnparsedObject
+// rather than an error, so a fixture that drifted from the SDK's field names
+// would otherwise pass while exercising nothing.
+func decodeAs[T any](t *testing.T, payload string) T {
+	t.Helper()
+	var v T
+	if err := json.Unmarshal([]byte(payload), &v); err != nil {
+		t.Fatalf("could not decode %T: %v", v, err)
+	}
+	if f := reflect.ValueOf(v).FieldByName("UnparsedObject"); f.IsValid() && !f.IsNil() {
+		t.Fatalf("the SDK could not decode %T from the fixture: %v", v, f.Interface())
+	}
+	return v
+}
+
+func TestAwsResourceTypeTagFilterArgs(t *testing.T) {
+	// Synthetic: metrics config with resource type tag filters, field names
+	// from the SDK's AWSMetricsConfig; no target showed this.
+	mc := decodeAs[datadogV2.AWSMetricsConfig](t, `{
+		"collect_service_quotas": true,
+		"resource_type_tag_filters": [
+			{"expression": "env:prod AND team:payments", "service": "AWS/EC2", "resource_types": ["ec2:instance"], "custom": false},
+			{"expression": "env:staging"}
+		]
+	}`)
+	if mc.CollectServiceQuotas == nil || !*mc.CollectServiceQuotas {
+		t.Fatal("expected collect_service_quotas to decode as true")
+	}
+	filters := mc.GetResourceTypeTagFilters()
+	if len(filters) != 2 {
+		t.Fatalf("expected 2 filters, got %d", len(filters))
+	}
+
+	first := awsResourceTypeTagFilterArgs("123456789012", 0, filters[0])
+	if got := first["expression"].Value; got != "env:prod AND team:payments" {
+		t.Fatalf("unexpected expression %v", got)
+	}
+	if got := first["service"].Value; got != "AWS/EC2" {
+		t.Fatalf("unexpected service %v", got)
+	}
+	if got := first["custom"].Value; got != false {
+		t.Fatalf("expected custom false, got %v", got)
+	}
+	if got := first["resourceTypes"].Value.([]any); len(got) != 1 || got[0] != "ec2:instance" {
+		t.Fatalf("unexpected resourceTypes %v", got)
+	}
+
+	// The second filter sets neither service nor custom. Both must read null,
+	// not an empty service or a fabricated false.
+	second := awsResourceTypeTagFilterArgs("123456789012", 1, filters[1])
+	if v := second["service"].Value; v != nil {
+		t.Fatalf("expected null service, got %v", v)
+	}
+	if v := second["custom"].Value; v != nil {
+		t.Fatalf("expected null custom, got %v", v)
+	}
+	if first["__id"].Value == second["__id"].Value {
+		t.Fatal("two filters of one account must not share an __id")
+	}
+}
+
+func TestSecurityRuleQueryArgs(t *testing.T) {
+	// Synthetic: a log detection query with dataset references, field names
+	// from the SDK's SecurityMonitoringStandardRuleQuery; no target showed this.
+	q := decodeAs[datadogV2.SecurityMonitoringStandardRuleQuery](t, `{
+		"name": "a",
+		"query": "source:cloudtrail @evt.name:ConsoleLogin",
+		"queryLanguage": "logs",
+		"dataSource": "audit",
+		"aggregation": "cardinality",
+		"groupByFields": ["@usr.id"],
+		"distinctFields": ["@network.client.ip"],
+		"datasetIds": ["ds-1"],
+		"datasetVersions": {"ds-1": 3},
+		"indexes": ["main"]
+	}`)
+	args := securityRuleQueryArgs("abc-123", 0, q)
+
+	for field, want := range map[string]any{
+		"name":          "a",
+		"query":         "source:cloudtrail @evt.name:ConsoleLogin",
+		"queryLanguage": "logs",
+		"dataSource":    "audit",
+		"aggregation":   "cardinality",
+	} {
+		if got := args[field].Value; got != want {
+			t.Errorf("expected %s %v, got %v", field, want, got)
+		}
+	}
+	if got := args["datasetVersions"].Value.(map[string]any); got["ds-1"] != int64(3) {
+		t.Fatalf("unexpected datasetVersions %v", got)
+	}
+	if got := args["distinctFields"].Value.([]any); len(got) != 1 || got[0] != "@network.client.ip" {
+		t.Fatalf("unexpected distinctFields %v", got)
+	}
+
+	// Synthetic: a query naming nothing beyond its search.
+	bare := securityRuleQueryArgs("abc-123", 1, decodeAs[datadogV2.SecurityMonitoringStandardRuleQuery](t, `{"query": "*"}`))
+	for _, field := range []string{"name", "queryLanguage", "dataSource", "aggregation"} {
+		if v := bare[field].Value; v != nil {
+			t.Errorf("expected %s to be null, got %v", field, v)
+		}
 	}
 }
