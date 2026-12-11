@@ -24,7 +24,9 @@ bicep @root {
   // `bicep.resources.where(type == "Microsoft.Storage/storageAccounts")` —
   // instead of iterating the files first. Only top-level resource declarations
   // are included; nested child resources remain available through
-  // `bicep.resource.resources`.
+  // `bicep.resource.resources`. References to resources that already exist
+  // (`resource x '...' existing = {...}`) are listed too, with `existing` set,
+  // and a resource deployed with a `for` loop is one entry.
   resources() []bicep.resource
   // All Bicep parameter (.bicepparam) files found
   paramFiles() []bicep.paramFile
@@ -39,7 +41,10 @@ bicep @root {
   // Every JSON file under the scanned path that parses as an ARM deployment
   // template, in path-sorted order, so a repo holding several (for example
   // `infra/azuredeploy.json` alongside `modules/network.json`) has all of them
-  // audited rather than only the first.
+  // audited rather than only the first. A template compiled from a Bicep file
+  // in the same tree (a committed `main.json` next to `main.bicep`) is listed
+  // too, so its resources appear both here and in `resources`. Version control
+  // directories and `node_modules` are not scanned.
   templates() []bicep.template
 }
 
@@ -52,8 +57,14 @@ bicep @root {
 // `bicep.files.where(path == "main.bicep")`.
 bicep.file @defaults("path") {
   // File path
+  //
+  // Relative to the scanned directory, with forward slashes (for example
+  // `modules/storage.bicep`). When the scan names a single file, its file name.
   path string
   // Target scope (resourceGroup, subscription, managementGroup, tenant)
+  //
+  // The value of the file's `targetScope` statement, or `resourceGroup` when
+  // the file has none, since that is the scope Bicep deploys it at.
   targetScope string
   // Parameter declarations
   parameters() []bicep.parameter
@@ -94,6 +105,9 @@ bicep.file @defaults("path") {
 // `bicep.paramFiles.where(path == "prod.bicepparam")`.
 bicep.paramFile @defaults("path") {
   // File path
+  //
+  // Relative to the scanned directory, with forward slashes (for example
+  // `env/prod.bicepparam`). When the scan names a single file, its file name.
   path string
   // Target template referenced by the `using` statement
   //

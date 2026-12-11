@@ -160,42 +160,37 @@ func NewBicepConnection(id uint32, asset *inventory.Asset, conf *inventory.Confi
 	}
 
 	if fi.IsDir() {
-		files, err := loadBicepFiles(bicepPath)
-		if err != nil {
-			return nil, err
-		}
+		files, paramFiles, templates := walkDir(bicepPath)
 		conn.bicepFiles = files
-		paramFiles, err := loadBicepParamFiles(bicepPath)
-		if err != nil {
-			return nil, err
-		}
 		conn.bicepParamFiles = paramFiles
-		// Check for ARM template JSON anywhere in the directory tree
-		conn.armTemplates = findARMTemplates(bicepPath)
-		if len(files) == 0 && len(paramFiles) == 0 && len(conn.armTemplates) == 0 {
+		conn.armTemplates = templates
+		if len(files) == 0 && len(paramFiles) == 0 && len(templates) == 0 {
 			return nil, fmt.Errorf("no .bicep, .bicepparam, or ARM template JSON files found at %s: %w", bicepPath, plugin.ErrNoMatch)
 		}
-	} else if strings.HasSuffix(bicepPath, ".json") {
-		// Direct ARM template JSON
-		tmpl, err := loadARMTemplate(bicepPath)
-		if err != nil {
-			return nil, err
-		}
-		conn.armTemplates = []*ARMTemplateFile{{Path: bicepPath, Template: tmpl}}
-	} else if strings.HasSuffix(bicepPath, ".bicepparam") {
-		// Single .bicepparam parameter file
-		content, err := os.ReadFile(bicepPath)
-		if err != nil {
-			return nil, err
-		}
-		conn.bicepParamFiles = []*BicepParamFile{{Path: bicepPath, Content: string(content)}}
 	} else {
-		// Single .bicep file
-		content, err := os.ReadFile(bicepPath)
-		if err != nil {
-			return nil, err
+		// A single file is reported by its base name, the same way a file in
+		// a scanned directory is reported relative to that directory.
+		name := filepath.Base(bicepPath)
+		switch {
+		case strings.HasSuffix(bicepPath, ".json"):
+			tmpl, err := loadARMTemplate(bicepPath)
+			if err != nil {
+				return nil, err
+			}
+			conn.armTemplates = []*ARMTemplateFile{{Path: name, Template: tmpl}}
+		case strings.HasSuffix(bicepPath, ".bicepparam"):
+			content, err := os.ReadFile(bicepPath)
+			if err != nil {
+				return nil, err
+			}
+			conn.bicepParamFiles = []*BicepParamFile{{Path: name, Content: string(content)}}
+		default:
+			content, err := os.ReadFile(bicepPath)
+			if err != nil {
+				return nil, err
+			}
+			conn.bicepFiles = []*BicepFile{{Path: name, Content: string(content)}}
 		}
-		conn.bicepFiles = []*BicepFile{{Path: bicepPath, Content: string(content)}}
 	}
 
 	cleanup = false
@@ -254,14 +249,39 @@ func (c *BicepConnection) Path() string {
 	return c.path
 }
 
-func loadBicepFiles(dir string) ([]*BicepFile, error) {
-	var files []*BicepFile
+// skippedDirs are directories the walk never descends into: version control
+// metadata and package-manager dependency trees. Neither holds the project's
+// own deployment code, and a vendored package can ship its own `.bicep` or
+// ARM template JSON that would otherwise be reported as part of the project.
+var skippedDirs = map[string]struct{}{
+	".git":         {},
+	".hg":          {},
+	".svn":         {},
+	"node_modules": {},
+}
 
-	err := filepath.Walk(dir, func(path string, info os.FileInfo, err error) error {
+// walkDir collects every Bicep source file, `.bicepparam` file and ARM
+// deployment template under root in a single walk. Each file's Path is
+// relative to root (slash-separated), so it stays the same across scans even
+// when root is a temporary clone directory.
+//
+// ARM template discovery is recursive and name-agnostic, the same as for
+// `.bicep` files: an `infra/azuredeploy.json` or an `arm/storage.prod.json` is
+// as much a template as a root `main.json`. A template compiled from a
+// `.bicep` file in the same tree is kept as well; it is the compiled view of
+// that file.
+func walkDir(root string) ([]*BicepFile, []*BicepParamFile, []*ARMTemplateFile) {
+	var (
+		files      []*BicepFile
+		paramFiles []*BicepParamFile
+		templates  []*ARMTemplateFile
+	)
+
+	err := filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
-			// An unreadable entry must not abort the whole scan; skip it the
-			// same way an unreadable file is skipped below. info is nil on an
-			// error, so fall back to SkipDir only when we can tell it's a dir.
+			// An unreadable entry must not abort the whole scan. info is nil
+			// on an error, so fall back to SkipDir only when we can tell it's
+			// a directory.
 			log.Warn().Err(err).Str("path", path).Msg("skipping unreadable path")
 			if info != nil && info.IsDir() {
 				return filepath.SkipDir
@@ -269,98 +289,56 @@ func loadBicepFiles(dir string) ([]*BicepFile, error) {
 			return nil
 		}
 		if info.IsDir() {
+			if _, skip := skippedDirs[info.Name()]; skip && path != root {
+				return filepath.SkipDir
+			}
 			return nil
 		}
-		if strings.HasSuffix(path, ".bicep") {
+
+		switch {
+		case strings.HasSuffix(path, ".bicep"):
 			content, err := os.ReadFile(path)
 			if err != nil {
 				log.Warn().Err(err).Str("path", path).Msg("failed to read bicep file")
 				return nil
 			}
-			files = append(files, &BicepFile{Path: path, Content: string(content)})
-		}
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	return files, nil
-}
-
-func loadBicepParamFiles(dir string) ([]*BicepParamFile, error) {
-	var files []*BicepParamFile
-
-	err := filepath.Walk(dir, func(path string, info os.FileInfo, err error) error {
-		if err != nil {
-			// An unreadable entry must not abort the whole scan; skip it the
-			// same way an unreadable file is skipped below. info is nil on an
-			// error, so fall back to SkipDir only when we can tell it's a dir.
-			log.Warn().Err(err).Str("path", path).Msg("skipping unreadable path")
-			if info != nil && info.IsDir() {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if info.IsDir() {
-			return nil
-		}
-		if strings.HasSuffix(path, ".bicepparam") {
+			files = append(files, &BicepFile{Path: relPath(root, path), Content: string(content)})
+		case strings.HasSuffix(path, ".bicepparam"):
 			content, err := os.ReadFile(path)
 			if err != nil {
 				log.Warn().Err(err).Str("path", path).Msg("failed to read bicepparam file")
 				return nil
 			}
-			files = append(files, &BicepParamFile{Path: path, Content: string(content)})
+			paramFiles = append(paramFiles, &BicepParamFile{Path: relPath(root, path), Content: string(content)})
+		case strings.HasSuffix(path, ".json"):
+			tmpl, err := loadARMTemplate(path)
+			if err != nil {
+				// Most JSON in a repo is not an ARM template (package.json,
+				// settings, fixtures), so a failed schema check is logged at
+				// debug.
+				log.Debug().Err(err).Str("path", path).Msg("json file is not an ARM deployment template")
+				return nil
+			}
+			templates = append(templates, &ARMTemplateFile{Path: relPath(root, path), Template: tmpl})
 		}
 		return nil
 	})
 	if err != nil {
-		return nil, err
+		log.Warn().Err(err).Str("dir", root).Msg("failed to walk directory")
 	}
 
-	return files, nil
+	sort.Slice(templates, func(i, j int) bool { return templates[i].Path < templates[j].Path })
+	return files, paramFiles, templates
 }
 
-// findARMTemplates walks the tree for JSON files that parse as ARM deployment
-// templates. Discovery is recursive and name-agnostic to match how `.bicep`
-// and `.bicepparam` files are already found: an `infra/azuredeploy.json` or an
-// `arm/storage.prod.json` is just as much a template as a root `main.json`.
-// Every match is kept, each carrying its own path.
-func findARMTemplates(dir string) []*ARMTemplateFile {
-	var out []*ARMTemplateFile
-
-	err := filepath.Walk(dir, func(path string, info os.FileInfo, err error) error {
-		if err != nil {
-			log.Warn().Err(err).Str("path", path).Msg("skipping unreadable path")
-			if info != nil && info.IsDir() {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if info.IsDir() {
-			return nil
-		}
-		if !strings.HasSuffix(path, ".json") {
-			return nil
-		}
-		tmpl, err := loadARMTemplate(path)
-		if err != nil {
-			// Most JSON in a repo is not an ARM template (package.json,
-			// settings, fixtures), so a failed schema check is unremarkable
-			// and logged at debug. Only a read error is worth a warning.
-			log.Debug().Err(err).Str("path", path).Msg("json file is not an ARM deployment template")
-			return nil
-		}
-		out = append(out, &ARMTemplateFile{Path: path, Template: tmpl})
-		return nil
-	})
+// relPath returns path relative to root with forward slashes, or path itself
+// when no relative form exists.
+func relPath(root, path string) string {
+	rel, err := filepath.Rel(root, path)
 	if err != nil {
-		log.Warn().Err(err).Str("dir", dir).Msg("failed to walk directory for ARM templates")
+		return filepath.ToSlash(path)
 	}
-
-	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
-	return out
+	return filepath.ToSlash(rel)
 }
 
 func loadARMTemplate(path string) (*ARMTemplate, error) {
