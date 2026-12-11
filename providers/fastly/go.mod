@@ -2,7 +2,7 @@ module go.mondoo.com/mql/providers/fastly
 
 replace go.mondoo.com/mql => ../..
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/fastly/go-fastly/v10 v10.5.1

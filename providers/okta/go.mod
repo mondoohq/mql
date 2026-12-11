@@ -2,7 +2,7 @@ module go.mondoo.com/mql/providers/okta
 
 replace go.mondoo.com/mql => ../..
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/okta/okta-sdk-golang/v6 v6.1.7

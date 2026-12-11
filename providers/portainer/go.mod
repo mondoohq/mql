@@ -2,7 +2,7 @@ module go.mondoo.com/mql/providers/portainer
 
 replace go.mondoo.com/mql => ../..
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/go-openapi/runtime v0.33.4
