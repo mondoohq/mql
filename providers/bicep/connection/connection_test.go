@@ -312,3 +312,46 @@ func TestCompiledTemplateNextToSourceIsKept(t *testing.T) {
 	require.Len(t, conn.ARMTemplates(), 1)
 	assert.Equal(t, "main.json", conn.ARMTemplates()[0].Path)
 }
+
+// Synthetic: the schema URLs are the ones Microsoft documents for templates at
+// each deployment scope and for parameter files; no scanned repo supplied them.
+func TestIsDeploymentTemplateSchema(t *testing.T) {
+	for _, schema := range []string{
+		"https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+		"https://schema.management.azure.com/schemas/2018-05-01/subscriptionDeploymentTemplate.json#",
+		"https://schema.management.azure.com/schemas/2019-08-01/managementGroupDeploymentTemplate.json#",
+		"https://schema.management.azure.com/schemas/2019-08-01/tenantDeploymentTemplate.json#",
+	} {
+		assert.True(t, isDeploymentTemplateSchema(schema), schema)
+	}
+	for _, schema := range []string{
+		"https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+		"https://schema.management.azure.com/schemas/2018-05-01/subscriptionDeploymentParameters.json#",
+		"",
+	} {
+		assert.False(t, isDeploymentTemplateSchema(schema), schema)
+	}
+}
+
+// Synthetic: a subscription-scope template in a scanned tree is discovered,
+// and a parameter file next to it is not.
+func TestDiscoverSubscriptionScopeTemplate(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "sub.json", `{
+  "$schema": "https://schema.management.azure.com/schemas/2018-05-01/subscriptionDeploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "resources": [
+    { "type": "Microsoft.Resources/resourceGroups", "apiVersion": "2022-09-01", "name": "rg-app", "location": "eastus" }
+  ]
+}`)
+	writeFile(t, dir, "sub.parameters.json", `{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {}
+}`)
+
+	conn, err := newTestConnection(t, dir)
+	require.NoError(t, err)
+	require.Len(t, conn.ARMTemplates(), 1)
+	assert.Equal(t, "sub.json", conn.ARMTemplates()[0].Path)
+}
