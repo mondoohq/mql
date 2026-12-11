@@ -7,6 +7,7 @@ package resources
 
 import (
 	"errors"
+	"time"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -24,6 +25,8 @@ const (
 	ResourceTerraformModule                   string = "terraform.module"
 	ResourceTerraformSettings                 string = "terraform.settings"
 	ResourceTerraformSettingsRequiredProvider string = "terraform.settings.requiredProvider"
+	ResourceTerraformLockFile                 string = "terraform.lockFile"
+	ResourceTerraformLockFileProvider         string = "terraform.lockFile.provider"
 	ResourceTerraformState                    string = "terraform.state"
 	ResourceTerraformStateOutput              string = "terraform.state.output"
 	ResourceTerraformStateModule              string = "terraform.state.module"
@@ -31,6 +34,10 @@ const (
 	ResourceTerraformPlan                     string = "terraform.plan"
 	ResourceTerraformPlanConfiguration        string = "terraform.plan.configuration"
 	ResourceTerraformPlanVariable             string = "terraform.plan.variable"
+	ResourceTerraformPlanOutputChange         string = "terraform.plan.outputChange"
+	ResourceTerraformPlanCheck                string = "terraform.plan.check"
+	ResourceTerraformPlanCheckInstance        string = "terraform.plan.check.instance"
+	ResourceTerraformPlanDeferredChange       string = "terraform.plan.deferredChange"
 	ResourceTerraformPlanResourceChange       string = "terraform.plan.resourceChange"
 	ResourceTerraformPlanProposedChange       string = "terraform.plan.proposedChange"
 )
@@ -75,6 +82,14 @@ func init() {
 			// to override args, implement: initTerraformSettingsRequiredProvider(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createTerraformSettingsRequiredProvider,
 		},
+		"terraform.lockFile": {
+			Init:   initTerraformLockFile,
+			Create: createTerraformLockFile,
+		},
+		"terraform.lockFile.provider": {
+			// to override args, implement: initTerraformLockFileProvider(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTerraformLockFileProvider,
+		},
 		"terraform.state": {
 			Init:   initTerraformState,
 			Create: createTerraformState,
@@ -102,6 +117,22 @@ func init() {
 		"terraform.plan.variable": {
 			// to override args, implement: initTerraformPlanVariable(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createTerraformPlanVariable,
+		},
+		"terraform.plan.outputChange": {
+			// to override args, implement: initTerraformPlanOutputChange(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTerraformPlanOutputChange,
+		},
+		"terraform.plan.check": {
+			// to override args, implement: initTerraformPlanCheck(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTerraformPlanCheck,
+		},
+		"terraform.plan.check.instance": {
+			// to override args, implement: initTerraformPlanCheckInstance(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTerraformPlanCheckInstance,
+		},
+		"terraform.plan.deferredChange": {
+			// to override args, implement: initTerraformPlanDeferredChange(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTerraformPlanDeferredChange,
 		},
 		"terraform.plan.resourceChange": {
 			// to override args, implement: initTerraformPlanResourceChange(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -314,6 +345,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"terraform.settings.requiredProvider.version": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTerraformSettingsRequiredProvider).GetVersion()).ToDataRes(types.String)
 	},
+	"terraform.settings.requiredProvider.locked": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformSettingsRequiredProvider).GetLocked()).ToDataRes(types.Resource("terraform.lockFile.provider"))
+	},
+	"terraform.lockFile.path": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformLockFile).GetPath()).ToDataRes(types.String)
+	},
+	"terraform.lockFile.providers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformLockFile).GetProviders()).ToDataRes(types.Array(types.Resource("terraform.lockFile.provider")))
+	},
+	"terraform.lockFile.provider.source": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformLockFileProvider).GetSource()).ToDataRes(types.String)
+	},
+	"terraform.lockFile.provider.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformLockFileProvider).GetVersion()).ToDataRes(types.String)
+	},
+	"terraform.lockFile.provider.constraints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformLockFileProvider).GetConstraints()).ToDataRes(types.String)
+	},
+	"terraform.lockFile.provider.hashes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformLockFileProvider).GetHashes()).ToDataRes(types.Array(types.String))
+	},
 	"terraform.state.formatVersion": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTerraformState).GetFormatVersion()).ToDataRes(types.String)
 	},
@@ -401,6 +453,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"terraform.plan.errored": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTerraformPlan).GetErrored()).ToDataRes(types.Bool)
 	},
+	"terraform.plan.complete": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformPlan).GetComplete()).ToDataRes(types.Bool)
+	},
+	"terraform.plan.timestamp": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformPlan).GetTimestamp()).ToDataRes(types.Time)
+	},
+	"terraform.plan.resourceDrift": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformPlan).GetResourceDrift()).ToDataRes(types.Array(types.Resource("terraform.plan.resourceChange")))
+	},
+	"terraform.plan.outputChanges": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformPlan).GetOutputChanges()).ToDataRes(types.Array(types.Resource("terraform.plan.outputChange")))
+	},
+	"terraform.plan.checks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformPlan).GetChecks()).ToDataRes(types.Array(types.Resource("terraform.plan.check")))
+	},
+	"terraform.plan.deferredChanges": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformPlan).GetDeferredChanges()).ToDataRes(types.Array(types.Resource("terraform.plan.deferredChange")))
+	},
 	"terraform.plan.configuration.providerConfig": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTerraformPlanConfiguration).GetProviderConfig()).ToDataRes(types.Array(types.Dict))
 	},
@@ -412,6 +482,66 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"terraform.plan.variable.value": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTerraformPlanVariable).GetValue()).ToDataRes(types.Dict)
+	},
+	"terraform.plan.outputChange.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformPlanOutputChange).GetName()).ToDataRes(types.String)
+	},
+	"terraform.plan.outputChange.actions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformPlanOutputChange).GetActions()).ToDataRes(types.Array(types.String))
+	},
+	"terraform.plan.outputChange.sensitive": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformPlanOutputChange).GetSensitive()).ToDataRes(types.Bool)
+	},
+	"terraform.plan.outputChange.before": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformPlanOutputChange).GetBefore()).ToDataRes(types.Dict)
+	},
+	"terraform.plan.outputChange.after": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformPlanOutputChange).GetAfter()).ToDataRes(types.Dict)
+	},
+	"terraform.plan.outputChange.afterUnknown": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformPlanOutputChange).GetAfterUnknown()).ToDataRes(types.Dict)
+	},
+	"terraform.plan.check.address": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformPlanCheck).GetAddress()).ToDataRes(types.String)
+	},
+	"terraform.plan.check.kind": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformPlanCheck).GetKind()).ToDataRes(types.String)
+	},
+	"terraform.plan.check.module": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformPlanCheck).GetModule()).ToDataRes(types.String)
+	},
+	"terraform.plan.check.mode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformPlanCheck).GetMode()).ToDataRes(types.String)
+	},
+	"terraform.plan.check.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformPlanCheck).GetType()).ToDataRes(types.String)
+	},
+	"terraform.plan.check.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformPlanCheck).GetName()).ToDataRes(types.String)
+	},
+	"terraform.plan.check.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformPlanCheck).GetStatus()).ToDataRes(types.String)
+	},
+	"terraform.plan.check.instances": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformPlanCheck).GetInstances()).ToDataRes(types.Array(types.Resource("terraform.plan.check.instance")))
+	},
+	"terraform.plan.check.instance.address": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformPlanCheckInstance).GetAddress()).ToDataRes(types.String)
+	},
+	"terraform.plan.check.instance.instanceKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformPlanCheckInstance).GetInstanceKey()).ToDataRes(types.Dict)
+	},
+	"terraform.plan.check.instance.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformPlanCheckInstance).GetStatus()).ToDataRes(types.String)
+	},
+	"terraform.plan.check.instance.problems": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformPlanCheckInstance).GetProblems()).ToDataRes(types.Array(types.String))
+	},
+	"terraform.plan.deferredChange.reason": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformPlanDeferredChange).GetReason()).ToDataRes(types.String)
+	},
+	"terraform.plan.deferredChange.resourceChange": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformPlanDeferredChange).GetResourceChange()).ToDataRes(types.Resource("terraform.plan.resourceChange"))
 	},
 	"terraform.plan.resourceChange.address": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTerraformPlanResourceChange).GetAddress()).ToDataRes(types.String)
@@ -466,6 +596,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"terraform.plan.proposedChange.replacePaths": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTerraformPlanProposedChange).GetReplacePaths()).ToDataRes(types.Dict)
+	},
+	"terraform.plan.proposedChange.importing": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformPlanProposedChange).GetImporting()).ToDataRes(types.Dict)
+	},
+	"terraform.plan.proposedChange.generatedConfig": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformPlanProposedChange).GetGeneratedConfig()).ToDataRes(types.String)
 	},
 }
 
@@ -691,6 +827,42 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlTerraformSettingsRequiredProvider).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"terraform.settings.requiredProvider.locked": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformSettingsRequiredProvider).Locked, ok = plugin.RawToTValue[*mqlTerraformLockFileProvider](v.Value, v.Error)
+		return
+	},
+	"terraform.lockFile.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformLockFile).__id, ok = v.Value.(string)
+		return
+	},
+	"terraform.lockFile.path": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformLockFile).Path, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"terraform.lockFile.providers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformLockFile).Providers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"terraform.lockFile.provider.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformLockFileProvider).__id, ok = v.Value.(string)
+		return
+	},
+	"terraform.lockFile.provider.source": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformLockFileProvider).Source, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"terraform.lockFile.provider.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformLockFileProvider).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"terraform.lockFile.provider.constraints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformLockFileProvider).Constraints, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"terraform.lockFile.provider.hashes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformLockFileProvider).Hashes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"terraform.state.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTerraformState).__id, ok = v.Value.(string)
 		return
@@ -827,6 +999,30 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlTerraformPlan).Errored, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"terraform.plan.complete": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformPlan).Complete, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"terraform.plan.timestamp": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformPlan).Timestamp, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"terraform.plan.resourceDrift": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformPlan).ResourceDrift, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"terraform.plan.outputChanges": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformPlan).OutputChanges, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"terraform.plan.checks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformPlan).Checks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"terraform.plan.deferredChanges": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformPlan).DeferredChanges, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"terraform.plan.configuration.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTerraformPlanConfiguration).__id, ok = v.Value.(string)
 		return
@@ -849,6 +1045,102 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"terraform.plan.variable.value": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTerraformPlanVariable).Value, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"terraform.plan.outputChange.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformPlanOutputChange).__id, ok = v.Value.(string)
+		return
+	},
+	"terraform.plan.outputChange.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformPlanOutputChange).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"terraform.plan.outputChange.actions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformPlanOutputChange).Actions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"terraform.plan.outputChange.sensitive": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformPlanOutputChange).Sensitive, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"terraform.plan.outputChange.before": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformPlanOutputChange).Before, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"terraform.plan.outputChange.after": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformPlanOutputChange).After, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"terraform.plan.outputChange.afterUnknown": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformPlanOutputChange).AfterUnknown, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"terraform.plan.check.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformPlanCheck).__id, ok = v.Value.(string)
+		return
+	},
+	"terraform.plan.check.address": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformPlanCheck).Address, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"terraform.plan.check.kind": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformPlanCheck).Kind, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"terraform.plan.check.module": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformPlanCheck).Module, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"terraform.plan.check.mode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformPlanCheck).Mode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"terraform.plan.check.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformPlanCheck).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"terraform.plan.check.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformPlanCheck).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"terraform.plan.check.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformPlanCheck).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"terraform.plan.check.instances": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformPlanCheck).Instances, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"terraform.plan.check.instance.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformPlanCheckInstance).__id, ok = v.Value.(string)
+		return
+	},
+	"terraform.plan.check.instance.address": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformPlanCheckInstance).Address, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"terraform.plan.check.instance.instanceKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformPlanCheckInstance).InstanceKey, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"terraform.plan.check.instance.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformPlanCheckInstance).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"terraform.plan.check.instance.problems": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformPlanCheckInstance).Problems, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"terraform.plan.deferredChange.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformPlanDeferredChange).__id, ok = v.Value.(string)
+		return
+	},
+	"terraform.plan.deferredChange.reason": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformPlanDeferredChange).Reason, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"terraform.plan.deferredChange.resourceChange": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformPlanDeferredChange).ResourceChange, ok = plugin.RawToTValue[*mqlTerraformPlanResourceChange](v.Value, v.Error)
 		return
 	},
 	"terraform.plan.resourceChange.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -929,6 +1221,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"terraform.plan.proposedChange.replacePaths": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTerraformPlanProposedChange).ReplacePaths, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"terraform.plan.proposedChange.importing": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformPlanProposedChange).Importing, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"terraform.plan.proposedChange.generatedConfig": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformPlanProposedChange).GeneratedConfig, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 }
@@ -1689,6 +1989,7 @@ type mqlTerraformSettingsRequiredProvider struct {
 	Name    plugin.TValue[string]
 	Source  plugin.TValue[string]
 	Version plugin.TValue[string]
+	Locked  plugin.TValue[*mqlTerraformLockFileProvider]
 }
 
 // createTerraformSettingsRequiredProvider creates a new instance of this resource
@@ -1738,6 +2039,140 @@ func (c *mqlTerraformSettingsRequiredProvider) GetSource() *plugin.TValue[string
 
 func (c *mqlTerraformSettingsRequiredProvider) GetVersion() *plugin.TValue[string] {
 	return &c.Version
+}
+
+func (c *mqlTerraformSettingsRequiredProvider) GetLocked() *plugin.TValue[*mqlTerraformLockFileProvider] {
+	return plugin.GetOrCompute[*mqlTerraformLockFileProvider](&c.Locked, func() (*mqlTerraformLockFileProvider, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("terraform.settings.requiredProvider", c.__id, "locked")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTerraformLockFileProvider), nil
+			}
+		}
+
+		return c.locked()
+	})
+}
+
+// mqlTerraformLockFile for the terraform.lockFile resource
+type mqlTerraformLockFile struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlTerraformLockFileInternal it will be used here
+	Path      plugin.TValue[string]
+	Providers plugin.TValue[[]any]
+}
+
+// createTerraformLockFile creates a new instance of this resource
+func createTerraformLockFile(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTerraformLockFile{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("terraform.lockFile", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTerraformLockFile) MqlName() string {
+	return "terraform.lockFile"
+}
+
+func (c *mqlTerraformLockFile) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTerraformLockFile) GetPath() *plugin.TValue[string] {
+	return &c.Path
+}
+
+func (c *mqlTerraformLockFile) GetProviders() *plugin.TValue[[]any] {
+	return &c.Providers
+}
+
+// mqlTerraformLockFileProvider for the terraform.lockFile.provider resource
+type mqlTerraformLockFileProvider struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlTerraformLockFileProviderInternal it will be used here
+	Source      plugin.TValue[string]
+	Version     plugin.TValue[string]
+	Constraints plugin.TValue[string]
+	Hashes      plugin.TValue[[]any]
+}
+
+// createTerraformLockFileProvider creates a new instance of this resource
+func createTerraformLockFileProvider(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTerraformLockFileProvider{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("terraform.lockFile.provider", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTerraformLockFileProvider) MqlName() string {
+	return "terraform.lockFile.provider"
+}
+
+func (c *mqlTerraformLockFileProvider) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTerraformLockFileProvider) GetSource() *plugin.TValue[string] {
+	return &c.Source
+}
+
+func (c *mqlTerraformLockFileProvider) GetVersion() *plugin.TValue[string] {
+	return &c.Version
+}
+
+func (c *mqlTerraformLockFileProvider) GetConstraints() *plugin.TValue[string] {
+	return &c.Constraints
+}
+
+func (c *mqlTerraformLockFileProvider) GetHashes() *plugin.TValue[[]any] {
+	return &c.Hashes
 }
 
 // mqlTerraformState for the terraform.state resource
@@ -2118,6 +2553,12 @@ type mqlTerraformPlan struct {
 	Variables        plugin.TValue[[]any]
 	Applyable        plugin.TValue[bool]
 	Errored          plugin.TValue[bool]
+	Complete         plugin.TValue[bool]
+	Timestamp        plugin.TValue[*time.Time]
+	ResourceDrift    plugin.TValue[[]any]
+	OutputChanges    plugin.TValue[[]any]
+	Checks           plugin.TValue[[]any]
+	DeferredChanges  plugin.TValue[[]any]
 }
 
 // createTerraformPlan creates a new instance of this resource
@@ -2191,6 +2632,78 @@ func (c *mqlTerraformPlan) GetApplyable() *plugin.TValue[bool] {
 
 func (c *mqlTerraformPlan) GetErrored() *plugin.TValue[bool] {
 	return &c.Errored
+}
+
+func (c *mqlTerraformPlan) GetComplete() *plugin.TValue[bool] {
+	return &c.Complete
+}
+
+func (c *mqlTerraformPlan) GetTimestamp() *plugin.TValue[*time.Time] {
+	return &c.Timestamp
+}
+
+func (c *mqlTerraformPlan) GetResourceDrift() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ResourceDrift, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("terraform.plan", c.__id, "resourceDrift")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.resourceDrift()
+	})
+}
+
+func (c *mqlTerraformPlan) GetOutputChanges() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.OutputChanges, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("terraform.plan", c.__id, "outputChanges")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.outputChanges()
+	})
+}
+
+func (c *mqlTerraformPlan) GetChecks() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Checks, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("terraform.plan", c.__id, "checks")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.checks()
+	})
+}
+
+func (c *mqlTerraformPlan) GetDeferredChanges() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DeferredChanges, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("terraform.plan", c.__id, "deferredChanges")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.deferredChanges()
+	})
 }
 
 // mqlTerraformPlanConfiguration for the terraform.plan.configuration resource
@@ -2305,6 +2818,282 @@ func (c *mqlTerraformPlanVariable) GetValue() *plugin.TValue[any] {
 	return &c.Value
 }
 
+// mqlTerraformPlanOutputChange for the terraform.plan.outputChange resource
+type mqlTerraformPlanOutputChange struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlTerraformPlanOutputChangeInternal it will be used here
+	Name         plugin.TValue[string]
+	Actions      plugin.TValue[[]any]
+	Sensitive    plugin.TValue[bool]
+	Before       plugin.TValue[any]
+	After        plugin.TValue[any]
+	AfterUnknown plugin.TValue[any]
+}
+
+// createTerraformPlanOutputChange creates a new instance of this resource
+func createTerraformPlanOutputChange(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTerraformPlanOutputChange{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("terraform.plan.outputChange", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTerraformPlanOutputChange) MqlName() string {
+	return "terraform.plan.outputChange"
+}
+
+func (c *mqlTerraformPlanOutputChange) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTerraformPlanOutputChange) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTerraformPlanOutputChange) GetActions() *plugin.TValue[[]any] {
+	return &c.Actions
+}
+
+func (c *mqlTerraformPlanOutputChange) GetSensitive() *plugin.TValue[bool] {
+	return &c.Sensitive
+}
+
+func (c *mqlTerraformPlanOutputChange) GetBefore() *plugin.TValue[any] {
+	return &c.Before
+}
+
+func (c *mqlTerraformPlanOutputChange) GetAfter() *plugin.TValue[any] {
+	return &c.After
+}
+
+func (c *mqlTerraformPlanOutputChange) GetAfterUnknown() *plugin.TValue[any] {
+	return &c.AfterUnknown
+}
+
+// mqlTerraformPlanCheck for the terraform.plan.check resource
+type mqlTerraformPlanCheck struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlTerraformPlanCheckInternal it will be used here
+	Address   plugin.TValue[string]
+	Kind      plugin.TValue[string]
+	Module    plugin.TValue[string]
+	Mode      plugin.TValue[string]
+	Type      plugin.TValue[string]
+	Name      plugin.TValue[string]
+	Status    plugin.TValue[string]
+	Instances plugin.TValue[[]any]
+}
+
+// createTerraformPlanCheck creates a new instance of this resource
+func createTerraformPlanCheck(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTerraformPlanCheck{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("terraform.plan.check", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTerraformPlanCheck) MqlName() string {
+	return "terraform.plan.check"
+}
+
+func (c *mqlTerraformPlanCheck) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTerraformPlanCheck) GetAddress() *plugin.TValue[string] {
+	return &c.Address
+}
+
+func (c *mqlTerraformPlanCheck) GetKind() *plugin.TValue[string] {
+	return &c.Kind
+}
+
+func (c *mqlTerraformPlanCheck) GetModule() *plugin.TValue[string] {
+	return &c.Module
+}
+
+func (c *mqlTerraformPlanCheck) GetMode() *plugin.TValue[string] {
+	return &c.Mode
+}
+
+func (c *mqlTerraformPlanCheck) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlTerraformPlanCheck) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTerraformPlanCheck) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlTerraformPlanCheck) GetInstances() *plugin.TValue[[]any] {
+	return &c.Instances
+}
+
+// mqlTerraformPlanCheckInstance for the terraform.plan.check.instance resource
+type mqlTerraformPlanCheckInstance struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlTerraformPlanCheckInstanceInternal it will be used here
+	Address     plugin.TValue[string]
+	InstanceKey plugin.TValue[any]
+	Status      plugin.TValue[string]
+	Problems    plugin.TValue[[]any]
+}
+
+// createTerraformPlanCheckInstance creates a new instance of this resource
+func createTerraformPlanCheckInstance(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTerraformPlanCheckInstance{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("terraform.plan.check.instance", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTerraformPlanCheckInstance) MqlName() string {
+	return "terraform.plan.check.instance"
+}
+
+func (c *mqlTerraformPlanCheckInstance) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTerraformPlanCheckInstance) GetAddress() *plugin.TValue[string] {
+	return &c.Address
+}
+
+func (c *mqlTerraformPlanCheckInstance) GetInstanceKey() *plugin.TValue[any] {
+	return &c.InstanceKey
+}
+
+func (c *mqlTerraformPlanCheckInstance) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlTerraformPlanCheckInstance) GetProblems() *plugin.TValue[[]any] {
+	return &c.Problems
+}
+
+// mqlTerraformPlanDeferredChange for the terraform.plan.deferredChange resource
+type mqlTerraformPlanDeferredChange struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlTerraformPlanDeferredChangeInternal it will be used here
+	Reason         plugin.TValue[string]
+	ResourceChange plugin.TValue[*mqlTerraformPlanResourceChange]
+}
+
+// createTerraformPlanDeferredChange creates a new instance of this resource
+func createTerraformPlanDeferredChange(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTerraformPlanDeferredChange{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("terraform.plan.deferredChange", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTerraformPlanDeferredChange) MqlName() string {
+	return "terraform.plan.deferredChange"
+}
+
+func (c *mqlTerraformPlanDeferredChange) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTerraformPlanDeferredChange) GetReason() *plugin.TValue[string] {
+	return &c.Reason
+}
+
+func (c *mqlTerraformPlanDeferredChange) GetResourceChange() *plugin.TValue[*mqlTerraformPlanResourceChange] {
+	return &c.ResourceChange
+}
+
 // mqlTerraformPlanResourceChange for the terraform.plan.resourceChange resource
 type mqlTerraformPlanResourceChange struct {
 	MqlRuntime *plugin.Runtime
@@ -2412,6 +3201,8 @@ type mqlTerraformPlanProposedChange struct {
 	BeforeSensitive plugin.TValue[any]
 	AfterSensitive  plugin.TValue[any]
 	ReplacePaths    plugin.TValue[any]
+	Importing       plugin.TValue[any]
+	GeneratedConfig plugin.TValue[string]
 }
 
 // createTerraformPlanProposedChange creates a new instance of this resource
@@ -2481,4 +3272,12 @@ func (c *mqlTerraformPlanProposedChange) GetAfterSensitive() *plugin.TValue[any]
 
 func (c *mqlTerraformPlanProposedChange) GetReplacePaths() *plugin.TValue[any] {
 	return &c.ReplacePaths
+}
+
+func (c *mqlTerraformPlanProposedChange) GetImporting() *plugin.TValue[any] {
+	return &c.Importing
+}
+
+func (c *mqlTerraformPlanProposedChange) GetGeneratedConfig() *plugin.TValue[string] {
+	return &c.GeneratedConfig
 }

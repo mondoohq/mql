@@ -52,6 +52,25 @@ type Connection struct {
 	// built only once per connection. Guarded by varCtxOnce.
 	varCtx     *hcl.EvalContext
 	varCtxOnce sync.Once
+
+	// lockFileDir is the root module directory whose .terraform.lock.hcl is
+	// read. Empty for state and plan connections, which have no lock file.
+	lockFileDir  string
+	lockFile     *LockFile
+	lockFileErr  error
+	lockFileOnce sync.Once
+}
+
+// LockFile returns the dependency lock file of the scanned root module, read
+// on first use. It is nil when there is none.
+func (c *Connection) LockFile() (*LockFile, error) {
+	c.lockFileOnce.Do(func() {
+		if c.lockFileDir == "" {
+			return
+		}
+		c.lockFile, c.lockFileErr = readLockFile(c.lockFileDir)
+	})
+	return c.lockFile, c.lockFileErr
 }
 
 // SetFeatures stores the active MQL feature-flag bitset on the connection.
