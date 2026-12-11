@@ -182,7 +182,7 @@ func (m *GRPCServer) Connect(ctx context.Context, req *ConnectReq) (resp *Connec
 	defer m.trackRequest()()
 	defer recoverPanic("Connect", &err)
 	ReadFeatures(req.Features)
-	conn, err := m.broker.Dial(req.CallbackServer)
+	conn, err := m.dialCallback(req.CallbackServer)
 	if err != nil {
 		return nil, err
 	}
@@ -201,6 +201,21 @@ func (m *GRPCServer) Connect(ctx context.Context, req *ConnectReq) (resp *Connec
 	return res, nil
 }
 
+// errNoCallbackBroker is returned when a server has no broker to dial the
+// caller's callback server through.
+var errNoCallbackBroker = errors.New("provider has no broker for the callback connection")
+
+// dialCallback opens the connection to the caller's callback server. A
+// missing broker is an error, not a nil dereference: on Windows the runtime
+// turns that fault into a panic only through the exception handler, which
+// can crash the process instead.
+func (m *GRPCServer) dialCallback(id uint32) (*grpc.ClientConn, error) {
+	if m.broker == nil {
+		return nil, errNoCallbackBroker
+	}
+	return m.broker.Dial(id)
+}
+
 func (m *GRPCServer) Disconnect(ctx context.Context, req *DisconnectReq) (resp *DisconnectRes, err error) {
 	defer m.trackRequest()()
 	defer recoverPanic("Disconnect", &err)
@@ -211,7 +226,7 @@ func (m *GRPCServer) MockConnect(ctx context.Context, req *ConnectReq) (resp *Co
 	defer m.trackRequest()()
 	defer recoverPanic("MockConnect", &err)
 	ReadFeatures(req.Features)
-	conn, err := m.broker.Dial(req.CallbackServer)
+	conn, err := m.dialCallback(req.CallbackServer)
 	if err != nil {
 		return nil, err
 	}
