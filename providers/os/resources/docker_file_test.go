@@ -1679,3 +1679,99 @@ func TestParseDockerfile_VolumeDedup(t *testing.T) {
 		"FROM alpine:3.20\nVOLUME /d /d\nVOLUME /e\n")
 	require.Len(t, dockerfileStage(t, df, 0).Volumes.Data, 2)
 }
+
+// Fields that name a stage resolve to it.
+func TestParseDockerfile_StageReferences(t *testing.T) {
+	// Synthetic: stage references by name (any case) and by index, a stage
+	// named later in the file, and external images.
+	df := parseTestDockerfile(t, newDockerfileTestRuntime(), "/opt/df/Dockerfile", `FROM golang:1.25 AS Build
+RUN --mount=type=bind,from=assets,target=/a go build
+FROM build AS test
+COPY --from=0 /out /out
+COPY --from=nginx:1.27 /etc/nginx /etc/nginx
+FROM alpine:3.20 AS assets
+COPY --from=BUILD /out/app /app
+COPY . /src
+`)
+	build := dockerfileStage(t, df, 0)
+	test := dockerfileStage(t, df, 1)
+	assets := dockerfileStage(t, df, 2)
+
+	require.True(t, build.BaseStage.IsNull(), "built on an image")
+	require.Equal(t, build.MqlID(), test.BaseStage.Data.MqlID(), "FROM names a stage, case-insensitively")
+	require.True(t, assets.BaseStage.IsNull())
+
+	fromStage := func(c any) *plugin.TValue[*mqlDockerFileStage] {
+		return c.(*mqlDockerFileCopy).GetFromStage()
+	}
+	require.Equal(t, build.MqlID(), fromStage(test.Copy.Data[0]).Data.MqlID(), "by index")
+	require.True(t, fromStage(test.Copy.Data[1]).IsNull(), "an image")
+	require.Equal(t, build.MqlID(), fromStage(assets.Copy.Data[0]).Data.MqlID(), "by name, any case")
+	require.True(t, fromStage(assets.Copy.Data[1]).IsNull(), "no --from")
+
+	mount := build.Run.Data[0].(*mqlDockerFileRun).Mounts.Data[0].(*mqlDockerFileRunMount)
+	require.Equal(t, assets.MqlID(), mount.GetFromStage().Data.MqlID(), "a stage defined later")
+}
+
+// Global ARGs are listed with the defaults the build reads.
+func TestParseDockerfile_GlobalArgs(t *testing.T) {
+	// Measured: buildkit's Dockerfile (master, 2026-12-10) pins tool versions
+	// with global ARGs such as ARG GOVULNCHECK_VERSION=v1.3.0.
+	df := parseTestDockerfile(t, newDockerfileTestRuntime(), "/opt/df/Dockerfile",
+		"ARG GOVULNCHECK_VERSION=v1.3.0\nARG BASE=golang\nARG TAG=${BASE}:1.25 TOKEN\nFROM $TAG\nARG TOKEN\n")
+	require.NoError(t, df.GlobalArgs.Error)
+	got := map[string]*string{}
+	for _, a := range df.GlobalArgs.Data {
+		arg := a.(*mqlDockerFileArg)
+		if arg.Default.IsNull() {
+			got[arg.Name.Data] = nil
+		} else {
+			v := arg.Default.Data
+			got[arg.Name.Data] = &v
+		}
+	}
+	require.Len(t, got, 4)
+	require.Equal(t, "v1.3.0", *got["GOVULNCHECK_VERSION"])
+	require.Equal(t, "golang:1.25", *got["TAG"], "a global default built from an earlier one")
+	require.Nil(t, got["TOKEN"], "no default")
+	require.Len(t, dockerfileStage(t, df, 0).Arg.Data, 1, "stage ARGs stay on the stage")
+
+	// Synthetic: no global ARGs.
+	df = parseTestDockerfile(t, newDockerfileTestRuntime(), "/opt/df/Dockerfile", "FROM alpine:3.20\nARG X=1\n")
+	require.Empty(t, df.GlobalArgs.Data)
+}
+
+// ADD --keep-git-dir and --unpack, RUN --device and MAINTAINER.
+func TestParseDockerfile_AddRunMaintainerFlags(t *testing.T) {
+	// Synthetic: each flag set, unset, and set to false.
+	df := parseTestDockerfile(t, newDockerfileTestRuntime(), "/opt/df/Dockerfile", `# syntax=docker/dockerfile:1-labs
+FROM alpine:3.20
+MAINTAINER old@example.com
+MAINTAINER team@example.com
+ADD --keep-git-dir=true https://github.com/example/repo.git /src
+ADD --unpack=true https://example.com/app.tar.gz /opt/
+ADD --unpack=false app.tar.gz /opt/
+ADD app.tar.gz /opt/
+RUN --device=vendor.com/gpu=all,required --device=/dev/fuse nvidia-smi
+RUN echo plain
+`)
+	stage := dockerfileStage(t, df, 0)
+	require.Equal(t, "team@example.com", stage.Maintainer.Data, "the last MAINTAINER wins")
+
+	add := func(i int) *mqlDockerFileAdd { return stage.Add.Data[i].(*mqlDockerFileAdd) }
+	require.True(t, add(0).KeepGitDir.Data)
+	require.True(t, add(0).Unpack.IsNull())
+	require.True(t, add(1).Unpack.Data)
+	require.False(t, add(2).Unpack.IsNull())
+	require.False(t, add(2).Unpack.Data)
+	require.True(t, add(3).Unpack.IsNull())
+	require.True(t, add(3).KeepGitDir.IsNull())
+
+	run := func(i int) *mqlDockerFileRun { return stage.Run.Data[i].(*mqlDockerFileRun) }
+	require.Equal(t, []any{"vendor.com/gpu=all", "/dev/fuse"}, run(0).Devices.Data)
+	require.Empty(t, run(1).Devices.Data)
+
+	// Synthetic: no MAINTAINER.
+	df = parseTestDockerfile(t, newDockerfileTestRuntime(), "/opt/df/Dockerfile", "FROM alpine:3.20\n")
+	require.Equal(t, "", dockerfileStage(t, df, 0).Maintainer.Data)
+}
