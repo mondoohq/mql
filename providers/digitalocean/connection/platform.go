@@ -149,6 +149,8 @@ func NewFunctionNamespaceIdentifier(accountUUID, namespace string) string {
 
 // SubAssetPlatform reports the specific platform, platform id, and asset
 // name when this connection is scoped to a single discovered sub-asset.
+// Discovery names the asset after the resource; here only its id is known,
+// so the id is the name. The platform says what kind of resource it is.
 // It returns (nil, "", "") for a plain account connection. The account
 // UUID is read from the OptionAccount the discovery step stamped on the
 // child config.
@@ -157,29 +159,29 @@ func (c *DigitaloceanConnection) SubAssetPlatform() (*inventory.Platform, string
 	accountUUID := opts[OptionAccount]
 
 	if id := opts[OptionDatabase]; id != "" {
-		return DatabasePlatform(), NewDatabaseIdentifier(accountUUID, id), "DigitalOcean Database " + id
+		return DatabasePlatform(), NewDatabaseIdentifier(accountUUID, id), id
 	}
 	if id := opts[OptionKubernetes]; id != "" {
-		return KubernetesPlatform(), NewKubernetesIdentifier(accountUUID, id), "DigitalOcean Kubernetes Cluster " + id
+		return KubernetesPlatform(), NewKubernetesIdentifier(accountUUID, id), id
 	}
 	if id := opts[OptionLoadBalancer]; id != "" {
-		return LoadBalancerPlatform(), NewLoadBalancerIdentifier(accountUUID, id), "DigitalOcean Load Balancer " + id
+		return LoadBalancerPlatform(), NewLoadBalancerIdentifier(accountUUID, id), id
 	}
 	if id := opts[OptionFirewall]; id != "" {
-		return FirewallPlatform(), NewFirewallIdentifier(accountUUID, id), "DigitalOcean Cloud Firewall " + id
+		return FirewallPlatform(), NewFirewallIdentifier(accountUUID, id), id
 	}
 	if name := opts[OptionSpacesBucket]; name != "" {
 		region := opts[OptionSpacesRegion]
-		return SpacesBucketPlatform(), NewSpacesBucketIdentifier(accountUUID, region, name), "DigitalOcean Spaces Bucket " + name
+		return SpacesBucketPlatform(), NewSpacesBucketIdentifier(accountUUID, region, name), name
 	}
 	if uuid := opts[OptionGradientaiAgent]; uuid != "" {
-		return GradientaiAgentPlatform(), NewGradientaiAgentIdentifier(accountUUID, uuid), "DigitalOcean GradientAI Agent " + uuid
+		return GradientaiAgentPlatform(), NewGradientaiAgentIdentifier(accountUUID, uuid), uuid
 	}
 	if id := opts[OptionApp]; id != "" {
-		return AppPlatform(), NewAppIdentifier(accountUUID, id), "DigitalOcean App " + id
+		return AppPlatform(), NewAppIdentifier(accountUUID, id), id
 	}
 	if ns := opts[OptionFunctionNamespace]; ns != "" {
-		return FunctionNamespacePlatform(), NewFunctionNamespaceIdentifier(accountUUID, ns), "DigitalOcean Functions Namespace " + ns
+		return FunctionNamespacePlatform(), NewFunctionNamespaceIdentifier(accountUUID, ns), ns
 	}
 	return nil, "", ""
 }

@@ -200,7 +200,12 @@ func (s *Service) detect(asset *inventory.Asset, conn *connection.DigitaloceanCo
 	}
 
 	asset.Id = conn.Conf.Type
-	asset.Name = "DigitalOcean Account"
+	if asset.Name == "" {
+		asset.Name = conn.AccountName()
+	}
+	if asset.Name == "" {
+		asset.Name = "DigitalOcean"
+	}
 	asset.Platform = connection.AccountPlatform()
 	asset.PlatformIds = []string{connection.NewAccountIdentifier(conn.AccountUUID())}
 	return nil

@@ -35,6 +35,7 @@ type DigitaloceanConnection struct {
 	spacesClientsMu sync.Mutex
 
 	accountUUID     string
+	accountName     string
 	accountUUIDOnce sync.Once
 
 	databaseOptions     DatabaseOptions
@@ -48,13 +49,45 @@ type DigitaloceanConnection struct {
 // single Account.Get round-trip. Returns "" when the token can't read
 // the account.
 func (c *DigitaloceanConnection) AccountUUID() string {
+	c.loadAccount()
+	return c.accountUUID
+}
+
+// AccountName names the account asset, from the same Account.Get round-trip
+// as AccountUUID. Returns "" when the token can't read the account.
+func (c *DigitaloceanConnection) AccountName() string {
+	c.loadAccount()
+	return c.accountName
+}
+
+func (c *DigitaloceanConnection) loadAccount() {
 	c.accountUUIDOnce.Do(func() {
 		acct, _, err := c.client.Account.Get(context.Background())
 		if err == nil && acct != nil {
 			c.accountUUID = acct.UUID
+			c.accountName = accountName(acct)
 		}
 	})
-	return c.accountUUID
+}
+
+// accountName is the name of the team the token belongs to, which is what
+// the DigitalOcean control panel shows as the account context, followed by
+// the start of the team UUID. Every personal account's team is called
+// "My Team", so the name alone tells no two accounts apart. It falls back to
+// the account UUID. The account's own name and email are a person's details,
+// so they are not used.
+func accountName(acct *godo.Account) string {
+	if acct.Team == nil || acct.Team.Name == "" {
+		return acct.UUID
+	}
+	if acct.Team.UUID == "" {
+		return acct.Team.Name
+	}
+	short := acct.Team.UUID
+	if len(short) > 8 {
+		short = short[:8]
+	}
+	return acct.Team.Name + " (" + short + ")"
 }
 
 func NewDigitaloceanConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*DigitaloceanConnection, error) {

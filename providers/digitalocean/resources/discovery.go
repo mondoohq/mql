@@ -63,7 +63,7 @@ func Discover(runtime *plugin.Runtime) (*inventory.Inventory, error) {
 				assets = append(assets, childAsset(
 					connection.DatabasePlatform(),
 					connection.NewDatabaseIdentifier(accountUUID, db.ID),
-					"DigitalOcean Database "+db.Name,
+					db.Name,
 					map[string]string{connection.OptionDatabase: db.ID},
 				))
 			}
@@ -92,7 +92,7 @@ func Discover(runtime *plugin.Runtime) (*inventory.Inventory, error) {
 				assets = append(assets, childAsset(
 					connection.KubernetesPlatform(),
 					connection.NewKubernetesIdentifier(accountUUID, c.ID),
-					"DigitalOcean Kubernetes Cluster "+c.Name,
+					c.Name,
 					map[string]string{connection.OptionKubernetes: c.ID},
 				))
 			}
@@ -121,7 +121,7 @@ func Discover(runtime *plugin.Runtime) (*inventory.Inventory, error) {
 				assets = append(assets, childAsset(
 					connection.LoadBalancerPlatform(),
 					connection.NewLoadBalancerIdentifier(accountUUID, lb.ID),
-					"DigitalOcean Load Balancer "+lb.Name,
+					lb.Name,
 					map[string]string{connection.OptionLoadBalancer: lb.ID},
 				))
 			}
@@ -150,7 +150,7 @@ func Discover(runtime *plugin.Runtime) (*inventory.Inventory, error) {
 				assets = append(assets, childAsset(
 					connection.FirewallPlatform(),
 					connection.NewFirewallIdentifier(accountUUID, fw.ID),
-					"DigitalOcean Cloud Firewall "+fw.Name,
+					fw.Name,
 					map[string]string{connection.OptionFirewall: fw.ID},
 				))
 			}
@@ -186,7 +186,7 @@ func Discover(runtime *plugin.Runtime) (*inventory.Inventory, error) {
 				assets = append(assets, childAsset(
 					connection.SpacesBucketPlatform(),
 					connection.NewSpacesBucketIdentifier(accountUUID, ref.region, name),
-					"DigitalOcean Spaces Bucket "+name,
+					name,
 					map[string]string{
 						connection.OptionSpacesBucket: name,
 						connection.OptionSpacesRegion: ref.region,
@@ -210,7 +210,7 @@ func Discover(runtime *plugin.Runtime) (*inventory.Inventory, error) {
 				assets = append(assets, childAsset(
 					connection.GradientaiAgentPlatform(),
 					connection.NewGradientaiAgentIdentifier(accountUUID, a.Uuid),
-					"DigitalOcean GradientAI Agent "+a.Name,
+					a.Name,
 					map[string]string{connection.OptionGradientaiAgent: a.Uuid},
 				))
 			}
@@ -241,7 +241,7 @@ func Discover(runtime *plugin.Runtime) (*inventory.Inventory, error) {
 			assets = append(assets, childAsset(
 				connection.AppPlatform(),
 				connection.NewAppIdentifier(accountUUID, app.ID),
-				"DigitalOcean App "+name,
+				name,
 				map[string]string{connection.OptionApp: app.ID},
 			))
 		}
@@ -264,7 +264,7 @@ func Discover(runtime *plugin.Runtime) (*inventory.Inventory, error) {
 			assets = append(assets, childAsset(
 				connection.FunctionNamespacePlatform(),
 				connection.NewFunctionNamespaceIdentifier(accountUUID, ns.Namespace),
-				"DigitalOcean Functions Namespace "+name,
+				name,
 				map[string]string{connection.OptionFunctionNamespace: ns.Namespace},
 			))
 		}
