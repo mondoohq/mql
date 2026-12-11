@@ -4,6 +4,9 @@
 package resources
 
 import (
+	"encoding/json"
+	"github.com/hetznercloud/hcloud-go/v2/hcloud/schema"
+	"github.com/stretchr/testify/require"
 	"net"
 	"testing"
 
@@ -143,4 +146,87 @@ func TestPublicIPBlocked(t *testing.T) {
 		assert.Nil(t, publicIPBlocked(net.IP{}, true))
 		assert.Nil(t, publicIPBlocked(net.IPv4zero, false))
 	})
+}
+
+func decodeLoadBalancerService(t *testing.T, body string) hcloud.LoadBalancerService {
+	t.Helper()
+	var in schema.LoadBalancerService
+	require.NoError(t, json.Unmarshal([]byte(body), &in))
+	return hcloud.LoadBalancerServiceFromSchema(in)
+}
+
+// Measured: hcloud load-balancer describe on an lb11 load balancer with one
+// http service and default settings, 2026-12-10.
+const measuredHTTPService = `{"protocol":"http","listen_port":80,"destination_port":80,"proxyprotocol":false,
+"http":{"cookie_name":"HCLBSTICKY","cookie_lifetime":300,"certificates":[],"redirect_http":false,"sticky_sessions":false,"timeout_idle":50},
+"health_check":{"protocol":"http","port":80,"interval":15,"timeout":10,"retries":3,
+"http":{"domain":"","path":"/","response":"","status_codes":["3??","2??"],"tls":false}}}`
+
+func TestLoadBalancerServiceSubresourceArgs(t *testing.T) {
+	t.Run("http service", func(t *testing.T) {
+		s := decodeLoadBalancerService(t, measuredHTTPService)
+		id := loadBalancerServiceID(5, s.ListenPort)
+
+		probe := loadBalancerHealthProbeArgs(id, s.HealthCheck)
+		assert.Equal(t, "hetzner.loadBalancer/5/service/80/healthProbe", probe["__id"].Value)
+		assert.Equal(t, "http", probe["protocol"].Value)
+		assert.Equal(t, int64(80), probe["port"].Value)
+		assert.Equal(t, int64(15), probe["interval"].Value)
+		assert.Equal(t, int64(10), probe["timeout"].Value)
+		assert.Equal(t, int64(3), probe["retries"].Value)
+
+		probeHTTP := loadBalancerHealthProbeHTTPArgs(probe["__id"].Value.(string), s.HealthCheck.HTTP)
+		require.NotNil(t, probeHTTP)
+		assert.Equal(t, "/", probeHTTP["path"].Value)
+		assert.Equal(t, []any{"3??", "2??"}, probeHTTP["statusCodes"].Value)
+		assert.Equal(t, false, probeHTTP["tls"].Value)
+
+		settings := loadBalancerHTTPSettingsArgs(id, s)
+		require.NotNil(t, settings)
+		assert.Equal(t, false, settings["redirectHttp"].Value)
+		assert.Equal(t, false, settings["stickySessions"].Value)
+		assert.Equal(t, "HCLBSTICKY", settings["cookieName"].Value)
+		assert.Equal(t, int64(300), settings["cookieLifetime"].Value)
+		assert.Equal(t, int64(50), settings["timeoutIdle"].Value)
+	})
+
+	// Synthetic: a tcp service with a tcp health check; the API sends no http
+	// objects for it. No target showed this.
+	t.Run("tcp service", func(t *testing.T) {
+		s := decodeLoadBalancerService(t, `{"protocol":"tcp","listen_port":443,"destination_port":443,"proxyprotocol":true,
+			"http":null,"health_check":{"protocol":"tcp","port":443,"interval":15,"timeout":10,"retries":3,"http":null}}`)
+		id := loadBalancerServiceID(5, s.ListenPort)
+		assert.Nil(t, loadBalancerHTTPSettingsArgs(id, s))
+		assert.Nil(t, loadBalancerHealthProbeHTTPArgs(id+"/healthProbe", s.HealthCheck.HTTP))
+		assert.Equal(t, "tcp", loadBalancerHealthProbeArgs(id, s.HealthCheck)["protocol"].Value)
+	})
+
+	// Synthetic: redirect and sticky sessions switched on.
+	t.Run("https service with redirect", func(t *testing.T) {
+		s := decodeLoadBalancerService(t, `{"protocol":"https","listen_port":443,"destination_port":80,
+			"http":{"cookie_name":"SID","cookie_lifetime":3600,"redirect_http":true,"sticky_sessions":true,"timeout_idle":120},
+			"health_check":{"protocol":"http","port":80,"interval":15,"timeout":10,"retries":3,"http":{"path":"/health","tls":true}}}`)
+		settings := loadBalancerHTTPSettingsArgs(loadBalancerServiceID(5, s.ListenPort), s)
+		require.NotNil(t, settings)
+		assert.Equal(t, true, settings["redirectHttp"].Value)
+		assert.Equal(t, true, settings["stickySessions"].Value)
+		assert.Equal(t, true, loadBalancerHealthProbeHTTPArgs("x", s.HealthCheck.HTTP)["tls"].Value)
+	})
+}
+
+// Synthetic: public interfaces on and off; addresses are documentation ranges.
+func TestLoadBalancerPublicNetworkArgs(t *testing.T) {
+	on := loadBalancerPublicNetworkArgs(5, hcloud.LoadBalancerPublicNet{
+		Enabled: true,
+		IPv4:    hcloud.LoadBalancerPublicNetIPv4{IP: net.ParseIP("203.0.113.10")},
+		IPv6:    hcloud.LoadBalancerPublicNetIPv6{IP: net.ParseIP("2001:db8::1")},
+	})
+	assert.Equal(t, "hetzner.loadBalancer/5/publicNetwork", on["__id"].Value)
+	assert.Equal(t, true, on["enabled"].Value)
+	assert.Equal(t, "203.0.113.10", on["ipv4"].Value)
+	assert.Equal(t, "2001:db8::1", on["ipv6"].Value)
+
+	off := loadBalancerPublicNetworkArgs(6, hcloud.LoadBalancerPublicNet{})
+	assert.Equal(t, false, off["enabled"].Value)
+	assert.Equal(t, "", off["ipv4"].Value)
 }

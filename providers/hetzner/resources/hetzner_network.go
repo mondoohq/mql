@@ -16,6 +16,11 @@ type mqlHetznerNetworkInternal struct {
 	cacheServers       []*hcloud.Server
 	cacheLoadBalancers []*hcloud.LoadBalancer
 	cacheRoutes        []hcloud.NetworkRoute
+	cacheSubnets       []hcloud.NetworkSubnet
+}
+
+type mqlHetznerNetworkSubnetInternal struct {
+	cacheNetworkID int64
 }
 
 func (r *mqlHetznerNetwork) id() (string, error) {
@@ -81,6 +86,7 @@ func newMqlHetznerNetwork(runtime *plugin.Runtime, n *hcloud.Network) (*mqlHetzn
 	m.cacheServers = n.Servers
 	m.cacheLoadBalancers = n.LoadBalancers
 	m.cacheRoutes = n.Routes
+	m.cacheSubnets = n.Subnets
 	return m, nil
 }
 
@@ -250,4 +256,46 @@ func serverHoldingPrivateIP(servers []*hcloud.Server, networkID int64, addr net.
 		}
 	}
 	return nil
+}
+
+// networkSubnetArgs maps one subnet. The IP range is unique within a network,
+// so it keys the subnet together with the network ID.
+func networkSubnetArgs(networkID int64, s hcloud.NetworkSubnet) map[string]*llx.RawData {
+	ipRange := ipNetString(s.IPRange)
+	return map[string]*llx.RawData{
+		"__id":        llx.StringData(fmt.Sprintf("hetzner.network/%d/subnet/%s", networkID, ipRange)),
+		"type":        llx.StringData(string(s.Type)),
+		"ipRange":     llx.StringData(ipRange),
+		"networkZone": llx.StringData(string(s.NetworkZone)),
+		"gateway":     llx.StringData(ipString(s.Gateway)),
+		"vswitchId":   llx.IntData(s.VSwitchID),
+	}
+}
+
+func (m *mqlHetznerNetwork) subnetworks() ([]any, error) {
+	out := make([]any, 0, len(m.cacheSubnets))
+	for _, s := range m.cacheSubnets {
+		res, err := CreateResource(m.MqlRuntime, "hetzner.network.subnet", networkSubnetArgs(m.Id.Data, s))
+		if err != nil {
+			return nil, err
+		}
+		sub := res.(*mqlHetznerNetworkSubnet)
+		sub.cacheNetworkID = m.Id.Data
+		out = append(out, sub)
+	}
+	return out, nil
+}
+
+func (m *mqlHetznerNetworkSubnet) network() (*mqlHetznerNetwork, error) {
+	if m.cacheNetworkID == 0 {
+		m.Network.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	ref, err := NewResource(m.MqlRuntime, "hetzner.network", map[string]*llx.RawData{
+		"id": llx.IntData(m.cacheNetworkID),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return ref.(*mqlHetznerNetwork), nil
 }
