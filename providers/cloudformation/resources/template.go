@@ -70,25 +70,51 @@ func initCloudformationTemplate(runtime *plugin.Runtime, args map[string]*llx.Ra
 
 	transform, err := template.GetSection(cft.Transform)
 	if err == nil && transform != nil {
-		// Transform is commonly a single scalar (the canonical SAM header
-		// `Transform: AWS::Serverless-2016-10-31`), but may also be a list.
-		// A scalar YAML node has no Content, so handle both shapes.
-		var entries []string
-		if transform.Kind == yaml.ScalarNode {
-			if transform.Value != "" {
-				entries = append(entries, transform.Value)
-			}
-		} else {
-			for _, entry := range transform.Content {
-				entries = append(entries, entry.Value)
-			}
-		}
+		entries := transformNames(transform)
 		if len(entries) > 0 {
 			args["transform"] = llx.ArrayData(convert.SliceAnyToInterface(entries), types.String)
 		}
 	}
 
 	return args, nil, nil
+}
+
+// transformNames lists the macros a Transform section names. The section is a
+// single name (`Transform: AWS::Serverless-2016-10-31`), a mapping that names
+// one macro with parameters (`Transform: { Name: AWS::Include, Parameters:
+// {...} }`), or a list mixing both shapes.
+func transformNames(n *yaml.Node) []string {
+	n = resolveAlias(n)
+	if n == nil {
+		return nil
+	}
+	var names []string
+	add := func(entry *yaml.Node) {
+		entry = resolveAlias(entry)
+		if entry == nil {
+			return
+		}
+		name := ""
+		switch entry.Kind {
+		case yaml.ScalarNode:
+			name = entry.Value
+		case yaml.MappingNode:
+			if _, v, err := gatherMapValue(entry, "Name"); err == nil {
+				name = renderIntrinsic(v)
+			}
+		}
+		if name != "" {
+			names = append(names, name)
+		}
+	}
+	if n.Kind == yaml.SequenceNode {
+		for _, entry := range n.Content {
+			add(entry)
+		}
+	} else {
+		add(n)
+	}
+	return names
 }
 
 func (r *mqlCloudformationTemplate) id() (string, error) {
@@ -262,16 +288,19 @@ func (r *mqlCloudformationTemplate) resources() ([]any, error) {
 			}
 		}
 
+		// Both policies accept an intrinsic function (`!If [IsProd, Retain,
+		// Delete]`, `!Ref RetentionPolicy`); reading only scalars would report
+		// such a policy as undeclared.
 		deletionPolicy := ""
 		_, val, err = gatherMapValue(valueNode, "DeletionPolicy")
 		if err == nil {
-			deletionPolicy = scalarValue(val)
+			deletionPolicy = renderIntrinsic(val)
 		}
 
 		updateReplacePolicy := ""
 		_, val, err = gatherMapValue(valueNode, "UpdateReplacePolicy")
 		if err == nil {
-			updateReplacePolicy = scalarValue(val)
+			updateReplacePolicy = renderIntrinsic(val)
 		}
 
 		creationPolicy := optionalDict(valueNode, "CreationPolicy", keyNode.Value)
@@ -432,7 +461,7 @@ func (r *mqlCloudformationTemplate) outputs() ([]any, error) {
 		exportName := ""
 		if _, exportNode, err := gatherMapValue(valueNode, "Export"); err == nil {
 			if _, n, err := gatherMapValue(exportNode, "Name"); err == nil {
-				exportName = scalarValue(n)
+				exportName = renderIntrinsic(n)
 			}
 		}
 

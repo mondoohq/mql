@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math"
 	"strconv"
+	"strings"
 
 	"github.com/rs/zerolog/log"
 
@@ -48,6 +49,84 @@ func scalarValue(n *yaml.Node) string {
 		return ""
 	}
 	return n.Value
+}
+
+// renderIntrinsic returns the text of a string-valued template attribute that
+// may be written either as a literal or as an intrinsic function. The parser
+// turns the short forms (`!Sub`, `!Join`, `!Ref`, ...) into single-key
+// mappings, so reading only scalars reports "" for a value that is set, such as
+// the common `Export: { Name: !Sub "${AWS::StackName}-VpcId" }`.
+//
+// One rule covers every shape, the substitution text CloudFormation itself
+// would accept in `Fn::Sub`:
+//   - a scalar is returned as written
+//   - `Fn::Sub` gives its template string (the first entry of the list form)
+//   - `Ref: X` gives `${X}`, `Fn::GetAtt` gives `${Resource.Attribute}`
+//   - `Fn::Join` joins its rendered parts with the delimiter
+//   - anything else is its compact JSON, e.g. `{"Fn::ImportValue":"Shared"}`
+//
+// Only a missing node or an empty mapping or sequence renders as "".
+func renderIntrinsic(n *yaml.Node) string {
+	n = resolveAlias(n)
+	if n == nil {
+		return ""
+	}
+	if n.Kind == yaml.ScalarNode {
+		return n.Value
+	}
+	if n.Kind == yaml.MappingNode && len(n.Content) == 2 {
+		fn := n.Content[0].Value
+		arg := resolveAlias(n.Content[1])
+		switch fn {
+		case "Fn::Sub":
+			if arg != nil && arg.Kind == yaml.SequenceNode && len(arg.Content) > 0 {
+				if s := resolveAlias(arg.Content[0]); s != nil && s.Kind == yaml.ScalarNode {
+					return s.Value
+				}
+			}
+			if arg != nil && arg.Kind == yaml.ScalarNode {
+				return arg.Value
+			}
+		case "Ref":
+			if arg != nil && arg.Kind == yaml.ScalarNode && arg.Value != "" {
+				return "${" + arg.Value + "}"
+			}
+		case "Fn::GetAtt":
+			if arg != nil && arg.Kind == yaml.ScalarNode && arg.Value != "" {
+				return "${" + arg.Value + "}"
+			}
+			if arg != nil && arg.Kind == yaml.SequenceNode && len(arg.Content) == 2 {
+				res, attr := scalarValue(arg.Content[0]), scalarValue(arg.Content[1])
+				if res != "" && attr != "" {
+					return "${" + res + "." + attr + "}"
+				}
+			}
+		case "Fn::Join":
+			if arg != nil && arg.Kind == yaml.SequenceNode && len(arg.Content) == 2 {
+				delim := resolveAlias(arg.Content[0])
+				parts := resolveAlias(arg.Content[1])
+				if delim != nil && delim.Kind == yaml.ScalarNode && parts != nil && parts.Kind == yaml.SequenceNode {
+					rendered := make([]string, 0, len(parts.Content))
+					for _, part := range parts.Content {
+						rendered = append(rendered, renderIntrinsic(part))
+					}
+					return strings.Join(rendered, delim.Value)
+				}
+			}
+		}
+	}
+	if len(n.Content) == 0 {
+		return ""
+	}
+	v, err := convertYamlNodeToValue(n)
+	if err != nil {
+		return ""
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		return ""
+	}
+	return string(b)
 }
 
 func gatherMapValue(n *yaml.Node, key string) (*yaml.Node, *yaml.Node, error) {

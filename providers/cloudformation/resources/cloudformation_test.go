@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/aws-cloudformation/rain/cft/parse"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
@@ -497,4 +498,38 @@ func TestCloudformationResources(t *testing.T) {
 		require.NotNil(t, env)
 		require.Equal(t, []any{"production", "staging", "dev"}, env.AllowedValues.Data)
 	})
+}
+
+func TestRenderIntrinsic(t *testing.T) {
+	// Synthetic: the value shapes CloudFormation accepts for a string
+	// attribute, written as the parser leaves them after normalizing the
+	// short forms. The document key is `V`.
+	tests := map[string]struct {
+		yaml string
+		want string
+	}{
+		"literal":             {"V: literal-name", "literal-name"},
+		"Sub short form":      {`V: !Sub "${AWS::StackName}-VpcId"`, "${AWS::StackName}-VpcId"},
+		"Sub long form":       {`V: {"Fn::Sub": "${AWS::StackName}-VpcId"}`, "${AWS::StackName}-VpcId"},
+		"Sub with variables":  {"V:\n  Fn::Sub:\n    - \"${Prefix}-table\"\n    - Prefix: !Ref Stage", "${Prefix}-table"},
+		"Ref":                 {`V: !Ref Stage`, "${Stage}"},
+		"GetAtt dotted":       {`V: !GetAtt Table.Arn`, "${Table.Arn}"},
+		"GetAtt list":         {`V: {"Fn::GetAtt": [Table, Arn]}`, "${Table.Arn}"},
+		"Join":                {`V: !Join [":", [!Ref "AWS::StackName", TableArn]]`, "${AWS::StackName}:TableArn"},
+		"Join with Sub part":  {`V: !Join ["-", [!Sub "${AWS::Region}", app]]`, "${AWS::Region}-app"},
+		"ImportValue as JSON": {`V: !ImportValue SharedPrefix`, `{"Fn::ImportValue":"SharedPrefix"}`},
+		"If as JSON":          {`V: !If [IsProd, Retain, Delete]`, `{"Fn::If":["IsProd","Retain","Delete"]}`},
+		"malformed Join":      {`V: {"Fn::Join": "oops"}`, `{"Fn::Join":"oops"}`},
+		"empty mapping":       {`V: {}`, ""},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			tmpl, err := parse.String(tc.yaml)
+			require.NoError(t, err)
+			_, n, err := gatherMapValue(tmpl.Node.Content[0], "V")
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, renderIntrinsic(n))
+		})
+	}
+	assert.Equal(t, "", renderIntrinsic(nil))
 }

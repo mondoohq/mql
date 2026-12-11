@@ -47,3 +47,116 @@ func TestIsEvenMappingNode_Cases(t *testing.T) {
 	doc := tmpl.Node.Content[0]
 	assert.True(t, isEvenMappingNode(doc), "the top-level template mapping is even")
 }
+
+// Synthetic: a SAM template shaped after the AWS SAM and CloudFormation
+// documentation examples, with the export-name and transform shapes those
+// documents use.
+const samTemplate = `AWSTemplateFormatVersion: "2010-09-09"
+Transform:
+  - AWS::Serverless-2016-10-31
+  - Name: AWS::Include
+    Parameters:
+      Location: s3://my-bucket/snippets/common.yaml
+Parameters:
+  Stage:
+    Type: String
+    Default: dev
+Conditions:
+  IsProd: !Equals [!Ref Stage, prod]
+Resources:
+  OrdersFunction:
+    Type: AWS::Serverless::Function
+    DeletionPolicy: !If [IsProd, Retain, Delete]
+    UpdateReplacePolicy: !Ref RetentionPolicy
+    Properties:
+      Handler: app.handler
+      Runtime: python3.12
+  OrdersTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+Outputs:
+  VpcId:
+    Value: !Ref OrdersFunction
+    Export:
+      Name: !Sub "${AWS::StackName}-VpcId"
+  TableArn:
+    Value: !GetAtt OrdersTable.Arn
+    Export:
+      Name: !Join [":", [!Ref "AWS::StackName", TableArn]]
+  Imported:
+    Value: !Ref OrdersTable
+    Export:
+      Name: !ImportValue SharedPrefix
+  Literal:
+    Value: !Ref OrdersTable
+    Export:
+      Name: literal-name
+  NotExported:
+    Value: !Ref OrdersTable
+`
+
+func TestOutputsExportNameFromIntrinsics(t *testing.T) {
+	tpl := loadTemplateFromString(t, samTemplate)
+	res := tpl.GetOutputs()
+	require.NoError(t, res.Error)
+
+	got := map[string]string{}
+	for _, o := range res.Data {
+		oo := o.(*mqlCloudformationOutput)
+		got[oo.Name.Data] = oo.ExportName.Data
+	}
+	assert.Equal(t, map[string]string{
+		"VpcId":       "${AWS::StackName}-VpcId",
+		"TableArn":    "${AWS::StackName}:TableArn",
+		"Imported":    `{"Fn::ImportValue":"SharedPrefix"}`,
+		"Literal":     "literal-name",
+		"NotExported": "",
+	}, got)
+}
+
+func TestResourcePoliciesFromIntrinsics(t *testing.T) {
+	tpl := loadTemplateFromString(t, samTemplate)
+	res := tpl.GetResources()
+	require.NoError(t, res.Error)
+
+	byName := map[string]*mqlCloudformationResource{}
+	for _, r := range res.Data {
+		rr := r.(*mqlCloudformationResource)
+		byName[rr.Name.Data] = rr
+	}
+	fn := byName["OrdersFunction"]
+	require.NotNil(t, fn)
+	assert.Equal(t, `{"Fn::If":["IsProd","Retain","Delete"]}`, fn.DeletionPolicy.Data)
+	assert.Equal(t, "${RetentionPolicy}", fn.UpdateReplacePolicy.Data)
+
+	table := byName["OrdersTable"]
+	require.NotNil(t, table)
+	assert.Equal(t, "Retain", table.DeletionPolicy.Data)
+	assert.Equal(t, "", table.UpdateReplacePolicy.Data)
+}
+
+func TestTransformNames(t *testing.T) {
+	tests := map[string]struct {
+		yaml string
+		want []any
+	}{
+		// Synthetic: list mixing a bare macro name and a macro with parameters.
+		"list with a parameterized macro": {samTemplate, []any{"AWS::Serverless-2016-10-31", "AWS::Include"}},
+		// Synthetic: AWS::Include in its documented mapping form.
+		"single parameterized macro": {"Transform:\n  Name: AWS::Include\n  Parameters:\n    Location: s3://my-bucket/common.yaml\nResources:\n  B:\n    Type: AWS::S3::Bucket\n", []any{"AWS::Include"}},
+		// Synthetic: the canonical SAM header.
+		"scalar": {"Transform: AWS::Serverless-2016-10-31\nResources:\n  B:\n    Type: AWS::S3::Bucket\n", []any{"AWS::Serverless-2016-10-31"}},
+		// Synthetic: a mapping with no Name names no macro.
+		"mapping without Name": {"Transform:\n  Parameters: {}\nResources:\n  B:\n    Type: AWS::S3::Bucket\n", nil},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			tpl := loadTemplateFromString(t, tc.yaml)
+			if tc.want == nil {
+				assert.Nil(t, tpl.Transform.Data)
+				return
+			}
+			assert.Equal(t, tc.want, tpl.Transform.Data)
+		})
+	}
+}
