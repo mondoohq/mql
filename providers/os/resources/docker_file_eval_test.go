@@ -46,6 +46,8 @@ func TestShebangInterpreter(t *testing.T) {
 	}{
 		{"#!/usr/bin/env python3\nimport os\n", "python3", true},
 		{"#!/usr/bin/env -S python3 -u\n", "python3", true},
+		{"#!/usr/bin/env FOO=1 bash\n", "bash", true},
+		{"#!/usr/bin/env -u HOME -C /tmp sh\n", "sh", true},
 		{"#!/bin/bash\nset -e\n", "bash", true},
 		{"#!/bin/sh -e\n", "sh", true},
 		{"set -e\napk add curl\n", "", false},

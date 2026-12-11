@@ -7,6 +7,7 @@ import (
 	"errors"
 	"maps"
 	"path"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -91,11 +92,8 @@ type dockerfileExpansion struct {
 // dockerfileEval evaluates a Dockerfile's variables the way the BuildKit
 // frontend does when it builds it with the default build arguments.
 type dockerfileEval struct {
-	// windowsEscape is set by `# escape=` + "`", the escape of Dockerfiles
-	// for Windows images, whose shell-form commands run in cmd or PowerShell
-	windowsEscape bool
-	keep          *shell.Lex
-	build         *shell.Lex
+	keep  *shell.Lex
+	build *shell.Lex
 	// meta are the global ARGs declared before the first FROM
 	meta *dockerfileVars
 	// stages are the evaluated stages by lowercased stage name
@@ -115,11 +113,10 @@ func newDockerfileEval(escapeToken rune, metaArgs []instructions.ArgCommand) *do
 	keep := shell.NewLex(escapeToken)
 	keep.SkipUnsetEnv = true
 	e := &dockerfileEval{
-		windowsEscape: escapeToken == '`',
-		keep:          keep,
-		build:         shell.NewLex(escapeToken),
-		meta:          newDockerfileVars(),
-		stages:        map[string]*dockerfileStageEval{},
+		keep:   keep,
+		build:  shell.NewLex(escapeToken),
+		meta:   newDockerfileVars(),
+		stages: map[string]*dockerfileStageEval{},
 	}
 	for _, cmd := range metaArgs {
 		for _, kv := range cmd.Args {
@@ -189,7 +186,7 @@ func (e *dockerfileEval) startStage(stage instructions.Stage) (*stageEval, strin
 		platform = e.expandOrRaw(platform, e.meta)
 	}
 
-	s := &stageEval{dockerfileEval: e, vars: newDockerfileVars(), parentRunsAsRoot: true, windowsShell: e.windowsEscape}
+	s := &stageEval{dockerfileEval: e, vars: newDockerfileVars(), parentRunsAsRoot: true}
 	if parent, ok := e.stages[strings.ToLower(baseName)]; ok {
 		s.windowsShell = parent.windowsShell
 		s.vars = parent.vars.cloneEnv()
@@ -365,6 +362,12 @@ func parseExposePort(spec string) ([]dockerfilePort, error) {
 	return res, nil
 }
 
+// heredocNonShells are interpreters whose scripts are not shell. A heredoc
+// that starts with a shebang naming one yields no shell commands; any other
+// shebang is parsed as shell, so an unrecognized interpreter can't hide its
+// commands.
+var heredocNonShells = regexp.MustCompile(`^(python[0-9.]*|node(js)?|deno|bun|perl[0-9.]*|ruby[0-9.]*|php[0-9.]*|lua[0-9.]*|Rscript|tclsh[0-9.]*)$`)
+
 // heredocShells are the interpreters whose heredoc input is a script the
 // build runs, rather than data.
 var heredocShells = map[string]struct{}{
@@ -390,10 +393,8 @@ func (p *mqlDockerFile) runScript(cmd *instructions.RunCommand, windows bool) (s
 		data := heredocData(cmd.Files[0])
 		// a heredoc that starts with a shebang runs as a file with that
 		// interpreter (BuildKit dispatchRun), so only a shell's is commands
-		if interp, ok := shebangInterpreter(data); ok {
-			if _, isShell := heredocShells[interp]; !isShell {
-				return data, nil
-			}
+		if interp, ok := shebangInterpreter(data); ok && heredocNonShells.MatchString(interp) {
+			return data, nil
 		}
 		return data, parseShellCommandsFor(data, windows)
 	}
@@ -433,8 +434,13 @@ func (p *mqlDockerFile) runScript(cmd *instructions.RunCommand, windows bool) (s
 	return b.String(), argvs
 }
 
+// envValueOptions are the env(1) options that take the next word as their
+// value (GNU coreutils 9.1).
+var envValueOptions = map[string]bool{"-u": true, "--unset": true, "-C": true, "--chdir": true}
+
 // shebangInterpreter returns the program a script's `#!` line runs, looking
-// through `env` (`#!/usr/bin/env python3` is python3).
+// through `env` (`#!/usr/bin/env -S python3 -u` is python3) and its variable
+// assignments and options.
 func shebangInterpreter(script string) (string, bool) {
 	line, ok := strings.CutPrefix(script, "#!")
 	if !ok {
@@ -447,8 +453,14 @@ func shebangInterpreter(script string) (string, bool) {
 	}
 	interp := path.Base(fields[0])
 	if interp == "env" {
-		for _, f := range fields[1:] {
-			if !strings.HasPrefix(f, "-") {
+		args := fields[1:]
+		for i := 0; i < len(args); i++ {
+			f := args[i]
+			switch {
+			case envValueOptions[f]:
+				i++
+			case strings.HasPrefix(f, "-") || shellEnvAssignment.MatchString(f):
+			default:
 				return path.Base(f), true
 			}
 		}

@@ -172,12 +172,16 @@ type shellToken struct {
 // backslash escapes, line continuations, and `#` comments. It is intentionally
 // lightweight: it does not interpret subshells, command substitutions, or
 // redirections, treating their characters as ordinary word content; the `&`
-// of a redirection (`2>&1`, `>&2`, `&>file`) stays part of the word. With
-// windows set, a backslash is an ordinary character, as in cmd and PowerShell.
+// after an unquoted `>` or `<` (`2>&1`, `>&2`) stays part of the word. `&>` is
+// a background job followed by a redirection in POSIX sh, so its `&`
+// separates commands. With windows set, a backslash is an ordinary
+// character, as in cmd and PowerShell.
 func lexShell(s string, windows bool) []shellToken {
 	var toks []shellToken
 	var buf strings.Builder
 	wordInProgress := false
+	// redirectEnd is set while the word ends in an unquoted > or <
+	redirectEnd := false
 
 	flush := func() {
 		if wordInProgress {
@@ -185,6 +189,7 @@ func lexShell(s string, windows bool) []shellToken {
 			buf.Reset()
 			wordInProgress = false
 		}
+		redirectEnd = false
 	}
 
 	runes := []rune(s)
@@ -200,14 +205,11 @@ func lexShell(s string, windows bool) []shellToken {
 			toks = append(toks, shellToken{text: string(c), op: true})
 			i++
 		case '&':
-			// `2>&1`, `>&2` and `&>file` redirect output, they don't
+			// `2>&1` and `>&2` duplicate a file descriptor, they don't
 			// separate commands
-			if i+1 < n && runes[i+1] != '&' &&
-				(wordInProgress && strings.HasSuffix(buf.String(), ">") ||
-					wordInProgress && strings.HasSuffix(buf.String(), "<") ||
-					runes[i+1] == '>') {
-				wordInProgress = true
+			if redirectEnd && i+1 < n && runes[i+1] != '&' {
 				buf.WriteRune(c)
+				redirectEnd = false
 				i++
 				continue
 			}
@@ -241,6 +243,7 @@ func lexShell(s string, windows bool) []shellToken {
 			}
 		case '\'':
 			wordInProgress = true
+			redirectEnd = false
 			i++
 			for i < n && runes[i] != '\'' {
 				buf.WriteRune(runes[i])
@@ -251,6 +254,7 @@ func lexShell(s string, windows bool) []shellToken {
 			}
 		case '"':
 			wordInProgress = true
+			redirectEnd = false
 			i++
 			for i < n && runes[i] != '"' {
 				if runes[i] == '\\' && i+1 < n && !windows {
@@ -268,6 +272,7 @@ func lexShell(s string, windows bool) []shellToken {
 				i++ // closing quote
 			}
 		case '\\':
+			redirectEnd = false
 			if windows {
 				wordInProgress = true
 				buf.WriteRune(c)
@@ -288,6 +293,7 @@ func lexShell(s string, windows bool) []shellToken {
 		default:
 			wordInProgress = true
 			buf.WriteRune(c)
+			redirectEnd = c == '>' || c == '<'
 			i++
 		}
 	}
@@ -308,14 +314,24 @@ func stripEnvAssignments(argv []string) []string {
 	return argv[i:]
 }
 
-// stripReservedPrefixes removes the reserved words and environment
-// assignments in front of a command's program (`then DEBIAN_FRONTEND=x
-// apt-get install`).
+// shellRedirection matches a word that is a redirection, with its target
+// joined (`>/dev/null`, `2>>log`) or as the next word (`>`, `2>`).
+var shellRedirection = regexp.MustCompile(`^[0-9]*(>>?|<<?|>&|<&|<>|>\|)`)
+
+// stripReservedPrefixes removes the reserved words, environment assignments
+// and redirections in front of a command's program (`then DEBIAN_FRONTEND=x
+// apt-get install`, `>/dev/null curl ...`).
 func stripReservedPrefixes(argv []string) []string {
 	for {
 		stripped := stripEnvAssignments(argv)
 		if len(stripped) > 0 && shellReservedPrefixes[stripped[0]] {
 			stripped = stripped[1:]
+		} else if len(stripped) > 0 && shellRedirection.MatchString(stripped[0]) {
+			if m := shellRedirection.FindString(stripped[0]); m == stripped[0] && len(stripped) > 1 {
+				stripped = stripped[2:] // the target is the next word
+			} else {
+				stripped = stripped[1:]
+			}
 		}
 		if len(stripped) == len(argv) {
 			return stripped
@@ -356,6 +372,9 @@ func parseShellCommandsFor(script string, windows bool) [][]string {
 	inCaseHeader := false
 	expectPattern := false
 	lastSemicolon := false
+	// pattern holds the words skipped as a case pattern; if no `)` ends it,
+	// they are reported as a command after all
+	var pattern []string
 	for _, t := range toks {
 		if expectPattern {
 			switch {
@@ -363,8 +382,19 @@ func parseShellCommandsFor(script string, windows bool) [][]string {
 			case t.text == "esac":
 				caseDepth--
 				expectPattern = false
-			case strings.HasSuffix(t.text, ")"):
-				expectPattern = false
+				pattern = nil
+			default:
+				// the shell ends the pattern at the first `)`, and what
+				// follows in the same word starts the command
+				if _, rest, ok := strings.Cut(t.text, ")"); ok {
+					expectPattern = false
+					pattern = nil
+					if rest != "" {
+						cur = append(cur, rest)
+					}
+				} else {
+					pattern = append(pattern, t.text)
+				}
 			}
 			continue
 		}
@@ -403,6 +433,9 @@ func parseShellCommandsFor(script string, windows bool) [][]string {
 			}
 		}
 		cur = append(cur, t.text)
+	}
+	if expectPattern && len(pattern) > 0 {
+		cur = append(cur, pattern...)
 	}
 	push()
 
