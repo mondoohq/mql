@@ -154,3 +154,48 @@ func TestHelmSelectorsRequireTheirArgument(t *testing.T) {
 		})
 	}
 }
+
+// helm.template(name:) and helm.chart.templates share one __id. The init used
+// to rebuild that template unrendered, blanking `rendered` on the cached
+// instance when it ran after helm.chart.templates. Both orders must agree.
+func TestInitHelmTemplateRenderedIndependentOfOrder(t *testing.T) {
+	const name = "templates/deployment.yaml"
+
+	viaChart := func(t *testing.T, rt *plugin.Runtime) string {
+		charts, err := (&mqlHelm{MqlRuntime: rt}).charts()
+		require.NoError(t, err)
+		templates, err := charts[0].(*mqlHelmChart).templates()
+		require.NoError(t, err)
+		for _, tpl := range templates {
+			if mt := tpl.(*mqlHelmTemplate); mt.Name.Data == name {
+				r, err := mt.rendered()
+				require.NoError(t, err)
+				return r
+			}
+		}
+		t.Fatalf("template %s not found", name)
+		return ""
+	}
+	viaInit := func(t *testing.T, rt *plugin.Runtime) string {
+		res, err := NewResource(rt, "helm.template", map[string]*llx.RawData{"name": llx.StringData(name)})
+		require.NoError(t, err)
+		r, err := res.(*mqlHelmTemplate).rendered()
+		require.NoError(t, err)
+		return r
+	}
+
+	rt := newSelectorRuntime(t, "../testdata/mychart")
+	chartFirst := viaChart(t, rt)
+	initSecond := viaInit(t, rt)
+	chartAgain := viaChart(t, rt)
+
+	rt2 := newSelectorRuntime(t, "../testdata/mychart")
+	initFirst := viaInit(t, rt2)
+	chartSecond := viaChart(t, rt2)
+
+	assert.Contains(t, chartFirst, "kind: Deployment")
+	assert.Equal(t, chartFirst, initSecond)
+	assert.Equal(t, chartFirst, chartAgain)
+	assert.Equal(t, chartFirst, initFirst)
+	assert.Equal(t, chartFirst, chartSecond)
+}
