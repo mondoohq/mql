@@ -1785,7 +1785,36 @@ func (i *mqlGitlabProjectIssue) id() (string, error) {
 // mqlGitlabProjectIssueInternal caches the issue author id so the typed
 // authorUser() accessor resolves lazily.
 type mqlGitlabProjectIssueInternal struct {
-	cacheAuthorID int64
+	cacheAuthorID  int64
+	cacheProjectID int64
+}
+
+// lockVersion reads the issue's lock_version, which GitLab sends only on the
+// single-issue endpoint, not in issue listings.
+func (i *mqlGitlabProjectIssue) lockVersion() (int64, error) {
+	conn := i.MqlRuntime.Connection.(*connection.GitLabConnection)
+	v, err := getIssueLockVersion(conn.Client(), i.cacheProjectID, i.InternalId.Data)
+	if err != nil {
+		return 0, err
+	}
+	if v == nil {
+		i.LockVersion.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
+	}
+	return *v, nil
+}
+
+// getIssueLockVersion fetches one issue and returns its lock_version, nil
+// when the GitLab version does not report it.
+func getIssueLockVersion(client *gitlab.Client, projectID int64, iid int64) (*int64, error) {
+	issue, _, err := client.Issues.GetIssue(projectID, iid)
+	if err != nil {
+		if isGitlabStatus(err, 403) {
+			return nil, llx.Forbidden(err)
+		}
+		return nil, err
+	}
+	return issue.LockVersion, nil
 }
 
 // authorUser returns the user who opened the issue, or null when the author
@@ -1884,6 +1913,7 @@ func (p *mqlGitlabProject) issues() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		mqlIssue.(*mqlGitlabProjectIssue).cacheProjectID = p.Id.Data
 		if issue.Author != nil {
 			mqlIssue.(*mqlGitlabProjectIssue).cacheAuthorID = int64(issue.Author.ID)
 		}
