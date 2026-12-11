@@ -352,10 +352,20 @@ func loadARMTemplate(path string) (*ARMTemplate, error) {
 		return nil, err
 	}
 
-	// Verify it looks like an ARM template
-	if tmpl.Schema == "" || !strings.Contains(tmpl.Schema, "deploymentTemplate") {
+	// Verify it looks like an ARM deployment template. The schema file is
+	// deploymentTemplate.json for resource group scope and
+	// subscriptionDeploymentTemplate.json, managementGroupDeploymentTemplate.json
+	// or tenantDeploymentTemplate.json for the other scopes; parameter files
+	// use deploymentParameters.json and are not templates.
+	if !isDeploymentTemplateSchema(tmpl.Schema) {
 		return nil, errors.New("not an ARM template: " + path)
 	}
 
 	return &tmpl, nil
+}
+
+// isDeploymentTemplateSchema reports whether schema names an ARM deployment
+// template schema at any deployment scope.
+func isDeploymentTemplateSchema(schema string) bool {
+	return strings.Contains(strings.ToLower(schema), "deploymenttemplate.json")
 }
