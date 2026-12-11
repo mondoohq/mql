@@ -4,9 +4,12 @@
 package resources
 
 import (
+	"os/exec"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // Kubernetes requires label/annotation values to be strings, but YAML
@@ -132,4 +135,75 @@ func TestClassifyPatch_MalformedIsStrategicMerge(t *testing.T) {
 	format, ops = classifyPatch(nil, hintNone)
 	assert.Equal(t, patchFormatStrategicMerge, format)
 	assert.Empty(t, ops)
+}
+
+// Measured: helm v4.3.3 on macOS, 2026-12-10, rendered through kustomize api
+// v0.21.3. The vendored chart under testdata/helm-chart/charts/demo is
+// inflated with the kustomization's valuesInline and namespace.
+func TestRenderKustomization_InflatesHelmCharts(t *testing.T) {
+	helm, err := exec.LookPath("helm")
+	if err != nil {
+		t.Skip("helm is not on PATH")
+	}
+	before := listFiles(t, "../testdata/helm-chart")
+	rendered, err := renderKustomization("../testdata/helm-chart", helm)
+	require.NoError(t, err)
+	require.Len(t, rendered, 2)
+	assert.Equal(t, before, listFiles(t, "../testdata/helm-chart"), "nothing may be written into the scanned tree")
+
+	byKind := map[string]map[string]any{}
+	for _, obj := range rendered {
+		byKind[obj["kind"].(string)] = obj
+	}
+	deploy := byKind["Deployment"]
+	require.NotNil(t, deploy)
+	meta := deploy["metadata"].(map[string]any)
+	assert.Equal(t, "web-demo", meta["name"])
+	assert.Equal(t, "demo", meta["namespace"], "the kustomization namespace reaches the chart as .Release.Namespace")
+	assert.EqualValues(t, 2, deploy["spec"].(map[string]any)["replicas"], "valuesInline overrides the chart default of 1")
+
+	// Kustomize's namespace transformer skips chart output, so an object whose
+	// template sets no namespace stays without one, as with kustomize build.
+	svc := byKind["Service"]
+	require.NotNil(t, svc)
+	assert.Nil(t, svc["metadata"].(map[string]any)["namespace"])
+}
+
+// Synthetic: no helm binary at the configured path. The render must fail with
+// an error naming helm, never succeed with an empty resource list.
+func TestRenderKustomization_HelmChartsWithoutHelmBinary(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "helm")
+	rendered, err := renderKustomization("../testdata/helm-chart", missing)
+	require.Error(t, err)
+	assert.Nil(t, rendered)
+	assert.Contains(t, err.Error(), "cannot inflate helmCharts")
+	assert.Contains(t, err.Error(), missing)
+}
+
+// Synthetic: a bare command name that PATH doesn't resolve, which is what
+// helmCommand returns when there is no helm on PATH.
+func TestRenderKustomization_HelmChartsWithHelmNotOnPath(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	cmd := helmCommand()
+	assert.Equal(t, "helm", cmd)
+	_, err := renderKustomization("../testdata/helm-chart", cmd)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "cannot inflate helmCharts")
+}
+
+// Synthetic: a kustomization without helmCharts must render whether or not
+// helm is available.
+func TestRenderKustomization_NoHelmChartsNeedsNoHelm(t *testing.T) {
+	rendered, err := renderKustomization("../testdata/basic", filepath.Join(t.TempDir(), "helm"))
+	require.NoError(t, err)
+	assert.Len(t, rendered, 4, "deployment, service, generated configmap and secret")
+}
+
+// Synthetic: a render failure that has nothing to do with helm keeps its own
+// error instead of being reported as a missing helm binary.
+func TestRenderKustomization_OtherFailuresAreNotBlamedOnHelm(t *testing.T) {
+	_, err := renderKustomization("../testdata/broken-render", filepath.Join(t.TempDir(), "helm"))
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), "cannot inflate helmCharts")
+	assert.Contains(t, err.Error(), "nonexistent.yaml")
 }

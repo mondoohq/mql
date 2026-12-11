@@ -131,7 +131,7 @@ func newMqlKustomization(runtime *plugin.Runtime, entry *connection.Kustomizatio
 	// happens-before any subsequent reader on the returned pointer.
 	mqlK.stampOnce.Do(func() {
 		mqlK.kustomization = k
-		mqlK.kustPath = entry.Path
+		mqlK.kustPath = entry.Dir
 	})
 	return mqlK, nil
 }
@@ -199,7 +199,7 @@ func (k *mqlKustomizeKustomization) resolveEntry() (*kustomizeTypes.Kustomizatio
 		if entry.Path == path {
 			k.stampOnce.Do(func() {
 				k.kustomization = entry.Kustomization
-				k.kustPath = entry.Path
+				k.kustPath = entry.Dir
 			})
 			return k.kustomization, k.kustPath, nil
 		}
