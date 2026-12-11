@@ -591,9 +591,14 @@ func (r *mqlOllamaModel) licenses() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Trim each layer the way license() trims the joined text, so the two
+	// fields agree on a layer's content. A layer that is only whitespace is
+	// dropped.
 	res := make([]any, 0, len(show.Licenses))
 	for _, l := range show.Licenses {
-		res = append(res, l)
+		if t := strings.TrimSpace(l); t != "" {
+			res = append(res, t)
+		}
 	}
 	return res, nil
 }

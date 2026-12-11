@@ -760,9 +760,9 @@ func TestModelLicensesAndServingContextLength(t *testing.T) {
 			// Synthetic: per-layer list without the joined text; no live
 			// server was checked.
 			name:         "layers only",
-			body:         `{"licenses":["Gemma Terms of Use","Apache License 2.0\n"]}`,
+			body:         `{"licenses":["Gemma Terms of Use","Apache License 2.0\n","  "]}`,
 			wantLicense:  "Gemma Terms of Use\nApache License 2.0",
-			wantLicenses: []any{"Gemma Terms of Use", "Apache License 2.0\n"},
+			wantLicenses: []any{"Gemma Terms of Use", "Apache License 2.0"},
 			wantServing:  nil,
 		},
 	}
