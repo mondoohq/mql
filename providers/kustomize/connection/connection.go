@@ -37,9 +37,15 @@ type KustomizeConnection struct {
 	closer         func()
 }
 
-// KustomizationEntry holds a parsed kustomization and its directory path.
+// KustomizationEntry holds a parsed kustomization and its directory.
 type KustomizationEntry struct {
-	Path          string
+	// Path is the reported location of the kustomization directory. It is
+	// Dir as given for a local scan, and relative to the repository root for
+	// a scan of a cloned repository, whose temporary checkout directory
+	// changes on every scan.
+	Path string
+	// Dir is the kustomization directory on disk, used for every read.
+	Dir           string
 	Kustomization *types.Kustomization
 }
 
@@ -71,8 +77,11 @@ func NewKustomizeConnection(id uint32, asset *inventory.Asset, conf *inventory.C
 	// directory. Clone the repo and resolve the directory within the checkout.
 	// The path option is kept relative so the detector can name the asset from
 	// the repo rather than the temporary clone directory.
+	clonePath := ""
 	if _, ok := cc.Options["http-url"]; ok {
-		clonePath, closer, err := plugin.NewGitClone(asset)
+		var closer func()
+		var err error
+		clonePath, closer, err = plugin.NewGitClone(asset)
 		if err != nil {
 			return nil, err
 		}
@@ -94,10 +103,29 @@ func NewKustomizeConnection(id uint32, asset *inventory.Asset, conf *inventory.C
 	if len(entries) == 0 {
 		return nil, fmt.Errorf("no kustomization file found at %s: %w", conn.path, plugin.ErrNoMatch)
 	}
+	if clonePath != "" {
+		if err := relativizePaths(entries, clonePath); err != nil {
+			return nil, err
+		}
+	}
 	conn.kustomizations = entries
 
 	cleanupClone = false
 	return conn, nil
+}
+
+// relativizePaths reports each entry's Path relative to root, the checkout
+// directory of a cloned repository. Without it `path` carried the random
+// temporary directory, which differs on every scan of the same repository.
+func relativizePaths(entries []*KustomizationEntry, root string) error {
+	for _, e := range entries {
+		rel, err := filepath.Rel(root, e.Dir)
+		if err != nil {
+			return err
+		}
+		e.Path = filepath.ToSlash(rel)
+	}
+	return nil
 }
 
 // Close cleans up any temporary directory created by a git clone.
@@ -278,6 +306,7 @@ func loadSingleKustomization(dir string) (*KustomizationEntry, error) {
 		k.FixKustomization()
 		return &KustomizationEntry{
 			Path:          dir,
+			Dir:           dir,
 			Kustomization: k,
 		}, nil
 	default:

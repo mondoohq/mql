@@ -203,3 +203,47 @@ func TestLoadSingleKustomization_AlternateFilenameStillLoads(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "alt", entry.Kustomization.Namespace)
 }
+
+// Synthetic: a cloned repository checked out into a temporary directory, with
+// a kustomization at the repository root and two overlays below it. The
+// reported paths are relative to the checkout, while Dir keeps the on-disk
+// location every read uses.
+func TestRelativizePaths(t *testing.T) {
+	root := t.TempDir()
+	entries, err := loadKustomizations("../testdata/nested-overlays")
+	require.NoError(t, err)
+	require.Len(t, entries, 3)
+
+	// Re-root the fixture entries under the fake checkout.
+	for _, e := range entries {
+		rel, err := filepath.Rel("../testdata", e.Dir)
+		require.NoError(t, err)
+		e.Dir = filepath.Join(root, rel)
+		e.Path = e.Dir
+	}
+	entries = append(entries, &KustomizationEntry{Path: root, Dir: root})
+
+	require.NoError(t, relativizePaths(entries, root))
+	got := make([]string, 0, len(entries))
+	for _, e := range entries {
+		got = append(got, e.Path)
+		assert.True(t, filepath.IsAbs(e.Dir), "Dir stays the on-disk path")
+	}
+	assert.Equal(t, []string{
+		"nested-overlays/base",
+		"nested-overlays/overlays/dev",
+		"nested-overlays/overlays/prod",
+		".",
+	}, got)
+}
+
+// Local scans report the directory as found, and Dir matches it.
+func TestLoadKustomizations_LocalPathAndDirAgree(t *testing.T) {
+	entries, err := loadKustomizations("../testdata/nested-overlays")
+	require.NoError(t, err)
+	require.Len(t, entries, 3)
+	assert.Equal(t, filepath.Join("../testdata/nested-overlays", "base"), entries[0].Path)
+	for _, e := range entries {
+		assert.Equal(t, e.Path, e.Dir)
+	}
+}

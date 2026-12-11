@@ -31,12 +31,17 @@ kustomize @root {
 // cluster.
 kustomize.kustomization @defaults("path") {
   // Path to the kustomization directory
+  //
+  // The directory as found under the scanned path. For a scan of a cloned
+  // git repository it is relative to the repository root.
   path string
   // API version
   apiVersion string
   // Kind (Kustomization or Component)
   kind string
   // Namespace override applied to all resources
+  //
+  // Empty when the kustomization sets no `namespace`.
   namespace string
   // Name prefix applied to all resources
   namePrefix string
@@ -69,6 +74,12 @@ kustomize.kustomization @defaults("path") {
   // Image overrides
   images() []kustomize.image
   // Rendered Kubernetes resources (kustomize build output)
+  //
+  // The output of `kustomize build --enable-helm`. Charts declared in
+  // `helmCharts` are inflated with the `helm` binary on PATH, which pulls a
+  // chart that is not already in the chart home from its repository. The
+  // field is an error, not an empty list, when the build fails, including
+  // when `helmCharts` are declared and no helm binary is found.
   resources() []kustomize.resource
   // Replacements (var-free field substitution)
   replacements() []kustomize.replacement
