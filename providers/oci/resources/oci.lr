@@ -8945,6 +8945,12 @@ oci.database {
   // The container databases running on DB systems and VM clusters, each with
   // its automatic backup configuration and the key that encrypts it.
   databases() []oci.database.database
+  // Pluggable databases in every container database
+  //
+  // The PDBs hosted by container databases on DB systems and VM clusters, with
+  // their open mode on each node, restricted mode, encryption key, and the
+  // cloud workload identities each PDB may assume.
+  pluggableDatabases() []oci.database.pluggableDatabase
 }
 
 // Encryption key of an Autonomous Database
@@ -9423,6 +9429,74 @@ private oci.database.database @defaults("name dbUniqueName state") {
   systemTags map[string]dict
   // Backups taken of the database
   backups() []oci.database.backup
+  // Pluggable databases hosted by this container database
+  pluggableDatabases() []oci.database.pluggableDatabase
+}
+
+// Pluggable database in a container database
+//
+// A PDB hosted by a container database on a DB system or VM cluster.
+// `nodeOpenModes` gives the open mode on each database node (READ_WRITE,
+// READ_ONLY, MOUNTED, MIGRATE), `isRestricted` whether only users holding the
+// RESTRICTED SESSION privilege may connect, and `kmsKey` the customer-managed
+// key used for transparent data encryption. `workloadIdentityProviders` lists
+// the cloud providers whose workload identity the PDB is configured to assume,
+// which decides what cloud resources code running in the database can reach
+// without stored credentials.
+private oci.database.pluggableDatabase @defaults("name state") {
+  // Pluggable database OCID
+  id string
+  // Pluggable database name
+  name string
+  // Compartment containing the pluggable database
+  compartment() oci.compartment
+  // Container database hosting the pluggable database
+  containerDatabase() oci.database.database
+  // Open mode on each database node
+  //
+  // Keyed by node name, with the open mode (READ_WRITE, READ_ONLY, MOUNTED,
+  // MIGRATE) as the value. Empty when the service reports no node details.
+  nodeOpenModes map[string]string
+  // Whether the pluggable database is open in restricted mode
+  //
+  // A user needs both the CREATE SESSION and RESTRICTED SESSION privileges to
+  // connect to a database in restricted mode.
+  isRestricted bool
+  // Connection strings for the pluggable database
+  //
+  // Keyed by connection type, for example `pdbDefault` for the host name-based
+  // string and `pdbIpDefault` for the IP-based one. The strings name the host,
+  // port and service, never a credential.
+  connectionStrings map[string]string
+  // Customer-managed KMS key used for transparent data encryption
+  //
+  // Null when the pluggable database uses an Oracle-managed key.
+  kmsKey() oci.kms.key
+  // Workload identity configuration by cloud provider
+  //
+  // Keyed by provider (for example OCI), with the desired state ENABLED or
+  // DISABLED as the value. An ENABLED provider lets code running in the PDB
+  // authenticate to that cloud as the database's own identity. Null when the
+  // pluggable database has no workload identity configuration.
+  workloadIdentityProviders map[string]string
+  // Data Safe registration state (ENABLED, DISABLED, FAILED)
+  dataSafeState string
+  // Release update applied to the pluggable database
+  patchVersion string
+  // Lifecycle state (for example PROVISIONING, AVAILABLE, UPDATING, TERMINATED, FAILED, RELOCATED)
+  state string
+  // Detail behind the lifecycle state
+  lifecycleDetails string
+  // Creation time
+  created time
+  // Free-form tags for resource management
+  freeformTags map[string]string
+  // Defined tags for governance and cost tracking
+  definedTags map[string]map[string]string
+  // System tags
+  //
+  // Tags applied automatically by Oracle, keyed by namespace.
+  systemTags map[string]dict
 }
 
 // Maintenance window of a database system
@@ -10422,7 +10496,10 @@ private oci.analytics.instance @defaults("name featureSet state networkEndpointT
 // through its `findings`;
 // `sensitiveDataModels` and `sensitiveTypes` make up the data-discovery
 // catalog; `maskingPolicies` defines how sensitive columns are masked;
-// and `configurations` reports per-region service enablement.
+// `auditProfiles` holds each target's audit collection and retention
+// settings; `securityPolicyDeployments` records which security policy is
+// applied to each target; and `configurations` reports per-region service
+// enablement.
 oci.dataSafe {
   // Per-region Data Safe service enablement records, with the URL, lifecycle state, and global settings of each region where Data Safe has been turned on
   configurations() []oci.dataSafe.configuration
@@ -10438,6 +10515,10 @@ oci.dataSafe {
   sensitiveTypes() []oci.dataSafe.sensitiveType
   // Masking policies that define how columns are masked during a sensitive-data masking job
   maskingPolicies() []oci.dataSafe.maskingPolicy
+  // Audit profiles that control audit collection and retention for each target database and target database group
+  auditProfiles() []oci.dataSafe.auditProfile
+  // Security policy deployments that apply a security policy to a target database or target database group
+  securityPolicyDeployments() []oci.dataSafe.securityPolicyDeployment
 }
 
 // Oracle Data Safe service enablement configuration for a single region
@@ -10776,6 +10857,172 @@ private oci.dataSafe.finding @defaults("title severity category") {
   lifecycleDetails string
   // Time the severity of the finding was last updated
   timeUpdated time
+}
+
+// Oracle Data Safe audit profile
+//
+// Audit collection and retention settings of one target database or target
+// database group. `onlineMonths` and `offlineMonths` are the retention periods
+// in force, `isOverrideGlobalRetentionSetting` whether they were set here
+// rather than inherited, and `onlineMonthsSource`, `offlineMonthsSource` and
+// `paidUsageSource` name where each setting comes from. `isPaidUsageEnabled`
+// says whether collection continues past the free monthly limit, so a target
+// without it stops collecting audit records once `auditCollectedVolume`
+// reaches that limit. `auditTrails` lists the trails collecting records for
+// the profile with the status of each.
+private oci.dataSafe.auditProfile @defaults("displayName targetType lifecycleState region") {
+  // OCID of the audit profile
+  id string
+  // Compartment containing the audit profile
+  compartment() oci.compartment
+  // OCI region the audit profile is hosted in
+  region string
+  // Display name of the audit profile
+  displayName string
+  // Description of the audit profile
+  description string
+  // Whether the profile belongs to a target database (TARGET_DATABASE) or a target database group (TARGET_DATABASE_GROUP)
+  targetType string
+  // Target database the profile belongs to
+  //
+  // Null for a target database group profile, or when the target is not
+  // readable.
+  targetDatabase() oci.dataSafe.targetDatabase
+  // OCID of the target database group the profile belongs to
+  //
+  // Null for a target database profile.
+  targetDatabaseGroupId string
+  // Whether paid usage is enabled, continuing audit collection past the free monthly limit
+  isPaidUsageEnabled bool
+  // Whether the paid usage setting here overrides the global and target group settings
+  isOverrideGlobalPaidUsage bool
+  // Months audit records are kept online
+  onlineMonths int
+  // Months audit records are kept in offline archive
+  offlineMonths int
+  // Whether the retention settings here override the global and target group settings
+  isOverrideGlobalRetentionSetting bool
+  // Global setting or target database group the online retention is taken from
+  onlineMonthsSource() string
+  // Global setting or target database group the offline retention is taken from
+  offlineMonthsSource() string
+  // Global setting or target database group the paid usage setting is taken from
+  paidUsageSource() string
+  // Whether audit collection continues on a member's audit trail after the member leaves the target database group
+  //
+  // Only set on target database group profiles; null on a target database profile.
+  isAuditTrailCollectionContinuedAfterMemberRemoval() bool
+  // Audit records collected in the current calendar month
+  //
+  // Records of the Data Safe service account are not counted.
+  auditCollectedVolume int
+  // Audit trails collecting records for the profile
+  auditTrails() []oci.dataSafe.auditTrail
+  // Lifecycle state (CREATING, UPDATING, ACTIVE, DELETING, FAILED, NEEDS_ATTENTION, DELETED)
+  lifecycleState string
+  // Details of the current lifecycle state
+  lifecycleDetails string
+  // Time the audit profile was created
+  created time
+  // Time the audit profile was last updated
+  timeUpdated time
+  // Free-form tags on the audit profile
+  freeformTags map[string]string
+  // Defined tags on the audit profile
+  definedTags map[string]map[string]string
+}
+
+// Oracle Data Safe audit trail
+private oci.dataSafe.auditTrail @defaults("displayName status") {
+  // OCID of the audit trail
+  id string
+  // Display name of the audit trail
+  displayName string
+  // Description of the audit trail
+  description string
+  // Target database the trail collects audit records from
+  targetDatabase() oci.dataSafe.targetDatabase
+  // Collection status (for example COLLECTING, IDLE, STOPPED, NOT_STARTED, STOPPED_NEEDS_ATTN, STOPPED_FAILED)
+  //
+  // Anything other than COLLECTING, IDLE, RECOVERING or RETRYING means audit
+  // records are not being collected from the trail.
+  status string
+  // Location of the trail on the target database, for example UNIFIED_AUDIT_TRAIL
+  trailLocation string
+  // Whether the trail is read from a database table (TABLE) or from audit files (FILE)
+  trailSource string
+  // Whether records are purged from the target database once Data Safe has collected them
+  isAutoPurgeEnabled bool
+  // Date from which audit records are collected
+  auditCollectionStart time
+  // Time audit records were last collected
+  lastCollected time
+  // Lifecycle state (for example ACTIVE, INACTIVE, NEEDS_ATTENTION, FAILED)
+  lifecycleState string
+  // Details of the current lifecycle state
+  lifecycleDetails string
+  // Time the audit trail was created
+  created time
+  // Time the audit trail was last updated
+  timeUpdated time
+}
+
+// Oracle Data Safe security policy deployment
+//
+// Deployment of a security policy (SQL firewall and unified audit policies)
+// to one target database or target database group. `securityPolicyId` and
+// `securityPolicyName` identify the policy deployed, `deployed` when it was
+// last pushed to the target, and `overridePolicyConditions` the policy
+// conditions the target may override at deployment, for example
+// UNIFIED_AUDIT_POLICY, where the conditions set on the target replace those
+// of the policy.
+private oci.dataSafe.securityPolicyDeployment @defaults("displayName lifecycleState region") {
+  // OCID of the security policy deployment
+  id string
+  // Compartment containing the deployment
+  compartment() oci.compartment
+  // OCI region the deployment is hosted in
+  region string
+  // Display name of the deployment
+  displayName string
+  // Description of the deployment
+  description string
+  // Whether the deployment is for a target database (TARGET_DATABASE) or a target database group (TARGET_DATABASE_GROUP)
+  targetType string
+  // Target database the policy is deployed to
+  //
+  // Null for a target database group deployment, or when the target is not
+  // readable.
+  targetDatabase() oci.dataSafe.targetDatabase
+  // OCID of the target database group the policy is deployed to
+  //
+  // Null for a target database deployment.
+  targetDatabaseGroupId string
+  // OCID of the deployed security policy
+  securityPolicyId string
+  // Display name of the deployed security policy
+  //
+  // Null when the policy could not be listed.
+  securityPolicyName string
+  // Policy conditions the target may override during deployment
+  //
+  // For example UNIFIED_AUDIT_POLICY. Empty when the deployment enforces the
+  // policy as defined.
+  overridePolicyConditions []string
+  // Lifecycle state (CREATING, UPDATING, DEPLOYED, PENDING_DEPLOYMENT, NEEDS_ATTENTION, FAILED, DELETING, DELETED)
+  lifecycleState string
+  // Details of the current lifecycle state
+  lifecycleDetails string
+  // Time the security policy was last deployed
+  deployed time
+  // Time the deployment was created
+  created time
+  // Time the deployment was last updated
+  timeUpdated time
+  // Free-form tags on the deployment
+  freeformTags map[string]string
+  // Defined tags on the deployment
+  definedTags map[string]map[string]string
 }
 
 // Oracle Cloud Vulnerability Scanning Service
