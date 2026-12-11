@@ -238,7 +238,14 @@ ollama.model @defaults("name family parameterSize") {
   // including the alignment and refusal behavior it shipped with.
   adapters() []string
   // License text
+  //
+  // The text of every license layer, joined by newlines.
   license() string
+  // License text of each license layer
+  //
+  // One entry per license layer of the model, in layer order. Empty for a
+  // model without a license.
+  licenses() []string
   // Raw Modelfile content
   modelfile() string
   // System prompt
@@ -268,6 +275,12 @@ ollama.model @defaults("name family parameterSize") {
   // including tool calls and thinking segments, for example harmony. Empty for
   // a model whose output needs no parsing beyond plain text.
   parser() string
+  // Context length the instance serves for each request to this model
+  //
+  // The per-request context limit, in tokens, when the instance
+  // configuration sets it. Null when the instance does not report one; the
+  // architecture maximum is in `info.contextLength`.
+  servingContextLength() int
   // Minimum Ollama version the model requires
   //
   // The server version the model declares it needs, for example 0.12.0.

@@ -728,3 +728,106 @@ func TestThinkValueString(t *testing.T) {
 	assert.Equal(t, "false", thinkValueString(false))
 	assert.Equal(t, "high", thinkValueString("high"))
 }
+
+func TestModelLicensesAndServingContextLength(t *testing.T) {
+	tests := []struct {
+		name         string
+		body         string
+		wantLicense  string
+		wantLicenses []any
+		wantServing  *int64
+	}{
+		{
+			// Synthetic: a model with two license layers and a configured
+			// serving context, in the v0.40.22 /api/show shape; no live server
+			// was checked.
+			name:         "two layers and serving context",
+			body:         `{"license":"MIT License\nLlama 3.1 Community License","licenses":["MIT License","Llama 3.1 Community License"],"serving_context_length":8192}`,
+			wantLicense:  "MIT License\nLlama 3.1 Community License",
+			wantLicenses: []any{"MIT License", "Llama 3.1 Community License"},
+			wantServing:  new(int64(8192)),
+		},
+		{
+			// Synthetic: a server older than the per-layer list sends only the
+			// joined text; no live server was checked.
+			name:         "joined text only",
+			body:         `{"license":"  Apache License 2.0\n"}`,
+			wantLicense:  "Apache License 2.0",
+			wantLicenses: []any{},
+			wantServing:  nil,
+		},
+		{
+			// Synthetic: per-layer list without the joined text; no live
+			// server was checked.
+			name:         "layers only",
+			body:         `{"licenses":["Gemma Terms of Use","Apache License 2.0\n","  "]}`,
+			wantLicense:  "Gemma Terms of Use\nApache License 2.0",
+			wantLicenses: []any{"Gemma Terms of Use", "Apache License 2.0"},
+			wantServing:  nil,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				assert.Equal(t, "/api/show", r.URL.Path)
+				_, _ = w.Write([]byte(tt.body))
+			}))
+			defer srv.Close()
+
+			model := &mqlOllamaModel{MqlRuntime: testRuntime(t, srv)}
+			model.Name = plugin.TValue[string]{Data: "llama3.1:latest", State: plugin.StateIsSet}
+
+			license, err := model.license()
+			require.NoError(t, err)
+			assert.Equal(t, tt.wantLicense, license)
+
+			licenses, err := model.licenses()
+			require.NoError(t, err)
+			assert.Equal(t, tt.wantLicenses, licenses)
+
+			serving, err := model.servingContextLength()
+			require.NoError(t, err)
+			if tt.wantServing == nil {
+				assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, model.ServingContextLength.State)
+			} else {
+				assert.Equal(t, *tt.wantServing, serving)
+				assert.Zero(t, model.ServingContextLength.State&plugin.StateIsNull)
+			}
+		})
+	}
+}
+
+func TestIsUnauthenticated(t *testing.T) {
+	tests := []struct {
+		name   string
+		status int
+		want   bool
+	}{
+		// Synthetic: statuses as the v0.40.22 client reports them; a 401 arrives
+		// as api.AuthorizationError, the rest as api.StatusError. No live
+		// server was checked.
+		{"401", http.StatusUnauthorized, true},
+		{"403", http.StatusForbidden, true},
+		{"404", http.StatusNotFound, false},
+		{"500", http.StatusInternalServerError, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(tt.status)
+				_, _ = w.Write([]byte(`{"error":"refused"}`))
+			}))
+			defer srv.Close()
+
+			_, err := ollamaConn(testRuntime(t, srv)).Client().Whoami(t.Context())
+			require.Error(t, err)
+			assert.Equal(t, tt.want, isUnauthenticated(err))
+		})
+	}
+
+	// Synthetic: a transport failure is not a refusal.
+	assert.False(t, isUnauthenticated(errors.New("connection refused")))
+	// Synthetic: a wrapped AuthorizationError still counts.
+	assert.True(t, isUnauthenticated(fmt.Errorf("whoami: %w", api.AuthorizationError{StatusCode: http.StatusUnauthorized})))
+}

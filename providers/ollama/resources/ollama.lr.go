@@ -251,6 +251,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ollama.model.license": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOllamaModel).GetLicense()).ToDataRes(types.String)
 	},
+	"ollama.model.licenses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOllamaModel).GetLicenses()).ToDataRes(types.Array(types.String))
+	},
 	"ollama.model.modelfile": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOllamaModel).GetModelfile()).ToDataRes(types.String)
 	},
@@ -271,6 +274,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"ollama.model.parser": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOllamaModel).GetParser()).ToDataRes(types.String)
+	},
+	"ollama.model.servingContextLength": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOllamaModel).GetServingContextLength()).ToDataRes(types.Int)
 	},
 	"ollama.model.requires": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOllamaModel).GetRequires()).ToDataRes(types.String)
@@ -589,6 +595,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOllamaModel).License, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"ollama.model.licenses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOllamaModel).Licenses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"ollama.model.modelfile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOllamaModel).Modelfile, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -615,6 +625,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ollama.model.parser": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOllamaModel).Parser, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ollama.model.servingContextLength": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOllamaModel).ServingContextLength, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"ollama.model.requires": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1103,40 +1117,42 @@ type mqlOllamaModel struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlOllamaModelInternal
-	Name              plugin.TValue[string]
-	Model             plugin.TValue[string]
-	ModifiedAt        plugin.TValue[*time.Time]
-	Size              plugin.TValue[int64]
-	Digest            plugin.TValue[string]
-	Format            plugin.TValue[string]
-	Family            plugin.TValue[string]
-	Families          plugin.TValue[[]any]
-	ParameterSize     plugin.TValue[string]
-	QuantizationLevel plugin.TValue[string]
-	ParentModel       plugin.TValue[string]
-	Registry          plugin.TValue[string]
-	Namespace         plugin.TValue[string]
-	Repository        plugin.TValue[string]
-	Tag               plugin.TValue[string]
-	RemoteModel       plugin.TValue[string]
-	RemoteHost        plugin.TValue[string]
-	Adapters          plugin.TValue[[]any]
-	License           plugin.TValue[string]
-	Modelfile         plugin.TValue[string]
-	System            plugin.TValue[string]
-	Template          plugin.TValue[string]
-	Capabilities      plugin.TValue[[]any]
-	Parameters        plugin.TValue[string]
-	Renderer          plugin.TValue[string]
-	Parser            plugin.TValue[string]
-	Requires          plugin.TValue[string]
-	Messages          plugin.TValue[[]any]
-	Info              plugin.TValue[*mqlOllamaModelInfo]
-	TemplateSource    plugin.TValue[string]
-	ThinkingValues    plugin.TValue[[]any]
-	ThinkingDefault   plugin.TValue[string]
-	ProjectorInfo     plugin.TValue[any]
-	Manifests         plugin.TValue[[]any]
+	Name                 plugin.TValue[string]
+	Model                plugin.TValue[string]
+	ModifiedAt           plugin.TValue[*time.Time]
+	Size                 plugin.TValue[int64]
+	Digest               plugin.TValue[string]
+	Format               plugin.TValue[string]
+	Family               plugin.TValue[string]
+	Families             plugin.TValue[[]any]
+	ParameterSize        plugin.TValue[string]
+	QuantizationLevel    plugin.TValue[string]
+	ParentModel          plugin.TValue[string]
+	Registry             plugin.TValue[string]
+	Namespace            plugin.TValue[string]
+	Repository           plugin.TValue[string]
+	Tag                  plugin.TValue[string]
+	RemoteModel          plugin.TValue[string]
+	RemoteHost           plugin.TValue[string]
+	Adapters             plugin.TValue[[]any]
+	License              plugin.TValue[string]
+	Licenses             plugin.TValue[[]any]
+	Modelfile            plugin.TValue[string]
+	System               plugin.TValue[string]
+	Template             plugin.TValue[string]
+	Capabilities         plugin.TValue[[]any]
+	Parameters           plugin.TValue[string]
+	Renderer             plugin.TValue[string]
+	Parser               plugin.TValue[string]
+	ServingContextLength plugin.TValue[int64]
+	Requires             plugin.TValue[string]
+	Messages             plugin.TValue[[]any]
+	Info                 plugin.TValue[*mqlOllamaModelInfo]
+	TemplateSource       plugin.TValue[string]
+	ThinkingValues       plugin.TValue[[]any]
+	ThinkingDefault      plugin.TValue[string]
+	ProjectorInfo        plugin.TValue[any]
+	Manifests            plugin.TValue[[]any]
 }
 
 // createOllamaModel creates a new instance of this resource
@@ -1256,6 +1272,12 @@ func (c *mqlOllamaModel) GetLicense() *plugin.TValue[string] {
 	})
 }
 
+func (c *mqlOllamaModel) GetLicenses() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Licenses, func() ([]any, error) {
+		return c.licenses()
+	})
+}
+
 func (c *mqlOllamaModel) GetModelfile() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.Modelfile, func() (string, error) {
 		return c.modelfile()
@@ -1295,6 +1317,12 @@ func (c *mqlOllamaModel) GetRenderer() *plugin.TValue[string] {
 func (c *mqlOllamaModel) GetParser() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.Parser, func() (string, error) {
 		return c.parser()
+	})
+}
+
+func (c *mqlOllamaModel) GetServingContextLength() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.ServingContextLength, func() (int64, error) {
+		return c.servingContextLength()
 	})
 }
 
