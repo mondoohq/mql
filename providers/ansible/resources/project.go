@@ -146,17 +146,35 @@ func (r *mqlAnsibleProject) plugins() ([]any, error) {
 
 func (r *mqlAnsibleProject) manifest() (*mqlAnsibleGalaxyManifest, error) {
 	proj := ansibleProject(r.MqlRuntime)
+	if proj != nil && proj.ManifestErr != nil {
+		return nil, llx.MalformedData(proj.ManifestErr)
+	}
 	if proj == nil || proj.Manifest == nil {
 		r.Manifest.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
 	m := proj.Manifest
+	deps := make(map[string]any, len(m.Dependencies))
+	for name, version := range m.Dependencies {
+		deps[name] = version
+	}
 	res, err := CreateResource(r.MqlRuntime, "ansible.galaxy.manifest", map[string]*llx.RawData{
-		"__id":      llx.StringData(m.Path),
-		"path":      llx.StringData(m.Path),
-		"namespace": llx.StringData(m.Namespace),
-		"name":      llx.StringData(m.Name),
-		"version":   llx.StringData(m.Version),
+		"__id":          llx.StringData(m.Path),
+		"path":          llx.StringData(m.Path),
+		"namespace":     llx.StringData(m.Namespace),
+		"name":          llx.StringData(m.Name),
+		"version":       llx.StringData(m.Version),
+		"description":   llx.StringData(m.Description),
+		"authors":       llx.ArrayData(convert.SliceAnyToInterface(m.Authors), types.String),
+		"license":       llx.ArrayData(convert.SliceAnyToInterface(m.License), types.String),
+		"licenseFile":   llx.StringData(m.LicenseFile),
+		"repository":    llx.StringData(m.Repository),
+		"homepage":      llx.StringData(m.Homepage),
+		"issues":        llx.StringData(m.Issues),
+		"documentation": llx.StringData(m.Documentation),
+		"tags":          llx.ArrayData(convert.SliceAnyToInterface(m.Tags), types.String),
+		"dependencies":  llx.MapData(deps, types.String),
+		"buildIgnore":   llx.ArrayData(convert.SliceAnyToInterface(m.BuildIgnore), types.String),
 	})
 	if err != nil {
 		return nil, err
@@ -169,6 +187,100 @@ func (r *mqlAnsibleProject) lintConfig() (string, error) {
 		return proj.LintConfig, nil
 	}
 	return "", nil
+}
+
+func (r *mqlAnsibleProject) requiresAnsible() (string, error) {
+	proj := ansibleProject(r.MqlRuntime)
+	if proj != nil && proj.RequiresAnsibleErr != nil {
+		return "", llx.MalformedData(proj.RequiresAnsibleErr)
+	}
+	if proj == nil || proj.RequiresAnsible == nil {
+		r.RequiresAnsible.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *proj.RequiresAnsible, nil
+}
+
+func (r *mqlAnsibleProject) executionEnvironment() (*mqlAnsibleProjectExecutionEnvironment, error) {
+	proj := ansibleProject(r.MqlRuntime)
+	if proj != nil && proj.ExecutionEnvironmentErr != nil {
+		return nil, llx.MalformedData(proj.ExecutionEnvironmentErr)
+	}
+	if proj == nil || proj.ExecutionEnvironment == nil {
+		r.ExecutionEnvironment.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	ee := proj.ExecutionEnvironment
+	galaxy := &llx.RawData{Type: types.Dict}
+	if ee.GalaxyRequirements != nil {
+		galaxy = dictData(ee.GalaxyRequirements)
+	}
+	res, err := CreateResource(r.MqlRuntime, "ansible.project.executionEnvironment", map[string]*llx.RawData{
+		"__id":                   llx.StringData(ee.Path),
+		"path":                   llx.StringData(ee.Path),
+		"version":                llx.IntData(int64(ee.Version)),
+		"baseImage":              llx.StringData(ee.BaseImage),
+		"ansibleCore":            llx.StringData(ee.AnsibleCore),
+		"ansibleRunner":          llx.StringData(ee.AnsibleRunner),
+		"pythonRequirementsFile": llx.StringData(ee.PythonRequirementsFile),
+		"pythonRequirements":     llx.ArrayData(convert.SliceAnyToInterface(ee.PythonRequirements), types.String),
+		"systemRequirementsFile": llx.StringData(ee.SystemRequirementsFile),
+		"systemRequirements":     llx.ArrayData(convert.SliceAnyToInterface(ee.SystemRequirements), types.String),
+		"galaxyRequirementsFile": llx.StringData(ee.GalaxyRequirementsFile),
+		"galaxyRequirements":     galaxy,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAnsibleProjectExecutionEnvironment), nil
+}
+
+func (r *mqlAnsibleProject) navigator() (*mqlAnsibleProjectNavigator, error) {
+	proj := ansibleProject(r.MqlRuntime)
+	if proj != nil && proj.NavigatorErr != nil {
+		return nil, llx.MalformedData(proj.NavigatorErr)
+	}
+	if proj == nil || proj.Navigator == nil {
+		r.Navigator.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	nav := proj.Navigator
+	res, err := CreateResource(r.MqlRuntime, "ansible.project.navigator", map[string]*llx.RawData{
+		"__id":                        llx.StringData(nav.Path),
+		"path":                        llx.StringData(nav.Path),
+		"executionEnvironmentImage":   llx.StringData(nav.ExecutionEnvironmentImage),
+		"executionEnvironmentEnabled": llx.BoolDataPtr(nav.ExecutionEnvironmentEnabled),
+		"pullPolicy":                  llx.StringData(nav.PullPolicy),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAnsibleProjectNavigator), nil
+}
+
+func (r *mqlAnsibleProject) lint() (*mqlAnsibleProjectLint, error) {
+	proj := ansibleProject(r.MqlRuntime)
+	if proj != nil && proj.LintErr != nil {
+		return nil, llx.MalformedData(proj.LintErr)
+	}
+	if proj == nil || proj.Lint == nil {
+		r.Lint.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	cfg := proj.Lint
+	res, err := CreateResource(r.MqlRuntime, "ansible.project.lint", map[string]*llx.RawData{
+		"__id":         llx.StringData(cfg.Path),
+		"path":         llx.StringData(cfg.Path),
+		"profile":      llx.StringDataPtr(cfg.Profile),
+		"skipList":     llx.ArrayData(convert.SliceAnyToInterface(cfg.SkipList), types.String),
+		"warnList":     llx.ArrayData(convert.SliceAnyToInterface(cfg.WarnList), types.String),
+		"excludePaths": llx.ArrayData(convert.SliceAnyToInterface(cfg.ExcludePaths), types.String),
+		"offline":      llx.BoolDataPtr(cfg.Offline),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAnsibleProjectLint), nil
 }
 
 func (r *mqlAnsibleProject) moleculeScenarios() ([]any, error) {

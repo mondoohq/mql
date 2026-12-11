@@ -15,28 +15,31 @@ import (
 
 // The MQL type names exposed as public consts for ease of reference.
 const (
-	ResourceAnsible                    string = "ansible"
-	ResourceAnsiblePlay                string = "ansible.play"
-	ResourceAnsibleTask                string = "ansible.task"
-	ResourceAnsibleHandler             string = "ansible.handler"
-	ResourceAnsibleProject             string = "ansible.project"
-	ResourceAnsiblePlaybook            string = "ansible.playbook"
-	ResourceAnsibleRole                string = "ansible.role"
-	ResourceAnsibleRoleMeta            string = "ansible.role.meta"
-	ResourceAnsibleInventory           string = "ansible.inventory"
-	ResourceAnsibleInventoryGroup      string = "ansible.inventory.group"
-	ResourceAnsibleInventoryHost       string = "ansible.inventory.host"
-	ResourceAnsibleGalaxyRequirements  string = "ansible.galaxy.requirements"
-	ResourceAnsibleGalaxyRole          string = "ansible.galaxy.role"
-	ResourceAnsibleGalaxyCollection    string = "ansible.galaxy.collection"
-	ResourceAnsibleConfig              string = "ansible.config"
-	ResourceAnsibleVault               string = "ansible.vault"
-	ResourceAnsibleVaultFile           string = "ansible.vault.file"
-	ResourceAnsibleVaultVariable       string = "ansible.vault.variable"
-	ResourceAnsiblePlayRoleApplication string = "ansible.play.roleApplication"
-	ResourceAnsibleCollection          string = "ansible.collection"
-	ResourceAnsiblePlugin              string = "ansible.plugin"
-	ResourceAnsibleGalaxyManifest      string = "ansible.galaxy.manifest"
+	ResourceAnsible                            string = "ansible"
+	ResourceAnsiblePlay                        string = "ansible.play"
+	ResourceAnsibleTask                        string = "ansible.task"
+	ResourceAnsibleHandler                     string = "ansible.handler"
+	ResourceAnsibleProject                     string = "ansible.project"
+	ResourceAnsiblePlaybook                    string = "ansible.playbook"
+	ResourceAnsibleRole                        string = "ansible.role"
+	ResourceAnsibleRoleMeta                    string = "ansible.role.meta"
+	ResourceAnsibleInventory                   string = "ansible.inventory"
+	ResourceAnsibleInventoryGroup              string = "ansible.inventory.group"
+	ResourceAnsibleInventoryHost               string = "ansible.inventory.host"
+	ResourceAnsibleGalaxyRequirements          string = "ansible.galaxy.requirements"
+	ResourceAnsibleGalaxyRole                  string = "ansible.galaxy.role"
+	ResourceAnsibleGalaxyCollection            string = "ansible.galaxy.collection"
+	ResourceAnsibleConfig                      string = "ansible.config"
+	ResourceAnsibleVault                       string = "ansible.vault"
+	ResourceAnsibleVaultFile                   string = "ansible.vault.file"
+	ResourceAnsibleVaultVariable               string = "ansible.vault.variable"
+	ResourceAnsiblePlayRoleApplication         string = "ansible.play.roleApplication"
+	ResourceAnsibleCollection                  string = "ansible.collection"
+	ResourceAnsiblePlugin                      string = "ansible.plugin"
+	ResourceAnsibleGalaxyManifest              string = "ansible.galaxy.manifest"
+	ResourceAnsibleProjectExecutionEnvironment string = "ansible.project.executionEnvironment"
+	ResourceAnsibleProjectNavigator            string = "ansible.project.navigator"
+	ResourceAnsibleProjectLint                 string = "ansible.project.lint"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -130,6 +133,18 @@ func init() {
 		"ansible.galaxy.manifest": {
 			// to override args, implement: initAnsibleGalaxyManifest(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAnsibleGalaxyManifest,
+		},
+		"ansible.project.executionEnvironment": {
+			// to override args, implement: initAnsibleProjectExecutionEnvironment(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAnsibleProjectExecutionEnvironment,
+		},
+		"ansible.project.navigator": {
+			// to override args, implement: initAnsibleProjectNavigator(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAnsibleProjectNavigator,
+		},
+		"ansible.project.lint": {
+			// to override args, implement: initAnsibleProjectLint(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAnsibleProjectLint,
 		},
 	}
 }
@@ -412,6 +427,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ansible.project.lintConfig": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAnsibleProject).GetLintConfig()).ToDataRes(types.String)
 	},
+	"ansible.project.lint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAnsibleProject).GetLint()).ToDataRes(types.Resource("ansible.project.lint"))
+	},
+	"ansible.project.requiresAnsible": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAnsibleProject).GetRequiresAnsible()).ToDataRes(types.String)
+	},
+	"ansible.project.executionEnvironment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAnsibleProject).GetExecutionEnvironment()).ToDataRes(types.Resource("ansible.project.executionEnvironment"))
+	},
+	"ansible.project.navigator": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAnsibleProject).GetNavigator()).ToDataRes(types.Resource("ansible.project.navigator"))
+	},
 	"ansible.project.moleculeScenarios": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAnsibleProject).GetMoleculeScenarios()).ToDataRes(types.Array(types.String))
 	},
@@ -621,6 +648,102 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"ansible.galaxy.manifest.version": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAnsibleGalaxyManifest).GetVersion()).ToDataRes(types.String)
+	},
+	"ansible.galaxy.manifest.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAnsibleGalaxyManifest).GetDescription()).ToDataRes(types.String)
+	},
+	"ansible.galaxy.manifest.authors": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAnsibleGalaxyManifest).GetAuthors()).ToDataRes(types.Array(types.String))
+	},
+	"ansible.galaxy.manifest.license": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAnsibleGalaxyManifest).GetLicense()).ToDataRes(types.Array(types.String))
+	},
+	"ansible.galaxy.manifest.licenseFile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAnsibleGalaxyManifest).GetLicenseFile()).ToDataRes(types.String)
+	},
+	"ansible.galaxy.manifest.repository": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAnsibleGalaxyManifest).GetRepository()).ToDataRes(types.String)
+	},
+	"ansible.galaxy.manifest.homepage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAnsibleGalaxyManifest).GetHomepage()).ToDataRes(types.String)
+	},
+	"ansible.galaxy.manifest.issues": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAnsibleGalaxyManifest).GetIssues()).ToDataRes(types.String)
+	},
+	"ansible.galaxy.manifest.documentation": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAnsibleGalaxyManifest).GetDocumentation()).ToDataRes(types.String)
+	},
+	"ansible.galaxy.manifest.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAnsibleGalaxyManifest).GetTags()).ToDataRes(types.Array(types.String))
+	},
+	"ansible.galaxy.manifest.dependencies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAnsibleGalaxyManifest).GetDependencies()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"ansible.galaxy.manifest.buildIgnore": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAnsibleGalaxyManifest).GetBuildIgnore()).ToDataRes(types.Array(types.String))
+	},
+	"ansible.project.executionEnvironment.path": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAnsibleProjectExecutionEnvironment).GetPath()).ToDataRes(types.String)
+	},
+	"ansible.project.executionEnvironment.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAnsibleProjectExecutionEnvironment).GetVersion()).ToDataRes(types.Int)
+	},
+	"ansible.project.executionEnvironment.baseImage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAnsibleProjectExecutionEnvironment).GetBaseImage()).ToDataRes(types.String)
+	},
+	"ansible.project.executionEnvironment.ansibleCore": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAnsibleProjectExecutionEnvironment).GetAnsibleCore()).ToDataRes(types.String)
+	},
+	"ansible.project.executionEnvironment.ansibleRunner": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAnsibleProjectExecutionEnvironment).GetAnsibleRunner()).ToDataRes(types.String)
+	},
+	"ansible.project.executionEnvironment.pythonRequirementsFile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAnsibleProjectExecutionEnvironment).GetPythonRequirementsFile()).ToDataRes(types.String)
+	},
+	"ansible.project.executionEnvironment.pythonRequirements": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAnsibleProjectExecutionEnvironment).GetPythonRequirements()).ToDataRes(types.Array(types.String))
+	},
+	"ansible.project.executionEnvironment.systemRequirementsFile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAnsibleProjectExecutionEnvironment).GetSystemRequirementsFile()).ToDataRes(types.String)
+	},
+	"ansible.project.executionEnvironment.systemRequirements": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAnsibleProjectExecutionEnvironment).GetSystemRequirements()).ToDataRes(types.Array(types.String))
+	},
+	"ansible.project.executionEnvironment.galaxyRequirementsFile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAnsibleProjectExecutionEnvironment).GetGalaxyRequirementsFile()).ToDataRes(types.String)
+	},
+	"ansible.project.executionEnvironment.galaxyRequirements": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAnsibleProjectExecutionEnvironment).GetGalaxyRequirements()).ToDataRes(types.Dict)
+	},
+	"ansible.project.navigator.path": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAnsibleProjectNavigator).GetPath()).ToDataRes(types.String)
+	},
+	"ansible.project.navigator.executionEnvironmentImage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAnsibleProjectNavigator).GetExecutionEnvironmentImage()).ToDataRes(types.String)
+	},
+	"ansible.project.navigator.executionEnvironmentEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAnsibleProjectNavigator).GetExecutionEnvironmentEnabled()).ToDataRes(types.Bool)
+	},
+	"ansible.project.navigator.pullPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAnsibleProjectNavigator).GetPullPolicy()).ToDataRes(types.String)
+	},
+	"ansible.project.lint.path": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAnsibleProjectLint).GetPath()).ToDataRes(types.String)
+	},
+	"ansible.project.lint.profile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAnsibleProjectLint).GetProfile()).ToDataRes(types.String)
+	},
+	"ansible.project.lint.skipList": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAnsibleProjectLint).GetSkipList()).ToDataRes(types.Array(types.String))
+	},
+	"ansible.project.lint.warnList": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAnsibleProjectLint).GetWarnList()).ToDataRes(types.Array(types.String))
+	},
+	"ansible.project.lint.excludePaths": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAnsibleProjectLint).GetExcludePaths()).ToDataRes(types.Array(types.String))
+	},
+	"ansible.project.lint.offline": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAnsibleProjectLint).GetOffline()).ToDataRes(types.Bool)
 	},
 }
 
@@ -932,6 +1055,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ansible.project.lintConfig": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAnsibleProject).LintConfig, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ansible.project.lint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAnsibleProject).Lint, ok = plugin.RawToTValue[*mqlAnsibleProjectLint](v.Value, v.Error)
+		return
+	},
+	"ansible.project.requiresAnsible": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAnsibleProject).RequiresAnsible, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ansible.project.executionEnvironment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAnsibleProject).ExecutionEnvironment, ok = plugin.RawToTValue[*mqlAnsibleProjectExecutionEnvironment](v.Value, v.Error)
+		return
+	},
+	"ansible.project.navigator": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAnsibleProject).Navigator, ok = plugin.RawToTValue[*mqlAnsibleProjectNavigator](v.Value, v.Error)
 		return
 	},
 	"ansible.project.moleculeScenarios": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1280,6 +1419,146 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ansible.galaxy.manifest.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAnsibleGalaxyManifest).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ansible.galaxy.manifest.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAnsibleGalaxyManifest).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ansible.galaxy.manifest.authors": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAnsibleGalaxyManifest).Authors, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ansible.galaxy.manifest.license": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAnsibleGalaxyManifest).License, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ansible.galaxy.manifest.licenseFile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAnsibleGalaxyManifest).LicenseFile, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ansible.galaxy.manifest.repository": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAnsibleGalaxyManifest).Repository, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ansible.galaxy.manifest.homepage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAnsibleGalaxyManifest).Homepage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ansible.galaxy.manifest.issues": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAnsibleGalaxyManifest).Issues, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ansible.galaxy.manifest.documentation": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAnsibleGalaxyManifest).Documentation, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ansible.galaxy.manifest.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAnsibleGalaxyManifest).Tags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ansible.galaxy.manifest.dependencies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAnsibleGalaxyManifest).Dependencies, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"ansible.galaxy.manifest.buildIgnore": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAnsibleGalaxyManifest).BuildIgnore, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ansible.project.executionEnvironment.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAnsibleProjectExecutionEnvironment).__id, ok = v.Value.(string)
+		return
+	},
+	"ansible.project.executionEnvironment.path": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAnsibleProjectExecutionEnvironment).Path, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ansible.project.executionEnvironment.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAnsibleProjectExecutionEnvironment).Version, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ansible.project.executionEnvironment.baseImage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAnsibleProjectExecutionEnvironment).BaseImage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ansible.project.executionEnvironment.ansibleCore": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAnsibleProjectExecutionEnvironment).AnsibleCore, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ansible.project.executionEnvironment.ansibleRunner": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAnsibleProjectExecutionEnvironment).AnsibleRunner, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ansible.project.executionEnvironment.pythonRequirementsFile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAnsibleProjectExecutionEnvironment).PythonRequirementsFile, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ansible.project.executionEnvironment.pythonRequirements": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAnsibleProjectExecutionEnvironment).PythonRequirements, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ansible.project.executionEnvironment.systemRequirementsFile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAnsibleProjectExecutionEnvironment).SystemRequirementsFile, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ansible.project.executionEnvironment.systemRequirements": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAnsibleProjectExecutionEnvironment).SystemRequirements, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ansible.project.executionEnvironment.galaxyRequirementsFile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAnsibleProjectExecutionEnvironment).GalaxyRequirementsFile, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ansible.project.executionEnvironment.galaxyRequirements": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAnsibleProjectExecutionEnvironment).GalaxyRequirements, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"ansible.project.navigator.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAnsibleProjectNavigator).__id, ok = v.Value.(string)
+		return
+	},
+	"ansible.project.navigator.path": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAnsibleProjectNavigator).Path, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ansible.project.navigator.executionEnvironmentImage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAnsibleProjectNavigator).ExecutionEnvironmentImage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ansible.project.navigator.executionEnvironmentEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAnsibleProjectNavigator).ExecutionEnvironmentEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ansible.project.navigator.pullPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAnsibleProjectNavigator).PullPolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ansible.project.lint.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAnsibleProjectLint).__id, ok = v.Value.(string)
+		return
+	},
+	"ansible.project.lint.path": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAnsibleProjectLint).Path, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ansible.project.lint.profile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAnsibleProjectLint).Profile, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ansible.project.lint.skipList": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAnsibleProjectLint).SkipList, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ansible.project.lint.warnList": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAnsibleProjectLint).WarnList, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ansible.project.lint.excludePaths": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAnsibleProjectLint).ExcludePaths, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ansible.project.lint.offline": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAnsibleProjectLint).Offline, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 }
@@ -1903,18 +2182,22 @@ type mqlAnsibleProject struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlAnsibleProjectInternal it will be used here
-	Path              plugin.TValue[string]
-	Playbooks         plugin.TValue[[]any]
-	Roles             plugin.TValue[[]any]
-	Inventory         plugin.TValue[*mqlAnsibleInventory]
-	Requirements      plugin.TValue[*mqlAnsibleGalaxyRequirements]
-	Collections       plugin.TValue[[]any]
-	Plugins           plugin.TValue[[]any]
-	Manifest          plugin.TValue[*mqlAnsibleGalaxyManifest]
-	Config            plugin.TValue[*mqlAnsibleConfig]
-	Vault             plugin.TValue[*mqlAnsibleVault]
-	LintConfig        plugin.TValue[string]
-	MoleculeScenarios plugin.TValue[[]any]
+	Path                 plugin.TValue[string]
+	Playbooks            plugin.TValue[[]any]
+	Roles                plugin.TValue[[]any]
+	Inventory            plugin.TValue[*mqlAnsibleInventory]
+	Requirements         plugin.TValue[*mqlAnsibleGalaxyRequirements]
+	Collections          plugin.TValue[[]any]
+	Plugins              plugin.TValue[[]any]
+	Manifest             plugin.TValue[*mqlAnsibleGalaxyManifest]
+	Config               plugin.TValue[*mqlAnsibleConfig]
+	Vault                plugin.TValue[*mqlAnsibleVault]
+	LintConfig           plugin.TValue[string]
+	Lint                 plugin.TValue[*mqlAnsibleProjectLint]
+	RequiresAnsible      plugin.TValue[string]
+	ExecutionEnvironment plugin.TValue[*mqlAnsibleProjectExecutionEnvironment]
+	Navigator            plugin.TValue[*mqlAnsibleProjectNavigator]
+	MoleculeScenarios    plugin.TValue[[]any]
 }
 
 // createAnsibleProject creates a new instance of this resource
@@ -2100,6 +2383,60 @@ func (c *mqlAnsibleProject) GetVault() *plugin.TValue[*mqlAnsibleVault] {
 func (c *mqlAnsibleProject) GetLintConfig() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.LintConfig, func() (string, error) {
 		return c.lintConfig()
+	})
+}
+
+func (c *mqlAnsibleProject) GetLint() *plugin.TValue[*mqlAnsibleProjectLint] {
+	return plugin.GetOrCompute[*mqlAnsibleProjectLint](&c.Lint, func() (*mqlAnsibleProjectLint, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ansible.project", c.__id, "lint")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAnsibleProjectLint), nil
+			}
+		}
+
+		return c.lint()
+	})
+}
+
+func (c *mqlAnsibleProject) GetRequiresAnsible() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.RequiresAnsible, func() (string, error) {
+		return c.requiresAnsible()
+	})
+}
+
+func (c *mqlAnsibleProject) GetExecutionEnvironment() *plugin.TValue[*mqlAnsibleProjectExecutionEnvironment] {
+	return plugin.GetOrCompute[*mqlAnsibleProjectExecutionEnvironment](&c.ExecutionEnvironment, func() (*mqlAnsibleProjectExecutionEnvironment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ansible.project", c.__id, "executionEnvironment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAnsibleProjectExecutionEnvironment), nil
+			}
+		}
+
+		return c.executionEnvironment()
+	})
+}
+
+func (c *mqlAnsibleProject) GetNavigator() *plugin.TValue[*mqlAnsibleProjectNavigator] {
+	return plugin.GetOrCompute[*mqlAnsibleProjectNavigator](&c.Navigator, func() (*mqlAnsibleProjectNavigator, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ansible.project", c.__id, "navigator")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAnsibleProjectNavigator), nil
+			}
+		}
+
+		return c.navigator()
 	})
 }
 
@@ -3207,10 +3544,21 @@ type mqlAnsibleGalaxyManifest struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlAnsibleGalaxyManifestInternal it will be used here
-	Path      plugin.TValue[string]
-	Namespace plugin.TValue[string]
-	Name      plugin.TValue[string]
-	Version   plugin.TValue[string]
+	Path          plugin.TValue[string]
+	Namespace     plugin.TValue[string]
+	Name          plugin.TValue[string]
+	Version       plugin.TValue[string]
+	Description   plugin.TValue[string]
+	Authors       plugin.TValue[[]any]
+	License       plugin.TValue[[]any]
+	LicenseFile   plugin.TValue[string]
+	Repository    plugin.TValue[string]
+	Homepage      plugin.TValue[string]
+	Issues        plugin.TValue[string]
+	Documentation plugin.TValue[string]
+	Tags          plugin.TValue[[]any]
+	Dependencies  plugin.TValue[map[string]any]
+	BuildIgnore   plugin.TValue[[]any]
 }
 
 // createAnsibleGalaxyManifest creates a new instance of this resource
@@ -3259,4 +3607,270 @@ func (c *mqlAnsibleGalaxyManifest) GetName() *plugin.TValue[string] {
 
 func (c *mqlAnsibleGalaxyManifest) GetVersion() *plugin.TValue[string] {
 	return &c.Version
+}
+
+func (c *mqlAnsibleGalaxyManifest) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAnsibleGalaxyManifest) GetAuthors() *plugin.TValue[[]any] {
+	return &c.Authors
+}
+
+func (c *mqlAnsibleGalaxyManifest) GetLicense() *plugin.TValue[[]any] {
+	return &c.License
+}
+
+func (c *mqlAnsibleGalaxyManifest) GetLicenseFile() *plugin.TValue[string] {
+	return &c.LicenseFile
+}
+
+func (c *mqlAnsibleGalaxyManifest) GetRepository() *plugin.TValue[string] {
+	return &c.Repository
+}
+
+func (c *mqlAnsibleGalaxyManifest) GetHomepage() *plugin.TValue[string] {
+	return &c.Homepage
+}
+
+func (c *mqlAnsibleGalaxyManifest) GetIssues() *plugin.TValue[string] {
+	return &c.Issues
+}
+
+func (c *mqlAnsibleGalaxyManifest) GetDocumentation() *plugin.TValue[string] {
+	return &c.Documentation
+}
+
+func (c *mqlAnsibleGalaxyManifest) GetTags() *plugin.TValue[[]any] {
+	return &c.Tags
+}
+
+func (c *mqlAnsibleGalaxyManifest) GetDependencies() *plugin.TValue[map[string]any] {
+	return &c.Dependencies
+}
+
+func (c *mqlAnsibleGalaxyManifest) GetBuildIgnore() *plugin.TValue[[]any] {
+	return &c.BuildIgnore
+}
+
+// mqlAnsibleProjectExecutionEnvironment for the ansible.project.executionEnvironment resource
+type mqlAnsibleProjectExecutionEnvironment struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAnsibleProjectExecutionEnvironmentInternal it will be used here
+	Path                   plugin.TValue[string]
+	Version                plugin.TValue[int64]
+	BaseImage              plugin.TValue[string]
+	AnsibleCore            plugin.TValue[string]
+	AnsibleRunner          plugin.TValue[string]
+	PythonRequirementsFile plugin.TValue[string]
+	PythonRequirements     plugin.TValue[[]any]
+	SystemRequirementsFile plugin.TValue[string]
+	SystemRequirements     plugin.TValue[[]any]
+	GalaxyRequirementsFile plugin.TValue[string]
+	GalaxyRequirements     plugin.TValue[any]
+}
+
+// createAnsibleProjectExecutionEnvironment creates a new instance of this resource
+func createAnsibleProjectExecutionEnvironment(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAnsibleProjectExecutionEnvironment{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ansible.project.executionEnvironment", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAnsibleProjectExecutionEnvironment) MqlName() string {
+	return "ansible.project.executionEnvironment"
+}
+
+func (c *mqlAnsibleProjectExecutionEnvironment) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAnsibleProjectExecutionEnvironment) GetPath() *plugin.TValue[string] {
+	return &c.Path
+}
+
+func (c *mqlAnsibleProjectExecutionEnvironment) GetVersion() *plugin.TValue[int64] {
+	return &c.Version
+}
+
+func (c *mqlAnsibleProjectExecutionEnvironment) GetBaseImage() *plugin.TValue[string] {
+	return &c.BaseImage
+}
+
+func (c *mqlAnsibleProjectExecutionEnvironment) GetAnsibleCore() *plugin.TValue[string] {
+	return &c.AnsibleCore
+}
+
+func (c *mqlAnsibleProjectExecutionEnvironment) GetAnsibleRunner() *plugin.TValue[string] {
+	return &c.AnsibleRunner
+}
+
+func (c *mqlAnsibleProjectExecutionEnvironment) GetPythonRequirementsFile() *plugin.TValue[string] {
+	return &c.PythonRequirementsFile
+}
+
+func (c *mqlAnsibleProjectExecutionEnvironment) GetPythonRequirements() *plugin.TValue[[]any] {
+	return &c.PythonRequirements
+}
+
+func (c *mqlAnsibleProjectExecutionEnvironment) GetSystemRequirementsFile() *plugin.TValue[string] {
+	return &c.SystemRequirementsFile
+}
+
+func (c *mqlAnsibleProjectExecutionEnvironment) GetSystemRequirements() *plugin.TValue[[]any] {
+	return &c.SystemRequirements
+}
+
+func (c *mqlAnsibleProjectExecutionEnvironment) GetGalaxyRequirementsFile() *plugin.TValue[string] {
+	return &c.GalaxyRequirementsFile
+}
+
+func (c *mqlAnsibleProjectExecutionEnvironment) GetGalaxyRequirements() *plugin.TValue[any] {
+	return &c.GalaxyRequirements
+}
+
+// mqlAnsibleProjectNavigator for the ansible.project.navigator resource
+type mqlAnsibleProjectNavigator struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAnsibleProjectNavigatorInternal it will be used here
+	Path                        plugin.TValue[string]
+	ExecutionEnvironmentImage   plugin.TValue[string]
+	ExecutionEnvironmentEnabled plugin.TValue[bool]
+	PullPolicy                  plugin.TValue[string]
+}
+
+// createAnsibleProjectNavigator creates a new instance of this resource
+func createAnsibleProjectNavigator(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAnsibleProjectNavigator{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ansible.project.navigator", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAnsibleProjectNavigator) MqlName() string {
+	return "ansible.project.navigator"
+}
+
+func (c *mqlAnsibleProjectNavigator) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAnsibleProjectNavigator) GetPath() *plugin.TValue[string] {
+	return &c.Path
+}
+
+func (c *mqlAnsibleProjectNavigator) GetExecutionEnvironmentImage() *plugin.TValue[string] {
+	return &c.ExecutionEnvironmentImage
+}
+
+func (c *mqlAnsibleProjectNavigator) GetExecutionEnvironmentEnabled() *plugin.TValue[bool] {
+	return &c.ExecutionEnvironmentEnabled
+}
+
+func (c *mqlAnsibleProjectNavigator) GetPullPolicy() *plugin.TValue[string] {
+	return &c.PullPolicy
+}
+
+// mqlAnsibleProjectLint for the ansible.project.lint resource
+type mqlAnsibleProjectLint struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAnsibleProjectLintInternal it will be used here
+	Path         plugin.TValue[string]
+	Profile      plugin.TValue[string]
+	SkipList     plugin.TValue[[]any]
+	WarnList     plugin.TValue[[]any]
+	ExcludePaths plugin.TValue[[]any]
+	Offline      plugin.TValue[bool]
+}
+
+// createAnsibleProjectLint creates a new instance of this resource
+func createAnsibleProjectLint(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAnsibleProjectLint{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ansible.project.lint", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAnsibleProjectLint) MqlName() string {
+	return "ansible.project.lint"
+}
+
+func (c *mqlAnsibleProjectLint) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAnsibleProjectLint) GetPath() *plugin.TValue[string] {
+	return &c.Path
+}
+
+func (c *mqlAnsibleProjectLint) GetProfile() *plugin.TValue[string] {
+	return &c.Profile
+}
+
+func (c *mqlAnsibleProjectLint) GetSkipList() *plugin.TValue[[]any] {
+	return &c.SkipList
+}
+
+func (c *mqlAnsibleProjectLint) GetWarnList() *plugin.TValue[[]any] {
+	return &c.WarnList
+}
+
+func (c *mqlAnsibleProjectLint) GetExcludePaths() *plugin.TValue[[]any] {
+	return &c.ExcludePaths
+}
+
+func (c *mqlAnsibleProjectLint) GetOffline() *plugin.TValue[bool] {
+	return &c.Offline
 }
