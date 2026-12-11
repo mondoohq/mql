@@ -7,6 +7,7 @@ import (
 	"errors"
 	"maps"
 	"path"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -88,6 +89,9 @@ type dockerfileEval struct {
 	meta *dockerfileVars
 	// stages are the evaluated stages by lowercased stage name
 	stages map[string]*dockerfileStageEval
+	// backtickEscape is set by the backtick escape directive of Dockerfiles
+	// for Windows images
+	backtickEscape bool
 	// globalDefaults are the defaults of the global ARGs, per ARG
 	// instruction and pair; nil for an ARG without one
 	globalDefaults [][]*string
@@ -98,16 +102,19 @@ type dockerfileStageEval struct {
 	vars *dockerfileVars
 	// runsAsRoot is the stage's effective user resolution
 	runsAsRoot bool
+	// shell is how the stage's shell-form commands are tokenized
+	shell shellSyntax
 }
 
-func newDockerfileEval(escapeToken rune, metaArgs []instructions.ArgCommand) *dockerfileEval {
-	keep := shell.NewLex(escapeToken)
+func newDockerfileEval(escapeChar rune, metaArgs []instructions.ArgCommand) *dockerfileEval {
+	keep := shell.NewLex(escapeChar)
 	keep.SkipUnsetEnv = true
 	e := &dockerfileEval{
-		keep:   keep,
-		build:  shell.NewLex(escapeToken),
-		meta:   newDockerfileVars(),
-		stages: map[string]*dockerfileStageEval{},
+		keep:           keep,
+		backtickEscape: escapeChar == '`',
+		build:          shell.NewLex(escapeChar),
+		meta:           newDockerfileVars(),
+		stages:         map[string]*dockerfileStageEval{},
 	}
 	for _, cmd := range metaArgs {
 		defaults := make([]*string, len(cmd.Args))
@@ -168,6 +175,8 @@ type stageEval struct {
 	// parentRunsAsRoot is the effective user resolution of the stage this one
 	// is built FROM; true for an external image, whose USER is not visible
 	parentRunsAsRoot bool
+	// shell is how shell-form commands are tokenized at this point
+	shell shellSyntax
 }
 
 // startStage resolves the stage's base image with the global ARGs and, when
@@ -180,7 +189,11 @@ func (e *dockerfileEval) startStage(stage instructions.Stage) (*stageEval, strin
 	}
 
 	s := &stageEval{dockerfileEval: e, vars: newDockerfileVars(), parentRunsAsRoot: true}
+	if e.backtickEscape {
+		s.shell = shellEither
+	}
 	if parent, ok := e.stages[strings.ToLower(baseName)]; ok {
+		s.shell = parent.shell
 		s.vars = parent.vars.clone()
 		s.parentRunsAsRoot = parent.runsAsRoot
 	}
@@ -192,7 +205,7 @@ func (e *dockerfileEval) finishStage(stage instructions.Stage, s *stageEval, run
 	if stage.Name == "" {
 		return
 	}
-	e.stages[strings.ToLower(stage.Name)] = &dockerfileStageEval{vars: s.vars, runsAsRoot: runsAsRoot}
+	e.stages[strings.ToLower(stage.Name)] = &dockerfileStageEval{vars: s.vars, runsAsRoot: runsAsRoot, shell: s.shell}
 }
 
 // env applies an ENV pair and returns its value as the build sets it.
@@ -382,6 +395,12 @@ func parseExposePort(spec string) ([]dockerfilePort, error) {
 	return res, nil
 }
 
+// heredocNonShells are interpreters whose scripts are not shell. A heredoc
+// that starts with a shebang naming one yields no shell commands; any other
+// shebang is parsed as shell, so an unrecognized interpreter can't hide its
+// commands.
+var heredocNonShells = regexp.MustCompile(`^(python[0-9.]*|node(js)?|deno|bun|perl[0-9.]*|ruby[0-9.]*|php[0-9.]*|lua[0-9.]*|Rscript|tclsh[0-9.]*)$`)
+
 // heredocShells are the interpreters whose heredoc input is a script the
 // build runs, rather than data.
 var heredocShells = map[string]struct{}{
@@ -394,18 +413,23 @@ var heredocShells = map[string]struct{}{
 // the heredoc body; otherwise the instruction line and the heredoc bodies
 // form one shell script, where a heredoc is the input of a command and
 // counts as commands only when that command is a shell.
-func (p *mqlDockerFile) runScript(cmd *instructions.RunCommand) (script string, argvs [][]string) {
+func (p *mqlDockerFile) runScript(cmd *instructions.RunCommand, syntax shellSyntax) (script string, argvs [][]string) {
 	if !cmd.PrependShell {
-		return p.execFormScript(cmd.Location(), cmd.CmdLine), cmdLineArgvs(cmd.CmdLine, true)
+		return p.execFormScript(cmd.Location(), cmd.CmdLine), cmdLineArgvs(cmd.CmdLine, true, syntax)
 	}
 	if len(cmd.Files) == 0 || len(cmd.CmdLine) != 1 {
-		return strings.Join(cmd.CmdLine, "\n"), cmdLineArgvs(cmd.CmdLine, false)
+		return strings.Join(cmd.CmdLine, "\n"), cmdLineArgvs(cmd.CmdLine, false, syntax)
 	}
 
 	line := cmd.CmdLine[0]
 	if parser.MustParseHeredoc(line) != nil {
 		data := heredocData(cmd.Files[0])
-		return data, parseShellCommands(data)
+		// a heredoc that starts with a shebang runs as a file with that
+		// interpreter (BuildKit dispatchRun), so only a shell's is commands
+		if interp, ok := shebangInterpreter(data); ok && heredocNonShells.MatchString(interp) {
+			return data, nil
+		}
+		return data, parseShellCommandsFor(data, syntax)
 	}
 
 	var b strings.Builder
@@ -443,6 +467,41 @@ func (p *mqlDockerFile) runScript(cmd *instructions.RunCommand) (script string, 
 	return b.String(), argvs
 }
 
+// envValueOptions are the env(1) options that take the next word as their
+// value (GNU coreutils 9.1).
+var envValueOptions = map[string]bool{"-u": true, "--unset": true, "-C": true, "--chdir": true}
+
+// shebangInterpreter returns the program a script's `#!` line runs, looking
+// through `env` (`#!/usr/bin/env -S python3 -u` is python3) and its variable
+// assignments and options.
+func shebangInterpreter(script string) (string, bool) {
+	line, ok := strings.CutPrefix(script, "#!")
+	if !ok {
+		return "", false
+	}
+	line, _, _ = strings.Cut(line, "\n")
+	fields := strings.Fields(line)
+	if len(fields) == 0 {
+		return "", false
+	}
+	interp := path.Base(fields[0])
+	if interp == "env" {
+		args := fields[1:]
+		for i := 0; i < len(args); i++ {
+			f := args[i]
+			switch {
+			case envValueOptions[f]:
+				i++
+			case strings.HasPrefix(f, "-") || shellEnvAssignment.MatchString(f):
+			default:
+				return path.Base(f), true
+			}
+		}
+		return "", false
+	}
+	return interp, true
+}
+
 func heredocData(f instructions.ShellInlineFile) string {
 	if f.Chomp {
 		return parser.ChompHeredocContent(f.Data)
@@ -452,12 +511,12 @@ func heredocData(f instructions.ShellInlineFile) string {
 
 // cmdLineArgvs returns the commands of a RUN, CMD or ENTRYPOINT line: the argv
 // itself in exec form, the parsed shell commands in shell form.
-func cmdLineArgvs(cmdLine []string, execForm bool) [][]string {
+func cmdLineArgvs(cmdLine []string, execForm bool, syntax shellSyntax) [][]string {
 	if execForm {
 		if len(cmdLine) == 0 {
 			return nil
 		}
 		return [][]string{cmdLine}
 	}
-	return parseShellCommands(strings.Join(cmdLine, " "))
+	return parseShellCommandsFor(strings.Join(cmdLine, " "), syntax)
 }
