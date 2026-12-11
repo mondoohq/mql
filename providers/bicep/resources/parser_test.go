@@ -46,10 +46,12 @@ output rgId string = rg.id
 	assert.Len(t, result.outputs, 1)
 }
 
+// Synthetic: Bicep deploys a file without `targetScope` at resource group
+// scope, so the parser must report that rather than an empty string.
 func TestParseBicepNoTargetScope(t *testing.T) {
 	input := `param name string`
 	result := parseBicep(input)
-	assert.Equal(t, "", result.targetScope)
+	assert.Equal(t, "resourceGroup", result.targetScope)
 	assert.Len(t, result.parameters, 1)
 }
 
@@ -328,6 +330,38 @@ func TestParseResourceDecl(t *testing.T) {
 		require.NotNil(t, res)
 		assert.True(t, res.existing)
 		assert.Equal(t, "vnet", res.symbolicName)
+	})
+
+	// Synthetic: `existing` combined with a loop, and on a nested child
+	// declared inside a parent body.
+	t.Run("existing resource in a loop", func(t *testing.T) {
+		input := `resource vnets 'Microsoft.Network/virtualNetworks@2023-04-01' existing = [for name in vnetNames: {
+  name: name
+}]`
+		res, _ := parseResourceDecl(splitLines(input), 0, nil)
+		require.NotNil(t, res)
+		assert.True(t, res.existing)
+		assert.True(t, res.loop.isLoop)
+	})
+
+	t.Run("existing nested child resource", func(t *testing.T) {
+		input := `resource kv 'Microsoft.KeyVault/vaults@2023-02-01' existing = {
+  name: 'kv1'
+  resource secret 'secrets' existing = {
+    name: 'adminPassword'
+  }
+  resource newSecret 'secrets' = {
+    name: 'other'
+  }
+}`
+		res, _ := parseResourceDecl(splitLines(input), 0, nil)
+		require.NotNil(t, res)
+		assert.True(t, res.existing)
+		require.Len(t, res.nested, 2)
+		assert.Equal(t, "secret", res.nested[0].symbolicName)
+		assert.True(t, res.nested[0].existing)
+		assert.Equal(t, "newSecret", res.nested[1].symbolicName)
+		assert.False(t, res.nested[1].existing)
 	})
 
 	t.Run("resource with condition", func(t *testing.T) {

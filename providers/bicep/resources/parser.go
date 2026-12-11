@@ -156,6 +156,10 @@ type parsedImport struct {
 // symbol shadows the bare name — so both spellings have to match.
 const decNS = `@(?:sys\.)?`
 
+// defaultTargetScope is the scope Bicep deploys a file at when it has no
+// `targetScope` statement.
+const defaultTargetScope = "resourceGroup"
+
 var (
 	targetScopeRe = regexp.MustCompile(`(?m)^targetScope\s*=\s*'([^']+)'`)
 	// paramRe captures only the parameter NAME and the remainder of the
@@ -280,7 +284,9 @@ func parseBicep(content string) *parsedBicepFile {
 	// than removing content that isn't part of the deployment.
 	content = stripBlockComments(content)
 
-	// Target scope
+	// Target scope. A file without a `targetScope` statement deploys at
+	// resource group scope, which is Bicep's default.
+	result.targetScope = defaultTargetScope
 	if m := targetScopeRe.FindStringSubmatch(content); len(m) > 1 {
 		result.targetScope = m[1]
 	}

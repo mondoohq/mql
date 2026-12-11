@@ -131,7 +131,6 @@ func (s *Service) connect(req *plugin.ConnectReq, callback plugin.ProviderCallba
 
 func (s *Service) detect(asset *inventory.Asset, conn *connection.BicepConnection) error {
 	asset.Id = conn.Conf.Type
-	asset.Name = conn.Conf.Host
 
 	asset.Platform = &inventory.Platform{
 		TechnologyUrlSegments: []string{"iac", "bicep", "template"},
@@ -148,7 +147,9 @@ func (s *Service) detect(asset *inventory.Asset, conn *connection.BicepConnectio
 			asset.Id = platformID
 			asset.Connections[0].PlatformId = platformID
 			asset.PlatformIds = []string{platformID}
-			asset.Name = "Bicep file " + org + "/" + repo
+			if asset.Name == "" {
+				asset.Name = assetNamePrefix(conn) + org + "/" + repo
+			}
 			return nil
 		}
 	}
@@ -162,11 +163,25 @@ func (s *Service) detect(asset *inventory.Asset, conn *connection.BicepConnectio
 		platformID := "//platformid.api.mondoo.app/runtime/bicep/hash/" + hash
 		asset.Connections[0].PlatformId = platformID
 		asset.PlatformIds = []string{platformID}
-		asset.Name = "Bicep file " + parseNameFromPath(projectPath)
+		if asset.Name == "" {
+			asset.Name = assetNamePrefix(conn) + parseNameFromPath(projectPath)
+		}
 		return nil
 	}
 
+	if asset.Name == "" {
+		asset.Name = conn.Conf.Host
+	}
 	return nil
+}
+
+// assetNamePrefix names what the asset holds: Bicep source, or only ARM
+// template JSON.
+func assetNamePrefix(conn *connection.BicepConnection) string {
+	if len(conn.BicepFiles()) == 0 && len(conn.BicepParamFiles()) == 0 && len(conn.ARMTemplates()) > 0 {
+		return "ARM template "
+	}
+	return "Bicep file "
 }
 
 func (s *Service) MockConnect(req *plugin.ConnectReq, callback plugin.ProviderCallback) (*plugin.ConnectRes, error) {
