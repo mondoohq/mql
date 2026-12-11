@@ -276,3 +276,22 @@ func TestMicroDropletArgs_ForkLineage(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, root["forkId"].Value)
 }
+
+func TestMicroVMEgressRuleArgs(t *testing.T) {
+	// Synthetic: one domain rule and one address rule in the API shape; the
+	// live account has no Micro Droplets.
+	var p godo.MicroVMEgressPolicy
+	require.NoError(t, json.Unmarshal([]byte(`{"rules":[{"domain":"api.example.com"},{"ip":"192.0.2.10"}]}`), &p))
+	require.Len(t, p.Rules, 2)
+
+	d, err := microVMEgressRuleArgs("md-1", p.Rules[0])
+	require.NoError(t, err)
+	assert.Equal(t, "api.example.com", d["domain"].Value)
+	assert.Nil(t, d["ip"].Value)
+
+	ip, err := microVMEgressRuleArgs("md-1", p.Rules[1])
+	require.NoError(t, err)
+	assert.Nil(t, ip["domain"].Value)
+	assert.Equal(t, "192.0.2.10", ip["ip"].Value)
+	assert.NotEqual(t, d["__id"].Value, ip["__id"].Value)
+}

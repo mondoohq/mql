@@ -195,6 +195,69 @@ func componentRuntime(c godo.AppComponentSpec) appComponentRuntime {
 	return rt
 }
 
+// appComponentOps is how a component is built, started, health checked,
+// and stopped. Members a component type lacks, or its spec leaves unset, are
+// null rather than an invented empty value.
+type appComponentOps struct {
+	protocol                    *llx.RawData
+	healthCheckHTTPPath         *llx.RawData
+	healthCheckPort             *llx.RawData
+	livenessHealthCheckHTTPPath *llx.RawData
+	terminationGracePeriod      *llx.RawData
+	dockerfilePath              *llx.RawData
+}
+
+// componentOps reads the build, run, health check, and termination settings
+// of a component.
+func componentOps(c godo.AppComponentSpec) appComponentOps {
+	ops := appComponentOps{
+		protocol:                    llx.NilData,
+		healthCheckHTTPPath:         llx.NilData,
+		healthCheckPort:             llx.NilData,
+		livenessHealthCheckHTTPPath: llx.NilData,
+		terminationGracePeriod:      llx.NilData,
+		dockerfilePath:              llx.NilData,
+	}
+	liveness := func(h *godo.HealthCheckSpec) {
+		if h != nil {
+			ops.livenessHealthCheckHTTPPath = stringOrNull(h.HTTPPath)
+		}
+	}
+	switch t := c.(type) {
+	case *godo.AppServiceSpec:
+		ops.protocol = stringOrNull(string(t.Protocol))
+		if t.HealthCheck != nil {
+			// http_path replaced the deprecated path; a spec written before
+			// the rename still carries only the old one.
+			path := t.HealthCheck.HTTPPath
+			if path == "" {
+				path = t.HealthCheck.Path
+			}
+			ops.healthCheckHTTPPath = stringOrNull(path)
+			ops.healthCheckPort = intOrNull(t.HealthCheck.Port)
+		}
+		liveness(t.LivenessHealthCheck)
+		if t.Termination != nil {
+			ops.terminationGracePeriod = intOrNull(int64(t.Termination.GracePeriodSeconds))
+		}
+		ops.dockerfilePath = stringOrNull(t.DockerfilePath)
+	case *godo.AppWorkerSpec:
+		liveness(t.LivenessHealthCheck)
+		if t.Termination != nil {
+			ops.terminationGracePeriod = intOrNull(int64(t.Termination.GracePeriodSeconds))
+		}
+		ops.dockerfilePath = stringOrNull(t.DockerfilePath)
+	case *godo.AppJobSpec:
+		if t.Termination != nil {
+			ops.terminationGracePeriod = intOrNull(int64(t.Termination.GracePeriodSeconds))
+		}
+		ops.dockerfilePath = stringOrNull(t.DockerfilePath)
+	case *godo.AppStaticSiteSpec:
+		ops.dockerfilePath = stringOrNull(t.DockerfilePath)
+	}
+	return ops
+}
+
 // appComponentSpecs returns the components of an app spec, leaving out
 // database components, which have no source, sizing or routes.
 func appComponentSpecs(spec *godo.AppSpec) []godo.AppComponentSpec {
@@ -227,6 +290,7 @@ func (r *mqlDigitaloceanApp) components() ([]any, error) {
 		}
 		src := componentSource(c)
 		rt := componentRuntime(c)
+		ops := componentOps(c)
 		res, err := CreateResource(r.MqlRuntime, "digitalocean.app.component", map[string]*llx.RawData{
 			"__id":                          llx.StringData(id),
 			"appId":                         llx.StringData(appID),
@@ -248,6 +312,12 @@ func (r *mqlDigitaloceanApp) components() ([]any, error) {
 			"httpPort":                      llx.IntDataPtr(rt.httpPort),
 			"internalPorts":                 llx.ArrayData(rt.internalPorts, types.Int),
 			"routes":                        llx.ArrayData(componentRoutes(r.cacheSpec, c.GetName(), rt.routes), types.String),
+			"protocol":                      ops.protocol,
+			"healthCheckHttpPath":           ops.healthCheckHTTPPath,
+			"healthCheckPort":               ops.healthCheckPort,
+			"livenessHealthCheckHttpPath":   ops.livenessHealthCheckHTTPPath,
+			"terminationGracePeriodSeconds": ops.terminationGracePeriod,
+			"dockerfilePath":                ops.dockerfilePath,
 		})
 		if err != nil {
 			return nil, err

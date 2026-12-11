@@ -31,15 +31,21 @@ func (r *mqlDigitaloceanDatabase) users() ([]any, error) {
 
 	all := make([]any, 0, len(users))
 	for _, u := range users {
+		kafkaGrants, opensearchGrants, err := databaseUserGrants(r.MqlRuntime, r.Id.Data, &u)
+		if err != nil {
+			return nil, err
+		}
 		res, err := CreateResource(r.MqlRuntime, "digitalocean.database.user", map[string]*llx.RawData{
-			"databaseId":     llx.StringData(r.Id.Data),
-			"name":           llx.StringData(u.Name),
-			"role":           llx.StringData(u.Role),
-			"authPlugin":     llx.StringData(databaseUserAuthPlugin(&u)),
-			"kafkaAcls":      llx.ArrayData(databaseUserKafkaAcls(&u), types.Dict),
-			"opensearchAcls": llx.ArrayData(databaseUserOpenSearchAcls(&u), types.Dict),
-			"mongoDatabases": llx.ArrayData(databaseUserMongoDatabases(&u), types.String),
-			"mongoRole":      llx.StringData(databaseUserMongoRole(&u)),
+			"databaseId":            llx.StringData(r.Id.Data),
+			"name":                  llx.StringData(u.Name),
+			"role":                  llx.StringData(u.Role),
+			"authPlugin":            llx.StringData(databaseUserAuthPlugin(&u)),
+			"kafkaAcls":             llx.ArrayData(databaseUserKafkaAcls(&u), types.Dict),
+			"opensearchAcls":        llx.ArrayData(databaseUserOpenSearchAcls(&u), types.Dict),
+			"kafkaTopicGrants":      kafkaGrants,
+			"opensearchIndexGrants": opensearchGrants,
+			"mongoDatabases":        llx.ArrayData(databaseUserMongoDatabases(&u), types.String),
+			"mongoRole":             llx.StringData(databaseUserMongoRole(&u)),
 		})
 		if err != nil {
 			return nil, err
@@ -276,18 +282,25 @@ func (r *mqlDigitaloceanKubernetesCluster) nodePools() ([]any, error) {
 			}
 		}
 
+		nodeTaints, err := kubernetesNodePoolTaints(r.MqlRuntime, r.Id.Data, np)
+		if err != nil {
+			return nil, err
+		}
+
 		res, err := CreateResource(r.MqlRuntime, "digitalocean.kubernetes.nodePool", map[string]*llx.RawData{
-			"id":        llx.StringData(np.ID),
-			"clusterId": llx.StringData(r.Id.Data),
-			"name":      llx.StringData(np.Name),
-			"size":      llx.StringData(np.Size),
-			"count":     llx.IntData(int64(np.Count)),
-			"autoScale": llx.BoolData(np.AutoScale),
-			"minNodes":  llx.IntData(int64(np.MinNodes)),
-			"maxNodes":  llx.IntData(int64(np.MaxNodes)),
-			"tags":      llx.ArrayData(npTags, types.String),
-			"labels":    llx.DictData(labels),
-			"taints":    llx.ArrayData(taints, types.Dict),
+			"id":               llx.StringData(np.ID),
+			"clusterId":        llx.StringData(r.Id.Data),
+			"name":             llx.StringData(np.Name),
+			"size":             llx.StringData(np.Size),
+			"count":            llx.IntData(int64(np.Count)),
+			"autoScale":        llx.BoolData(np.AutoScale),
+			"minNodes":         llx.IntData(int64(np.MinNodes)),
+			"maxNodes":         llx.IntData(int64(np.MaxNodes)),
+			"tags":             llx.ArrayData(npTags, types.String),
+			"labels":           llx.DictData(labels),
+			"taints":           llx.ArrayData(taints, types.Dict),
+			"nodeTaints":       llx.ArrayData(nodeTaints, types.Resource("digitalocean.kubernetes.nodePool.taint")),
+			"gpuPartitionMode": stringOrNull(np.GPUPartitionMode),
 		})
 		if err != nil {
 			return nil, err
@@ -735,6 +748,7 @@ func newMqlApp(runtime *plugin.Runtime, app *godo.App) (*mqlDigitaloceanApp, err
 	}
 
 	secureHeaderKey, secureHeaderValue, secureHeaderRemoved := appSecureHeader(app.Spec)
+	settings := appSpecSettings(app.Spec)
 
 	domains := make([]any, 0, len(app.Domains))
 	for _, d := range app.Domains {
@@ -800,6 +814,12 @@ func newMqlApp(runtime *plugin.Runtime, app *godo.App) (*mqlDigitaloceanApp, err
 		"secureHeaderRemoved":          llx.BoolData(secureHeaderRemoved),
 		"corsPolicies":                 llx.ArrayData(appCorsPolicies(app.Spec), types.Dict),
 		"envVars":                      llx.ArrayData(appEnvVars(app.Spec), types.Dict),
+		"egressType":                   stringOrNull(settings.egressType),
+		"maintenanceEnabled":           llx.BoolData(settings.maintenanceEnabled),
+		"maintenanceArchived":          llx.BoolData(settings.maintenanceArchived),
+		"disableEdgeCache":             llx.BoolData(settings.disableEdgeCache),
+		"disableEmailObfuscation":      llx.BoolData(settings.disableEmailObfuscation),
+		"features":                     llx.ArrayData(settings.features, types.String),
 
 		"liveUrlBase":      llx.StringData(app.LiveURLBase),
 		"vpcEgressIps":     llx.ArrayData(vpcEgressIps, types.String),
@@ -815,6 +835,7 @@ func newMqlApp(runtime *plugin.Runtime, app *godo.App) (*mqlDigitaloceanApp, err
 	mqlApp.cacheBuildpacks = buildpacks
 	mqlApp.cachePinnedDeployment = app.PinnedDeployment
 	mqlApp.cacheInProgressDeployment = app.InProgressDeployment
+	mqlApp.cacheDomains = app.Domains
 	return mqlApp, nil
 }
 

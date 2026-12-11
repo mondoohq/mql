@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"encoding/json"
 	"reflect"
 	"testing"
 
@@ -165,4 +166,104 @@ func TestAppComponentEnvsCoverage(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, 6, visited, "godo changed the set of app component types; revisit componentEnvs")
+}
+
+func TestLoadBalancerHealthProbeArgs(t *testing.T) {
+	// Measured: regional HTTP load balancer, DigitalOcean API, 2026-12-10.
+	raw := `{"protocol":"http","port":80,"path":"/","check_interval_seconds":10,"response_timeout_seconds":5,"healthy_threshold":5,"unhealthy_threshold":3}`
+	var hc godo.HealthCheck
+	require.NoError(t, json.Unmarshal([]byte(raw), &hc))
+
+	args, err := loadBalancerHealthProbeArgs("lb-1", &hc)
+	require.NoError(t, err)
+	assert.Equal(t, "digitalocean.loadBalancer.healthProbe/lb-1", args["__id"].Value)
+	assert.Equal(t, "http", args["protocol"].Value)
+	assert.Equal(t, int64(80), args["port"].Value)
+	assert.Equal(t, "/", args["path"].Value)
+	assert.Equal(t, int64(10), args["checkIntervalSeconds"].Value)
+	assert.Equal(t, int64(5), args["responseTimeoutSeconds"].Value)
+	assert.Equal(t, int64(5), args["healthyThreshold"].Value)
+	assert.Equal(t, int64(3), args["unhealthyThreshold"].Value)
+	assert.Nil(t, args["proxyProtocol"].Value, "the API omitted proxy_protocol")
+
+	// Synthetic: a TCP probe with the PROXY protocol on; no target showed this.
+	raw = `{"protocol":"tcp","port":443,"proxy_protocol":true}`
+	hc = godo.HealthCheck{}
+	require.NoError(t, json.Unmarshal([]byte(raw), &hc))
+	args, err = loadBalancerHealthProbeArgs("lb-1", &hc)
+	require.NoError(t, err)
+	assert.Nil(t, args["path"].Value)
+	assert.Nil(t, args["checkIntervalSeconds"].Value)
+	assert.Equal(t, true, args["proxyProtocol"].Value)
+}
+
+func TestLoadBalancerSessionAffinityArgs(t *testing.T) {
+	// Measured: regional load balancer without sticky sessions, DigitalOcean API, 2026-12-10.
+	var ss godo.StickySessions
+	require.NoError(t, json.Unmarshal([]byte(`{"type":"none"}`), &ss))
+	args, err := loadBalancerSessionAffinityArgs("lb-1", &ss)
+	require.NoError(t, err)
+	assert.Equal(t, "digitalocean.loadBalancer.sessionAffinity/lb-1", args["__id"].Value)
+	assert.Equal(t, "none", args["type"].Value)
+	assert.Nil(t, args["cookieName"].Value)
+	assert.Nil(t, args["cookieTtlSeconds"].Value)
+
+	// Synthetic: cookie affinity; no target showed this.
+	ss = godo.StickySessions{}
+	require.NoError(t, json.Unmarshal([]byte(`{"type":"cookies","cookie_name":"DO-LB","cookie_ttl_seconds":300}`), &ss))
+	args, err = loadBalancerSessionAffinityArgs("lb-1", &ss)
+	require.NoError(t, err)
+	assert.Equal(t, "cookies", args["type"].Value)
+	assert.Equal(t, "DO-LB", args["cookieName"].Value)
+	assert.Equal(t, int64(300), args["cookieTtlSeconds"].Value)
+}
+
+func TestLoadBalancerGlobalSettingsArgs(t *testing.T) {
+	// Synthetic: a global load balancer with CDN and region priorities, in
+	// the API shape; the live account has only a regional load balancer.
+	raw := `{"target_protocol":"https","target_port":443,"cdn":{"is_enabled":true},"region_priorities":{"nyc1":1,"fra1":2},"failover_threshold":50}`
+	var g godo.GLBSettings
+	require.NoError(t, json.Unmarshal([]byte(raw), &g))
+
+	args, err := loadBalancerGlobalSettingsArgs("lb-1", &g)
+	require.NoError(t, err)
+	assert.Equal(t, "digitalocean.loadBalancer.globalSettings/lb-1", args["__id"].Value)
+	assert.Equal(t, "https", args["targetProtocol"].Value)
+	assert.Equal(t, int64(443), args["targetPort"].Value)
+	assert.Equal(t, true, args["cdnEnabled"].Value)
+	assert.Equal(t, map[string]any{"nyc1": int64(1), "fra1": int64(2)}, args["regionPriorities"].Value)
+	assert.Equal(t, int64(50), args["failoverThreshold"].Value)
+
+	// Synthetic: no CDN block and no failover threshold read null.
+	g = godo.GLBSettings{}
+	require.NoError(t, json.Unmarshal([]byte(`{"target_protocol":"http","target_port":80,"cdn":null}`), &g))
+	args, err = loadBalancerGlobalSettingsArgs("lb-1", &g)
+	require.NoError(t, err)
+	assert.Nil(t, args["cdnEnabled"].Value)
+	assert.Nil(t, args["failoverThreshold"].Value)
+	assert.Equal(t, map[string]any{}, args["regionPriorities"].Value)
+}
+
+func TestLoadBalancerDomainArgs(t *testing.T) {
+	// Synthetic: a managed domain whose certificate failed validation; the
+	// live account has no global load balancer.
+	raw := `{"name":"app.example.com","is_managed":true,"certificate_id":"11111111-2222-4333-8444-555555555555","status":"ERROR","verification_error_reasons":["dns"],"ssl_validation_error_reasons":["caa"]}`
+	var d godo.LBDomain
+	require.NoError(t, json.Unmarshal([]byte(raw), &d))
+
+	args, err := loadBalancerDomainArgs("lb-1", &d)
+	require.NoError(t, err)
+	assert.Equal(t, "digitalocean.loadBalancer.domain/lb-1/app.example.com", args["__id"].Value)
+	assert.Equal(t, "app.example.com", args["name"].Value)
+	assert.Equal(t, true, args["isManaged"].Value)
+	assert.Equal(t, "ERROR", args["status"].Value)
+	assert.Equal(t, []any{"dns"}, args["verificationErrorReasons"].Value)
+	assert.Equal(t, []any{"caa"}, args["sslValidationErrorReasons"].Value)
+
+	d = godo.LBDomain{}
+	require.NoError(t, json.Unmarshal([]byte(`{"name":"b.example.com","is_managed":false}`), &d))
+	args, err = loadBalancerDomainArgs("lb-1", &d)
+	require.NoError(t, err)
+	assert.Nil(t, args["status"].Value)
+	assert.Equal(t, []any{}, args["verificationErrorReasons"].Value)
 }

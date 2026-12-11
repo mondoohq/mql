@@ -317,3 +317,120 @@ func (r *mqlDigitalocean) actionGatewayMcpServers() ([]any, error) {
 func (r *mqlDigitaloceanActionGatewayMcpServer) id() (string, error) {
 	return resourceID("digitalocean.actionGatewayMcpServer", r.Name.Data)
 }
+
+// ----- endpoints -----
+
+// listActionGatewayEndpoints walks the page-token pagination of the endpoint
+// list.
+func listActionGatewayEndpoints(ctx context.Context, svc *godo.ActionGatewayEndpointsService) ([]godo.ActionGatewayEndpoint, error) {
+	return paginateToken(ctx, func(ctx context.Context, token string) ([]godo.ActionGatewayEndpoint, string, error) {
+		page, _, err := svc.List(ctx, &godo.ActionGatewayEndpointListOptions{PageSize: actionGatewayPageSize, PageToken: token})
+		if err != nil {
+			return nil, "", err
+		}
+		if page == nil {
+			return nil, "", nil
+		}
+		return page.Endpoints, page.NextPageToken, nil
+	})
+}
+
+// actionGatewayEndpointArgs maps an endpoint to its MQL fields. The policy
+// and VPC binding come from the live head version; an endpoint without one
+// reports no policy rather than an empty one. The version's free-form config
+// is left out, since it may hold provider settings.
+func actionGatewayEndpointArgs(e *godo.ActionGatewayEndpoint) (map[string]*llx.RawData, error) {
+	id, err := resourceID("digitalocean.actionGatewayEndpoint", e.ID)
+	if err != nil {
+		return nil, err
+	}
+	headVersion := llx.NilData
+	defaultAction := llx.NilData
+	if hv := e.HeadVersion; hv != nil {
+		headVersion = llx.IntData(hv.VersionNumber)
+		if hv.Policy != nil {
+			defaultAction = stringOrNull(hv.Policy.DefaultAction)
+		}
+	}
+	return map[string]*llx.RawData{
+		"__id":                llx.StringData(id),
+		"id":                  llx.StringData(e.ID),
+		"name":                llx.StringData(e.Name),
+		"mcpUrl":              llx.StringData(e.MCPURL),
+		"isDefault":           llx.BoolData(e.IsDefault),
+		"isUserDefault":       llx.BoolData(e.IsUserDefault),
+		"actorId":             llx.StringData(e.ActorID),
+		"owningUserUuid":      llx.StringData(e.OwningUserID),
+		"headVersionNumber":   headVersion,
+		"policyDefaultAction": defaultAction,
+		"createdAt":           llx.TimeDataPtr(gradientaiTime(e.CreatedAt)),
+		"updatedAt":           llx.TimeDataPtr(gradientaiTime(e.UpdatedAt)),
+	}, nil
+}
+
+// actionGatewayPolicyRuleArgs maps one rule of an endpoint's head version
+// policy. Rules carry no id, so the position keys them.
+func actionGatewayPolicyRuleArgs(endpointID string, pos int, rule *godo.ActionGatewaySessionPolicyRule) (map[string]*llx.RawData, error) {
+	id, err := resourceID("digitalocean.actionGatewayEndpoint.policyRule", endpointID, strconv.Itoa(pos))
+	if err != nil {
+		return nil, err
+	}
+	match := make(map[string]any, len(rule.Match))
+	for k, v := range rule.Match {
+		match[k] = v
+	}
+	return map[string]*llx.RawData{
+		"__id":   llx.StringData(id),
+		"tool":   llx.StringData(rule.Tool),
+		"match":  llx.MapData(match, types.String),
+		"action": llx.StringData(rule.Action),
+	}, nil
+}
+
+type mqlDigitaloceanActionGatewayEndpointInternal struct {
+	cacheVpcID string
+}
+
+func (r *mqlDigitalocean) actionGatewayEndpoints() ([]any, error) {
+	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
+	endpoints, err := listActionGatewayEndpoints(context.Background(), conn.Client().ActionGateway.Endpoints)
+	if err != nil {
+		return nil, classifyDoError(err)
+	}
+	out := make([]any, 0, len(endpoints))
+	for i := range endpoints {
+		e := &endpoints[i]
+		args, err := actionGatewayEndpointArgs(e)
+		if err != nil {
+			return nil, err
+		}
+		rules := []any{}
+		if e.HeadVersion != nil && e.HeadVersion.Policy != nil {
+			for j := range e.HeadVersion.Policy.Rules {
+				ruleArgs, err := actionGatewayPolicyRuleArgs(e.ID, j, &e.HeadVersion.Policy.Rules[j])
+				if err != nil {
+					return nil, err
+				}
+				rule, err := CreateResource(r.MqlRuntime, "digitalocean.actionGatewayEndpoint.policyRule", ruleArgs)
+				if err != nil {
+					return nil, err
+				}
+				rules = append(rules, rule)
+			}
+		}
+		args["policyRules"] = llx.ArrayData(rules, types.Resource("digitalocean.actionGatewayEndpoint.policyRule"))
+		res, err := CreateResource(r.MqlRuntime, "digitalocean.actionGatewayEndpoint", args)
+		if err != nil {
+			return nil, err
+		}
+		if e.HeadVersion != nil && e.HeadVersion.Network != nil {
+			res.(*mqlDigitaloceanActionGatewayEndpoint).cacheVpcID = e.HeadVersion.Network.VPCUUID
+		}
+		out = append(out, res)
+	}
+	return out, nil
+}
+
+func (r *mqlDigitaloceanActionGatewayEndpoint) vpc() (*mqlDigitaloceanVpc, error) {
+	return resolveVpcRef(r.MqlRuntime, &r.Vpc, r.cacheVpcID)
+}

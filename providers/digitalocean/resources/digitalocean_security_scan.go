@@ -5,6 +5,8 @@ package resources
 
 import (
 	"context"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/digitalocean/godo"
@@ -151,6 +153,12 @@ func (r *mqlDigitaloceanSecurityScan) findings() ([]any, error) {
 
 type mqlDigitaloceanSecurityScanFindingInternal struct {
 	scanUUID string
+
+	// The affected resources feed both affectedResources and
+	// impactedResources, so the list is read once.
+	affectedOnce  sync.Once
+	affectedValue []*godo.AffectedResource
+	affectedErr   error
 }
 
 func (r *mqlDigitaloceanSecurityScan) newFinding(f *godo.ScanFinding) (*mqlDigitaloceanSecurityScanFinding, error) {
@@ -185,40 +193,150 @@ func (r *mqlDigitaloceanSecurityScan) newFinding(f *godo.ScanFinding) (*mqlDigit
 	return finding, nil
 }
 
-func (r *mqlDigitaloceanSecurityScanFinding) affectedResources() ([]any, error) {
+// listAffectedResources returns the resources a finding applies to, read once.
+func (r *mqlDigitaloceanSecurityScanFinding) listAffectedResources() ([]*godo.AffectedResource, error) {
+	r.affectedOnce.Do(func() {
+		r.affectedValue, r.affectedErr = r.fetchAffectedResources()
+	})
+	return r.affectedValue, r.affectedErr
+}
+
+// fetchAffectedResources walks the resources a finding applies to.
+func (r *mqlDigitaloceanSecurityScanFinding) fetchAffectedResources() ([]*godo.AffectedResource, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
 	client := conn.Client()
-
 	req := &godo.ListFindingAffectedResourcesRequest{
 		ScanUUID:    r.scanUUID,
 		FindingUUID: r.RuleUuid.Data,
 	}
+	return paginate(context.Background(), func(c context.Context, o *godo.ListOptions) ([]*godo.AffectedResource, *godo.Response, error) {
+		return client.Security.ListFindingAffectedResources(c, req, o)
+	})
+}
 
+func (r *mqlDigitaloceanSecurityScanFinding) affectedResources() ([]any, error) {
+	resources, err := r.listAffectedResources()
+	if err != nil {
+		return nil, err
+	}
 	var all []any
-	opt := &godo.ListOptions{PerPage: 200}
-	for {
-		resources, resp, err := client.Security.ListFindingAffectedResources(context.Background(), req, opt)
-		if err != nil {
-			return nil, err
+	for _, a := range resources {
+		if a == nil {
+			continue
 		}
-		for _, a := range resources {
-			if a == nil {
-				continue
-			}
-			all = append(all, map[string]any{
-				"urn":  a.URN,
-				"name": a.Name,
-				"type": a.Type,
-			})
-		}
-		if resp == nil || resp.Links == nil || resp.Links.IsLastPage() {
-			break
-		}
-		page, err := resp.Links.CurrentPage()
-		if err != nil {
-			return nil, err
-		}
-		opt.Page = page + 1
+		all = append(all, map[string]any{
+			"urn":  a.URN,
+			"name": a.Name,
+			"type": a.Type,
+		})
 	}
 	return all, nil
+}
+
+// scanAffectedResourceArgs maps one resource a finding applies to. The URN
+// identifies it within the finding.
+func scanAffectedResourceArgs(scanID, ruleID string, a *godo.AffectedResource) (map[string]*llx.RawData, error) {
+	id, err := resourceID("digitalocean.securityScan.affectedResource", scanID, ruleID, a.URN)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]*llx.RawData{
+		"__id": llx.StringData(id),
+		"urn":  llx.StringData(a.URN),
+		"name": llx.StringData(a.Name),
+		"type": llx.StringData(a.Type),
+	}, nil
+}
+
+func (r *mqlDigitaloceanSecurityScanFinding) impactedResources() ([]any, error) {
+	resources, err := r.listAffectedResources()
+	if err != nil {
+		return nil, classifyDoError(err)
+	}
+	out := make([]any, 0, len(resources))
+	for _, a := range resources {
+		if a == nil || a.URN == "" {
+			continue
+		}
+		args, err := scanAffectedResourceArgs(r.scanUUID, r.RuleUuid.Data, a)
+		if err != nil {
+			return nil, err
+		}
+		res, err := CreateResource(r.MqlRuntime, "digitalocean.securityScan.affectedResource", args)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, res)
+	}
+	return out, nil
+}
+
+// urnTarget splits a "do:<type>:<id>" URN into its type and id. Both are
+// empty for anything that does not follow that shape.
+func urnTarget(urn string) (kind, id string) {
+	parts := strings.SplitN(urn, ":", 3)
+	if len(parts) != 3 || parts[0] != "do" || parts[2] == "" {
+		return "", ""
+	}
+	return parts[1], parts[2]
+}
+
+func (r *mqlDigitaloceanSecurityScanAffectedResource) droplet() (*mqlDigitaloceanDroplet, error) {
+	kind, _ := urnTarget(r.Urn.Data)
+	id, ok := parseDropletID(r.Urn.Data)
+	if kind != "droplet" || !ok {
+		r.Droplet.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return dropletRef(r.MqlRuntime, id, &r.Droplet)
+}
+
+func (r *mqlDigitaloceanSecurityScanAffectedResource) database() (*mqlDigitaloceanDatabase, error) {
+	kind, id := urnTarget(r.Urn.Data)
+	if kind != "dbaas" {
+		id = ""
+	}
+	return databaseClusterRef(r.MqlRuntime, id, &r.Database)
+}
+
+func (r *mqlDigitaloceanSecurityScanAffectedResource) kubernetesCluster() (*mqlDigitaloceanKubernetesCluster, error) {
+	kind, id := urnTarget(r.Urn.Data)
+	if kind != "kubernetes" || id == "" {
+		r.KubernetesCluster.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	parent, err := parentDigitalocean(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	c, err := parent.kubernetesClusterByID(id)
+	if err != nil {
+		return nil, err
+	}
+	if c == nil {
+		r.KubernetesCluster.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return c, nil
+}
+
+func (r *mqlDigitaloceanSecurityScanAffectedResource) loadBalancer() (*mqlDigitaloceanLoadBalancer, error) {
+	kind, id := urnTarget(r.Urn.Data)
+	if kind != "loadbalancer" || id == "" {
+		r.LoadBalancer.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	parent, err := parentDigitalocean(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	lbs, err := parent.loadBalancerByUIDs([]any{id})
+	if err != nil {
+		return nil, err
+	}
+	if len(lbs) == 0 {
+		r.LoadBalancer.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return lbs[0].(*mqlDigitaloceanLoadBalancer), nil
 }

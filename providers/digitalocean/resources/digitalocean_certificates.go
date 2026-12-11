@@ -166,3 +166,69 @@ func (r *mqlDigitaloceanLoadBalancer) domainCertificates() ([]any, error) {
 	}
 	return out, nil
 }
+
+// ----- Certificate reverse links -----
+
+// loadBalancerCertificateIDs returns every certificate a load balancer
+// presents: those on its listeners and those bound to its global domains.
+func loadBalancerCertificateIDs(rules []godo.ForwardingRule, domainCertIDs []string) map[string]struct{} {
+	ids := map[string]struct{}{}
+	for _, rule := range rules {
+		if rule.CertificateID != "" {
+			ids[rule.CertificateID] = struct{}{}
+		}
+	}
+	for _, id := range domainCertIDs {
+		if id != "" {
+			ids[id] = struct{}{}
+		}
+	}
+	return ids
+}
+
+func (r *mqlDigitaloceanCertificate) loadBalancers() ([]any, error) {
+	out := []any{}
+	if r.Id.Data == "" {
+		return out, nil
+	}
+	parent, err := parentDigitalocean(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	lbs := parent.GetLoadBalancers()
+	if lbs.Error != nil {
+		return nil, lbs.Error
+	}
+	for _, lb := range lbs.Data {
+		mlb, ok := lb.(*mqlDigitaloceanLoadBalancer)
+		if !ok {
+			continue
+		}
+		if _, uses := loadBalancerCertificateIDs(mlb.cacheForwardingRules, mlb.cacheDomainCertificateIDs)[r.Id.Data]; uses {
+			out = append(out, mlb)
+		}
+	}
+	return out, nil
+}
+
+func (r *mqlDigitaloceanCertificate) cdnEndpoints() ([]any, error) {
+	out := []any{}
+	if r.Id.Data == "" {
+		return out, nil
+	}
+	parent, err := parentDigitalocean(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	cdns := parent.GetCdnEndpoints()
+	if cdns.Error != nil {
+		return nil, cdns.Error
+	}
+	for _, c := range cdns.Data {
+		mc, ok := c.(*mqlDigitaloceanCdn)
+		if ok && mc.CertificateId.Data == r.Id.Data {
+			out = append(out, mc)
+		}
+	}
+	return out, nil
+}

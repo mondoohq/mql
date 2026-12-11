@@ -148,3 +148,45 @@ func TestActionGatewayConnectionProviderCredential(t *testing.T) {
 	assert.Nil(t, cred)
 	assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, gone.ProviderCredential.State)
 }
+
+func TestActionGatewayEndpointArgs(t *testing.T) {
+	// Synthetic: an endpoint with a live policy, in the API shape; the live
+	// account has no Action Gateway endpoints.
+	raw := `{
+	  "id":"11111111-2222-4333-8444-555555555555","name":"default","actor_id":"actor-1","owning_user_id":"aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+	  "is_default":true,"is_user_default":false,"mcp_url":"https://gateway.example.com/mcp",
+	  "head_version":{"id":"v-1","version_number":3,"policy":{"defaultAction":"deny","rules":[{"tool":"github.create_issue","match":{"repo":"docs"},"action":"allow"}]}},
+	  "created_at":"2026-11-01T10:00:00Z","updated_at":"2026-11-02T10:00:00Z"
+	}`
+	var e godo.ActionGatewayEndpoint
+	require.NoError(t, json.Unmarshal([]byte(raw), &e))
+
+	args, err := actionGatewayEndpointArgs(&e)
+	require.NoError(t, err)
+	assert.Equal(t, "digitalocean.actionGatewayEndpoint/11111111-2222-4333-8444-555555555555", args["__id"].Value)
+	assert.Equal(t, "default", args["name"].Value)
+	assert.Equal(t, "https://gateway.example.com/mcp", args["mcpUrl"].Value)
+	assert.Equal(t, true, args["isDefault"].Value)
+	assert.Equal(t, false, args["isUserDefault"].Value)
+	assert.Equal(t, "actor-1", args["actorId"].Value)
+	assert.Equal(t, "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee", args["owningUserUuid"].Value)
+	assert.Equal(t, int64(3), args["headVersionNumber"].Value)
+	assert.Equal(t, "deny", args["policyDefaultAction"].Value)
+	assertRawTime(t, "2026-11-01T10:00:00Z", args["createdAt"], "createdAt")
+	assertRawTime(t, "2026-11-02T10:00:00Z", args["updatedAt"], "updatedAt")
+
+	require.Len(t, e.HeadVersion.Policy.Rules, 1)
+	rule, err := actionGatewayPolicyRuleArgs(e.ID, 0, &e.HeadVersion.Policy.Rules[0])
+	require.NoError(t, err)
+	assert.Equal(t, "digitalocean.actionGatewayEndpoint.policyRule/11111111-2222-4333-8444-555555555555/0", rule["__id"].Value)
+	assert.Equal(t, "github.create_issue", rule["tool"].Value)
+	assert.Equal(t, map[string]any{"repo": "docs"}, rule["match"].Value)
+	assert.Equal(t, "allow", rule["action"].Value)
+
+	// Synthetic: an endpoint without a head version reports no policy.
+	e.HeadVersion = nil
+	args, err = actionGatewayEndpointArgs(&e)
+	require.NoError(t, err)
+	assert.Nil(t, args["headVersionNumber"].Value)
+	assert.Nil(t, args["policyDefaultAction"].Value)
+}

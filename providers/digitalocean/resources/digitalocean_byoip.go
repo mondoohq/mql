@@ -178,7 +178,7 @@ func (r *mqlDigitalocean) partnerAttachments() ([]any, error) {
 		if p == nil {
 			continue
 		}
-		res, err := CreateResource(r.MqlRuntime, "digitalocean.partnerAttachment", partnerAttachmentArgs(p))
+		res, err := newMqlPartnerAttachment(r.MqlRuntime, p)
 		if err != nil {
 			return nil, err
 		}
@@ -205,7 +205,61 @@ func initDigitaloceanPartnerAttachment(runtime *plugin.Runtime, args map[string]
 	if p == nil {
 		return nil, nil, fmt.Errorf("digitalocean.partnerAttachment with id %q not found", id)
 	}
-	return partnerAttachmentArgs(p), nil, nil
+	res, err := newMqlPartnerAttachment(runtime, p)
+	if err != nil {
+		return nil, nil, err
+	}
+	return nil, res, nil
+}
+
+type mqlDigitaloceanPartnerAttachmentInternal struct {
+	cacheBGP godo.BGP
+}
+
+// newMqlPartnerAttachment builds an attachment resource. The lister and the
+// singular init both go through it, so the BGP block is cached either way.
+func newMqlPartnerAttachment(runtime *plugin.Runtime, p *godo.PartnerAttachment) (*mqlDigitaloceanPartnerAttachment, error) {
+	res, err := CreateResource(runtime, "digitalocean.partnerAttachment", partnerAttachmentArgs(p))
+	if err != nil {
+		return nil, err
+	}
+	pa := res.(*mqlDigitaloceanPartnerAttachment)
+	pa.cacheBGP = p.BGP
+	return pa, nil
+}
+
+// partnerBGPArgs maps the BGP peering of an attachment. The authentication
+// key is a shared secret and is never read.
+func partnerBGPArgs(attachmentID string, b *godo.BGP) (map[string]*llx.RawData, error) {
+	id, err := resourceID("digitalocean.partnerAttachment.bgpPeering", attachmentID)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]*llx.RawData{
+		"__id":          llx.StringData(id),
+		"localAsn":      intOrNull(int64(b.LocalASN)),
+		"localRouterIp": stringOrNull(b.LocalRouterIP),
+		"peerAsn":       intOrNull(int64(b.PeerASN)),
+		"peerRouterIp":  stringOrNull(b.PeerRouterIP),
+	}, nil
+}
+
+func (r *mqlDigitaloceanPartnerAttachment) bgpPeering() (*mqlDigitaloceanPartnerAttachmentBgpPeering, error) {
+	// The API omits the block on an attachment without BGP, which decodes to
+	// the zero value.
+	if r.cacheBGP == (godo.BGP{}) {
+		r.BgpPeering.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	args, err := partnerBGPArgs(r.Id.Data, &r.cacheBGP)
+	if err != nil {
+		return nil, err
+	}
+	res, err := CreateResource(r.MqlRuntime, "digitalocean.partnerAttachment.bgpPeering", args)
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlDigitaloceanPartnerAttachmentBgpPeering), nil
 }
 
 func (r *mqlDigitaloceanPartnerAttachment) vpcs() ([]any, error) {
