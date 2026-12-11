@@ -187,7 +187,22 @@ func (b *renderBudget) render(n *yaml.Node, depth int) string {
 }
 
 func gatherMapValue(n *yaml.Node, key string) (*yaml.Node, *yaml.Node, error) {
+	return gatherMapValueOnce(n, key, map[*yaml.Node]struct{}{})
+}
+
+// gatherMapValueOnce searches each mapping at most once per lookup. Merge
+// sources are aliases, so a merge sequence that repeats an alias whose target
+// holds another such sequence would otherwise be searched exponentially often
+// for a key that is absent. A mapping already searched without a match cannot
+// match the second time, so skipping it does not change the result.
+func gatherMapValueOnce(n *yaml.Node, key string, searched map[*yaml.Node]struct{}) (*yaml.Node, *yaml.Node, error) {
 	n = resolveAlias(n)
+	if n != nil {
+		if _, ok := searched[n]; ok {
+			return nil, nil, status.Error(codes.NotFound, fmt.Sprintf("key %s not found", key))
+		}
+		searched[n] = struct{}{}
+	}
 	if n == nil {
 		return nil, nil, status.Error(codes.InvalidArgument, "node is nil for key "+key)
 	}
@@ -228,13 +243,13 @@ func gatherMapValue(n *yaml.Node, key string) (*yaml.Node, *yaml.Node, error) {
 		}
 		if source.Kind == yaml.SequenceNode {
 			for _, item := range source.Content {
-				if k, v, err := gatherMapValue(item, key); err == nil {
+				if k, v, err := gatherMapValueOnce(item, key, searched); err == nil {
 					return k, v, nil
 				}
 			}
 			continue
 		}
-		if k, v, err := gatherMapValue(source, key); err == nil {
+		if k, v, err := gatherMapValueOnce(source, key, searched); err == nil {
 			return k, v, nil
 		}
 	}

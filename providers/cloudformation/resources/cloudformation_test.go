@@ -588,3 +588,45 @@ func TestRenderIntrinsicBoundsDepth(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "x", renderIntrinsic(n))
 }
+
+// Synthetic: each level merges ten aliases of the level below, so a lookup of
+// an absent key used to search 10^12 mappings. A key that is present is still
+// found through the merges, and an explicit key still wins.
+func TestGatherMapValueNestedMergesBounded(t *testing.T) {
+	var sb strings.Builder
+	sb.WriteString("M0: &M0 {Type: AWS::S3::Bucket}\n")
+	for i := 1; i <= 12; i++ {
+		fmt.Fprintf(&sb, "M%d: &M%d {<<: [", i, i)
+		for j := 0; j < 10; j++ {
+			if j > 0 {
+				sb.WriteString(", ")
+			}
+			fmt.Fprintf(&sb, "*M%d", i-1)
+		}
+		sb.WriteString("]}\n")
+	}
+	sb.WriteString("R: {<<: *M12, Condition: IsProd}\n")
+
+	var doc yaml.Node
+	require.NoError(t, yaml.Unmarshal([]byte(sb.String()), &doc))
+	_, r, err := gatherMapValue(doc.Content[0], "R")
+	require.NoError(t, err)
+
+	start := time.Now()
+	_, _, err = gatherMapValue(r, "Missing")
+	assert.Less(t, time.Since(start), 2*time.Second)
+	assert.True(t, isAbsentKey(err), err)
+
+	_, v, err := gatherMapValue(r, "Type")
+	require.NoError(t, err)
+	assert.Equal(t, "AWS::S3::Bucket", scalarValue(v))
+
+	_, v, err = gatherMapValue(r, "Condition")
+	require.NoError(t, err)
+	assert.Equal(t, "IsProd", scalarValue(v))
+
+	// A second lookup on the same node starts with a fresh search set.
+	_, v, err = gatherMapValue(r, "Type")
+	require.NoError(t, err)
+	assert.Equal(t, "AWS::S3::Bucket", scalarValue(v))
+}
