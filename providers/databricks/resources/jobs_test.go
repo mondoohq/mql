@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"encoding/json"
 	"errors"
 	"reflect"
 	"strings"
@@ -615,4 +616,44 @@ func TestUpstreamJobsPartition(t *testing.T) {
 	assert.Equal(t, []string{"100", "200"}, upstreamWorkspaceIdsOf(monitored))
 	assert.Empty(t, upstreamWorkspaceIdsOf(nil))
 	assert.Empty(t, upstreamWorkspaceIdsOf([]jobs.JobCompletionTriggerConfigurationMonitoredJob{{JobId: "1"}}))
+}
+
+// Synthetic: SQL condition configurations decoded from the API's JSON shape; no
+// workspace was scanned.
+func TestSqlConditionFileOf(t *testing.T) {
+	tests := []struct {
+		name       string
+		body       string
+		wantPath   string
+		wantSource string
+	}{
+		{
+			name:       "file with explicit source",
+			body:       `{"warehouse_id":"w1","file":{"path":"/Workspace/Users/a@example.com/ready.sql","source":"WORKSPACE"}}`,
+			wantPath:   "/Workspace/Users/a@example.com/ready.sql",
+			wantSource: "WORKSPACE",
+		},
+		{
+			name:       "file without source reads as workspace",
+			body:       `{"warehouse_id":"w1","file":{"path":"/Workspace/Shared/ready.sql"}}`,
+			wantPath:   "/Workspace/Shared/ready.sql",
+			wantSource: "WORKSPACE",
+		},
+		{
+			name: "saved query has no file",
+			body: `{"warehouse_id":"w1","sql_query_id":"q1"}`,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var c jobs.SqlConditionConfiguration
+			if err := json.Unmarshal([]byte(tc.body), &c); err != nil {
+				t.Fatal(err)
+			}
+			path, source := sqlConditionFileOf(c)
+			if path != tc.wantPath || source != tc.wantSource {
+				t.Fatalf("sqlConditionFileOf() = (%q, %q), want (%q, %q)", path, source, tc.wantPath, tc.wantSource)
+			}
+		})
+	}
 }

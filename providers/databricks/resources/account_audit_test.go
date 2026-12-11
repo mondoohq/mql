@@ -10,6 +10,7 @@ import (
 
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/settings"
+	"go.mondoo.com/mql/llx"
 )
 
 func TestRfc3339Time(t *testing.T) {
@@ -95,4 +96,36 @@ func TestStorageDestinationDicts(t *testing.T) {
 			t.Fatalf("storageDestinationDicts(nil) = %v, want empty", got)
 		}
 	})
+}
+
+// Synthetic: a custom app integration names its principal by the numeric SCIM
+// id; no account was scanned.
+func TestFindServicePrincipal(t *testing.T) {
+	runtime := newTablesTestRuntime()
+	var sps []any
+	for _, sp := range []struct{ id, appId string }{
+		{"1001", "11111111-2222-3333-4444-555555555555"},
+		{"1002", "66666666-7777-8888-9999-000000000000"},
+	} {
+		res, err := CreateResource(runtime, "databricks.servicePrincipal", map[string]*llx.RawData{
+			"__id":          llx.StringData("databricks.servicePrincipal/" + sp.id),
+			"id":            llx.StringData(sp.id),
+			"applicationId": llx.StringData(sp.appId),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		sps = append(sps, res)
+	}
+
+	got := findServicePrincipal(sps, 1002)
+	if got == nil || got.Id.Data != "1002" {
+		t.Fatalf("findServicePrincipal(1002) = %v, want the principal with SCIM id 1002", got)
+	}
+	if got := findServicePrincipal(sps, 1003); got != nil {
+		t.Fatalf("findServicePrincipal(1003) = %v, want nil", got.Id.Data)
+	}
+	if got := findServicePrincipal(sps, 0); got != nil {
+		t.Fatalf("findServicePrincipal(0) = %v, want nil", got.Id.Data)
+	}
 }

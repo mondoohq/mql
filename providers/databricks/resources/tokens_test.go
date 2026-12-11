@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/settings"
 )
 
@@ -128,9 +129,8 @@ func TestTokenFields(t *testing.T) {
 		}
 	})
 
-	// An unscoped token carries the owner's full authority. It must arrive as an
-	// empty list rather than nil, so `scopes.length == 0` is answerable without
-	// tripping over a null.
+	// A token with no declared scopes must arrive as an empty list rather than
+	// nil, so `scopes.length == 0` is answerable without tripping over a null.
 	t.Run("an unscoped token reports an empty list", func(t *testing.T) {
 		got := rawValues(t, settings.TokenInfo{TokenId: "unscoped"})
 		scopes, ok := got["scopes"].([]any)
@@ -139,6 +139,33 @@ func TestTokenFields(t *testing.T) {
 		}
 		if len(scopes) != 0 {
 			t.Fatalf("scopes = %v, want empty", scopes)
+		}
+	})
+
+	// Synthetic: autoscoping reduced the token's access, so the declared scopes
+	// are empty while the enforced scopes are not; no target showed this.
+	t.Run("an autoscoped token reports the enforced scopes apart from the declared ones", func(t *testing.T) {
+		got := rawValues(t, settings.TokenInfo{
+			TokenId:         "autoscoped",
+			AutoscopeState:  iam.AutoscopeStateAutoscopeStateCompleted,
+			EffectiveScopes: []string{"sql"},
+			InferredScopes:  []string{"/api/2.0/sql/statements"},
+			BackfillScopes:  []string{"jobs"},
+		})
+		if scopes := got["scopes"].([]any); len(scopes) != 0 {
+			t.Fatalf("scopes = %v, want empty", scopes)
+		}
+		if eff := got["effectiveScopes"].([]any); len(eff) != 1 || eff[0] != "sql" {
+			t.Fatalf("effectiveScopes = %v, want [sql]", eff)
+		}
+		if got["autoscopeState"] != "AUTOSCOPE_STATE_COMPLETED" {
+			t.Fatalf("autoscopeState = %v, want AUTOSCOPE_STATE_COMPLETED", got["autoscopeState"])
+		}
+		if inf := got["inferredScopes"].([]any); len(inf) != 1 || inf[0] != "/api/2.0/sql/statements" {
+			t.Fatalf("inferredScopes = %v, want [/api/2.0/sql/statements]", inf)
+		}
+		if bf := got["backfillScopes"].([]any); len(bf) != 1 || bf[0] != "jobs" {
+			t.Fatalf("backfillScopes = %v, want [jobs]", bf)
 		}
 	})
 }

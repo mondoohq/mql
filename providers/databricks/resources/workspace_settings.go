@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/databricks/databricks-sdk-go/service/settings"
+	"github.com/databricks/databricks-sdk-go/service/settingsv2"
 )
 
 // mqlDatabricksWorkspaceConfInternal caches the workspace settings that are
@@ -46,6 +47,8 @@ type workspaceHardening struct {
 	dashboardEmailSubscriptions *bool
 	dashboardEmbeddingPolicy    *string
 	dashboardEmbeddingDomains   []any
+
+	repoAllowlistPermission *string
 }
 
 // loadHardening fetches the settings-API workspace settings once and caches the
@@ -127,9 +130,29 @@ func (r *mqlDatabricksWorkspaceConf) loadHardening() (workspaceHardening, error)
 			h.dashboardEmbeddingDomains = strSlice(v.AibiDashboardEmbeddingApprovedDomains.ApprovedDomains)
 		}
 
+		if v, err := ws.WorkspaceSettingsV2.GetPublicWorkspaceSetting(ctx, settingsv2.GetPublicWorkspaceSettingRequest{Name: repoAllowlistPermissionSetting}); err == nil {
+			h.repoAllowlistPermission = repoAllowlistPermissionOf(v)
+		}
+
 		r.hardening = h
 	})
 	return r.hardening, r.hardeningErr
+}
+
+// repoAllowlistPermissionSetting names the settings v2 key holding the Git
+// folder allowlist permission.
+const repoAllowlistPermissionSetting = "repo_allowlist_permission"
+
+// repoAllowlistPermissionOf reads the evaluated Git folder allowlist
+// permission, returning nil when the response carries none. The effective
+// value is what the workspace enforces; the configured value alone may be
+// unset while a default applies.
+func repoAllowlistPermissionOf(s *settingsv2.Setting) *string {
+	if s == nil || s.EffectiveRepoAllowlistPermission == nil || s.EffectiveRepoAllowlistPermission.Permission == "" {
+		return nil
+	}
+	v := string(s.EffectiveRepoAllowlistPermission.Permission)
+	return &v
 }
 
 // boolMessageValue reads the value out of a settings boolean message,
@@ -244,4 +267,12 @@ func (r *mqlDatabricksWorkspaceConf) dashboardEmbeddingApprovedDomains() ([]any,
 		return nil, err
 	}
 	return nullableList(h.dashboardEmbeddingDomains, &r.DashboardEmbeddingApprovedDomains.State)
+}
+
+func (r *mqlDatabricksWorkspaceConf) repoAllowlistPermission() (string, error) {
+	h, err := r.loadHardening()
+	if err != nil {
+		return "", err
+	}
+	return nullableString(h.repoAllowlistPermission, &r.RepoAllowlistPermission.State)
 }

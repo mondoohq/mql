@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -159,4 +160,72 @@ func TestScanFindingFields(t *testing.T) {
 	b := scanFindingFields(parent, apps.AppDeploymentScanFinding{FindingId: "fb"})
 	assert.Equal(t, "databricks.app.deployment.scanFinding/apps/dash/deployments/d1/scanFindings/fa", a["__id"].Value)
 	assert.NotEqual(t, a["__id"].Value, b["__id"].Value)
+}
+
+// Synthetic: an app space shaped after the apps API's Space struct tags; no
+// workspace was scanned.
+func TestAppSpaceFields(t *testing.T) {
+	var s apps.Space
+	require.NoError(t, json.Unmarshal([]byte(`{
+		"id": "sp-1",
+		"name": "finance",
+		"description": "finance apps",
+		"space_type": "SPACE_TYPE_STANDARD",
+		"status": {"state": "ACTIVE", "message": "ready"},
+		"creator": "a@example.com",
+		"create_time": "2026-09-01T08:00:00Z",
+		"user_api_scopes": ["sql"],
+		"effective_user_api_scopes": ["sql", "iam.current-user:read"],
+		"usage_policy_id": "up-1",
+		"effective_usage_policy_id": "up-1",
+		"service_principal_id": 4242
+	}`), &s))
+	got := plainValues(appSpaceFields(s))
+
+	assert.Equal(t, "databricks.appSpace/finance", got["__id"])
+	assert.Equal(t, "sp-1", got["id"])
+	assert.Equal(t, "SPACE_TYPE_STANDARD", got["spaceType"])
+	assert.Equal(t, "ACTIVE", got["state"])
+	assert.Equal(t, "ready", got["statusMessage"])
+	assert.Equal(t, []any{"sql"}, got["userApiScopes"])
+	assert.Equal(t, []any{"sql", "iam.current-user:read"}, got["effectiveUserApiScopes"])
+	assert.Equal(t, "up-1", got["usagePolicyId"])
+	created, ok := got["createTime"].(*time.Time)
+	require.True(t, ok)
+	assert.True(t, created.Equal(time.Date(2026, 9, 1, 8, 0, 0, 0, time.UTC)))
+	assert.Nil(t, got["updateTime"])
+
+	bare := plainValues(appSpaceFields(apps.Space{Name: "default"}))
+	assert.Equal(t, "", bare["state"])
+	assert.Nil(t, bare["createTime"])
+}
+
+// Synthetic: a space binding and an app binding of the same name must not share
+// a cache entry; no workspace was scanned.
+func TestNewAppResourcesKeyedByOwner(t *testing.T) {
+	runtime := newTablesTestRuntime()
+	binding := []apps.AppResource{{Name: "warehouse", SqlWarehouse: &apps.AppResourceSqlWarehouse{Id: "w1", Permission: "CAN_USE"}}}
+	fromApp, err := newAppResources(runtime, appResourceId("finance"), binding)
+	require.NoError(t, err)
+	fromSpace, err := newAppResources(runtime, appSpaceResourceId("finance"), binding)
+	require.NoError(t, err)
+	require.Len(t, fromApp, 1)
+	require.Len(t, fromSpace, 1)
+	assert.NotEqual(t, fromApp[0].(*mqlDatabricksAppResource).MqlID(), fromSpace[0].(*mqlDatabricksAppResource).MqlID())
+	assert.Equal(t, "sql_warehouse", fromSpace[0].(*mqlDatabricksAppResource).Type.Data)
+}
+
+// Synthetic: two spaces; no workspace was scanned.
+func TestFindAppSpace(t *testing.T) {
+	runtime := newTablesTestRuntime()
+	var spaces []any
+	for _, name := range []string{"default", "finance"} {
+		res, err := CreateResource(runtime, "databricks.appSpace", appSpaceFields(apps.Space{Name: name}))
+		require.NoError(t, err)
+		spaces = append(spaces, res)
+	}
+	got := findAppSpace(spaces, "finance")
+	require.NotNil(t, got)
+	assert.Equal(t, "finance", got.Name.Data)
+	assert.Nil(t, findAppSpace(spaces, "marketing"))
 }
