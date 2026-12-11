@@ -25,7 +25,7 @@ func (g *mqlGoogleworkspace) chatSpaces() ([]any, error) {
 	conn := g.MqlRuntime.Connection.(*connection.GoogleWorkspaceConnection)
 	service, err := chatService(conn)
 	if err != nil {
-		return nil, err
+		return nil, classifyChatError(err)
 	}
 
 	spaces, err := searchChatSpaces(service)
