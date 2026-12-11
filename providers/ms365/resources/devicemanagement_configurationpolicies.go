@@ -173,6 +173,7 @@ func (a *mqlMicrosoftDevicemanagement) loadConfigurationPolicyTemplatePublishers
 	}
 	for id, code := range statuses {
 		if code == http.StatusNotFound {
+			delete(data, id)
 			delete(errs, id)
 		}
 	}
