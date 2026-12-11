@@ -222,6 +222,7 @@ func (r *mqlFirmware) toMqlReleases(deviceID string, releases []firmware.Release
 		return llx.NilData, nil
 	}
 	list := make([]any, 0, len(releases))
+	ids := firmwareReleaseIDs(deviceID, releases)
 	for i, rel := range releases {
 		flags := make([]any, len(rel.Flags))
 		for j, f := range rel.Flags {
@@ -231,10 +232,8 @@ func (r *mqlFirmware) toMqlReleases(deviceID string, releases []firmware.Release
 		if rel.Created > 0 {
 			created = new(time.Unix(rel.Created, 0).UTC())
 		}
-		// Two remotes can offer the same version (lvfs and a vendor
-		// directory), so the position keeps each release its own resource.
 		mqlRel, err := CreateResource(r.MqlRuntime, "firmware.release", map[string]*llx.RawData{
-			"__id":     llx.StringData(fmt.Sprintf("%s/releases/%d", deviceID, i)),
+			"__id":     llx.StringData(ids[i]),
 			"name":     llx.StringData(rel.Name),
 			"version":  llx.StringData(rel.Version),
 			"summary":  llx.StringData(rel.Summary),
@@ -250,6 +249,26 @@ func (r *mqlFirmware) toMqlReleases(deviceID string, releases []firmware.Release
 		list = append(list, mqlRel)
 	}
 	return llx.ArrayData(list, types.Resource("firmware.release")), nil
+}
+
+// firmwareReleaseIDs returns a resource id per release, keyed by the remote
+// and version so an id names the same release whatever order fwupd lists
+// them in. Two remotes can offer the same version (lvfs and a vendor
+// directory); a remote listing one version twice gets a counter on the
+// repeat, as firmwareDeviceIDs does for identical devices.
+func firmwareReleaseIDs(deviceID string, releases []firmware.Release) []string {
+	ids := make([]string, len(releases))
+	seen := map[string]int{}
+	for i, rel := range releases {
+		id := deviceID + "/releases/" + rel.RemoteId + "/" + rel.Version
+		if n := seen[id]; n > 0 {
+			ids[i] = fmt.Sprintf("%s#%d", id, n)
+		} else {
+			ids[i] = id
+		}
+		seen[id]++
+	}
+	return ids
 }
 
 func firmwareDeviceID(deviceID, vendor, name, version string) string {

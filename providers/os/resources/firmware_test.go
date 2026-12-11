@@ -67,6 +67,19 @@ func TestFirmwareDeviceReleases(t *testing.T) {
 	assert.Equal(t, "fwupd-tests", releases.Data[0].(*mqlFirmwareRelease).GetRemoteId().Data)
 }
 
+// Synthetic: fwupd lists the same releases in another order, and one remote
+// lists a version twice.
+func TestFirmwareReleaseIDs(t *testing.T) {
+	a := firmware.Release{RemoteId: "lvfs", Version: "1.2.4"}
+	b := firmware.Release{RemoteId: "fwupd-tests", Version: "1.2.4"}
+	assert.Equal(t, []string{"dev/releases/lvfs/1.2.4", "dev/releases/fwupd-tests/1.2.4"},
+		firmwareReleaseIDs("dev", []firmware.Release{a, b}))
+	assert.Equal(t, []string{"dev/releases/fwupd-tests/1.2.4", "dev/releases/lvfs/1.2.4"},
+		firmwareReleaseIDs("dev", []firmware.Release{b, a}))
+	assert.Equal(t, []string{"dev/releases/lvfs/1.2.4", "dev/releases/lvfs/1.2.4#1"},
+		firmwareReleaseIDs("dev", []firmware.Release{a, a}))
+}
+
 // Synthetic: system_profiler and the Windows sources publish no releases.
 func TestFirmwareReleasesNullWithoutSource(t *testing.T) {
 	r := &mqlFirmware{}
