@@ -161,7 +161,7 @@ func (t *mqlTerraform) ensureCache() error {
 
 			for _, k := range paths {
 				f := files[k]
-				bs, err := listHclBlocks(t.MqlRuntime, f.Body, f)
+				bs, err := listHclBlocks(t.MqlRuntime, f.Body, f, "")
 				if err != nil {
 					return err
 				}
@@ -734,8 +734,7 @@ func (t *mqlTerraformBlock) attributes() (map[string]any, error) {
 		return nil, errors.New("cannot get hcl block")
 	}
 
-	// do not handle diag information here, it also throws errors for blocks nearby
-	attributes, _ := hclBlock.Body.JustAttributes()
+	attributes := blockAttributes(hclBlock)
 	return hclAttributesToDict(attributes, t.evalContext())
 }
 
@@ -752,6 +751,23 @@ func (t *mqlTerraformBlock) evalContext() *hcl.EvalContext {
 	return conn.VariableEvalContext()
 }
 
+// settingsEvalContext returns the evaluation context for a block nested in a
+// `terraform {}` block (backend, required_providers). OpenTofu 1.8+ evaluates
+// variables and locals there. Terraform rejects them in native syntax, so a
+// native block that uses them is only valid for OpenTofu and is resolved too.
+// In JSON syntax Terraform reads "${var.env}" as a literal string, so a JSON
+// block is resolved only in an OpenTofu configuration.
+func (t *mqlTerraformBlock) settingsEvalContext(nested *hcl.Block) *hcl.EvalContext {
+	if _, native := nested.Body.(*hclsyntax.Body); native {
+		return t.evalContext()
+	}
+	conn, ok := t.MqlRuntime.Connection.(*connection.Connection)
+	if !ok || conn == nil || conn.Dialect() != connection.DialectOpenTofu {
+		return nil
+	}
+	return t.evalContext()
+}
+
 func (t *mqlTerraformBlock) arguments() (map[string]any, error) {
 	var hclBlock *hcl.Block
 	if t.block.State == plugin.StateIsSet {
@@ -763,8 +779,7 @@ func (t *mqlTerraformBlock) arguments() (map[string]any, error) {
 		return nil, errors.New("cannot get hcl block")
 	}
 
-	// do not handle diag information here, it also throws errors for blocks nearby
-	attributes, _ := hclBlock.Body.JustAttributes()
+	attributes := blockAttributes(hclBlock)
 	return hclResolvedAttributesToDict(attributes, t.evalContext())
 }
 
@@ -783,8 +798,65 @@ func (t *mqlTerraformBlock) argumentReferences() (map[string]any, error) {
 		return nil, errors.New("cannot get hcl block")
 	}
 
-	attributes, _ := hclBlock.Body.JustAttributes()
+	attributes := blockAttributes(hclBlock)
 	return hclResolvedAttributesToDict(attributes, nil)
+}
+
+// jsonBlocksOnlySchema returns the nested-block part of the JSON schema for
+// blockType, or nil when its nested blocks aren't known. The attributes of the
+// schema are left out so that PartialContent leaves them in the remaining body.
+func jsonBlocksOnlySchema(blockType string) *hcl.BodySchema {
+	schema := connection.JSONChildSchema(blockType)
+	if schema == nil || len(schema.Blocks) == 0 {
+		return nil
+	}
+	return &hcl.BodySchema{Blocks: schema.Blocks}
+}
+
+// blockAttributes returns the arguments of a block. In native syntax that is
+// what JustAttributes returns. A JSON body can't tell an argument from a
+// nested block, so JustAttributes also returns its nested blocks (backend and
+// required_providers of a `terraform {}` block) as arguments; the nested
+// blocks known for the block's type are split off first, so both syntaxes
+// return the same arguments.
+func blockAttributes(hb *hcl.Block) hcl.Attributes {
+	body := hb.Body
+	if _, native := body.(*hclsyntax.Body); !native {
+		if schema := jsonBlocksOnlySchema(hb.Type); schema != nil {
+			if _, remain, _ := body.PartialContent(schema); remain != nil {
+				body = remain
+			}
+		}
+	}
+	// do not handle diag information here, it also throws errors for blocks nearby
+	attributes, _ := body.JustAttributes()
+	return attributes
+}
+
+// jsonBodyToValuesDict is hclBodyToValuesDict for a JSON-syntax body: the
+// nested blocks known for blockType become lists of maps keyed by block type,
+// like in native syntax, and everything else is an argument.
+func jsonBodyToValuesDict(rawBody hcl.Body, blockType string, ctx *hcl.EvalContext) (map[string]any, error) {
+	schema := jsonBlocksOnlySchema(blockType)
+	if schema == nil {
+		attributes, _ := rawBody.JustAttributes()
+		return hclResolvedAttributesToDict(attributes, ctx)
+	}
+	content, remain, _ := rawBody.PartialContent(schema)
+	attributes, _ := remain.JustAttributes()
+	dict, err := hclResolvedAttributesToDict(attributes, ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, nb := range content.Blocks {
+		child, err := jsonBodyToValuesDict(nb.Body, nb.Type, ctx)
+		if err != nil {
+			return nil, err
+		}
+		existing, _ := dict[nb.Type].([]any)
+		dict[nb.Type] = append(existing, child)
+	}
+	return dict, nil
 }
 
 // hclBodyToValuesDict folds an HCL block body into a single dict in the same
@@ -842,6 +914,9 @@ func (t *mqlTerraformBlock) values() (map[string]any, error) {
 			return nil, t.block.Error
 		}
 		return nil, errors.New("cannot get hcl block")
+	}
+	if _, native := t.block.Data.Body.(*hclsyntax.Body); !native {
+		return jsonBodyToValuesDict(t.block.Data.Body, t.block.Data.Type, t.evalContext())
 	}
 	return hclBodyToValuesDict(t.block.Data.Body, t.evalContext())
 }
@@ -1193,9 +1268,26 @@ func getCtyValue(expr hcl.Expression, ctx *hcl.EvalContext) any {
 		v := getCtyValue(t.Expression, ctx)
 		return v
 	default:
-		log.Warn().Msgf("unknown type %T", t)
-		return nil
+		return getNonNativeCtyValue(expr, ctx)
 	}
+}
+
+// getNonNativeCtyValue resolves an expression that isn't native HCL syntax,
+// above all the expressions of JSON-syntax files (.tf.json, .tofu.json). It
+// evaluates the expression against ctx, so a "${var.env}" template resolves
+// like its native counterpart. When that fails (an unresolved reference, an
+// unknown function), it falls back to the value read without a context, where
+// JSON strings stay literal: "state/${var.env}.tfstate" is returned as
+// written.
+func getNonNativeCtyValue(expr hcl.Expression, ctx *hcl.EvalContext) any {
+	if val, diags := expr.Value(ctx); !diags.HasErrors() && val.IsWhollyKnown() {
+		return ctyValueToGo(val)
+	}
+	if val, diags := expr.Value(nil); !diags.HasErrors() && val.IsWhollyKnown() {
+		return ctyValueToGo(val)
+	}
+	log.Debug().Msgf("cannot resolve expression of type %T", expr)
+	return nil
 }
 
 func GetKeyString(key any) string {
@@ -1258,10 +1350,13 @@ func (g *mqlTerraformBlock) blocks() ([]any, error) {
 		return nil, errors.New("cannot get hcl file")
 	}
 
-	return listHclBlocks(g.MqlRuntime, hclBlock.Body, hclFile)
+	return listHclBlocks(g.MqlRuntime, hclBlock.Body, hclFile, hclBlock.Type)
 }
 
-func listHclBlocks(runtime *plugin.Runtime, rawBody any, file *hcl.File) ([]any, error) {
+// listHclBlocks lists the blocks of a body. parentType is the type of the
+// block that owns the body, or "" for the top level of a file; JSON-syntax
+// bodies need it to know which properties are nested blocks.
+func listHclBlocks(runtime *plugin.Runtime, rawBody any, file *hcl.File, parentType string) ([]any, error) {
 	var mqlHclBlocks []any
 
 	switch body := rawBody.(type) {
@@ -1281,8 +1376,14 @@ func listHclBlocks(runtime *plugin.Runtime, rawBody any, file *hcl.File) ([]any,
 		// needs to run there. This branch handles JSON-syntax HCL and plan/state
 		// bodies, which do not carry native `dynamic` blocks (JSON encodes them
 		// differently and PartialContent's typed schema would not surface them),
-		// so no normalization is applied here.
-		content, _, _ := body.PartialContent(connection.TerraformSchema_1)
+		// so no normalization is applied here. A JSON body only splits into
+		// blocks against the schema of its owning block type, so a block type
+		// without a known schema (resource, data, ...) has no nested blocks.
+		schema := connection.JSONChildSchema(parentType)
+		if schema == nil {
+			return []any{}, nil
+		}
+		content, _, _ := body.PartialContent(schema)
 		for i := range content.Blocks {
 			mqlBlock, err := newMqlHclBlock(runtime, content.Blocks[i], file)
 			if err != nil {
@@ -1404,7 +1505,7 @@ func (t *mqlTerraformFile) blocks() ([]any, error) {
 		// or case mismatch); there are no blocks to list rather than a panic.
 		return []any{}, nil
 	}
-	return listHclBlocks(t.MqlRuntime, file.Body, file)
+	return listHclBlocks(t.MqlRuntime, file.Body, file, "")
 }
 
 func (t *mqlTerraformModule) id() (string, error) {
@@ -1430,7 +1531,7 @@ func (t *mqlTerraformModule) block() (*mqlTerraformBlock, error) {
 	var mqlHclBlock *mqlTerraformBlock
 	for k := range files {
 		f := files[k]
-		blocks, err := listHclBlocks(t.MqlRuntime, f.Body, f)
+		blocks, err := listHclBlocks(t.MqlRuntime, f.Body, f, "")
 		if err != nil {
 			return nil, err
 		}
@@ -1496,7 +1597,7 @@ func initTerraformSettings(runtime *plugin.Runtime, args map[string]*llx.RawData
 			requireProviderBlock := getBlockByName(hb, "required_providers")
 			if requireProviderBlock != nil {
 				attributes, _ := requireProviderBlock.Body.JustAttributes()
-				dict, err := hclResolvedAttributesToDict(attributes, nil)
+				dict, err := hclResolvedAttributesToDict(attributes, settingsBlock.settingsEvalContext(requireProviderBlock))
 				if err != nil {
 					return nil, nil, err
 				}
@@ -1544,7 +1645,7 @@ func initTerraformSettings(runtime *plugin.Runtime, args map[string]*llx.RawData
 			backendBlock := getBlockByName(hb, "backend")
 			if backendBlock != nil {
 				attributes, _ := backendBlock.Body.JustAttributes()
-				dict, err := hclResolvedAttributesToDict(attributes, nil)
+				dict, err := hclResolvedAttributesToDict(attributes, settingsBlock.settingsEvalContext(backendBlock))
 				if err != nil {
 					return nil, nil, err
 				}
@@ -1580,8 +1681,15 @@ func getBlockByName(hb *hcl.Block, name string) *hcl.Block {
 		// needs to run there. This branch handles JSON-syntax HCL and plan/state
 		// bodies, which do not carry native `dynamic` blocks (JSON encodes them
 		// differently and PartialContent's typed schema would not surface them),
-		// so no normalization is applied here.
-		content, _, _ := body.PartialContent(connection.TerraformSchema_1)
+		// so no normalization is applied here. The body must be split with
+		// the schema of hb's own type: the top-level file schema has no
+		// required_providers or backend block, so it found neither in a JSON
+		// `terraform {}` block.
+		schema := connection.JSONChildSchema(hb.Type)
+		if schema == nil {
+			return nil
+		}
+		content, _, _ := body.PartialContent(schema)
 		for i := range content.Blocks {
 			b := content.Blocks[i]
 			if b.Type == name {

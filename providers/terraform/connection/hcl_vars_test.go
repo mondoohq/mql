@@ -67,3 +67,27 @@ func TestVariableEvalContext_NoParser(t *testing.T) {
 	c := &Connection{}
 	assert.Nil(t, c.VariableEvalContext())
 }
+
+// Variables and locals declared in a JSON-syntax file were skipped, so every
+// var.* and local.* reference to them stayed unresolved.
+//
+// Measured: OpenTofu 1.13.11 resolves local.prefix in this layout to
+// "state-dev" (its backend path became "state-dev/dev.tfstate").
+func TestVariableEvalContext_JSONFiles(t *testing.T) {
+	parser := hclparse.NewParser()
+	_, diags := parser.ParseJSON([]byte(`{
+  "variable": {
+    "env": { "type": "string", "default": "dev" },
+    "no_default": { "type": "string" }
+  },
+  "locals": { "prefix": "state-${var.env}" }
+}`), "vars.tf.json")
+	require.False(t, diags.HasErrors(), "json parse errors: %s", diags.Error())
+
+	ctx := (&Connection{parsed: parser}).VariableEvalContext()
+	require.NotNil(t, ctx)
+	vars := ctx.Variables["var"]
+	assert.Equal(t, "dev", vars.GetAttr("env").AsString())
+	assert.False(t, vars.Type().HasAttribute("no_default"))
+	assert.Equal(t, "state-dev", ctx.Variables["local"].GetAttr("prefix").AsString())
+}
