@@ -15,10 +15,11 @@ import (
 	"go.mondoo.com/mql/types"
 )
 
-// mqlAuth0ClientInternal caches the raw agent ID so the agent accessor can
-// resolve it into a typed auth0.agent reference.
+// mqlAuth0ClientInternal caches the raw agent ID and workload identity issuer
+// ID so their accessors can resolve them into typed references.
 type mqlAuth0ClientInternal struct {
-	cacheAgentId *string
+	cacheAgentId          *string
+	cacheWorkloadIssuerId *string
 }
 
 // clients lists every application (OAuth/OIDC client) registered in the tenant.
@@ -54,6 +55,7 @@ func newMqlAuth0Client(runtime *plugin.Runtime, c *management.Client) (plugin.Re
 	}
 
 	rt := refreshTokenSettings(c.RefreshToken)
+	workloadIssuerID, workloadRules := workloadFederation(c.ClientAuthenticationMethods)
 
 	myOrg, err := newMqlAuth0ClientMyOrganization(runtime, c.ClientID, c.MyOrganizationConfiguration)
 	if err != nil {
@@ -84,6 +86,7 @@ func newMqlAuth0Client(runtime *plugin.Runtime, c *management.Client) (plugin.Re
 		"jwtConfiguration":           llx.DictData(jwtConfiguration(c.JwtConfiguration)),
 		"clientMetadata":             llx.MapData(meta, types.String),
 		"authenticationMethods":      llx.ArrayData(authenticationMethods(c.ClientAuthenticationMethods), types.String),
+		"workloadFederationRules":    llx.ArrayData(workloadRules, types.Dict),
 		"anonymousSessionsEnabled":   llx.BoolDataPtr(anonymousSessionsActive(c.AnonymousSessions)),
 		"myOrganization":             myOrg,
 		"agentId":                    llx.StringDataPtr(c.AgentID),
@@ -97,6 +100,7 @@ func newMqlAuth0Client(runtime *plugin.Runtime, c *management.Client) (plugin.Re
 		return nil, err
 	}
 	r.(*mqlAuth0Client).cacheAgentId = c.AgentID
+	r.(*mqlAuth0Client).cacheWorkloadIssuerId = workloadIssuerID
 	return r, nil
 }
 
@@ -221,6 +225,9 @@ func authenticationMethods(am *management.ClientAuthenticationMethod) []any {
 	}
 	if am.SelfSignedTLSClientAuth != nil {
 		res = append(res, "self_signed_tls_client_auth")
+	}
+	if am.WorkloadFederation != nil {
+		res = append(res, "workload_federation")
 	}
 	return res
 }

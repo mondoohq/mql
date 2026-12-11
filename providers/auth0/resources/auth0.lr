@@ -53,6 +53,16 @@ auth0 @maturity("experimental") @root {
   // The current, next, previous and revoked application signing keys.
   // Requires the read:signing_keys scope.
   signingKeys() []auth0.signingKey
+  // External token issuers whose workload tokens applications can exchange for Auth0 tokens
+  //
+  // Requires the read:workload_identity_issuers scope and a tenant with the
+  // feature available.
+  workloadIdentityIssuers() []auth0.workloadIdentityIssuer
+  // Connection profiles that set defaults for connections created by organization administrators
+  //
+  // Requires the read:connection_profiles scope and a tenant with the feature
+  // available.
+  connectionProfiles() []auth0.connectionProfile
 }
 
 // Auth0 tenant settings
@@ -202,11 +212,23 @@ auth0.client @defaults("name appType") @maturity("experimental") {
   clientMetadata map[string]string
   // Advanced client-authentication methods configured
   //
-  // Any of private_key_jwt, tls_client_auth (CA-based mutual TLS), and
-  // self_signed_tls_client_auth (self-signed mutual TLS). Empty when the
-  // application authenticates with a client secret or is a public client. See
-  // tokenEndpointAuthMethod for the client-secret posture.
+  // Any of private_key_jwt, tls_client_auth (CA-based mutual TLS),
+  // self_signed_tls_client_auth (self-signed mutual TLS), and
+  // workload_federation (a token from a trusted workload identity issuer).
+  // Empty when the application authenticates with a client secret or is a
+  // public client. See tokenEndpointAuthMethod for the client-secret posture.
   authenticationMethods []string
+  // Workload identity issuer this application trusts for workload identity federation
+  //
+  // Null when workload_federation is not among authenticationMethods.
+  workloadFederationIssuer() auth0.workloadIdentityIssuer
+  // Claim rules a workload token must satisfy to authenticate as this application
+  //
+  // Each entry has a claim (a claim name the issuer maps) and a pattern (an
+  // exact value, or a prefix ending in `*`). A rule whose pattern is only `*`
+  // accepts any workload the issuer vouches for. Empty when workload
+  // identity federation is not configured.
+  workloadFederationRules []dict
   // Identity connections this application is enabled on
   enabledConnections() []auth0.connection
   // Whether this application may create anonymous sessions
@@ -960,4 +982,101 @@ auth0.signingKey @defaults("kid current") @maturity("experimental") {
   //
   // SHA-1 thumbprint of the certificate as Auth0 reports it, hex.
   thumbprint string
+}
+
+// Auth0 workload identity issuer
+//
+// External token issuer, such as a cloud provider or CI system, whose signed
+// workload tokens applications can exchange for Auth0 access tokens without a
+// client secret, selected by its `id`. `issuer` is the token issuer URL,
+// `jwksUri` is where its signing keys are published, `claimMappings` maps the
+// claims of the workload token to the names client rules refer to, and
+// `clients` resolves the applications that trust this issuer.
+auth0.workloadIdentityIssuer @defaults("displayName issuer") @maturity("experimental") {
+  init(id string)
+  // Workload identity issuer ID
+  id string
+  // Display name
+  displayName string
+  // Issuer URL
+  //
+  // The iss claim of workload tokens this issuer signs. Unique within the
+  // tenant.
+  issuer string
+  // URL of the JSON Web Key Set the issuer signs workload tokens with
+  jwksUri string
+  // Claim mappings
+  //
+  // Keyed by the claim name in Auth0, which client rules refer to, with the
+  // name of the claim in the workload token as the value.
+  claimMappings map[string]string
+  // Timestamp when the issuer was created
+  createdAt time
+  // Timestamp when the issuer was last updated
+  updatedAt time
+  // Applications that trust this issuer for workload identity federation
+  clients() []auth0.client
+}
+
+// Auth0 connection profile
+//
+// Defaults applied to the enterprise connections organization administrators
+// create for themselves, selected by its `id`. `enabledFeatures` lists the
+// connection features turned on (scim, universal_logout, directory_sync),
+// `domainVerification` sets whether domain aliases must be verified, and the
+// `scimToken*` fields bound the SCIM tokens administrators can issue.
+// `strategyOverrides` carries the settings that replace the defaults for
+// individual strategies such as okta or samlp.
+auth0.connectionProfile @defaults("name") @maturity("experimental") {
+  // Connection profile ID
+  id string
+  // Connection profile name
+  name string
+  // Template for the prefix of connection names
+  //
+  // For example con-{org_id}-.
+  connectionNamePrefixTemplate string
+  // Connection features enabled by the profile
+  //
+  // Any of scim, universal_logout, and directory_sync.
+  enabledFeatures []string
+  // Whether the connection is shown as a button on the organization's login page
+  //
+  // One of none, optional, or required.
+  showAsButton string
+  // Whether users who log in through the connection become organization members
+  //
+  // One of none, optional, or required.
+  assignMembershipOnLogin string
+  // Whether domain aliases of the connection must be verified
+  //
+  // One of none, optional, or required.
+  domainVerification string
+  // Scopes SCIM tokens issued for the connection may carry
+  //
+  // Any of get:users, post:users, put:users, patch:users, and delete:users.
+  scimTokenScopes []string
+  // Default lifetime of a SCIM token in seconds
+  //
+  // Null when tokens do not expire by default.
+  scimTokenDefaultExpiry int
+  // Maximum lifetime of a SCIM token in seconds
+  //
+  // Null when no maximum is set.
+  scimTokenMaxAllowedExpiry int
+  // Whether Google Workspace connections sync users
+  //
+  // Null when Google Workspace provisioning is not configured.
+  googleWorkspaceSyncUsers bool
+  // Default cross-app access status for connections
+  //
+  // One of enabled or disabled. Null when cross-app access is not configured.
+  crossAppAccessDefaultStatus string
+  // Cross-app access statuses administrators may choose from
+  crossAppAccessAllowedStatuses []string
+  // Settings that replace the profile defaults for individual strategies
+  //
+  // Keyed by strategy (pingfederate, ad, adfs, waad, google-apps, okta, oidc,
+  // samlp), each with enabled_features, connection_config, and provisioning.
+  strategyOverrides dict
 }
