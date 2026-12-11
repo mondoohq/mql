@@ -220,6 +220,12 @@ type mqlMicrosoftServiceprincipalInternal struct {
 	// certKeys holds the certificate data of the key credentials, read on
 	// first use and shared by all of them
 	certKeys *keyCredentialKeys
+	// isAgentIdentity is set when Graph listed the service principal as an
+	// agent identity or agent identity blueprint principal
+	isAgentIdentity bool
+	// ids of the agent identities in the list this service principal was
+	// first created from; their lifecycle fields are fetched together
+	agentPeerIDs []string
 }
 
 func (m *mqlMicrosoftServiceprincipal) id() (string, error) {
@@ -324,7 +330,7 @@ func fetchServicePrincipals(runtime *plugin.Runtime, conn *connection.Ms365Conne
 	if err != nil {
 		return nil, transformError(err)
 	}
-	sps, err := iterate[*models.ServicePrincipal](ctx, resp, graphClient.GetAdapter(), serviceprincipals.CreateDeltaGetResponseFromDiscriminatorValue)
+	sps, err := iterate[models.ServicePrincipalable](ctx, resp, graphClient.GetAdapter(), serviceprincipals.CreateDeltaGetResponseFromDiscriminatorValue)
 	if err != nil {
 		return nil, transformError(err)
 	}
@@ -332,9 +338,13 @@ func fetchServicePrincipals(runtime *plugin.Runtime, conn *connection.Ms365Conne
 	// as assignments, so enterprise applications batch among themselves
 	// instead of pulling in every service principal in the tenant
 	peerIDs := make([]string, 0, len(sps))
+	var agentPeerIDs []string
 	for _, sp := range sps {
 		if id := sp.GetId(); id != nil {
 			peerIDs = append(peerIDs, *id)
+			if isAgentIdentityPrincipal(sp) {
+				agentPeerIDs = append(agentPeerIDs, *id)
+			}
 		}
 	}
 
@@ -347,6 +357,7 @@ func fetchServicePrincipals(runtime *plugin.Runtime, conn *connection.Ms365Conne
 		}
 		if mqlResource.batchPeerIDs == nil {
 			mqlResource.batchPeerIDs = peerIDs
+			mqlResource.agentPeerIDs = agentPeerIDs
 		}
 
 		// also fill up the index
@@ -447,6 +458,9 @@ func newMqlMicrosoftServicePrincipal(runtime *plugin.Runtime, sp models.ServiceP
 		return nil, err
 	}
 	res := mqlResource.(*mqlMicrosoftServiceprincipal)
+	if isAgentIdentityPrincipal(sp) {
+		res.isAgentIdentity = true
+	}
 	if res.certKeys == nil {
 		res.certKeys = servicePrincipalKeyCredentials(runtime, res.Id.Data)
 	}

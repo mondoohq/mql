@@ -18,11 +18,13 @@ import (
 // externalTokenBasedSapIagConnectionInfo; the constant is deliberately not
 // named after that type, because an identifier carrying "token" next to a
 // string literal reads to the credential scanner as a hardcoded secret.
-// connectionInfoKindUnknown is reported for a shape Microsoft Graph added after
+// connectionInfoKindSapAc names externalSapAcConnectionInfo, the SAP Access
+// Control shape. connectionInfoKindUnknown is reported for a shape Microsoft Graph added after
 // this code was written, so a new external system reads as an unmodeled
 // connector rather than as a connector with no connection details at all.
 const (
 	connectionInfoKindSapIag  = "tokenBasedSapIag"
+	connectionInfoKindSapAc   = "sapAc"
 	connectionInfoKindUnknown = "unknown"
 )
 
@@ -128,6 +130,8 @@ func newMqlConnectionArgs(id string, info models.ConnectionInfoable) map[string]
 		"resourceGroup":  llx.NilData,
 		"keyVaultName":   llx.NilData,
 		"secretName":     llx.NilData,
+		"systemId":       llx.NilData,
+		"userIdentifier": llx.NilData,
 	}
 	if info == nil {
 		return args
@@ -143,6 +147,19 @@ func newMqlConnectionArgs(id string, info models.ConnectionInfoable) map[string]
 		args["resourceGroup"] = llx.StringDataPtr(c.GetResourceGroup())
 		args["keyVaultName"] = llx.StringDataPtr(c.GetKeyVaultName())
 		args["secretName"] = llx.StringDataPtr(c.GetSecretName())
+	case *models.ExternalSapAcConnectionInfo:
+		args["kind"] = llx.StringData(connectionInfoKindSapAc)
+		args["systemId"] = llx.StringDataPtr(c.GetSystemId())
+		args["userIdentifier"] = llx.StringDataPtr(c.GetUserIdentifier())
+		args["subscriptionId"] = llx.StringDataPtr(c.GetSubscriptionId())
+		args["resourceGroup"] = llx.StringDataPtr(c.GetResourceGroup())
+		args["keyVaultName"] = llx.StringDataPtr(c.GetKeyVaultName())
+		// SAP Access Control nests the client credential under authenticationInfo
+		if auth, ok := c.GetAuthenticationInfo().(*models.ClientCredentialAuthenticationInfo); ok && auth != nil {
+			args["accessTokenUrl"] = llx.StringDataPtr(auth.GetAccessTokenUrl())
+			args["clientId"] = llx.StringDataPtr(auth.GetClientId())
+			args["secretName"] = llx.StringDataPtr(auth.GetSecretName())
+		}
 	}
 
 	return args

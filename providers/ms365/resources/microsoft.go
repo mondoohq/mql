@@ -59,21 +59,23 @@ type mqlMicrosoftInternal struct {
 // the Graph $batch endpoint. The first accessor of a field triggers a single
 // batched fetch covering every indexed user; the rest read from the cache.
 type userBatchCaches struct {
-	settings       batchFieldCache
-	signInActivity batchFieldCache
-	authMethods    batchFieldCache
-	authRequires   batchFieldCache
-	memberOf       batchFieldCache
-	transitiveOf   batchFieldCache
+	settings          batchFieldCache
+	signInActivity    batchFieldCache
+	authMethods       batchFieldCache
+	authRequires      batchFieldCache
+	identityLifecycle batchFieldCache
+	memberOf          batchFieldCache
+	transitiveOf      batchFieldCache
 }
 
 // spBatchCaches holds one cache per per-service-principal field resolved
 // through the Graph $batch endpoint, working the same way as userBatchCaches.
 type spBatchCaches struct {
-	permissions  batchFieldCache
-	assignments  batchFieldCache
-	memberOf     batchFieldCache
-	transitiveOf batchFieldCache
+	agentLifecycle batchFieldCache
+	permissions    batchFieldCache
+	assignments    batchFieldCache
+	memberOf       batchFieldCache
+	transitiveOf   batchFieldCache
 }
 
 // auditlogBatchCaches holds one cache per per-user audit-log field resolved

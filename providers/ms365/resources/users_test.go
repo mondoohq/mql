@@ -20,6 +20,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 )
 
 // job()/contact() resolve from the bulk user list response (userSelectFields)
@@ -537,4 +538,33 @@ func TestFetchUserSignInActivityListingRefused(t *testing.T) {
 	_, _, err := fetchUserSignInActivity(context.Background(), f.client(), signInActivityIDs(batchChunkSize+1))
 	assert.Error(t, err, "a refusal is an error, never users that read as 'never signed in'")
 	assert.Zero(t, f.batchCalls)
+}
+
+// Synthetic: lastUsedDateTime on each method entry, set, absent and the
+// year-1 placeholder; no target showed this.
+func TestBuildUserAuthenticationLastUsedDateTime(t *testing.T) {
+	coll := parseGraph(t, `{"value": [
+		{"@odata.type": "#microsoft.graph.fido2AuthenticationMethod", "id": "f1", "displayName": "Key", "lastUsedDateTime": "2026-10-28T15:30:00Z"},
+		{"@odata.type": "#microsoft.graph.passwordAuthenticationMethod", "id": "pw"},
+		{"@odata.type": "#microsoft.graph.emailAuthenticationMethod", "id": "e1", "emailAddress": "a@example.com", "lastUsedDateTime": "0001-01-01T00:00:00Z"}
+	]}`, models.CreateAuthenticationMethodCollectionResponseFromDiscriminatorValue).(models.AuthenticationMethodCollectionResponseable)
+
+	ua := buildUserAuthentication("alice", coll.GetValue())
+	require.Len(t, ua.Fido2Methods, 1)
+	require.Len(t, ua.PasswordMethods, 1)
+	require.Len(t, ua.EmailMethods, 1)
+
+	fido, err := convert.JsonToDictSlice(ua.Fido2Methods)
+	require.NoError(t, err)
+	assert.Equal(t, "2026-10-28T15:30:00Z", fido[0].(map[string]any)["lastUsedDateTime"])
+
+	pw, err := convert.JsonToDictSlice(ua.PasswordMethods)
+	require.NoError(t, err)
+	v, ok := pw[0].(map[string]any)["lastUsedDateTime"]
+	assert.True(t, ok, "the key is present for every entry")
+	assert.Nil(t, v)
+
+	email, err := convert.JsonToDictSlice(ua.EmailMethods)
+	require.NoError(t, err)
+	assert.Nil(t, email[0].(map[string]any)["lastUsedDateTime"], "the year-1 placeholder reads as null")
 }

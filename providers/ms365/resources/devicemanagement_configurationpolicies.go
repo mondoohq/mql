@@ -5,10 +5,14 @@ package resources
 
 import (
 	"context"
+	"net/http"
+
+	abstractions "github.com/microsoft/kiota-abstractions-go"
 
 	betadm "github.com/microsoftgraph/msgraph-beta-sdk-go/devicemanagement"
 	betamodels "github.com/microsoftgraph/msgraph-beta-sdk-go/models"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/providers/ms365/connection"
 	"go.mondoo.com/mql/types"
@@ -43,6 +47,9 @@ func (a *mqlMicrosoftDevicemanagement) configurationPolicies() ([]any, error) {
 		return nil, err
 	}
 
+	// the template ids of this list are the batch peers for templatePublisher
+	templatePeerIDs := configurationPolicyTemplateIDs(policies)
+
 	res := []any{}
 	for _, p := range policies {
 		// skip policies without an id; their cache key would collide
@@ -76,9 +83,101 @@ func (a *mqlMicrosoftDevicemanagement) configurationPolicies() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		if cp := mqlPolicy.(*mqlMicrosoftDevicemanagementConfigurationPolicy); cp.templatePeerIDs == nil {
+			cp.templatePeerIDs = templatePeerIDs
+		}
 		res = append(res, mqlPolicy)
 	}
 	return res, nil
+}
+
+type mqlMicrosoftDevicemanagementConfigurationPolicyInternal struct {
+	// distinct template ids of the list this policy was first created from;
+	// templatePublisher reads those templates together
+	templatePeerIDs []string
+}
+
+// configurationPolicyTemplateIDs returns the distinct, non-empty template ids
+// the policies were created from, in list order.
+func configurationPolicyTemplateIDs(policies []betamodels.DeviceManagementConfigurationPolicyable) []string {
+	ids := []string{}
+	seen := map[string]bool{}
+	for _, p := range policies {
+		if p == nil || p.GetTemplateReference() == nil {
+			continue
+		}
+		id := convert.ToValue(p.GetTemplateReference().GetTemplateId())
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		ids = append(ids, id)
+	}
+	return ids
+}
+
+// templatePublisher reads the publisher of the policy's template. The policy
+// only references its template, so the templates of every listed policy are
+// read in one batched request. A policy without a template, or whose template
+// no longer exists, reads null.
+func (p *mqlMicrosoftDevicemanagementConfigurationPolicy) templatePublisher() (string, error) {
+	if p.TemplateId.Data == "" {
+		p.TemplatePublisher.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	res, err := CreateResource(p.MqlRuntime, "microsoft.devicemanagement", nil)
+	if err != nil {
+		return "", err
+	}
+	dm := res.(*mqlMicrosoftDevicemanagement)
+	v, err := dm.configTemplatePublishers.resolve(p.TemplateId.Data, p.templatePeerIDs, dm.loadConfigurationPolicyTemplatePublishers)
+	if err != nil {
+		return "", err
+	}
+	publisher, ok := v.(string)
+	if !ok {
+		p.TemplatePublisher.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return publisher, nil
+}
+
+// loadConfigurationPolicyTemplatePublishers reads the publisher of the given
+// configuration policy templates in one batched Graph (beta) request.
+func (a *mqlMicrosoftDevicemanagement) loadConfigurationPolicyTemplatePublishers(ids []string) (map[string]any, map[string]error, error) {
+	conn := a.MqlRuntime.Connection.(*connection.Ms365Connection)
+	graphClient, err := conn.BetaGraphClient()
+	if err != nil {
+		return nil, nil, err
+	}
+	ctx := context.Background()
+	cfg := &betadm.ConfigurationPolicyTemplatesDeviceManagementConfigurationPolicyTemplateItemRequestBuilderGetRequestConfiguration{
+		QueryParameters: &betadm.ConfigurationPolicyTemplatesDeviceManagementConfigurationPolicyTemplateItemRequestBuilderGetQueryParameters{
+			Select: []string{"id", "templatePublisher"},
+		},
+	}
+	build := func(id string) (*abstractions.RequestInformation, error) {
+		return graphClient.DeviceManagement().ConfigurationPolicyTemplates().
+			ByDeviceManagementConfigurationPolicyTemplateId(id).ToGetRequestInformation(ctx, cfg)
+	}
+	data := make(map[string]any, len(ids))
+	errs, statuses, err := batchEach(ctx, graphClient.GetAdapter(), ids, build, betamodels.CreateDeviceManagementConfigurationPolicyTemplateFromDiscriminatorValue,
+		func(id string, t betamodels.DeviceManagementConfigurationPolicyTemplateable) error {
+			if publisher := t.GetTemplatePublisher(); publisher != nil {
+				data[id] = *publisher
+			}
+			return nil
+		})
+	if err != nil {
+		return nil, nil, err
+	}
+	for id, code := range statuses {
+		if code == http.StatusNotFound {
+			delete(data, id)
+			delete(errs, id)
+		}
+	}
+	return data, errs, nil
 }
 
 // settings loads the individual configured settings of a configuration policy,

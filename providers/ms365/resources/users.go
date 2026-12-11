@@ -958,7 +958,8 @@ func batchUserSignInActivity(ctx context.Context, graphClient *msgraphsdkgo.Grap
 }
 
 type authMethod struct {
-	Id string `json:"id"`
+	Id               string     `json:"id"`
+	LastUsedDateTime *time.Time `json:"lastUsedDateTime"`
 }
 
 type phoneMethod struct {
@@ -1164,6 +1165,10 @@ func buildUserAuthentication(userID string, methods []models.AuthenticationMetho
 	}
 	for i := range methods {
 		entry := methods[i]
+		if entry == nil {
+			continue
+		}
+		lastUsed := graphTimePtr(entry.GetLastUsedDateTime())
 		switch x := entry.(type) {
 		case *models.PhoneAuthenticationMethod:
 			if x.GetId() == nil {
@@ -1171,8 +1176,9 @@ func buildUserAuthentication(userID string, methods []models.AuthenticationMetho
 			}
 
 			m := phoneMethod{
-				Id:          *x.GetId(),
-				PhoneNumber: x.GetPhoneNumber(),
+				Id:               *x.GetId(),
+				LastUsedDateTime: lastUsed,
+				PhoneNumber:      x.GetPhoneNumber(),
 			}
 
 			if x.GetPhoneType() != nil {
@@ -1190,6 +1196,7 @@ func buildUserAuthentication(userID string, methods []models.AuthenticationMetho
 			}
 			m := fido2Method{
 				Id:                      *x.GetId(),
+				LastUsedDateTime:        lastUsed,
 				Name:                    x.GetDisplayName(),
 				Model:                   x.GetModel(),
 				AttestationCertificates: x.GetAttestationCertificates(),
@@ -1203,7 +1210,8 @@ func buildUserAuthentication(userID string, methods []models.AuthenticationMetho
 				continue
 			}
 			m := softwareMethod{
-				Id: *x.GetId(),
+				Id:               *x.GetId(),
+				LastUsedDateTime: lastUsed,
 			}
 
 			ua.SoftwareMethods = append(ua.SoftwareMethods, m)
@@ -1212,10 +1220,11 @@ func buildUserAuthentication(userID string, methods []models.AuthenticationMetho
 				continue
 			}
 			m := microsoftAuthenticatorMethod{
-				Id:              *x.GetId(),
-				Name:            x.GetDisplayName(),
-				PhoneAppVersion: x.GetPhoneAppVersion(),
-				DeviceTag:       x.GetDeviceTag(),
+				Id:               *x.GetId(),
+				LastUsedDateTime: lastUsed,
+				Name:             x.GetDisplayName(),
+				PhoneAppVersion:  x.GetPhoneAppVersion(),
+				DeviceTag:        x.GetDeviceTag(),
 			}
 
 			ua.MicrosoftAuthenticator = append(ua.MicrosoftAuthenticator, m)
@@ -1224,7 +1233,8 @@ func buildUserAuthentication(userID string, methods []models.AuthenticationMetho
 				continue
 			}
 			m := passwordMethod{
-				Id: *x.GetId(),
+				Id:               *x.GetId(),
+				LastUsedDateTime: lastUsed,
 			}
 
 			ua.PasswordMethods = append(ua.PasswordMethods, m)
@@ -1234,6 +1244,7 @@ func buildUserAuthentication(userID string, methods []models.AuthenticationMetho
 			}
 			m := temporaryAccessPassMethod{
 				Id:                *x.GetId(),
+				LastUsedDateTime:  lastUsed,
 				IsUsable:          x.GetIsUsable(),
 				IsUsableOnce:      x.GetIsUsableOnce(),
 				LifetimeInMinutes: x.GetLifetimeInMinutes(),
@@ -1244,8 +1255,9 @@ func buildUserAuthentication(userID string, methods []models.AuthenticationMetho
 				continue
 			}
 			m := windowsHelloMethod{
-				Id:   *x.GetId(),
-				Name: x.GetDisplayName(),
+				Id:               *x.GetId(),
+				LastUsedDateTime: lastUsed,
+				Name:             x.GetDisplayName(),
 			}
 			if x.GetDevice() != nil {
 				m.DeviceId = x.GetDevice().GetDeviceId()
@@ -1262,8 +1274,9 @@ func buildUserAuthentication(userID string, methods []models.AuthenticationMetho
 			}
 
 			m := emailMethod{
-				Id:           *x.GetId(),
-				EmailAddress: x.GetEmailAddress(),
+				Id:               *x.GetId(),
+				LastUsedDateTime: lastUsed,
+				EmailAddress:     x.GetEmailAddress(),
 			}
 			ua.EmailMethods = append(ua.EmailMethods, m)
 		default:

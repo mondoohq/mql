@@ -17,6 +17,9 @@ import (
 // The MQL type names exposed as public consts for ease of reference.
 const (
 	ResourceMicrosoft                                                                                    string = "microsoft"
+	ResourceMicrosoftPrinter                                                                             string = "microsoft.printer"
+	ResourceMicrosoftPrinterShare                                                                        string = "microsoft.printerShare"
+	ResourceMicrosoftPullPrintPrinter                                                                    string = "microsoft.pullPrintPrinter"
 	ResourceMicrosoftIdentityAndAccessAccessReviews                                                      string = "microsoft.identityAndAccess.accessReviews"
 	ResourceMicrosoftIdentityAndAccessAccessReviewDefinition                                             string = "microsoft.identityAndAccess.accessReviewDefinition"
 	ResourceMicrosoftIdentityAndAccessAccessReviewInstance                                               string = "microsoft.identityAndAccess.accessReviewInstance"
@@ -55,6 +58,8 @@ const (
 	ResourceMicrosoftIdentityAndAccessExternalOriginResourceConnectorConnection                          string = "microsoft.identityAndAccess.externalOriginResourceConnector.connection"
 	ResourceMicrosoftIdentityAndAccessTermsOfUseAgreement                                                string = "microsoft.identityAndAccess.termsOfUseAgreement"
 	ResourceMicrosoftIdentityAndAccessLifecycleWorkflow                                                  string = "microsoft.identityAndAccess.lifecycleWorkflow"
+	ResourceMicrosoftIdentityAndAccessLifecyclePolicy                                                    string = "microsoft.identityAndAccess.lifecyclePolicy"
+	ResourceMicrosoftIdentityAndAccessLifecyclePolicyRule                                                string = "microsoft.identityAndAccess.lifecyclePolicy.rule"
 	ResourceMicrosoftIdentityAndAccessLifecycleWorkflowTask                                              string = "microsoft.identityAndAccess.lifecycleWorkflow.task"
 	ResourceMicrosoftIdentityAndAccessCustomSecurityAttributeDefinition                                  string = "microsoft.identityAndAccess.customSecurityAttributeDefinition"
 	ResourceMicrosoftIdentityAndAccessCustomSecurityAttributeDefinitionAllowedValue                      string = "microsoft.identityAndAccess.customSecurityAttributeDefinition.allowedValue"
@@ -105,6 +110,7 @@ const (
 	ResourceMicrosoftAuditLogsDirectoryAudit                                                             string = "microsoft.auditLogs.directoryAudit"
 	ResourceMicrosoftAuditLogsProvisioningEvents                                                         string = "microsoft.auditLogs.provisioningEvents"
 	ResourceMicrosoftAuditLogsProvisioningEvent                                                          string = "microsoft.auditLogs.provisioningEvent"
+	ResourceMicrosoftUserIdentityLifecycle                                                               string = "microsoft.user.identityLifecycle"
 	ResourceMicrosoftUserAuthenticationMethods                                                           string = "microsoft.user.authenticationMethods"
 	ResourceMicrosoftUserAuthenticationMethodsUserRegistrationDetails                                    string = "microsoft.user.authenticationMethods.userRegistrationDetails"
 	ResourceMicrosoftGroup                                                                               string = "microsoft.group"
@@ -278,6 +284,18 @@ func init() {
 			// to override args, implement: initMicrosoft(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createMicrosoft,
 		},
+		"microsoft.printer": {
+			// to override args, implement: initMicrosoftPrinter(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createMicrosoftPrinter,
+		},
+		"microsoft.printerShare": {
+			// to override args, implement: initMicrosoftPrinterShare(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createMicrosoftPrinterShare,
+		},
+		"microsoft.pullPrintPrinter": {
+			// to override args, implement: initMicrosoftPullPrintPrinter(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createMicrosoftPullPrintPrinter,
+		},
 		"microsoft.identityAndAccess.accessReviews": {
 			// to override args, implement: initMicrosoftIdentityAndAccessAccessReviews(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createMicrosoftIdentityAndAccessAccessReviews,
@@ -429,6 +447,14 @@ func init() {
 		"microsoft.identityAndAccess.lifecycleWorkflow": {
 			// to override args, implement: initMicrosoftIdentityAndAccessLifecycleWorkflow(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createMicrosoftIdentityAndAccessLifecycleWorkflow,
+		},
+		"microsoft.identityAndAccess.lifecyclePolicy": {
+			// to override args, implement: initMicrosoftIdentityAndAccessLifecyclePolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createMicrosoftIdentityAndAccessLifecyclePolicy,
+		},
+		"microsoft.identityAndAccess.lifecyclePolicy.rule": {
+			// to override args, implement: initMicrosoftIdentityAndAccessLifecyclePolicyRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createMicrosoftIdentityAndAccessLifecyclePolicyRule,
 		},
 		"microsoft.identityAndAccess.lifecycleWorkflow.task": {
 			// to override args, implement: initMicrosoftIdentityAndAccessLifecycleWorkflowTask(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -629,6 +655,10 @@ func init() {
 		"microsoft.auditLogs.provisioningEvent": {
 			// to override args, implement: initMicrosoftAuditLogsProvisioningEvent(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createMicrosoftAuditLogsProvisioningEvent,
+		},
+		"microsoft.user.identityLifecycle": {
+			// to override args, implement: initMicrosoftUserIdentityLifecycle(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createMicrosoftUserIdentityLifecycle,
 		},
 		"microsoft.user.authenticationMethods": {
 			// to override args, implement: initMicrosoftUserAuthenticationMethods(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -1419,6 +1449,81 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"microsoft.bitlockerRecoveryKeys": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoft).GetBitlockerRecoveryKeys()).ToDataRes(types.Array(types.Resource("microsoft.bitlockerRecoveryKey")))
 	},
+	"microsoft.printers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoft).GetPrinters()).ToDataRes(types.Array(types.Resource("microsoft.printer")))
+	},
+	"microsoft.printerShares": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoft).GetPrinterShares()).ToDataRes(types.Array(types.Resource("microsoft.printerShare")))
+	},
+	"microsoft.pullPrintPrinters": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoft).GetPullPrintPrinters()).ToDataRes(types.Array(types.Resource("microsoft.pullPrintPrinter")))
+	},
+	"microsoft.printer.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftPrinter).GetId()).ToDataRes(types.String)
+	},
+	"microsoft.printer.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftPrinter).GetDisplayName()).ToDataRes(types.String)
+	},
+	"microsoft.printer.manufacturer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftPrinter).GetManufacturer()).ToDataRes(types.String)
+	},
+	"microsoft.printer.model": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftPrinter).GetModel()).ToDataRes(types.String)
+	},
+	"microsoft.printer.isShared": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftPrinter).GetIsShared()).ToDataRes(types.Bool)
+	},
+	"microsoft.printer.isAcceptingJobs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftPrinter).GetIsAcceptingJobs()).ToDataRes(types.Bool)
+	},
+	"microsoft.printer.hasPhysicalDevice": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftPrinter).GetHasPhysicalDevice()).ToDataRes(types.Bool)
+	},
+	"microsoft.printer.registeredDateTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftPrinter).GetRegisteredDateTime()).ToDataRes(types.Time)
+	},
+	"microsoft.printer.lastSeenDateTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftPrinter).GetLastSeenDateTime()).ToDataRes(types.Time)
+	},
+	"microsoft.printer.isPullPrintEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftPrinter).GetIsPullPrintEnabled()).ToDataRes(types.Bool)
+	},
+	"microsoft.printer.jobReleaseMethods": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftPrinter).GetJobReleaseMethods()).ToDataRes(types.Array(types.String))
+	},
+	"microsoft.printerShare.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftPrinterShare).GetId()).ToDataRes(types.String)
+	},
+	"microsoft.printerShare.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftPrinterShare).GetDisplayName()).ToDataRes(types.String)
+	},
+	"microsoft.printerShare.allowAllUsers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftPrinterShare).GetAllowAllUsers()).ToDataRes(types.Bool)
+	},
+	"microsoft.printerShare.holdJobsForSecureRelease": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftPrinterShare).GetHoldJobsForSecureRelease()).ToDataRes(types.Bool)
+	},
+	"microsoft.printerShare.createdDateTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftPrinterShare).GetCreatedDateTime()).ToDataRes(types.Time)
+	},
+	"microsoft.printerShare.printer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftPrinterShare).GetPrinter()).ToDataRes(types.Resource("microsoft.printer"))
+	},
+	"microsoft.pullPrintPrinter.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftPullPrintPrinter).GetId()).ToDataRes(types.String)
+	},
+	"microsoft.pullPrintPrinter.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftPullPrintPrinter).GetDisplayName()).ToDataRes(types.String)
+	},
+	"microsoft.pullPrintPrinter.includeAllPrinters": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftPullPrintPrinter).GetIncludeAllPrinters()).ToDataRes(types.Bool)
+	},
+	"microsoft.pullPrintPrinter.registeredDateTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftPullPrintPrinter).GetRegisteredDateTime()).ToDataRes(types.Time)
+	},
+	"microsoft.pullPrintPrinter.printers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftPullPrintPrinter).GetPrinters()).ToDataRes(types.Array(types.Resource("microsoft.printer")))
+	},
 	"microsoft.identityAndAccess.accessReviews.filter": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftIdentityAndAccessAccessReviews).GetFilter()).ToDataRes(types.String)
 	},
@@ -1983,6 +2088,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"microsoft.identityAndAccess.lifecycleWorkflows": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftIdentityAndAccess).GetLifecycleWorkflows()).ToDataRes(types.Array(types.Resource("microsoft.identityAndAccess.lifecycleWorkflow")))
 	},
+	"microsoft.identityAndAccess.lifecyclePolicies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccess).GetLifecyclePolicies()).ToDataRes(types.Array(types.Resource("microsoft.identityAndAccess.lifecyclePolicy")))
+	},
 	"microsoft.identityAndAccess.customSecurityAttributeDefinitions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftIdentityAndAccess).GetCustomSecurityAttributeDefinitions()).ToDataRes(types.Array(types.Resource("microsoft.identityAndAccess.customSecurityAttributeDefinition")))
 	},
@@ -2325,6 +2433,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"microsoft.identityAndAccess.externalOriginResourceConnector.connection.secretName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftIdentityAndAccessExternalOriginResourceConnectorConnection).GetSecretName()).ToDataRes(types.String)
 	},
+	"microsoft.identityAndAccess.externalOriginResourceConnector.connection.systemId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessExternalOriginResourceConnectorConnection).GetSystemId()).ToDataRes(types.String)
+	},
+	"microsoft.identityAndAccess.externalOriginResourceConnector.connection.userIdentifier": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessExternalOriginResourceConnectorConnection).GetUserIdentifier()).ToDataRes(types.String)
+	},
 	"microsoft.identityAndAccess.termsOfUseAgreement.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftIdentityAndAccessTermsOfUseAgreement).GetId()).ToDataRes(types.String)
 	},
@@ -2390,6 +2504,87 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"microsoft.identityAndAccess.lifecycleWorkflow.tasks": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftIdentityAndAccessLifecycleWorkflow).GetTasks()).ToDataRes(types.Array(types.Resource("microsoft.identityAndAccess.lifecycleWorkflow.task")))
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicy).GetId()).ToDataRes(types.String)
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicy).GetDisplayName()).ToDataRes(types.String)
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicy).GetDescription()).ToDataRes(types.String)
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.kind": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicy).GetKind()).ToDataRes(types.String)
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.isEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicy).GetIsEnabled()).ToDataRes(types.Bool)
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.gracePeriodInDays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicy).GetGracePeriodInDays()).ToDataRes(types.Int)
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.policySource": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicy).GetPolicySource()).ToDataRes(types.String)
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.versionNumber": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicy).GetVersionNumber()).ToDataRes(types.Int)
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.createdDateTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicy).GetCreatedDateTime()).ToDataRes(types.Time)
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.lastModifiedDateTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicy).GetLastModifiedDateTime()).ToDataRes(types.Time)
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.scope": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicy).GetScope()).ToDataRes(types.Dict)
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.enforcementAction": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicy).GetEnforcementAction()).ToDataRes(types.String)
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.deletionGracePeriodInDays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicy).GetDeletionGracePeriodInDays()).ToDataRes(types.Int)
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.notificationOffsetsInDays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicy).GetNotificationOffsetsInDays()).ToDataRes(types.Array(types.Int))
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.notificationFallbackRecipients": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicy).GetNotificationFallbackRecipients()).ToDataRes(types.Array(types.String))
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.priority": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicy).GetPriority()).ToDataRes(types.Int)
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.subjectsInScopeCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicy).GetSubjectsInScopeCount()).ToDataRes(types.Int)
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.scopeProcessing": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicy).GetScopeProcessing()).ToDataRes(types.Dict)
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.rules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicy).GetRules()).ToDataRes(types.Array(types.Resource("microsoft.identityAndAccess.lifecyclePolicy.rule")))
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.rule.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicyRule).GetId()).ToDataRes(types.String)
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.rule.ruleType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicyRule).GetRuleType()).ToDataRes(types.String)
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.rule.isEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicyRule).GetIsEnabled()).ToDataRes(types.Bool)
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.rule.gracePeriodInDays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicyRule).GetGracePeriodInDays()).ToDataRes(types.Int)
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.rule.lastActivityThresholdInDays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicyRule).GetLastActivityThresholdInDays()).ToDataRes(types.Int)
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.rule.minimumSponsorCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicyRule).GetMinimumSponsorCount()).ToDataRes(types.Int)
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.rule.invitationRedemptionThresholdInDays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicyRule).GetInvitationRedemptionThresholdInDays()).ToDataRes(types.Int)
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.rule.attestationIntervalInDays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicyRule).GetAttestationIntervalInDays()).ToDataRes(types.Int)
 	},
 	"microsoft.identityAndAccess.lifecycleWorkflow.task.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftIdentityAndAccessLifecycleWorkflowTask).GetId()).ToDataRes(types.String)
@@ -3135,6 +3330,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"microsoft.user.authenticationRequirements": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftUser).GetAuthenticationRequirements()).ToDataRes(types.Resource("microsoft.user.authenticationRequirements"))
 	},
+	"microsoft.user.identityLifecycle": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftUser).GetIdentityLifecycle()).ToDataRes(types.Resource("microsoft.user.identityLifecycle"))
+	},
 	"microsoft.user.employeeType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftUser).GetEmployeeType()).ToDataRes(types.String)
 	},
@@ -3380,6 +3578,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"microsoft.auditLogs.provisioningEvent.targetIdentity": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftAuditLogsProvisioningEvent).GetTargetIdentity()).ToDataRes(types.Dict)
+	},
+	"microsoft.user.identityLifecycle.complianceState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftUserIdentityLifecycle).GetComplianceState()).ToDataRes(types.String)
+	},
+	"microsoft.user.identityLifecycle.lastAttestationDateTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftUserIdentityLifecycle).GetLastAttestationDateTime()).ToDataRes(types.Time)
+	},
+	"microsoft.user.identityLifecycle.governingPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftUserIdentityLifecycle).GetGoverningPolicy()).ToDataRes(types.Resource("microsoft.identityAndAccess.lifecyclePolicy"))
+	},
+	"microsoft.user.identityLifecycle.complianceIssues": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftUserIdentityLifecycle).GetComplianceIssues()).ToDataRes(types.Array(types.Dict))
 	},
 	"microsoft.user.authenticationMethods.count": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftUserAuthenticationMethods).GetCount()).ToDataRes(types.Int)
@@ -4085,6 +4295,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"microsoft.serviceprincipal.termsOfServiceUrl": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftServiceprincipal).GetTermsOfServiceUrl()).ToDataRes(types.String)
+	},
+	"microsoft.serviceprincipal.lifecyclePolicyComplianceState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftServiceprincipal).GetLifecyclePolicyComplianceState()).ToDataRes(types.String)
+	},
+	"microsoft.serviceprincipal.lifecyclePolicyComplianceStateReason": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftServiceprincipal).GetLifecyclePolicyComplianceStateReason()).ToDataRes(types.String)
+	},
+	"microsoft.serviceprincipal.lifecyclePolicyComplianceStateLastModifiedDateTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftServiceprincipal).GetLifecyclePolicyComplianceStateLastModifiedDateTime()).ToDataRes(types.Time)
+	},
+	"microsoft.serviceprincipal.lifecyclePolicyNonComplianceDisablementDateTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftServiceprincipal).GetLifecyclePolicyNonComplianceDisablementDateTime()).ToDataRes(types.Time)
 	},
 	"microsoft.serviceprincipal.replyUrls": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftServiceprincipal).GetReplyUrls()).ToDataRes(types.Array(types.String))
@@ -6053,6 +6275,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"microsoft.devicemanagement.configurationPolicy.templateFamily": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftDevicemanagementConfigurationPolicy).GetTemplateFamily()).ToDataRes(types.String)
+	},
+	"microsoft.devicemanagement.configurationPolicy.templatePublisher": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftDevicemanagementConfigurationPolicy).GetTemplatePublisher()).ToDataRes(types.String)
 	},
 	"microsoft.devicemanagement.configurationPolicy.createdDateTime": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftDevicemanagementConfigurationPolicy).GetCreatedDateTime()).ToDataRes(types.Time)
@@ -8357,6 +8582,118 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlMicrosoft).BitlockerRecoveryKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"microsoft.printers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoft).Printers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"microsoft.printerShares": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoft).PrinterShares, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"microsoft.pullPrintPrinters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoft).PullPrintPrinters, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"microsoft.printer.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftPrinter).__id, ok = v.Value.(string)
+		return
+	},
+	"microsoft.printer.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftPrinter).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.printer.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftPrinter).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.printer.manufacturer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftPrinter).Manufacturer, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.printer.model": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftPrinter).Model, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.printer.isShared": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftPrinter).IsShared, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"microsoft.printer.isAcceptingJobs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftPrinter).IsAcceptingJobs, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"microsoft.printer.hasPhysicalDevice": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftPrinter).HasPhysicalDevice, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"microsoft.printer.registeredDateTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftPrinter).RegisteredDateTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"microsoft.printer.lastSeenDateTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftPrinter).LastSeenDateTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"microsoft.printer.isPullPrintEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftPrinter).IsPullPrintEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"microsoft.printer.jobReleaseMethods": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftPrinter).JobReleaseMethods, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"microsoft.printerShare.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftPrinterShare).__id, ok = v.Value.(string)
+		return
+	},
+	"microsoft.printerShare.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftPrinterShare).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.printerShare.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftPrinterShare).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.printerShare.allowAllUsers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftPrinterShare).AllowAllUsers, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"microsoft.printerShare.holdJobsForSecureRelease": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftPrinterShare).HoldJobsForSecureRelease, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"microsoft.printerShare.createdDateTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftPrinterShare).CreatedDateTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"microsoft.printerShare.printer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftPrinterShare).Printer, ok = plugin.RawToTValue[*mqlMicrosoftPrinter](v.Value, v.Error)
+		return
+	},
+	"microsoft.pullPrintPrinter.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftPullPrintPrinter).__id, ok = v.Value.(string)
+		return
+	},
+	"microsoft.pullPrintPrinter.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftPullPrintPrinter).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.pullPrintPrinter.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftPullPrintPrinter).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.pullPrintPrinter.includeAllPrinters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftPullPrintPrinter).IncludeAllPrinters, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"microsoft.pullPrintPrinter.registeredDateTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftPullPrintPrinter).RegisteredDateTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"microsoft.pullPrintPrinter.printers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftPullPrintPrinter).Printers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"microsoft.identityAndAccess.accessReviews.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMicrosoftIdentityAndAccessAccessReviews).__id, ok = v.Value.(string)
 		return
@@ -9205,6 +9542,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlMicrosoftIdentityAndAccess).LifecycleWorkflows, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"microsoft.identityAndAccess.lifecyclePolicies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccess).LifecyclePolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"microsoft.identityAndAccess.customSecurityAttributeDefinitions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMicrosoftIdentityAndAccess).CustomSecurityAttributeDefinitions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -9709,6 +10050,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlMicrosoftIdentityAndAccessExternalOriginResourceConnectorConnection).SecretName, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"microsoft.identityAndAccess.externalOriginResourceConnector.connection.systemId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessExternalOriginResourceConnectorConnection).SystemId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.externalOriginResourceConnector.connection.userIdentifier": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessExternalOriginResourceConnectorConnection).UserIdentifier, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"microsoft.identityAndAccess.termsOfUseAgreement.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMicrosoftIdentityAndAccessTermsOfUseAgreement).__id, ok = v.Value.(string)
 		return
@@ -9803,6 +10152,122 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"microsoft.identityAndAccess.lifecycleWorkflow.tasks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMicrosoftIdentityAndAccessLifecycleWorkflow).Tasks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicy).__id, ok = v.Value.(string)
+		return
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicy).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicy).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicy).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.kind": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicy).Kind, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.isEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicy).IsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.gracePeriodInDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicy).GracePeriodInDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.policySource": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicy).PolicySource, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.versionNumber": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicy).VersionNumber, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.createdDateTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicy).CreatedDateTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.lastModifiedDateTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicy).LastModifiedDateTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.scope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicy).Scope, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.enforcementAction": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicy).EnforcementAction, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.deletionGracePeriodInDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicy).DeletionGracePeriodInDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.notificationOffsetsInDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicy).NotificationOffsetsInDays, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.notificationFallbackRecipients": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicy).NotificationFallbackRecipients, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.priority": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicy).Priority, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.subjectsInScopeCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicy).SubjectsInScopeCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.scopeProcessing": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicy).ScopeProcessing, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.rules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicy).Rules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.rule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicyRule).__id, ok = v.Value.(string)
+		return
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.rule.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicyRule).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.rule.ruleType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicyRule).RuleType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.rule.isEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicyRule).IsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.rule.gracePeriodInDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicyRule).GracePeriodInDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.rule.lastActivityThresholdInDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicyRule).LastActivityThresholdInDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.rule.minimumSponsorCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicyRule).MinimumSponsorCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.rule.invitationRedemptionThresholdInDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicyRule).InvitationRedemptionThresholdInDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"microsoft.identityAndAccess.lifecyclePolicy.rule.attestationIntervalInDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftIdentityAndAccessLifecyclePolicyRule).AttestationIntervalInDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"microsoft.identityAndAccess.lifecycleWorkflow.task.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -10965,6 +11430,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlMicrosoftUser).AuthenticationRequirements, ok = plugin.RawToTValue[*mqlMicrosoftUserAuthenticationRequirements](v.Value, v.Error)
 		return
 	},
+	"microsoft.user.identityLifecycle": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftUser).IdentityLifecycle, ok = plugin.RawToTValue[*mqlMicrosoftUserIdentityLifecycle](v.Value, v.Error)
+		return
+	},
 	"microsoft.user.employeeType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMicrosoftUser).EmployeeType, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -11323,6 +11792,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"microsoft.auditLogs.provisioningEvent.targetIdentity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMicrosoftAuditLogsProvisioningEvent).TargetIdentity, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"microsoft.user.identityLifecycle.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftUserIdentityLifecycle).__id, ok = v.Value.(string)
+		return
+	},
+	"microsoft.user.identityLifecycle.complianceState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftUserIdentityLifecycle).ComplianceState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.user.identityLifecycle.lastAttestationDateTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftUserIdentityLifecycle).LastAttestationDateTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"microsoft.user.identityLifecycle.governingPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftUserIdentityLifecycle).GoverningPolicy, ok = plugin.RawToTValue[*mqlMicrosoftIdentityAndAccessLifecyclePolicy](v.Value, v.Error)
+		return
+	},
+	"microsoft.user.identityLifecycle.complianceIssues": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftUserIdentityLifecycle).ComplianceIssues, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"microsoft.user.authenticationMethods.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -12335,6 +12824,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"microsoft.serviceprincipal.termsOfServiceUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMicrosoftServiceprincipal).TermsOfServiceUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.serviceprincipal.lifecyclePolicyComplianceState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftServiceprincipal).LifecyclePolicyComplianceState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.serviceprincipal.lifecyclePolicyComplianceStateReason": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftServiceprincipal).LifecyclePolicyComplianceStateReason, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.serviceprincipal.lifecyclePolicyComplianceStateLastModifiedDateTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftServiceprincipal).LifecyclePolicyComplianceStateLastModifiedDateTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"microsoft.serviceprincipal.lifecyclePolicyNonComplianceDisablementDateTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftServiceprincipal).LifecyclePolicyNonComplianceDisablementDateTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"microsoft.serviceprincipal.replyUrls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -15283,6 +15788,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"microsoft.devicemanagement.configurationPolicy.templateFamily": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMicrosoftDevicemanagementConfigurationPolicy).TemplateFamily, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.devicemanagement.configurationPolicy.templatePublisher": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftDevicemanagementConfigurationPolicy).TemplatePublisher, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"microsoft.devicemanagement.configurationPolicy.createdDateTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -18524,6 +19033,9 @@ type mqlMicrosoft struct {
 	IntuneDiagnosticSettings plugin.TValue[[]any]
 	DeviceLocalCredentials   plugin.TValue[[]any]
 	BitlockerRecoveryKeys    plugin.TValue[[]any]
+	Printers                 plugin.TValue[[]any]
+	PrinterShares            plugin.TValue[[]any]
+	PullPrintPrinters        plugin.TValue[[]any]
 }
 
 // createMicrosoft creates a new instance of this resource
@@ -18887,6 +19399,305 @@ func (c *mqlMicrosoft) GetBitlockerRecoveryKeys() *plugin.TValue[[]any] {
 		}
 
 		return c.bitlockerRecoveryKeys()
+	})
+}
+
+func (c *mqlMicrosoft) GetPrinters() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Printers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("microsoft", c.__id, "printers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.printers()
+	})
+}
+
+func (c *mqlMicrosoft) GetPrinterShares() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PrinterShares, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("microsoft", c.__id, "printerShares")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.printerShares()
+	})
+}
+
+func (c *mqlMicrosoft) GetPullPrintPrinters() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PullPrintPrinters, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("microsoft", c.__id, "pullPrintPrinters")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.pullPrintPrinters()
+	})
+}
+
+// mqlMicrosoftPrinter for the microsoft.printer resource
+type mqlMicrosoftPrinter struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlMicrosoftPrinterInternal it will be used here
+	Id                 plugin.TValue[string]
+	DisplayName        plugin.TValue[string]
+	Manufacturer       plugin.TValue[string]
+	Model              plugin.TValue[string]
+	IsShared           plugin.TValue[bool]
+	IsAcceptingJobs    plugin.TValue[bool]
+	HasPhysicalDevice  plugin.TValue[bool]
+	RegisteredDateTime plugin.TValue[*time.Time]
+	LastSeenDateTime   plugin.TValue[*time.Time]
+	IsPullPrintEnabled plugin.TValue[bool]
+	JobReleaseMethods  plugin.TValue[[]any]
+}
+
+// createMicrosoftPrinter creates a new instance of this resource
+func createMicrosoftPrinter(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlMicrosoftPrinter{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("microsoft.printer", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlMicrosoftPrinter) MqlName() string {
+	return "microsoft.printer"
+}
+
+func (c *mqlMicrosoftPrinter) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlMicrosoftPrinter) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlMicrosoftPrinter) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlMicrosoftPrinter) GetManufacturer() *plugin.TValue[string] {
+	return &c.Manufacturer
+}
+
+func (c *mqlMicrosoftPrinter) GetModel() *plugin.TValue[string] {
+	return &c.Model
+}
+
+func (c *mqlMicrosoftPrinter) GetIsShared() *plugin.TValue[bool] {
+	return &c.IsShared
+}
+
+func (c *mqlMicrosoftPrinter) GetIsAcceptingJobs() *plugin.TValue[bool] {
+	return &c.IsAcceptingJobs
+}
+
+func (c *mqlMicrosoftPrinter) GetHasPhysicalDevice() *plugin.TValue[bool] {
+	return &c.HasPhysicalDevice
+}
+
+func (c *mqlMicrosoftPrinter) GetRegisteredDateTime() *plugin.TValue[*time.Time] {
+	return &c.RegisteredDateTime
+}
+
+func (c *mqlMicrosoftPrinter) GetLastSeenDateTime() *plugin.TValue[*time.Time] {
+	return &c.LastSeenDateTime
+}
+
+func (c *mqlMicrosoftPrinter) GetIsPullPrintEnabled() *plugin.TValue[bool] {
+	return &c.IsPullPrintEnabled
+}
+
+func (c *mqlMicrosoftPrinter) GetJobReleaseMethods() *plugin.TValue[[]any] {
+	return &c.JobReleaseMethods
+}
+
+// mqlMicrosoftPrinterShare for the microsoft.printerShare resource
+type mqlMicrosoftPrinterShare struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlMicrosoftPrinterShareInternal it will be used here
+	Id                       plugin.TValue[string]
+	DisplayName              plugin.TValue[string]
+	AllowAllUsers            plugin.TValue[bool]
+	HoldJobsForSecureRelease plugin.TValue[bool]
+	CreatedDateTime          plugin.TValue[*time.Time]
+	Printer                  plugin.TValue[*mqlMicrosoftPrinter]
+}
+
+// createMicrosoftPrinterShare creates a new instance of this resource
+func createMicrosoftPrinterShare(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlMicrosoftPrinterShare{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("microsoft.printerShare", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlMicrosoftPrinterShare) MqlName() string {
+	return "microsoft.printerShare"
+}
+
+func (c *mqlMicrosoftPrinterShare) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlMicrosoftPrinterShare) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlMicrosoftPrinterShare) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlMicrosoftPrinterShare) GetAllowAllUsers() *plugin.TValue[bool] {
+	return &c.AllowAllUsers
+}
+
+func (c *mqlMicrosoftPrinterShare) GetHoldJobsForSecureRelease() *plugin.TValue[bool] {
+	return &c.HoldJobsForSecureRelease
+}
+
+func (c *mqlMicrosoftPrinterShare) GetCreatedDateTime() *plugin.TValue[*time.Time] {
+	return &c.CreatedDateTime
+}
+
+func (c *mqlMicrosoftPrinterShare) GetPrinter() *plugin.TValue[*mqlMicrosoftPrinter] {
+	return plugin.GetOrCompute[*mqlMicrosoftPrinter](&c.Printer, func() (*mqlMicrosoftPrinter, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("microsoft.printerShare", c.__id, "printer")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlMicrosoftPrinter), nil
+			}
+		}
+
+		return c.printer()
+	})
+}
+
+// mqlMicrosoftPullPrintPrinter for the microsoft.pullPrintPrinter resource
+type mqlMicrosoftPullPrintPrinter struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlMicrosoftPullPrintPrinterInternal it will be used here
+	Id                 plugin.TValue[string]
+	DisplayName        plugin.TValue[string]
+	IncludeAllPrinters plugin.TValue[bool]
+	RegisteredDateTime plugin.TValue[*time.Time]
+	Printers           plugin.TValue[[]any]
+}
+
+// createMicrosoftPullPrintPrinter creates a new instance of this resource
+func createMicrosoftPullPrintPrinter(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlMicrosoftPullPrintPrinter{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("microsoft.pullPrintPrinter", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlMicrosoftPullPrintPrinter) MqlName() string {
+	return "microsoft.pullPrintPrinter"
+}
+
+func (c *mqlMicrosoftPullPrintPrinter) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlMicrosoftPullPrintPrinter) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlMicrosoftPullPrintPrinter) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlMicrosoftPullPrintPrinter) GetIncludeAllPrinters() *plugin.TValue[bool] {
+	return &c.IncludeAllPrinters
+}
+
+func (c *mqlMicrosoftPullPrintPrinter) GetRegisteredDateTime() *plugin.TValue[*time.Time] {
+	return &c.RegisteredDateTime
+}
+
+func (c *mqlMicrosoftPullPrintPrinter) GetPrinters() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Printers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("microsoft.pullPrintPrinter", c.__id, "printers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.printers()
 	})
 }
 
@@ -21011,6 +21822,7 @@ type mqlMicrosoftIdentityAndAccess struct {
 	AccessPackageAssignmentPolicies    plugin.TValue[[]any]
 	TermsOfUseAgreements               plugin.TValue[[]any]
 	LifecycleWorkflows                 plugin.TValue[[]any]
+	LifecyclePolicies                  plugin.TValue[[]any]
 	CustomSecurityAttributeDefinitions plugin.TValue[[]any]
 	CertificateBasedAuthPkis           plugin.TValue[[]any]
 	CertificateAuthorities             plugin.TValue[[]any]
@@ -21275,6 +22087,22 @@ func (c *mqlMicrosoftIdentityAndAccess) GetLifecycleWorkflows() *plugin.TValue[[
 		}
 
 		return c.lifecycleWorkflows()
+	})
+}
+
+func (c *mqlMicrosoftIdentityAndAccess) GetLifecyclePolicies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.LifecyclePolicies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("microsoft.identityAndAccess", c.__id, "lifecyclePolicies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.lifecyclePolicies()
 	})
 }
 
@@ -22414,6 +23242,8 @@ type mqlMicrosoftIdentityAndAccessExternalOriginResourceConnectorConnection stru
 	ResourceGroup  plugin.TValue[string]
 	KeyVaultName   plugin.TValue[string]
 	SecretName     plugin.TValue[string]
+	SystemId       plugin.TValue[string]
+	UserIdentifier plugin.TValue[string]
 }
 
 // createMicrosoftIdentityAndAccessExternalOriginResourceConnectorConnection creates a new instance of this resource
@@ -22478,6 +23308,14 @@ func (c *mqlMicrosoftIdentityAndAccessExternalOriginResourceConnectorConnection)
 
 func (c *mqlMicrosoftIdentityAndAccessExternalOriginResourceConnectorConnection) GetSecretName() *plugin.TValue[string] {
 	return &c.SecretName
+}
+
+func (c *mqlMicrosoftIdentityAndAccessExternalOriginResourceConnectorConnection) GetSystemId() *plugin.TValue[string] {
+	return &c.SystemId
+}
+
+func (c *mqlMicrosoftIdentityAndAccessExternalOriginResourceConnectorConnection) GetUserIdentifier() *plugin.TValue[string] {
+	return &c.UserIdentifier
 }
 
 // mqlMicrosoftIdentityAndAccessTermsOfUseAgreement for the microsoft.identityAndAccess.termsOfUseAgreement resource
@@ -22714,6 +23552,237 @@ func (c *mqlMicrosoftIdentityAndAccessLifecycleWorkflow) GetTasks() *plugin.TVal
 
 		return c.tasks()
 	})
+}
+
+// mqlMicrosoftIdentityAndAccessLifecyclePolicy for the microsoft.identityAndAccess.lifecyclePolicy resource
+type mqlMicrosoftIdentityAndAccessLifecyclePolicy struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlMicrosoftIdentityAndAccessLifecyclePolicyInternal
+	Id                             plugin.TValue[string]
+	DisplayName                    plugin.TValue[string]
+	Description                    plugin.TValue[string]
+	Kind                           plugin.TValue[string]
+	IsEnabled                      plugin.TValue[bool]
+	GracePeriodInDays              plugin.TValue[int64]
+	PolicySource                   plugin.TValue[string]
+	VersionNumber                  plugin.TValue[int64]
+	CreatedDateTime                plugin.TValue[*time.Time]
+	LastModifiedDateTime           plugin.TValue[*time.Time]
+	Scope                          plugin.TValue[any]
+	EnforcementAction              plugin.TValue[string]
+	DeletionGracePeriodInDays      plugin.TValue[int64]
+	NotificationOffsetsInDays      plugin.TValue[[]any]
+	NotificationFallbackRecipients plugin.TValue[[]any]
+	Priority                       plugin.TValue[int64]
+	SubjectsInScopeCount           plugin.TValue[int64]
+	ScopeProcessing                plugin.TValue[any]
+	Rules                          plugin.TValue[[]any]
+}
+
+// createMicrosoftIdentityAndAccessLifecyclePolicy creates a new instance of this resource
+func createMicrosoftIdentityAndAccessLifecyclePolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlMicrosoftIdentityAndAccessLifecyclePolicy{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("microsoft.identityAndAccess.lifecyclePolicy", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlMicrosoftIdentityAndAccessLifecyclePolicy) MqlName() string {
+	return "microsoft.identityAndAccess.lifecyclePolicy"
+}
+
+func (c *mqlMicrosoftIdentityAndAccessLifecyclePolicy) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlMicrosoftIdentityAndAccessLifecyclePolicy) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlMicrosoftIdentityAndAccessLifecyclePolicy) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlMicrosoftIdentityAndAccessLifecyclePolicy) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlMicrosoftIdentityAndAccessLifecyclePolicy) GetKind() *plugin.TValue[string] {
+	return &c.Kind
+}
+
+func (c *mqlMicrosoftIdentityAndAccessLifecyclePolicy) GetIsEnabled() *plugin.TValue[bool] {
+	return &c.IsEnabled
+}
+
+func (c *mqlMicrosoftIdentityAndAccessLifecyclePolicy) GetGracePeriodInDays() *plugin.TValue[int64] {
+	return &c.GracePeriodInDays
+}
+
+func (c *mqlMicrosoftIdentityAndAccessLifecyclePolicy) GetPolicySource() *plugin.TValue[string] {
+	return &c.PolicySource
+}
+
+func (c *mqlMicrosoftIdentityAndAccessLifecyclePolicy) GetVersionNumber() *plugin.TValue[int64] {
+	return &c.VersionNumber
+}
+
+func (c *mqlMicrosoftIdentityAndAccessLifecyclePolicy) GetCreatedDateTime() *plugin.TValue[*time.Time] {
+	return &c.CreatedDateTime
+}
+
+func (c *mqlMicrosoftIdentityAndAccessLifecyclePolicy) GetLastModifiedDateTime() *plugin.TValue[*time.Time] {
+	return &c.LastModifiedDateTime
+}
+
+func (c *mqlMicrosoftIdentityAndAccessLifecyclePolicy) GetScope() *plugin.TValue[any] {
+	return &c.Scope
+}
+
+func (c *mqlMicrosoftIdentityAndAccessLifecyclePolicy) GetEnforcementAction() *plugin.TValue[string] {
+	return &c.EnforcementAction
+}
+
+func (c *mqlMicrosoftIdentityAndAccessLifecyclePolicy) GetDeletionGracePeriodInDays() *plugin.TValue[int64] {
+	return &c.DeletionGracePeriodInDays
+}
+
+func (c *mqlMicrosoftIdentityAndAccessLifecyclePolicy) GetNotificationOffsetsInDays() *plugin.TValue[[]any] {
+	return &c.NotificationOffsetsInDays
+}
+
+func (c *mqlMicrosoftIdentityAndAccessLifecyclePolicy) GetNotificationFallbackRecipients() *plugin.TValue[[]any] {
+	return &c.NotificationFallbackRecipients
+}
+
+func (c *mqlMicrosoftIdentityAndAccessLifecyclePolicy) GetPriority() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.Priority, func() (int64, error) {
+		return c.priority()
+	})
+}
+
+func (c *mqlMicrosoftIdentityAndAccessLifecyclePolicy) GetSubjectsInScopeCount() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.SubjectsInScopeCount, func() (int64, error) {
+		return c.subjectsInScopeCount()
+	})
+}
+
+func (c *mqlMicrosoftIdentityAndAccessLifecyclePolicy) GetScopeProcessing() *plugin.TValue[any] {
+	return plugin.GetOrCompute[any](&c.ScopeProcessing, func() (any, error) {
+		return c.scopeProcessing()
+	})
+}
+
+func (c *mqlMicrosoftIdentityAndAccessLifecyclePolicy) GetRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Rules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("microsoft.identityAndAccess.lifecyclePolicy", c.__id, "rules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.rules()
+	})
+}
+
+// mqlMicrosoftIdentityAndAccessLifecyclePolicyRule for the microsoft.identityAndAccess.lifecyclePolicy.rule resource
+type mqlMicrosoftIdentityAndAccessLifecyclePolicyRule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlMicrosoftIdentityAndAccessLifecyclePolicyRuleInternal it will be used here
+	Id                                  plugin.TValue[string]
+	RuleType                            plugin.TValue[string]
+	IsEnabled                           plugin.TValue[bool]
+	GracePeriodInDays                   plugin.TValue[int64]
+	LastActivityThresholdInDays         plugin.TValue[int64]
+	MinimumSponsorCount                 plugin.TValue[int64]
+	InvitationRedemptionThresholdInDays plugin.TValue[int64]
+	AttestationIntervalInDays           plugin.TValue[int64]
+}
+
+// createMicrosoftIdentityAndAccessLifecyclePolicyRule creates a new instance of this resource
+func createMicrosoftIdentityAndAccessLifecyclePolicyRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlMicrosoftIdentityAndAccessLifecyclePolicyRule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("microsoft.identityAndAccess.lifecyclePolicy.rule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlMicrosoftIdentityAndAccessLifecyclePolicyRule) MqlName() string {
+	return "microsoft.identityAndAccess.lifecyclePolicy.rule"
+}
+
+func (c *mqlMicrosoftIdentityAndAccessLifecyclePolicyRule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlMicrosoftIdentityAndAccessLifecyclePolicyRule) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlMicrosoftIdentityAndAccessLifecyclePolicyRule) GetRuleType() *plugin.TValue[string] {
+	return &c.RuleType
+}
+
+func (c *mqlMicrosoftIdentityAndAccessLifecyclePolicyRule) GetIsEnabled() *plugin.TValue[bool] {
+	return &c.IsEnabled
+}
+
+func (c *mqlMicrosoftIdentityAndAccessLifecyclePolicyRule) GetGracePeriodInDays() *plugin.TValue[int64] {
+	return &c.GracePeriodInDays
+}
+
+func (c *mqlMicrosoftIdentityAndAccessLifecyclePolicyRule) GetLastActivityThresholdInDays() *plugin.TValue[int64] {
+	return &c.LastActivityThresholdInDays
+}
+
+func (c *mqlMicrosoftIdentityAndAccessLifecyclePolicyRule) GetMinimumSponsorCount() *plugin.TValue[int64] {
+	return &c.MinimumSponsorCount
+}
+
+func (c *mqlMicrosoftIdentityAndAccessLifecyclePolicyRule) GetInvitationRedemptionThresholdInDays() *plugin.TValue[int64] {
+	return &c.InvitationRedemptionThresholdInDays
+}
+
+func (c *mqlMicrosoftIdentityAndAccessLifecyclePolicyRule) GetAttestationIntervalInDays() *plugin.TValue[int64] {
+	return &c.AttestationIntervalInDays
 }
 
 // mqlMicrosoftIdentityAndAccessLifecycleWorkflowTask for the microsoft.identityAndAccess.lifecycleWorkflow.task resource
@@ -25993,6 +27062,7 @@ type mqlMicrosoftUser struct {
 	AssignedLicenses           plugin.TValue[[]any]
 	LicenseDetails             plugin.TValue[[]any]
 	AuthenticationRequirements plugin.TValue[*mqlMicrosoftUserAuthenticationRequirements]
+	IdentityLifecycle          plugin.TValue[*mqlMicrosoftUserIdentityLifecycle]
 	EmployeeType               plugin.TValue[string]
 	EmployeeHireDate           plugin.TValue[*time.Time]
 	LastPasswordChangeDateTime plugin.TValue[*time.Time]
@@ -26182,6 +27252,22 @@ func (c *mqlMicrosoftUser) GetAuthenticationRequirements() *plugin.TValue[*mqlMi
 		}
 
 		return c.authenticationRequirements()
+	})
+}
+
+func (c *mqlMicrosoftUser) GetIdentityLifecycle() *plugin.TValue[*mqlMicrosoftUserIdentityLifecycle] {
+	return plugin.GetOrCompute[*mqlMicrosoftUserIdentityLifecycle](&c.IdentityLifecycle, func() (*mqlMicrosoftUserIdentityLifecycle, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("microsoft.user", c.__id, "identityLifecycle")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlMicrosoftUserIdentityLifecycle), nil
+			}
+		}
+
+		return c.identityLifecycle()
 	})
 }
 
@@ -27035,6 +28121,77 @@ func (c *mqlMicrosoftAuditLogsProvisioningEvent) GetSourceIdentity() *plugin.TVa
 
 func (c *mqlMicrosoftAuditLogsProvisioningEvent) GetTargetIdentity() *plugin.TValue[any] {
 	return &c.TargetIdentity
+}
+
+// mqlMicrosoftUserIdentityLifecycle for the microsoft.user.identityLifecycle resource
+type mqlMicrosoftUserIdentityLifecycle struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlMicrosoftUserIdentityLifecycleInternal
+	ComplianceState         plugin.TValue[string]
+	LastAttestationDateTime plugin.TValue[*time.Time]
+	GoverningPolicy         plugin.TValue[*mqlMicrosoftIdentityAndAccessLifecyclePolicy]
+	ComplianceIssues        plugin.TValue[[]any]
+}
+
+// createMicrosoftUserIdentityLifecycle creates a new instance of this resource
+func createMicrosoftUserIdentityLifecycle(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlMicrosoftUserIdentityLifecycle{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("microsoft.user.identityLifecycle", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlMicrosoftUserIdentityLifecycle) MqlName() string {
+	return "microsoft.user.identityLifecycle"
+}
+
+func (c *mqlMicrosoftUserIdentityLifecycle) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlMicrosoftUserIdentityLifecycle) GetComplianceState() *plugin.TValue[string] {
+	return &c.ComplianceState
+}
+
+func (c *mqlMicrosoftUserIdentityLifecycle) GetLastAttestationDateTime() *plugin.TValue[*time.Time] {
+	return &c.LastAttestationDateTime
+}
+
+func (c *mqlMicrosoftUserIdentityLifecycle) GetGoverningPolicy() *plugin.TValue[*mqlMicrosoftIdentityAndAccessLifecyclePolicy] {
+	return plugin.GetOrCompute[*mqlMicrosoftIdentityAndAccessLifecyclePolicy](&c.GoverningPolicy, func() (*mqlMicrosoftIdentityAndAccessLifecyclePolicy, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("microsoft.user.identityLifecycle", c.__id, "governingPolicy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlMicrosoftIdentityAndAccessLifecyclePolicy), nil
+			}
+		}
+
+		return c.governingPolicy()
+	})
+}
+
+func (c *mqlMicrosoftUserIdentityLifecycle) GetComplianceIssues() *plugin.TValue[[]any] {
+	return &c.ComplianceIssues
 }
 
 // mqlMicrosoftUserAuthenticationMethods for the microsoft.user.authenticationMethods resource
@@ -29193,57 +30350,61 @@ type mqlMicrosoftServiceprincipal struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlMicrosoftServiceprincipalInternal
-	Id                                  plugin.TValue[string]
-	Type                                plugin.TValue[string]
-	Name                                plugin.TValue[string]
-	AppId                               plugin.TValue[string]
-	AppOwnerOrganizationId              plugin.TValue[string]
-	Description                         plugin.TValue[string]
-	Tags                                plugin.TValue[[]any]
-	Enabled                             plugin.TValue[bool]
-	HomepageUrl                         plugin.TValue[string]
-	TermsOfServiceUrl                   plugin.TValue[string]
-	ReplyUrls                           plugin.TValue[[]any]
-	AssignmentRequired                  plugin.TValue[bool]
-	VisibleToUsers                      plugin.TValue[bool]
-	Notes                               plugin.TValue[string]
-	Assignments                         plugin.TValue[[]any]
-	ApplicationTemplateId               plugin.TValue[string]
-	VerifiedPublisher                   plugin.TValue[any]
-	LoginUrl                            plugin.TValue[string]
-	LogoutUrl                           plugin.TValue[string]
-	ServicePrincipalNames               plugin.TValue[[]any]
-	SignInAudience                      plugin.TValue[string]
-	PreferredSingleSignOnMode           plugin.TValue[string]
-	PreferredTokenSigningKeyThumbprint  plugin.TValue[string]
-	TokenSigningKey                     plugin.TValue[*mqlMicrosoftKeyCredential]
-	NotificationEmailAddresses          plugin.TValue[[]any]
-	AppRoleAssignmentRequired           plugin.TValue[bool]
-	IsFirstParty                        plugin.TValue[bool]
-	AppRoles                            plugin.TValue[[]any]
-	Permissions                         plugin.TValue[[]any]
-	AlternativeNames                    plugin.TValue[[]any]
-	AppDescription                      plugin.TValue[string]
-	DisabledByMicrosoftStatus           plugin.TValue[string]
-	KeyCredentials                      plugin.TValue[[]any]
-	PasswordCredentials                 plugin.TValue[[]any]
-	Oauth2PermissionScopes              plugin.TValue[[]any]
-	Owners                              plugin.TValue[[]any]
-	OwnerServicePrincipals              plugin.TValue[[]any]
-	FederatedIdentityCredentials        plugin.TValue[[]any]
-	AppManagementPolicies               plugin.TValue[[]any]
-	TokenLifetimePolicies               plugin.TValue[[]any]
-	ClaimsMappingPolicies               plugin.TValue[[]any]
-	HomeRealmDiscoveryPolicies          plugin.TValue[[]any]
-	MemberOf                            plugin.TValue[[]any]
-	TransitiveMemberOf                  plugin.TValue[[]any]
-	LastSignInDateTime                  plugin.TValue[*time.Time]
-	LastAppOnlyClientSignInDateTime     plugin.TValue[*time.Time]
-	LastDelegatedClientSignInDateTime   plugin.TValue[*time.Time]
-	LastAppOnlyResourceSignInDateTime   plugin.TValue[*time.Time]
-	LastDelegatedResourceSignInDateTime plugin.TValue[*time.Time]
-	DirectoryRoleAssignments            plugin.TValue[[]any]
-	DirectoryRoleEligibilities          plugin.TValue[[]any]
+	Id                                                 plugin.TValue[string]
+	Type                                               plugin.TValue[string]
+	Name                                               plugin.TValue[string]
+	AppId                                              plugin.TValue[string]
+	AppOwnerOrganizationId                             plugin.TValue[string]
+	Description                                        plugin.TValue[string]
+	Tags                                               plugin.TValue[[]any]
+	Enabled                                            plugin.TValue[bool]
+	HomepageUrl                                        plugin.TValue[string]
+	TermsOfServiceUrl                                  plugin.TValue[string]
+	LifecyclePolicyComplianceState                     plugin.TValue[string]
+	LifecyclePolicyComplianceStateReason               plugin.TValue[string]
+	LifecyclePolicyComplianceStateLastModifiedDateTime plugin.TValue[*time.Time]
+	LifecyclePolicyNonComplianceDisablementDateTime    plugin.TValue[*time.Time]
+	ReplyUrls                                          plugin.TValue[[]any]
+	AssignmentRequired                                 plugin.TValue[bool]
+	VisibleToUsers                                     plugin.TValue[bool]
+	Notes                                              plugin.TValue[string]
+	Assignments                                        plugin.TValue[[]any]
+	ApplicationTemplateId                              plugin.TValue[string]
+	VerifiedPublisher                                  plugin.TValue[any]
+	LoginUrl                                           plugin.TValue[string]
+	LogoutUrl                                          plugin.TValue[string]
+	ServicePrincipalNames                              plugin.TValue[[]any]
+	SignInAudience                                     plugin.TValue[string]
+	PreferredSingleSignOnMode                          plugin.TValue[string]
+	PreferredTokenSigningKeyThumbprint                 plugin.TValue[string]
+	TokenSigningKey                                    plugin.TValue[*mqlMicrosoftKeyCredential]
+	NotificationEmailAddresses                         plugin.TValue[[]any]
+	AppRoleAssignmentRequired                          plugin.TValue[bool]
+	IsFirstParty                                       plugin.TValue[bool]
+	AppRoles                                           plugin.TValue[[]any]
+	Permissions                                        plugin.TValue[[]any]
+	AlternativeNames                                   plugin.TValue[[]any]
+	AppDescription                                     plugin.TValue[string]
+	DisabledByMicrosoftStatus                          plugin.TValue[string]
+	KeyCredentials                                     plugin.TValue[[]any]
+	PasswordCredentials                                plugin.TValue[[]any]
+	Oauth2PermissionScopes                             plugin.TValue[[]any]
+	Owners                                             plugin.TValue[[]any]
+	OwnerServicePrincipals                             plugin.TValue[[]any]
+	FederatedIdentityCredentials                       plugin.TValue[[]any]
+	AppManagementPolicies                              plugin.TValue[[]any]
+	TokenLifetimePolicies                              plugin.TValue[[]any]
+	ClaimsMappingPolicies                              plugin.TValue[[]any]
+	HomeRealmDiscoveryPolicies                         plugin.TValue[[]any]
+	MemberOf                                           plugin.TValue[[]any]
+	TransitiveMemberOf                                 plugin.TValue[[]any]
+	LastSignInDateTime                                 plugin.TValue[*time.Time]
+	LastAppOnlyClientSignInDateTime                    plugin.TValue[*time.Time]
+	LastDelegatedClientSignInDateTime                  plugin.TValue[*time.Time]
+	LastAppOnlyResourceSignInDateTime                  plugin.TValue[*time.Time]
+	LastDelegatedResourceSignInDateTime                plugin.TValue[*time.Time]
+	DirectoryRoleAssignments                           plugin.TValue[[]any]
+	DirectoryRoleEligibilities                         plugin.TValue[[]any]
 }
 
 // createMicrosoftServiceprincipal creates a new instance of this resource
@@ -29321,6 +30482,30 @@ func (c *mqlMicrosoftServiceprincipal) GetHomepageUrl() *plugin.TValue[string] {
 
 func (c *mqlMicrosoftServiceprincipal) GetTermsOfServiceUrl() *plugin.TValue[string] {
 	return &c.TermsOfServiceUrl
+}
+
+func (c *mqlMicrosoftServiceprincipal) GetLifecyclePolicyComplianceState() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.LifecyclePolicyComplianceState, func() (string, error) {
+		return c.lifecyclePolicyComplianceState()
+	})
+}
+
+func (c *mqlMicrosoftServiceprincipal) GetLifecyclePolicyComplianceStateReason() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.LifecyclePolicyComplianceStateReason, func() (string, error) {
+		return c.lifecyclePolicyComplianceStateReason()
+	})
+}
+
+func (c *mqlMicrosoftServiceprincipal) GetLifecyclePolicyComplianceStateLastModifiedDateTime() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.LifecyclePolicyComplianceStateLastModifiedDateTime, func() (*time.Time, error) {
+		return c.lifecyclePolicyComplianceStateLastModifiedDateTime()
+	})
+}
+
+func (c *mqlMicrosoftServiceprincipal) GetLifecyclePolicyNonComplianceDisablementDateTime() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.LifecyclePolicyNonComplianceDisablementDateTime, func() (*time.Time, error) {
+		return c.lifecyclePolicyNonComplianceDisablementDateTime()
+	})
 }
 
 func (c *mqlMicrosoftServiceprincipal) GetReplyUrls() *plugin.TValue[[]any] {
@@ -37387,7 +38572,7 @@ func (c *mqlMicrosoftDevicemanagementMobileAppConfiguration) GetLastModifiedDate
 type mqlMicrosoftDevicemanagementConfigurationPolicy struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlMicrosoftDevicemanagementConfigurationPolicyInternal it will be used here
+	mqlMicrosoftDevicemanagementConfigurationPolicyInternal
 	Id                   plugin.TValue[string]
 	Name                 plugin.TValue[string]
 	Description          plugin.TValue[string]
@@ -37399,6 +38584,7 @@ type mqlMicrosoftDevicemanagementConfigurationPolicy struct {
 	TemplateId           plugin.TValue[string]
 	TemplateDisplayName  plugin.TValue[string]
 	TemplateFamily       plugin.TValue[string]
+	TemplatePublisher    plugin.TValue[string]
 	CreatedDateTime      plugin.TValue[*time.Time]
 	LastModifiedDateTime plugin.TValue[*time.Time]
 	Settings             plugin.TValue[[]any]
@@ -37478,6 +38664,12 @@ func (c *mqlMicrosoftDevicemanagementConfigurationPolicy) GetTemplateDisplayName
 
 func (c *mqlMicrosoftDevicemanagementConfigurationPolicy) GetTemplateFamily() *plugin.TValue[string] {
 	return &c.TemplateFamily
+}
+
+func (c *mqlMicrosoftDevicemanagementConfigurationPolicy) GetTemplatePublisher() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.TemplatePublisher, func() (string, error) {
+		return c.templatePublisher()
+	})
 }
 
 func (c *mqlMicrosoftDevicemanagementConfigurationPolicy) GetCreatedDateTime() *plugin.TValue[*time.Time] {
