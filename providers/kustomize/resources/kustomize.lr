@@ -84,6 +84,118 @@ kustomize.kustomization @defaults("path") {
   resources() []kustomize.resource
   // Replacements (var-free field substitution)
   replacements() []kustomize.replacement
+  // Container images in the rendered resources
+  //
+  // Every image referenced by a container, init container, or ephemeral
+  // container of a rendered Pod or pod template (Deployment, StatefulSet,
+  // DaemonSet, ReplicaSet, Job, CronJob, ReplicationController, and
+  // PodTemplate), after `images:` overrides and every other transformation
+  // are applied. Each image appears once, in the order the build renders it.
+  // Unlike images, which lists the declared overrides, this is what a cluster
+  // would pull. An error when the build fails, like resources.
+  renderedImages() []string
+  // Helm charts inflated during the build
+  //
+  // The `helmCharts` entries, including any converted from the deprecated
+  // `helmChartInflationGenerator` field. Each entry names the chart, its
+  // version and repository, the release name and namespace, its values
+  // files, and whether the chart is vendored in the chart home.
+  helmCharts() []kustomize.helmChart
+  // Helm chart home directory
+  //
+  // The directory, relative to the kustomization directory unless absolute,
+  // where Kustomize looks for the charts in helmCharts. Set by
+  // `helmGlobals.chartHome`; `charts` when the kustomization does not set it.
+  helmChartHome string
+  // Replica count overrides
+  //
+  // The `replicas` entries, mapping the name of a Deployment, ReplicaSet,
+  // StatefulSet, or ReplicationController to the replica count the build
+  // sets on it, for example `replicas["web"] == 3`.
+  replicas map[string]int
+  // Custom generator plugin configurations
+  //
+  // The `generators` entries as written: file paths, directories, or
+  // inline plugin configurations. A generator plugin runs code to create
+  // resources when the overlay is built with `--enable-alpha-plugins`, so a
+  // non-empty list means the build runs more than the Kustomize binary.
+  generators []string
+  // Custom transformer plugin configurations
+  //
+  // The `transformers` entries as written: file paths, directories, or
+  // inline plugin configurations. Besides builtin transformer
+  // configurations, an entry can name a plugin that runs code to modify
+  // resources when the overlay is built with `--enable-alpha-plugins`.
+  transformers []string
+  // Custom validator plugin configurations
+  //
+  // The `validators` entries as written: file paths, directories, or inline
+  // plugin configurations of plugins that check the rendered resources and
+  // run code when the overlay is built with `--enable-alpha-plugins`.
+  validators []string
+  // Custom resource definition files
+  //
+  // The `crds` entries: paths, relative to the kustomization directory, of
+  // CustomResourceDefinition files that tell Kustomize how to transform
+  // custom resources (for example which fields hold names to prefix).
+  crds []string
+  // Whether generated names keep no content hash suffix
+  //
+  // Set by `generatorOptions.disableNameSuffixHash`. When true, generated
+  // ConfigMaps and Secrets keep their plain names, so changing their content
+  // does not roll out the workloads that mount them.
+  disableNameSuffixHash bool
+  // Whether generated ConfigMaps and Secrets are immutable
+  //
+  // Set by `generatorOptions.immutable`, which marks every ConfigMap and
+  // Secret the kustomization generates as immutable.
+  generatorImmutable bool
+  // Labels added to generated ConfigMaps and Secrets
+  //
+  // Set by `generatorOptions.labels`.
+  generatorLabels map[string]string
+  // Annotations added to generated ConfigMaps and Secrets
+  //
+  // Set by `generatorOptions.annotations`.
+  generatorAnnotations map[string]string
+}
+
+// Helm chart declared in a kustomization
+//
+// One `helmCharts` entry that Kustomize inflates with `helm template` during
+// the build. Exposes the chart name, version, and repository, the release name
+// and namespace it renders with, its values files, whether it renders the
+// chart's CustomResourceDefinitions, and whether the chart is vendored in the
+// chart home.
+private kustomize.helmChart @defaults("name version") {
+  // Chart name
+  name string
+  // Chart version
+  //
+  // Empty when the entry pins no version.
+  version string
+  // Chart repository URL
+  //
+  // Empty for a chart that exists only in the chart home.
+  repo string
+  // Release name passed to `helm template`
+  releaseName string
+  // Release namespace
+  namespace string
+  // Values file used instead of the chart's default values
+  valuesFile string
+  // Values files applied on top of the chart's values
+  additionalValuesFiles []string
+  // Whether the chart's CustomResourceDefinitions are rendered
+  includeCRDs bool
+  // Whether the chart is vendored in the chart home
+  //
+  // True when the chart directory exists in the chart home inside the
+  // kustomization directory: `<chartHome>/<name>-<version>/<name>` for an
+  // entry with both repo and version, `<chartHome>/<name>` otherwise. A chart
+  // that is not vendored would be downloaded from its repo by
+  // `kustomize build`, so it is not rendered during a scan.
+  vendored bool
 }
 
 // Kustomize patch (strategic merge or JSON patch)
@@ -235,6 +347,13 @@ private kustomize.resource @defaults("kind name") {
   labels map[string]string
   // Annotations (after transformations)
   annotations map[string]string
+  // Container images
+  //
+  // Every image referenced by a container, init container, or ephemeral
+  // container of a Pod or pod template (Deployment, StatefulSet, DaemonSet,
+  // ReplicaSet, Job, CronJob, ReplicationController, and PodTemplate), each
+  // once, in manifest order. Empty for other kinds.
+  images []string
   // Full resource manifest
   //
   // Complete rendered Kubernetes object with its native structure

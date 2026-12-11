@@ -17,6 +17,7 @@ import (
 const (
 	ResourceKustomize                  string = "kustomize"
 	ResourceKustomizeKustomization     string = "kustomize.kustomization"
+	ResourceKustomizeHelmChart         string = "kustomize.helmChart"
 	ResourceKustomizePatch             string = "kustomize.patch"
 	ResourceKustomizePatchOperation    string = "kustomize.patch.operation"
 	ResourceKustomizeGenerator         string = "kustomize.generator"
@@ -37,6 +38,10 @@ func init() {
 		"kustomize.kustomization": {
 			Init:   initKustomizeKustomization,
 			Create: createKustomizeKustomization,
+		},
+		"kustomize.helmChart": {
+			// to override args, implement: initKustomizeHelmChart(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createKustomizeHelmChart,
 		},
 		"kustomize.patch": {
 			// to override args, implement: initKustomizePatch(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -188,6 +193,69 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"kustomize.kustomization.replacements": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlKustomizeKustomization).GetReplacements()).ToDataRes(types.Array(types.Resource("kustomize.replacement")))
 	},
+	"kustomize.kustomization.renderedImages": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKustomizeKustomization).GetRenderedImages()).ToDataRes(types.Array(types.String))
+	},
+	"kustomize.kustomization.helmCharts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKustomizeKustomization).GetHelmCharts()).ToDataRes(types.Array(types.Resource("kustomize.helmChart")))
+	},
+	"kustomize.kustomization.helmChartHome": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKustomizeKustomization).GetHelmChartHome()).ToDataRes(types.String)
+	},
+	"kustomize.kustomization.replicas": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKustomizeKustomization).GetReplicas()).ToDataRes(types.Map(types.String, types.Int))
+	},
+	"kustomize.kustomization.generators": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKustomizeKustomization).GetGenerators()).ToDataRes(types.Array(types.String))
+	},
+	"kustomize.kustomization.transformers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKustomizeKustomization).GetTransformers()).ToDataRes(types.Array(types.String))
+	},
+	"kustomize.kustomization.validators": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKustomizeKustomization).GetValidators()).ToDataRes(types.Array(types.String))
+	},
+	"kustomize.kustomization.crds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKustomizeKustomization).GetCrds()).ToDataRes(types.Array(types.String))
+	},
+	"kustomize.kustomization.disableNameSuffixHash": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKustomizeKustomization).GetDisableNameSuffixHash()).ToDataRes(types.Bool)
+	},
+	"kustomize.kustomization.generatorImmutable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKustomizeKustomization).GetGeneratorImmutable()).ToDataRes(types.Bool)
+	},
+	"kustomize.kustomization.generatorLabels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKustomizeKustomization).GetGeneratorLabels()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"kustomize.kustomization.generatorAnnotations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKustomizeKustomization).GetGeneratorAnnotations()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"kustomize.helmChart.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKustomizeHelmChart).GetName()).ToDataRes(types.String)
+	},
+	"kustomize.helmChart.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKustomizeHelmChart).GetVersion()).ToDataRes(types.String)
+	},
+	"kustomize.helmChart.repo": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKustomizeHelmChart).GetRepo()).ToDataRes(types.String)
+	},
+	"kustomize.helmChart.releaseName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKustomizeHelmChart).GetReleaseName()).ToDataRes(types.String)
+	},
+	"kustomize.helmChart.namespace": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKustomizeHelmChart).GetNamespace()).ToDataRes(types.String)
+	},
+	"kustomize.helmChart.valuesFile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKustomizeHelmChart).GetValuesFile()).ToDataRes(types.String)
+	},
+	"kustomize.helmChart.additionalValuesFiles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKustomizeHelmChart).GetAdditionalValuesFiles()).ToDataRes(types.Array(types.String))
+	},
+	"kustomize.helmChart.includeCRDs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKustomizeHelmChart).GetIncludeCRDs()).ToDataRes(types.Bool)
+	},
+	"kustomize.helmChart.vendored": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKustomizeHelmChart).GetVendored()).ToDataRes(types.Bool)
+	},
 	"kustomize.patch.content": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlKustomizePatch).GetContent()).ToDataRes(types.String)
 	},
@@ -286,6 +354,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"kustomize.resource.annotations": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlKustomizeResource).GetAnnotations()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"kustomize.resource.images": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKustomizeResource).GetImages()).ToDataRes(types.Array(types.String))
 	},
 	"kustomize.resource.manifest": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlKustomizeResource).GetManifest()).ToDataRes(types.Dict)
@@ -406,6 +477,94 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"kustomize.kustomization.replacements": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlKustomizeKustomization).Replacements, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"kustomize.kustomization.renderedImages": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKustomizeKustomization).RenderedImages, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"kustomize.kustomization.helmCharts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKustomizeKustomization).HelmCharts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"kustomize.kustomization.helmChartHome": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKustomizeKustomization).HelmChartHome, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"kustomize.kustomization.replicas": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKustomizeKustomization).Replicas, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"kustomize.kustomization.generators": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKustomizeKustomization).Generators, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"kustomize.kustomization.transformers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKustomizeKustomization).Transformers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"kustomize.kustomization.validators": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKustomizeKustomization).Validators, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"kustomize.kustomization.crds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKustomizeKustomization).Crds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"kustomize.kustomization.disableNameSuffixHash": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKustomizeKustomization).DisableNameSuffixHash, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"kustomize.kustomization.generatorImmutable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKustomizeKustomization).GeneratorImmutable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"kustomize.kustomization.generatorLabels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKustomizeKustomization).GeneratorLabels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"kustomize.kustomization.generatorAnnotations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKustomizeKustomization).GeneratorAnnotations, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"kustomize.helmChart.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKustomizeHelmChart).__id, ok = v.Value.(string)
+		return
+	},
+	"kustomize.helmChart.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKustomizeHelmChart).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"kustomize.helmChart.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKustomizeHelmChart).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"kustomize.helmChart.repo": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKustomizeHelmChart).Repo, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"kustomize.helmChart.releaseName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKustomizeHelmChart).ReleaseName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"kustomize.helmChart.namespace": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKustomizeHelmChart).Namespace, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"kustomize.helmChart.valuesFile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKustomizeHelmChart).ValuesFile, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"kustomize.helmChart.additionalValuesFiles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKustomizeHelmChart).AdditionalValuesFiles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"kustomize.helmChart.includeCRDs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKustomizeHelmChart).IncludeCRDs, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"kustomize.helmChart.vendored": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKustomizeHelmChart).Vendored, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"kustomize.patch.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -560,6 +719,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlKustomizeResource).Annotations, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
+	"kustomize.resource.images": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKustomizeResource).Images, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"kustomize.resource.manifest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlKustomizeResource).Manifest, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
@@ -702,22 +865,34 @@ type mqlKustomizeKustomization struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlKustomizeKustomizationInternal
-	Path                plugin.TValue[string]
-	ApiVersion          plugin.TValue[string]
-	Kind                plugin.TValue[string]
-	Namespace           plugin.TValue[string]
-	NamePrefix          plugin.TValue[string]
-	NameSuffix          plugin.TValue[string]
-	CommonLabels        plugin.TValue[map[string]any]
-	CommonAnnotations   plugin.TValue[map[string]any]
-	ResourceRefs        plugin.TValue[[]any]
-	ComponentRefs       plugin.TValue[[]any]
-	Patches             plugin.TValue[[]any]
-	ConfigMapGenerators plugin.TValue[[]any]
-	SecretGenerators    plugin.TValue[[]any]
-	Images              plugin.TValue[[]any]
-	Resources           plugin.TValue[[]any]
-	Replacements        plugin.TValue[[]any]
+	Path                  plugin.TValue[string]
+	ApiVersion            plugin.TValue[string]
+	Kind                  plugin.TValue[string]
+	Namespace             plugin.TValue[string]
+	NamePrefix            plugin.TValue[string]
+	NameSuffix            plugin.TValue[string]
+	CommonLabels          plugin.TValue[map[string]any]
+	CommonAnnotations     plugin.TValue[map[string]any]
+	ResourceRefs          plugin.TValue[[]any]
+	ComponentRefs         plugin.TValue[[]any]
+	Patches               plugin.TValue[[]any]
+	ConfigMapGenerators   plugin.TValue[[]any]
+	SecretGenerators      plugin.TValue[[]any]
+	Images                plugin.TValue[[]any]
+	Resources             plugin.TValue[[]any]
+	Replacements          plugin.TValue[[]any]
+	RenderedImages        plugin.TValue[[]any]
+	HelmCharts            plugin.TValue[[]any]
+	HelmChartHome         plugin.TValue[string]
+	Replicas              plugin.TValue[map[string]any]
+	Generators            plugin.TValue[[]any]
+	Transformers          plugin.TValue[[]any]
+	Validators            plugin.TValue[[]any]
+	Crds                  plugin.TValue[[]any]
+	DisableNameSuffixHash plugin.TValue[bool]
+	GeneratorImmutable    plugin.TValue[bool]
+	GeneratorLabels       plugin.TValue[map[string]any]
+	GeneratorAnnotations  plugin.TValue[map[string]any]
 }
 
 // createKustomizeKustomization creates a new instance of this resource
@@ -891,6 +1066,152 @@ func (c *mqlKustomizeKustomization) GetReplacements() *plugin.TValue[[]any] {
 
 		return c.replacements()
 	})
+}
+
+func (c *mqlKustomizeKustomization) GetRenderedImages() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RenderedImages, func() ([]any, error) {
+		return c.renderedImages()
+	})
+}
+
+func (c *mqlKustomizeKustomization) GetHelmCharts() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.HelmCharts, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("kustomize.kustomization", c.__id, "helmCharts")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.helmCharts()
+	})
+}
+
+func (c *mqlKustomizeKustomization) GetHelmChartHome() *plugin.TValue[string] {
+	return &c.HelmChartHome
+}
+
+func (c *mqlKustomizeKustomization) GetReplicas() *plugin.TValue[map[string]any] {
+	return &c.Replicas
+}
+
+func (c *mqlKustomizeKustomization) GetGenerators() *plugin.TValue[[]any] {
+	return &c.Generators
+}
+
+func (c *mqlKustomizeKustomization) GetTransformers() *plugin.TValue[[]any] {
+	return &c.Transformers
+}
+
+func (c *mqlKustomizeKustomization) GetValidators() *plugin.TValue[[]any] {
+	return &c.Validators
+}
+
+func (c *mqlKustomizeKustomization) GetCrds() *plugin.TValue[[]any] {
+	return &c.Crds
+}
+
+func (c *mqlKustomizeKustomization) GetDisableNameSuffixHash() *plugin.TValue[bool] {
+	return &c.DisableNameSuffixHash
+}
+
+func (c *mqlKustomizeKustomization) GetGeneratorImmutable() *plugin.TValue[bool] {
+	return &c.GeneratorImmutable
+}
+
+func (c *mqlKustomizeKustomization) GetGeneratorLabels() *plugin.TValue[map[string]any] {
+	return &c.GeneratorLabels
+}
+
+func (c *mqlKustomizeKustomization) GetGeneratorAnnotations() *plugin.TValue[map[string]any] {
+	return &c.GeneratorAnnotations
+}
+
+// mqlKustomizeHelmChart for the kustomize.helmChart resource
+type mqlKustomizeHelmChart struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlKustomizeHelmChartInternal it will be used here
+	Name                  plugin.TValue[string]
+	Version               plugin.TValue[string]
+	Repo                  plugin.TValue[string]
+	ReleaseName           plugin.TValue[string]
+	Namespace             plugin.TValue[string]
+	ValuesFile            plugin.TValue[string]
+	AdditionalValuesFiles plugin.TValue[[]any]
+	IncludeCRDs           plugin.TValue[bool]
+	Vendored              plugin.TValue[bool]
+}
+
+// createKustomizeHelmChart creates a new instance of this resource
+func createKustomizeHelmChart(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlKustomizeHelmChart{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("kustomize.helmChart", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlKustomizeHelmChart) MqlName() string {
+	return "kustomize.helmChart"
+}
+
+func (c *mqlKustomizeHelmChart) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlKustomizeHelmChart) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlKustomizeHelmChart) GetVersion() *plugin.TValue[string] {
+	return &c.Version
+}
+
+func (c *mqlKustomizeHelmChart) GetRepo() *plugin.TValue[string] {
+	return &c.Repo
+}
+
+func (c *mqlKustomizeHelmChart) GetReleaseName() *plugin.TValue[string] {
+	return &c.ReleaseName
+}
+
+func (c *mqlKustomizeHelmChart) GetNamespace() *plugin.TValue[string] {
+	return &c.Namespace
+}
+
+func (c *mqlKustomizeHelmChart) GetValuesFile() *plugin.TValue[string] {
+	return &c.ValuesFile
+}
+
+func (c *mqlKustomizeHelmChart) GetAdditionalValuesFiles() *plugin.TValue[[]any] {
+	return &c.AdditionalValuesFiles
+}
+
+func (c *mqlKustomizeHelmChart) GetIncludeCRDs() *plugin.TValue[bool] {
+	return &c.IncludeCRDs
+}
+
+func (c *mqlKustomizeHelmChart) GetVendored() *plugin.TValue[bool] {
+	return &c.Vendored
 }
 
 // mqlKustomizePatch for the kustomize.patch resource
@@ -1207,6 +1528,7 @@ type mqlKustomizeResource struct {
 	Namespace      plugin.TValue[string]
 	Labels         plugin.TValue[map[string]any]
 	Annotations    plugin.TValue[map[string]any]
+	Images         plugin.TValue[[]any]
 	Manifest       plugin.TValue[any]
 	Certificates   plugin.TValue[[]any]
 	CaCertificates plugin.TValue[[]any]
@@ -1266,6 +1588,10 @@ func (c *mqlKustomizeResource) GetLabels() *plugin.TValue[map[string]any] {
 
 func (c *mqlKustomizeResource) GetAnnotations() *plugin.TValue[map[string]any] {
 	return &c.Annotations
+}
+
+func (c *mqlKustomizeResource) GetImages() *plugin.TValue[[]any] {
+	return &c.Images
 }
 
 func (c *mqlKustomizeResource) GetManifest() *plugin.TValue[any] {

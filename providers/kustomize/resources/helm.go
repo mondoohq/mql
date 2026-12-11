@@ -71,36 +71,22 @@ func checkHelmCharts(root string, k *kustomizeTypes.Kustomization) error {
 	if len(k.HelmCharts) == 0 {
 		return nil
 	}
-	chartHome := kustomizeTypes.HelmDefaultHome
-	if k.HelmGlobals != nil {
-		if k.HelmGlobals.ConfigHome != "" {
-			return fmt.Errorf("kustomize: helmGlobals.configHome %q is not supported during a scan; "+
-				"helm runs with a temporary configuration", k.HelmGlobals.ConfigHome)
-		}
-		if k.HelmGlobals.ChartHome != "" {
-			chartHome = k.HelmGlobals.ChartHome
-		}
+	if k.HelmGlobals != nil && k.HelmGlobals.ConfigHome != "" {
+		return fmt.Errorf("kustomize: helmGlobals.configHome %q is not supported during a scan; "+
+			"helm runs with a temporary configuration", k.HelmGlobals.ConfigHome)
 	}
-	absChartHome := chartHome
-	if !filepath.IsAbs(absChartHome) {
-		absChartHome = filepath.Join(root, chartHome)
-	}
+	chartHome := helmChartHome(k)
+	absChartHome := absHelmChartHome(root, chartHome)
 	if err := requireContained(root, absChartHome, "helm chart home "+chartHome); err != nil {
 		return err
 	}
 
 	for _, chart := range k.HelmCharts {
-		if !isPlainName(chart.Name) {
-			return fmt.Errorf("kustomize: helm chart name %q is not a plain directory name", chart.Name)
+		chartDir, err := helmChartDir(absChartHome, chart)
+		if err != nil {
+			return err
 		}
-		home := absChartHome
-		if chart.Version != "" && chart.Repo != "" {
-			if !isPlainName(chart.Version) {
-				return fmt.Errorf("kustomize: helm chart %q version %q is not a plain directory name", chart.Name, chart.Version)
-			}
-			home = filepath.Join(absChartHome, chart.Name+"-"+chart.Version)
-		}
-		chartDir := filepath.Join(home, chart.Name)
+		home := filepath.Dir(chartDir)
 		if fi, err := os.Stat(chartDir); err != nil || !fi.IsDir() {
 			return fmt.Errorf("kustomize: helm chart %q (%s) is not vendored under %s; "+
 				"charts are not downloaded during a scan", chart.Name, chart.Version, home)
@@ -125,6 +111,60 @@ func checkHelmCharts(root string, k *kustomizeTypes.Kustomization) error {
 		}
 	}
 	return nil
+}
+
+// helmChartHome returns the chart home of k as written: helmGlobals.chartHome,
+// or krusty's default "charts" when it is unset.
+func helmChartHome(k *kustomizeTypes.Kustomization) string {
+	if k.HelmGlobals != nil && k.HelmGlobals.ChartHome != "" {
+		return k.HelmGlobals.ChartHome
+	}
+	return kustomizeTypes.HelmDefaultHome
+}
+
+// absHelmChartHome resolves chartHome against the kustomization directory
+// root, the way krusty does.
+func absHelmChartHome(root, chartHome string) string {
+	if filepath.IsAbs(chartHome) {
+		return chartHome
+	}
+	return filepath.Join(root, chartHome)
+}
+
+// helmChartDir returns the directory krusty inflates chart from: a chart with
+// both a repo and a version lives under <chartHome>/<name>-<version>/<name>,
+// any other under <chartHome>/<name>. Names and versions that are not a single
+// path element are refused, so the result always stays below absChartHome.
+func helmChartDir(absChartHome string, chart kustomizeTypes.HelmChart) (string, error) {
+	if !isPlainName(chart.Name) {
+		return "", fmt.Errorf("kustomize: helm chart name %q is not a plain directory name", chart.Name)
+	}
+	home := absChartHome
+	if chart.Version != "" && chart.Repo != "" {
+		if !isPlainName(chart.Version) {
+			return "", fmt.Errorf("kustomize: helm chart %q version %q is not a plain directory name", chart.Name, chart.Version)
+		}
+		home = filepath.Join(absChartHome, chart.Name+"-"+chart.Version)
+	}
+	return filepath.Join(home, chart.Name), nil
+}
+
+// isHelmChartVendored reports whether chart is present in the chart home of
+// the kustomization in root, so krusty would inflate it without a download.
+// It only looks at the file system: the chart home must stay inside root and
+// the chart directory must be a real directory, not a symlink.
+func isHelmChartVendored(root string, k *kustomizeTypes.Kustomization, chart kustomizeTypes.HelmChart) bool {
+	chartHome := helmChartHome(k)
+	absChartHome := absHelmChartHome(root, chartHome)
+	if requireContained(root, absChartHome, "helm chart home "+chartHome) != nil {
+		return false
+	}
+	chartDir, err := helmChartDir(absChartHome, chart)
+	if err != nil {
+		return false
+	}
+	fi, err := os.Lstat(chartDir)
+	return err == nil && fi.IsDir()
 }
 
 // isPlainName reports whether s can be used as a single path element.
