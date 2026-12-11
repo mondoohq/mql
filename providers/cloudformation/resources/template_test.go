@@ -4,7 +4,10 @@
 package resources
 
 import (
+	"fmt"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/aws-cloudformation/rain/cft"
 	"github.com/aws-cloudformation/rain/cft/parse"
@@ -159,4 +162,38 @@ func TestTransformNames(t *testing.T) {
 			assert.Equal(t, tc.want, tpl.Transform.Data)
 		})
 	}
+}
+
+// Synthetic: an export name built from nested aliases of joins (10^9
+// characters fully expanded) loads promptly with a bounded name, and the
+// sibling output is unaffected.
+func TestOutputsExportNameNestedAliasesBounded(t *testing.T) {
+	var sb strings.Builder
+	sb.WriteString("Metadata:\n  L0: &L0 xxxxxxxxxx\n")
+	for i := 1; i <= 8; i++ {
+		fmt.Fprintf(&sb, "  L%d: &L%d {\"Fn::Join\": [\"\", [", i, i)
+		for j := 0; j < 10; j++ {
+			if j > 0 {
+				sb.WriteString(", ")
+			}
+			fmt.Fprintf(&sb, "*L%d", i-1)
+		}
+		sb.WriteString("]]}\n")
+	}
+	sb.WriteString("Resources:\n  B:\n    Type: AWS::S3::Bucket\nOutputs:\n  Big:\n    Value: x\n    Export:\n      Name: *L8\n  Small:\n    Value: y\n    Export:\n      Name: small-name\n")
+
+	start := time.Now()
+	tpl := loadTemplateFromString(t, sb.String())
+	res := tpl.GetOutputs()
+	require.NoError(t, res.Error)
+	assert.Less(t, time.Since(start), 5*time.Second)
+
+	got := map[string]string{}
+	for _, o := range res.Data {
+		oo := o.(*mqlCloudformationOutput)
+		got[oo.Name.Data] = oo.ExportName.Data
+	}
+	assert.LessOrEqual(t, len(got["Big"]), maxRenderLen)
+	assert.NotEmpty(t, got["Big"])
+	assert.Equal(t, "small-name", got["Small"])
 }

@@ -5,9 +5,12 @@ package resources
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/aws-cloudformation/rain/cft/parse"
 	"github.com/stretchr/testify/assert"
@@ -18,6 +21,7 @@ import (
 	"go.mondoo.com/mql/providers/cloudformation/connection"
 	"go.mondoo.com/mql/types"
 	"go.mondoo.com/mql/utils/syncx"
+	"gopkg.in/yaml.v3"
 )
 
 // loadTemplateFromString writes content to a temp .yaml file and loads it as a
@@ -532,4 +536,55 @@ func TestRenderIntrinsic(t *testing.T) {
 		})
 	}
 	assert.Equal(t, "", renderIntrinsic(nil))
+}
+
+// Synthetic: nested anchors where every level joins ten aliases of the level
+// below. Fully expanded, the top level is 10^9 characters long; the render must
+// stop at its budget instead.
+func TestRenderIntrinsicBoundsNestedAliases(t *testing.T) {
+	var sb strings.Builder
+	sb.WriteString("L0: &L0 xxxxxxxxxx\n")
+	for i := 1; i <= 8; i++ {
+		fmt.Fprintf(&sb, "L%d: &L%d {\"Fn::Join\": [\"\", [", i, i)
+		for j := 0; j < 10; j++ {
+			if j > 0 {
+				sb.WriteString(", ")
+			}
+			fmt.Fprintf(&sb, "*L%d", i-1)
+		}
+		sb.WriteString("]]}\n")
+	}
+	sb.WriteString("V: *L8\n")
+
+	var doc yaml.Node
+	require.NoError(t, yaml.Unmarshal([]byte(sb.String()), &doc))
+	_, n, err := gatherMapValue(doc.Content[0], "V")
+	require.NoError(t, err)
+
+	start := time.Now()
+	got := renderIntrinsic(n)
+	assert.Less(t, time.Since(start), 2*time.Second)
+	assert.LessOrEqual(t, len(got), maxRenderLen)
+	assert.NotEmpty(t, got)
+
+	// A shallow chain of the same shape renders in full: L2 is 10*10*10 x's.
+	_, n2, err := gatherMapValue(doc.Content[0], "L2")
+	require.NoError(t, err)
+	assert.Equal(t, strings.Repeat("x", 1000), renderIntrinsic(n2))
+}
+
+// Synthetic: nesting deeper than the depth limit stops expanding.
+func TestRenderIntrinsicBoundsDepth(t *testing.T) {
+	y := "V: " + strings.Repeat(`{"Fn::Join": ["", [`, 40) + "x" + strings.Repeat("]]}", 40) + "\n"
+	var doc yaml.Node
+	require.NoError(t, yaml.Unmarshal([]byte(y), &doc))
+	_, n, err := gatherMapValue(doc.Content[0], "V")
+	require.NoError(t, err)
+	assert.Equal(t, "", renderIntrinsic(n))
+
+	shallow := "V: " + strings.Repeat(`{"Fn::Join": ["", [`, 10) + "x" + strings.Repeat("]]}", 10) + "\n"
+	require.NoError(t, yaml.Unmarshal([]byte(shallow), &doc))
+	_, n, err = gatherMapValue(doc.Content[0], "V")
+	require.NoError(t, err)
+	assert.Equal(t, "x", renderIntrinsic(n))
 }

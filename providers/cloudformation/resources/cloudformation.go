@@ -67,6 +67,50 @@ func scalarValue(n *yaml.Node) string {
 //
 // Only a missing node or an empty mapping or sequence renders as "".
 func renderIntrinsic(n *yaml.Node) string {
+	b := &renderBudget{}
+	return truncateRender(b.render(n, 0))
+}
+
+// Limits for renderIntrinsic. The walk follows aliases by hand, so yaml.v3's
+// alias-expansion guard does not apply to it: a `Fn::Join` whose parts are
+// aliases of further joins (billion-laughs style) would otherwise grow the
+// output and the time spent exponentially with the nesting.
+const (
+	maxRenderDepth = 32
+	maxRenderSteps = 10000
+	maxRenderLen   = 64 * 1024
+)
+
+// renderBudget bounds one renderIntrinsic call. Every visited node (an alias
+// resolution included) costs a step. Once a limit is hit the walk stops
+// expanding and the text rendered so far is returned, cut at maxRenderLen.
+// That is preferred over a JSON fallback because the fallback would decode
+// the same aliased tree again; a template that reaches the limit is not one
+// CloudFormation accepts as a name or policy anyway.
+type renderBudget struct {
+	steps    int
+	exceeded bool
+}
+
+func (b *renderBudget) step(depth int) bool {
+	b.steps++
+	if depth > maxRenderDepth || b.steps > maxRenderSteps {
+		b.exceeded = true
+	}
+	return !b.exceeded
+}
+
+func truncateRender(s string) string {
+	if len(s) > maxRenderLen {
+		return s[:maxRenderLen]
+	}
+	return s
+}
+
+func (b *renderBudget) render(n *yaml.Node, depth int) string {
+	if !b.step(depth) {
+		return ""
+	}
 	n = resolveAlias(n)
 	if n == nil {
 		return ""
@@ -106,11 +150,20 @@ func renderIntrinsic(n *yaml.Node) string {
 				delim := resolveAlias(arg.Content[0])
 				parts := resolveAlias(arg.Content[1])
 				if delim != nil && delim.Kind == yaml.ScalarNode && parts != nil && parts.Kind == yaml.SequenceNode {
-					rendered := make([]string, 0, len(parts.Content))
-					for _, part := range parts.Content {
-						rendered = append(rendered, renderIntrinsic(part))
+					var sb strings.Builder
+					for i, part := range parts.Content {
+						if i > 0 {
+							sb.WriteString(delim.Value)
+						}
+						sb.WriteString(b.render(part, depth+1))
+						if sb.Len() > maxRenderLen {
+							b.exceeded = true
+						}
+						if b.exceeded {
+							break
+						}
 					}
-					return strings.Join(rendered, delim.Value)
+					return truncateRender(sb.String())
 				}
 			}
 		}
@@ -118,15 +171,19 @@ func renderIntrinsic(n *yaml.Node) string {
 	if len(n.Content) == 0 {
 		return ""
 	}
+	// Decode applies yaml.v3's alias-expansion limits to this subtree.
 	v, err := convertYamlNodeToValue(n)
 	if err != nil {
 		return ""
 	}
-	b, err := json.Marshal(v)
+	out, err := json.Marshal(v)
 	if err != nil {
 		return ""
 	}
-	return string(b)
+	if len(out) > maxRenderLen {
+		b.exceeded = true
+	}
+	return truncateRender(string(out))
 }
 
 func gatherMapValue(n *yaml.Node, key string) (*yaml.Node, *yaml.Node, error) {
