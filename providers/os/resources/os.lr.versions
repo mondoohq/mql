@@ -2157,6 +2157,7 @@ firmware.device.name 14.64.1
 firmware.device.plugin 14.64.1
 firmware.device.protocol 14.64.1
 firmware.device.purl 14.64.1
+firmware.device.releases 14.65.1
 firmware.device.summary 14.64.1
 firmware.device.updatable 14.64.1
 firmware.device.vendor 14.64.1
@@ -2164,6 +2165,15 @@ firmware.device.vendorId 14.64.1
 firmware.device.version 14.64.1
 firmware.device.versionFormat 14.64.1
 firmware.devices 14.64.1
+firmware.release 14.65.1
+firmware.release.created 14.65.1
+firmware.release.flags 14.65.1
+firmware.release.name 14.65.1
+firmware.release.remoteId 14.65.1
+firmware.release.summary 14.65.1
+firmware.release.upgrade 14.65.1
+firmware.release.vendor 14.65.1
+firmware.release.version 14.65.1
 frr 14.22.1
 frr.bgp.neighbor 14.32.2
 frr.bgp.neighbor.addressFamilies 14.32.2

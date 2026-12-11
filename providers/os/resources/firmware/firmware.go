@@ -24,6 +24,23 @@ type Device struct {
 	VersionFormat string
 	Updatable     bool
 	Purl          string
+	// Releases is nil for sources that publish no releases (macOS, Windows),
+	// and empty where fwupd knows of none for the device.
+	Releases []Release
+}
+
+// Release is a firmware release that update metadata offers for a device.
+type Release struct {
+	Name     string
+	Version  string
+	Summary  string
+	Vendor   string
+	RemoteId string
+	// Created is the release time in seconds since the Unix epoch, 0 if unset.
+	Created int64
+	Flags   []string
+	// Upgrade is true when installing the release raises the device's version.
+	Upgrade bool
 }
 
 // normalizePurlSegment normalises a name or vendor for use in a PURL path

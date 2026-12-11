@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
@@ -184,6 +185,11 @@ func (r *mqlFirmware) toMqlDevices(devices []firmware.Device) ([]any, error) {
 			flags[i] = f
 		}
 
+		releases, err := r.toMqlReleases(ids[i], dev.Releases)
+		if err != nil {
+			return nil, err
+		}
+
 		mqlDev, err := CreateResource(r.MqlRuntime, "firmware.device", map[string]*llx.RawData{
 			"__id":          llx.StringData(ids[i]),
 			"name":          llx.StringData(dev.Name),
@@ -199,6 +205,7 @@ func (r *mqlFirmware) toMqlDevices(devices []firmware.Device) ([]any, error) {
 			"versionFormat": llx.StringData(dev.VersionFormat),
 			"updatable":     llx.BoolData(dev.Updatable),
 			"purl":          llx.StringData(dev.Purl),
+			"releases":      releases,
 		})
 		if err != nil {
 			return nil, err
@@ -206,6 +213,62 @@ func (r *mqlFirmware) toMqlDevices(devices []firmware.Device) ([]any, error) {
 		mqlDevices = append(mqlDevices, mqlDev)
 	}
 	return mqlDevices, nil
+}
+
+// toMqlReleases returns a device's releases as a list, or null when the
+// source publishes no releases at all.
+func (r *mqlFirmware) toMqlReleases(deviceID string, releases []firmware.Release) (*llx.RawData, error) {
+	if releases == nil {
+		return llx.NilData, nil
+	}
+	list := make([]any, 0, len(releases))
+	ids := firmwareReleaseIDs(deviceID, releases)
+	for i, rel := range releases {
+		flags := make([]any, len(rel.Flags))
+		for j, f := range rel.Flags {
+			flags[j] = f
+		}
+		var created *time.Time
+		if rel.Created > 0 {
+			created = new(time.Unix(rel.Created, 0).UTC())
+		}
+		mqlRel, err := CreateResource(r.MqlRuntime, "firmware.release", map[string]*llx.RawData{
+			"__id":     llx.StringData(ids[i]),
+			"name":     llx.StringData(rel.Name),
+			"version":  llx.StringData(rel.Version),
+			"summary":  llx.StringData(rel.Summary),
+			"vendor":   llx.StringData(rel.Vendor),
+			"remoteId": llx.StringData(rel.RemoteId),
+			"created":  llx.TimeDataPtr(created),
+			"flags":    llx.ArrayData(flags, types.String),
+			"upgrade":  llx.BoolData(rel.Upgrade),
+		})
+		if err != nil {
+			return nil, err
+		}
+		list = append(list, mqlRel)
+	}
+	return llx.ArrayData(list, types.Resource("firmware.release")), nil
+}
+
+// firmwareReleaseIDs returns a resource id per release, keyed by the remote
+// and version so an id names the same release whatever order fwupd lists
+// them in. Two remotes can offer the same version (lvfs and a vendor
+// directory); a remote listing one version twice gets a counter on the
+// repeat, as firmwareDeviceIDs does for identical devices.
+func firmwareReleaseIDs(deviceID string, releases []firmware.Release) []string {
+	ids := make([]string, len(releases))
+	seen := map[string]int{}
+	for i, rel := range releases {
+		id := deviceID + "/releases/" + rel.RemoteId + "/" + rel.Version
+		if n := seen[id]; n > 0 {
+			ids[i] = fmt.Sprintf("%s#%d", id, n)
+		} else {
+			ids[i] = id
+		}
+		seen[id]++
+	}
+	return ids
 }
 
 func firmwareDeviceID(deviceID, vendor, name, version string) string {
@@ -236,5 +299,9 @@ func firmwareDeviceIDs(devices []firmware.Device) []string {
 }
 
 func (r *mqlFirmwareDevice) id() (string, error) {
+	return r.__id, nil
+}
+
+func (r *mqlFirmwareRelease) id() (string, error) {
 	return r.__id, nil
 }

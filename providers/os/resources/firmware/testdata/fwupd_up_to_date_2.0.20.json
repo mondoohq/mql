@@ -1,0 +1,176 @@
+{
+  "Devices" : [
+    {
+      "Name" : "Integrated Webcam™",
+      "DeviceId" : "08d460be0f1f9f128413f816022a6439e0078018",
+      "Guid" : [
+        "b585990a-003e-5270-89d5-3705a17f9a43"
+      ],
+      "Summary" : "Fake webcam",
+      "Plugin" : "test",
+      "Protocols" : [
+        "com.acme.test"
+      ],
+      "Flags" : [
+        "updatable",
+        "supported",
+        "can-verify",
+        "can-verify-image",
+        "unsigned-payload",
+        "can-emulation-tag"
+      ],
+      "RequestFlags" : [
+        "allow-generic-message"
+      ],
+      "Vendor" : "ACME Corp.",
+      "VendorIds" : [
+        "USB:0x046D"
+      ],
+      "Version" : "1.2.4",
+      "VersionLowest" : "1.2.0",
+      "VersionBootloader" : "0.1.2",
+      "VersionFormat" : "triplet",
+      "Icons" : [
+        "camera-web"
+      ],
+      "Created" : 1796951954,
+      "Modified" : 1796951991,
+      "UpdateState" : 2,
+      "Releases" : [
+        {
+          "AppstreamId" : "fakedevice.firmware",
+          "RemoteId" : "fwupd-tests",
+          "Name" : "FakeDevice Firmware",
+          "Summary" : "Firmware for the ACME Corp Integrated Webcam",
+          "Description" : "<p>Fixes another bug with the flux capacitor to prevent time going backwards.</p>",
+          "Version" : "1.2.4",
+          "Filename" : "fakedevice124.cab",
+          "Checksum" : [
+            "fc0aabcf98bf3546c91270f2941f0acd0395dd79"
+          ],
+          "License" : "GPL-2.0+",
+          "Size" : 17,
+          "Created" : 1497499200,
+          "Locations" : [
+            "./fakedevice124.cab"
+          ],
+          "Homepage" : "http://www.acme.com/",
+          "Vendor" : "ACME Corp",
+          "Flags" : [
+            "trusted-payload",
+            "trusted-metadata"
+          ]
+        },
+        {
+          "AppstreamId" : "org.fwupd.fakedevice.firmware",
+          "ReleaseId" : "81488",
+          "RemoteId" : "lvfs",
+          "Name" : "FakeDevice",
+          "Summary" : "Firmware for the ACME Corp Integrated Webcam",
+          "Description" : "<p>Fixes another bug with the flux capacitor to prevent time going backwards.</p>",
+          "Version" : "1.2.4",
+          "Filename" : "fakedevice124.cab",
+          "Protocol" : "com.acme.test",
+          "Categories" : [
+            "X-Device"
+          ],
+          "Checksum" : [
+            "20e11e8626d3d63f1e8636d673d805eced3a2d46",
+            "28d1bac4f5c22dad99de40efd065188bb2dfc7e29af5c7f2714362181375eacc"
+          ],
+          "License" : "GPL-2.0+",
+          "Size" : 10,
+          "Created" : 1705795200,
+          "Locations" : [
+            "https://fwupd.org/downloads/28d1bac4f5c22dad99de40efd065188bb2dfc7e29af5c7f2714362181375eacc-fakedevice124.cab"
+          ],
+          "Homepage" : "http://www.acme.com/",
+          "SourceUrl" : "https://github.com/fwupd/fwupd/tree/main/data/installed-tests",
+          "Vendor" : "LVFS",
+          "Flags" : [
+            "trusted-metadata"
+          ],
+          "Reports" : [
+            {
+              "DeviceName" : "HP Dratini",
+              "DistroId" : "chromeos",
+              "DistroVersion" : "139",
+              "VersionOld" : "1.2.2",
+              "Vendor" : "Google",
+              "RemoteId" : "lvfs",
+              "VendorId" : 16,
+              "Flags" : [
+                "is-upgrade"
+              ],
+              "RuntimeVersion(org.freedesktop.fwupd)" : "2.0.10"
+            },
+            {
+              "DeviceName" : "HP Jinlon",
+              "DistroId" : "chromeos",
+              "DistroVersion" : "138",
+              "VersionOld" : "1.2.2",
+              "Vendor" : "Google",
+              "RemoteId" : "lvfs",
+              "VendorId" : 16,
+              "Flags" : [
+                "is-upgrade"
+              ],
+              "RuntimeVersion(org.freedesktop.fwupd)" : "2.0.10"
+            },
+            {
+              "DeviceName" : "HP Dratini",
+              "DistroId" : "chromeos",
+              "DistroVersion" : "139",
+              "VersionOld" : "1.2.2",
+              "Vendor" : "Google",
+              "RemoteId" : "lvfs",
+              "VendorId" : 16,
+              "Flags" : [
+                "is-upgrade"
+              ],
+              "RuntimeVersion(org.freedesktop.fwupd)" : "2.0.10"
+            },
+            {
+              "DeviceName" : "Google Nightfury",
+              "DistroId" : "chromeos",
+              "DistroVersion" : "124",
+              "VersionOld" : "1.2.2",
+              "Vendor" : "Google",
+              "RemoteId" : "lvfs",
+              "VendorId" : 16,
+              "Flags" : [
+                "is-upgrade"
+              ],
+              "RuntimeVersion(org.freedesktop.fwupd)" : "1.9.13"
+            }
+          ]
+        },
+        {
+          "AppstreamId" : "fakedevice.firmware",
+          "RemoteId" : "fwupd-tests",
+          "Name" : "FakeDevice Firmware",
+          "Summary" : "Firmware for the ACME Corp Integrated Webcam",
+          "Description" : "<p>Fixes a bug with the flux capacitor to avoid year 2038 overflow.</p>",
+          "Version" : "1.2.3",
+          "Filename" : "fakedevice123.cab",
+          "Checksum" : [
+            "bc3c32f42cf33fe5aade64f999417251fd8208d3"
+          ],
+          "License" : "GPL-2.0+",
+          "Size" : 17,
+          "Created" : 1497499200,
+          "Locations" : [
+            "./fakedevice123.cab"
+          ],
+          "Homepage" : "http://www.acme.com/",
+          "Vendor" : "ACME Corp",
+          "Flags" : [
+            "trusted-payload",
+            "trusted-metadata",
+            "is-downgrade"
+          ]
+        }
+      ]
+    }
+  ]
+}

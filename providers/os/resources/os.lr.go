@@ -39,6 +39,7 @@ const (
 	ResourceMemory                                         string = "memory"
 	ResourceFirmware                                       string = "firmware"
 	ResourceFirmwareDevice                                 string = "firmware.device"
+	ResourceFirmwareRelease                                string = "firmware.release"
 	ResourceOs                                             string = "os"
 	ResourceOsDate                                         string = "os.date"
 	ResourceOsUpdate                                       string = "os.update"
@@ -1009,6 +1010,10 @@ func init() {
 		"firmware.device": {
 			// to override args, implement: initFirmwareDevice(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createFirmwareDevice,
+		},
+		"firmware.release": {
+			// to override args, implement: initFirmwareRelease(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createFirmwareRelease,
 		},
 		"os": {
 			// to override args, implement: initOs(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -4887,6 +4892,33 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"firmware.device.purl": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlFirmwareDevice).GetPurl()).ToDataRes(types.String)
+	},
+	"firmware.device.releases": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFirmwareDevice).GetReleases()).ToDataRes(types.Array(types.Resource("firmware.release")))
+	},
+	"firmware.release.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFirmwareRelease).GetName()).ToDataRes(types.String)
+	},
+	"firmware.release.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFirmwareRelease).GetVersion()).ToDataRes(types.String)
+	},
+	"firmware.release.summary": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFirmwareRelease).GetSummary()).ToDataRes(types.String)
+	},
+	"firmware.release.vendor": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFirmwareRelease).GetVendor()).ToDataRes(types.String)
+	},
+	"firmware.release.remoteId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFirmwareRelease).GetRemoteId()).ToDataRes(types.String)
+	},
+	"firmware.release.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFirmwareRelease).GetCreated()).ToDataRes(types.Time)
+	},
+	"firmware.release.flags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFirmwareRelease).GetFlags()).ToDataRes(types.Array(types.String))
+	},
+	"firmware.release.upgrade": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFirmwareRelease).GetUpgrade()).ToDataRes(types.Bool)
 	},
 	"os.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOs).GetName()).ToDataRes(types.String)
@@ -27478,6 +27510,46 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"firmware.device.purl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlFirmwareDevice).Purl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"firmware.device.releases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFirmwareDevice).Releases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"firmware.release.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFirmwareRelease).__id, ok = v.Value.(string)
+		return
+	},
+	"firmware.release.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFirmwareRelease).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"firmware.release.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFirmwareRelease).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"firmware.release.summary": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFirmwareRelease).Summary, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"firmware.release.vendor": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFirmwareRelease).Vendor, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"firmware.release.remoteId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFirmwareRelease).RemoteId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"firmware.release.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFirmwareRelease).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"firmware.release.flags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFirmwareRelease).Flags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"firmware.release.upgrade": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFirmwareRelease).Upgrade, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"os.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -61997,6 +62069,7 @@ type mqlFirmwareDevice struct {
 	VersionFormat plugin.TValue[string]
 	Updatable     plugin.TValue[bool]
 	Purl          plugin.TValue[string]
+	Releases      plugin.TValue[[]any]
 }
 
 // createFirmwareDevice creates a new instance of this resource
@@ -62086,6 +62159,94 @@ func (c *mqlFirmwareDevice) GetUpdatable() *plugin.TValue[bool] {
 
 func (c *mqlFirmwareDevice) GetPurl() *plugin.TValue[string] {
 	return &c.Purl
+}
+
+func (c *mqlFirmwareDevice) GetReleases() *plugin.TValue[[]any] {
+	return &c.Releases
+}
+
+// mqlFirmwareRelease for the firmware.release resource
+type mqlFirmwareRelease struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlFirmwareReleaseInternal it will be used here
+	Name     plugin.TValue[string]
+	Version  plugin.TValue[string]
+	Summary  plugin.TValue[string]
+	Vendor   plugin.TValue[string]
+	RemoteId plugin.TValue[string]
+	Created  plugin.TValue[*time.Time]
+	Flags    plugin.TValue[[]any]
+	Upgrade  plugin.TValue[bool]
+}
+
+// createFirmwareRelease creates a new instance of this resource
+func createFirmwareRelease(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlFirmwareRelease{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("firmware.release", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlFirmwareRelease) MqlName() string {
+	return "firmware.release"
+}
+
+func (c *mqlFirmwareRelease) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlFirmwareRelease) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlFirmwareRelease) GetVersion() *plugin.TValue[string] {
+	return &c.Version
+}
+
+func (c *mqlFirmwareRelease) GetSummary() *plugin.TValue[string] {
+	return &c.Summary
+}
+
+func (c *mqlFirmwareRelease) GetVendor() *plugin.TValue[string] {
+	return &c.Vendor
+}
+
+func (c *mqlFirmwareRelease) GetRemoteId() *plugin.TValue[string] {
+	return &c.RemoteId
+}
+
+func (c *mqlFirmwareRelease) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
+func (c *mqlFirmwareRelease) GetFlags() *plugin.TValue[[]any] {
+	return &c.Flags
+}
+
+func (c *mqlFirmwareRelease) GetUpgrade() *plugin.TValue[bool] {
+	return &c.Upgrade
 }
 
 // mqlOs for the os resource
